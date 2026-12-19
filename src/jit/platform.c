@@ -360,9 +360,15 @@ FreyaJitCode *freya_jit_code_from_buffer(FreyaEmitBuffer *buffer,
     }
 #endif
     if (base == MAP_FAILED) {
-        /* W^X: map writable, copy, then flip to read-execute. The
-           pages are never writable and executable at the same
-           time. */
+        /* Explicit fallback, still W^X: MAP_JIT was unavailable
+           or refused (for example a hardened-runtime process
+           without the allow-jit entitlement), so try a plain
+           mapping: writable, copy, then flip to read-execute.
+           The pages are never writable and executable at the
+           same time. Under the hardened runtime this path needs
+           the allow-unsigned-executable-memory entitlement; if
+           it also fails, compilation falls back to the VM. See
+           packaging/macos/freya.entitlements. */
         base = mmap(NULL, map_size, PROT_READ | PROT_WRITE,
                     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (base == MAP_FAILED) {

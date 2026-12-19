@@ -68,13 +68,26 @@ Two platform notes are exact:
   be described, so it stays on the VM instead of running
   without unwind information.
 - macOS hardened runtime: a process signed with the hardened
-  runtime needs the `com.apple.security.cs.allow-jit`
-  entitlement for executable memory on both architectures, and
-  on Apple Silicon for `MAP_JIT` in particular. Without it the
-  mapping fails and every function falls back to the VM with
-  identical semantics. Unsigned binaries, including the CI
-  builds, are not under the hardened runtime and compile and
-  run native code on both macOS cells.
+  runtime needs entitlements for executable memory:
+  `com.apple.security.cs.allow-jit` for the `MAP_JIT` mapping
+  on Apple Silicon, and
+  `com.apple.security.cs.allow-unsigned-executable-memory` for
+  the plain `mmap`/`mprotect` mapping on x86-64 and for the
+  ARM64 fallback when `MAP_JIT` is unavailable. The fallback is
+  explicit and still W^X: `MAP_JIT` first, then plain
+  `mmap`/`mprotect`, then the VM. The entitlements file ships
+  in the repository at `packaging/macos/freya.entitlements`,
+  and the release workflow signs the macOS distribution binary
+  with it under the hardened runtime and verifies the result.
+  Without the entitlements the mappings fail and every function
+  falls back to the VM with identical semantics. Unsigned
+  binaries, including the CI builds, are not under the hardened
+  runtime and compile and run native code on both macOS cells.
+  Signing with an ad-hoc identity produces a hardened-runtime
+  binary that runs locally; distributing it to other machines
+  additionally requires a Developer ID identity and
+  notarization, which need an Apple Developer account and are
+  not automated here.
 
 ## Two paths
 
