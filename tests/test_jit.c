@@ -338,6 +338,62 @@ static void test_index_load_fast_path_differential(void) {
         "end\n");
 }
 
+static void test_general_peephole_differential(void) {
+    /* Constant-operand, compare-jump, and local-update fusions in
+       general code, including sized-numeric and string fallbacks
+       through the kind check. */
+    expect_differential(
+        "function work(n: int) -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tvar i: int = 0\n"
+        "\tvar small: i32 = 1\n"
+        "\tvar text: string = \"x\"\n"
+        "\twhile i < n:\n"
+        "\t\ttotal = total + i * 3 - i % 7\n"
+        "\t\tif total > 1000:\n"
+        "\t\t\ttotal = total - 500\n"
+        "\t\tend\n"
+        "\t\tsmall = small + 1\n"
+        "\t\ttext = text + \"y\"\n"
+        "\t\tif len(text) > 10:\n"
+        "\t\t\ttext = \"x\"\n"
+        "\t\tend\n"
+        "\t\ti = i + 1\n"
+        "\tend\n"
+        "\tprint(text)\n"
+        "\treturn total + int(small)\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(work(100))\n"
+        "end\n");
+    expect_differential(
+        "function work(x: float) -> string:\n"
+        "\tif x < 1.5:\n"
+        "\t\treturn \"low\"\n"
+        "\tend\n"
+        "\tif x >= 1.5:\n"
+        "\t\treturn \"high\"\n"
+        "\tend\n"
+        "\treturn \"nan\"\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar big: float = 1e308\n"
+        "\tvar inf: float = big * 10.0\n"
+        "\tprint(work(1.0))\n"
+        "\tprint(work(2.0))\n"
+        "\tprint(work(inf - inf))\n"
+        "end\n");
+    expect_differential(
+        "function work(n: int) -> int:\n"
+        "\tvar total: int = n\n"
+        "\ttotal = total + 9223372036854775807\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(work(1))\n"
+        "end\n");
+}
+
 static void test_mixed_jit_vm_calls(void) {
     /* hot() compiles on the scalar path; label() uses strings and
        compiles on the general path; each calls across the boundary. */
@@ -1009,6 +1065,7 @@ int main(void) {
     RUN_TEST(test_direct_scalar_calls);
     RUN_TEST(test_scalar_peephole_differential);
     RUN_TEST(test_index_load_fast_path_differential);
+    RUN_TEST(test_general_peephole_differential);
     RUN_TEST(test_mixed_jit_vm_calls);
     RUN_TEST(test_jit_calls_vm_callee);
     RUN_TEST(test_generic_instantiation_jit);
