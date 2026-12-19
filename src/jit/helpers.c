@@ -37,6 +37,13 @@ _Static_assert(offsetof(FreyaJitFrame, suspended) == 104,
 _Static_assert(offsetof(FreyaJitFrame, yield_value) == 112,
                "frame layout");
 _Static_assert(offsetof(FreyaValue, kind) == 0, "value layout");
+_Static_assert(offsetof(FreyaArray, refcount) == 0, "array layout");
+_Static_assert(offsetof(FreyaArray, length) == 8, "array layout");
+_Static_assert(offsetof(FreyaArray, gc_color) == 24, "array layout");
+_Static_assert(offsetof(FreyaArray, gc_buffered) == 28, "array layout");
+_Static_assert(offsetof(FreyaArray, items) == 40, "array layout");
+_Static_assert(offsetof(FreyaString, length) == 8, "string layout");
+_Static_assert(offsetof(FreyaString, data) == 24, "string layout");
 _Static_assert(offsetof(FreyaJitContext, error_code) == 8, "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, depth_ptr) == 24, "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, scalar_entries) == 32,
@@ -443,8 +450,7 @@ void freya_jit_make_cell(FreyaValue *sp) {
 }
 
 void freya_jit_concat(FreyaValue *sp) {
-    FreyaValue joined = freya_value_string_concat(&sp[-2], &sp[-1]);
-    freya_value_release(sp[-2]);
-    freya_value_release(sp[-1]);
-    sp[-2] = joined;
+    /* Append consumes both operands and grows a uniquely owned
+       left temporary in place; a shared left is copied. */
+    sp[-2] = freya_value_string_append(sp[-2], sp[-1]);
 }

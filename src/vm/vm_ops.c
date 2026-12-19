@@ -797,10 +797,12 @@ void freya_vm_op_build_enum(FreyaVm *vm, uint16_t index, uint16_t variant) {
 void freya_vm_op_concat(FreyaVm *vm) {
     FreyaValue right = freya_vm_pop(vm);
     FreyaValue left = freya_vm_pop(vm);
-    FreyaValue joined = freya_value_string_concat(&left, &right);
-    freya_value_release(left);
-    freya_value_release(right);
-    freya_vm_push(vm, joined);
+    /* Append consumes both: a uniquely owned left temporary
+       (refcount 1, e.g. the result of a previous concat) grows
+       in place; a shared left is copied, never mutated. The
+       s += x shape reaches refcount 1 through the writeback
+       peek in the CONCAT case of freya_vm_execute. */
+    freya_vm_push(vm, freya_value_string_append(left, right));
 }
 
 void freya_vm_op_enum_tag(FreyaVm *vm) {

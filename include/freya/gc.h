@@ -49,6 +49,9 @@
 /* Hooks called by the value layer. */
 void freya_gc_on_array_decrement(FreyaArray *array);
 void freya_gc_on_array_free(FreyaArray *array);
+/* A uniquely owned array grew and moved; retarget its possible-
+   root buffer entry, if any, from the old address to the new. */
+void freya_gc_on_array_move(FreyaArray *from, FreyaArray *to);
 void freya_gc_on_allocation(void);
 
 /* Collect unreachable cycles now. Safe to call at any point where

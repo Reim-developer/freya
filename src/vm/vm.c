@@ -735,9 +735,40 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_ENUM_PAYLOAD:
             freya_vm_op_enum_payload(vm);
             break;
-        case FREYA_OPCODE_CONCAT:
+        case FREYA_OPCODE_CONCAT: {
+            /* Copy-on-write for s += x (and s = s + x): when the
+               next instruction stores the result straight back
+               into the local the left operand came from, and the
+               left string's only owners are that local (or its
+               captured-var cell slot) and the operand temporary
+               (refcount 2), no alias can observe an in-place
+               append. Release the local's reference first so the
+               append sees a uniquely owned temporary; the store
+               that follows writes the result into the voided
+               slot. Any alias makes the refcount 3 or more and
+               the concat copies, as documented. */
+            if (frame->ip + 2 < chunk->count &&
+                chunk->code[frame->ip] == FREYA_OPCODE_STORE_LOCAL &&
+                vm->stack_count >= 2) {
+                uint16_t slot = (uint16_t)(
+                    chunk->code[frame->ip + 1] |
+                    ((uint16_t)chunk->code[frame->ip + 2] << 8));
+                FreyaValue left = vm->stack[vm->stack_count - 2];
+                FreyaValue *target = &vm->stack[frame->base + slot];
+                FreyaValue *held = target->kind == FREYA_TYPE_CELL
+                                       ? &target->array->items[0]
+                                       : target;
+                if (left.kind == FREYA_TYPE_STRING &&
+                    left.string->refcount == 2 &&
+                    held->kind == FREYA_TYPE_STRING &&
+                    held->string == left.string) {
+                    *held = freya_value_void();
+                    freya_value_release(left);
+                }
+            }
             freya_vm_op_concat(vm);
             break;
+        }
         case FREYA_OPCODE_NOT: {
             FreyaValue operand = freya_vm_pop(vm);
             freya_vm_push(vm, freya_value_bool(!operand.bool_value));

@@ -1062,6 +1062,59 @@ static FreyaValue array_copy(FreyaValue source, size_t length) {
     return result;
 }
 
+/* Copy-on-write uniqueness for array mutating methods. The
+   documented semantics write back a new array so aliases never
+   observe push/pop/insert/remove/sort/reverse; mutating in place
+   is indistinguishable exactly when no alias can observe it:
+   either the receiver temporary is the sole owner (refcount 1),
+   or the only other owner is the writeback local itself (or its
+   captured-var cell slot) holding this same array (refcount 2).
+   Any alias, iterator source, cell, element, or closure capture
+   of the array itself adds a reference and forces the copy.
+   Returns the writeback slot (cell-aware) or NULL. The pointer
+   is only valid until the VM stack can move, so callers refresh
+   it after any call; growth itself does not move the stack. */
+static FreyaValue *array_writeback_slot(FreyaVm *vm, FreyaVmFrame *frame,
+                                        uint16_t writeback) {
+    FreyaValue *target;
+    if (writeback == 0xFFFFu) {
+        return NULL;
+    }
+    target = &vm->stack[frame->base + writeback];
+    if (target->kind == FREYA_TYPE_CELL) {
+        return &target->array->items[0];
+    }
+    return target;
+}
+
+static int array_receiver_unique(FreyaVm *vm, FreyaVmFrame *frame,
+                                 uint16_t writeback, FreyaValue receiver) {
+    FreyaValue *slot;
+    if (receiver.array->refcount == 1) {
+        return 1;
+    }
+    if (receiver.array->refcount != 2) {
+        return 0;
+    }
+    slot = array_writeback_slot(vm, frame, writeback);
+    return slot != NULL && slot->kind == FREYA_TYPE_ARRAY &&
+           slot->array == receiver.array;
+}
+
+/* After in-place growth the array object may have moved; point
+   the writeback slot at the new address immediately so no stale
+   copy of the old pointer survives into allocation or writeback.
+   Ownership is unchanged: slot and receiver temporary remain the
+   two owners the uniqueness proof counted. */
+static void array_refresh_writeback(FreyaVm *vm, FreyaVmFrame *frame,
+                                    uint16_t writeback,
+                                    FreyaValue receiver) {
+    FreyaValue *slot = array_writeback_slot(vm, frame, writeback);
+    if (slot != NULL && slot->kind == FREYA_TYPE_ARRAY) {
+        *slot = receiver;
+    }
+}
+
 static int natural_compare(const FreyaValue *left, const FreyaValue *right) {
     if (left->kind == FREYA_TYPE_STRING) {
         return freya_vm_string_compare(left, right);
@@ -1425,14 +1478,38 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         }
         break;
     case FREYA_CORE_ARRAY_PUSH: {
-        FreyaValue grown = array_copy(receiver, receiver.array->length + 1);
-        grown.array->items[receiver.array->length] =
-            freya_value_retain(args[1]);
-        result = grown;
+        if (array_receiver_unique(vm, frame, writeback, receiver)) {
+            freya_value_array_reserve(&receiver,
+                                      receiver.array->length + 1);
+            array_refresh_writeback(vm, frame, writeback, receiver);
+            receiver.array->items[receiver.array->length] =
+                freya_value_retain(args[1]);
+            receiver.array->length++;
+            result = receiver;
+            args[0] = freya_value_void();
+        } else {
+            FreyaValue grown =
+                array_copy(receiver, receiver.array->length + 1);
+            grown.array->items[receiver.array->length] =
+                freya_value_retain(args[1]);
+            result = grown;
+        }
         break;
     }
     case FREYA_CORE_ARRAY_POP:
-        if (receiver.array->length == 0) {
+        if (array_receiver_unique(vm, frame, writeback, receiver)) {
+            if (receiver.array->length == 0) {
+                result = option_value(vm, aux, 0, freya_value_void());
+            } else {
+                FreyaValue last = receiver.array
+                                      ->items[receiver.array->length - 1];
+                receiver.array->length--;
+                receiver.array->items[receiver.array->length] =
+                    freya_value_void();
+                result = option_value(vm, aux, 1, last);
+            }
+            /* Receiver stays in args[0] for the writeback below. */
+        } else if (receiver.array->length == 0) {
             result = option_value(vm, aux, 0, freya_value_void());
             /* Receiver is unchanged; write back a copy below. */
             args[0] = array_copy(receiver, receiver.array->length);
@@ -1460,6 +1537,20 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             break;
         }
         at = (size_t)index;
+        if (array_receiver_unique(vm, frame, writeback, receiver)) {
+            freya_value_array_reserve(&receiver,
+                                      receiver.array->length + 1);
+            array_refresh_writeback(vm, frame, writeback, receiver);
+            memmove(receiver.array->items + at + 1,
+                    receiver.array->items + at,
+                    (receiver.array->length - at) *
+                        sizeof *receiver.array->items);
+            receiver.array->items[at] = freya_value_retain(args[2]);
+            receiver.array->length++;
+            result = receiver;
+            args[0] = freya_value_void();
+            break;
+        }
         grown = freya_value_array(receiver.array->length + 1);
         for (i = 0; i < at; i++) {
             grown.array->items[i] =
@@ -1480,12 +1571,27 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         size_t write = 0;
         if (index < 0 || (uint64_t)index >= receiver.array->length) {
             result = option_value(vm, aux, 0, freya_value_void());
-            args[0] = array_copy(receiver, receiver.array->length);
-            freya_value_release(receiver);
-            receiver = args[0];
+            if (!array_receiver_unique(vm, frame, writeback,
+                                       receiver)) {
+                args[0] = array_copy(receiver, receiver.array->length);
+                freya_value_release(receiver);
+                receiver = args[0];
+            }
             break;
         }
         at = (size_t)index;
+        if (array_receiver_unique(vm, frame, writeback, receiver)) {
+            FreyaValue removed = receiver.array->items[at];
+            memmove(receiver.array->items + at,
+                    receiver.array->items + at + 1,
+                    (receiver.array->length - at - 1) *
+                        sizeof *receiver.array->items);
+            receiver.array->length--;
+            receiver.array->items[receiver.array->length] =
+                freya_value_void();
+            result = option_value(vm, aux, 1, removed);
+            break;
+        }
         shrunk = freya_value_array(receiver.array->length - 1);
         for (i = 0; i < receiver.array->length; i++) {
             if (i != at) {
@@ -1509,7 +1615,17 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     }
     case FREYA_CORE_ARRAY_SORT: {
-        FreyaValue sorted = array_copy(receiver, receiver.array->length);
+        FreyaValue sorted;
+        if (argc == 1 &&
+            array_receiver_unique(vm, frame, writeback, receiver)) {
+            /* No comparator, so no user code runs during the sort
+               and nobody can observe the intermediate order. With
+               a comparator the copy is kept: it could capture and
+               mutate the receiver while sorting. */
+            sorted = freya_value_retain(receiver);
+        } else {
+            sorted = array_copy(receiver, receiver.array->length);
+        }
         FreyaValue *scratch = (FreyaValue *)freya_vm_xrealloc(
             NULL, (sorted.array->length == 0 ? 1 : sorted.array->length) *
                       sizeof *scratch);
@@ -1520,12 +1636,24 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     }
     case FREYA_CORE_ARRAY_REVERSE: {
-        FreyaValue reversed = freya_value_array(receiver.array->length);
-        for (i = 0; i < receiver.array->length; i++) {
-            reversed.array->items[i] = freya_value_retain(
-                receiver.array->items[receiver.array->length - 1 - i]);
+        if (array_receiver_unique(vm, frame, writeback, receiver)) {
+            size_t length = receiver.array->length;
+            for (i = 0; i < length / 2; i++) {
+                FreyaValue swap = receiver.array->items[i];
+                receiver.array->items[i] =
+                    receiver.array->items[length - 1 - i];
+                receiver.array->items[length - 1 - i] = swap;
+            }
+            result = freya_value_retain(receiver);
+        } else {
+            FreyaValue reversed =
+                freya_value_array(receiver.array->length);
+            for (i = 0; i < receiver.array->length; i++) {
+                reversed.array->items[i] = freya_value_retain(
+                    receiver.array->items[receiver.array->length - 1 - i]);
+            }
+            result = reversed;
         }
-        result = reversed;
         break;
     }
     case FREYA_CORE_ARRAY_JOIN: {
