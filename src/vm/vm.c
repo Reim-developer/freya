@@ -22,6 +22,18 @@
 typedef FreyaVmFrame Frame;
 typedef FreyaVm Vm;
 
+/* UBSan's function sanitizer verifies a type hash stored just
+   before the callee entry point. Generated JIT code carries no
+   such metadata, so the check reads the byte before the code
+   mapping and faults. The two functions that call into generated
+   code opt out of that one check; every other sanitizer check in
+   them stays on. */
+#if defined(__clang__)
+#define FREYA_CALLS_GENERATED_CODE __attribute__((no_sanitize("function")))
+#else
+#define FREYA_CALLS_GENERATED_CODE
+#endif
+
 void *freya_vm_xrealloc(void *ptr, size_t size) {
     void *grown = realloc(ptr, size == 0 ? 1 : size);
     if (grown == NULL) {
@@ -184,6 +196,7 @@ static const char *jit_error_message(int code) {
 /* Enters native code. Caller has checked the depth limit; this
    accounts the native frame and translates a recorded JIT error
    into a diagnostic exactly once. */
+FREYA_CALLS_GENERATED_CODE
 int64_t freya_vm_invoke_native(Vm *vm, size_t index, const int64_t *args) {
     FreyaJitEntry entry = vm->options.jit->code_entry(vm->jit_codes[index]);
     int64_t result;
@@ -216,6 +229,7 @@ int64_t freya_vm_invoke_native(Vm *vm, size_t index, const int64_t *args) {
    valid. On failure every slot below the frame top is still an
    owned value exactly once (helpers restore that invariant), so
    releasing the buffer contents is the exact cleanup. */
+FREYA_CALLS_GENERATED_CODE
 static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
                                  FreyaValue *closure_env,
                                  size_t writeback_slot,
