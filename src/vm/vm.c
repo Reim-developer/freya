@@ -263,8 +263,10 @@ static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
     /* A void value is all zero bytes (kind 0). */
     memset(frame.slots, 0,
            callee->max_locals * sizeof *frame.slots);
-    memcpy(frame.slots, vm->stack + vm->stack_count - argc,
-           argc * sizeof *frame.slots);
+    if (argc > 0) {
+        memcpy(frame.slots, vm->stack + vm->stack_count - argc,
+               argc * sizeof *frame.slots);
+    }
     vm->stack_count -= argc;
     if (closure_env != NULL) {
         for (i = 0; i < callee->capture_count; i++) {

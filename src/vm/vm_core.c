@@ -1085,8 +1085,10 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             items[count++] = element;
         }
         result = freya_value_array(count);
-        memcpy(result.array->items, items,
-               count * sizeof *result.array->items);
+        if (count > 0) {
+            memcpy(result.array->items, items,
+                   count * sizeof *result.array->items);
+        }
         free(items);
         break;
     }
@@ -1473,8 +1475,10 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             }
         }
         result = freya_value_array(count);
-        memcpy(result.array->items, parts,
-               count * sizeof *result.array->items);
+        if (count > 0) {
+            memcpy(result.array->items, parts,
+                   count * sizeof *result.array->items);
+        }
         free(parts);
         break;
     }
