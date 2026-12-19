@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end tests driving the real freya binary."""
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -87,6 +88,53 @@ result = program(
 check("allocation churn",
       result.returncode == 0 and result.stdout == "freya\n2\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+
+# Cycle churn: creating and dropping reference cycles in a long loop
+# stays bounded, and peak RSS is flat between 100k and 1M iterations.
+def cycle_churn(iterations):
+    source = (
+        "struct Node:\n"
+        "\titems: Node[]\n"
+        "\tvalue: int\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar total: int = 0\n"
+        f"\tfor i: int in 0..{iterations}:\n"
+        "\t\tvar nodes: Node[] = [Node { items: [], value: i }]\n"
+        "\t\tnodes[0].items = nodes\n"
+        "\t\ttotal = total + nodes[0].items[0].value\n"
+        "\tend\n"
+        "\tprint(total)\n"
+        "end\n")
+    with tempfile.NamedTemporaryFile("w", suffix=".frey",
+                                     delete=False) as handle:
+        handle.write(source)
+        path = handle.name
+    pid = os.fork()
+    if pid == 0:
+        out = os.open(path + ".out", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+        os.dup2(out, 1)
+        os.execv(FREYA if os.path.isabs(FREYA) else os.path.abspath(FREYA),
+                 [FREYA, "run", path])
+    _, status, usage = os.wait4(pid, 0)
+    output = Path(path + ".out").read_text()
+    return os.waitstatus_to_exitcode(status), output, usage.ru_maxrss
+
+rc_small, out_small, rss_small = cycle_churn(100000)
+rc_large, out_large, rss_large = cycle_churn(1000000)
+check("cycle churn 100k", rc_small == 0 and out_small == "4999950000\n",
+      f"rc={rc_small} out={out_small!r}")
+check("cycle churn 1M", rc_large == 0 and out_large == "499999500000\n",
+      f"rc={rc_large} out={out_large!r}")
+# ru_maxrss is KiB on Linux. Allow generous slack for allocator noise;
+# an uncollected cycle per iteration would grow by tens of megabytes.
+# AddressSanitizer quarantine inflates RSS in proportion to allocation
+# volume, so the flatness assertion only applies to normal builds.
+is_asan = b"__asan_init" in Path(FREYA).read_bytes()
+if not is_asan:
+    check("cycle churn RSS flat", rss_large <= rss_small + 4096,
+          f"rss 100k={rss_small} KiB 1M={rss_large} KiB")
+print(f"cycle churn peak RSS: 100k={rss_small} KiB 1M={rss_large} KiB")
 
 # main returning int sets the exit status.
 result = program("function main() -> int:\n\treturn 7\nend\n")

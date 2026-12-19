@@ -125,12 +125,20 @@ bytes.
   containing array or struct is released. Scalars are not heap
   allocated. A long-running program that drops its references runs
   in bounded memory.
-- Reference cycles are not collected. A cycle is constructible, for
-  example a `struct Node` with an `items: Node[]` field stored into
-  its own array; such a cycle leaks until the process exits. There
-  are no weak references in this version.
-- Reference counting is single-threaded. Execution is
-  single-threaded; no atomic counting is implied.
+- Reference cycles are collected automatically. A cycle is
+  constructible, for example a `struct Node` with an `items: Node[]`
+  field stored into its own array; when the last external reference
+  to such a cycle goes away, the cycle collector reclaims it without
+  user action. A cycle that is still reachable is never collected.
+  Collection runs under allocation pressure (when 256 possible cycle
+  roots are pending, or after 4096 heap allocations with roots
+  pending) and once at program exit. Acyclic values are still
+  released deterministically at their last reference, without
+  waiting for collection. There are no weak references; none are
+  needed for correctness.
+- Reference counting and cycle collection are single-threaded.
+  Execution is single-threaded; no atomic counting is implied.
+  Cooperative asynchronous execution, if added, shares this model.
 
 ## Command line
 

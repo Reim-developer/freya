@@ -1,3 +1,4 @@
+#include "runtime/gc.h"
 #include "runtime/value.h"
 #include "test_util.h"
 #include "unity.h"
@@ -202,68 +203,180 @@ static void test_value_api_retain_release(void) {
     TEST_ASSERT_EQUAL_UINT(baseline, freya_runtime_live_objects());
 }
 
-/* A reference cycle is constructible in Freya: a struct holding an
-   array of itself, stored into that same array. The type checker
-   accepts it (checked here without running), and reference counting
-   alone cannot reclaim it. The C-level half builds the same cycle,
-   shows the objects survive releasing every external reference, then
-   breaks the cycle by hand so the test process itself stays
-   leak-clean; a Freya program has no handle left to do that, so the
-   cycle leaks until process exit. */
-static void test_cycle_is_constructible_and_leaks(void) {
-    const char *source =
+/* Reference cycles are constructible in Freya and are collected
+   automatically: every shape below must return the live-object count
+   to baseline with no user action. */
+static void test_self_loop_cycle_collected(void) {
+    size_t collected_before = freya_gc_cycle_objects_collected();
+    expect_no_leak(
         "struct Node:\n"
         "\titems: Node[]\n"
+        "\tvalue: int\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar nodes: Node[] = [Node { items: [] }]\n"
+        "\tvar nodes: Node[] = [Node { items: [], value: 7 }]\n"
         "\tnodes[0].items = nodes\n"
-        "end\n";
-    FreyaArena *arena = freya_arena_new();
-    FreyaDiagList diags;
-    FreyaLexResult lexed;
-    FreyaParseResult parsed;
-    FreyaStructDecl decl;
-    FreyaStructField field;
-    FreyaValue array;
-    FreyaValue node;
-    FreyaValue *field_slot;
-    size_t baseline;
-    freya_diag_init(&diags);
-    lexed = freya_lex(arena, source, strlen(source), &diags);
-    parsed = freya_parse(arena, &lexed, &diags);
-    if (!freya_diag_has_errors(&diags)) {
-        freya_check(arena, &parsed.program, &diags);
-    }
-    TEST_ASSERT_FALSE_MESSAGE(freya_diag_has_errors(&diags),
-                              "cycle program must type-check");
-    freya_arena_free(arena);
+        "\tprint(nodes[0].items[0].value)\n"
+        "end\n",
+        "7\n");
+    TEST_ASSERT_TRUE(freya_gc_cycle_objects_collected() > collected_before);
+}
 
-    memset(&decl, 0, sizeof decl);
-    memset(&field, 0, sizeof field);
-    decl.name = "Node";
-    freya_vec_init(&decl.fields, sizeof(FreyaStructField));
-    arena = freya_arena_new();
-    FREYA_VEC_PUSH(arena, &decl.fields, FreyaStructField, field);
-    baseline = freya_runtime_live_objects();
-    array = freya_value_array(1);
-    node = freya_value_struct(&decl);
-    node.struct_fields[0] = freya_value_retain(array);
-    array.array->items[0] = node; /* ownership moves into the array */
-    freya_value_release(array);   /* external reference gone */
-    TEST_ASSERT_EQUAL_UINT_MESSAGE(
-        baseline + 2, freya_runtime_live_objects(),
-        "cycle must survive: array plus struct field array");
-    /* Break the cycle by hand: clear the struct field, then release
-       the reference it held. */
-    field_slot = &array.array->items[0].struct_fields[0];
-    {
-        FreyaValue held = *field_slot;
-        *field_slot = freya_value_void();
-        freya_value_release(held);
-    }
-    TEST_ASSERT_EQUAL_UINT(baseline, freya_runtime_live_objects());
-    freya_arena_free(arena);
+static void test_two_node_and_disjoint_cycles_collected(void) {
+    expect_no_leak(
+        "struct Node:\n"
+        "\titems: Node[]\n"
+        "\tvalue: int\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar a: Node[] = [Node { items: [], value: 1 }]\n"
+        "\tvar b: Node[] = [Node { items: a, value: 2 }]\n"
+        "\ta[0].items = b\n"
+        "\tprint(a[0].items[0].items[0].value)\n"
+        "\tfor i: int in 0..100:\n"
+        "\t\tvar c: Node[] = [Node { items: [], value: i }]\n"
+        "\t\tc[0].items = c\n"
+        "\t\tvar d: Node[] = [Node { items: [], value: i }]\n"
+        "\t\td[0].items = d\n"
+        "\tend\n"
+        "\tprint(\"done\")\n"
+        "end\n",
+        "1\ndone\n");
+}
+
+static void test_long_chain_cycle_collected(void) {
+    /* A 10000-node chain whose tail points back to the head: the
+       collector worklists are explicit, so chain length is not
+       bounded by the C call stack. */
+    expect_no_leak(
+        "struct Node:\n"
+        "\titems: Node[]\n"
+        "\tvalue: int\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar head: Node[] = [Node { items: [], value: 0 }]\n"
+        "\tvar tail: Node[] = head\n"
+        "\tfor i: int in 1..10000:\n"
+        "\t\tvar next: Node[] = [Node { items: [], value: i }]\n"
+        "\t\ttail[0].items = next\n"
+        "\t\ttail = next\n"
+        "\tend\n"
+        "\ttail[0].items = head\n"
+        "\tprint(head[0].items[0].value)\n"
+        "end\n",
+        "1\n");
+}
+
+static void test_cycle_with_hanging_tree_collected(void) {
+    expect_no_leak(
+        "struct Node:\n"
+        "\titems: Node[]\n"
+        "\ttags: string[]\n"
+        "\tvalue: int\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar shared: string = \"shared\" + \"tag\"\n"
+        "\tvar nodes: Node[] = [Node { items: [],"
+        " tags: [shared, \"x\" + \"y\"], value: 3 }]\n"
+        "\tnodes[0].items = nodes\n"
+        "\tprint(nodes[0].tags[0])\n"
+        "\tprint(shared)\n"
+        "end\n",
+        "sharedtag\nsharedtag\n");
+}
+
+static void test_reachable_cycle_survives_collection(void) {
+    /* Threshold 1 collects on every possible root: the live cycle
+       must survive with contents intact and stay mutable through
+       aliases, while dropped cycles around it are reclaimed. */
+    size_t previous = freya_gc_set_root_threshold(1);
+    size_t collections_before = freya_gc_collections();
+    expect_no_leak(
+        "struct Node:\n"
+        "\titems: Node[]\n"
+        "\tvalue: int\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar keep: Node[] = [Node { items: [], value: 1 }]\n"
+        "\tkeep[0].items = keep\n"
+        "\tvar alias: Node[] = keep\n"
+        "\tfor i: int in 0..1000:\n"
+        "\t\tvar drop: Node[] = [Node { items: [], value: i }]\n"
+        "\t\tdrop[0].items = drop\n"
+        "\t\tlet s: string = \"churn\" + \"ing\"\n"
+        "\t\tlet xs: string[] = [s, s]\n"
+        "\t\tif len(xs) == 99:\n"
+        "\t\t\tprint(s)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\talias[0].value = 42\n"
+        "\tprint(keep[0].items[0].value)\n"
+        "\tprint(keep[0].items[0].items[0].value)\n"
+        "end\n",
+        "42\n42\n");
+    TEST_ASSERT_TRUE(freya_gc_collections() > collections_before);
+    freya_gc_set_root_threshold(previous);
+}
+
+static void test_collection_mid_expression_temporaries(void) {
+    /* Aggressive collection while expression temporaries hold the
+       only references to parts of a live cycle. */
+    size_t previous = freya_gc_set_root_threshold(1);
+    expect_no_leak(
+        "struct Node:\n"
+        "\titems: Node[]\n"
+        "\tvalue: int\n"
+        "end\n"
+        "function total(nodes: Node[]) -> int:\n"
+        "\treturn nodes[0].value + nodes[0].items[0].value\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar keep: Node[] = [Node { items: [], value: 5 }]\n"
+        "\tkeep[0].items = keep\n"
+        "\tvar many: Node[][] = [keep, keep, keep]\n"
+        "\tprint(total(many[1]) + total(many[2]))\n"
+        "\tprint([keep[0].value, keep[0].items[0].value][1])\n"
+        "end\n",
+        "20\n5\n");
+    freya_gc_set_root_threshold(previous);
+}
+
+static void test_error_path_with_live_cycle(void) {
+    expect_error_no_leak(
+        "struct Node:\n"
+        "\titems: Node[]\n"
+        "\tvalue: int\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar nodes: Node[] = [Node { items: [], value: 1 }]\n"
+        "\tnodes[0].items = nodes\n"
+        "\tlet xs: int[] = [1]\n"
+        "\tprint(xs[9])\n"
+        "end\n");
+}
+
+static void test_cycle_churn_bounded(void) {
+    size_t baseline = freya_runtime_live_objects();
+    size_t collections_before = freya_gc_collections();
+    RunResult result = run_source(
+        "struct Node:\n"
+        "\titems: Node[]\n"
+        "\tvalue: int\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..200000:\n"
+        "\t\tvar nodes: Node[] = [Node { items: [], value: i }]\n"
+        "\t\tnodes[0].items = nodes\n"
+        "\t\tlet s: string = \"mixed\" + \"churn\"\n"
+        "\t\ttotal = total + nodes[0].value + len(s)\n"
+        "\tend\n"
+        "\tprint(total)\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline, freya_runtime_live_objects(),
+                                   "cycles leaked in churn loop");
+    TEST_ASSERT_TRUE(freya_gc_collections() > collections_before);
 }
 
 int main(void) {
@@ -277,6 +390,13 @@ int main(void) {
     RUN_TEST(test_error_mid_expression_releases_temporaries);
     RUN_TEST(test_reassignment_churn_bounded);
     RUN_TEST(test_value_api_retain_release);
-    RUN_TEST(test_cycle_is_constructible_and_leaks);
+    RUN_TEST(test_self_loop_cycle_collected);
+    RUN_TEST(test_two_node_and_disjoint_cycles_collected);
+    RUN_TEST(test_long_chain_cycle_collected);
+    RUN_TEST(test_cycle_with_hanging_tree_collected);
+    RUN_TEST(test_reachable_cycle_survives_collection);
+    RUN_TEST(test_collection_mid_expression_temporaries);
+    RUN_TEST(test_error_path_with_live_cycle);
+    RUN_TEST(test_cycle_churn_bounded);
     return UNITY_END();
 }
