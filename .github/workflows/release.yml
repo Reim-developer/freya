@@ -1,0 +1,65 @@
+name: Release artifacts
+
+# Builds the //:dist distribution archive for each tier-1
+# platform and uploads it as a workflow artifact. This workflow
+# never publishes a release: tagging and publishing stay manual
+# decisions, and a tag push only produces draft artifacts here.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  dist:
+    name: "Dist: ${{ matrix.name }}"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86-64
+            slug: linux-x86_64
+            os: ubuntu-24.04
+          - name: Linux ARM64
+            slug: linux-arm64
+            os: ubuntu-24.04-arm
+          - name: macOS ARM64
+            slug: macos-arm64
+            os: macos-15
+          - name: macOS x86-64
+            slug: macos-x86_64
+            os: macos-15-intel
+          - name: Windows x86-64
+            slug: windows-x86_64
+            os: windows-2025
+          - name: Windows ARM64
+            slug: windows-arm64
+            os: windows-11-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: release-${{ matrix.slug }}
+          repository-cache: true
+      - name: Build distribution archive
+        run: bazel build --config=release //:dist
+      - name: Name artifact
+        shell: bash
+        run: cp bazel-bin/dist.tar.gz "freya-${{ matrix.slug }}.tar.gz"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: freya-${{ matrix.slug }}
+          path: freya-${{ matrix.slug }}.tar.gz
+          if-no-files-found: error
