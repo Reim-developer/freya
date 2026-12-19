@@ -108,6 +108,26 @@ path that is neither a `.frey` file nor a directory. Discovery,
 order, setup and teardown, output capture, and the summary format
 are specified in [Native testing](advanced/testing.md).
 
+## freya fmt
+
+```sh
+freya fmt main.frey
+freya fmt --check main.frey lib.frey
+```
+
+Formats each file into the canonical layout, in the shape of
+`rustfmt`: tab indentation by block depth, canonical spacing
+between tokens, comments preserved in place, blank lines collapsed
+to one, and a final newline. Logical lines are preserved as
+written; the formatter never joins or splits a line, so formatting
+cannot change what a program does, and it is idempotent: formatting
+formatted source returns it unchanged. Without `--check`, files
+whose formatting differs are rewritten in place. With `--check`,
+nothing is written, each unformatted file is named on stdout, and
+the exit status is 1 when any file is not formatted, which makes it
+usable as a CI gate. A file that does not lex is reported with its
+diagnostic and left untouched.
+
 ## Building and installing
 
 ```sh
@@ -130,3 +150,4 @@ static libraries under `lib/`, the public headers under
 ---
 
 Previous: [std/testing](stdlib/testing.md) | Next: [Native testing](advanced/testing.md)
+

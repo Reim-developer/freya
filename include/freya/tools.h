@@ -1,0 +1,29 @@
+#ifndef FREYA_TOOLS_H
+#define FREYA_TOOLS_H
+
+#include <stddef.h>
+#include <stdio.h>
+
+#include "freya/core.h"
+
+/* Developer tools behind the freya fmt command. Each entry point is explicit about its streams and
+   returns a process exit status: 0 on success, 1 on a program or
+   formatting error, 2 on a usage or file error. */
+
+/* Formats Freya source into the canonical layout: tab indentation
+   by block depth, one statement per logical line as written,
+   canonical spacing between tokens, comments preserved in place,
+   blank lines collapsed to one, and a final newline. The result
+   is idempotent: formatting formatted source returns it unchanged.
+   Returns a malloc'd string the caller frees, or NULL with
+   diagnostics appended when the source does not lex. */
+char *freya_format_source(FreyaArena *arena, const char *source,
+                          size_t length, FreyaDiagList *diags);
+
+/* freya fmt [--check] <file.frey> [file.frey ...]: without --check
+   each file is rewritten in place when its formatting differs;
+   with --check nothing is written and the status is 1 when any
+   file is not formatted, naming each such file on out. */
+int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err);
+
+#endif

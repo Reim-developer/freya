@@ -115,6 +115,6 @@ pub function partition<T>(xs: T[], keep: fn(T) -> bool) -> (T[], T[]):
 		else:
 			no.push(x)
 		end
-		end
+	end
 	return (yes, no)
 end

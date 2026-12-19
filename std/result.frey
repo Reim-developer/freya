@@ -73,6 +73,6 @@ pub function collect<T, E>(values: Result<T, E>[]) -> Result<T[], E>:
 				return Err(error)
 			end
 		end
-		end
+	end
 	return Ok(collected)
 end

@@ -376,6 +376,19 @@ cc_library(
     ],
 )
 
+# Developer tools behind freya fmt, freya repl, and freya debug.
+cc_library(
+    name = "freya_tools",
+    srcs = ["src/tools/format.c"],
+    hdrs = ["include/freya/tools.h"],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [":freya_lexer"],
+)
+
 FREYA_LIBRARIES = [
     ":freya_bytecode",
     ":freya_checker",
@@ -387,6 +400,7 @@ FREYA_LIBRARIES = [
     ":freya_parser",
     ":freya_runtime",
     ":freya_testing",
+    ":freya_tools",
     ":freya_vm",
 ]
 
@@ -406,6 +420,7 @@ cc_binary(
         ":freya_jit",
         ":freya_loader",
         ":freya_testing",
+        ":freya_tools",
         ":freya_vm",
     ],
 )
@@ -527,6 +542,7 @@ UNITY_TESTS = [
     "test_propagation",
     "test_stdlib",
     "test_testing",
+    "test_tools",
     "test_traits",
     "test_tuples",
     "test_unicode",
