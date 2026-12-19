@@ -1,6 +1,7 @@
 #include "freya/compiler.h"
 
 #include "compiler/monomorphize.h"
+#include "core/alloc.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -10,15 +11,6 @@
    every local declared in it, on normal, break, continue, and
    return paths alike, matching the ownership discipline in
    freya/value.h. */
-
-static void *xrealloc(void *ptr, size_t size) {
-    void *grown = realloc(ptr, size == 0 ? 1 : size);
-    if (grown == NULL) {
-        fputs("freya: out of memory\n", stderr);
-        exit(2);
-    }
-    return grown;
-}
 
 typedef struct {
     const char *name; /* NULL for hidden slots */
@@ -81,8 +73,8 @@ static void emit_byte(Compiler *compiler, uint8_t byte, FreyaSpan span) {
     FreyaChunk *chunk = compiler->chunk;
     if (chunk->count == chunk->capacity) {
         chunk->capacity = chunk->capacity == 0 ? 64 : chunk->capacity * 2;
-        chunk->code = (uint8_t *)xrealloc(chunk->code, chunk->capacity);
-        chunk->spans = (FreyaSpan *)xrealloc(
+        chunk->code = (uint8_t *)freya_xrealloc(chunk->code, chunk->capacity);
+        chunk->spans = (FreyaSpan *)freya_xrealloc(
             chunk->spans, chunk->capacity * sizeof *chunk->spans);
     }
     chunk->code[chunk->count] = byte;
@@ -134,7 +126,7 @@ static size_t add_constant(Compiler *compiler, FreyaValue value,
     if (chunk->constant_count == chunk->constant_capacity) {
         chunk->constant_capacity =
             chunk->constant_capacity == 0 ? 16 : chunk->constant_capacity * 2;
-        chunk->constants = (FreyaValue *)xrealloc(
+        chunk->constants = (FreyaValue *)freya_xrealloc(
             chunk->constants,
             chunk->constant_capacity * sizeof *chunk->constants);
     }
@@ -157,7 +149,7 @@ static size_t declare_local(Compiler *compiler, const char *name) {
     if (compiler->local_count == compiler->local_capacity) {
         compiler->local_capacity =
             compiler->local_capacity == 0 ? 32 : compiler->local_capacity * 2;
-        compiler->locals = (Local *)xrealloc(
+        compiler->locals = (Local *)freya_xrealloc(
             compiler->locals, compiler->local_capacity * sizeof *compiler->locals);
     }
     local = &compiler->locals[compiler->local_count++];
@@ -182,7 +174,7 @@ static size_t declare_local(Compiler *compiler, const char *name) {
                 compiler->debug_local_capacity == 0
                     ? 32
                     : compiler->debug_local_capacity * 2;
-            compiler->debug_locals = (FreyaDebugLocal *)xrealloc(
+            compiler->debug_locals = (FreyaDebugLocal *)freya_xrealloc(
                 compiler->debug_locals,
                 compiler->debug_local_capacity *
                     sizeof *compiler->debug_locals);
@@ -497,7 +489,7 @@ typedef struct {
 static void jump_list_push(JumpList *list, size_t offset) {
     if (list->count == list->capacity) {
         list->capacity = list->capacity == 0 ? 8 : list->capacity * 2;
-        list->offsets = (size_t *)xrealloc(list->offsets,
+        list->offsets = (size_t *)freya_xrealloc(list->offsets,
                                            list->capacity *
                                                sizeof *list->offsets);
     }
@@ -2006,7 +1998,7 @@ static Loop *push_loop(Compiler *compiler, size_t locals_mark,
     if (compiler->loop_count == compiler->loop_capacity) {
         compiler->loop_capacity =
             compiler->loop_capacity == 0 ? 8 : compiler->loop_capacity * 2;
-        compiler->loops = (Loop *)xrealloc(
+        compiler->loops = (Loop *)freya_xrealloc(
             compiler->loops, compiler->loop_capacity * sizeof *compiler->loops);
     }
     loop = &compiler->loops[compiler->loop_count++];
@@ -2021,7 +2013,7 @@ static void record_jump(size_t **jumps, size_t *count, size_t *capacity,
                         size_t offset) {
     if (*count == *capacity) {
         *capacity = *capacity == 0 ? 8 : *capacity * 2;
-        *jumps = (size_t *)xrealloc(*jumps, *capacity * sizeof **jumps);
+        *jumps = (size_t *)freya_xrealloc(*jumps, *capacity * sizeof **jumps);
     }
     (*jumps)[(*count)++] = offset;
 }
@@ -2574,7 +2566,7 @@ static void compile_function(Compiler *compiler,
     out->capture_count = function->captures.count;
     out->return_kind = function->return_type->kind;
     out->is_generator = function->is_generator;
-    out->param_kinds = (FreyaTypeKind *)xrealloc(
+    out->param_kinds = (FreyaTypeKind *)freya_xrealloc(
         NULL, (out->arity == 0 ? 1 : out->arity) * sizeof *out->param_kinds);
     for (i = 0; i < function->params.count; i++) {
         const FreyaParam *param =
@@ -3132,7 +3124,7 @@ static size_t reflect_descriptor_index(Compiler *compiler,
                 ? 8
                 : compiled->reflect_descriptor_capacity * 2;
         compiled->reflect_descriptors =
-            (FreyaReflectDescriptor **)xrealloc(
+            (FreyaReflectDescriptor **)freya_xrealloc(
                 compiled->reflect_descriptors,
                 compiled->reflect_descriptor_capacity *
                     sizeof *compiled->reflect_descriptors);
@@ -3185,15 +3177,15 @@ FreyaCompiledProgram *freya_compile_with_options(
     }
     reflect_append_instantiations(arena, program, &registry);
     memset(&compiler, 0, sizeof compiler);
-    compiled = (FreyaCompiledProgram *)xrealloc(NULL, sizeof *compiled);
+    compiled = (FreyaCompiledProgram *)freya_xrealloc(NULL, sizeof *compiled);
     memset(compiled, 0, sizeof *compiled);
     compiled->function_count = program->functions.count;
-    compiled->functions = (FreyaCompiledFunction *)xrealloc(
+    compiled->functions = (FreyaCompiledFunction *)freya_xrealloc(
         NULL, compiled->function_count * sizeof *compiled->functions);
     memset(compiled->functions, 0,
            compiled->function_count * sizeof *compiled->functions);
     compiled->enum_count = program->enums.count;
-    compiled->enums = (const FreyaEnumDecl **)xrealloc(
+    compiled->enums = (const FreyaEnumDecl **)freya_xrealloc(
         NULL, (compiled->enum_count == 0 ? 1 : compiled->enum_count) *
                   sizeof *compiled->enums);
     for (i = 0; i < compiled->enum_count; i++) {
@@ -3201,7 +3193,7 @@ FreyaCompiledProgram *freya_compile_with_options(
             (const FreyaEnumDecl *)freya_vec_get(&program->enums, i);
     }
     compiled->struct_count = program->structs.count;
-    compiled->structs = (const FreyaStructDecl **)xrealloc(
+    compiled->structs = (const FreyaStructDecl **)freya_xrealloc(
         NULL, compiled->struct_count * sizeof *compiled->structs);
     for (i = 0; i < compiled->struct_count; i++) {
         compiled->structs[i] =
@@ -3231,7 +3223,7 @@ FreyaCompiledProgram *freya_compile_with_options(
             compiled->test_count++;
         }
     }
-    compiled->tests = (FreyaCompiledTest *)xrealloc(
+    compiled->tests = (FreyaCompiledTest *)freya_xrealloc(
         NULL, (compiled->test_count == 0 ? 1 : compiled->test_count) *
                   sizeof *compiled->tests);
     {

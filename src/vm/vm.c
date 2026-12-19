@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "core/alloc.h"
 #include "core/utf8.h"
 #include "freya/gc.h"
 #include "freya/value.h"
@@ -34,13 +35,10 @@ typedef FreyaVm Vm;
 #define FREYA_CALLS_GENERATED_CODE
 #endif
 
+/* Kept as the VM-internal name (declared in vm/internal.h);
+   the fatal-allocation behavior itself lives in core. */
 void *freya_vm_xrealloc(void *ptr, size_t size) {
-    void *grown = realloc(ptr, size == 0 ? 1 : size);
-    if (grown == NULL) {
-        fputs("freya: out of memory\n", stderr);
-        exit(2);
-    }
-    return grown;
+    return freya_xrealloc(ptr, size);
 }
 
 void freya_vm_ensure_stack(Vm *vm, size_t extra) {

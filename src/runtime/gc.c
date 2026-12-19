@@ -3,6 +3,8 @@
 
 #include <stdlib.h>
 
+#include "core/alloc.h"
+
 #define FREYA_GC_DEFAULT_ROOT_THRESHOLD 256
 #define FREYA_GC_ALLOCATION_INTERVAL 4096
 
@@ -15,15 +17,6 @@ static size_t collections;
 static size_t cycle_objects_collected;
 static int collecting;
 
-static void *gc_xrealloc(void *ptr, size_t size) {
-    void *grown = realloc(ptr, size == 0 ? 1 : size);
-    if (grown == NULL) {
-        fputs("freya: out of memory\n", stderr);
-        exit(2);
-    }
-    return grown;
-}
-
 /* Growable worklist of array objects; explicit stacks keep long
    cycle chains off the C call stack. */
 typedef struct ArrayStack {
@@ -35,7 +28,7 @@ typedef struct ArrayStack {
 static void stack_push(ArrayStack *stack, FreyaArray *array) {
     if (stack->count == stack->capacity) {
         stack->capacity = stack->capacity == 0 ? 64 : stack->capacity * 2;
-        stack->items = (FreyaArray **)gc_xrealloc(
+        stack->items = (FreyaArray **)freya_xrealloc(
             stack->items, stack->capacity * sizeof *stack->items);
     }
     stack->items[stack->count++] = array;
@@ -250,7 +243,7 @@ void freya_gc_on_array_decrement(FreyaArray *array) {
     if (!array->gc_buffered) {
         if (roots_count == roots_capacity) {
             roots_capacity = roots_capacity == 0 ? 64 : roots_capacity * 2;
-            roots = (FreyaArray **)gc_xrealloc(roots,
+            roots = (FreyaArray **)freya_xrealloc(roots,
                                                roots_capacity * sizeof *roots);
         }
         roots[roots_count++] = array;

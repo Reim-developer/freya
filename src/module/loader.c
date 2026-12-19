@@ -17,6 +17,7 @@
 #include <unistd.h>
 #endif
 
+#include "core/alloc.h"
 #include "freya/lexer.h"
 #include "freya/parser.h"
 
@@ -125,8 +126,7 @@ static char *arena_join(Loader *loader, const char *first,
     char *at;
     if (first_length > SIZE_MAX - extra ||
         second_length > SIZE_MAX - extra - first_length) {
-        fputs("freya: out of memory\n", stderr);
-        exit(2);
+        freya_oom();
     }
     joined = (char *)freya_arena_alloc(
         loader->arena, first_length + second_length + extra);
@@ -189,8 +189,7 @@ static const char *normalize_path(Loader *loader, const char *path) {
         const char *part = *(const char **)freya_vec_get(&parts, i);
         size_t length = strlen(part) + (i > 0 ? 1 : 0);
         if (length > SIZE_MAX - 1 - total) {
-            fputs("freya: out of memory\n", stderr);
-            exit(2);
+            freya_oom();
         }
         total += length;
     }
