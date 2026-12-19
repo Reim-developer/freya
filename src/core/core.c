@@ -46,8 +46,17 @@ void freya_arena_free(FreyaArena *arena) {
     free(arena);
 }
 
+/* MSVC in C11 mode does not provide max_align_t; a union of the
+   widest fundamental types has the same alignment purpose. */
+typedef union {
+    long double long_double_value;
+    void *pointer_value;
+    long long long_long_value;
+    double double_value;
+} FreyaMaxAlign;
+
 void *freya_arena_alloc(FreyaArena *arena, size_t size) {
-    const size_t alignment = _Alignof(max_align_t);
+    const size_t alignment = _Alignof(FreyaMaxAlign);
     size_t aligned = (size + alignment - 1) & ~(alignment - 1);
     struct FreyaArenaBlock *block = arena->head;
     void *result;
