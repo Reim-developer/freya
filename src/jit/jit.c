@@ -122,8 +122,12 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
     frame_bytes = (function->max_locals + max_stack + 2) * 8;
     frame_bytes = (frame_bytes + 15) & ~(size_t)15;
 #if FREYA_JIT_WINDOWS
-    /* Shadow space for helper calls, below the operand slots. */
-    frame_bytes += 32;
+    /* Shadow space and the fifth-argument slot for helper calls,
+       below the operand slots. The extra operand-stack height
+       keeps a call's argument array, which sits at the operand
+       top, from reaching down into that space at shallow depth,
+       where the callee may spill its register arguments. */
+    frame_bytes += 32 + max_stack * 8;
 #endif
     /* Prologue. */
     FREYA_JIT_EMIT(&gen, 0x55);                        /* push rbp */
@@ -443,7 +447,7 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
             size_t jne_pos;
 #if FREYA_JIT_WINDOWS
             if (argc == 0) {
-                FREYA_JIT_EMIT(&gen, 0x49, 0x89, 0xe2); /* mov rdx, r12 */
+                FREYA_JIT_EMIT(&gen, 0x4c, 0x89, 0xe2); /* mov rdx, r12 */
             } else {
                 FREYA_JIT_EMIT(&gen, 0x49, 0x8d, 0x94, 0x24); /* lea rdx,[r12-n] */
                 freya_emit_u32(&gen.code,

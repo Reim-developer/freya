@@ -180,7 +180,7 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
         patch_here(gen, slow[i]);
     }
 #if FREYA_JIT_WINDOWS
-    EMIT(gen, 0x49, 0x89, 0xe1); /* mov rcx, r12 */
+    EMIT(gen, 0x4c, 0x89, 0xe1); /* mov rcx, r12 */
     EMIT(gen, 0x48, 0x89, 0xf2); /* mov rdx, rsi */
 #else
     EMIT(gen, 0x4c, 0x89, 0xe7); /* mov rdi, r12 */
