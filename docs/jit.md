@@ -5,7 +5,14 @@ with a baseline method JIT. A function becomes hot after 100 calls;
 below that threshold it runs on the bytecode VM and pays no JIT
 cost. `freya run --no-jit <file.frey>` disables the JIT entirely.
 On other platforms and architectures every function stays on the
-VM, with no behavior change.
+VM, with no behavior change. That includes Windows and macOS on
+x86-64 (the native code uses the System V calling convention and
+POSIX executable-memory mapping; Windows would need a different
+calling convention plus VirtualAlloc/VirtualProtect, and macOS
+hardened-runtime processes need the allow-jit entitlement for
+executable memory) and every ARM64 target, where no code
+generator exists yet. The VM is the portable reference semantics
+on all of them.
 
 ## Supported subset
 

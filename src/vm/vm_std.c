@@ -9,6 +9,11 @@
 #include <string.h>
 #include <time.h>
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 /* Core stdlib (std.name): file text IO, stdin line, argv, env,
    time, sleep, seeded random, exit. File failures are Result
    values carrying the path and the OS error text; they are never
@@ -334,11 +339,24 @@ void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     }
     case FREYA_STD_TIME_NOW: {
+#if defined(_WIN32)
+        /* FILETIME counts 100 ns intervals since 1601; the Unix
+           epoch offset is 11644473600 seconds. */
+        FILETIME file_time;
+        ULARGE_INTEGER ticks;
+        GetSystemTimeAsFileTime(&file_time);
+        ticks.LowPart = file_time.dwLowDateTime;
+        ticks.HighPart = file_time.dwHighDateTime;
+        freya_vm_push(vm, freya_value_float(
+                              (double)ticks.QuadPart / 1e7 -
+                              11644473600.0));
+#else
         struct timespec now;
         clock_gettime(CLOCK_REALTIME, &now);
         freya_vm_push(
             vm, freya_value_float((double)now.tv_sec +
                                   (double)now.tv_nsec / 1e9));
+#endif
         break;
     }
     case FREYA_STD_SLEEP_MS: {
@@ -350,12 +368,24 @@ void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
             freya_vm_push(vm, freya_value_void());
             break;
         }
+#if defined(_WIN32)
+        while (ms > 0) {
+            DWORD chunk = ms > 3600000 ? 3600000 : (DWORD)ms;
+            Sleep(chunk);
+            ms -= chunk;
+        }
+#else
         {
             struct timespec request;
             request.tv_sec = (time_t)(ms / 1000);
             request.tv_nsec = (long)(ms % 1000) * 1000000L;
-            nanosleep(&request, NULL);
+            while (nanosleep(&request, &request) != 0 &&
+                   errno == EINTR) {
+                /* Resume after a signal so the sleep lasts at
+                   least the requested duration. */
+            }
         }
+#endif
         freya_vm_push(vm, freya_value_void());
         break;
     }

@@ -44,7 +44,13 @@ if(NOT MSVC)
 endif()
 
 if(MSVC)
-  target_compile_options(freya_core PRIVATE /W4 /WX)
+  # /utf-8: sources and tests contain UTF-8 literals; without it
+  # MSVC reads them in the system code page and string contents
+  # change. _CRT_SECURE_NO_WARNINGS silences the fopen/snprintf
+  # deprecation warnings that /WX would otherwise make fatal.
+  target_compile_options(freya_core PRIVATE /W4 /WX /utf-8)
+  target_compile_definitions(freya_core PRIVATE
+    _CRT_SECURE_NO_WARNINGS)
 else()
   target_compile_options(freya_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()
@@ -86,7 +92,11 @@ FetchContent_MakeAvailable(unity)
 foreach(test_name test_lexer test_parser test_checker test_generics test_modules test_vm test_jit test_gc test_hostile test_operators test_iterators test_closures test_core test_tuples test_propagation test_arguments test_interpolation test_stdlib test_traits test_patterns test_numeric test_unicode test_collections test_generators test_json)
   add_executable(${test_name} tests/${test_name}.c)
   target_link_libraries(${test_name} PRIVATE freya_core unity)
-  if(NOT MSVC)
+  if(MSVC)
+    target_compile_options(${test_name} PRIVATE /W4 /WX /utf-8)
+    target_compile_definitions(${test_name} PRIVATE
+      _CRT_SECURE_NO_WARNINGS)
+  else()
     target_compile_options(${test_name} PRIVATE
       -Wall -Wextra -Wpedantic -Werror)
   endif()
@@ -100,7 +110,11 @@ if(regression_sources)
     ${regression_sources}
   )
   target_link_libraries(test_regressions PRIVATE freya_core unity)
-  if(NOT MSVC)
+  if(MSVC)
+    target_compile_options(test_regressions PRIVATE /W4 /WX /utf-8)
+    target_compile_definitions(test_regressions PRIVATE
+      _CRT_SECURE_NO_WARNINGS)
+  else()
     target_compile_options(test_regressions PRIVATE
       -Wall -Wextra -Wpedantic -Werror)
   endif()

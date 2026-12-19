@@ -3,8 +3,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <direct.h>
+#include <windows.h>
+#else
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 #include "unity.h"
 #include "checker/checker.h"
@@ -35,16 +43,34 @@ static void write_file(const char *relative, const char *source) {
     fclose(file);
 }
 
+static int make_directory(const char *path) {
+#if defined(_WIN32)
+    return _mkdir(path);
+#else
+    return mkdir(path, 0700);
+#endif
+}
+
 static void make_dir(const char *relative) {
     char path[512];
     snprintf(path, sizeof path, "%s/%s", test_dir, relative);
-    TEST_ASSERT_EQUAL_INT(0, mkdir(path, 0700));
+    TEST_ASSERT_EQUAL_INT(0, make_directory(path));
 }
 
 static void begin_case(void) {
-    char pattern[] = "/tmp/freya-modules-XXXXXX";
-    TEST_ASSERT_NOT_NULL(mkdtemp(pattern));
-    snprintf(test_dir, sizeof test_dir, "%s", pattern);
+    /* Unique-enough directory under the working directory; the
+       tests never remove it, matching the previous mkdtemp
+       behavior of leaving case directories behind. */
+    static int counter;
+#if defined(_WIN32)
+    long pid = (long)GetCurrentProcessId();
+#else
+    long pid = (long)getpid();
+#endif
+    snprintf(test_dir, sizeof test_dir,
+             "freya-modules-test-%ld-%ld-%d", pid,
+             (long)time(NULL), counter++);
+    TEST_ASSERT_EQUAL_INT(0, make_directory(test_dir));
 }
 
 static ModuleResult run_entry(const char *relative) {

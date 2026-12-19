@@ -91,32 +91,6 @@ static int32_t read_i32(const FreyaChunk *chunk, size_t *ip) {
     return (int32_t)encoded;
 }
 
-static int add_overflows(int64_t a, int64_t b, int64_t *result) {
-#if defined(__GNUC__) || defined(__clang__)
-    return __builtin_add_overflow(a, b, result);
-#else
-    *result = a + b;
-    return 0;
-#endif
-}
-
-static int sub_overflows(int64_t a, int64_t b, int64_t *result) {
-#if defined(__GNUC__) || defined(__clang__)
-    return __builtin_sub_overflow(a, b, result);
-#else
-    *result = a - b;
-    return 0;
-#endif
-}
-
-static int mul_overflows(int64_t a, int64_t b, int64_t *result) {
-#if defined(__GNUC__) || defined(__clang__)
-    return __builtin_mul_overflow(a, b, result);
-#else
-    *result = a * b;
-    return 0;
-#endif
-}
 
 int freya_vm_string_compare(const FreyaValue *left, const FreyaValue *right) {
     size_t shared = left->string->length < right->string->length
@@ -582,7 +556,7 @@ static inline void exec_int_arithmetic(Vm *vm, FreyaOpcode opcode,
                 while (exponent > 0 && !failed) {
                     if (exponent & 1) {
                         int64_t next;
-                        failed = mul_overflows(result, base, &next) ||
+                        failed = freya_mul_overflows(result, base, &next) ||
                                  next < int_kind_min(kind) ||
                                  next > int_kind_max(kind);
                         result = next;
@@ -590,7 +564,7 @@ static inline void exec_int_arithmetic(Vm *vm, FreyaOpcode opcode,
                     exponent >>= 1;
                     if (exponent > 0 && !failed) {
                         int64_t next;
-                        failed = mul_overflows(base, base, &next);
+                        failed = freya_mul_overflows(base, base, &next);
                         base = next;
                     }
                 }
@@ -598,11 +572,11 @@ static inline void exec_int_arithmetic(Vm *vm, FreyaOpcode opcode,
                 return;
             }
             if (opcode == FREYA_OPCODE_ADD_INT) {
-                overflow = add_overflows(a, b, &computed);
+                overflow = freya_add_overflows(a, b, &computed);
             } else if (opcode == FREYA_OPCODE_SUB_INT) {
-                overflow = sub_overflows(a, b, &computed);
+                overflow = freya_sub_overflows(a, b, &computed);
             } else {
-                overflow = mul_overflows(a, b, &computed);
+                overflow = freya_mul_overflows(a, b, &computed);
             }
             push_int_result(vm, kind, computed, overflow, span);
         }

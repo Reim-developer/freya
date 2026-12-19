@@ -60,11 +60,20 @@ runtime error, and 2 on a command-line or file error. Diagnostics have the form 
 ## Building
 
 ```sh
-cmake -S . -B build
-cmake --build build
-ctest --test-dir build
+cmake --preset release
+cmake --build --preset release
+ctest --preset release
 ./build/freya run examples/fib.frey
 ```
+
+The build is C11 with CMake and needs no other dependency; the
+test suite fetches the Unity test framework. Linux, macOS, and
+Windows are supported on x86-64 and ARM64, with GCC, Clang, or
+MSVC. The baseline JIT compiles native code on x86-64 Linux
+only; everywhere else the bytecode VM runs with identical
+semantics (see [docs/jit.md](docs/jit.md)).
+`cmake --install build` installs `bin/freya` and the Freya
+standard library under `share/freya/std/`.
 
 ## Language summary
 

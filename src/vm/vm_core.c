@@ -819,9 +819,8 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                 usum = next;
             } else {
                 int64_t next;
-#if defined(__GNUC__) || defined(__clang__)
-                if (__builtin_add_overflow(sum, element.int_value,
-                                           &next) ||
+                if (freya_add_overflows(sum, element.int_value,
+                                        &next) ||
                     (kind == FREYA_TYPE_I32 &&
                      (next < INT32_MIN || next > INT32_MAX)) ||
                     (kind == FREYA_TYPE_U32 &&
@@ -830,9 +829,6 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                                            "integer overflow");
                     break;
                 }
-#else
-                next = sum + element.int_value;
-#endif
                 sum = next;
             }
         }

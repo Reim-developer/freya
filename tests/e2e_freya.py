@@ -145,6 +145,15 @@ def cycle_churn(iterations):
                                      delete=False) as handle:
         handle.write(source)
         path = handle.name
+    if not hasattr(os, "fork"):
+        # Windows: no fork/wait4, so no peak-RSS measurement; the
+        # churn output and exit code are still checked and the
+        # RSS flatness assertion is skipped by the caller.
+        done = run(["run", path])
+        return done.returncode, done.stdout, 0
+    if not hasattr(os, "fork"):
+        done = run(["run", path])
+        return done.returncode, done.stdout, 0
     pid = os.fork()
     if pid == 0:
         out = os.open(path + ".out", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
@@ -166,7 +175,7 @@ check("cycle churn 1M", rc_large == 0 and out_large == "499999500000\n",
 # AddressSanitizer quarantine inflates RSS in proportion to allocation
 # volume, so the flatness assertion only applies to normal builds.
 is_asan = b"__asan_init" in Path(FREYA).read_bytes()
-if not is_asan:
+if not is_asan and hasattr(os, "fork"):
     check("cycle churn RSS flat", rss_large <= rss_small + 4096,
           f"rss 100k={rss_small} KiB 1M={rss_large} KiB")
 print(f"cycle churn peak RSS: 100k={rss_small} KiB 1M={rss_large} KiB")
@@ -310,7 +319,7 @@ check("generic cycle churn 100k", rc_small == 0
       and out_small == "4999950000\n", f"rc={rc_small} out={out_small!r}")
 check("generic cycle churn 1M", rc_large == 0
       and out_large == "499999500000\n", f"rc={rc_large} out={out_large!r}")
-if not is_asan:
+if not is_asan and hasattr(os, "fork"):
     check("generic cycle churn RSS flat", rss_large <= rss_small + 4096,
           f"rss 100k={rss_small} KiB 1M={rss_large} KiB")
 print(f"generic cycle churn peak RSS: 100k={rss_small} KiB "

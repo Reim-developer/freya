@@ -3,6 +3,7 @@
 
 #include "vm/vm.h"
 
+#include "core/checked.h"
 #include "jit/jit.h"
 #include "runtime/value.h"
 
