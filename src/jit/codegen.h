@@ -1,0 +1,117 @@
+#ifndef FREYA_JIT_CODEGEN_H
+#define FREYA_JIT_CODEGEN_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+#include "jit/emit.h"
+#include "jit/internal.h"
+#include "jit/jit.h"
+
+/* Shared x86-64 template-codegen state for the scalar and general
+   paths: an emit buffer, rel32 patches to bytecode targets (or the
+   epilogue), and the native offset of every bytecode instruction. */
+
+typedef struct {
+    size_t pos;       /* displacement field position */
+    size_t target_bc; /* bytecode target, or SIZE_MAX: epilogue */
+} FreyaJitPatch;
+
+typedef struct {
+    FreyaEmitBuffer code;
+    FreyaJitPatch *patches;
+    size_t patch_count;
+    size_t patch_capacity;
+    int64_t *native_offsets; /* per bytecode offset */
+    size_t function_index;
+} FreyaJitCodegen;
+
+static inline void freya_jit_emit(FreyaJitCodegen *gen,
+                                  const uint8_t *bytes, size_t count) {
+    freya_emit_bytes(&gen->code, bytes, count);
+}
+
+#define FREYA_JIT_EMIT(gen, ...)                                              \
+    do {                                                                      \
+        const uint8_t bytes_[] = {__VA_ARGS__};                               \
+        freya_jit_emit((gen), bytes_, sizeof bytes_);                         \
+    } while (0)
+
+static inline void freya_jit_add_patch(FreyaJitCodegen *gen, size_t pos,
+                                       size_t target_bc) {
+    if (gen->patch_count == gen->patch_capacity) {
+        gen->patch_capacity =
+            gen->patch_capacity == 0 ? 32 : gen->patch_capacity * 2;
+        gen->patches = (FreyaJitPatch *)realloc(
+            gen->patches, gen->patch_capacity * sizeof *gen->patches);
+        if (gen->patches == NULL) {
+            exit(2);
+        }
+    }
+    gen->patches[gen->patch_count].pos = pos;
+    gen->patches[gen->patch_count].target_bc = target_bc;
+    gen->patch_count++;
+}
+
+/* Emits a rel32 displacement to a bytecode target; the jump opcode
+   bytes precede it. */
+static inline void freya_jit_emit_jump_to(FreyaJitCodegen *gen,
+                                          size_t target_bc) {
+    freya_jit_add_patch(gen, gen->code.count, target_bc);
+    freya_emit_u32(&gen->code, 0);
+}
+
+static inline void freya_jit_emit_mov_rax_imm64(FreyaJitCodegen *gen,
+                                                uint64_t value) {
+    FREYA_JIT_EMIT(gen, 0x48, 0xb8);
+    freya_emit_u64(&gen->code, value);
+}
+
+static inline void freya_jit_emit_mov_rcx_imm64(FreyaJitCodegen *gen,
+                                                uint64_t value) {
+    FREYA_JIT_EMIT(gen, 0x48, 0xb9);
+    freya_emit_u64(&gen->code, value);
+}
+
+static inline int freya_jit_codegen_init(FreyaJitCodegen *gen,
+                                         size_t chunk_count,
+                                         size_t function_index) {
+    size_t i;
+    gen->patches = NULL;
+    gen->patch_count = 0;
+    gen->patch_capacity = 0;
+    gen->function_index = function_index;
+    freya_emit_init(&gen->code);
+    gen->native_offsets = (int64_t *)malloc(
+        (chunk_count + 1) * sizeof *gen->native_offsets);
+    if (gen->native_offsets == NULL) {
+        return 0;
+    }
+    for (i = 0; i <= chunk_count; i++) {
+        gen->native_offsets[i] = -1;
+    }
+    return 1;
+}
+
+/* Patches every rel32 to its bytecode target's native offset, or to
+   the epilogue for SIZE_MAX targets. */
+static inline void freya_jit_codegen_patch(FreyaJitCodegen *gen,
+                                           size_t epilogue) {
+    size_t i;
+    for (i = 0; i < gen->patch_count; i++) {
+        size_t target = gen->patches[i].target_bc == SIZE_MAX
+                            ? epilogue
+                            : (size_t)gen->native_offsets
+                                  [gen->patches[i].target_bc];
+        freya_emit_patch_rel32(&gen->code, gen->patches[i].pos, target);
+    }
+}
+
+static inline void freya_jit_codegen_free(FreyaJitCodegen *gen) {
+    freya_emit_free(&gen->code);
+    free(gen->patches);
+    free(gen->native_offsets);
+}
+
+#endif

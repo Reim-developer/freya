@@ -1,4 +1,6 @@
 #include "jit/jit.h"
+#include "runtime/gc.h"
+#include "runtime/value.h"
 #include "unity.h"
 #include "test_util.h"
 
@@ -145,8 +147,8 @@ static void test_recursion_limit_differential(void) {
 }
 
 static void test_mixed_jit_vm_calls(void) {
-    /* hot() is JIT-eligible; label() uses strings and stays on the
-       VM; each calls across the boundary. */
+    /* hot() compiles on the scalar path; label() uses strings and
+       compiles on the general path; each calls across the boundary. */
     const char *source =
         "function label(n: int) -> string:\n"
         "\tif n > 10:\n"
@@ -174,10 +176,9 @@ static void test_mixed_jit_vm_calls(void) {
 }
 
 static void test_jit_calls_vm_callee(void) {
-    /* A JIT-compiled function calling an unsupported (string)
-       function through the helper fallback is impossible by
-       signature, so use a scalar function whose body contains a
-       builtin: it stays on the VM and is called from native code. */
+    /* A scalar-signature function whose body contains a builtin
+       compiles on the general path and is called from a caller that
+       also compiles; the builtin runs through the shared handler. */
     const char *source =
         "function traced(n: int) -> int:\n"
         "\tprint(n)\n"
@@ -224,9 +225,13 @@ static void test_eligibility_boundaries(void) {
         "function text() -> string:\n"
         "\treturn \"x\"\n"
         "end\n"
+        "generator function gen(n: int) -> Iterator<int>:\n"
+        "\tyield n\n"
+        "end\n"
         "function main() -> void:\n"
         "\tprint(scalar(1) + heap(2))\n"
         "\tprint(text())\n"
+        "\tprint(gen(3).sum())\n"
         "end\n";
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
@@ -234,7 +239,10 @@ static void test_eligibility_boundaries(void) {
     FreyaParseResult parsed;
     FreyaCompiledProgram *compiled;
     size_t i;
-    int scalar_ok = -1, heap_ok = -1, text_ok = -1;
+    FreyaJitKind scalar_kind = FREYA_JIT_NONE;
+    FreyaJitKind heap_kind = FREYA_JIT_NONE;
+    FreyaJitKind text_kind = FREYA_JIT_NONE;
+    FreyaJitKind gen_kind = FREYA_JIT_GENERAL;
     freya_diag_init(&diags);
     lexed = freya_lex(arena, source, strlen(source), &diags);
     parsed = freya_parse(arena, &lexed, &diags);
@@ -243,18 +251,25 @@ static void test_eligibility_boundaries(void) {
     TEST_ASSERT_NOT_NULL(compiled);
     for (i = 0; i < compiled->function_count; i++) {
         const char *name = compiled->functions[i].name;
-        int ok = freya_jit_eligible(compiled, i, NULL);
-        if (strcmp(name, "scalar") == 0) scalar_ok = ok;
-        if (strcmp(name, "heap") == 0) heap_ok = ok;
-        if (strcmp(name, "text") == 0) text_ok = ok;
+        FreyaJitKind kind = FREYA_JIT_NONE;
+        int ok = freya_jit_analyze(compiled, i, &kind, NULL, NULL);
+        if (strcmp(name, "scalar") == 0) scalar_kind = ok ? kind : FREYA_JIT_NONE;
+        if (strcmp(name, "heap") == 0) heap_kind = ok ? kind : FREYA_JIT_NONE;
+        if (strcmp(name, "text") == 0) text_kind = ok ? kind : FREYA_JIT_NONE;
+        if (strcmp(name, "gen") == 0) gen_kind = ok ? kind : FREYA_JIT_NONE;
     }
 #if defined(__x86_64__) && defined(__linux__)
-    TEST_ASSERT_EQUAL_INT(1, scalar_ok);
+    TEST_ASSERT_EQUAL_INT(FREYA_JIT_SCALAR, scalar_kind);
+    TEST_ASSERT_EQUAL_INT(FREYA_JIT_GENERAL, heap_kind);
+    TEST_ASSERT_EQUAL_INT(FREYA_JIT_GENERAL, text_kind);
 #else
-    TEST_ASSERT_EQUAL_INT(0, scalar_ok);
+    TEST_ASSERT_EQUAL_INT(FREYA_JIT_NONE, scalar_kind);
+    TEST_ASSERT_EQUAL_INT(FREYA_JIT_NONE, heap_kind);
+    TEST_ASSERT_EQUAL_INT(FREYA_JIT_NONE, text_kind);
 #endif
-    TEST_ASSERT_EQUAL_INT(0, heap_ok);
-    TEST_ASSERT_EQUAL_INT(0, text_ok);
+    /* Generator bodies are the one ineligible form on every
+       platform: YIELD suspends a frame native code cannot resume. */
+    TEST_ASSERT_EQUAL_INT(FREYA_JIT_NONE, gen_kind);
     freya_compiled_program_free(compiled);
     freya_arena_free(arena);
 }
@@ -294,6 +309,502 @@ static void test_bitwise_shift_differential(void) {
         "end\n");
 }
 
+/* Heap differential: forced JIT must agree with the VM and the heap
+   functions must actually compile (main plus at least one more
+   function), never silently fall back. */
+static void expect_heap_differential(const char *source) {
+    RunResult jit = run_source_options(source, 1, 1);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
+#if defined(__x86_64__) && defined(__linux__)
+    TEST_ASSERT_TRUE_MESSAGE(jit.stats.jit_compiled >= 2,
+                             "heap functions did not compile");
+    TEST_ASSERT_TRUE(jit.stats.jit_calls >= 2);
+#endif
+    expect_differential(source);
+}
+
+static void test_heap_strings_arrays_structs_tuples(void) {
+    expect_heap_differential(
+        "struct Point:\n"
+        "\tx: int\n"
+        "\tlabel: string\n"
+        "end\n"
+        "function describe(p: Point, scale: int) -> string:\n"
+        "\tvar points: Point[] = [p, Point { x: p.x * scale, "
+        "label: p.label + \"!\" }]\n"
+        "\tlet pair: (int, string) = (points[1].x, points[1].label)\n"
+        "\tpoints[0].x = pair.0 + 1\n"
+        "\treturn \"{pair.1}:{points[0].x}:{len(points)}\"\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(describe(Point { x: 3, label: \"p\" }, 4))\n"
+        "\tprint(\"ab\" * 3 + \"c\"[0..1])\n"
+        "end\n");
+}
+
+static void test_heap_enums_option_result_propagation(void) {
+    expect_heap_differential(
+        "enum Shape:\n"
+        "\tCircle(float)\n"
+        "\tRect((float, float))\n"
+        "\tUnit\n"
+        "end\n"
+        "function area(shape: Shape) -> float:\n"
+        "\tmatch shape:\n"
+        "\t\tShape::Circle(r):\n"
+        "\t\t\treturn 3.0 * r * r\n"
+        "\t\tend\n"
+        "\t\tShape::Rect(pair):\n"
+        "\t\t\treturn pair.0 * pair.1\n"
+        "\t\tend\n"
+        "\t\tShape::Unit:\n"
+        "\t\t\treturn 1.0\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n"
+        "function half(n: int) -> Result<int, string>:\n"
+        "\tif n % 2 == 1:\n"
+        "\t\treturn Err(\"odd\")\n"
+        "\tend\n"
+        "\treturn Ok(n / 2)\n"
+        "end\n"
+        "function quarter(n: int) -> Result<int, string>:\n"
+        "\tlet h: int = half(n)?\n"
+        "\treturn half(h)\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(area(Shape::Circle(2.0)))\n"
+        "\tprint(area(Shape::Rect((2.0, 5.0))))\n"
+        "\tprint(area(Shape::Unit))\n"
+        "\tprint(quarter(20).unwrap_or(-1))\n"
+        "\tprint(quarter(6).unwrap_or(-1))\n"
+        "\tlet maybe: Option<string> = Some(\"x\")\n"
+        "\tprint(maybe.map(fn(s: string) -> string => s + s)"
+        ".unwrap_or(\"?\"))\n"
+        "end\n");
+}
+
+static void test_heap_maps_sets(void) {
+    expect_heap_differential(
+        "function tally(words: string[]) -> Map<string, int>:\n"
+        "\tvar counts: Map<string, int> = Map<string, int> { }\n"
+        "\tfor word: string in words:\n"
+        "\t\tcounts.insert(word, counts.get(word).unwrap_or(0) + 1)\n"
+        "\tend\n"
+        "\treturn counts\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tlet counts: Map<string, int> = "
+        "tally([\"a\", \"b\", \"a\", \"c\", \"b\", \"a\"])\n"
+        "\tprint(counts[\"a\"])\n"
+        "\tprint(counts[\"b\"])\n"
+        "\tprint(len(counts))\n"
+        "\tvar seen: Set<int> = Set<int> { 1, 2, 3 }\n"
+        "\tprint(seen.add(2))\n"
+        "\tprint(seen.add(4))\n"
+        "\tprint(4 in seen)\n"
+        "\tprint(\"a\" in counts)\n"
+        "end\n");
+}
+
+static void test_heap_closures_cells(void) {
+    expect_heap_differential(
+        "function make_counter(start: int) -> fn() -> int:\n"
+        "\tvar count: int = start\n"
+        "\treturn fn() -> int:\n"
+        "\t\tcount += 1\n"
+        "\t\treturn count\n"
+        "\tend\n"
+        "end\n"
+        "function apply(f: fn(string) -> string, value: string) "
+        "-> string:\n"
+        "\treturn f(value)\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tlet counter: fn() -> int = make_counter(40)\n"
+        "\tprint(counter())\n"
+        "\tprint(counter())\n"
+        "\tvar suffix: string = \"!\"\n"
+        "\tprint(apply(fn(s: string) -> string => s + suffix, \"hi\"))\n"
+        "\tsuffix = \"?\"\n"
+        "\tprint(apply(fn(s: string) -> string => s + suffix, \"hi\"))\n"
+        "end\n");
+}
+
+static void test_heap_methods_writeback(void) {
+    expect_heap_differential(
+        "struct Counter:\n"
+        "\tvalue: int\n"
+        "end\n"
+        "impl Counter:\n"
+        "\tfunction bump(var self: Counter, by: int) -> int:\n"
+        "\t\tself.value = self.value + by\n"
+        "\t\treturn self.value\n"
+        "\tend\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar counter: Counter = Counter { value: 10 }\n"
+        "\tprint(counter.bump(5))\n"
+        "\tprint(counter.value)\n"
+        "\tvar xs: int[] = [3, 1, 2]\n"
+        "\txs.push(4)\n"
+        "\txs.sort()\n"
+        "\tprint(xs[0] + xs[3])\n"
+        "\tprint(xs.pop().unwrap_or(-1))\n"
+        "\tprint(len(xs))\n"
+        "end\n");
+}
+
+static void test_heap_adapters_core_methods(void) {
+    expect_heap_differential(
+        "function pipeline(values: int[]) -> int:\n"
+        "\treturn values.map(fn(x: int) -> int => x * x)\n"
+        "\t\t.filter(fn(x: int) -> bool => x % 2 == 0)\n"
+        "\t\t.fold(0, fn(acc: int, x: int) -> int => acc + x)\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(pipeline([1, 2, 3, 4, 5, 6]))\n"
+        "\tprint((0..100).take(4).sum())\n"
+        "\tprint([\"a\", \"b\"].enumerate().collect()[1].second)\n"
+        "\tprint([\"x\", \"y\"].zip([10, 20]).collect()[1].second)\n"
+        "\tprint(\"  Freya  \".trim().upper())\n"
+        "\tprint(\"a,b,c\".split(\",\")[1])\n"
+        "\tprint([\"1\", \"2\", \"3\"].join(\"-\"))\n"
+        "end\n");
+}
+
+static void test_heap_builtins_std_json(void) {
+    expect_heap_differential(
+        "function render(n: int) -> string:\n"
+        "\tlet text: string = \"{n}\"\n"
+        "\tmatch std.json_parse(\"[1, 2]\"):\n"
+        "\t\tOk(value):\n"
+        "\t\t\treturn text + std.json_stringify(value)\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\treturn message\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(render(7))\n"
+        "\tprint(len(\"freya\") + int(2.9))\n"
+        "\tprint(abs(-3) + max(1, 9))\n"
+        "\tstd.random_seed(42)\n"
+        "\tprint(std.random_int(1, 100))\n"
+        "end\n");
+}
+
+static void test_heap_sized_char_range_slice(void) {
+    expect_heap_differential(
+        "function mix(a: i32, b: u64) -> string:\n"
+        "\tlet c: char = \"x\"[0]\n"
+        "\tlet r: range = 2..5\n"
+        "\tvar total: u64 = b + 1u64\n"
+        "\tfor i: int in r:\n"
+        "\t\ttotal = total + u64(i)\n"
+        "\tend\n"
+        "\treturn \"{a + 1i32}:{total}:{c}:{3 in r}\"\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(mix(41i32, 10u64))\n"
+        "\tprint(2 ** 10)\n"
+        "\tprint(-7 // 2)\n"
+        "\tprint(2.0 ** 0.5 > 1.4)\n"
+        "\tprint(\"hello\"[1..4])\n"
+        "\tprint([1, 2, 3, 4][1..3][1])\n"
+        "\tprint(\"ell\" in \"hello\")\n"
+        "\tprint(0.1f32 + 0.2f32)\n"
+        "end\n");
+}
+
+static void test_heap_generator_callee(void) {
+    /* The generator body stays on the VM; the heap function it
+       calls compiles, and pulling through adapters from native
+       code keeps one depth limit and ownership discipline. */
+    expect_heap_differential(
+        "function label(n: int) -> string:\n"
+        "\treturn \"v{n}\"\n"
+        "end\n"
+        "generator function labels(limit: int) -> Iterator<string>:\n"
+        "\tfor i: int in 0..limit:\n"
+        "\t\tyield label(i)\n"
+        "\tend\n"
+        "end\n"
+        "function collect_labels(limit: int) -> string:\n"
+        "\treturn labels(limit).collect().join(\",\")\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(collect_labels(4))\n"
+        "end\n");
+}
+
+static void test_heap_error_differential(void) {
+    expect_differential(
+        "function boom(xs: int[]) -> int:\n"
+        "\tlet kept: string = \"kept\" + \"!\"\n"
+        "\treturn xs[9] + len(kept)\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(boom([1]))\n"
+        "end\n");
+    expect_differential(
+        "function deep(n: int) -> string:\n"
+        "\tlet xs: string[] = [\"x{n}\"]\n"
+        "\treturn deep(n + 1) + xs[0]\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(deep(0))\n"
+        "end\n");
+    expect_differential(
+        "function check(n: int) -> int:\n"
+        "\tassert(n > 0, \"must be positive\")\n"
+        "\treturn n\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(check(-1))\n"
+        "end\n");
+    expect_differential(
+        "function main() -> void:\n"
+        "\tlet xs: int[] = [1]\n"
+        "\txs[9] = 2\n"
+        "end\n");
+}
+
+/* Aggressive collection (threshold 1) through JIT-compiled heap
+   functions: reachable cycles in native frames survive, dropped
+   cycles are reclaimed, and the live-object count returns to
+   baseline on success and error paths. */
+static void expect_jit_gc_no_leak(const char *source,
+                                  const char *output) {
+    size_t baseline = freya_runtime_live_objects();
+    size_t previous = freya_gc_set_root_threshold(1);
+    RunResult jit = run_source_options(source, 1, 1);
+    freya_gc_set_root_threshold(previous);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(output, jit.output);
+#if defined(__x86_64__) && defined(__linux__)
+    TEST_ASSERT_TRUE(jit.stats.jit_compiled >= 2);
+#endif
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline,
+                                   freya_runtime_live_objects(),
+                                   "heap objects leaked under JIT GC");
+    expect_differential(source);
+}
+
+static void test_jit_gc_cycle_churn(void) {
+    expect_jit_gc_no_leak(
+        "struct Node:\n"
+        "\titems: Node[]\n"
+        "\tvalue: int\n"
+        "end\n"
+        "function churn(n: int) -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..n:\n"
+        "\t\tvar nodes: Node[] = [Node { items: [], value: i }]\n"
+        "\t\tnodes[0].items = nodes\n"
+        "\t\ttotal = total + nodes[0].items[0].value\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(churn(2000))\n"
+        "end\n",
+        "1999000\n");
+}
+
+static void test_jit_gc_reachable_cycle_in_native_frame(void) {
+    expect_jit_gc_no_leak(
+        "struct Node:\n"
+        "\titems: Node[]\n"
+        "\tvalue: int\n"
+        "end\n"
+        "function probe(keep: Node[], n: int) -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..n:\n"
+        "\t\tvar drop: Node[] = [Node { items: [], value: i }]\n"
+        "\t\tdrop[0].items = drop\n"
+        "\t\ttotal = total + keep[0].items[0].value\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar keep: Node[] = [Node { items: [], value: 3 }]\n"
+        "\tkeep[0].items = keep\n"
+        "\tprint(probe(keep, 500))\n"
+        "\tprint(keep[0].items[0].items[0].value)\n"
+        "end\n",
+        "1500\n3\n");
+}
+
+static void test_jit_gc_closure_array_cycle(void) {
+    /* A closure capturing an array that contains the closure. */
+    expect_jit_gc_no_leak(
+        "function make() -> fn() -> int:\n"
+        "\tvar holder: (fn() -> int)[] = []\n"
+        "\tlet f: fn() -> int = fn() -> int => len(holder)\n"
+        "\tholder.push(f)\n"
+        "\treturn f\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..200:\n"
+        "\t\tlet f: fn() -> int = make()\n"
+        "\t\ttotal = total + f()\n"
+        "\tend\n"
+        "\tprint(total)\n"
+        "end\n",
+        "200\n");
+}
+
+static void test_jit_gc_map_value_cycle(void) {
+    expect_jit_gc_no_leak(
+        "struct Node:\n"
+        "\titems: Node[]\n"
+        "\tvalue: int\n"
+        "end\n"
+        "function build(n: int) -> int:\n"
+        "\tvar table: Map<string, Node[]> = "
+        "Map<string, Node[]> { }\n"
+        "\tvar nodes: Node[] = [Node { items: [], value: n }]\n"
+        "\tnodes[0].items = nodes\n"
+        "\ttable.insert(\"self\", nodes)\n"
+        "\treturn table[\"self\"][0].items[0].value\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..500:\n"
+        "\t\ttotal = total + build(i)\n"
+        "\tend\n"
+        "\tprint(total)\n"
+        "end\n",
+        "124750\n");
+}
+
+static void test_jit_gc_error_with_live_cycle(void) {
+    size_t baseline = freya_runtime_live_objects();
+    size_t previous = freya_gc_set_root_threshold(1);
+    RunResult jit = run_source_options(
+        "struct Node:\n"
+        "\titems: Node[]\n"
+        "\tvalue: int\n"
+        "end\n"
+        "function boom(n: int) -> int:\n"
+        "\tvar nodes: Node[] = [Node { items: [], value: n }]\n"
+        "\tnodes[0].items = nodes\n"
+        "\tlet xs: int[] = [nodes[0].value]\n"
+        "\treturn xs[9]\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(boom(1))\n"
+        "end\n",
+        1, 1);
+    freya_gc_set_root_threshold(previous);
+    TEST_ASSERT_EQUAL_INT(1, jit.status);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline,
+                                   freya_runtime_live_objects(),
+                                   "cycle leaked on JIT error path");
+}
+
+/* Hostile bytecode cannot crash the JIT compiler: mutated chunks
+   are rejected by eligibility and stay on the VM. */
+static FreyaCompiledProgram *compile_for_mutation(const char *source,
+                                                  FreyaArena **arena_out) {
+    FreyaArena *arena = freya_arena_new();
+    FreyaDiagList diags;
+    FreyaLexResult lexed;
+    FreyaParseResult parsed;
+    FreyaCompiledProgram *compiled;
+    freya_diag_init(&diags);
+    lexed = freya_lex(arena, source, strlen(source), &diags);
+    parsed = freya_parse(arena, &lexed, &diags);
+    if (!freya_check(arena, &parsed.program, &diags)) {
+        freya_arena_free(arena);
+        return NULL;
+    }
+    compiled = freya_compile(arena, &parsed.program, &diags);
+    *arena_out = arena;
+    return compiled;
+}
+
+static void test_hostile_bytecode_rejected(void) {
+    static const char *source =
+        "function heap(n: int) -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..n:\n"
+        "\t\tlet xs: int[] = [i]\n"
+        "\t\ttotal = total + xs[0]\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(heap(3))\n"
+        "end\n";
+    int mutation;
+    for (mutation = 0; mutation < 6; mutation++) {
+        FreyaArena *arena = NULL;
+        FreyaCompiledProgram *compiled =
+            compile_for_mutation(source, &arena);
+        size_t i;
+        size_t heap_index = 0;
+        TEST_ASSERT_NOT_NULL(compiled);
+        for (i = 0; i < compiled->function_count; i++) {
+            if (strcmp(compiled->functions[i].name, "heap") == 0) {
+                heap_index = i;
+            }
+        }
+        {
+            FreyaChunk *chunk =
+                &compiled->functions[heap_index].chunk;
+            size_t at;
+            if (mutation == 0) {
+                /* Baseline: unmutated chunk is eligible. */
+            } else if (mutation == 1) {
+                chunk->code[0] = FREYA_OPCODE_YIELD;
+            } else if (mutation == 2) {
+                for (at = 0; at < chunk->count; at++) {
+                    if (chunk->code[at] == FREYA_OPCODE_LOAD_LOCAL) {
+                        chunk->code[at + 1] = 0xFF;
+                        chunk->code[at + 2] = 0x03;
+                        break;
+                    }
+                }
+            } else if (mutation == 3) {
+                for (at = 0; at < chunk->count; at++) {
+                    if (chunk->code[at] ==
+                        FREYA_OPCODE_JUMP_IF_FALSE) {
+                        chunk->code[at + 1] += 1;
+                        break;
+                    }
+                }
+            } else if (mutation == 4) {
+                for (at = 0; at < chunk->count; at++) {
+                    if (chunk->code[at] == FREYA_OPCODE_BUILD_ARRAY) {
+                        chunk->code[at + 1] = 9;
+                        break;
+                    }
+                }
+            } else {
+                chunk->count -= 10;
+            }
+        }
+#if defined(__x86_64__) && defined(__linux__)
+        if (mutation == 0) {
+            TEST_ASSERT_TRUE(freya_jit_eligible(compiled, heap_index,
+                                                NULL));
+        } else {
+            FreyaJitCode *code;
+            TEST_ASSERT_FALSE(freya_jit_eligible(compiled, heap_index,
+                                                 NULL));
+            code = freya_jit_compile(compiled, heap_index);
+            TEST_ASSERT_NULL(code);
+        }
+#endif
+        freya_compiled_program_free(compiled);
+        freya_arena_free(arena);
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_fib_differential_and_compiled);
@@ -308,5 +819,21 @@ int main(void) {
     RUN_TEST(test_generic_instantiation_jit);
     RUN_TEST(test_eligibility_boundaries);
     RUN_TEST(test_bitwise_shift_differential);
+    RUN_TEST(test_heap_strings_arrays_structs_tuples);
+    RUN_TEST(test_heap_enums_option_result_propagation);
+    RUN_TEST(test_heap_maps_sets);
+    RUN_TEST(test_heap_closures_cells);
+    RUN_TEST(test_heap_methods_writeback);
+    RUN_TEST(test_heap_adapters_core_methods);
+    RUN_TEST(test_heap_builtins_std_json);
+    RUN_TEST(test_heap_sized_char_range_slice);
+    RUN_TEST(test_heap_generator_callee);
+    RUN_TEST(test_heap_error_differential);
+    RUN_TEST(test_jit_gc_cycle_churn);
+    RUN_TEST(test_jit_gc_reachable_cycle_in_native_frame);
+    RUN_TEST(test_jit_gc_closure_array_cycle);
+    RUN_TEST(test_jit_gc_map_value_cycle);
+    RUN_TEST(test_jit_gc_error_with_live_cycle);
+    RUN_TEST(test_hostile_bytecode_rejected);
     return UNITY_END();
 }

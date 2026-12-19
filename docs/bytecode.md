@@ -92,10 +92,10 @@ on the right.
 | ITER_NEXT | u16 enum | `iterator -> Option<T>` | Pull one element from adapter state; the operand is the concrete `Option<T>` enum index. |
 | BUILD_TUPLE | u16 count | `value... -> tuple` | Build a tuple from count values, in order. Tuple element load and store reuse FIELD_LOAD and STORE_PATH field steps. |
 | TO_STRING_INT / TO_STRING_FLOAT / TO_STRING_BOOL | - | `scalar -> string` | Format with the same rule as print; interpolation concatenates pieces with CONCAT. |
-| CALL_STD | u8 std function, u8 argc, u16 enum index | `args... -> result` | Core stdlib call. The enum index names the Option/Result instantiation to construct, or 65535 when the result is not an enum. Containing functions are never JIT-compiled. |
+| CALL_STD | u8 std function, u8 argc, u16 enum index | `args... -> result` | Core stdlib call. The enum index names the Option/Result instantiation to construct, or 65535 when the result is not an enum. |
 | EQ_TUPLE, NE_TUPLE | | `tuple tuple -> bool` | Element-wise equality, recursive over scalar, range, enum, and tuple elements. |
 | CONTAINS_TUPLE | | `tuple array -> bool` | Array membership by tuple equality. |
-| YIELD | | `value ->` | Suspend the running generator, handing the value to the pull that resumed it. Emitted only in generator bodies, where the generator frame is the sole frame at the statement boundary. Never JIT-compiled. |
+| YIELD | | `value ->` | Suspend the running generator, handing the value to the pull that resumed it. Emitted only in generator bodies, where the generator frame is the sole frame at the statement boundary. Generator bodies are the one form the JIT does not compile; see [jit.md](jit.md). |
 | TO_STRING_CHAR | | `char -> string` | Format one codepoint as UTF-8; interpolation concatenates pieces with CONCAT. |
 | FORMAT_VALUE | u16 width, u16 precision+1 | `scalar/string -> string` | Interpolation format spec: left-pad with spaces to width codepoints; precision is decimal places for floats and a codepoint cap for strings and chars. Precision 0 in the operand means no precision. |
 | BUILD_COLLECTION | u8 is-map, u16 count | `key value... / element... -> collection` | Build a Map (count key/value pairs) or Set (count elements) literal, insertion-ordered with duplicate keys taking the last value at the first position. |
@@ -122,14 +122,14 @@ on the right.
   released at arm exit. Exhaustiveness is checked before codegen,
   so the fallthrough path is unreachable.
 - A half-open range literal loop compiles to scalar locals and a
-  plain comparison, keeping it JIT-eligible. Other iterables hold
+  plain comparison, keeping it on the scalar JIT path. Other iterables hold
   the iterable and length in hidden locals; a user iterator calls
   `next` through CALL_METHOD each iteration and ends on `None`.
 - Lambdas compile to ordinary functions whose captures are extra
   locals after the parameters. Only a `var` that a lambda captures
   is boxed in a cell (MAKE_CELL at declaration, or at function
   entry for a captured `var` parameter); uncaptured `var` locals
-  stay plain slots, so scalar loops remain JIT-eligible.
+  stay plain slots, so scalar loops remain on the scalar JIT path.
 - A generator call (CALL or CALL_VALUE to a function marked as a
   generator) does not enter a frame: it packages the arguments and
   captures as the suspended stack of a generator iterator state.
@@ -148,6 +148,8 @@ on the right.
 
 ## Baseline JIT
 
-On x86-64 Linux, hot scalar functions compile from this bytecode to
-native code. The supported subset, threshold, and fallback rules
-are specified in [jit.md](jit.md).
+On x86-64 Linux, hot functions compile from this bytecode to
+native code: scalar functions on a scalar-slot path, every other
+function on a general path over `FreyaValue` frame slots, and
+generator bodies not at all. The paths, threshold, eligibility,
+and ownership rules are specified in [jit.md](jit.md).

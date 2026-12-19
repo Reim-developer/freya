@@ -1,0 +1,327 @@
+#include "jit/jit.h"
+
+#include <stddef.h>
+
+#include "vm/internal.h"
+
+/* Runtime helpers for general-path native code.
+ *
+ * Native code synchronizes the VM stack count to locals plus the
+ * proven operand depth before calling a helper, so the shared VM
+ * opcode handlers see exactly the operand stack native code built.
+ * Operands arrive baked into the native code as packed immediates;
+ * no helper re-reads or re-dispatches bytecode.
+ *
+ * Ownership contract: a handler consumes its operands exactly once
+ * and pushes its result (void on a recorded error). Call-like
+ * handlers may leave nested VM frames on the stack when a callee
+ * fails; every slot below the stack count is then still an owned
+ * value exactly once, so the frame wrapper can release the whole
+ * buffer contents on failure without double release. Helpers
+ * restore the frame fields (slots may have moved when the stack
+ * grew, sp is the exact owned top) on both paths. */
+
+_Static_assert(sizeof(FreyaValue) == 32, "FreyaValue layout");
+_Static_assert(offsetof(FreyaJitFrame, slots) == 0, "frame layout");
+_Static_assert(offsetof(FreyaJitFrame, sp) == 8, "frame layout");
+_Static_assert(offsetof(FreyaJitFrame, count_ptr) == 88, "frame layout");
+_Static_assert(offsetof(FreyaValue, kind) == 0, "value layout");
+
+void freya_jit_release_slot(FreyaValue *slot) {
+    freya_value_release(*slot);
+    *slot = freya_value_void();
+}
+
+void freya_jit_retain_into(FreyaValue *destination,
+                           const FreyaValue *source) {
+    *destination = freya_value_retain(*source);
+}
+
+void freya_jit_store_slot(FreyaValue *target, FreyaValue *value) {
+    freya_value_release(*target);
+    *target = *value;
+    *value = freya_value_void();
+}
+
+static FreyaVm *helper_vm(FreyaJitContext *context) {
+    return (FreyaVm *)context->vm;
+}
+
+static FreyaSpan helper_span(FreyaVm *vm, FreyaJitFrame *frame,
+                             int offset) {
+    return vm->program->functions[frame->function_index]
+        .chunk.spans[offset];
+}
+
+static int helper_finish(FreyaVm *vm, FreyaJitFrame *frame) {
+    frame->slots = vm->stack;
+    frame->capacity = vm->stack_capacity;
+    frame->sp = vm->stack + vm->stack_count;
+    return vm->failed ? -1 : 0;
+}
+
+static uint16_t packed_u16(uint64_t packed, unsigned shift) {
+    return (uint16_t)(packed >> shift);
+}
+
+/* Binary operations whose semantics live in the shared handlers:
+   sized-numeric arithmetic, exponent, floor division, string
+   repeat and comparison, membership, slicing is unary-packed,
+   concatenation, and enum/range/tuple/collection comparison. The
+   packed operand is the opcode. */
+int freya_jit_op_binary(FreyaJitContext *context, FreyaJitFrame *frame,
+                        uint64_t packed, int offset) {
+    FreyaVm *vm = helper_vm(context);
+    FreyaOpcode opcode = (FreyaOpcode)packed;
+    FreyaSpan span = helper_span(vm, frame, offset);
+    switch (opcode) {
+    case FREYA_OPCODE_ADD_INT:
+    case FREYA_OPCODE_SUB_INT:
+    case FREYA_OPCODE_MUL_INT:
+    case FREYA_OPCODE_DIV_INT:
+    case FREYA_OPCODE_MOD_INT:
+    case FREYA_OPCODE_BIT_AND_INT:
+    case FREYA_OPCODE_BIT_OR_INT:
+    case FREYA_OPCODE_BIT_XOR_INT:
+    case FREYA_OPCODE_SHL_INT:
+    case FREYA_OPCODE_SHR_INT:
+    case FREYA_OPCODE_POW_INT:
+    case FREYA_OPCODE_FLOOR_DIV_INT:
+        freya_vm_op_int_arithmetic(vm, opcode, span);
+        break;
+    case FREYA_OPCODE_ADD_FLOAT:
+    case FREYA_OPCODE_SUB_FLOAT:
+    case FREYA_OPCODE_MUL_FLOAT:
+    case FREYA_OPCODE_DIV_FLOAT:
+    case FREYA_OPCODE_POW_FLOAT:
+    case FREYA_OPCODE_FLOOR_DIV_FLOAT:
+        freya_vm_op_float_arithmetic(vm, opcode, span);
+        break;
+    case FREYA_OPCODE_CONCAT:
+        freya_vm_op_concat(vm);
+        break;
+    case FREYA_OPCODE_REPEAT_STRING:
+        freya_vm_op_repeat_string(vm, span);
+        break;
+    case FREYA_OPCODE_CONTAINS_INT:
+    case FREYA_OPCODE_CONTAINS_FLOAT:
+    case FREYA_OPCODE_CONTAINS_BOOL:
+    case FREYA_OPCODE_CONTAINS_STRING:
+    case FREYA_OPCODE_CONTAINS_ENUM:
+    case FREYA_OPCODE_CONTAINS_RANGE:
+    case FREYA_OPCODE_CONTAINS_TUPLE:
+    case FREYA_OPCODE_SUBSTRING:
+    case FREYA_OPCODE_IN_RANGE:
+        freya_vm_op_contains(vm, opcode);
+        break;
+    case FREYA_OPCODE_EQ_COLLECTION:
+    case FREYA_OPCODE_CONTAINS_COLLECTION:
+        freya_vm_op_collection_compare(vm, opcode);
+        break;
+    case FREYA_OPCODE_INDEX_LOAD:
+        freya_vm_op_index_load(vm, span);
+        break;
+    default:
+        freya_vm_op_comparison(vm, opcode);
+        break;
+    }
+    return helper_finish(vm, frame);
+}
+
+/* Unary and small-operand operations. Packed layout: opcode in
+   bits 0..15, then up to three u16 operands. */
+int freya_jit_op_unary(FreyaJitContext *context, FreyaJitFrame *frame,
+                       uint64_t packed, int offset) {
+    FreyaVm *vm = helper_vm(context);
+    FreyaOpcode opcode = (FreyaOpcode)packed_u16(packed, 0);
+    uint16_t first = packed_u16(packed, 16);
+    uint16_t second = packed_u16(packed, 32);
+    uint16_t third = packed_u16(packed, 48);
+    FreyaSpan span = helper_span(vm, frame, offset);
+    switch (opcode) {
+    case FREYA_OPCODE_NEG_INT:
+    case FREYA_OPCODE_BIT_NOT_INT:
+        freya_vm_op_int_arithmetic(vm, opcode, span);
+        break;
+    case FREYA_OPCODE_NEG_FLOAT:
+        freya_vm_op_float_arithmetic(vm, opcode, span);
+        break;
+    case FREYA_OPCODE_ENUM_TAG:
+        freya_vm_op_enum_tag(vm);
+        break;
+    case FREYA_OPCODE_ENUM_PAYLOAD:
+        freya_vm_op_enum_payload(vm);
+        break;
+    case FREYA_OPCODE_MAKE_CELL: {
+        FreyaValue value = freya_vm_pop(vm);
+        FreyaValue cell = freya_value_heap(FREYA_TYPE_CELL, 1);
+        cell.array->items[0] = value;
+        freya_vm_push(vm, cell);
+        break;
+    }
+    case FREYA_OPCODE_TO_STRING_INT:
+    case FREYA_OPCODE_TO_STRING_FLOAT:
+    case FREYA_OPCODE_TO_STRING_BOOL:
+    case FREYA_OPCODE_TO_STRING_CHAR:
+        freya_vm_to_string(vm, opcode);
+        break;
+    case FREYA_OPCODE_FORMAT_VALUE:
+        freya_vm_format_value(vm, first, second);
+        break;
+    case FREYA_OPCODE_FIELD_LOAD:
+        freya_vm_op_field_load(vm, first);
+        break;
+    case FREYA_OPCODE_BUILD_ENUM:
+        freya_vm_op_build_enum(vm, first, second);
+        break;
+    case FREYA_OPCODE_SLICE_ARRAY:
+    case FREYA_OPCODE_SLICE_STRING:
+        freya_vm_op_slice(vm, (uint8_t)first, span,
+                          opcode == FREYA_OPCODE_SLICE_STRING);
+        break;
+    case FREYA_OPCODE_MAKE_ITERATOR:
+        freya_vm_make_iterator(vm, (uint8_t)first, second);
+        break;
+    case FREYA_OPCODE_ITER_NEXT:
+        freya_vm_iter_next_op(vm, first, span);
+        break;
+    case FREYA_OPCODE_CALL_BUILTIN:
+        freya_vm_call_builtin(vm, (FreyaBuiltin)first, second, span);
+        break;
+    case FREYA_OPCODE_CALL_STD:
+        freya_vm_call_std(vm, (FreyaStdFn)first, second, third, span);
+        break;
+    case FREYA_OPCODE_MAKE_CLOSURE:
+        freya_vm_make_closure(vm, first, second);
+        break;
+    default:
+        freya_vm_runtime_error(vm, span, "invalid bytecode instruction");
+        freya_vm_push(vm, freya_value_void());
+        break;
+    }
+    return helper_finish(vm, frame);
+}
+
+/* Aggregate construction and path stores. Packed layout: opcode,
+   then operands; BUILD_STRUCT and STORE_PATH also carry the chunk
+   offset of their trailing operand list, which the shared handler
+   reads through the shared decoding. */
+int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
+                       uint64_t packed, int offset) {
+    FreyaVm *vm = helper_vm(context);
+    FreyaOpcode opcode = (FreyaOpcode)packed_u16(packed, 0);
+    uint16_t first = packed_u16(packed, 16);
+    uint16_t second = packed_u16(packed, 32);
+    uint16_t third = packed_u16(packed, 48);
+    const FreyaChunk *chunk =
+        &vm->program->functions[frame->function_index].chunk;
+    FreyaSpan span = helper_span(vm, frame, offset);
+    switch (opcode) {
+    case FREYA_OPCODE_BUILD_ARRAY:
+        freya_vm_op_build_array(vm, first);
+        break;
+    case FREYA_OPCODE_BUILD_TUPLE:
+        freya_vm_op_build_tuple(vm, first);
+        break;
+    case FREYA_OPCODE_BUILD_STRUCT:
+        freya_vm_op_build_struct(vm, chunk, (size_t)offset + 5, first,
+                                 second);
+        break;
+    case FREYA_OPCODE_BUILD_COLLECTION:
+        freya_vm_build_collection(vm, (uint8_t)first, second);
+        break;
+    case FREYA_OPCODE_STORE_PATH:
+        freya_vm_op_store_path(vm, 0, chunk, (size_t)offset + 5, first,
+                               second, span);
+        break;
+    default:
+        (void)third;
+        freya_vm_runtime_error(vm, span, "invalid bytecode instruction");
+        freya_vm_push(vm, freya_value_void());
+        break;
+    }
+    return helper_finish(vm, frame);
+}
+
+/* Direct and method calls. Packed: callee, argc, writeback slot or
+   0xFFFF. Arguments are already on the operand stack; entering the
+   callee (native scalar, native general, VM frame, or generator
+   packaging) is the shared enter path, and a pushed VM frame runs
+   to completion here exactly as the dispatch loop would run it. */
+int freya_jit_op_call(FreyaJitContext *context, FreyaJitFrame *frame,
+                      uint64_t packed, int offset) {
+    FreyaVm *vm = helper_vm(context);
+    uint16_t callee = packed_u16(packed, 0);
+    uint16_t argc = packed_u16(packed, 16);
+    uint16_t writeback = packed_u16(packed, 32);
+    FreyaSpan span = helper_span(vm, frame, offset);
+    size_t saved_frames = vm->frame_count;
+    if (freya_vm_enter_function(
+            vm, callee, argc, NULL,
+            writeback == 0xFFFFu ? (size_t)-1 : writeback, NULL, span) &&
+        vm->frame_count > saved_frames) {
+        freya_vm_execute(vm, saved_frames);
+    }
+    return helper_finish(vm, frame);
+}
+
+int freya_jit_op_call_value(FreyaJitContext *context,
+                            FreyaJitFrame *frame, uint64_t packed,
+                            int offset) {
+    FreyaVm *vm = helper_vm(context);
+    FreyaSpan span = helper_span(vm, frame, offset);
+    size_t saved_frames = vm->frame_count;
+    freya_vm_call_value(vm, packed_u16(packed, 0), span);
+    if (!vm->failed && vm->frame_count > saved_frames) {
+        freya_vm_execute(vm, saved_frames);
+    }
+    return helper_finish(vm, frame);
+}
+
+/* Core methods. Packed: method, argc, writeback slot, aux. The
+   frame argument is this function's VM frame (base 0 in its own
+   buffer), which the handler uses for mutating-receiver writeback. */
+int freya_jit_op_core_method(FreyaJitContext *context,
+                             FreyaJitFrame *frame, uint64_t packed,
+                             int offset) {
+    FreyaVm *vm = helper_vm(context);
+    FreyaSpan span = helper_span(vm, frame, offset);
+    freya_vm_call_core_method(vm, &vm->frames[vm->frame_count - 1],
+                              (FreyaCoreMethod)packed_u16(packed, 0),
+                              packed_u16(packed, 16),
+                              packed_u16(packed, 32),
+                              packed_u16(packed, 48), span);
+    return helper_finish(vm, frame);
+}
+
+/* Return: copy self back for a var-self method, move the return
+   value into the frame result, and release every local and operand
+   temporary below it (the ? early return fires mid-expression).
+   Mirrors the VM RETURN handler with base 0. */
+int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
+                        uint64_t packed, int offset) {
+    FreyaVm *vm = helper_vm(context);
+    FreyaValue value;
+    size_t i;
+    (void)packed;
+    (void)offset;
+    value = freya_vm_pop(vm);
+    if (frame->writeback_value != NULL && frame->locals > 0) {
+        FreyaValue self_value = vm->stack[0];
+        FreyaValue self_copy;
+        if (self_value.kind == FREYA_TYPE_CELL) {
+            self_value = self_value.array->items[0];
+        }
+        self_copy = freya_value_retain(self_value);
+        freya_value_release(*frame->writeback_value);
+        *frame->writeback_value = self_copy;
+    }
+    for (i = 0; i < vm->stack_count; i++) {
+        freya_value_release(vm->stack[i]);
+        vm->stack[i] = freya_value_void();
+    }
+    vm->stack_count = 0;
+    frame->result = value;
+    frame->returned = 1;
+    return helper_finish(vm, frame);
+}

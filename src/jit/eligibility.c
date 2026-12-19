@@ -1,8 +1,26 @@
 #include "jit/jit.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "jit/internal.h"
+
+/* Eligibility and validation for both JIT paths.
+ *
+ * The scalar path accepts only the scalar subset (see jit.h). The
+ * general path accepts every opcode except YIELD: a generator body
+ * must suspend and resume, which native code cannot do, so generator
+ * functions stay on the VM and functions they call still compile.
+ *
+ * Validation is a dataflow over instruction boundaries: every
+ * reachable instruction gets one operand-stack depth, jump targets
+ * must be boundaries with a consistent depth, operands must be in
+ * range (locals, constants, callees, enum/struct indexes, builtin
+ * and std arities, core-method aux indexes), and no path may fall
+ * off the end of the chunk. Hostile or corrupt bytecode therefore
+ * cannot make the compiler emit code that reads or writes outside
+ * the native frame; it simply stays on the VM, where the same
+ * bytecode would fault as a runtime error. */
 
 static int scalar_kind(FreyaTypeKind kind) {
     return kind == FREYA_TYPE_INT || kind == FREYA_TYPE_FLOAT ||
@@ -23,144 +41,131 @@ int freya_jit_scalar_signature(const FreyaCompiledFunction *function) {
     return 1;
 }
 
-/* Operand byte count after the opcode, or -1 for variable-length
-   forms the JIT never accepts. */
-int freya_jit_operand_length(FreyaOpcode opcode) {
-    switch (opcode) {
-    case FREYA_OPCODE_CONST:
-    case FREYA_OPCODE_LOAD_LOCAL:
-    case FREYA_OPCODE_STORE_LOCAL:
-    case FREYA_OPCODE_RELEASE_LOCAL:
-    case FREYA_OPCODE_INC_LOCAL:
-    case FREYA_OPCODE_BUILD_ARRAY:
-    case FREYA_OPCODE_BUILD_TUPLE:
-    case FREYA_OPCODE_FIELD_LOAD:
-    case FREYA_OPCODE_LOAD_RAW_LOCAL:
-    case FREYA_OPCODE_CALL_VALUE:
-    case FREYA_OPCODE_ITER_NEXT:
-    case FREYA_OPCODE_CALL_BUILTIN:
-        return 2;
-    case FREYA_OPCODE_JUMP:
-    case FREYA_OPCODE_JUMP_IF_FALSE:
-    case FREYA_OPCODE_JUMP_IF_FALSE_KEEP:
-    case FREYA_OPCODE_JUMP_IF_TRUE_KEEP:
-        return 4;
-    case FREYA_OPCODE_CALL:
-    case FREYA_OPCODE_MAKE_CLOSURE:
-    case FREYA_OPCODE_CALL_STD:
-        return 4;
-    case FREYA_OPCODE_MAKE_ITERATOR:
-        return 3;
-    case FREYA_OPCODE_CALL_CORE_METHOD:
-        return 8;
-    case FREYA_OPCODE_BUILD_STRUCT:
-    case FREYA_OPCODE_STORE_PATH:
-    case FREYA_OPCODE_BUILD_ENUM:
-    case FREYA_OPCODE_CALL_METHOD:
-        return -1;
-    case FREYA_OPCODE_SLICE_ARRAY:
-    case FREYA_OPCODE_SLICE_STRING:
-    case FREYA_OPCODE_BUILD_RANGE:
-        return 1;
-    default:
-        return 0;
-    }
-}
-
 uint16_t freya_jit_read_u16(const FreyaChunk *chunk, size_t offset) {
-    return (uint16_t)(chunk->code[offset] |
-                      ((uint16_t)chunk->code[offset + 1] << 8));
+    return freya_bytecode_read_u16(chunk, offset);
 }
 
 int32_t freya_jit_read_i32(const FreyaChunk *chunk, size_t offset) {
-    uint32_t encoded = (uint32_t)chunk->code[offset] |
-                       ((uint32_t)chunk->code[offset + 1] << 8) |
-                       ((uint32_t)chunk->code[offset + 2] << 16) |
-                       ((uint32_t)chunk->code[offset + 3] << 24);
-    return (int32_t)encoded;
+    return freya_bytecode_read_i32(chunk, offset);
 }
 
-int freya_jit_eligible(const FreyaCompiledProgram *program,
-                       size_t function_index, size_t *max_stack_out) {
-#if !FREYA_JIT_X86_64
-    (void)program;
-    (void)function_index;
-    (void)max_stack_out;
+static int valid_kind(FreyaTypeKind kind, int allow_void) {
+    return kind <= FREYA_TYPE_CELL && (allow_void || kind != FREYA_TYPE_VOID);
+}
+
+static int builtin_argc_ok(uint8_t builtin, uint8_t argc) {
+    switch ((FreyaBuiltin)builtin) {
+    case FREYA_BUILTIN_ASSERT:
+        return argc == 1 || argc == 2;
+    case FREYA_BUILTIN_MIN_INT:
+    case FREYA_BUILTIN_MIN_FLOAT:
+    case FREYA_BUILTIN_MAX_INT:
+    case FREYA_BUILTIN_MAX_FLOAT:
+    case FREYA_BUILTIN_POW_FLOAT:
+        return argc == 2;
+    case FREYA_BUILTIN_PRINT:
+    case FREYA_BUILTIN_LEN:
+    case FREYA_BUILTIN_INT:
+    case FREYA_BUILTIN_FLOAT:
+    case FREYA_BUILTIN_ABS_INT:
+    case FREYA_BUILTIN_ABS_FLOAT:
+    case FREYA_BUILTIN_SQRT:
+    case FREYA_BUILTIN_FLOOR:
+    case FREYA_BUILTIN_CEIL:
+    case FREYA_BUILTIN_I32:
+    case FREYA_BUILTIN_U32:
+    case FREYA_BUILTIN_U64:
+    case FREYA_BUILTIN_F32:
+    case FREYA_BUILTIN_CHAR:
+        return argc == 1;
+    }
     return 0;
-#else
-    const FreyaCompiledFunction *function =
-        &program->functions[function_index];
+}
+
+static int std_argc_ok(uint8_t id, uint8_t argc) {
+    switch ((FreyaStdFn)id) {
+    case FREYA_STD_READ_LINE:
+    case FREYA_STD_ARGS:
+    case FREYA_STD_TIME_NOW:
+        return argc == 0;
+    case FREYA_STD_WRITE_FILE:
+    case FREYA_STD_RANDOM_INT:
+        return argc == 2;
+    case FREYA_STD_READ_FILE:
+    case FREYA_STD_ENV:
+    case FREYA_STD_SLEEP_MS:
+    case FREYA_STD_RANDOM_SEED:
+    case FREYA_STD_EXIT:
+    case FREYA_STD_STRING_FROM_BYTES:
+    case FREYA_STD_JSON_PARSE:
+    case FREYA_STD_JSON_STRINGIFY:
+        return argc == 1;
+    case FREYA_STD_NONE:
+        return 0;
+    }
+    return 0;
+}
+
+static int core_method_aux_ok(const FreyaCompiledProgram *program,
+                              uint16_t method, uint16_t aux) {
+    switch ((FreyaCoreMethod)method) {
+    case FREYA_CORE_ITER_ENUMERATE:
+    case FREYA_CORE_ITER_ZIP:
+        return aux < program->struct_count;
+    case FREYA_CORE_ITER_FIND:
+    case FREYA_CORE_OPTION_MAP:
+    case FREYA_CORE_RESULT_MAP:
+    case FREYA_CORE_ARRAY_POP:
+    case FREYA_CORE_ARRAY_REMOVE:
+    case FREYA_CORE_STRING_PARSE_INT:
+    case FREYA_CORE_STRING_PARSE_FLOAT:
+    case FREYA_CORE_STRING_PARSE_I32:
+    case FREYA_CORE_STRING_PARSE_U32:
+    case FREYA_CORE_STRING_PARSE_U64:
+    case FREYA_CORE_STRING_PARSE_F32:
+    case FREYA_CORE_MAP_GET:
+    case FREYA_CORE_MAP_INSERT:
+    case FREYA_CORE_MAP_REMOVE:
+        return aux < program->enum_count;
+    case FREYA_CORE_ITER_SUM_INT:
+        return aux == FREYA_TYPE_INT || aux == FREYA_TYPE_I32 ||
+               aux == FREYA_TYPE_U32 || aux == FREYA_TYPE_U64;
+    case FREYA_CORE_ITER_SUM_FLOAT:
+        return aux == FREYA_TYPE_FLOAT || aux == FREYA_TYPE_F32;
+    default:
+        return method <= FREYA_CORE_COLLECTION_CLEAR;
+    }
+}
+
+typedef struct {
+    const FreyaCompiledProgram *program;
+    const FreyaCompiledFunction *function;
+    int scalar_only;
+} Analyze;
+
+/* Validates operands and reports the stack effect: values consumed
+   (minimum depth required) and the depth delta. Returns 0 when the
+   instruction is ineligible. */
+static int instruction_effect(const Analyze *analyze, size_t offset,
+                              long *need_out, long *delta_out) {
+    const FreyaCompiledProgram *program = analyze->program;
+    const FreyaCompiledFunction *function = analyze->function;
     const FreyaChunk *chunk = &function->chunk;
-    uint8_t *boundary;
-    size_t ip = 0;
-    long depth = 0;
-    size_t max_depth = 0;
-    int saw_return = 0;
-    if (!freya_jit_scalar_signature(function) || function->arity > 1024 ||
-        function->max_locals > 4096 || chunk->count == 0) {
-        return 0;
-    }
-    boundary = (uint8_t *)calloc(chunk->count, 1);
-    if (boundary == NULL) {
-        return 0;
-    }
-    while (ip < chunk->count) {
-        FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
-        int length = freya_jit_operand_length(opcode);
-        boundary[ip] = 1;
-        if (opcode >= FREYA_OPCODE_COUNT || length < 0 ||
-            ip + 1 + (size_t)length > chunk->count) {
-            free(boundary);
-            return 0;
-        }
+    FreyaOpcode opcode = (FreyaOpcode)chunk->code[offset];
+    long need = 0;
+    long delta = 0;
+    if (analyze->scalar_only) {
         switch (opcode) {
-        case FREYA_OPCODE_CONST: {
-            uint16_t index = freya_jit_read_u16(chunk, ip + 1);
-            FreyaTypeKind kind;
-            if (index >= chunk->constant_count) {
-                free(boundary);
-                return 0;
-            }
-            kind = chunk->constants[index].kind;
-            if (kind != FREYA_TYPE_INT && kind != FREYA_TYPE_FLOAT &&
-                kind != FREYA_TYPE_BOOL) {
-                free(boundary);
-                return 0;
-            }
-            depth++;
-            break;
-        }
+        case FREYA_OPCODE_CONST:
         case FREYA_OPCODE_VOID:
         case FREYA_OPCODE_TRUE:
         case FREYA_OPCODE_FALSE:
-        case FREYA_OPCODE_DUP:
-            depth++;
-            break;
         case FREYA_OPCODE_LOAD_LOCAL:
-            if (freya_jit_read_u16(chunk, ip + 1) >= function->max_locals) {
-                free(boundary);
-                return 0;
-            }
-            depth++;
-            break;
         case FREYA_OPCODE_STORE_LOCAL:
-            if (freya_jit_read_u16(chunk, ip + 1) >= function->max_locals) {
-                free(boundary);
-                return 0;
-            }
-            depth--;
-            break;
         case FREYA_OPCODE_RELEASE_LOCAL:
         case FREYA_OPCODE_INC_LOCAL:
-            if (freya_jit_read_u16(chunk, ip + 1) >= function->max_locals) {
-                free(boundary);
-                return 0;
-            }
-            break;
         case FREYA_OPCODE_POP:
-        case FREYA_OPCODE_JUMP_IF_FALSE:
-            depth--;
-            break;
+        case FREYA_OPCODE_DUP:
         case FREYA_OPCODE_ADD_INT:
         case FREYA_OPCODE_SUB_INT:
         case FREYA_OPCODE_MUL_INT:
@@ -170,6 +175,9 @@ int freya_jit_eligible(const FreyaCompiledProgram *program,
         case FREYA_OPCODE_SUB_FLOAT:
         case FREYA_OPCODE_MUL_FLOAT:
         case FREYA_OPCODE_DIV_FLOAT:
+        case FREYA_OPCODE_NEG_INT:
+        case FREYA_OPCODE_NEG_FLOAT:
+        case FREYA_OPCODE_NOT:
         case FREYA_OPCODE_EQ_INT:
         case FREYA_OPCODE_NE_INT:
         case FREYA_OPCODE_LT_INT:
@@ -187,73 +195,540 @@ int freya_jit_eligible(const FreyaCompiledProgram *program,
         case FREYA_OPCODE_BIT_AND_INT:
         case FREYA_OPCODE_BIT_OR_INT:
         case FREYA_OPCODE_BIT_XOR_INT:
+        case FREYA_OPCODE_BIT_NOT_INT:
         case FREYA_OPCODE_SHL_INT:
         case FREYA_OPCODE_SHR_INT:
-            depth--;
-            break;
-        case FREYA_OPCODE_BIT_NOT_INT:
-        case FREYA_OPCODE_NEG_INT:
-        case FREYA_OPCODE_NEG_FLOAT:
-        case FREYA_OPCODE_NOT:
         case FREYA_OPCODE_JUMP:
+        case FREYA_OPCODE_JUMP_IF_FALSE:
         case FREYA_OPCODE_JUMP_IF_FALSE_KEEP:
         case FREYA_OPCODE_JUMP_IF_TRUE_KEEP:
-            break;
-        case FREYA_OPCODE_CALL: {
-            uint16_t callee = freya_jit_read_u16(chunk, ip + 1);
-            uint16_t argc = freya_jit_read_u16(chunk, ip + 3);
-            if (callee >= program->function_count ||
-                argc != program->functions[callee].arity ||
-                !freya_jit_scalar_signature(&program->functions[callee])) {
-                free(boundary);
-                return 0;
-            }
-            depth -= (long)argc - 1;
-            break;
-        }
+        case FREYA_OPCODE_CALL:
         case FREYA_OPCODE_RETURN:
-            saw_return = 1;
-            depth--;
             break;
         default:
-            free(boundary);
             return 0;
         }
-        if (depth < 0) {
-            free(boundary);
-            return 0;
-        }
-        if ((size_t)depth > max_depth) {
-            max_depth = (size_t)depth;
-        }
-        ip += 1 + (size_t)length;
     }
-    /* Jump targets must land on instruction boundaries. */
+    switch (opcode) {
+    case FREYA_OPCODE_CONST: {
+        uint16_t index = freya_jit_read_u16(chunk, offset + 1);
+        FreyaTypeKind kind;
+        if (index >= chunk->constant_count) {
+            return 0;
+        }
+        kind = chunk->constants[index].kind;
+        if (analyze->scalar_only &&
+            kind != FREYA_TYPE_INT && kind != FREYA_TYPE_FLOAT &&
+            kind != FREYA_TYPE_BOOL) {
+            return 0;
+        }
+        if (!valid_kind(kind, 1)) {
+            return 0;
+        }
+        delta = 1;
+        break;
+    }
+    case FREYA_OPCODE_VOID:
+    case FREYA_OPCODE_TRUE:
+    case FREYA_OPCODE_FALSE:
+        delta = 1;
+        break;
+    case FREYA_OPCODE_LOAD_LOCAL:
+    case FREYA_OPCODE_LOAD_RAW_LOCAL:
+        if (freya_jit_read_u16(chunk, offset + 1) >=
+            function->max_locals) {
+            return 0;
+        }
+        delta = 1;
+        break;
+    case FREYA_OPCODE_STORE_LOCAL:
+        if (freya_jit_read_u16(chunk, offset + 1) >=
+            function->max_locals) {
+            return 0;
+        }
+        need = 1;
+        delta = -1;
+        break;
+    case FREYA_OPCODE_RELEASE_LOCAL:
+    case FREYA_OPCODE_INC_LOCAL:
+        if (freya_jit_read_u16(chunk, offset + 1) >=
+            function->max_locals) {
+            return 0;
+        }
+        break;
+    case FREYA_OPCODE_POP:
+    case FREYA_OPCODE_JUMP_IF_FALSE:
+        need = 1;
+        delta = -1;
+        break;
+    case FREYA_OPCODE_DUP:
+    case FREYA_OPCODE_JUMP_IF_FALSE_KEEP:
+    case FREYA_OPCODE_JUMP_IF_TRUE_KEEP:
+        need = 1;
+        delta = opcode == FREYA_OPCODE_DUP ? 1 : 0;
+        break;
+    case FREYA_OPCODE_ADD_INT:
+    case FREYA_OPCODE_SUB_INT:
+    case FREYA_OPCODE_MUL_INT:
+    case FREYA_OPCODE_DIV_INT:
+    case FREYA_OPCODE_MOD_INT:
+    case FREYA_OPCODE_ADD_FLOAT:
+    case FREYA_OPCODE_SUB_FLOAT:
+    case FREYA_OPCODE_MUL_FLOAT:
+    case FREYA_OPCODE_DIV_FLOAT:
+    case FREYA_OPCODE_CONCAT:
+    case FREYA_OPCODE_EQ_INT:
+    case FREYA_OPCODE_NE_INT:
+    case FREYA_OPCODE_LT_INT:
+    case FREYA_OPCODE_LE_INT:
+    case FREYA_OPCODE_GT_INT:
+    case FREYA_OPCODE_GE_INT:
+    case FREYA_OPCODE_EQ_FLOAT:
+    case FREYA_OPCODE_NE_FLOAT:
+    case FREYA_OPCODE_LT_FLOAT:
+    case FREYA_OPCODE_LE_FLOAT:
+    case FREYA_OPCODE_GT_FLOAT:
+    case FREYA_OPCODE_GE_FLOAT:
+    case FREYA_OPCODE_EQ_BOOL:
+    case FREYA_OPCODE_NE_BOOL:
+    case FREYA_OPCODE_EQ_STRING:
+    case FREYA_OPCODE_NE_STRING:
+    case FREYA_OPCODE_LT_STRING:
+    case FREYA_OPCODE_LE_STRING:
+    case FREYA_OPCODE_GT_STRING:
+    case FREYA_OPCODE_GE_STRING:
+    case FREYA_OPCODE_BIT_AND_INT:
+    case FREYA_OPCODE_BIT_OR_INT:
+    case FREYA_OPCODE_BIT_XOR_INT:
+    case FREYA_OPCODE_SHL_INT:
+    case FREYA_OPCODE_SHR_INT:
+    case FREYA_OPCODE_POW_INT:
+    case FREYA_OPCODE_POW_FLOAT:
+    case FREYA_OPCODE_FLOOR_DIV_INT:
+    case FREYA_OPCODE_FLOOR_DIV_FLOAT:
+    case FREYA_OPCODE_REPEAT_STRING:
+    case FREYA_OPCODE_CONTAINS_INT:
+    case FREYA_OPCODE_CONTAINS_FLOAT:
+    case FREYA_OPCODE_CONTAINS_BOOL:
+    case FREYA_OPCODE_CONTAINS_STRING:
+    case FREYA_OPCODE_CONTAINS_ENUM:
+    case FREYA_OPCODE_CONTAINS_RANGE:
+    case FREYA_OPCODE_CONTAINS_TUPLE:
+    case FREYA_OPCODE_SUBSTRING:
+    case FREYA_OPCODE_IN_RANGE:
+    case FREYA_OPCODE_EQ_ENUM:
+    case FREYA_OPCODE_NE_ENUM:
+    case FREYA_OPCODE_EQ_RANGE:
+    case FREYA_OPCODE_NE_RANGE:
+    case FREYA_OPCODE_EQ_TUPLE:
+    case FREYA_OPCODE_NE_TUPLE:
+    case FREYA_OPCODE_EQ_COLLECTION:
+    case FREYA_OPCODE_CONTAINS_COLLECTION:
+    case FREYA_OPCODE_INDEX_LOAD:
+    case FREYA_OPCODE_BUILD_RANGE:
+        need = 2;
+        delta = -1;
+        break;
+    case FREYA_OPCODE_NEG_INT:
+    case FREYA_OPCODE_NEG_FLOAT:
+    case FREYA_OPCODE_NOT:
+    case FREYA_OPCODE_BIT_NOT_INT:
+    case FREYA_OPCODE_ENUM_TAG:
+    case FREYA_OPCODE_ENUM_PAYLOAD:
+    case FREYA_OPCODE_RANGE_START:
+    case FREYA_OPCODE_RANGE_END:
+    case FREYA_OPCODE_RANGE_INCLUSIVE:
+    case FREYA_OPCODE_MAKE_CELL:
+    case FREYA_OPCODE_TO_STRING_INT:
+    case FREYA_OPCODE_TO_STRING_FLOAT:
+    case FREYA_OPCODE_TO_STRING_BOOL:
+    case FREYA_OPCODE_TO_STRING_CHAR:
+    case FREYA_OPCODE_FORMAT_VALUE:
+    case FREYA_OPCODE_FIELD_LOAD:
+    case FREYA_OPCODE_BUILD_ENUM:
+        need = 1;
+        if (opcode == FREYA_OPCODE_BUILD_ENUM) {
+            uint16_t index = freya_jit_read_u16(chunk, offset + 1);
+            uint16_t variant = freya_jit_read_u16(chunk, offset + 3);
+            if (index >= program->enum_count ||
+                variant >= program->enums[index]->variants.count) {
+                return 0;
+            }
+        }
+        break;
+    case FREYA_OPCODE_JUMP:
+        break;
+    case FREYA_OPCODE_RETURN:
+        need = 1;
+        delta = -1;
+        break;
+    case FREYA_OPCODE_CALL:
+    case FREYA_OPCODE_CALL_METHOD: {
+        uint16_t callee = freya_jit_read_u16(chunk, offset + 1);
+        uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+        if (callee >= program->function_count ||
+            argc != program->functions[callee].arity) {
+            return 0;
+        }
+        if (analyze->scalar_only &&
+            !freya_jit_scalar_signature(&program->functions[callee])) {
+            return 0;
+        }
+        if (opcode == FREYA_OPCODE_CALL_METHOD) {
+            uint16_t writeback = freya_jit_read_u16(chunk, offset + 5);
+            if (writeback != 0xFFFFu &&
+                writeback >= function->max_locals) {
+                return 0;
+            }
+        }
+        need = argc;
+        delta = 1 - (long)argc;
+        break;
+    }
+    case FREYA_OPCODE_CALL_BUILTIN:
+        if (!builtin_argc_ok(chunk->code[offset + 1],
+                             chunk->code[offset + 2])) {
+            return 0;
+        }
+        need = chunk->code[offset + 2];
+        delta = 1 - need;
+        break;
+    case FREYA_OPCODE_BUILD_ARRAY:
+    case FREYA_OPCODE_BUILD_TUPLE: {
+        uint16_t count = freya_jit_read_u16(chunk, offset + 1);
+        need = count;
+        delta = 1 - (long)count;
+        break;
+    }
+    case FREYA_OPCODE_BUILD_STRUCT: {
+        uint16_t index = freya_jit_read_u16(chunk, offset + 1);
+        uint16_t count = freya_jit_read_u16(chunk, offset + 3);
+        size_t i;
+        size_t j;
+        if (index >= program->struct_count ||
+            count > program->structs[index]->fields.count) {
+            return 0;
+        }
+        for (i = 0; i < count; i++) {
+            uint16_t field =
+                freya_jit_read_u16(chunk, offset + 5 + i * 2);
+            if (field >= program->structs[index]->fields.count) {
+                return 0;
+            }
+            for (j = 0; j < i; j++) {
+                if (freya_jit_read_u16(chunk, offset + 5 + j * 2) ==
+                    field) {
+                    return 0; /* duplicate field would leak a value */
+                }
+            }
+        }
+        need = count;
+        delta = 1 - (long)count;
+        break;
+    }
+    case FREYA_OPCODE_STORE_PATH: {
+        uint16_t root = freya_jit_read_u16(chunk, offset + 1);
+        uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
+        size_t i;
+        long indexes = 0;
+        if (root >= function->max_locals || steps == 0) {
+            return 0;
+        }
+        for (i = 0; i < steps; i++) {
+            uint8_t is_index = chunk->code[offset + 5 + i * 3];
+            if (is_index > 1) {
+                return 0;
+            }
+            indexes += is_index;
+        }
+        need = 1 + indexes;
+        delta = -need;
+        break;
+    }
+    case FREYA_OPCODE_SLICE_ARRAY:
+    case FREYA_OPCODE_SLICE_STRING:
+        need = 3;
+        delta = -2;
+        break;
+    case FREYA_OPCODE_MAKE_CLOSURE: {
+        uint16_t index = freya_jit_read_u16(chunk, offset + 1);
+        uint16_t captures = freya_jit_read_u16(chunk, offset + 3);
+        if (index >= program->function_count ||
+            captures != program->functions[index].capture_count) {
+            return 0;
+        }
+        need = captures;
+        delta = 1 - (long)captures;
+        break;
+    }
+    case FREYA_OPCODE_CALL_VALUE: {
+        uint16_t argc = freya_jit_read_u16(chunk, offset + 1);
+        if (argc > 1024) {
+            return 0;
+        }
+        need = (long)argc + 1;
+        delta = -(long)argc;
+        break;
+    }
+    case FREYA_OPCODE_MAKE_ITERATOR: {
+        uint8_t kind = chunk->code[offset + 1];
+        uint16_t aux = freya_jit_read_u16(chunk, offset + 2);
+        if (kind > FREYA_ITER_SOURCE_USER ||
+            (kind == FREYA_ITER_SOURCE_USER &&
+             aux >= program->function_count)) {
+            return 0;
+        }
+        need = 1;
+        break;
+    }
+    case FREYA_OPCODE_ITER_NEXT:
+        if (freya_jit_read_u16(chunk, offset + 1) >=
+            program->enum_count) {
+            return 0;
+        }
+        need = 1;
+        break;
+    case FREYA_OPCODE_CALL_CORE_METHOD: {
+        uint16_t method = freya_jit_read_u16(chunk, offset + 1);
+        uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+        uint16_t writeback = freya_jit_read_u16(chunk, offset + 5);
+        uint16_t aux = freya_jit_read_u16(chunk, offset + 7);
+        if (argc < 1 || argc > 3 ||
+            (writeback != 0xFFFFu &&
+             writeback >= function->max_locals) ||
+            !core_method_aux_ok(program, method, aux)) {
+            return 0;
+        }
+        need = argc;
+        delta = 1 - (long)argc;
+        break;
+    }
+    case FREYA_OPCODE_BUILD_COLLECTION: {
+        uint8_t is_map = chunk->code[offset + 1];
+        uint16_t count = freya_jit_read_u16(chunk, offset + 2);
+        if (is_map > 1) {
+            return 0;
+        }
+        need = (long)count * (is_map ? 2 : 1);
+        delta = 1 - need;
+        break;
+    }
+    case FREYA_OPCODE_CALL_STD: {
+        uint8_t id = chunk->code[offset + 1];
+        uint8_t argc = chunk->code[offset + 2];
+        uint16_t enum_index = freya_jit_read_u16(chunk, offset + 3);
+        if (!std_argc_ok(id, argc) ||
+            (enum_index != 0xFFFFu &&
+             enum_index >= program->enum_count)) {
+            return 0;
+        }
+        need = argc;
+        delta = 1 - (long)argc;
+        break;
+    }
+    case FREYA_OPCODE_YIELD:
+    default:
+        return 0;
+    }
+    *need_out = need;
+    *delta_out = delta;
+    return 1;
+}
+
+static int analyze_path(const FreyaCompiledProgram *program,
+                        size_t function_index, int scalar_only,
+                        size_t *max_stack_out, int32_t *depths_out) {
+    const FreyaCompiledFunction *function =
+        &program->functions[function_index];
+    const FreyaChunk *chunk = &function->chunk;
+    Analyze analyze;
+    int32_t *depths;
+    uint8_t *boundary;
+    size_t *worklist;
+    size_t work_count = 0;
+    size_t max_depth = 0;
+    size_t ip;
+    int ok = 0;
+    if (function->is_generator || function->arity > 1024 ||
+        function->capture_count > 1024 ||
+        function->arity + function->capture_count >
+            function->max_locals ||
+        function->max_locals > 4096 || chunk->count == 0 ||
+        !valid_kind(function->return_kind, 1)) {
+        return 0;
+    }
+    for (ip = 0; ip < function->arity; ip++) {
+        if (!valid_kind(function->param_kinds[ip], 0)) {
+            return 0;
+        }
+    }
+    if (scalar_only &&
+        (!freya_jit_scalar_signature(function) ||
+         function->capture_count != 0)) {
+        return 0;
+    }
+    depths = (int32_t *)malloc(chunk->count * sizeof *depths);
+    boundary = (uint8_t *)calloc(chunk->count, 1);
+    worklist = (size_t *)malloc(chunk->count * sizeof *worklist);
+    if (depths == NULL || boundary == NULL || worklist == NULL) {
+        free(depths);
+        free(boundary);
+        free(worklist);
+        return 0;
+    }
+    for (ip = 0; ip < chunk->count; ip++) {
+        depths[ip] = -1;
+    }
+    /* Mark every instruction boundary first, validating that the
+       chunk decodes exactly to its end. */
+    ip = 0;
+    while (ip < chunk->count) {
+        size_t length = freya_bytecode_instruction_length(chunk, ip);
+        long need;
+        long delta;
+        analyze.program = program;
+        analyze.function = function;
+        analyze.scalar_only = scalar_only;
+        if (length == 0 ||
+            !instruction_effect(&analyze, ip, &need, &delta)) {
+            goto done;
+        }
+        boundary[ip] = 1;
+        ip += length;
+    }
+    /* Every jump target, reachable or not, must be a boundary:
+       codegen patches all of them. */
     ip = 0;
     while (ip < chunk->count) {
         FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
+        size_t length = freya_bytecode_instruction_length(chunk, ip);
         if (opcode == FREYA_OPCODE_JUMP ||
             opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
             opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
             opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) {
-            int64_t target =
-                (int64_t)ip + 5 + freya_jit_read_i32(chunk, ip + 1);
+            int64_t target = (int64_t)ip + (int64_t)length +
+                             freya_jit_read_i32(chunk, ip + 1);
             if (target < 0 || target >= (int64_t)chunk->count ||
                 !boundary[target]) {
-                free(boundary);
-                return 0;
+                goto done;
             }
         }
-        ip += 1 + (size_t)freya_jit_operand_length(opcode);
+        ip += length;
     }
-    free(boundary);
-    if (!saw_return || function->max_locals + max_depth > 8192) {
-        return 0;
+    /* Depth dataflow from the entry. Unreachable instructions keep
+       depth -1; codegen still emits them (with the depth of the
+       preceding reachable instruction as a harmless filler) so jump
+       patching stays uniform, and they can never execute because
+       every jump target is a reachable boundary checked here. */
+    depths[0] = 0;
+    worklist[work_count++] = 0;
+    while (work_count > 0) {
+        size_t offset = worklist[--work_count];
+        FreyaOpcode opcode = (FreyaOpcode)chunk->code[offset];
+        size_t length = freya_bytecode_instruction_length(chunk, offset);
+        long need;
+        long delta;
+        long depth = depths[offset];
+        long next_depth;
+        size_t successors[2];
+        size_t successor_count = 0;
+        size_t i;
+        analyze.program = program;
+        analyze.function = function;
+        analyze.scalar_only = scalar_only;
+        if (!instruction_effect(&analyze, offset, &need, &delta) ||
+            depth < need) {
+            goto done;
+        }
+        if ((size_t)depth > max_depth) {
+            max_depth = (size_t)depth;
+        }
+        next_depth = depth + delta;
+        if (next_depth < 0 || next_depth > 4096) {
+            goto done;
+        }
+        if ((size_t)next_depth > max_depth) {
+            max_depth = (size_t)next_depth;
+        }
+        if (opcode == FREYA_OPCODE_RETURN) {
+            continue;
+        }
+        if (opcode == FREYA_OPCODE_JUMP ||
+            opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
+            opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
+            opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) {
+            int64_t target = (int64_t)offset + (int64_t)length +
+                             freya_jit_read_i32(chunk, offset + 1);
+            if (target < 0 || target >= (int64_t)chunk->count ||
+                !boundary[target]) {
+                goto done;
+            }
+            successors[successor_count++] = (size_t)target;
+        }
+        if (opcode != FREYA_OPCODE_JUMP) {
+            if (offset + length >= chunk->count) {
+                goto done; /* fallthrough off the end */
+            }
+            successors[successor_count++] = offset + length;
+        }
+        for (i = 0; i < successor_count; i++) {
+            size_t successor = successors[i];
+            if (depths[successor] < 0) {
+                depths[successor] = (int32_t)next_depth;
+                worklist[work_count++] = successor;
+            } else if (depths[successor] != next_depth) {
+                goto done; /* inconsistent stack depth at a join */
+            }
+        }
     }
+    if (function->max_locals + max_depth > 8192) {
+        goto done;
+    }
+    ok = 1;
     if (max_stack_out != NULL) {
         *max_stack_out = max_depth;
     }
-    return 1;
+    if (depths_out != NULL) {
+        memcpy(depths_out, depths, chunk->count * sizeof *depths);
+    }
+done:
+    free(depths);
+    free(boundary);
+    free(worklist);
+    return ok;
+}
+
+int freya_jit_analyze(const FreyaCompiledProgram *program,
+                      size_t function_index, FreyaJitKind *kind_out,
+                      size_t *max_stack_out, int32_t *depths_out) {
+#if !FREYA_JIT_X86_64
+    (void)program;
+    (void)function_index;
+    (void)kind_out;
+    (void)max_stack_out;
+    (void)depths_out;
+    return 0;
+#else
+    if (analyze_path(program, function_index, 1, max_stack_out,
+                     depths_out)) {
+        if (kind_out != NULL) {
+            *kind_out = FREYA_JIT_SCALAR;
+        }
+        return 1;
+    }
+    if (analyze_path(program, function_index, 0, max_stack_out,
+                     depths_out)) {
+        if (kind_out != NULL) {
+            *kind_out = FREYA_JIT_GENERAL;
+        }
+        return 1;
+    }
+    return 0;
 #endif
 }
 
+int freya_jit_eligible(const FreyaCompiledProgram *program,
+                       size_t function_index, size_t *max_stack_out) {
+    return freya_jit_analyze(program, function_index, NULL,
+                             max_stack_out, NULL);
+}

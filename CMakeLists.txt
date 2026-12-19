@@ -38,6 +38,8 @@ add_library(freya_core STATIC
   src/jit/emit.c
   src/jit/eligibility.c
   src/jit/jit.c
+  src/jit/general.c
+  src/jit/helpers.c
   src/vm/disasm.c
 )
 target_include_directories(freya_core PUBLIC src)
@@ -130,6 +132,20 @@ if(regression_sources)
   endif()
   add_test(NAME test_regressions COMMAND test_regressions)
 endif()
+
+add_executable(test_jit_examples tests/test_jit_examples.c)
+target_link_libraries(test_jit_examples PRIVATE freya_core)
+if(MSVC)
+  target_link_options(test_jit_examples PRIVATE /STACK:8388608)
+  target_compile_options(test_jit_examples PRIVATE /W4 /WX /utf-8)
+  target_compile_definitions(test_jit_examples PRIVATE
+    _CRT_SECURE_NO_WARNINGS)
+else()
+  target_compile_options(test_jit_examples PRIVATE
+    -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME test_jit_examples
+  COMMAND test_jit_examples ${CMAKE_CURRENT_SOURCE_DIR}/examples)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)

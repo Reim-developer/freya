@@ -6,24 +6,41 @@
 
 #include "vm/bytecode.h"
 
-/* Baseline method JIT for x86-64 Linux.
+/* Baseline method JIT for x86-64 Linux, two paths.
  *
- * A function is eligible only when its whole body stays inside the
- * scalar subset: int/float/bool/void parameters and return, scalar
- * constants, typed arithmetic/comparison/logic opcodes, jumps, and
- * calls to scalar-signature functions. Anything else (strings,
- * arrays, structs, builtins, heap values) keeps the whole function
- * on the VM; there is no partial native execution and no deopt.
- * Because eligible frames hold only scalars, native frames contain
+ * Scalar path: functions whose signature and body stay inside the
+ * scalar subset (int/float/bool/void, typed arithmetic, jumps, calls
+ * to scalar-signature functions) compile to native code over 8-byte
+ * scalar slots. Eligible frames hold only scalars, so they contain
  * no heap references and need no GC roots by construction.
  *
- * Native code calls back into freya_jit_call_helper for every
- * Freya call, which enforces the shared 256-frame limit, compiles
- * hot callees, runs JIT-to-JIT when possible, and falls back to a
- * VM frame for unsupported callees.
+ * General path: every other function compiles whole, whatever its
+ * signature and body: strings, arrays, structs, tuples, enums,
+ * maps, sets, closures and cells, method and core-method calls,
+ * iterator adapters, builtins, std calls, sized numerics, char,
+ * ranges, slicing, membership, exponent, floor division, and string
+ * interpolation. The native frame holds FreyaValue locals and
+ * operand-stack slots in a heap buffer that is also the VM value
+ * stack while the function runs, so shared VM opcode handlers and
+ * nested VM frames operate on exactly the values native code sees.
+ * Simple operations (constant retain, local load/store/release,
+ * pop/dup, scalar arithmetic and comparison, jumps) are emitted
+ * natively; complex opcodes call per-category runtime helpers with
+ * operands baked into the native code. Every heap reference in the
+ * frame is an owned reference-count reference exactly as on the VM
+ * stack, so the cycle collector needs no native-frame scanning:
+ * owned references are the roots, and trial deletion preserves
+ * anything they reach.
  *
- * On platforms other than x86-64 Linux every function is
- * ineligible and execution is exactly the VM path. */
+ * The one ineligible form is a generator body: YIELD suspends and
+ * later resumes, which a native frame cannot do, so generator
+ * functions stay on the VM. Functions a generator calls still
+ * compile on their own. There is no partial native execution and no
+ * deoptimization. Calls cross the boundary in both directions under
+ * one shared limit of 256 nested calls.
+ *
+ * On platforms other than x86-64 Linux every function is ineligible
+ * and execution is exactly the VM path. */
 
 typedef enum {
     FREYA_JIT_OK = 0,
@@ -34,6 +51,12 @@ typedef enum {
     FREYA_JIT_ERROR_RECURSION_LIMIT,
     FREYA_JIT_ERROR_VM_FAILED /* diagnostic already recorded */
 } FreyaJitError;
+
+typedef enum {
+    FREYA_JIT_NONE = 0,
+    FREYA_JIT_SCALAR,
+    FREYA_JIT_GENERAL
+} FreyaJitKind;
 
 /* Shared with generated code; field offsets are part of the
    codegen contract: vm at 0, error_code at 8, error_function at
@@ -48,16 +71,44 @@ typedef struct {
 typedef int64_t (*FreyaJitEntry)(FreyaJitContext *context,
                                  const int64_t *args);
 
+/* General-path native frame, shared with generated code. Field
+   offsets are part of the codegen contract and asserted in
+   general.c: slots 0, sp 8, count_ptr 88. slots is the locals plus
+   operand-stack buffer (locals first, operand stack above them);
+   sp is the operand-stack top pointer native code maintains and
+   stores back on every exit; count_ptr points at the VM stack
+   count native code synchronizes before helper calls. result is
+   the owned return value once returned is set. */
+typedef struct {
+    FreyaValue *slots;
+    FreyaValue *sp;
+    size_t capacity;
+    size_t locals;
+    size_t function_index;
+    FreyaValue *writeback_value;
+    FreyaValue result;
+    int returned;
+    size_t *count_ptr;
+} FreyaJitFrame;
+
+typedef int (*FreyaJitGeneralEntry)(FreyaJitContext *context,
+                                    FreyaJitFrame *frame);
+
 typedef struct FreyaJitCode FreyaJitCode;
 
-/* Implemented by the VM; generated code calls it for Freya calls.
-   Args are scalar bit patterns in parameter order. On failure the
-   context error fields describe the diagnostic to record. */
+/* Implemented by the VM; scalar generated code calls it for Freya
+   calls. Args are scalar bit patterns in parameter order. On
+   failure the context error fields describe the diagnostic. */
 int64_t freya_jit_call_helper(FreyaJitContext *context,
                               const int64_t *args, int callee_index,
                               int caller_index, int call_offset);
 
-/* Eligibility scan; also reports the maximum operand-stack depth. */
+/* Eligibility and validation scan. Reports the path a function
+   would take, its maximum operand-stack depth, and optionally the
+   proven stack depth at every bytecode offset (-1 unreachable). */
+int freya_jit_analyze(const FreyaCompiledProgram *program,
+                      size_t function_index, FreyaJitKind *kind_out,
+                      size_t *max_stack_out, int32_t *depths_out);
 int freya_jit_eligible(const FreyaCompiledProgram *program,
                        size_t function_index, size_t *max_stack_out);
 
@@ -65,11 +116,40 @@ int freya_jit_eligible(const FreyaCompiledProgram *program,
    or when executable memory cannot be allocated. */
 FreyaJitCode *freya_jit_compile(const FreyaCompiledProgram *program,
                                 size_t function_index);
+FreyaJitKind freya_jit_code_kind(const FreyaJitCode *code);
 FreyaJitEntry freya_jit_code_entry(const FreyaJitCode *code);
+FreyaJitGeneralEntry
+freya_jit_code_general_entry(const FreyaJitCode *code);
+size_t freya_jit_code_max_stack(const FreyaJitCode *code);
 void freya_jit_code_free(FreyaJitCode *code);
 
 /* Scalar bit-pattern conversion shared by VM and JIT paths. */
 int64_t freya_jit_value_bits(FreyaValue value);
 FreyaValue freya_jit_bits_value(FreyaTypeKind kind, int64_t bits);
+
+/* General-path runtime helpers, called from generated code with
+   operands baked in as packed immediates. Each returns 0 on
+   success and -1 when the VM recorded a failure, after restoring
+   the frame fields to the exact owned stack contents. */
+int freya_jit_op_binary(FreyaJitContext *context, FreyaJitFrame *frame,
+                        uint64_t packed, int offset);
+int freya_jit_op_unary(FreyaJitContext *context, FreyaJitFrame *frame,
+                       uint64_t packed, int offset);
+int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
+                       uint64_t packed, int offset);
+int freya_jit_op_call(FreyaJitContext *context, FreyaJitFrame *frame,
+                      uint64_t packed, int offset);
+int freya_jit_op_call_value(FreyaJitContext *context,
+                            FreyaJitFrame *frame, uint64_t packed,
+                            int offset);
+int freya_jit_op_core_method(FreyaJitContext *context,
+                             FreyaJitFrame *frame, uint64_t packed,
+                             int offset);
+int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
+                        uint64_t packed, int offset);
+void freya_jit_release_slot(FreyaValue *slot);
+void freya_jit_retain_into(FreyaValue *destination,
+                           const FreyaValue *source);
+void freya_jit_store_slot(FreyaValue *target, FreyaValue *value);
 
 #endif

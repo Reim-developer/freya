@@ -450,9 +450,9 @@ Width and precision are at most 1000.
 - Match patterns accept suffixed literals for every sized type.
   Range patterns accept `int`, `i32`, and `u32` values with bounds
   of the same type; `u64` and `f32` have literal patterns only.
-- The baseline JIT compiles only `int`, `float`, `bool`, and `void`
-  signatures. A function using a sized numeric type runs on the
-  bytecode VM with identical semantics.
+- The baseline JIT compiles sized numeric types like every other
+  type on x86-64 Linux (see [jit.md](jit.md)); semantics are
+  identical on the VM everywhere else.
 
 ## Enums, Option, and match
 

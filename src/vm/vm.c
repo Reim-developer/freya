@@ -164,6 +164,105 @@ int64_t freya_vm_invoke_native(Vm *vm, size_t index, const int64_t *args) {
     return result;
 }
 
+/* Enters general-path native code. The owned arguments are on top
+   of the current stack; they move into a fresh heap frame buffer
+   (locals, then operand stack) that becomes the VM value stack for
+   the duration, with a VM frame at base 0 so shared handlers,
+   nested frames, writeback, and diagnostics see the same state as
+   a VM frame. The caller's buffer is inactive and cannot move
+   while native code runs, so a writeback pointer into it stays
+   valid. On failure every slot below the frame top is still an
+   owned value exactly once (helpers restore that invariant), so
+   releasing the buffer contents is the exact cleanup. */
+static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
+                                 FreyaValue *closure_env,
+                                 size_t writeback_slot,
+                                 FreyaValue *writeback_value) {
+    const FreyaCompiledFunction *callee = &vm->program->functions[index];
+    FreyaJitFrame frame;
+    FreyaValue *saved_stack = vm->stack;
+    size_t saved_count = vm->stack_count;
+    size_t saved_capacity = vm->stack_capacity;
+    size_t saved_frames = vm->frame_count;
+    size_t saved_depth = vm->call_depth;
+    size_t capacity = callee->max_locals +
+                      freya_jit_code_max_stack(vm->jit_codes[index]) + 64;
+    size_t i;
+    FreyaValue result = freya_value_void();
+    memset(&frame, 0, sizeof frame);
+    frame.slots = (FreyaValue *)freya_vm_xrealloc(
+        NULL, capacity * sizeof *frame.slots);
+    frame.capacity = capacity;
+    frame.locals = callee->max_locals;
+    frame.function_index = index;
+    frame.result = freya_value_void();
+    frame.count_ptr = &vm->stack_count;
+    for (i = 0; i < callee->max_locals; i++) {
+        frame.slots[i] = freya_value_void();
+    }
+    for (i = 0; i < argc; i++) {
+        frame.slots[i] = vm->stack[vm->stack_count - argc + i];
+    }
+    vm->stack_count -= argc;
+    if (closure_env != NULL) {
+        for (i = 0; i < callee->capture_count; i++) {
+            frame.slots[argc + i] = freya_value_retain(
+                closure_env->array->items[i + 1]);
+        }
+    }
+    if (writeback_value != NULL) {
+        frame.writeback_value = writeback_value;
+    } else if (writeback_slot != (size_t)-1 && saved_frames > 0) {
+        frame.writeback_value =
+            &saved_stack[vm->frames[saved_frames - 1].base +
+                         writeback_slot];
+    }
+    frame.sp = frame.slots + callee->max_locals;
+    vm->stack = frame.slots;
+    vm->stack_count = callee->max_locals;
+    vm->stack_capacity = capacity;
+    vm->frames[vm->frame_count].function = callee;
+    vm->frames[vm->frame_count].ip = 0;
+    vm->frames[vm->frame_count].base = 0;
+    vm->frames[vm->frame_count].writeback_slot = (size_t)-1;
+    vm->frames[vm->frame_count].writeback_value = NULL;
+    vm->frame_count++;
+    vm->call_depth++;
+    if (vm->stats != NULL) {
+        vm->stats->jit_calls++;
+    }
+    freya_jit_code_general_entry(vm->jit_codes[index])(&vm->jit_ctx,
+                                                       &frame);
+    if (frame.returned && !vm->failed) {
+        result = frame.result;
+    } else {
+        size_t owned = (size_t)(frame.sp - frame.slots);
+        for (i = 0; i < owned; i++) {
+            freya_value_release(frame.slots[i]);
+        }
+        if (frame.returned) {
+            freya_value_release(frame.result);
+        }
+    }
+    free(frame.slots);
+    vm->stack = saved_stack;
+    vm->stack_count = saved_count - argc;
+    vm->stack_capacity = saved_capacity;
+    vm->frame_count = saved_frames;
+    vm->call_depth = saved_depth;
+    if (vm->jit_ctx.error_code != FREYA_JIT_OK &&
+        vm->jit_ctx.error_code != FREYA_JIT_ERROR_VM_FAILED &&
+        !vm->failed) {
+        const FreyaCompiledFunction *function =
+            &vm->program->functions[vm->jit_ctx.error_function];
+        runtime_error_at(
+            vm, function,
+            function->chunk.spans[vm->jit_ctx.error_offset],
+            jit_error_message(vm->jit_ctx.error_code));
+    }
+    return result;
+}
+
 /* Called from generated code for every Freya call. Hot callees run
    native; unsupported callees run as a VM frame on the shared
    stack, so mixed JIT/VM call graphs keep one depth limit and one
@@ -186,8 +285,29 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
     }
     vm->call_counts[callee_index]++;
     freya_vm_maybe_compile(vm, (size_t)callee_index);
-    if (vm->jit_codes[callee_index] != NULL) {
+    if (freya_jit_code_kind(vm->jit_codes[callee_index]) ==
+        FREYA_JIT_SCALAR) {
         return freya_vm_invoke_native(vm, (size_t)callee_index, args);
+    }
+    if (freya_jit_code_kind(vm->jit_codes[callee_index]) ==
+        FREYA_JIT_GENERAL) {
+        /* Scalar-signature callee with a heap body: materialize the
+           scalar arguments as values and enter the general frame. */
+        FreyaValue value;
+        for (i = 0; i < callee->arity; i++) {
+            freya_vm_push(
+                vm, freya_jit_bits_value(callee->param_kinds[i], args[i]));
+        }
+        value = invoke_general(vm, (size_t)callee_index, callee->arity,
+                               NULL, (size_t)-1, NULL);
+        if (vm->failed) {
+            context->error_code = FREYA_JIT_ERROR_VM_FAILED;
+            freya_value_release(value);
+            return 0;
+        }
+        bits = freya_jit_value_bits(value);
+        freya_value_release(value);
+        return bits;
     }
     saved_frames = vm->frame_count;
     freya_vm_ensure_stack(vm, callee->max_locals + 64);
@@ -238,9 +358,17 @@ int freya_vm_enter_function(Vm *vm, size_t index, size_t argc,
         freya_vm_make_generator(vm, index, argc, closure_env);
         return 1;
     }
-    if (closure_env == NULL) {
-        freya_vm_maybe_compile(vm, index);
-        if (vm->jit_codes[index] != NULL) {
+    freya_vm_maybe_compile(vm, index);
+    if (freya_jit_code_kind(vm->jit_codes[index]) == FREYA_JIT_GENERAL) {
+        FreyaValue value = invoke_general(vm, index, argc, closure_env,
+                                          writeback_slot,
+                                          writeback_value);
+        freya_vm_push(vm, value);
+        return 1;
+    }
+    if (freya_jit_code_kind(vm->jit_codes[index]) == FREYA_JIT_SCALAR &&
+        callee->capture_count == 0) {
+        {
             int64_t *args = (int64_t *)freya_vm_xrealloc(
                 NULL, (argc == 0 ? 1 : argc) * sizeof *args);
             int64_t bits;
@@ -755,7 +883,11 @@ int freya_vm_run_with_options(FreyaArena *arena,
     main_function = &program->functions[program->main_index];
     vm.call_counts[program->main_index] = 1;
     freya_vm_maybe_compile(&vm, (size_t)program->main_index);
-    if (vm.jit_codes[program->main_index] != NULL) {
+    if (freya_jit_code_kind(vm.jit_codes[program->main_index]) ==
+        FREYA_JIT_GENERAL) {
+        vm.result = invoke_general(&vm, (size_t)program->main_index, 0,
+                                   NULL, (size_t)-1, NULL);
+    } else if (vm.jit_codes[program->main_index] != NULL) {
         int64_t bits = freya_vm_invoke_native(&vm, (size_t)program->main_index,
                                      NULL);
         if (!vm.failed) {
