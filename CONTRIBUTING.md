@@ -1,5 +1,99 @@
 # Contributing to Freya
 
+## Branch and pull request workflow
+
+All work lands on `master` through a branch and a pull request.
+`master` is the integration branch: it must always build and pass
+`bazel test //...`, and it is never force-pushed or deleted.
+
+### Branches
+
+- One branch per logical change, branched from current `master`.
+- Name the branch after its content, in lowercase kebab-case:
+  `fix-lexer-unicode-escapes`, `add-map-iteration`,
+  `document-jit-limits`. The name says what the change does, not
+  how it was produced: no process labels (`feat/`, `chore/`,
+  `wip-`), no author or tool names, and no dates or version
+  numbers unless the content itself is that release.
+- Push the branch once it is created, even before it is finished,
+  so the work is backed up and visible. Keep pushing to the same
+  branch as it evolves; do not open a second branch for the same
+  change.
+- Rebase onto `master` to stay current instead of merging
+  `master` into the branch, so the branch history stays linear
+  and reviewable. Force-pushing your own branch after a rebase is
+  expected; force-pushing `master` is not.
+
+### Commits
+
+- Commits are atomic: one logical change per commit, each commit
+  building and passing the tests on its own, so any commit can be
+  reviewed, reverted, or bisected independently.
+- Commit messages are kernel-style: an imperative subject line, a
+  body of bullets explaining what changed and why, and a
+  `Signed-off-by: Name <email>` trailer certifying that you wrote
+  the change or have the right to submit it under the project
+  license (the Developer Certificate of Origin).
+- Stage explicit paths and read the staged file list
+  (`git status`, `git diff --cached --stat`) before committing.
+  Generated files, build output, and editor state never ride
+  along in a commit.
+
+### Pull requests
+
+- Open the pull request when the branch is stable: it builds,
+  `bazel test //...` passes locally, and the change is complete
+  enough to review as a whole. A draft pull request is the way to
+  get early CI or design feedback before that point.
+- The pull request description states what changed, why, and how
+  it was verified, following the pull request template. Link the
+  issue it resolves, when there is one.
+- Review and CI are both merge gates. A pull request merges only
+  when the `CI gate` check is green (it aggregates the tier-1 and
+  tier-2 platform matrix, the sanitizer jobs, coverage, and the
+  documentation checks), a code owner has approved it, every
+  review conversation is resolved, and the branch is up to date
+  with `master`. A stale approval does not survive new commits:
+  pushing after approval requires a fresh review.
+- Address review by pushing fixup commits to the same branch,
+  then fold them into the atomic commits they belong to before
+  merging, so `master` history contains the final atomic commits
+  and not the review round-trips.
+- Merge with a merge commit or a rebase merge, preserving the
+  atomic commits. Squash merging is not used: it destroys the
+  atomic history the commit rules above exist to create. Delete
+  the branch after merging.
+
+### Issues
+
+Bug reports and feature requests use the issue templates under
+`.github/ISSUE_TEMPLATE/`. A bug report carries a minimal
+reproducing program, the exact command, the expected and actual
+behavior, and the Freya version or commit. Security
+vulnerabilities are never filed as public issues; see
+`SECURITY.md`.
+
+### Dependencies
+
+Dependabot opens weekly grouped update pull requests for the
+Bazel module graph (`MODULE.bazel`) and for GitHub Actions
+versions. They go through the same review and `CI gate` as any
+other pull request and are never merged on a red or unreviewed
+check.
+
+### Releases and tags
+
+Tagging and publishing a release are maintainer decisions, never
+a side effect of merging. A release is an annotated `vX.Y.Z` tag
+on a `master` commit whose `CI gate` is green. Pushing the tag
+runs the release workflow, which builds the distribution archive
+for each tier-1 platform and uploads them as draft workflow
+artifacts only; it does not publish anything. The maintainer
+verifies the artifacts, then publishes the release manually.
+Version numbers follow semantic versioning, and the version in
+`MODULE.bazel` is bumped in the same change that prepares a
+release.
+
 ## Building and testing
 
 Bazel is the only build system. Install bazelisk (it reads the
