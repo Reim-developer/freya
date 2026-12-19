@@ -197,7 +197,10 @@ cc_library(
 
 cc_library(
     name = "freya_parser",
-    srcs = ["src/parser/parser.c"],
+    srcs = [
+        "src/parser/parser.c",
+        "src/parser/type.c",
+    ],
     hdrs = [
         "include/freya/ast.h",
         "include/freya/parser.h",
