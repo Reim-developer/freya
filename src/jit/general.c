@@ -7,7 +7,7 @@
 #include "jit/codegen.h"
 #include "jit/internal.h"
 
-/* General-path x86-64 codegen.
+/* General-path x86-64 codegen (ARM64: general_arm64.c).
  *
  * Registers: rbx = JIT context, r13 = FreyaJitFrame, r14 = frame
  * slots base (locals, then operand stack), r12 = operand-stack top
@@ -24,7 +24,16 @@
  * packed immediates. Eligibility proved the operand depth at every
  * instruction, so the stack count synchronized before a helper call
  * is an immediate, and error exits restore r12 to the exact owned
- * top for the wrapper's cleanup. */
+ * top for the wrapper's cleanup.
+ *
+ * Calling conventions: System V (Linux, macOS) passes the context
+ * in rdi and the frame in rsi; Windows x64 passes them in rcx and
+ * rdx, helper arguments go in rcx/rdx/r8/r9, and the 48-byte stack
+ * adjustment below the saved registers contains the 32-byte shadow
+ * space. rsp is 16-byte aligned at every helper call on both
+ * conventions, and rbx/r12/r13/r14/rbp are callee-saved on both.
+ * The emitter uses rsi as a scratch pointer, which Windows makes
+ * callee-saved, so the Windows prologue saves it too. */
 
 #if FREYA_JIT_X86_64
 
@@ -95,12 +104,21 @@ static void emit_helper_call(Gen *gen, uintptr_t helper,
     EMIT(gen, 0x48, 0xc7, 0x00);       /* mov qword [rax], count */
     freya_emit_u32(&gen->code,
                    (uint32_t)(locals + (size_t)depth));
+#if FREYA_JIT_WINDOWS
+    EMIT(gen, 0x48, 0x89, 0xd9);       /* mov rcx, rbx */
+    EMIT(gen, 0x4c, 0x89, 0xea);       /* mov rdx, r13 */
+    EMIT(gen, 0x49, 0xb8);             /* mov r8, packed */
+    freya_emit_u64(&gen->code, packed);
+    EMIT(gen, 0x41, 0xb9);             /* mov r9d, offset */
+    freya_emit_u32(&gen->code, (uint32_t)bc_offset);
+#else
     EMIT(gen, 0x48, 0x89, 0xdf);       /* mov rdi, rbx */
     EMIT(gen, 0x4c, 0x89, 0xee);       /* mov rsi, r13 */
     EMIT(gen, 0x48, 0xba);             /* mov rdx, packed */
     freya_emit_u64(&gen->code, packed);
     EMIT(gen, 0xb9);                   /* mov ecx, offset */
     freya_emit_u32(&gen->code, (uint32_t)bc_offset);
+#endif
     emit_call_rax(gen, helper);
     EMIT(gen, 0x4d, 0x8b, 0x75, 0x00); /* mov r14, [r13] */
     EMIT(gen, 0x4d, 0x8b, 0x65, 0x08); /* mov r12, [r13+8] */
@@ -161,7 +179,12 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     for (i = 0; i < 3; i++) {
         patch_here(gen, slow[i]);
     }
+#if FREYA_JIT_WINDOWS
+    EMIT(gen, 0x49, 0x89, 0xe1); /* mov rcx, r12 */
+    EMIT(gen, 0x48, 0x89, 0xf2); /* mov rdx, rsi */
+#else
     EMIT(gen, 0x4c, 0x89, 0xe7); /* mov rdi, r12 */
+#endif
     emit_call_rax(gen, (uintptr_t)&freya_jit_retain_into);
     EMIT(gen, 0x49, 0x83, 0xc4, 0x20);
     patch_here(gen, next);
@@ -212,9 +235,19 @@ FreyaJitCode *freya_jit_compile_general(
     EMIT(&gen, 0x41, 0x54);       /* push r12 */
     EMIT(&gen, 0x41, 0x55);       /* push r13 */
     EMIT(&gen, 0x41, 0x56);       /* push r14 */
+#if FREYA_JIT_WINDOWS
+    EMIT(&gen, 0x56);             /* push rsi (callee-saved there) */
+    EMIT(&gen, 0x48, 0x83, 0xec, 0x38); /* sub rsp, 56 */
+#else
     EMIT(&gen, 0x48, 0x83, 0xec, 0x30); /* sub rsp, 48 */
+#endif
+#if FREYA_JIT_WINDOWS
+    EMIT(&gen, 0x48, 0x89, 0xcb);       /* mov rbx, rcx */
+    EMIT(&gen, 0x49, 0x89, 0xd5);       /* mov r13, rdx */
+#else
     EMIT(&gen, 0x48, 0x89, 0xfb);       /* mov rbx, rdi */
     EMIT(&gen, 0x49, 0x89, 0xf5);       /* mov r13, rsi */
+#endif
     EMIT(&gen, 0x4d, 0x8b, 0x75, 0x00); /* mov r14, [r13] */
     EMIT(&gen, 0x4d, 0x8b, 0x65, 0x08); /* mov r12, [r13+8] */
 
@@ -286,8 +319,13 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0x49, 0x83, 0xec, 0x20);
             next = emit_jmp(&gen);
             patch_here(&gen, slow);
+#if FREYA_JIT_WINDOWS
+            /* target is already in rcx, the first argument */
+            EMIT(&gen, 0x49, 0x8d, 0x54, 0x24, 0xe0); /* lea rdx, [r12-32] */
+#else
             EMIT(&gen, 0x48, 0x89, 0xcf);             /* mov rdi, rcx */
             EMIT(&gen, 0x49, 0x8d, 0x74, 0x24, 0xe0); /* lea rsi, [r12-32] */
+#endif
             emit_call_rax(&gen, (uintptr_t)&freya_jit_store_slot);
             EMIT(&gen, 0x49, 0x83, 0xec, 0x20);
             patch_here(&gen, next);
@@ -304,7 +342,10 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0x83, 0x39, FREYA_TYPE_RANGE);
             {
                 size_t zero2 = emit_jcc(&gen, 0x84);
+#if !FREYA_JIT_WINDOWS
                 EMIT(&gen, 0x48, 0x89, 0xcf); /* mov rdi, rcx */
+#endif
+                /* Windows: the slot is already in rcx. */
                 emit_call_rax(&gen,
                               (uintptr_t)&freya_jit_release_slot);
                 next = emit_jmp(&gen);
@@ -339,7 +380,11 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_RANGE);
             {
                 size_t done2 = emit_jcc(&gen, 0x84);
-                EMIT(&gen, 0x49, 0x8d, 0x7c, 0x24, 0xe0);
+#if FREYA_JIT_WINDOWS
+                EMIT(&gen, 0x49, 0x8d, 0x4c, 0x24, 0xe0); /* lea rcx, [r12-32] */
+#else
+                EMIT(&gen, 0x49, 0x8d, 0x7c, 0x24, 0xe0); /* lea rdi, [r12-32] */
+#endif
                 emit_call_rax(&gen,
                               (uintptr_t)&freya_jit_release_slot);
                 patch_here(&gen, done2);
@@ -783,7 +828,12 @@ FreyaJitCode *freya_jit_compile_general(
     {
         size_t epilogue = gen.code.count;
         EMIT(&gen, 0x4d, 0x89, 0x65, 0x08); /* mov [r13+8], r12 */
+#if FREYA_JIT_WINDOWS
+        EMIT(&gen, 0x48, 0x8d, 0x65, 0xd8); /* lea rsp, [rbp-40] */
+        EMIT(&gen, 0x5e);                   /* pop rsi */
+#else
         EMIT(&gen, 0x48, 0x8d, 0x65, 0xe0); /* lea rsp, [rbp-32] */
+#endif
         EMIT(&gen, 0x41, 0x5e);             /* pop r14 */
         EMIT(&gen, 0x41, 0x5d);             /* pop r13 */
         EMIT(&gen, 0x41, 0x5c);             /* pop r12 */

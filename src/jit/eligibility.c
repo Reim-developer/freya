@@ -49,7 +49,7 @@ int32_t freya_jit_read_i32(const FreyaChunk *chunk, size_t offset) {
     return freya_bytecode_read_i32(chunk, offset);
 }
 
-#if FREYA_JIT_X86_64
+#if FREYA_JIT_SUPPORTED
 
 static int valid_kind(FreyaTypeKind kind, int allow_void) {
     return kind <= FREYA_TYPE_CELL && (allow_void || kind != FREYA_TYPE_VOID);
@@ -700,12 +700,12 @@ done:
     return ok;
 }
 
-#endif /* FREYA_JIT_X86_64 */
+#endif /* FREYA_JIT_SUPPORTED */
 
 int freya_jit_analyze(const FreyaCompiledProgram *program,
                       size_t function_index, FreyaJitKind *kind_out,
                       size_t *max_stack_out, int32_t *depths_out) {
-#if !FREYA_JIT_X86_64
+#if !FREYA_JIT_SUPPORTED
     (void)program;
     (void)function_index;
     (void)kind_out;

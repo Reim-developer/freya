@@ -5,12 +5,15 @@
 #include <stdint.h>
 
 #include "jit/emit.h"
+#include "jit/jit.h"
 #include "vm/bytecode.h"
 
-#if defined(__x86_64__) && defined(__linux__)
-#define FREYA_JIT_X86_64 1
+#define FREYA_JIT_X86_64 (FREYA_JIT_SUPPORTED && FREYA_JIT_ARCH_X86_64)
+#define FREYA_JIT_ARM64 (FREYA_JIT_SUPPORTED && FREYA_JIT_ARCH_ARM64)
+#if defined(_WIN32)
+#define FREYA_JIT_WINDOWS 1
 #else
-#define FREYA_JIT_X86_64 0
+#define FREYA_JIT_WINDOWS 0
 #endif
 
 int freya_jit_scalar_signature(const FreyaCompiledFunction *function);
@@ -28,16 +31,26 @@ struct FreyaJitCode {
 };
 
 /* Maps an emitted code buffer into W^X executable memory and wraps
-   it as a code object, or returns NULL on allocation failure. */
+   it as a code object, or returns NULL on allocation failure.
+   Implemented in platform.c for each operating system. */
 FreyaJitCode *freya_jit_code_from_buffer(FreyaEmitBuffer *buffer,
                                          FreyaJitKind kind,
                                          size_t max_stack);
+/* Releases the executable mapping; implemented in platform.c. */
+void freya_jit_code_release_mapping(FreyaJitCode *code);
 
-#if FREYA_JIT_X86_64
-/* General-path codegen; caller proved eligibility and depths. */
+#if FREYA_JIT_SUPPORTED
+/* General-path codegen for the host architecture; the caller
+   proved eligibility and operand depths. */
 FreyaJitCode *freya_jit_compile_general(
     const FreyaCompiledProgram *program, size_t function_index,
     size_t max_stack, const int32_t *depths);
+#endif
+#if FREYA_JIT_ARM64
+/* Scalar-path ARM64 codegen; the caller proved eligibility. */
+FreyaJitCode *freya_jit_compile_scalar_arm64(
+    const FreyaCompiledProgram *program, size_t function_index,
+    size_t max_stack);
 #endif
 
 #endif

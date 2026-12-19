@@ -40,6 +40,7 @@ add_library(freya_core STATIC
   src/jit/jit.c
   src/jit/general.c
   src/jit/helpers.c
+  src/jit/platform.c
   src/vm/disasm.c
 )
 target_include_directories(freya_core PUBLIC src)

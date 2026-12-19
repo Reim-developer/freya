@@ -9,13 +9,14 @@
 #include "jit/internal.h"
 #include "jit/jit.h"
 
-/* Shared x86-64 template-codegen state for the scalar and general
+/* Shared template-codegen state for the scalar and general
    paths: an emit buffer, rel32 patches to bytecode targets (or the
    epilogue), and the native offset of every bytecode instruction. */
 
 typedef struct {
     size_t pos;       /* displacement field position */
     size_t target_bc; /* bytecode target, or SIZE_MAX: epilogue */
+    int kind;         /* 0: x86-64 rel32, 1: ARM64 branch imm26 */
 } FreyaJitPatch;
 
 typedef struct {
@@ -51,7 +52,16 @@ static inline void freya_jit_add_patch(FreyaJitCodegen *gen, size_t pos,
     }
     gen->patches[gen->patch_count].pos = pos;
     gen->patches[gen->patch_count].target_bc = target_bc;
+    gen->patches[gen->patch_count].kind = 0;
     gen->patch_count++;
+}
+
+/* Records an ARM64 unconditional-branch patch at the instruction
+   just emitted (its imm26 field is filled in by codegen_patch). */
+static inline void freya_jit_add_patch_b(FreyaJitCodegen *gen,
+                                         size_t pos, size_t target_bc) {
+    freya_jit_add_patch(gen, pos, target_bc);
+    gen->patches[gen->patch_count - 1].kind = 1;
 }
 
 /* Emits a rel32 displacement to a bytecode target; the jump opcode
@@ -104,7 +114,27 @@ static inline void freya_jit_codegen_patch(FreyaJitCodegen *gen,
                             ? epilogue
                             : (size_t)gen->native_offsets
                                   [gen->patches[i].target_bc];
-        freya_emit_patch_rel32(&gen->code, gen->patches[i].pos, target);
+        if (gen->patches[i].kind == 1) {
+            /* ARM64 b: imm26 counts instructions from the branch. */
+            size_t pos = gen->patches[i].pos;
+            int64_t delta =
+                ((int64_t)target - (int64_t)pos) / 4;
+            uint32_t word = 0;
+            int byte;
+            for (byte = 0; byte < 4; byte++) {
+                word |= (uint32_t)gen->code.bytes[pos + (size_t)byte]
+                        << (byte * 8);
+            }
+            word = (word & UINT32_C(0xfc000000)) |
+                   ((uint32_t)delta & UINT32_C(0x03ffffff));
+            for (byte = 0; byte < 4; byte++) {
+                gen->code.bytes[pos + (size_t)byte] =
+                    (uint8_t)(word >> (byte * 8));
+            }
+        } else {
+            freya_emit_patch_rel32(&gen->code, gen->patches[i].pos,
+                                   target);
+        }
     }
 }
 

@@ -6,7 +6,30 @@
 
 #include "vm/bytecode.h"
 
-/* Baseline method JIT for x86-64 Linux, two paths.
+/* Supported JIT targets: x86-64 and ARM64 on Linux, macOS, and
+   Windows. Every other architecture or operating system runs the
+   VM only. Tests use FREYA_JIT_SUPPORTED to assert that native
+   compilation actually happens on every claimed cell instead of
+   silently falling back. */
+#if defined(__x86_64__) || defined(_M_X64)
+#define FREYA_JIT_ARCH_X86_64 1
+#else
+#define FREYA_JIT_ARCH_X86_64 0
+#endif
+#if defined(__aarch64__) || defined(_M_ARM64)
+#define FREYA_JIT_ARCH_ARM64 1
+#else
+#define FREYA_JIT_ARCH_ARM64 0
+#endif
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
+#define FREYA_JIT_OS_SUPPORTED 1
+#else
+#define FREYA_JIT_OS_SUPPORTED 0
+#endif
+#define FREYA_JIT_SUPPORTED (FREYA_JIT_ARCH_X86_64 && FREYA_JIT_OS_SUPPORTED)
+
+/* Baseline method JIT for x86-64 and ARM64 on Linux, macOS,
+ * and Windows, two paths.
  *
  * Scalar path: functions whose signature and body stay inside the
  * scalar subset (int/float/bool/void, typed arithmetic, jumps, calls
@@ -39,8 +62,11 @@
  * deoptimization. Calls cross the boundary in both directions under
  * one shared limit of 256 nested calls.
  *
- * On platforms other than x86-64 Linux every function is ineligible
- * and execution is exactly the VM path. */
+ * On unsupported platforms every function is ineligible and
+ * execution is exactly the VM path; executable-memory allocation
+ * failure also falls back to the VM. See docs/jit.md for the
+ * platform matrix and the Windows SEH and macOS hardened-runtime
+ * limits. */
 
 typedef enum {
     FREYA_JIT_OK = 0,

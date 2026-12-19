@@ -7,16 +7,22 @@
 #include "jit/emit.h"
 #include "jit/internal.h"
 
-#if FREYA_JIT_X86_64
-#include <sys/mman.h>
-#include <unistd.h>
-#endif
 
-/* Baseline template codegen. The operand stack lives in native
+/* Baseline scalar template codegen for x86-64 (the ARM64 scalar
+   emitter is scalar_arm64.c). The operand stack lives in native
    frame slots addressed by r12; rbx holds the JIT context. Every
    bytecode instruction maps to a fixed native sequence, so the
    emitter stays small and auditable. Locals and stack slots are
-   8-byte scalar bit patterns (int, double bits, bool). */
+   8-byte scalar bit patterns (int, double bits, bool).
+ *
+ * Calling conventions: System V (Linux, macOS) passes the context
+   in rdi and the argument array in rsi; Windows x64 passes them
+   in rcx and rdx, helper calls use rcx/rdx/r8/r9 plus a stack
+   slot for the fifth argument, and the frame reserves the 32-byte
+   shadow space below the operand slots. The prologue keeps rsp
+   16-byte aligned at every helper call on both conventions, and
+   only callee-saved registers (rbx, r12, rbp) are held across
+   calls, which both conventions preserve. */
 
 int64_t freya_jit_value_bits(FreyaValue value) {
     int64_t bits = 0;
@@ -115,6 +121,10 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
     }
     frame_bytes = (function->max_locals + max_stack + 2) * 8;
     frame_bytes = (frame_bytes + 15) & ~(size_t)15;
+#if FREYA_JIT_WINDOWS
+    /* Shadow space for helper calls, below the operand slots. */
+    frame_bytes += 32;
+#endif
     /* Prologue. */
     FREYA_JIT_EMIT(&gen, 0x55);                        /* push rbp */
     FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0xe5);            /* mov rbp, rsp */
@@ -122,9 +132,17 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
     FREYA_JIT_EMIT(&gen, 0x41, 0x54);                  /* push r12 */
     FREYA_JIT_EMIT(&gen, 0x48, 0x81, 0xec);            /* sub rsp, frame */
     freya_emit_u32(&gen.code, (uint32_t)frame_bytes);
+#if FREYA_JIT_WINDOWS
+    FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0xcb);            /* mov rbx, rcx */
+#else
     FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0xfb);            /* mov rbx, rdi */
+#endif
     for (i = 0; i < function->arity; i++) {
+#if FREYA_JIT_WINDOWS
+        FREYA_JIT_EMIT(&gen, 0x48, 0x8b, 0x82);        /* mov rax, [rdx+i*8] */
+#else
         FREYA_JIT_EMIT(&gen, 0x48, 0x8b, 0x86);        /* mov rax, [rsi+i*8] */
+#endif
         freya_emit_u32(&gen.code, (uint32_t)(i * 8));
         FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0x85);        /* mov [rbp-disp], rax */
         freya_emit_u32(&gen.code, (uint32_t)local_disp(i));
@@ -423,6 +441,22 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
             uint16_t callee = freya_jit_read_u16(chunk, offset + 1);
             uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
             size_t jne_pos;
+#if FREYA_JIT_WINDOWS
+            if (argc == 0) {
+                FREYA_JIT_EMIT(&gen, 0x49, 0x89, 0xe2); /* mov rdx, r12 */
+            } else {
+                FREYA_JIT_EMIT(&gen, 0x49, 0x8d, 0x94, 0x24); /* lea rdx,[r12-n] */
+                freya_emit_u32(&gen.code,
+                               (uint32_t)(-(int32_t)(argc * 8)));
+            }
+            FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0xd9);     /* mov rcx, rbx */
+            FREYA_JIT_EMIT(&gen, 0x41, 0xb8);           /* mov r8d, callee */
+            freya_emit_u32(&gen.code, callee);
+            FREYA_JIT_EMIT(&gen, 0x41, 0xb9);           /* mov r9d, caller */
+            freya_emit_u32(&gen.code, (uint32_t)function_index);
+            FREYA_JIT_EMIT(&gen, 0xc7, 0x44, 0x24, 0x20); /* mov [rsp+32], offset */
+            freya_emit_u32(&gen.code, (uint32_t)offset);
+#else
             if (argc == 0) {
                 FREYA_JIT_EMIT(&gen, 0x49, 0x89, 0xe6); /* mov rsi, r12 */
             } else {
@@ -437,6 +471,7 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
             freya_emit_u32(&gen.code, (uint32_t)function_index);
             FREYA_JIT_EMIT(&gen, 0x41, 0xb8);           /* mov r8d, offset */
             freya_emit_u32(&gen.code, (uint32_t)offset);
+#endif
             freya_jit_emit_mov_rax_imm64(
                 &gen, (uint64_t)(uintptr_t)&freya_jit_call_helper);
             FREYA_JIT_EMIT(&gen, 0xff, 0xd0);           /* call rax */
@@ -489,49 +524,11 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
     return code;
 }
 
-FreyaJitCode *freya_jit_code_from_buffer(FreyaEmitBuffer *buffer,
-                                         FreyaJitKind kind,
-                                         size_t max_stack) {
-    FreyaJitCode *code = (FreyaJitCode *)calloc(1, sizeof *code);
-    long page_size;
-    size_t map_size;
-    void *base;
-    if (code == NULL) {
-        return NULL;
-    }
-    page_size = sysconf(_SC_PAGESIZE);
-    if (page_size <= 0) {
-        page_size = 4096;
-    }
-    map_size = (buffer->count + (size_t)page_size - 1) &
-               ~((size_t)page_size - 1);
-    /* W^X: map writable, copy, then flip to read-execute. The pages
-       are never writable and executable at the same time. */
-    base = mmap(NULL, map_size, PROT_READ | PROT_WRITE,
-                MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (base == MAP_FAILED) {
-        free(code);
-        return NULL;
-    }
-    memcpy(base, buffer->bytes, buffer->count);
-    if (mprotect(base, map_size, PROT_READ | PROT_EXEC) != 0) {
-        munmap(base, map_size);
-        free(code);
-        return NULL;
-    }
-    __builtin___clear_cache((char *)base,
-                            (char *)base + buffer->count);
-    code->base = base;
-    code->size = map_size;
-    code->kind = kind;
-    code->max_stack = max_stack;
-    memcpy(&code->entry, &base, sizeof code->entry);
-    memcpy(&code->general_entry, &base, sizeof code->general_entry);
-    return code;
-}
+#endif /* FREYA_JIT_X86_64 scalar emitter */
 
 FreyaJitCode *freya_jit_compile(const FreyaCompiledProgram *program,
                                 size_t function_index) {
+#if FREYA_JIT_SUPPORTED
     FreyaJitKind kind = FREYA_JIT_NONE;
     size_t max_stack = 0;
     size_t chunk_count = program->functions[function_index].chunk.count;
@@ -547,33 +544,25 @@ FreyaJitCode *freya_jit_compile(const FreyaCompiledProgram *program,
         free(depths);
         return NULL;
     }
-    code = kind == FREYA_JIT_SCALAR
-               ? compile_scalar(program, function_index, max_stack)
-               : freya_jit_compile_general(program, function_index,
-                                           max_stack, depths);
+    if (kind == FREYA_JIT_SCALAR) {
+#if FREYA_JIT_X86_64
+        code = compile_scalar(program, function_index, max_stack);
+#else
+        code = freya_jit_compile_scalar_arm64(program, function_index,
+                                              max_stack);
+#endif
+    } else {
+        code = freya_jit_compile_general(program, function_index,
+                                         max_stack, depths);
+    }
     free(depths);
     return code;
-}
-
 #else
-
-FreyaJitCode *freya_jit_code_from_buffer(FreyaEmitBuffer *buffer,
-                                         FreyaJitKind kind,
-                                         size_t max_stack) {
-    (void)buffer;
-    (void)kind;
-    (void)max_stack;
-    return NULL;
-}
-
-FreyaJitCode *freya_jit_compile(const FreyaCompiledProgram *program,
-                                size_t function_index) {
     (void)program;
     (void)function_index;
     return NULL;
-}
-
 #endif
+}
 
 FreyaJitKind freya_jit_code_kind(const FreyaJitCode *code) {
     return code == NULL ? FREYA_JIT_NONE : code->kind;
@@ -596,10 +585,6 @@ void freya_jit_code_free(FreyaJitCode *code) {
     if (code == NULL) {
         return;
     }
-#if FREYA_JIT_X86_64
-    if (code->base != NULL) {
-        munmap(code->base, code->size);
-    }
-#endif
+    freya_jit_code_release_mapping(code);
     free(code);
 }
