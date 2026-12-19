@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "jit/jit.h"
 #include "runtime/gc.h"
 #include "runtime/value.h"
 
@@ -35,6 +36,14 @@ typedef struct {
     size_t stack_capacity;
     Frame frames[FREYA_MAX_CALL_DEPTH];
     size_t frame_count;
+    size_t call_depth; /* VM frames plus native JIT frames */
+    FreyaVmOptions options;
+    FreyaVmStats *stats;
+    size_t *call_counts;
+    FreyaJitCode **jit_codes;
+    uint8_t *jit_state; /* 0 unknown, 1 compiled, 2 ineligible */
+    FreyaJitContext jit_ctx;
+    FreyaValue result;
     int failed;
 } Vm;
 
@@ -74,6 +83,16 @@ static void runtime_error(Vm *vm, FreyaSpan span, const char *message) {
             vm->diags->current_file =
                 vm->frames[vm->frame_count - 1].function->file;
         }
+        freya_diag_add(vm->arena, vm->diags, span, "%s", message);
+        vm->diags->current_file = NULL;
+    }
+    vm->failed = 1;
+}
+
+static void runtime_error_at(Vm *vm, const FreyaCompiledFunction *function,
+                             FreyaSpan span, const char *message) {
+    if (!vm->failed) {
+        vm->diags->current_file = function->file;
         freya_diag_add(vm->arena, vm->diags, span, "%s", message);
         vm->diags->current_file = NULL;
     }
@@ -267,39 +286,113 @@ static void unwind(Vm *vm) {
     vm->frame_count = 0;
 }
 
-int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
-                 FreyaDiagList *diags, FILE *out) {
-    Vm vm;
-    const FreyaCompiledFunction *main_function;
-    FreyaValue result;
-    int status;
-    memset(&vm, 0, sizeof vm);
-    vm.arena = arena;
-    vm.program = program;
-    vm.diags = diags;
-    vm.out = out;
-    if (program->main_index < 0) {
-        freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
-                       "program has no main function");
-        freya_gc_collect();
-        return 1;
-    }
-    main_function = &program->functions[program->main_index];
-    ensure_stack(&vm, main_function->max_locals + 64);
-    {
-        size_t i;
-        for (i = 0; i < main_function->max_locals; i++) {
-            push(&vm, freya_value_void());
-        }
-    }
-    vm.frames[0].function = main_function;
-    vm.frames[0].ip = 0;
-    vm.frames[0].base = 0;
-    vm.frame_count = 1;
-    result = freya_value_void();
+static void vm_execute(Vm *vm, size_t stop_frame_count);
 
-    while (vm.frame_count > 0 && !vm.failed) {
-        Frame *frame = &vm.frames[vm.frame_count - 1];
+static void maybe_compile(Vm *vm, size_t index) {
+    if (!vm->options.jit_enabled || vm->jit_state[index] != 0 ||
+        vm->call_counts[index] < vm->options.jit_threshold) {
+        return;
+    }
+    vm->jit_codes[index] = freya_jit_compile(vm->program, index);
+    vm->jit_state[index] = vm->jit_codes[index] != NULL ? 1 : 2;
+    if (vm->jit_codes[index] != NULL && vm->stats != NULL) {
+        vm->stats->jit_compiled++;
+    }
+}
+
+static const char *jit_error_message(int code) {
+    switch (code) {
+    case FREYA_JIT_ERROR_OVERFLOW:
+        return "integer overflow";
+    case FREYA_JIT_ERROR_DIVISION_BY_ZERO:
+        return "division by zero";
+    case FREYA_JIT_ERROR_MODULO_BY_ZERO:
+        return "modulo by zero";
+    case FREYA_JIT_ERROR_RECURSION_LIMIT:
+        return "recursion limit exceeded (256 nested calls)";
+    default:
+        return "runtime error";
+    }
+}
+
+/* Enters native code. Caller has checked the depth limit; this
+   accounts the native frame and translates a recorded JIT error
+   into a diagnostic exactly once. */
+static int64_t invoke_native(Vm *vm, size_t index, const int64_t *args) {
+    FreyaJitEntry entry = freya_jit_code_entry(vm->jit_codes[index]);
+    int64_t result;
+    vm->call_depth++;
+    if (vm->stats != NULL) {
+        vm->stats->jit_calls++;
+    }
+    result = entry(&vm->jit_ctx, args);
+    vm->call_depth--;
+    if (vm->jit_ctx.error_code != FREYA_JIT_OK &&
+        vm->jit_ctx.error_code != FREYA_JIT_ERROR_VM_FAILED &&
+        !vm->failed) {
+        const FreyaCompiledFunction *function =
+            &vm->program->functions[vm->jit_ctx.error_function];
+        runtime_error_at(
+            vm, function,
+            function->chunk.spans[vm->jit_ctx.error_offset],
+            jit_error_message(vm->jit_ctx.error_code));
+    }
+    return result;
+}
+
+/* Called from generated code for every Freya call. Hot callees run
+   native; unsupported callees run as a VM frame on the shared
+   stack, so mixed JIT/VM call graphs keep one depth limit and one
+   diagnostic path. */
+int64_t freya_jit_call_helper(FreyaJitContext *context,
+                              const int64_t *args, int callee_index,
+                              int caller_index, int call_offset) {
+    Vm *vm = (Vm *)context->vm;
+    const FreyaCompiledFunction *callee =
+        &vm->program->functions[callee_index];
+    size_t saved_frames;
+    size_t i;
+    FreyaValue value;
+    int64_t bits;
+    if (vm->call_depth >= FREYA_MAX_CALL_DEPTH) {
+        context->error_code = FREYA_JIT_ERROR_RECURSION_LIMIT;
+        context->error_function = caller_index;
+        context->error_offset = call_offset;
+        return 0;
+    }
+    vm->call_counts[callee_index]++;
+    maybe_compile(vm, (size_t)callee_index);
+    if (vm->jit_codes[callee_index] != NULL) {
+        return invoke_native(vm, (size_t)callee_index, args);
+    }
+    saved_frames = vm->frame_count;
+    ensure_stack(vm, callee->max_locals + 64);
+    vm->frames[vm->frame_count].function = callee;
+    vm->frames[vm->frame_count].ip = 0;
+    vm->frames[vm->frame_count].base = vm->stack_count;
+    vm->frame_count++;
+    vm->call_depth++;
+    for (i = 0; i < callee->arity; i++) {
+        push(vm, freya_jit_bits_value(callee->param_kinds[i], args[i]));
+    }
+    for (i = callee->arity; i < callee->max_locals; i++) {
+        push(vm, freya_value_void());
+    }
+    vm_execute(vm, saved_frames);
+    if (vm->failed) {
+        context->error_code = FREYA_JIT_ERROR_VM_FAILED;
+        return 0;
+    }
+    value = pop(vm);
+    bits = freya_jit_value_bits(value);
+    freya_value_release(value);
+    return bits;
+}
+
+
+static void vm_execute(Vm *vm, size_t stop_frame_count) {
+    while (vm->frame_count > stop_frame_count && !vm->failed) {
+        Frame *frame = &vm->frames[vm->frame_count - 1];
         const FreyaChunk *chunk = &frame->function->chunk;
         size_t offset = frame->ip;
         FreyaSpan span = chunk->spans[offset];
@@ -307,52 +400,52 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
         switch (opcode) {
         case FREYA_OPCODE_CONST: {
             uint16_t index = read_u16(chunk, &frame->ip);
-            push(&vm, freya_value_retain(chunk->constants[index]));
+            push(vm, freya_value_retain(chunk->constants[index]));
             break;
         }
         case FREYA_OPCODE_VOID:
-            push(&vm, freya_value_void());
+            push(vm, freya_value_void());
             break;
         case FREYA_OPCODE_TRUE:
-            push(&vm, freya_value_bool(1));
+            push(vm, freya_value_bool(1));
             break;
         case FREYA_OPCODE_FALSE:
-            push(&vm, freya_value_bool(0));
+            push(vm, freya_value_bool(0));
             break;
         case FREYA_OPCODE_LOAD_LOCAL: {
             uint16_t slot = read_u16(chunk, &frame->ip);
-            push(&vm, freya_value_retain(vm.stack[frame->base + slot]));
+            push(vm, freya_value_retain(vm->stack[frame->base + slot]));
             break;
         }
         case FREYA_OPCODE_STORE_LOCAL: {
             uint16_t slot = read_u16(chunk, &frame->ip);
-            FreyaValue value = pop(&vm);
-            freya_value_release(vm.stack[frame->base + slot]);
-            vm.stack[frame->base + slot] = value;
+            FreyaValue value = pop(vm);
+            freya_value_release(vm->stack[frame->base + slot]);
+            vm->stack[frame->base + slot] = value;
             break;
         }
         case FREYA_OPCODE_RELEASE_LOCAL: {
             uint16_t slot = read_u16(chunk, &frame->ip);
-            freya_value_release(vm.stack[frame->base + slot]);
-            vm.stack[frame->base + slot] = freya_value_void();
+            freya_value_release(vm->stack[frame->base + slot]);
+            vm->stack[frame->base + slot] = freya_value_void();
             break;
         }
         case FREYA_OPCODE_INC_LOCAL: {
             uint16_t slot = read_u16(chunk, &frame->ip);
-            vm.stack[frame->base + slot].int_value++;
+            vm->stack[frame->base + slot].int_value++;
             break;
         }
         case FREYA_OPCODE_POP:
-            freya_value_release(pop(&vm));
+            freya_value_release(pop(vm));
             break;
         case FREYA_OPCODE_DUP:
-            push(&vm, freya_value_retain(vm.stack[vm.stack_count - 1]));
+            push(vm, freya_value_retain(vm->stack[vm->stack_count - 1]));
             break;
         case FREYA_OPCODE_ADD_INT:
         case FREYA_OPCODE_SUB_INT:
         case FREYA_OPCODE_MUL_INT: {
-            FreyaValue right = pop(&vm);
-            FreyaValue left = pop(&vm);
+            FreyaValue right = pop(vm);
+            FreyaValue left = pop(vm);
             int64_t computed = 0;
             int overflow;
             if (opcode == FREYA_OPCODE_ADD_INT) {
@@ -366,10 +459,10 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
                                          &computed);
             }
             if (overflow) {
-                runtime_error(&vm, span, "integer overflow");
-                push(&vm, freya_value_void());
+                runtime_error(vm, span, "integer overflow");
+                push(vm, freya_value_void());
             } else {
-                push(&vm, freya_value_int(computed));
+                push(vm, freya_value_int(computed));
             }
             break;
         }
@@ -377,12 +470,12 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
         case FREYA_OPCODE_SUB_FLOAT:
         case FREYA_OPCODE_MUL_FLOAT:
         case FREYA_OPCODE_DIV_FLOAT: {
-            FreyaValue right = pop(&vm);
-            FreyaValue left = pop(&vm);
+            FreyaValue right = pop(vm);
+            FreyaValue left = pop(vm);
             double computed = 0.0;
             if (opcode == FREYA_OPCODE_DIV_FLOAT && right.float_value == 0.0) {
-                runtime_error(&vm, span, "division by zero");
-                push(&vm, freya_value_void());
+                runtime_error(vm, span, "division by zero");
+                push(vm, freya_value_void());
                 break;
             }
             if (opcode == FREYA_OPCODE_ADD_FLOAT) {
@@ -394,63 +487,63 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
             } else {
                 computed = left.float_value / right.float_value;
             }
-            push(&vm, freya_value_float(computed));
+            push(vm, freya_value_float(computed));
             break;
         }
         case FREYA_OPCODE_CONCAT: {
-            FreyaValue right = pop(&vm);
-            FreyaValue left = pop(&vm);
+            FreyaValue right = pop(vm);
+            FreyaValue left = pop(vm);
             FreyaValue joined = freya_value_string_concat(&left, &right);
             freya_value_release(left);
             freya_value_release(right);
-            push(&vm, joined);
+            push(vm, joined);
             break;
         }
         case FREYA_OPCODE_DIV_INT:
         case FREYA_OPCODE_MOD_INT: {
-            FreyaValue right = pop(&vm);
-            FreyaValue left = pop(&vm);
+            FreyaValue right = pop(vm);
+            FreyaValue left = pop(vm);
             if (right.int_value == 0) {
-                runtime_error(&vm, span,
+                runtime_error(vm, span,
                               opcode == FREYA_OPCODE_DIV_INT
                                   ? "division by zero"
                                   : "modulo by zero");
-                push(&vm, freya_value_void());
+                push(vm, freya_value_void());
             } else if (left.int_value == INT64_MIN &&
                        right.int_value == -1) {
                 if (opcode == FREYA_OPCODE_DIV_INT) {
-                    runtime_error(&vm, span, "integer overflow");
-                    push(&vm, freya_value_void());
+                    runtime_error(vm, span, "integer overflow");
+                    push(vm, freya_value_void());
                 } else {
-                    push(&vm, freya_value_int(0));
+                    push(vm, freya_value_int(0));
                 }
             } else if (opcode == FREYA_OPCODE_DIV_INT) {
-                push(&vm,
+                push(vm,
                      freya_value_int(left.int_value / right.int_value));
             } else {
-                push(&vm,
+                push(vm,
                      freya_value_int(left.int_value % right.int_value));
             }
             break;
         }
         case FREYA_OPCODE_NEG_INT: {
-            FreyaValue operand = pop(&vm);
+            FreyaValue operand = pop(vm);
             if (operand.int_value == INT64_MIN) {
-                runtime_error(&vm, span, "integer overflow");
-                push(&vm, freya_value_void());
+                runtime_error(vm, span, "integer overflow");
+                push(vm, freya_value_void());
             } else {
-                push(&vm, freya_value_int(-operand.int_value));
+                push(vm, freya_value_int(-operand.int_value));
             }
             break;
         }
         case FREYA_OPCODE_NEG_FLOAT: {
-            FreyaValue operand = pop(&vm);
-            push(&vm, freya_value_float(-operand.float_value));
+            FreyaValue operand = pop(vm);
+            push(vm, freya_value_float(-operand.float_value));
             break;
         }
         case FREYA_OPCODE_NOT: {
-            FreyaValue operand = pop(&vm);
-            push(&vm, freya_value_bool(!operand.bool_value));
+            FreyaValue operand = pop(vm);
+            push(vm, freya_value_bool(!operand.bool_value));
             break;
         }
         case FREYA_OPCODE_EQ_INT:
@@ -459,8 +552,8 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
         case FREYA_OPCODE_LE_INT:
         case FREYA_OPCODE_GT_INT:
         case FREYA_OPCODE_GE_INT: {
-            FreyaValue right = pop(&vm);
-            FreyaValue left = pop(&vm);
+            FreyaValue right = pop(vm);
+            FreyaValue left = pop(vm);
             int comparison = left.int_value < right.int_value   ? -1
                              : left.int_value > right.int_value ? 1
                                                                 : 0;
@@ -473,7 +566,7 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
             case FREYA_OPCODE_GT_INT: outcome = comparison > 0; break;
             default: outcome = comparison >= 0; break;
             }
-            push(&vm, freya_value_bool(outcome));
+            push(vm, freya_value_bool(outcome));
             break;
         }
         case FREYA_OPCODE_EQ_FLOAT:
@@ -482,8 +575,8 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
         case FREYA_OPCODE_LE_FLOAT:
         case FREYA_OPCODE_GT_FLOAT:
         case FREYA_OPCODE_GE_FLOAT: {
-            FreyaValue right = pop(&vm);
-            FreyaValue left = pop(&vm);
+            FreyaValue right = pop(vm);
+            FreyaValue left = pop(vm);
             int outcome;
             switch (opcode) {
             case FREYA_OPCODE_EQ_FLOAT:
@@ -505,15 +598,15 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
                 outcome = left.float_value >= right.float_value;
                 break;
             }
-            push(&vm, freya_value_bool(outcome));
+            push(vm, freya_value_bool(outcome));
             break;
         }
         case FREYA_OPCODE_EQ_BOOL:
         case FREYA_OPCODE_NE_BOOL: {
-            FreyaValue right = pop(&vm);
-            FreyaValue left = pop(&vm);
+            FreyaValue right = pop(vm);
+            FreyaValue left = pop(vm);
             int equal = left.bool_value == right.bool_value;
-            push(&vm, freya_value_bool(opcode == FREYA_OPCODE_EQ_BOOL ? equal
+            push(vm, freya_value_bool(opcode == FREYA_OPCODE_EQ_BOOL ? equal
                                                                    : !equal));
             break;
         }
@@ -523,8 +616,8 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
         case FREYA_OPCODE_LE_STRING:
         case FREYA_OPCODE_GT_STRING:
         case FREYA_OPCODE_GE_STRING: {
-            FreyaValue right = pop(&vm);
-            FreyaValue left = pop(&vm);
+            FreyaValue right = pop(vm);
+            FreyaValue left = pop(vm);
             int comparison = string_compare(&left, &right);
             int outcome;
             freya_value_release(left);
@@ -537,7 +630,7 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
             case FREYA_OPCODE_GT_STRING: outcome = comparison > 0; break;
             default: outcome = comparison >= 0; break;
             }
-            push(&vm, freya_value_bool(outcome));
+            push(vm, freya_value_bool(outcome));
             break;
         }
         case FREYA_OPCODE_JUMP: {
@@ -547,7 +640,7 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
         }
         case FREYA_OPCODE_JUMP_IF_FALSE: {
             int32_t jump = read_i32(chunk, &frame->ip);
-            FreyaValue condition = pop(&vm);
+            FreyaValue condition = pop(vm);
             if (!condition.bool_value) {
                 frame->ip = (size_t)((int64_t)frame->ip + jump);
             }
@@ -555,14 +648,14 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
         }
         case FREYA_OPCODE_JUMP_IF_FALSE_KEEP: {
             int32_t jump = read_i32(chunk, &frame->ip);
-            if (!vm.stack[vm.stack_count - 1].bool_value) {
+            if (!vm->stack[vm->stack_count - 1].bool_value) {
                 frame->ip = (size_t)((int64_t)frame->ip + jump);
             }
             break;
         }
         case FREYA_OPCODE_JUMP_IF_TRUE_KEEP: {
             int32_t jump = read_i32(chunk, &frame->ip);
-            if (vm.stack[vm.stack_count - 1].bool_value) {
+            if (vm->stack[vm->stack_count - 1].bool_value) {
                 frame->ip = (size_t)((int64_t)frame->ip + jump);
             }
             break;
@@ -571,43 +664,66 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
             uint16_t index = read_u16(chunk, &frame->ip);
             uint16_t argc = read_u16(chunk, &frame->ip);
             const FreyaCompiledFunction *callee =
-                &program->functions[index];
+                &vm->program->functions[index];
             Frame *next;
             size_t i;
-            if (vm.frame_count >= FREYA_MAX_CALL_DEPTH) {
-                runtime_error(&vm, span,
+            if (vm->call_depth >= FREYA_MAX_CALL_DEPTH) {
+                runtime_error(vm, span,
                               "recursion limit exceeded "
                               "(256 nested calls)");
                 break;
             }
-            ensure_stack(&vm, callee->max_locals - argc + 64);
-            next = &vm.frames[vm.frame_count++];
+            vm->call_counts[index]++;
+            maybe_compile(vm, index);
+            if (vm->jit_codes[index] != NULL) {
+                int64_t *args = (int64_t *)xrealloc(
+                    NULL, (argc == 0 ? 1 : argc) * sizeof *args);
+                int64_t bits;
+                for (i = 0; i < argc; i++) {
+                    args[i] = freya_jit_value_bits(
+                        vm->stack[vm->stack_count - argc + i]);
+                }
+                for (i = 0; i < argc; i++) {
+                    freya_value_release(pop(vm));
+                }
+                bits = invoke_native(vm, index, args);
+                free(args);
+                if (!vm->failed) {
+                    push(vm, freya_jit_bits_value(callee->return_kind,
+                                                  bits));
+                }
+                break;
+            }
+            ensure_stack(vm, callee->max_locals - argc + 64);
+            next = &vm->frames[vm->frame_count++];
+            vm->call_depth++;
             next->function = callee;
             next->ip = 0;
-            next->base = vm.stack_count - argc;
+            next->base = vm->stack_count - argc;
             for (i = argc; i < callee->max_locals; i++) {
-                push(&vm, freya_value_void());
+                push(vm, freya_value_void());
             }
             break;
         }
         case FREYA_OPCODE_CALL_BUILTIN: {
             FreyaBuiltin builtin = (FreyaBuiltin)chunk->code[frame->ip++];
-            call_builtin(&vm, builtin, span);
+            call_builtin(vm, builtin, span);
             break;
         }
         case FREYA_OPCODE_RETURN: {
-            FreyaValue value = pop(&vm);
+            FreyaValue value = pop(vm);
             size_t i;
             for (i = 0; i < frame->function->max_locals; i++) {
-                freya_value_release(vm.stack[frame->base + i]);
-                vm.stack[frame->base + i] = freya_value_void();
+                freya_value_release(vm->stack[frame->base + i]);
+                vm->stack[frame->base + i] = freya_value_void();
             }
-            vm.stack_count = frame->base;
-            vm.frame_count--;
-            if (vm.frame_count == 0) {
-                result = value;
+            vm->stack_count = frame->base;
+            vm->frame_count--;
+            vm->call_depth--;
+            if (vm->frame_count == 0) {
+                vm->result = value;
             } else {
-                push(&vm, value);
+                push(vm, value);
             }
             break;
         }
@@ -617,77 +733,155 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
             size_t i;
             for (i = 0; i < count; i++) {
                 array.array->items[i] =
-                    vm.stack[vm.stack_count - count + i];
+                    vm->stack[vm->stack_count - count + i];
             }
-            vm.stack_count -= count;
-            push(&vm, array);
+            vm->stack_count -= count;
+            push(vm, array);
             break;
         }
         case FREYA_OPCODE_BUILD_STRUCT: {
             uint16_t index = read_u16(chunk, &frame->ip);
             uint16_t count = read_u16(chunk, &frame->ip);
             FreyaValue value =
-                freya_value_struct(program->structs[index]);
+                freya_value_struct(vm->program->structs[index]);
             size_t i;
             for (i = 0; i < count; i++) {
                 uint16_t field = read_u16(chunk, &frame->ip);
                 value.struct_fields[field] =
-                    vm.stack[vm.stack_count - count + i];
+                    vm->stack[vm->stack_count - count + i];
             }
-            vm.stack_count -= count;
-            push(&vm, value);
+            vm->stack_count -= count;
+            push(vm, value);
             break;
         }
         case FREYA_OPCODE_INDEX_LOAD: {
-            FreyaValue index = pop(&vm);
-            FreyaValue base = pop(&vm);
+            FreyaValue index = pop(vm);
+            FreyaValue base = pop(vm);
             if (index.int_value < 0 ||
                 (uint64_t)index.int_value >= base.array->length) {
                 char message[128];
                 snprintf(message, sizeof message,
                          "array index %lld is out of bounds for length %zu",
                          (long long)index.int_value, base.array->length);
-                runtime_error(&vm, span, message);
+                runtime_error(vm, span, message);
                 freya_value_release(base);
-                push(&vm, freya_value_void());
+                push(vm, freya_value_void());
             } else {
                 FreyaValue element = freya_value_retain(
                     base.array->items[index.int_value]);
                 freya_value_release(base);
-                push(&vm, element);
+                push(vm, element);
             }
             break;
         }
         case FREYA_OPCODE_FIELD_LOAD: {
             uint16_t field = read_u16(chunk, &frame->ip);
-            FreyaValue base = pop(&vm);
+            FreyaValue base = pop(vm);
             FreyaValue value =
                 freya_value_retain(base.struct_fields[field]);
             freya_value_release(base);
-            push(&vm, value);
+            push(vm, value);
             break;
         }
         case FREYA_OPCODE_STORE_PATH:
-            store_path(&vm, frame, chunk, &frame->ip, span);
+            store_path(vm, frame, chunk, &frame->ip, span);
             break;
         case FREYA_OPCODE_COUNT:
         default:
-            runtime_error(&vm, span, "invalid bytecode instruction");
+            runtime_error(vm, span, "invalid bytecode instruction");
             break;
         }
     }
-    if (vm.failed) {
-        unwind(&vm);
-        freya_value_release(result);
-        free(vm.stack);
+}
+
+int freya_vm_run_with_options(FreyaArena *arena,
+                              const FreyaCompiledProgram *program,
+                              FreyaDiagList *diags, FILE *out,
+                              FreyaVmOptions options,
+                              FreyaVmStats *stats) {
+    Vm vm;
+    const FreyaCompiledFunction *main_function;
+    int status;
+    size_t i;
+    memset(&vm, 0, sizeof vm);
+    vm.arena = arena;
+    vm.program = program;
+    vm.diags = diags;
+    vm.out = out;
+    vm.options = options;
+    vm.stats = stats;
+    vm.result = freya_value_void();
+    vm.jit_ctx.vm = &vm;
+    if (stats != NULL) {
+        memset(stats, 0, sizeof *stats);
+    }
+    if (program->main_index < 0) {
+        freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+                       "program has no main function");
         freya_gc_collect();
         return 1;
     }
-    status = result.kind == FREYA_TYPE_INT ? (int)result.int_value : 0;
-    freya_value_release(result);
+    vm.call_counts = (size_t *)xrealloc(
+        NULL, program->function_count * sizeof *vm.call_counts);
+    vm.jit_codes = (FreyaJitCode **)xrealloc(
+        NULL, program->function_count * sizeof *vm.jit_codes);
+    vm.jit_state = (uint8_t *)xrealloc(
+        NULL, program->function_count * sizeof *vm.jit_state);
+    memset(vm.call_counts, 0,
+           program->function_count * sizeof *vm.call_counts);
+    memset(vm.jit_codes, 0,
+           program->function_count * sizeof *vm.jit_codes);
+    memset(vm.jit_state, 0,
+           program->function_count * sizeof *vm.jit_state);
+    main_function = &program->functions[program->main_index];
+    vm.call_counts[program->main_index] = 1;
+    maybe_compile(&vm, (size_t)program->main_index);
+    if (vm.jit_codes[program->main_index] != NULL) {
+        int64_t bits = invoke_native(&vm, (size_t)program->main_index,
+                                     NULL);
+        if (!vm.failed) {
+            vm.result =
+                freya_jit_bits_value(main_function->return_kind, bits);
+        }
+    } else {
+        ensure_stack(&vm, main_function->max_locals + 64);
+        for (i = 0; i < main_function->max_locals; i++) {
+            push(&vm, freya_value_void());
+        }
+        vm.frames[0].function = main_function;
+        vm.frames[0].ip = 0;
+        vm.frames[0].base = 0;
+        vm.frame_count = 1;
+        vm.call_depth = 1;
+        vm_execute(&vm, 0);
+    }
+    if (vm.failed) {
+        unwind(&vm);
+        freya_value_release(vm.result);
+        status = 1;
+    } else {
+        status =
+            vm.result.kind == FREYA_TYPE_INT ? (int)vm.result.int_value : 0;
+        freya_value_release(vm.result);
+    }
+    for (i = 0; i < program->function_count; i++) {
+        freya_jit_code_free(vm.jit_codes[i]);
+    }
+    free(vm.jit_codes);
+    free(vm.jit_state);
+    free(vm.call_counts);
     free(vm.stack);
     /* Final collection: unreachable cycles dropped by the program are
        reclaimed before exit, on success and error paths alike. */
     freya_gc_collect();
     return status;
+}
+
+int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
+                 FreyaDiagList *diags, FILE *out) {
+    FreyaVmOptions options;
+    options.jit_enabled = 1;
+    options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
+    return freya_vm_run_with_options(arena, program, diags, out, options,
+                                     NULL);
 }

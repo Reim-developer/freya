@@ -9,7 +9,7 @@
 #include "module/loader.h"
 
 static void print_usage(FILE *out) {
-    fputs("usage: freya run <file.frey>\n"
+    fputs("usage: freya run [--no-jit] <file.frey>\n"
           "       freya check <file.frey>\n"
           "       freya disasm <file.frey>\n"
           "       freya --help\n"
@@ -18,6 +18,7 @@ static void print_usage(FILE *out) {
 }
 
 typedef int (*CommandFn)(const char *path);
+static int jit_enabled = 1;
 
 static int run_command(const char *path);
 static int check_command(const char *path);
@@ -77,7 +78,13 @@ static int run_command(const char *path) {
             freya_arena_free(arena);
             return 1;
         }
-        status = freya_vm_run(arena, compiled, &diags, stdout);
+        {
+            FreyaVmOptions options;
+            options.jit_enabled = jit_enabled;
+            options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
+            status = freya_vm_run_with_options(arena, compiled, &diags,
+                                               stdout, options, NULL);
+        }
         freya_compiled_program_free(compiled);
     }
     if (freya_diag_has_errors(&diags)) {
@@ -130,6 +137,11 @@ int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
         puts("freya 0.1.0");
         return 0;
+    }
+    if (argc == 4 && strcmp(argv[1], "run") == 0 &&
+        strcmp(argv[2], "--no-jit") == 0) {
+        jit_enabled = 0;
+        return run_command(argv[3]);
     }
     if (argc != 3) {
         print_usage(stderr);

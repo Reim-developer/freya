@@ -23,6 +23,9 @@ add_library(freya_core STATIC
   src/compiler/monomorphize.c
   src/module/loader.c
   src/vm/vm.c
+  src/jit/emit.c
+  src/jit/eligibility.c
+  src/jit/jit.c
   src/vm/disasm.c
 )
 target_include_directories(freya_core PUBLIC src)

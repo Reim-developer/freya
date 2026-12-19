@@ -1,14 +1,36 @@
 #ifndef FREYA_VM_H
 #define FREYA_VM_H
 
+#include <stddef.h>
 #include <stdio.h>
 
 #include "core/core.h"
 #include "vm/bytecode.h"
 
-/* Executes main() on the stack VM. Returns the process exit status:
-   main's int result, 0 for void main, or 1 on a runtime error
-   (diagnostic appended to diags). */
+/* Baseline JIT: a function compiles to native code once its call
+   count reaches the threshold. Cold programs pay no JIT cost. */
+#define FREYA_JIT_DEFAULT_THRESHOLD 100
+
+typedef struct {
+    int jit_enabled;
+    size_t jit_threshold;
+} FreyaVmOptions;
+
+typedef struct {
+    size_t jit_compiled; /* functions compiled to native code */
+    size_t jit_calls;    /* native entries executed */
+} FreyaVmStats;
+
+/* Executes main() on the stack VM, with hot scalar functions
+   running as baseline-JIT native code when enabled. Returns the
+   process exit status: main's int result, 0 for void main, or 1
+   on a runtime error (diagnostic appended to diags). Stats may be
+   NULL. */
+int freya_vm_run_with_options(FreyaArena *arena,
+                              const FreyaCompiledProgram *program,
+                              FreyaDiagList *diags, FILE *out,
+                              FreyaVmOptions options,
+                              FreyaVmStats *stats);
 int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
                  FreyaDiagList *diags, FILE *out);
 
