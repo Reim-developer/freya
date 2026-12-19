@@ -219,8 +219,9 @@ private under `src/`. The `freya` executable is a thin command
 dispatch over the libraries.
 
 ```text
-freya_core      arena, diagnostics, type kinds
-freya_lexer     -> freya_core
+freya_core_asm  per-target assembly kernels (UTF-8 counting)
+freya_core      -> freya_core_asm
+                (arena, diagnostics, type kinds)
 freya_parser    -> freya_lexer        (AST and parser)
 freya_checker   -> freya_parser
 freya_runtime   -> freya_parser       (values and cycle GC;
@@ -232,10 +233,15 @@ freya_vm        -> freya_bytecode
 freya_jit       -> freya_vm
 freya_testing   -> freya_checker, freya_compiler, freya_loader,
                    freya_vm, freya_jit (private; the test runner)
+freya_tools     -> freya_checker, freya_compiler, freya_jit,
+                   freya_lexer, freya_loader, freya_vm
+                   (the fmt, repl, and debug commands)
 freya (CLI)     -> freya_checker, freya_compiler, freya_loader,
-                   freya_vm, freya_jit, freya_testing
+                   freya_vm, freya_jit, freya_testing, freya_tools
 ```
 
+`freya_core_asm` holds the per-target assembly kernels; a target
+with no kernel uses the portable C implementation in `freya_core`.
 An arrow points from a target to the targets it links. No cycles:
 the VM/JIT edge runs one way, because JIT runtime helpers call VM
 opcode handlers while the VM reaches native compilation only
@@ -269,8 +275,8 @@ reference, and advanced chapters.
   and motivates; it does not restate every rule.
 - `docs/reference/` states the exact rules: lexical structure,
   types, expressions, statements, declarations, generics, traits,
-  modules, memory, errors, and builtins. A behavior that matters
-  for correctness is specified here, once.
+  classes, modules, memory, errors, and builtins. A behavior that
+  matters for correctness is specified here, once.
 - `docs/stdlib/` documents the standard library: an overview, the
   native `std` namespace, core methods, and one page per `std/`
   module with signatures, semantics, complexity where it matters,

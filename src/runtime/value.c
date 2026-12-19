@@ -24,6 +24,32 @@ static void *runtime_xmalloc(size_t size) {
     return ptr;
 }
 
+static void *runtime_xrealloc(void *ptr, size_t size) {
+    void *grown = realloc(ptr, size == 0 ? 1 : size);
+    if (grown == NULL) {
+        fputs("freya: out of memory\n", stderr);
+        exit(2);
+    }
+    /* A grow is an allocation event for diagnostics, but the live
+       object count does not change. */
+    total_allocations++;
+    return grown;
+}
+
+/* Geometric growth: at least needed, at least double current
+   (with a small floor), so repeated appends are amortized O(1). */
+static size_t grown_capacity(size_t current, size_t needed) {
+    size_t capacity = current < 8 ? 8 : current;
+    while (capacity < needed) {
+        if (capacity > SIZE_MAX / 2) {
+            fputs("freya: out of memory\n", stderr);
+            exit(2);
+        }
+        capacity *= 2;
+    }
+    return capacity;
+}
+
 static void runtime_free(void *ptr) {
     live_objects--;
     free(ptr);
@@ -47,6 +73,7 @@ FreyaValue freya_value_string(const char *data, size_t length) {
         (FreyaString *)runtime_xmalloc(sizeof *string + length + 1);
     string->refcount = 1;
     string->length = length;
+    string->capacity = length;
     memcpy(string->data, data, length);
     string->data[length] = '\0';
     value.kind = FREYA_TYPE_STRING;
@@ -63,6 +90,7 @@ FreyaValue freya_value_string_concat(const FreyaValue *left,
         (FreyaString *)runtime_xmalloc(sizeof *string + length + 1);
     string->refcount = 1;
     string->length = length;
+    string->capacity = length;
     memcpy(string->data, left->string->data, left->string->length);
     memcpy(string->data + left->string->length, right->string->data,
            right->string->length);
@@ -73,20 +101,74 @@ FreyaValue freya_value_string_concat(const FreyaValue *left,
     return value;
 }
 
-FreyaValue freya_value_array(size_t length) {
+FreyaValue freya_value_array_with_capacity(size_t length,
+                                           size_t capacity) {
     FreyaValue value = freya_value_void();
-    FreyaArray *array = (FreyaArray *)runtime_xmalloc(
-        sizeof *array + length * sizeof(FreyaValue));
+    FreyaArray *array;
+    if (capacity < length) {
+        capacity = length;
+    }
+    array = (FreyaArray *)runtime_xmalloc(
+        sizeof *array + capacity * sizeof(FreyaValue));
     array->refcount = 1;
     array->length = length;
+    array->capacity = capacity;
     array->gc_trial = 0;
     array->gc_color = FREYA_GC_BLACK;
     array->gc_buffered = 0;
-    memset(array->items, 0, length * sizeof *array->items);
+    memset(array->items, 0, capacity * sizeof *array->items);
     value.kind = FREYA_TYPE_ARRAY;
     value.array = array;
     freya_gc_on_allocation();
     return value;
+}
+
+FreyaValue freya_value_array(size_t length) {
+    return freya_value_array_with_capacity(length, length);
+}
+
+void freya_value_array_reserve(FreyaValue *value, size_t min_capacity) {
+    FreyaArray *array = value->array;
+    size_t capacity;
+    FreyaArray *grown;
+    if (array->capacity >= min_capacity) {
+        return;
+    }
+    capacity = grown_capacity(array->capacity, min_capacity);
+    grown = (FreyaArray *)runtime_xrealloc(
+        array, sizeof *grown + capacity * sizeof(FreyaValue));
+    /* Slots past the old capacity start void; slots between
+       length and the old capacity already are. */
+    memset(grown->items + grown->capacity, 0,
+           (capacity - grown->capacity) * sizeof *grown->items);
+    freya_gc_on_array_move(array, grown);
+    grown->capacity = capacity;
+    value->array = grown;
+}
+
+FreyaValue freya_value_string_append(FreyaValue left, FreyaValue right) {
+    size_t needed = left.string->length + right.string->length;
+    if (left.string->refcount != 1) {
+        FreyaValue joined = freya_value_string_concat(&left, &right);
+        freya_value_release(left);
+        freya_value_release(right);
+        return joined;
+    }
+    if (left.string->capacity < needed) {
+        size_t capacity =
+            grown_capacity(left.string->capacity, needed);
+        left.string = (FreyaString *)runtime_xrealloc(
+            left.string, sizeof *left.string + capacity + 1);
+        left.string->capacity = capacity;
+    }
+    /* memmove keeps this correct even if right's bytes ever
+       overlap left's buffer. */
+    memmove(left.string->data + left.string->length, right.string->data,
+            right.string->length);
+    left.string->length = needed;
+    left.string->data[needed] = '\0';
+    freya_value_release(right);
+    return left;
 }
 
 FreyaValue freya_value_struct(const FreyaStructDecl *decl) {

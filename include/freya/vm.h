@@ -7,9 +7,25 @@
 #include "freya/core.h"
 #include "freya/bytecode.h"
 
+/* One VM per process at a time. Execution is single-threaded:
+   reference counts are non-atomic and the cycle collector and
+   runtime counters are process-global state (see freya/value.h
+   and freya/gc.h), so a freya_vm_run / freya_vm_run_test call
+   must not run concurrently with, or re-enter from a callback
+   into, another VM run in the same process, on any thread.
+   Sequential runs in one process are fine and are how the
+   test runner executes a suite; embedders that need parallel
+   or isolated execution run one process per VM. Allocation
+   failure inside a run is fatal to the process; see the
+   return-convention table in freya/core.h. */
+
 /* Baseline JIT: a function compiles to native code once its call
-   count reaches the threshold. Cold programs pay no JIT cost. */
-#define FREYA_JIT_DEFAULT_THRESHOLD 100
+   count reaches the threshold. Main is the exception: it is
+   entered once, so its count never reaches the threshold, and a
+   main containing a loop (a backward jump) compiles eagerly on
+   entry instead. A main with no loop, and every cold function,
+   stays on the VM and pays no JIT cost. */
+#define FREYA_JIT_DEFAULT_THRESHOLD 32
 
 
 /* JIT interface: the shared types generated code and the VM agree
@@ -111,7 +127,10 @@ typedef struct {
 /* Debugger hook: invoked on the bytecode VM at every source-line
    change in the innermost frame (entering a function counts).
    locals borrows the frame's local slots, valid only during the
-   call. Return 0 to continue execution, 1 to stop the program
+   call. debug_locals borrows the function's named-local ranges
+   (see FreyaDebugLocal in freya/bytecode.h); the names in scope
+   at ip are those whose [start_ip, end_ip) range covers it.
+   Return 0 to continue execution, 1 to stop the program
    (the run then returns 0 with no diagnostic). The hook only
    fires for VM frames, so a debugger disables the JIT; with no
    hook set, execution pays one predictable branch per line
@@ -124,6 +143,9 @@ typedef struct {
     size_t depth; /* call depth, 1 for main */
     const FreyaValue *locals;
     size_t local_count;
+    const FreyaDebugLocal *debug_locals;
+    size_t debug_local_count;
+    size_t ip; /* instruction offset within the function's chunk */
 } FreyaDebugEvent;
 
 typedef int (*FreyaDebugHook)(void *userdata,
@@ -142,6 +164,10 @@ typedef struct {
     /* Debugger hook and its userdata, or NULL. */
     FreyaDebugHook debug_hook;
     void *debug_userdata;
+    /* Source for std.read_line(), or NULL for stdin. The REPL
+       passes its session input, so a read_line in an input
+       consumes the next line of that same stream. */
+    FILE *input;
 } FreyaVmOptions;
 
 typedef struct {
@@ -173,6 +199,26 @@ int freya_vm_run_test(FreyaArena *arena,
                       const FreyaCompiledProgram *program,
                       size_t test_index, FreyaDiagList *diags, FILE *out,
                       FreyaVmOptions options);
+
+/* Runs one session chunk function (the REPL's per-input entry)
+   in a fresh VM whose frame locals are the caller's persistent
+   session locals. *locals holds *local_count owned values on
+   entry, at most the function's max_locals, and ownership of
+   the array transfers to the VM; on return *locals and
+   *local_count hold the function's max_locals owned values
+   after the run, on success and on failure alike, for the
+   caller to keep, roll back, or release. The chunk function
+   itself always runs on the bytecode VM; functions it calls
+   follow the JIT options as usual. Returns 0 on success, 1 on a
+   runtime error (diagnostic appended to diags), or the
+   std.exit code. The function must not be a generator. */
+int freya_vm_run_session_chunk(FreyaArena *arena,
+                               const FreyaCompiledProgram *program,
+                               size_t function_index,
+                               FreyaDiagList *diags, FILE *out,
+                               FreyaVmOptions options,
+                               FreyaValue **locals,
+                               size_t *local_count);
 
 /* Writes a deterministic bytecode listing. */
 void freya_disasm(const FreyaCompiledProgram *program, FILE *out);

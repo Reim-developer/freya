@@ -53,9 +53,14 @@ end
 A trait declares method signatures, required or with a default
 body. An `impl Trait for Type` block provides the required
 methods. Bounds are written `T: Show` and combined with `+`.
-Dispatch is static: a method call on a bounded `T` resolves at
-monomorphization to the concrete impl. There are no trait objects,
-so a trait name is not a type.
+Dispatch on a bounded `T` is static: a method call resolves at
+monomorphization to the concrete impl. Dynamic dispatch is also
+available through an explicit trait object type, `dyn Show`; a
+trait name alone is not a type. See
+[Trait objects](../reference/traits.md#trait-objects-dyn-trait).
+Classes are sugar over a struct and its inherent impl, and class
+values coerce to `dyn Trait` like struct values; see
+[Classes](../reference/classes.md).
 
 ```freya run
 trait Show:
@@ -89,9 +94,13 @@ end
 
 A bound is checked at every instantiation site. Instantiating with
 a type that does not implement the trait is a bound-violation error
-naming the type and the bound. There are no supertraits: bounds
-list each trait explicitly. There is at most one impl of a given
-trait per receiver type in the whole program, and no orphan rule.
+naming the type and the bound. A trait may declare supertraits,
+as in `trait Named: Show + Eq:`; a bound on `Named` then implies
+each supertrait, and implementing `Named` requires implementing
+every supertrait for the same receiver. See
+[Supertraits](../reference/traits.md#supertraits). There is at most
+one impl of a given trait per receiver type in the whole program,
+and no orphan rule.
 
 ## Operator traits
 

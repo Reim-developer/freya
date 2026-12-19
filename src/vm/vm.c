@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "core/alloc.h"
 #include "core/utf8.h"
 #include "freya/gc.h"
 #include "freya/value.h"
@@ -34,13 +35,10 @@ typedef FreyaVm Vm;
 #define FREYA_CALLS_GENERATED_CODE
 #endif
 
+/* Kept as the VM-internal name (declared in vm/internal.h);
+   the fatal-allocation behavior itself lives in core. */
 void *freya_vm_xrealloc(void *ptr, size_t size) {
-    void *grown = realloc(ptr, size == 0 ? 1 : size);
-    if (grown == NULL) {
-        fputs("freya: out of memory\n", stderr);
-        exit(2);
-    }
-    return grown;
+    return freya_xrealloc(ptr, size);
 }
 
 void freya_vm_ensure_stack(Vm *vm, size_t extra) {
@@ -159,10 +157,11 @@ static FreyaJitKind jit_code_kind(const Vm *vm,
     return vm->options.jit->code_kind(code);
 }
 
-void freya_vm_maybe_compile(Vm *vm, size_t index) {
-    if (!vm->options.jit_enabled || vm->options.jit == NULL ||
-        vm->jit_state[index] != 0 ||
-        vm->call_counts[index] < vm->options.jit_threshold) {
+/* Compiles one function to native code, recording the outcome so
+   a declined function is never retried. The caller has checked
+   that the JIT is enabled and an interface was supplied. */
+static void jit_compile(Vm *vm, size_t index) {
+    if (vm->jit_state[index] != 0) {
         return;
     }
     vm->jit_codes[index] = vm->options.jit->compile(vm->program, index);
@@ -174,6 +173,59 @@ void freya_vm_maybe_compile(Vm *vm, size_t index) {
     if (vm->jit_codes[index] != NULL && vm->stats != NULL) {
         vm->stats->jit_compiled++;
     }
+}
+
+void freya_vm_maybe_compile(Vm *vm, size_t index) {
+    if (!vm->options.jit_enabled || vm->options.jit == NULL ||
+        vm->call_counts[index] < vm->options.jit_threshold) {
+        return;
+    }
+    jit_compile(vm, index);
+}
+
+/* Whether the chunk contains a backward jump: a loop back edge.
+   The scan decodes with the shared instruction-length table, so
+   operand bytes are never mistaken for opcodes. Jump offsets are
+   relative to the next instruction; a negative offset targets an
+   earlier instruction. */
+static int chunk_has_backward_jump(const FreyaChunk *chunk) {
+    size_t offset = 0;
+    while (offset < chunk->count) {
+        size_t length = freya_bytecode_instruction_length(chunk, offset);
+        FreyaOpcode opcode;
+        if (length == 0) {
+            return 0;
+        }
+        opcode = (FreyaOpcode)chunk->code[offset];
+        if ((opcode == FREYA_OPCODE_JUMP ||
+             opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
+             opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
+             opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) &&
+            freya_bytecode_read_i32(chunk, offset + 1) < 0) {
+            return 1;
+        }
+        offset += length;
+    }
+    return 0;
+}
+
+/* Eager compilation for main: main is entered once, so its call
+   count never reaches the hotness threshold and a hot loop in
+   main would run on the VM for the whole program. A backward
+   jump is the static evidence that main may loop, so compile it
+   on entry regardless of the threshold. A main with no loop
+   stays on the VM and cold programs pay no JIT cost. --no-jit
+   (jit_enabled clear, or no interface) and a debugger hook keep
+   main on the VM exactly as before. */
+static void jit_compile_main_eagerly(Vm *vm, size_t index) {
+    const FreyaCompiledFunction *function =
+        &vm->program->functions[index];
+    if (!vm->options.jit_enabled || vm->options.jit == NULL ||
+        vm->options.debug_hook != NULL || function->is_generator ||
+        !chunk_has_backward_jump(&function->chunk)) {
+        return;
+    }
+    jit_compile(vm, index);
 }
 
 static const char *jit_error_message(int code) {
@@ -561,6 +613,10 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
             event.depth = vm->frame_count;
             event.locals = vm->stack + frame->base;
             event.local_count = frame->function->max_locals;
+            event.debug_locals = frame->function->debug_locals;
+            event.debug_local_count =
+                frame->function->debug_local_count;
+            event.ip = offset;
             if (vm->options.debug_hook(vm->options.debug_userdata,
                                        &event)) {
                 vm->exited = 1;
@@ -616,20 +672,27 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
             FreyaValue value = freya_vm_pop(vm);
             FreyaValue *target = &vm->stack[frame->base + slot];
+            /* Store before releasing the old value: release can
+               collect synchronously, and a stale heap slot (a cell)
+               still holding the old value would make trial
+               deletion subtract that edge twice. */
             if (target->kind == FREYA_TYPE_CELL &&
                 value.kind != FREYA_TYPE_CELL) {
-                freya_value_release(target->array->items[0]);
+                FreyaValue old = target->array->items[0];
                 target->array->items[0] = value;
+                freya_value_release(old);
             } else {
-                freya_value_release(*target);
+                FreyaValue old = *target;
                 *target = value;
+                freya_value_release(old);
             }
             break;
         }
         case FREYA_OPCODE_RELEASE_LOCAL: {
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
-            freya_value_release(vm->stack[frame->base + slot]);
+            FreyaValue old = vm->stack[frame->base + slot];
             vm->stack[frame->base + slot] = freya_value_void();
+            freya_value_release(old);
             break;
         }
         case FREYA_OPCODE_INC_LOCAL: {
@@ -724,9 +787,40 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_ENUM_PAYLOAD:
             freya_vm_op_enum_payload(vm);
             break;
-        case FREYA_OPCODE_CONCAT:
+        case FREYA_OPCODE_CONCAT: {
+            /* Copy-on-write for s += x (and s = s + x): when the
+               next instruction stores the result straight back
+               into the local the left operand came from, and the
+               left string's only owners are that local (or its
+               captured-var cell slot) and the operand temporary
+               (refcount 2), no alias can observe an in-place
+               append. Release the local's reference first so the
+               append sees a uniquely owned temporary; the store
+               that follows writes the result into the voided
+               slot. Any alias makes the refcount 3 or more and
+               the concat copies, as documented. */
+            if (frame->ip + 2 < chunk->count &&
+                chunk->code[frame->ip] == FREYA_OPCODE_STORE_LOCAL &&
+                vm->stack_count >= 2) {
+                uint16_t slot = (uint16_t)(
+                    chunk->code[frame->ip + 1] |
+                    ((uint16_t)chunk->code[frame->ip + 2] << 8));
+                FreyaValue left = vm->stack[vm->stack_count - 2];
+                FreyaValue *target = &vm->stack[frame->base + slot];
+                FreyaValue *held = target->kind == FREYA_TYPE_CELL
+                                       ? &target->array->items[0]
+                                       : target;
+                if (left.kind == FREYA_TYPE_STRING &&
+                    left.string->refcount == 2 &&
+                    held->kind == FREYA_TYPE_STRING &&
+                    held->string == left.string) {
+                    *held = freya_value_void();
+                    freya_value_release(left);
+                }
+            }
             freya_vm_op_concat(vm);
             break;
+        }
         case FREYA_OPCODE_NOT: {
             FreyaValue operand = freya_vm_pop(vm);
             freya_vm_push(vm, freya_value_bool(!operand.bool_value));
@@ -879,10 +973,14 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
             if (self_value.kind == FREYA_TYPE_CELL) {
                 self_value = self_value.array->items[0];
             }
+            /* The writeback target can be a heap slot (iterator or
+               dyn state, a cell): store the copy before releasing
+               the old value, which can collect synchronously. */
             if (frame->writeback_value != NULL) {
                 FreyaValue self_copy = freya_value_retain(self_value);
-                freya_value_release(*frame->writeback_value);
+                FreyaValue old = *frame->writeback_value;
                 *frame->writeback_value = self_copy;
+                freya_value_release(old);
             } else if (frame->writeback_slot != (size_t)-1 &&
                        vm->frame_count > 1) {
                 Frame *caller = &vm->frames[vm->frame_count - 2];
@@ -890,20 +988,41 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
                 FreyaValue *target =
                     &vm->stack[caller->base + frame->writeback_slot];
                 if (target->kind == FREYA_TYPE_CELL) {
-                    freya_value_release(target->array->items[0]);
+                    FreyaValue old = target->array->items[0];
                     target->array->items[0] = self_copy;
+                    freya_value_release(old);
                 } else {
-                    freya_value_release(*target);
+                    FreyaValue old = *target;
                     *target = self_copy;
+                    freya_value_release(old);
                 }
+            }
+            /* A session chunk frame keeps its locals: extract
+               them for the caller instead of releasing them, so
+               session bindings survive the input. The slots are
+               voided, and the release loop below then only
+               releases operand-stack temporaries. */
+            if (vm->session_frame && vm->frame_count == 1 &&
+                vm->session_locals == NULL) {
+                size_t count = frame->function->max_locals;
+                vm->session_locals = (FreyaValue *)freya_vm_xrealloc(
+                    NULL, (count == 0 ? 1 : count) *
+                              sizeof *vm->session_locals);
+                for (i = 0; i < count; i++) {
+                    vm->session_locals[i] =
+                        vm->stack[frame->base + i];
+                    vm->stack[frame->base + i] = freya_value_void();
+                }
+                vm->session_local_count = count;
             }
             /* Release locals and any operand-stack temporaries the
                frame still holds below the return value. The ? early
                return can fire mid-expression, with earlier operands
                still on the stack; they are owned by this frame. */
             for (i = frame->base; i < vm->stack_count; i++) {
-                freya_value_release(vm->stack[i]);
+                FreyaValue old = vm->stack[i];
                 vm->stack[i] = freya_value_void();
+                freya_value_release(old);
             }
             vm->stack_count = frame->base;
             vm->frame_count--;
@@ -1027,8 +1146,10 @@ static void vm_init(Vm *vm, FreyaArena *arena,
    code, or 1 on a runtime error (diagnostic appended). Failure
    state is cleared before returning, so a following entry in the
    same VM (teardown after a failing test) runs and reports its
-   own diagnostics. */
-static int vm_run_entry(Vm *vm, size_t index) {
+   own diagnostics. Main (is_main) compiles eagerly when it
+   contains a loop; test phases keep the call-count threshold, so
+   a suite of many small tests pays no per-test compile cost. */
+static int vm_run_entry(Vm *vm, size_t index, int is_main) {
     const FreyaCompiledFunction *function =
         &vm->program->functions[index];
     int status;
@@ -1039,6 +1160,9 @@ static int vm_run_entry(Vm *vm, size_t index) {
     vm->jit_ctx.error_code = FREYA_JIT_OK;
     vm->result = freya_value_void();
     vm->call_counts[index]++;
+    if (is_main) {
+        jit_compile_main_eagerly(vm, index);
+    }
     freya_vm_maybe_compile(vm, index);
     if (jit_code_kind(vm, vm->jit_codes[index]) == FREYA_JIT_GENERAL) {
         vm->result = invoke_general(vm, index, 0, NULL, (size_t)-1,
@@ -1104,6 +1228,75 @@ static void vm_finish(Vm *vm) {
     freya_gc_collect();
 }
 
+int freya_vm_run_session_chunk(FreyaArena *arena,
+                               const FreyaCompiledProgram *program,
+                               size_t function_index,
+                               FreyaDiagList *diags, FILE *out,
+                               FreyaVmOptions options,
+                               FreyaValue **locals,
+                               size_t *local_count) {
+    Vm vm;
+    const FreyaCompiledFunction *function;
+    int status;
+    size_t i;
+    if (function_index >= program->function_count) {
+        freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+                       "no such session chunk function");
+        return 1;
+    }
+    function = &program->functions[function_index];
+    vm_init(&vm, arena, program, diags, out, options, NULL);
+    vm.session_frame = 1;
+    /* The chunk frame's locals are the session locals, padded
+       with void to the function's slot count. The chunk itself
+       runs on the VM; callees follow the JIT options. */
+    freya_vm_ensure_stack(&vm, function->max_locals + 64);
+    for (i = 0; i < function->max_locals; i++) {
+        freya_vm_push(&vm, i < *local_count ? (*locals)[i]
+                                            : freya_value_void());
+    }
+    for (i = function->max_locals; i < *local_count; i++) {
+        freya_value_release((*locals)[i]);
+    }
+    free(*locals);
+    *locals = NULL;
+    *local_count = 0;
+    vm.frames[0].function = function;
+    vm.frames[0].ip = 0;
+    vm.frames[0].base = 0;
+    vm.frames[0].writeback_slot = (size_t)-1;
+    vm.frames[0].writeback_value = NULL;
+    vm.frame_count = 1;
+    vm.call_depth = 1;
+    freya_vm_execute(&vm, 0);
+    if (vm.session_locals == NULL) {
+        /* Failure before the chunk returned: the session locals
+           are still at the bottom of the stack, below any callee
+           frames and temporaries. Extract them, then unwind
+           releases everything else exactly once. */
+        size_t count = function->max_locals;
+        vm.session_locals = (FreyaValue *)freya_vm_xrealloc(
+            NULL, (count == 0 ? 1 : count) *
+                      sizeof *vm.session_locals);
+        for (i = 0; i < count; i++) {
+            vm.session_locals[i] = vm.stack[i];
+            vm.stack[i] = freya_value_void();
+        }
+        vm.session_local_count = count;
+    }
+    if (vm.failed) {
+        unwind(&vm);
+        status = vm.exited ? vm.exit_code : 1;
+    } else {
+        status = 0;
+    }
+    freya_value_release(vm.result);
+    *locals = vm.session_locals;
+    *local_count = vm.session_local_count;
+    vm_finish(&vm);
+    return status;
+}
+
 int freya_vm_run_with_options(FreyaArena *arena,
                               const FreyaCompiledProgram *program,
                               FreyaDiagList *diags, FILE *out,
@@ -1118,7 +1311,7 @@ int freya_vm_run_with_options(FreyaArena *arena,
         return 1;
     }
     vm_init(&vm, arena, program, diags, out, options, stats);
-    status = vm_run_entry(&vm, (size_t)program->main_index);
+    status = vm_run_entry(&vm, (size_t)program->main_index, 1);
     vm_finish(&vm);
     return status;
 }
@@ -1162,7 +1355,7 @@ int freya_vm_run_test(FreyaArena *arena,
             }
             diags_before = diags->items.count;
             phase_status =
-                vm_run_entry(&vm, (size_t)phases[phase].index);
+                vm_run_entry(&vm, (size_t)phases[phase].index, 0);
             if (phase_status != 0) {
                 status = 1;
                 if (diags->items.count == diags_before) {

@@ -37,6 +37,13 @@ _Static_assert(offsetof(FreyaJitFrame, suspended) == 104,
 _Static_assert(offsetof(FreyaJitFrame, yield_value) == 112,
                "frame layout");
 _Static_assert(offsetof(FreyaValue, kind) == 0, "value layout");
+_Static_assert(offsetof(FreyaArray, refcount) == 0, "array layout");
+_Static_assert(offsetof(FreyaArray, length) == 8, "array layout");
+_Static_assert(offsetof(FreyaArray, gc_color) == 24, "array layout");
+_Static_assert(offsetof(FreyaArray, gc_buffered) == 28, "array layout");
+_Static_assert(offsetof(FreyaArray, items) == 40, "array layout");
+_Static_assert(offsetof(FreyaString, length) == 8, "string layout");
+_Static_assert(offsetof(FreyaString, data) == 24, "string layout");
 _Static_assert(offsetof(FreyaJitContext, error_code) == 8, "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, depth_ptr) == 24, "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, scalar_entries) == 32,
@@ -45,9 +52,14 @@ _Static_assert(offsetof(FreyaJitContext, jit_calls_ptr) == 40,
                "ctx layout");
 #endif /* FREYA_JIT_SUPPORTED */
 
+/* Slot stores void or store the new value before releasing the old
+   one: the target can be a heap slot (a cell), and release can
+   collect synchronously, so a stale slot would make trial deletion
+   subtract the old edge twice. */
 void freya_jit_release_slot(FreyaValue *slot) {
-    freya_value_release(*slot);
+    FreyaValue old = *slot;
     *slot = freya_value_void();
+    freya_value_release(old);
 }
 
 void freya_jit_retain_into(FreyaValue *destination,
@@ -56,9 +68,10 @@ void freya_jit_retain_into(FreyaValue *destination,
 }
 
 void freya_jit_store_slot(FreyaValue *target, FreyaValue *value) {
-    freya_value_release(*target);
+    FreyaValue old = *target;
     *target = *value;
     *value = freya_value_void();
+    freya_value_release(old);
 }
 
 static FreyaVm *helper_vm(FreyaJitContext *context) {
@@ -338,12 +351,16 @@ int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
             self_value = self_value.array->items[0];
         }
         self_copy = freya_value_retain(self_value);
-        freya_value_release(*frame->writeback_value);
-        *frame->writeback_value = self_copy;
+        {
+            FreyaValue old = *frame->writeback_value;
+            *frame->writeback_value = self_copy;
+            freya_value_release(old);
+        }
     }
     for (i = 0; i < vm->stack_count; i++) {
-        freya_value_release(vm->stack[i]);
+        FreyaValue old = vm->stack[i];
         vm->stack[i] = freya_value_void();
+        freya_value_release(old);
     }
     vm->stack_count = 0;
     frame->result = value;
@@ -433,8 +450,7 @@ void freya_jit_make_cell(FreyaValue *sp) {
 }
 
 void freya_jit_concat(FreyaValue *sp) {
-    FreyaValue joined = freya_value_string_concat(&sp[-2], &sp[-1]);
-    freya_value_release(sp[-2]);
-    freya_value_release(sp[-1]);
-    sp[-2] = joined;
+    /* Append consumes both operands and grows a uniquely owned
+       left temporary in place; a shared left is copied. */
+    sp[-2] = freya_value_string_append(sp[-2], sp[-1]);
 }

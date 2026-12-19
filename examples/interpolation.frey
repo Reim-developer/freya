@@ -1,3 +1,7 @@
+# String interpolation: {expr} inside a string literal, and
+# {{ for a literal brace.
+# Run with: freya run examples/interpolation.frey
+
 function main() -> void:
 	let name: string = "freya"
 	let n: int = 42

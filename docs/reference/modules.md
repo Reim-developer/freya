@@ -44,14 +44,17 @@ end
   `std/<name>.frey` standard library paths; see
   [Standard library overview](../stdlib/index.md#resolution).
 - Declarations are private to their module by default.
-  `pub function`, `pub struct`, `pub enum`, `pub type`, and
-  `pub const` export a declaration, as do `pub generator function`
-  and `pub trait`. Impl blocks are not exported as declarations;
-  methods travel with the receiver type, so a `pub struct` iterator
-  can be used by importing modules.
+  `pub function`, `pub struct`, `pub class`, `pub enum`, `pub type`,
+  and `pub const` export a declaration, as do `pub generator
+  function` and `pub trait`. A `pub class` exports the class type;
+  its members keep their own visibility, private by default (see
+  [Classes](classes.md#visibility)). Impl blocks are not exported
+  as declarations; methods travel with the receiver type, so a
+  `pub struct` iterator can be used by importing modules.
 - Imported declarations are reached through the module alias:
   `math.add(1, 2)`, `math.Box<int>`, `math.Box<int> { value: 1 }`,
-  `math.LIMIT`, `let f: math.IntFn = math.double`. Unqualified
+  `math.Counter::new("main")`, `math.LIMIT`,
+  `let f: math.IntFn = math.double`. Unqualified
   imported names do not leak into the importing module on their own.
   Functions, constants, and type aliases cross modules the same way.
 - An import alias must not collide with a declaration in the
@@ -71,8 +74,8 @@ end
 
 `use math.add` binds one imported declaration under its own name in
 this module; `use math.add as plus` binds it under a new name.
-Functions, structs, enums, type aliases, and constants can be
-bound. The target must be `pub` in its module (or itself
+Functions, structs, classes, enums, type aliases, and constants
+can be bound. The target must be `pub` in its module (or itself
 re-exported, below); binding a private or unknown declaration is an
 error, as is a bound name colliding with a declaration, a module
 alias, or another use binding.

@@ -186,6 +186,21 @@ typedef struct {
     size_t constant_capacity;
 } FreyaChunk;
 
+/* One named local's live range for the debugger: the name is in
+   scope at instruction offsets in [start_ip, end_ip) of the
+   function's chunk, and its value is local slot `slot`. Hidden
+   compiler slots have no entry. Parameters and captures start at
+   offset 0; a shadowing declaration has a later start_ip than the
+   declaration it shadows, so the innermost binding covering an
+   offset is the one with the greatest start_ip. The name is
+   borrowed from the AST and outlives the compiled program. */
+typedef struct {
+    const char *name;
+    size_t slot;
+    size_t start_ip;
+    size_t end_ip;
+} FreyaDebugLocal;
+
 typedef struct {
     const char *name;
     const char *file; /* defining module path, for diagnostics */
@@ -195,6 +210,8 @@ typedef struct {
     FreyaTypeKind return_kind;
     int is_generator; /* calling creates a generator, body deferred */
     size_t max_locals;
+    FreyaDebugLocal *debug_locals; /* owned, debug_local_count entries */
+    size_t debug_local_count;
     FreyaChunk chunk;
 } FreyaCompiledFunction;
 

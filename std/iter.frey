@@ -24,7 +24,8 @@ pub generator function drop_while<T>(var source: Iterator<T>, skip: fn(T) -> boo
 end
 
 # Running fold: yields the accumulator after each element.
-pub generator function scan<T, A>(var source: Iterator<T>, init: A, step: fn(A, T) -> A) -> Iterator<A>:
+pub generator function scan<T, A>(var source: Iterator<T>, init: A,
+	step: fn(A, T) -> A) -> Iterator<A>:
 	var acc: A = init
 	for value: T in source:
 		acc = step(acc, value)

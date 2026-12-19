@@ -147,7 +147,7 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
         EMIT(gen, 0x83, 0x3e, FREYA_TYPE_CELL); /* cmp dword [rsi], cell */
         have = emit_jcc(gen, 0x85);             /* jne have */
         EMIT(gen, 0x48, 0x8b, 0x76, 0x08);      /* mov rsi, [rsi+8] */
-        EMIT(gen, 0x48, 0x83, 0xc6, 0x20);      /* add rsi, 32 */
+        EMIT(gen, 0x48, 0x83, 0xc6, 0x28);      /* add rsi, 40 (items) */
         patch_here(gen, have);
     }
     /* Copy [rsi] to [r12] first, then classify the copied kind:
@@ -644,7 +644,7 @@ FreyaJitCode *freya_jit_compile_general(
             {
                 size_t plain2 = emit_jcc(&gen, 0x84); /* je plain */
                 EMIT(&gen, 0x48, 0x8b, 0x49, 0x08);   /* mov rcx, [rcx+8] */
-                EMIT(&gen, 0x48, 0x83, 0xc1, 0x20);   /* add rcx, 32 */
+                EMIT(&gen, 0x48, 0x83, 0xc1, 0x28);   /* add rcx, 40 (items) */
                 patch_here(&gen, plain2);
             }
             patch_here(&gen, plain);
@@ -711,7 +711,7 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0x83, 0x39, FREYA_TYPE_CELL);
             plain = emit_jcc(&gen, 0x85);
             EMIT(&gen, 0x48, 0x8b, 0x49, 0x08);
-            EMIT(&gen, 0x48, 0x83, 0xc1, 0x20);
+            EMIT(&gen, 0x48, 0x83, 0xc1, 0x28);   /* add rcx, 40 (items) */
             patch_here(&gen, plain);
             EMIT(&gen, 0x48, 0xff, 0x41, 0x08); /* inc qword [rcx+8] */
             break;
@@ -1298,7 +1298,7 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0x83, 0x79, 0x1c, 0x00);       /* cmp [rcx+28], 0 */
             helper[5] = emit_jcc(&gen, 0x84);         /* je helper */
             EMIT(&gen, 0x48, 0xc1, 0xe0, 0x05);       /* shl rax, 5 */
-            EMIT(&gen, 0x48, 0x8d, 0x74, 0x01, 0x20); /* lea rsi, [rcx+rax+32] */
+            EMIT(&gen, 0x48, 0x8d, 0x74, 0x01, 0x28); /* lea rsi, [rcx+rax+40] */
             EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_STRUCT);
             helper[6] = emit_jcc(&gen, 0x84);
             EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_ENUM);

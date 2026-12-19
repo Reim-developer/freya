@@ -9,13 +9,8 @@ struct Point:
 end
 
 function classify(value: Option<Option<int>>) -> string:
-	return match value {
-		Some(Some(0)) => "zero",
-		Some(Some(n)) if n > 10 => "big",
-		Some(Some(n)) => "small",
-		Some(None) => "inner none",
-		None => "none"
-	}
+	return match value { Some(Some(0)) => "zero", Some(Some(n)) if n > 10 => "big", Some(Some(n)) =>
+		"small", Some(None) => "inner none", None => "none" }
 end
 
 function main() -> void:

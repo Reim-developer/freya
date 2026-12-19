@@ -63,6 +63,15 @@ DEFINES = select({
     "//conditions:default": [],
 })
 
+# Single source of truth for the release version: the module
+# version declared in MODULE.bazel. The CLI gets it as the
+# FREYA_VERSION define (unquoted; cli.c stringifies it, so no
+# compiler-specific quoting is needed), the distribution
+# archive directory is named from it, and the end-to-end test
+# receives it through its environment, so a version bump
+# touches MODULE.bazel only.
+FREYA_VERSION = module_version()
+
 # Recursive descent, checking, and compilation recurse over the
 # AST; reserve the same 8 MiB main-thread stack Linux gives by
 # default instead of the 1 MiB Windows default.
@@ -161,6 +170,7 @@ cc_library(
     ],
     hdrs = [
         "include/freya/core.h",
+        "src/core/alloc.h",
         "src/core/checked.h",
         "src/core/utf8.h",
     ],
@@ -197,7 +207,10 @@ cc_library(
 
 cc_library(
     name = "freya_parser",
-    srcs = ["src/parser/parser.c"],
+    srcs = [
+        "src/parser/parser.c",
+        "src/parser/type.c",
+    ],
     hdrs = [
         "include/freya/ast.h",
         "include/freya/parser.h",
@@ -390,10 +403,16 @@ cc_library(
         ":freya_jit",
         ":freya_lexer",
         ":freya_loader",
+        ":freya_runtime",
         ":freya_vm",
     ],
 )
 
+# Every library, for the unit tests that link the whole
+# pipeline. The distribution archive ships only the public
+# libraries: freya_testing is private (its header is internal
+# and its visibility is the package default), so it is not
+# part of the embedder surface and stays out of dist_lib.
 FREYA_LIBRARIES = [
     ":freya_bytecode",
     ":freya_checker",
@@ -409,12 +428,18 @@ FREYA_LIBRARIES = [
     ":freya_vm",
 ]
 
+DIST_LIBRARIES = [
+    library
+    for library in FREYA_LIBRARIES
+    if library != ":freya_testing"
+]
+
 cc_binary(
     name = "freya",
     srcs = ["src/cli.c"],
     copts = COPTS,
     data = [":std_files"],
-    defines = DEFINES,
+    defines = DEFINES + ["FREYA_VERSION=" + FREYA_VERSION],
     linkopts = STACK_LINKOPTS,
     # Static-link dependencies (yyjson) into the shipped binary.
     linkstatic = True,
@@ -443,7 +468,7 @@ pkg_files(
 
 pkg_files(
     name = "dist_lib",
-    srcs = FREYA_LIBRARIES,
+    srcs = DIST_LIBRARIES,
     prefix = "lib",
 )
 
@@ -480,7 +505,7 @@ pkg_tar(
         ":dist_std",
     ],
     extension = "tar.gz",
-    package_dir = "freya-0.1.0",
+    package_dir = "freya-" + FREYA_VERSION,
     visibility = ["//visibility:public"],
 )
 
@@ -605,6 +630,7 @@ cc_test(
 py_test(
     name = "e2e_freya",
     srcs = ["tests/e2e_freya.py"],
+    env = {"FREYA_VERSION": FREYA_VERSION},
     args = [
         "$(rootpath :freya)",
         "examples",

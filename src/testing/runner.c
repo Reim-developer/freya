@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #endif
 
+#include "core/alloc.h"
 #include "freya/checker.h"
 #include "freya/compiler.h"
 #include "freya/core.h"
@@ -33,18 +34,9 @@ typedef struct {
     size_t capacity;
 } PathList;
 
-static void *xrealloc(void *ptr, size_t size) {
-    void *grown = realloc(ptr, size == 0 ? 1 : size);
-    if (grown == NULL) {
-        fputs("freya: out of memory\n", stderr);
-        exit(2);
-    }
-    return grown;
-}
-
 static char *xstrdup(const char *text) {
     size_t length = strlen(text) + 1;
-    char *copy = (char *)xrealloc(NULL, length);
+    char *copy = (char *)freya_xrealloc(NULL, length);
     memcpy(copy, text, length);
     return copy;
 }
@@ -52,7 +44,7 @@ static char *xstrdup(const char *text) {
 static void path_list_push(PathList *list, char *path) {
     if (list->count == list->capacity) {
         list->capacity = list->capacity == 0 ? 16 : list->capacity * 2;
-        list->items = (char **)xrealloc(
+        list->items = (char **)freya_xrealloc(
             list->items, list->capacity * sizeof *list->items);
     }
     list->items[list->count++] = path;
@@ -72,7 +64,7 @@ static char *join_path(const char *directory, const char *name) {
                 directory[directory_length - 1] != '/' &&
                 directory[directory_length - 1] != '\\';
     char *joined =
-        (char *)xrealloc(NULL, directory_length + name_length + 2);
+        (char *)freya_xrealloc(NULL, directory_length + name_length + 2);
     memcpy(joined, directory, directory_length);
     if (slash) {
         joined[directory_length++] = '/';

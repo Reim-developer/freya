@@ -118,7 +118,7 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
         freya_a64_cmp_imm(gen, 10, FREYA_TYPE_CELL);
         have = freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_ldr(gen, 9, 9, 8);
-        freya_a64_add_imm(gen, 9, 9, 32, 17);
+        freya_a64_add_imm(gen, 9, 9, 40, 17); /* items offset */
         freya_a64_patch_here(gen, have);
     }
     /* Copy [x9] to [x20] first, then classify the copied kind,
@@ -581,7 +581,7 @@ FreyaJitCode *freya_jit_compile_general(
             freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_CELL);
             plain2 = freya_a64_b_cond(&gen, FREYA_A64_EQ);
             freya_a64_ldr(&gen, 9, 9, 8);
-            freya_a64_add_imm(&gen, 9, 9, 32, 17);
+            freya_a64_add_imm(&gen, 9, 9, 40, 17); /* items offset */
             freya_a64_patch_here(&gen, plain2);
             freya_a64_patch_here(&gen, plain);
             freya_a64_ldr_w(&gen, 10, 9, 0);
@@ -631,7 +631,7 @@ FreyaJitCode *freya_jit_compile_general(
             freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_CELL);
             plain = freya_a64_b_cond(&gen, FREYA_A64_NE);
             freya_a64_ldr(&gen, 9, 9, 8);
-            freya_a64_add_imm(&gen, 9, 9, 32, 17);
+            freya_a64_add_imm(&gen, 9, 9, 40, 17); /* items offset */
             freya_a64_patch_here(&gen, plain);
             freya_a64_ldr(&gen, 10, 9, 8);
             freya_a64_add_imm(&gen, 10, 10, 1, 17);
@@ -1158,7 +1158,7 @@ FreyaJitCode *freya_jit_compile_general(
             helper[5] = freya_a64_cbz_w(&gen, 11);
             freya_a64_lsl_imm(&gen, 9, 9, 5);
             freya_a64_alu_reg(&gen, FREYA_A64_ADD, 9, 9, 10);
-            freya_a64_add_imm(&gen, 9, 9, 32, 17);   /* element */
+            freya_a64_add_imm(&gen, 9, 9, 40, 17);   /* element */
             freya_a64_ldr_w(&gen, 11, 9, 0);
             freya_a64_cmp_imm(&gen, 11, FREYA_TYPE_STRUCT);
             helper[6] = freya_a64_b_cond(&gen, FREYA_A64_EQ);

@@ -1,10 +1,32 @@
 # Types
 
 Annotations are required on variables, parameters, fields, loop
-variables, and return types. There is no type inference, including
-no inference of generic type arguments. The whole program is
-type-checked before execution; any type error prevents the program
-from running.
+variables, and return types. There is no general type inference,
+including no inference of generic type arguments, apart from the
+exceptions below. The whole program is type-checked before
+execution; any type error prevents the program from running.
+
+## Inference exceptions
+
+These are the only places a type is taken from context instead of
+being written out:
+
+- Enum variant construction: the type arguments come from an
+  annotated context of the same enum type (annotation, parameter,
+  return, or field), so `let x: Option<int> = None` and a `Result`
+  return of `Ok(value)` or `Err(error)` need no type arguments. A
+  variant of a one-parameter enum whose payload is exactly that
+  parameter also infers it from the payload, as `Some(value)` does
+  with no context. Otherwise the type arguments are explicit, as in
+  `None<int>()` and `Ok<int, string>(1)`; without a context and
+  without explicit type arguments, `None`, `Ok`, and `Err` are type
+  errors, because the missing type argument cannot be inferred.
+- Array literals: the element type comes from the annotation
+  context or from the first element. An empty array literal
+  requires an annotation context.
+- Iterator adapter methods: their element types come from the
+  receiver and the closure types, and they take no explicit type
+  arguments.
 
 ## Type syntax
 
@@ -19,11 +41,16 @@ base-type  = "void" | "int" | "float" | "i32" | "u32" | "u64"
            | "Iterator" "<" type ">"
            | "Map" "<" type "," type ">"
            | "Set" "<" type ">"
+           | "dyn" ident [ "." ident ] [ type-args ]
            | "(" type ")"
            | tuple-type ;
 type-args  = "<" type { "," type } ">" ;
 ```
 
+`dyn Trait` is a trait object type, optionally module-qualified
+and with trait type arguments, as in `dyn Show`, `dyn show.Show`,
+and `dyn Iterator<int>`; see
+[Traits](traits.md#trait-objects-dyn-trait).
 An array of functions needs parentheses, `(fn(int) -> int)[]`,
 because `fn(int) -> int[]` is a function returning an array. A
 tuple type `(A, B)` has at least one element; a one-element tuple
@@ -104,11 +131,11 @@ UTF-8 there is a runtime error naming the source.
 
 ## Composite types
 
-- Arrays `T[]` are shared references. Array literals take their
-  element type from the annotation context or from the first
-  element; an empty array literal requires an annotation context.
-- Structs and enums copy by value. A struct must declare at least
-  one field and must not contain itself by value, directly or
+- Arrays `T[]` are shared references.
+- Structs, classes, and enums copy by value. A `dyn Trait` value
+  is a shared heap object: copying it aliases the same concrete
+  value; see [Memory and sharing](memory.md). A struct must declare
+  at least one field and must not contain itself by value, directly or
   through a tuple element; containing itself through an array is
   allowed. Struct literals must set every field exactly once, with
   matching types.

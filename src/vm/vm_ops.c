@@ -20,7 +20,11 @@
    and index steps to the destination slot, then stores value,
    releasing the old contents. The root local keeps the container
    alive throughout, and value is an owned reference distinct from
-   the slot, so self-assignment and aliasing overwrites are safe. */
+   the slot, so self-assignment and aliasing overwrites are safe.
+   The new value is stored before the old one is released: release
+   can collect synchronously, and the slot is a heap edge, so a
+   stale slot would make trial deletion subtract the old edge
+   twice and collect a cycle still live through another reference. */
 void freya_vm_op_store_path(FreyaVm *vm, size_t base, const FreyaChunk *chunk,
                             size_t steps_offset, uint16_t root_slot,
                             uint16_t step_count, FreyaSpan span) {
@@ -70,9 +74,10 @@ void freya_vm_op_store_path(FreyaVm *vm, size_t base, const FreyaChunk *chunk,
     }
     if (ok) {
         FreyaValue value = vm->stack[value_pos];
-        freya_value_release(*slot);
+        FreyaValue old = *slot;
         *slot = value; /* ownership moves into the slot */
         vm->stack[value_pos] = freya_value_void();
+        freya_value_release(old);
     }
     while (vm->stack_count > value_pos) {
         freya_value_release(freya_vm_pop(vm));
@@ -792,10 +797,12 @@ void freya_vm_op_build_enum(FreyaVm *vm, uint16_t index, uint16_t variant) {
 void freya_vm_op_concat(FreyaVm *vm) {
     FreyaValue right = freya_vm_pop(vm);
     FreyaValue left = freya_vm_pop(vm);
-    FreyaValue joined = freya_value_string_concat(&left, &right);
-    freya_value_release(left);
-    freya_value_release(right);
-    freya_vm_push(vm, joined);
+    /* Append consumes both: a uniquely owned left temporary
+       (refcount 1, e.g. the result of a previous concat) grows
+       in place; a shared left is copied, never mutated. The
+       s += x shape reaches refcount 1 through the writeback
+       peek in the CONCAT case of freya_vm_execute. */
+    freya_vm_push(vm, freya_value_string_append(left, right));
 }
 
 void freya_vm_op_enum_tag(FreyaVm *vm) {

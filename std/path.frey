@@ -78,11 +78,9 @@ pub function is_absolute(path: string) -> bool:
 	end
 	# Windows drive form "C:/..." or "C:\\...".
 	let chars: char[] = path.chars()
-	if len(chars) >= 3 and chars[1] == ':' and
-		(chars[2] == '/' or chars[2] == '\\'):
+	if len(chars) >= 3 and chars[1] == ':' and (chars[2] == '/' or chars[2] == '\\'):
 		let letter: char = chars[0]
-		return (letter >= 'a' and letter <= 'z') or
-			(letter >= 'A' and letter <= 'Z')
+		return (letter >= 'a' and letter <= 'z') or (letter >= 'A' and letter <= 'Z')
 	end
 	return false
 end

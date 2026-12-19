@@ -133,6 +133,208 @@ static void test_format_preserves_behavior(void) {
 }
 
 
+/* Reflow joins a logical statement split across physical lines
+   when the joined line fits the width. */
+static void test_format_reflow_joins_split_lines(void) {
+    expect_format(
+        "function main() -> void:\n"
+        "\tvar total: int = first_value + second_value +\n"
+        "\t\tthird_value\n"
+        "\tprint(values\n"
+        "\t\t.map(fn(x: int) -> int => x * x)\n"
+        "\t\t.filter(fn(x: int) -> bool => x % 2 == 0)\n"
+        "\t\t.sum())\n"
+        "\tvar xs: int[] = [1,\n"
+        "\t\t2, 3]\n"
+        "\tprint(total + xs[0])\n"
+        "end\n",
+        "function main() -> void:\n"
+        "\tvar total: int = first_value + second_value + third_value\n"
+        "\tprint(values.map(fn(x: int) -> int => x * x)"
+        ".filter(fn(x: int) -> bool => x % 2 == 0).sum())\n"
+        "\tvar xs: int[] = [1, 2, 3]\n"
+        "\tprint(total + xs[0])\n"
+        "end\n");
+}
+
+/* A line past the width wraps after a binary operator, filling
+   the first line before breaking. */
+static void test_format_reflow_wraps_long_binary(void) {
+    expect_format(
+        "function main() -> void:\n"
+        "\tvar combined: int = alpha_value + beta_value + "
+        "gamma_value + delta_value + epsilon_value + zeta_value + "
+        "eta_value\n"
+        "\tprint(combined)\n"
+        "end\n",
+        "function main() -> void:\n"
+        "\tvar combined: int = alpha_value + beta_value + "
+        "gamma_value + delta_value + epsilon_value +\n"
+        "\t\tzeta_value + eta_value\n"
+        "\tprint(combined)\n"
+        "end\n");
+}
+
+/* Call arguments wrap after a comma inside the brackets, and a
+   method chain wraps before a method dot. */
+static void test_format_reflow_wraps_call_args_and_chain(void) {
+    expect_format(
+        "function main() -> void:\n"
+        "\tprint(compute_something(first_argument, "
+        "second_argument, third_argument, fourth_argument, "
+        "fifth_argument))\n"
+        "\tprint(source_values.map(fn(x: int) -> int => x * x)"
+        ".filter(fn(x: int) -> bool => x % 2 == 0)"
+        ".fold(0, fn(acc: int, x: int) -> int => acc + x))\n"
+        "end\n",
+        "function main() -> void:\n"
+        "\tprint(compute_something(first_argument, "
+        "second_argument, third_argument, fourth_argument,\n"
+        "\t\tfifth_argument))\n"
+        "\tprint(source_values.map(fn(x: int) -> int => x * x)"
+        ".filter(fn(x: int) -> bool => x % 2 == 0)\n"
+        "\t\t.fold(0, fn(acc: int, x: int) -> int => acc + x))\n"
+        "end\n");
+}
+
+/* A comment inside a statement forces a break and stays attached
+   to the segment it followed; nothing joins across it. */
+static void test_format_reflow_comments_force_breaks(void) {
+    expect_format(
+        "function main() -> void:\n"
+        "\tvar total: int = 1 + # add two\n"
+        "\t\t2\n"
+        "\tvar xs: int[] = [\n"
+        "\t\t# items\n"
+        "\t\t1, 2]\n"
+        "\tprint(total + xs[0])\n"
+        "end\n",
+        "function main() -> void:\n"
+        "\tvar total: int = 1 +  # add two\n"
+        "\t\t2\n"
+        "\tvar xs: int[] = [\n"
+        "\t\t# items\n"
+        "\t\t1, 2]\n"
+        "\tprint(total + xs[0])\n"
+        "end\n");
+}
+
+/* Strings, interpolations, and generic argument lists never
+   split: an unbreakable line stays long, and a generic type
+   wraps after the assignment instead of inside its angles. */
+static void test_format_reflow_never_splits_string_or_generic(void) {
+    expect_format(
+        "function main() -> void:\n"
+        "\tprint(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "aaaaaaaaaaaaaaaaaa\")\n"
+        "\tprint(\"value {first_value + second_value + "
+        "third_value + fourth_value + fifth_value + sixth_value}"
+        " end\")\n"
+        "\tvar table: Map<string, Map<string, Map<string, "
+        "Map<string, Map<string, Map<string, int>>>>>> = "
+        "Map::new()\n"
+        "\tprint(len(table))\n"
+        "end\n",
+        "function main() -> void:\n"
+        "\tprint(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "aaaaaaaaaaaaaaaaaa\")\n"
+        "\tprint(\"value {first_value + second_value + "
+        "third_value + fourth_value + fifth_value + sixth_value}"
+        " end\")\n"
+        "\tvar table: Map<string, Map<string, Map<string, "
+        "Map<string, Map<string, Map<string, int>>>>>> =\n"
+        "\t\tMap::new()\n"
+        "\tprint(len(table))\n"
+        "end\n");
+}
+
+/* A match arm header wraps at the guard's operators, never after
+   the arm colon; the body stays on its own lines. */
+static void test_format_reflow_match_colon(void) {
+    expect_format(
+        "function main() -> void:\n"
+        "\tmatch Some(3):\n"
+        "\t\tSome(value) if value > 1 and value < 10 and "
+        "value != 5 and value != 6 and value != 7 and "
+        "value != 8:\n"
+        "\t\t\tprint(value)\n"
+        "\t\tend\n"
+        "\t\t_:\n"
+        "\t\t\tprint(0)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "function main() -> void:\n"
+        "\tmatch Some(3):\n"
+        "\t\tSome(value) if value > 1 and value < 10 and "
+        "value != 5 and value != 6 and value != 7 and\n"
+        "\t\t\tvalue != 8:\n"
+        "\t\t\tprint(value)\n"
+        "\t\tend\n"
+        "\t\t_:\n"
+        "\t\t\tprint(0)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n");
+}
+
+/* Reflow is idempotent on a messy mix of split and long lines:
+   formatting the formatted output returns it unchanged. Every
+   expect_format case above checks this too. */
+static void test_format_reflow_idempotent(void) {
+    const char *source =
+        "function main( )->void:\n"
+        "var total:int=alpha_value+beta_value+\n"
+        "gamma_value # partial\n"
+        "print(source_values\n"
+        ".map(fn(x: int) -> int => x * x)\n"
+        ".filter(fn(x: int) -> bool => x % 2 == 0).sum())\n"
+        "var combined: int = alpha_value + beta_value + "
+        "gamma_value + delta_value + epsilon_value + zeta_value + "
+        "eta_value\n"
+        "print(combined)\n"
+        "end\n";
+    char *once = format(source);
+    char *twice = format(once);
+    char *thrice = format(twice);
+    TEST_ASSERT_EQUAL_STRING(once, twice);
+    TEST_ASSERT_EQUAL_STRING(twice, thrice);
+    free(thrice);
+    free(twice);
+    free(once);
+}
+
+/* Wrapping a program must not change what it does. */
+static void test_format_reflow_preserves_behavior(void) {
+    const char *source =
+        "function compute(first: int, second: int, third: int, "
+        "fourth: int) -> int:\n"
+        "\treturn first + second + third + fourth\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar values: int[] = [1, 2, 3, 4, 5, 6]\n"
+        "\tvar first_argument_value: int = 1000\n"
+        "\tvar second_argument_value: int = 2000\n"
+        "\tvar third_argument_value: int = 3000\n"
+        "\tvar fourth_argument_value: int = 4000\n"
+        "\tvar total: int = compute(first_argument_value, "
+        "second_argument_value, third_argument_value, "
+        "fourth_argument_value)\n"
+        "\tprint(total + values.map(fn(x: int) -> int => x * x)"
+        ".filter(fn(x: int) -> bool => x % 2 == 0).sum())\n"
+        "end\n";
+    char *formatted = format(source);
+    RunResult before = run_source(source);
+    RunResult after = run_source(formatted);
+    TEST_ASSERT_EQUAL_INT(0, before.status);
+    TEST_ASSERT_EQUAL_INT(before.status, after.status);
+    TEST_ASSERT_EQUAL_STRING("10056\n", before.output);
+    TEST_ASSERT_EQUAL_STRING(before.output, after.output);
+    free(formatted);
+}
+
 static void expect_repl(const char *input, const char *expected_out,
                         const char *expected_err_part) {
     FILE *in = tmpfile();
@@ -187,44 +389,370 @@ static void test_repl_errors_do_not_commit(void) {
                 "5\n", "error");
 }
 
+/* Appends one x to a file and prints the new length, so a
+   replayed input is visible in both the file and the output. */
+static const char *repl_append_x_decl =
+    "function append_x(path: string) -> void:\n"
+    "\tlet old: string = std.read_file(path).unwrap_or(\"\")\n"
+    "\tlet written: Result<int, string> = "
+    "std.write_file(path, old + \"x\")\n"
+    "\tmatch written:\n"
+    "\t\tOk(count):\n"
+    "\t\t\tprint(count)\n"
+    "\t\tend\n"
+    "\t\tErr(message):\n"
+    "\t\t\tprint(message)\n"
+    "\t\tend\n"
+    "\tend\n"
+    "end\n";
 
-static void test_debug_breakpoint_step_locals(void) {
+static void run_repl_capture(const char *input, char *out_buffer,
+                             size_t out_capacity, char *err_buffer,
+                             size_t err_capacity) {
+    FILE *in = tmpfile();
+    FILE *out = tmpfile();
+    FILE *err = tmpfile();
+    size_t got;
+    TEST_ASSERT_NOT_NULL(in);
+    TEST_ASSERT_NOT_NULL(out);
+    TEST_ASSERT_NOT_NULL(err);
+    fputs(input, in);
+    rewind(in);
+    TEST_ASSERT_EQUAL_INT(0, freya_repl_command(in, out, err));
+    fflush(out);
+    rewind(out);
+    got = fread(out_buffer, 1, out_capacity - 1, out);
+    out_buffer[got] = '\0';
+    fflush(err);
+    rewind(err);
+    got = fread(err_buffer, 1, err_capacity - 1, err);
+    err_buffer[got] = '\0';
+    fclose(in);
+    fclose(out);
+    fclose(err);
+}
+
+static void test_repl_side_effect_runs_once(void) {
+    const char *path = "test_repl_write_once.txt";
+    char input[2048];
+    char out[4096];
+    char err[4096];
+    char content[64];
+    FILE *file;
+    size_t got;
+    remove(path);
+    strcpy(input, repl_append_x_decl);
+    strcat(input, "append_x(\"test_repl_write_once.txt\")\n"
+                  "1\n"
+                  "2\n"
+                  "3\n");
+    run_repl_capture(input, out, sizeof out, err, sizeof err);
+    TEST_ASSERT_EQUAL_STRING("1\n1\n2\n3\n", out);
+    TEST_ASSERT_EQUAL_STRING("", err);
+    file = fopen(path, "rb");
+    TEST_ASSERT_NOT_NULL(file);
+    got = fread(content, 1, sizeof content - 1, file);
+    content[got] = '\0';
+    fclose(file);
+    TEST_ASSERT_EQUAL_STRING("x", content);
+    remove(path);
+}
+
+static void test_repl_read_line_runs_once(void) {
+    expect_repl("let s: Option<string> = std.read_line()\n"
+                "hello from stdin\n"
+                "match s:\n"
+                "\tSome(value):\n"
+                "\t\tprint(value)\n"
+                "\tend\n"
+                "\tNone:\n"
+                "\t\tprint(\"none\")\n"
+                "\tend\n"
+                "end\n"
+                "1\n"
+                "2\n",
+                "hello from stdin\n1\n2\n", NULL);
+}
+
+static void test_repl_error_rolls_back_bindings_once(void) {
+    const char *path = "test_repl_error_once.txt";
+    char input[4096];
+    char out[4096];
+    char err[4096];
+    char content[64];
+    FILE *file;
+    size_t got;
+    remove(path);
+    strcpy(input, repl_append_x_decl);
+    strcat(input, "var x: int = 1\n"
+                  "if true:\n"
+                  "\tappend_x(\"test_repl_error_once.txt\")\n"
+                  "\tx = 99\n"
+                  "\tlet y: int = 1 / 0\n"
+                  "end\n"
+                  "x\n"
+                  "let y: int = 1 / 0\n"
+                  "let y: int = 7\n"
+                  "y\n");
+    run_repl_capture(input, out, sizeof out, err, sizeof err);
+    /* The append ran once, x kept its pre-input value, and the
+       failed let y did not commit, so y can be declared after. */
+    TEST_ASSERT_EQUAL_STRING("1\n1\n7\n", out);
+    TEST_ASSERT_NOT_NULL(strstr(err, "error"));
+    file = fopen(path, "rb");
+    TEST_ASSERT_NOT_NULL(file);
+    got = fread(content, 1, sizeof content - 1, file);
+    content[got] = '\0';
+    fclose(file);
+    TEST_ASSERT_EQUAL_STRING("x", content);
+    remove(path);
+}
+
+static void test_repl_closure_over_session_var(void) {
+    expect_repl("var x: int = 1\n"
+                "let f: fn() -> int = fn() -> int => x\n"
+                "x = 2\n"
+                "f()\n"
+                "let g: fn() -> int = fn() -> int:\n"
+                "\tx += 10\n"
+                "\treturn x\n"
+                "end\n"
+                "g()\n"
+                "x\n",
+                "2\n12\n12\n", NULL);
+}
+
+static void test_repl_lambda_identity_across_declaration(void) {
+    /* The declaration's lambda renumbers the session lambda in
+       the fresh compilation; each must keep its own body. */
+    expect_repl("var x: int = 5\n"
+                "let f: fn() -> int = fn() -> int => x\n"
+                "function g() -> int:\n"
+                "\tlet h: fn() -> int = fn() -> int => 100\n"
+                "\treturn h()\n"
+                "end\n"
+                "g()\n"
+                "f()\n"
+                "x = 6\n"
+                "f()\n",
+                "100\n5\n6\n", NULL);
+}
+
+static void test_repl_generic_instantiated_later(void) {
+    expect_repl("function id<T>(v: T) -> T:\n"
+                "\treturn v\n"
+                "end\n"
+                "id<int>(41) + 1\n"
+                "id<string>(\"hi\")\n",
+                "42\nhi\n", NULL);
+}
+
+static void test_repl_redeclaration_is_error(void) {
+    expect_repl("let x: int = 40\n"
+                "let x: int = 1\n"
+                "x + 2\n"
+                "function double(n: int) -> int:\n"
+                "\treturn n * 2\n"
+                "end\n"
+                "function double(n: int) -> int:\n"
+                "\treturn n + n\n"
+                "end\n"
+                "double(x)\n",
+                "42\n80\n", "already declared");
+}
+
+
+/* Runs the debugger over a fixture program with scripted commands
+   and returns its captured output in buffer. */
+static void run_debug(const char *source, const char *commands,
+                      char *buffer, size_t capacity) {
     const char *path = "test_debug_fixture.frey";
     FILE *fixture = fopen(path, "wb");
     FILE *in = tmpfile();
     FILE *out = tmpfile();
     FILE *err = tmpfile();
-    char buffer[4096];
     size_t got;
     TEST_ASSERT_NOT_NULL(fixture);
-    fputs("function add(a: int, b: int) -> int:\n"
-          "\tvar sum: int = a + b\n"
-          "\treturn sum\n"
-          "end\n"
-          "function main() -> void:\n"
-          "\tvar total: int = add(20, 22)\n"
-          "\tprint(total)\n"
-          "end\n",
-          fixture);
+    fputs(source, fixture);
     fclose(fixture);
     TEST_ASSERT_NOT_NULL(in);
     TEST_ASSERT_NOT_NULL(out);
     TEST_ASSERT_NOT_NULL(err);
-    fputs("break 3\ncontinue\nlocals\nprint 2\ncontinue\n", in);
+    fputs(commands, in);
     rewind(in);
     TEST_ASSERT_EQUAL_INT(0, freya_debug_command(path, in, out, err));
     fflush(out);
     rewind(out);
-    got = fread(buffer, 1, sizeof buffer - 1, out);
+    got = fread(buffer, 1, capacity - 1, out);
     buffer[got] = '\0';
-    TEST_ASSERT_NOT_NULL(strstr(buffer, "breakpoint at line 3"));
-    TEST_ASSERT_NOT_NULL(strstr(buffer, ":3 in add"));
-    TEST_ASSERT_NOT_NULL(strstr(buffer, "$2 = 42"));
-    TEST_ASSERT_NOT_NULL(strstr(buffer, "42\n"));
     fclose(in);
     fclose(out);
     fclose(err);
     remove(path);
+}
+
+static size_t count_occurrences(const char *text, const char *needle) {
+    size_t count = 0;
+    const char *at = text;
+    while ((at = strstr(at, needle)) != NULL) {
+        count++;
+        at += strlen(needle);
+    }
+    return count;
+}
+
+static void test_debug_breakpoint_step_locals(void) {
+    char buffer[8192];
+    run_debug("function add(a: int, b: int) -> int:\n"
+              "\tvar sum: int = a + b\n"
+              "\treturn sum\n"
+              "end\n"
+              "function main() -> void:\n"
+              "\tvar total: int = add(20, 22)\n"
+              "\tprint(total)\n"
+              "end\n",
+              "break 3\n"
+              "continue\n"
+              "locals\n"
+              "print sum\n"
+              "print a\n"
+              "print 2\n"
+              "print $2\n"
+              "print $0\n"
+              "continue\n",
+              buffer, sizeof buffer);
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "breakpoint at line 3"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, ":3 in add"));
+    /* Parameters and the local are listed by name, in scope. */
+    TEST_ASSERT_NOT_NULL(
+        strstr(buffer, "  a = 20\n  b = 22\n  sum = 42\n"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "sum = 42"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "a = 20"));
+    /* The raw slot forms keep working. */
+    TEST_ASSERT_EQUAL_UINT(2, count_occurrences(buffer, "$2 = 42"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "$0 = 20"));
+    /* locals itself lists no numbered slots. */
+    TEST_ASSERT_NULL(strstr(buffer, "$1 ="));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "42\n"));
+}
+
+static void test_debug_shadowing_innermost_wins(void) {
+    char buffer[8192];
+    run_debug("function main() -> void:\n"
+              "\tvar x: int = 1\n"
+              "\tif x == 1:\n"
+              "\t\tvar x: int = 2\n"
+              "\t\tprint(x)\n"
+              "\tend\n"
+              "\tprint(x)\n"
+              "end\n",
+              "break 5\n"
+              "break 7\n"
+              "continue\n"
+              "locals\n"
+              "print x\n"
+              "continue\n"
+              "locals\n"
+              "print x\n"
+              "continue\n",
+              buffer, sizeof buffer);
+    /* Inside the block only the inner x is listed and resolved
+       (locals once, print once); after the block the outer x is
+       back. A shadowed outer listing would add a third x = 1. */
+    TEST_ASSERT_EQUAL_UINT(2, count_occurrences(buffer, "x = 2"));
+    TEST_ASSERT_EQUAL_UINT(2, count_occurrences(buffer, "x = 1"));
+}
+
+static void test_debug_out_of_scope_locals_absent(void) {
+    char buffer[8192];
+    run_debug("function main() -> void:\n"
+              "\tvar total: int = 0\n"
+              "\tif total == 0:\n"
+              "\t\tvar inner: int = 5\n"
+              "\t\ttotal = inner\n"
+              "\tend\n"
+              "\tprint(total)\n"
+              "end\n",
+              /* Paused at the declaration line: total is not
+                 bound yet. */
+              "print total\n"
+              "break 7\n"
+              "continue\n"
+              "locals\n"
+              "print inner\n"
+              "print total\n"
+              "continue\n",
+              buffer, sizeof buffer);
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "no local named 'total'"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "  total = 5\n"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "no local named 'inner'"));
+    TEST_ASSERT_NULL(strstr(buffer, "inner ="));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "total = 5"));
+}
+
+static void test_debug_for_variable_named_hidden_absent(void) {
+    char buffer[8192];
+    run_debug("function main() -> void:\n"
+              "\tvar total: int = 0\n"
+              "\tfor i: int in [10, 20, 30]:\n"
+              "\t\ttotal += i\n"
+              "\tend\n"
+              "\tprint(total)\n"
+              "end\n",
+              "break 4\n"
+              "continue\n"
+              "locals\n"
+              "print i\n"
+              "quit\n",
+              buffer, sizeof buffer);
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "  total = 0\n  i = 10\n"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "i = 10"));
+    /* The iterable, index, and length live in hidden slots and
+       never appear in the named listing. */
+    TEST_ASSERT_NULL(strchr(buffer, '$'));
+    /* After the loop the loop variable is out of scope. */
+    run_debug("function main() -> void:\n"
+              "\tvar total: int = 0\n"
+              "\tfor i: int in [10, 20, 30]:\n"
+              "\t\ttotal += i\n"
+              "\tend\n"
+              "\tprint(total)\n"
+              "end\n",
+              "break 6\n"
+              "continue\n"
+              "locals\n"
+              "print i\n"
+              "continue\n",
+              buffer, sizeof buffer);
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "  total = 60\n"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "no local named 'i'"));
+    TEST_ASSERT_NULL(strstr(buffer, "i ="));
+}
+
+static void test_debug_captured_local_named(void) {
+    char buffer[8192];
+    run_debug("function main() -> void:\n"
+              "\tvar base: int = 40\n"
+              "\tlet add_base: fn(int) -> int = "
+              "fn(step: int) -> int:\n"
+              "\t\treturn base + step\n"
+              "\tend\n"
+              "\tprint(add_base(2))\n"
+              "end\n",
+              "break 4\n"
+              "continue\n"
+              "locals\n"
+              "print base\n"
+              "print step\n"
+              "continue\n",
+              buffer, sizeof buffer);
+    /* The capture and the lambda parameter are both named. */
+    TEST_ASSERT_NOT_NULL(
+        strstr(buffer, "  step = 2\n  base = 40\n"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "base = 40"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "step = 2"));
+    TEST_ASSERT_NULL(strchr(buffer, '$'));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "42\n"));
 }
 
 int main(void) {
@@ -234,8 +762,27 @@ int main(void) {
     RUN_TEST(test_format_generics_and_comparisons);
     RUN_TEST(test_format_literals_unchanged);
     RUN_TEST(test_format_preserves_behavior);
+    RUN_TEST(test_format_reflow_joins_split_lines);
+    RUN_TEST(test_format_reflow_wraps_long_binary);
+    RUN_TEST(test_format_reflow_wraps_call_args_and_chain);
+    RUN_TEST(test_format_reflow_comments_force_breaks);
+    RUN_TEST(test_format_reflow_never_splits_string_or_generic);
+    RUN_TEST(test_format_reflow_match_colon);
+    RUN_TEST(test_format_reflow_idempotent);
+    RUN_TEST(test_format_reflow_preserves_behavior);
     RUN_TEST(test_repl_persistent_bindings_and_multiline);
     RUN_TEST(test_repl_errors_do_not_commit);
+    RUN_TEST(test_repl_side_effect_runs_once);
+    RUN_TEST(test_repl_read_line_runs_once);
+    RUN_TEST(test_repl_error_rolls_back_bindings_once);
+    RUN_TEST(test_repl_closure_over_session_var);
+    RUN_TEST(test_repl_lambda_identity_across_declaration);
+    RUN_TEST(test_repl_generic_instantiated_later);
+    RUN_TEST(test_repl_redeclaration_is_error);
     RUN_TEST(test_debug_breakpoint_step_locals);
+    RUN_TEST(test_debug_shadowing_innermost_wins);
+    RUN_TEST(test_debug_out_of_scope_locals_absent);
+    RUN_TEST(test_debug_for_variable_named_hidden_absent);
+    RUN_TEST(test_debug_captured_local_named);
     return UNITY_END();
 }

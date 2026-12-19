@@ -82,7 +82,8 @@ typedef struct FreyaValue {
 struct FreyaString {
     size_t refcount;
     size_t length;
-    char data[1]; /* length bytes plus a NUL terminator follow */
+    size_t capacity; /* bytes usable in data, excluding the NUL */
+    char data[1]; /* capacity bytes plus a NUL terminator follow */
 };
 
 /* Cycle-collector colors; see freya/gc.h. */
@@ -93,13 +94,19 @@ typedef enum FreyaGcColor {
     FREYA_GC_PURPLE     /* possible root, buffered for collection */
 } FreyaGcColor;
 
+/* Field offsets are baked into JIT native code (refcount 0,
+   length 8, gc_color 24, gc_buffered 28, items 40); the static
+   assertions in src/jit/helpers.c pin them. */
 struct FreyaArray {
     size_t refcount;
     size_t length;
     size_t gc_trial;  /* trial count during collection */
     int gc_color;     /* FreyaGcColor */
     int gc_buffered;  /* present in the possible-roots buffer */
-    FreyaValue items[1]; /* length values follow the header */
+    size_t capacity;  /* slots allocated; slots at or past length
+                         are void, so the collector and release
+                         only ever walk length elements */
+    FreyaValue items[1]; /* capacity values follow the header */
 };
 
 /* Scalar constructors are inline: they run per bytecode
@@ -161,6 +168,23 @@ FreyaValue freya_value_string(const char *data, size_t length);
 FreyaValue freya_value_string_concat(const FreyaValue *left,
                                      const FreyaValue *right);
 FreyaValue freya_value_array(size_t length); /* elements are void */
+/* Array of length void elements with room for capacity elements
+   (capacity is raised to length when smaller). */
+FreyaValue freya_value_array_with_capacity(size_t length,
+                                           size_t capacity);
+/* Grows a uniquely owned array in place to hold at least
+   min_capacity elements, doubling capacity. The array object may
+   move: every other copy of the value must already be accounted
+   for by the caller (the copy-on-write uniqueness proof in the
+   VM), and the collector's root buffer is updated here. Slots
+   past the old capacity are void. A no-op when capacity already
+   suffices. */
+void freya_value_array_reserve(FreyaValue *value, size_t min_capacity);
+/* Consumes both operands. When left is uniquely owned
+   (refcount 1) the bytes are appended in place, growing capacity
+   geometrically; otherwise a fresh string is allocated and
+   neither operand is modified. */
+FreyaValue freya_value_string_append(FreyaValue left, FreyaValue right);
 FreyaValue freya_value_struct(const FreyaStructDecl *decl);
 FreyaValue freya_value_tuple(size_t length); /* elements are void */
 FreyaValue freya_value_enum(const FreyaEnumDecl *decl, size_t variant,

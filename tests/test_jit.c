@@ -58,7 +58,14 @@ static void test_threshold_and_no_jit(void) {
     RunResult cold = run_source_options(source, 1, 100);
     RunResult off = run_source_options(source, 0, 1);
     TEST_ASSERT_EQUAL_STRING("1275\n", cold.output);
+#if FREYA_JIT_SUPPORTED
+    /* The threshold still gates inc (50 calls at a threshold of
+       100), so the only compiled function is main itself, which
+       compiles eagerly because it contains the loop. */
+    TEST_ASSERT_EQUAL_UINT(1, cold.stats.jit_compiled);
+#else
     TEST_ASSERT_EQUAL_UINT(0, cold.stats.jit_compiled);
+#endif
     TEST_ASSERT_EQUAL_UINT(0, off.stats.jit_compiled);
     TEST_ASSERT_EQUAL_UINT(0, off.stats.jit_calls);
     expect_differential(source);

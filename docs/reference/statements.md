@@ -101,9 +101,10 @@ end
 ```
 
 Mutating array methods (`push`, `pop`, `insert`, `remove`, `sort`,
-`reverse`) require a mutable variable receiver and write back a
-newly allocated array, so other aliases of the old array do not
-observe the mutation. Map and set mutation is in place and needs no
+`reverse`) require a mutable variable receiver and write the
+result back to it, so other aliases of the old array do not
+observe the mutation (copy-on-write: in-place growth only when
+the receiver is provably unaliased). Map and set mutation is in place and needs no
 `var` receiver. See [Memory and sharing](memory.md).
 
 ## Conditionals and loops

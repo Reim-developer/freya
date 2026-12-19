@@ -139,8 +139,12 @@ static void collection_rehash(FreyaValue *collection,
     for (i = 0; i < bucket_count; i++) {
         buckets.array->items[i] = freya_value_int(0);
     }
-    freya_value_release(collection->array->items[COLLECTION_BUCKETS]);
-    collection->array->items[COLLECTION_BUCKETS] = buckets;
+    {
+        FreyaValue old =
+            collection->array->items[COLLECTION_BUCKETS];
+        collection->array->items[COLLECTION_BUCKETS] = buckets;
+        freya_value_release(old);
+    }
     for (i = 0; i < count; i++) {
         buckets_insert(&collection->array->items[COLLECTION_BUCKETS],
                        collection, i);
@@ -208,9 +212,12 @@ static FreyaValue collection_insert(FreyaValue *collection,
            a second time. */
         memset(collection_entries(collection), 0,
                count * stride * sizeof *grown.array->items);
-        freya_value_release(
-            collection->array->items[COLLECTION_ENTRIES]);
-        collection->array->items[COLLECTION_ENTRIES] = grown;
+        {
+            FreyaValue old =
+                collection->array->items[COLLECTION_ENTRIES];
+            collection->array->items[COLLECTION_ENTRIES] = grown;
+            freya_value_release(old);
+        }
     }
     collection_entries(collection)[count * stride] = key;
     if (collection->kind == FREYA_TYPE_MAP) {
@@ -234,20 +241,29 @@ static FreyaValue collection_remove(FreyaValue *collection,
     FreyaValue previous = freya_value_void();
     *existed = position != (size_t)-1;
     if (!*existed) return previous;
-    freya_value_release(collection_entries(collection)[position *
-                                                       stride]);
-    if (collection->kind == FREYA_TYPE_MAP) {
-        previous =
-            collection_entries(collection)[position * stride + 1];
+    /* Save the removed entry, shift the survivors over it, and
+       void the tail before releasing the key: release can collect
+       synchronously, and a stale entry slot inside a cycle through
+       this collection would make trial deletion subtract the edge
+       twice. The previous value is returned owned, not released. */
+    {
+        FreyaValue removed_key =
+            collection_entries(collection)[position * stride];
+        if (collection->kind == FREYA_TYPE_MAP) {
+            previous =
+                collection_entries(collection)[position * stride + 1];
+        }
+        memmove(collection_entries(collection) + position * stride,
+                collection_entries(collection) +
+                    (position + 1) * stride,
+                (count - position - 1) * stride *
+                    sizeof *collection_entries(collection));
+        memset(collection_entries(collection) + (count - 1) * stride,
+               0, stride * sizeof *collection_entries(collection));
+        collection->array->items[COLLECTION_COUNT].int_value =
+            (int64_t)count - 1;
+        freya_value_release(removed_key);
     }
-    memmove(collection_entries(collection) + position * stride,
-            collection_entries(collection) + (position + 1) * stride,
-            (count - position - 1) * stride *
-                sizeof *collection_entries(collection));
-    memset(collection_entries(collection) + (count - 1) * stride,
-           0, stride * sizeof *collection_entries(collection));
-    collection->array->items[COLLECTION_COUNT].int_value =
-        (int64_t)count - 1;
     collection_rehash(
         collection,
         collection->array->items[COLLECTION_BUCKETS].array->length);
@@ -442,11 +458,16 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
         *result_out = freya_value_bool(count == 0);
         break;
     case FREYA_CORE_COLLECTION_CLEAR:
-        for (i = 0; i < count * stride; i++) {
-            freya_value_release(collection_entries(&receiver)[i]);
-            collection_entries(&receiver)[i] = freya_value_void();
-        }
+        /* Void each entry slot before releasing it, for the same
+           stale-edge reason as collection_remove: a cycle through
+           this collection must not lose a live member to a slot
+           that no longer owns it. */
         receiver.array->items[COLLECTION_COUNT].int_value = 0;
+        for (i = 0; i < count * stride; i++) {
+            FreyaValue old = collection_entries(&receiver)[i];
+            collection_entries(&receiver)[i] = freya_value_void();
+            freya_value_release(old);
+        }
         collection_rehash(
             &receiver,
             receiver.array->items[COLLECTION_BUCKETS].array->length);

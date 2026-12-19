@@ -5,8 +5,7 @@ import "containers.frey" as containers
 
 function main() -> void:
 	let boxed: containers.Box<containers.Box<int>> =
-		containers.wrap<containers.Box<int>>(
-			containers.Box<int> { value: 42 })
+		containers.wrap<containers.Box<int>>(containers.Box<int> { value: 42 })
 	print(containers.identity<int>(boxed.value.value))
 	let pair: containers.Duo<string, int> =
 		containers.Duo<string, int> { first: "freya", second: 7 }

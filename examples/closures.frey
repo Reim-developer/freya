@@ -17,7 +17,6 @@ function main() -> void:
 	print(counter())
 	print(counter())
 	print(apply(fn(x: int) -> int => x * x, 6))
-	var fact: fn(int) -> int = fn(n: int) -> int =>
-		n <= 1 ? 1 : n * fact(n - 1)
+	var fact: fn(int) -> int = fn(n: int) -> int => n <= 1 ? 1 : n * fact(n - 1)
 	print(fact(5))
 end

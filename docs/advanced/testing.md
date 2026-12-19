@@ -180,7 +180,7 @@ unknown option, missing path, or a path that is neither a `.frey`
 file nor a directory.
 
 The standard library's own tests are the worked example:
-`freya test tests/freya/std_test.frey` runs 82 tests, and
+`freya test tests/freya/std_test.frey` runs them, and
 `examples/testing.frey` in the repository shows tests
 colocated with a program.
 

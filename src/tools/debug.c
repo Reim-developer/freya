@@ -14,9 +14,11 @@
    The program runs on the bytecode VM with the JIT disabled, so
    every source line is observable. Execution pauses at the first
    line; commands are break <line>, step, next, continue, locals,
-   print <slot>, and quit. Local slots are numbered, not named:
-   compiled functions do not retain local names, and inventing them
-   here would be fake information. */
+   print <name>, print <slot> (or print $<slot>), and quit.
+   Compiled functions retain a named-local range table, so locals
+   lists the names in scope at the paused instruction, innermost
+   binding winning under shadowing; hidden compiler slots have no
+   name and are reachable only by slot number. */
 
 typedef struct {
     FILE *in;
@@ -175,6 +177,84 @@ static char *read_command_line(FILE *in) {
     return line;
 }
 
+/* A named local is in scope at the paused instruction when its
+   [start_ip, end_ip) range covers the event's ip. */
+static int debug_local_in_scope(const FreyaDebugEvent *event,
+                                const FreyaDebugLocal *local) {
+    return local->start_ip <= event->ip && event->ip < local->end_ip;
+}
+
+/* Whether covering entry `other` shadows covering entry `local`:
+   the innermost binding starts latest (a shadowing declaration is
+   compiled after the one it shadows), with declaration order
+   breaking ties. Shadowing is by name; a shared slot also counts,
+   so a reused slot is never listed under two names at once. */
+static int debug_local_shadows(const FreyaDebugLocal *other,
+                               size_t other_index,
+                               const FreyaDebugLocal *local,
+                               size_t local_index) {
+    if (strcmp(other->name, local->name) != 0 &&
+        other->slot != local->slot) {
+        return 0;
+    }
+    if (other->start_ip != local->start_ip) {
+        return other->start_ip > local->start_ip;
+    }
+    return other_index > local_index;
+}
+
+static int debug_local_is_innermost(const FreyaDebugEvent *event,
+                                    size_t index) {
+    const FreyaDebugLocal *local = &event->debug_locals[index];
+    size_t i;
+    for (i = 0; i < event->debug_local_count; i++) {
+        const FreyaDebugLocal *other = &event->debug_locals[i];
+        if (i != index && debug_local_in_scope(event, other) &&
+            debug_local_shadows(other, i, local, index)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Resolves a name to the innermost in-scope binding, or NULL when
+   no such local is in scope at the paused instruction. */
+static const FreyaDebugLocal *
+find_named_local(const FreyaDebugEvent *event, const char *name) {
+    const FreyaDebugLocal *best = NULL;
+    size_t best_index = 0;
+    size_t i;
+    for (i = 0; i < event->debug_local_count; i++) {
+        const FreyaDebugLocal *local = &event->debug_locals[i];
+        if (!debug_local_in_scope(event, local) ||
+            strcmp(local->name, name) != 0) {
+            continue;
+        }
+        if (best == NULL ||
+            debug_local_shadows(local, i, best, best_index)) {
+            best = local;
+            best_index = i;
+        }
+    }
+    return best;
+}
+
+static void print_named_locals(FILE *out,
+                               const FreyaDebugEvent *event) {
+    size_t i;
+    for (i = 0; i < event->debug_local_count; i++) {
+        const FreyaDebugLocal *local = &event->debug_locals[i];
+        if (!debug_local_in_scope(event, local) ||
+            !debug_local_is_innermost(event, i) ||
+            local->slot >= event->local_count) {
+            continue;
+        }
+        fprintf(out, "  %s = ", local->name);
+        describe_value(out, &event->locals[local->slot], 0);
+        fputc('\n', out);
+    }
+}
+
 /* The VM hook: decides whether this line change pauses, and if so
    runs the command loop. Returns 1 to stop the program. */
 static int debug_hook(void *userdata, const FreyaDebugEvent *event) {
@@ -258,24 +338,53 @@ static int debug_hook(void *userdata, const FreyaDebugEvent *event) {
             }
         } else if (strcmp(command, "locals") == 0 ||
                    strcmp(command, "l") == 0) {
-            size_t i;
-            for (i = 0; i < event->local_count; i++) {
-                fprintf(debugger->out, "  $%zu = ", i);
-                describe_value(debugger->out, &event->locals[i], 0);
-                fputc('\n', debugger->out);
-            }
+            print_named_locals(debugger->out, event);
         } else if (strcmp(command, "print") == 0 ||
                    strcmp(command, "p") == 0) {
+            /* print <name> resolves the innermost in-scope
+               binding; print <slot> and print $<slot> keep the
+               raw slot form, which also reaches hidden slots. */
             char *end = NULL;
-            long slot = strtol(arg, &end, 10);
-            if (end == arg || slot < 0 ||
-                (size_t)slot >= event->local_count) {
-                fprintf(debugger->out, "no local slot %s\n", arg);
+            const char *slot_text = arg;
+            long slot;
+            size_t length = strlen(arg);
+            while (length > 0 &&
+                   (arg[length - 1] == ' ' ||
+                    arg[length - 1] == '\t')) {
+                arg[--length] = '\0';
+            }
+            if (slot_text[0] == '$') {
+                slot_text++;
+            }
+            if (arg[0] == '\0') {
+                fputs("usage: print <name> or print $<slot>\n",
+                      debugger->out);
+                free(line);
+                continue;
+            }
+            slot = strtol(slot_text, &end, 10);
+            if (end != slot_text && *end == '\0') {
+                if (slot < 0 || (size_t)slot >= event->local_count) {
+                    fprintf(debugger->out, "no local slot %s\n", arg);
+                } else {
+                    fprintf(debugger->out, "$%ld = ", slot);
+                    describe_value(debugger->out,
+                                   &event->locals[slot], 0);
+                    fputc('\n', debugger->out);
+                }
             } else {
-                fprintf(debugger->out, "$%ld = ", slot);
-                describe_value(debugger->out,
-                               &event->locals[slot], 0);
-                fputc('\n', debugger->out);
+                const FreyaDebugLocal *local =
+                    find_named_local(event, arg);
+                if (local == NULL ||
+                    local->slot >= event->local_count) {
+                    fprintf(debugger->out, "no local named '%s'\n",
+                            arg);
+                } else {
+                    fprintf(debugger->out, "%s = ", local->name);
+                    describe_value(debugger->out,
+                                   &event->locals[local->slot], 0);
+                    fputc('\n', debugger->out);
+                }
             }
         } else if (command[0] == '\0') {
             /* Empty line repeats nothing; prompt again. */

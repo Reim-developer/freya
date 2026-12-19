@@ -6,6 +6,9 @@ freya check <file.frey>
 freya disasm <file.frey>
 freya test [--no-jit] [--list] [--nocapture] [--filter <text>]
            [path ...]
+freya fmt [--check] <file.frey> [file.frey ...]
+freya repl
+freya debug <file.frey>
 freya --help
 freya --version
 ```
@@ -118,15 +121,38 @@ freya fmt --check main.frey lib.frey
 Formats each file into the canonical layout, in the shape of
 `rustfmt`: tab indentation by block depth, canonical spacing
 between tokens, comments preserved in place, blank lines collapsed
-to one, and a final newline. Logical lines are preserved as
-written; the formatter never joins or splits a line, so formatting
-cannot change what a program does, and it is idempotent: formatting
-formatted source returns it unchanged. Without `--check`, files
+to one, and a final newline.
+
+The formatter reflows each logical statement. A statement split
+across physical lines -- inside brackets it opened, after a
+trailing binary operator or assignment, or before a leading
+`.method` -- is joined when it fits within 100 columns, counting
+a tab as four columns. A statement past that width wraps, filling
+each line before breaking at the shallowest available point.
+Wrapping breaks only where the parser skips newlines: after a
+binary operator or assignment, after a comma inside brackets, or
+before a method or field dot. It never breaks inside a string or
+an interpolation, inside a generic argument list, or after a
+match colon, and a statement with no legal break point stays
+long. Continuation lines indent one tab past their statement. A
+comment or a blank line inside a statement forces a break and
+stays attached to the segment it followed, so nothing joins
+across it.
+
+The formatted token stream is the original modulo newlines, so
+formatting cannot change what a program does, and it is
+idempotent: formatting formatted source returns it unchanged.
+Without `--check`, files
 whose formatting differs are rewritten in place. With `--check`,
 nothing is written, each unformatted file is named on stdout, and
 the exit status is 1 when any file is not formatted, which makes it
 usable as a CI gate. A file that does not lex is reported with its
 diagnostic and left untouched.
+
+Exit status is 0 when every file is formatted, or was rewritten
+successfully. It is 1 when `--check` finds an unformatted file or a
+file does not lex. It is 2 on a usage error (an unknown option, or
+no file) or a file error (a file that cannot be read or written).
 
 ## freya repl
 
@@ -146,14 +172,26 @@ An interactive session in the shape of the Python REPL.
 Declarations (functions, structs, imports, and the rest) and
 bindings persist across inputs, a bare expression prints its
 value, and a multiline block continues with the `...` prompt
-until its `end`. An input that fails to check or run is reported
-and not committed, so the session continues from the last good
-state. Prompts appear only on a terminal; piped input runs
-without them. The session is kept as source and re-executed as a
-whole for each input, showing only the new output, so bindings
-have exactly the language's own semantics. The cost of that model
-is honest: side effects outside stdout, such as writing a file,
-repeat on later inputs.
+until its `end`. Prompts appear only on a terminal; piped input
+runs without them.
+
+Each input is checked against everything committed so far, so
+redeclaration is an error and a generic declaration can be
+instantiated by a later input, and then executed exactly once
+against the persistent session bindings. Side effects therefore
+happen once: writing a file appends once, and `std.read_line()`
+consumes one line from the session input. Closures capture
+session variables by reference, as in an ordinary program. An
+input that fails to check is reported and not committed. An
+input that fails while running is reported, its bindings do not
+commit, and assignments it made to session bindings are rolled
+back; side effects it already performed outside the session,
+such as a file write, are not undone.
+
+Exit status is 0 when the session ends at end of input or with
+`exit` or `quit`; an input that fails to check or run is reported
+and does not change the exit status. Extra arguments are a usage
+error with exit status 2.
 
 ## freya debug
 
@@ -165,9 +203,11 @@ breakpoint at line 3
 (freya-db) continue
 main.frey:3 in add
 (freya-db) locals
-  $0 = 20
-  $1 = 22
-  $2 = 42
+  a = 20
+  b = 22
+  sum = 42
+(freya-db) print sum
+sum = 42
 (freya-db) continue
 42
 ```
@@ -177,12 +217,22 @@ loop. The JIT is disabled while debugging, so every source line
 is observable; semantics are otherwise identical. Execution
 pauses at the first line of `main`. Commands are `break <line>`,
 `step` (into calls), `next` (over calls), `continue`, `locals`,
-`print <slot>`, and `quit`, with the one-letter forms `b`, `s`,
-`n`, `c`, `l`, `p`, `q`. Local slots are numbered rather than
-named: compiled functions do not retain local names. End of input
-quits, as in pdb. The underlying mechanism is a VM hook invoked
-at every source-line change, exposed to embedders as
-`FreyaVmOptions.debug_hook` in `freya/vm.h`.
+`print <name>`, `print <slot>` (or `print $<slot>`), and `quit`,
+with the one-letter forms `b`, `s`, `n`, `c`, `l`, `p`, `q`.
+`locals` lists the named locals in scope at the paused line --
+parameters, captures, and bindings, with the innermost binding
+winning under shadowing -- and `print <name>` resolves the same
+way. Hidden compiler slots have no name and are reachable only
+by slot number. End of input quits, as in pdb. The underlying
+mechanism is a VM hook invoked at every source-line change,
+exposed to embedders as `FreyaVmOptions.debug_hook` in
+`freya/vm.h`; the event carries the frame's named-local ranges
+and the paused instruction offset.
+
+Exit status follows `freya run`: 0 on success, the `int` returned
+by `main`, or the code passed to `std.exit`; 1 on a parse, type, or
+runtime error; and 2 on a command-line or file error such as a
+missing entry file.
 
 ## Building and installing
 

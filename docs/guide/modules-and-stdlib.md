@@ -114,7 +114,8 @@ end
 ```
 
 The modules are `collections`, `strings`, `math`, `option`,
-`result`, `iter`, `json`, `path`, `testing`, `random`, and `time`.
+`result`, `iter`, `json`, `reflect`, `path`, `testing`, `random`,
+and `time`.
 Each has a reference page under the
 [standard library](../stdlib/index.md), with signatures, semantics,
 and a verified example. Generic methods take explicit type

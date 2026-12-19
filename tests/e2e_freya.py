@@ -2,6 +2,7 @@
 """End-to-end tests driving the real freya binary."""
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -1195,8 +1196,18 @@ check("example testing test", result.returncode == 0
 
 # CLI contract.
 result = run(["--version"])
-check("version", result.returncode == 0
-      and result.stdout == "freya 0.1.0\n", repr(result.stdout))
+# The expected version comes from MODULE.bazel through the
+# py_test environment (see FREYA_VERSION in BUILD.bazel), so
+# this pin cannot drift from the shipped version. Run outside
+# Bazel it falls back to checking the output shape only.
+expected_version = os.environ.get("FREYA_VERSION")
+if expected_version:
+    version_ok = result.stdout == f"freya {expected_version}\n"
+else:
+    version_ok = bool(re.fullmatch(r"freya \d+\.\d+\.\d+\n",
+                                   result.stdout))
+check("version", result.returncode == 0 and version_ok,
+      repr(result.stdout))
 result = run(["run", "/nonexistent/nope.frey"])
 check("missing file", result.returncode == 2
       and "cannot read" in result.stderr, f"rc={result.returncode}")
