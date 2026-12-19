@@ -138,6 +138,36 @@ static inline void freya_a64_cmp_imm(FreyaJitCodegen *gen, int rn,
                             ((uint32_t)rn << 5));
 }
 
+/* adds/subs rd, rn, #imm (imm12), setting the condition flags. */
+static inline void freya_a64_adds_imm(FreyaJitCodegen *gen, int rd,
+                                      int rn, uint32_t imm) {
+    freya_a64_insn(gen, UINT32_C(0xb1000000) | (imm << 10) |
+                            ((uint32_t)rn << 5) | (uint32_t)rd);
+}
+
+static inline void freya_a64_subs_imm(FreyaJitCodegen *gen, int rd,
+                                      int rn, uint32_t imm) {
+    freya_a64_insn(gen, UINT32_C(0xf1000000) | (imm << 10) |
+                            ((uint32_t)rn << 5) | (uint32_t)rd);
+}
+
+/* lsl rd, rn, #shift (ubfm) and asr rd, rn, #shift (sbfm). */
+static inline void freya_a64_lsl_imm(FreyaJitCodegen *gen, int rd,
+                                     int rn, int shift) {
+    freya_a64_insn(gen, UINT32_C(0xd3400000) |
+                            ((uint32_t)((64 - shift) & 63) << 16) |
+                            ((uint32_t)(63 - shift) << 10) |
+                            ((uint32_t)rn << 5) | (uint32_t)rd);
+}
+
+static inline void freya_a64_asr_imm(FreyaJitCodegen *gen, int rd,
+                                     int rn, int shift) {
+    freya_a64_insn(gen, UINT32_C(0x93400000) |
+                            ((uint32_t)shift << 16) |
+                            (63u << 10) | ((uint32_t)rn << 5) |
+                            (uint32_t)rd);
+}
+
 /* cmn rn, #imm: compares rn against -imm. */
 static inline void freya_a64_cmn_imm(FreyaJitCodegen *gen, int rn,
                                      uint32_t imm) {

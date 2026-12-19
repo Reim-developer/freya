@@ -214,6 +214,94 @@ static void test_direct_scalar_calls(void) {
         "end\n");
 }
 
+static void test_scalar_peephole_differential(void) {
+    /* Constant-operand, compare-jump, result-store, and hot-local
+       update fusions must keep values and diagnostics identical. */
+    expect_differential(
+        "function calc(n: int) -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tvar i: int = 0\n"
+        "\twhile i < n:\n"
+        "\t\ttotal = total + i * 3 - i % 7 + i / 2\n"
+        "\t\ttotal = total & 4095 | 16 ^ 5\n"
+        "\t\ttotal = total << 2 >> 1\n"
+        "\t\ti = i + 1\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(calc(100))\n"
+        "\tprint(calc(0))\n"
+        "end\n");
+    expect_differential(
+        "function check(n: int) -> int:\n"
+        "\tif n == 3:\n"
+        "\t\treturn 1\n"
+        "\tend\n"
+        "\tif n != 3 and n <= 10 and n >= 0:\n"
+        "\t\treturn 2\n"
+        "\tend\n"
+        "\tif n > 10 or n < 0:\n"
+        "\t\treturn 3\n"
+        "\tend\n"
+        "\treturn 4\n"
+        "end\n"
+        "function fcheck(x: float) -> int:\n"
+        "\tif x == 1.5:\n"
+        "\t\treturn 1\n"
+        "\tend\n"
+        "\tif x != 1.5 and x < 2.0 and x <= 2.0:\n"
+        "\t\treturn 2\n"
+        "\tend\n"
+        "\tif x > 2.0 or x >= 2.0:\n"
+        "\t\treturn 3\n"
+        "\tend\n"
+        "\treturn 4\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(check(3))\n"
+        "\tprint(check(5))\n"
+        "\tprint(check(50))\n"
+        "\tprint(fcheck(1.5))\n"
+        "\tprint(fcheck(1.0))\n"
+        "\tprint(fcheck(3.0))\n"
+        "\tvar big: float = 1e308\n"
+        "\tvar inf: float = big * 10.0\n"
+        "\tprint(fcheck(inf - inf))\n"
+        "end\n");
+    /* Fused overflow, shift, and hot-update diagnostics. */
+    expect_differential(
+        "function boom(n: int) -> int:\n"
+        "\treturn n * 9223372036854775807\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(boom(2))\n"
+        "end\n");
+    expect_differential(
+        "function boom(n: int) -> int:\n"
+        "\tvar total: int = n\n"
+        "\ttotal = total + 9223372036854775807\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(boom(1))\n"
+        "end\n");
+    expect_differential(
+        "function boom(n: int) -> int:\n"
+        "\treturn n << 64\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(boom(1))\n"
+        "end\n");
+    expect_differential(
+        "function boom(n: int) -> int:\n"
+        "\treturn n % 0\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(boom(1))\n"
+        "end\n");
+}
+
 static void test_mixed_jit_vm_calls(void) {
     /* hot() compiles on the scalar path; label() uses strings and
        compiles on the general path; each calls across the boundary. */
@@ -883,6 +971,7 @@ int main(void) {
     RUN_TEST(test_div_zero_error_differential);
     RUN_TEST(test_recursion_limit_differential);
     RUN_TEST(test_direct_scalar_calls);
+    RUN_TEST(test_scalar_peephole_differential);
     RUN_TEST(test_mixed_jit_vm_calls);
     RUN_TEST(test_jit_calls_vm_callee);
     RUN_TEST(test_generic_instantiation_jit);

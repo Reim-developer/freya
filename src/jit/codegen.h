@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "jit/emit.h"
 #include "jit/internal.h"
@@ -189,6 +190,30 @@ static inline size_t freya_jit_hot_locals(const FreyaChunk *chunk,
         used++;
     }
     return used;
+}
+
+/* Marks every bytecode offset that is a jump target. Peephole
+   fusions that consume following instructions are only valid when
+   none of the consumed offsets is marked: landing there must see
+   the operand stack the unfused sequence would have built. */
+static inline void freya_jit_jump_targets(const FreyaChunk *chunk,
+                                          uint8_t *is_target) {
+    size_t ip = 0;
+    memset(is_target, 0, chunk->count);
+    while (ip < chunk->count) {
+        FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
+        if (opcode == FREYA_OPCODE_JUMP ||
+            opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
+            opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
+            opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) {
+            int64_t target =
+                (int64_t)ip + 5 + freya_jit_read_i32(chunk, ip + 1);
+            if (target >= 0 && target < (int64_t)chunk->count) {
+                is_target[target] = 1;
+            }
+        }
+        ip += freya_bytecode_instruction_length(chunk, ip);
+    }
 }
 
 static inline void freya_jit_codegen_free(FreyaJitCodegen *gen) {
