@@ -340,6 +340,20 @@ static void test_assert_eq_failure_message_formats_values(void) {
         "assert_eq failed: expected \"c\", got \"a\\nb\""));
 }
 
+static void test_assert_eq_long_value_truncates(void) {
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tassert_eq(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\","
+        " \"b\")\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "..."));
+    TEST_ASSERT_NULL(strstr(result.diagnostics, ".1."));
+}
+
 static void test_assert_type_errors(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
@@ -491,6 +505,7 @@ int main(void) {
     RUN_TEST(test_exit_in_test_is_isolated);
     RUN_TEST(test_assert_eq_structural_values);
     RUN_TEST(test_assert_eq_failure_message_formats_values);
+    RUN_TEST(test_assert_eq_long_value_truncates);
     RUN_TEST(test_assert_type_errors);
     RUN_TEST(test_blocks_ignored_by_ordinary_run);
     RUN_TEST(test_test_mode_diagnostics);

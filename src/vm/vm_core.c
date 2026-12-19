@@ -215,12 +215,12 @@ typedef struct {
 
 static void display_append(AssertDisplay *display, const char *text,
                            size_t length) {
-    size_t room;
+    /* Reserve the last three bytes for the ellipsis marker, so a
+       truncated display always ends in "..." inside the buffer. */
+    size_t limit = sizeof display->buffer - 4;
     if (display->truncated) return;
-    room = sizeof display->buffer - 1 - display->length;
-    if (length > room) {
-        /* Keep room for the ellipsis marker. */
-        size_t keep = room > 3 ? room - 3 : 0;
+    if (display->length + length > limit) {
+        size_t keep = limit - display->length;
         memcpy(display->buffer + display->length, text, keep);
         display->length += keep;
         memcpy(display->buffer + display->length, "...", 3);
