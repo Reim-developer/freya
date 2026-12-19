@@ -99,6 +99,11 @@ FreyaJitGeneralEntry
 freya_jit_code_general_entry(const FreyaJitCode *code);
 size_t freya_jit_code_max_stack(const FreyaJitCode *code);
 void freya_jit_code_free(FreyaJitCode *code);
+/* 1 when Windows unwind information is registered for this code
+   with RtlAddFunctionTable, so RtlLookupFunctionEntry finds it
+   and SEH can unwind through the generated frame. Always 0 on
+   other platforms, where no such registration exists. */
+int freya_jit_code_has_unwind(const FreyaJitCode *code);
 
 /* Scalar bit-pattern conversion shared by VM and JIT paths. */
 int64_t freya_jit_value_bits(FreyaValue value);

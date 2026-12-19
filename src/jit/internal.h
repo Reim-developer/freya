@@ -28,14 +28,40 @@ struct FreyaJitCode {
     size_t max_stack;
     FreyaJitEntry entry;
     FreyaJitGeneralEntry general_entry;
+    /* Windows only: the RUNTIME_FUNCTION table registered with
+       RtlAddFunctionTable, inside the code mapping after the
+       code bytes, or NULL when no table is registered. */
+    void *unwind_table;
 };
+
+/* Which prologue shape generated code used, so platform.c can
+   build exact Windows unwind (.pdata/.xdata) information for it.
+   frame_bytes is the stack allocation in the prologue (scalar
+   paths and ARM64 general); epilog_offset is the native offset
+   of the epilogue's first register restore (ARM64 only). The
+   prologue instruction sequences themselves are documented at
+   each emitter and mirrored in platform.c. */
+typedef enum {
+    FREYA_JIT_UNWIND_NONE = 0,
+    FREYA_JIT_UNWIND_X64_SCALAR,
+    FREYA_JIT_UNWIND_X64_GENERAL,
+    FREYA_JIT_UNWIND_ARM64_SCALAR,
+    FREYA_JIT_UNWIND_ARM64_GENERAL
+} FreyaJitUnwindKind;
+
+typedef struct {
+    FreyaJitUnwindKind kind;
+    size_t frame_bytes;
+    size_t epilog_offset;
+} FreyaJitUnwind;
 
 /* Maps an emitted code buffer into W^X executable memory and wraps
    it as a code object, or returns NULL on allocation failure.
    Implemented in platform.c for each operating system. */
 FreyaJitCode *freya_jit_code_from_buffer(FreyaEmitBuffer *buffer,
                                          FreyaJitKind kind,
-                                         size_t max_stack);
+                                         size_t max_stack,
+                                         FreyaJitUnwind unwind);
 /* Releases the executable mapping; implemented in platform.c. */
 void freya_jit_code_release_mapping(FreyaJitCode *code);
 

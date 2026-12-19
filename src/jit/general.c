@@ -1372,8 +1372,12 @@ FreyaJitCode *freya_jit_compile_general(
         EMIT(&gen, 0xc3);                   /* ret */
         freya_jit_codegen_patch(&gen, epilogue);
     }
-    code = freya_jit_code_from_buffer(&gen.code, FREYA_JIT_GENERAL,
-                                      max_stack);
+    {
+        FreyaJitUnwind unwind = {FREYA_JIT_UNWIND_X64_GENERAL, 56, 0};
+        code = freya_jit_code_from_buffer(&gen.code,
+                                          FREYA_JIT_GENERAL,
+                                          max_stack, unwind);
+    }
     freya_jit_codegen_free(&gen);
     free(is_target);
     return code;

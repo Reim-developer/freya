@@ -936,8 +936,13 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
         FREYA_JIT_EMIT(&gen, 0xc3);                     /* ret */
         freya_jit_codegen_patch(&gen, epilogue);
     }
-    code = freya_jit_code_from_buffer(&gen.code, FREYA_JIT_SCALAR,
-                                      max_stack);
+    {
+        FreyaJitUnwind unwind = {FREYA_JIT_UNWIND_X64_SCALAR,
+                                 frame_bytes, 0};
+        code = freya_jit_code_from_buffer(&gen.code,
+                                          FREYA_JIT_SCALAR,
+                                          max_stack, unwind);
+    }
     freya_jit_codegen_free(&gen);
     free(slot_reg);
     free(is_target);
@@ -999,6 +1004,10 @@ freya_jit_code_general_entry(const FreyaJitCode *code) {
 
 size_t freya_jit_code_max_stack(const FreyaJitCode *code) {
     return code == NULL ? 0 : code->max_stack;
+}
+
+int freya_jit_code_has_unwind(const FreyaJitCode *code) {
+    return code != NULL && code->unwind_table != NULL;
 }
 
 void freya_jit_code_free(FreyaJitCode *code) {

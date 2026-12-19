@@ -481,11 +481,14 @@ FreyaJitCode *freya_jit_compile_general(
         free(is_target);
         return NULL;
     }
-    /* Prologue. */
+    /* Prologue. Register saves are in reverse epilogue order so
+       the Windows ARM64 unwind codes, which map 1:1 onto prologue
+       and epilogue instructions, also describe a partially
+       executed prologue exactly (see platform.c). */
     freya_a64_sub_imm(&gen, SP, SP, 48, 9);
-    freya_a64_stp(&gen, 29, 30, SP, 0);
-    freya_a64_stp(&gen, 19, 20, SP, 16);
     freya_a64_stp(&gen, 21, 22, SP, 32);
+    freya_a64_stp(&gen, 19, 20, SP, 16);
+    freya_a64_stp(&gen, 29, 30, SP, 0);
     freya_a64_mov_reg(&gen, CTX, 0);
     freya_a64_mov_reg(&gen, FRAME, 1);
     freya_a64_ldr(&gen, SLOTS, FRAME, 0);
@@ -1214,6 +1217,7 @@ FreyaJitCode *freya_jit_compile_general(
     freya_a64_mov_imm32(&gen, 0, UINT32_C(0xffffffff));
     {
         size_t epilogue = gen.code.count;
+        FreyaJitUnwind unwind;
         freya_a64_str(&gen, TOP, FRAME, 8);
         freya_a64_ldp(&gen, 29, 30, SP, 0);
         freya_a64_ldp(&gen, 19, 20, SP, 16);
@@ -1221,9 +1225,15 @@ FreyaJitCode *freya_jit_compile_general(
         freya_a64_add_imm(&gen, SP, SP, 48, 9);
         freya_a64_ret(&gen);
         freya_jit_codegen_patch(&gen, epilogue);
+        /* The epilogue scope starts at the first register
+           restore, after the operand-top store. */
+        unwind.kind = FREYA_JIT_UNWIND_ARM64_GENERAL;
+        unwind.frame_bytes = 48;
+        unwind.epilog_offset = epilogue + 4;
+        code = freya_jit_code_from_buffer(&gen.code,
+                                          FREYA_JIT_GENERAL,
+                                          max_stack, unwind);
     }
-    code = freya_jit_code_from_buffer(&gen.code, FREYA_JIT_GENERAL,
-                                      max_stack);
     freya_jit_codegen_free(&gen);
     free(is_target);
     return code;

@@ -374,11 +374,13 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
        slots; the whole frame keeps sp 16-byte aligned. */
     frame_bytes = 64 + (function->max_locals + max_stack) * 8;
     frame_bytes = (frame_bytes + 15) & ~(size_t)15;
+    /* Saves in reverse epilogue order, as in general_arm64.c,
+       for exact partial-prologue Windows unwind. */
     freya_a64_sub_imm(&gen, SP, SP, frame_bytes, 9);
-    freya_a64_stp(&gen, 29, 30, SP, 0);
-    freya_a64_stp(&gen, 19, 20, SP, 16);
-    freya_a64_stp(&gen, 21, 22, SP, 32);
     freya_a64_stp(&gen, 23, 24, SP, 48);
+    freya_a64_stp(&gen, 21, 22, SP, 32);
+    freya_a64_stp(&gen, 19, 20, SP, 16);
+    freya_a64_stp(&gen, 29, 30, SP, 0);
     freya_a64_mov_reg(&gen, CTX, 0);
     freya_a64_add_imm(&gen, LOCALS, SP, 64, 9);
     for (i = 0; i < function->arity; i++) {
@@ -787,6 +789,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
     /* Epilogue. */
     {
         size_t epilogue = gen.code.count;
+        FreyaJitUnwind unwind;
         freya_a64_ldp(&gen, 29, 30, SP, 0);
         freya_a64_ldp(&gen, 19, 20, SP, 16);
         freya_a64_ldp(&gen, 21, 22, SP, 32);
@@ -794,9 +797,13 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
         freya_a64_add_imm(&gen, SP, SP, frame_bytes, 9);
         freya_a64_ret(&gen);
         freya_jit_codegen_patch(&gen, epilogue);
+        unwind.kind = FREYA_JIT_UNWIND_ARM64_SCALAR;
+        unwind.frame_bytes = frame_bytes;
+        unwind.epilog_offset = epilogue;
+        code = freya_jit_code_from_buffer(&gen.code,
+                                          FREYA_JIT_SCALAR,
+                                          max_stack, unwind);
     }
-    code = freya_jit_code_from_buffer(&gen.code, FREYA_JIT_SCALAR,
-                                      max_stack);
     freya_jit_codegen_free(&gen);
     free(slot_reg);
     free(is_target);

@@ -46,20 +46,27 @@ per-thread write-protect toggle
 falling back to plain `mmap`/`mprotect` if `MAP_JIT` is
 unavailable.
 
-Two platform limits are exact:
+Two platform notes are exact:
 
-- Windows SEH: no unwind (`.pdata`) information is registered
-  for generated code. Freya errors never unwind through native
-  frames -- helpers return error codes and generated code exits
-  through its epilogue, which the differential tests exercise on
-  Windows -- so ordinary execution, including every runtime
-  diagnostic, is unaffected. What is not supported is a
-  structured exception or C++ exception propagating through a
-  generated frame (for example a fault inside a helper, or a
-  stack-overflow guard-page hit in generated code): the OS
-  cannot unwind that frame, and the process terminates instead
-  of running handlers above it. Generated frames do maintain
-  the frame-pointer chain (rbp on x86-64, x29/x30 on ARM64).
+- Windows SEH: unwind information is registered for every
+  generated function with `RtlAddFunctionTable` and deregistered
+  when the code is freed, on both x86-64 and ARM64, for the
+  scalar, general, and generator state-machine frames. The
+  `.xdata` describes the exact prologue each emitter produces,
+  so a structured exception or a C++ exception propagating
+  through a generated frame (for example a fault inside a
+  helper) unwinds it correctly, restoring the callee-saved
+  registers and the stack pointer; the test suite verifies on
+  Windows that `RtlLookupFunctionEntry` resolves generated code
+  addresses and stops resolving them after the code is freed.
+  Freya's own errors never unwind this way -- helpers return
+  error codes and generated code exits through its epilogue --
+  so this matters only for foreign exceptions and for stack
+  walking by debuggers and profilers. One honest limit remains:
+  a function whose native code exceeds the ARM64 `.xdata`
+  function-length field (about 1 MiB of generated code) cannot
+  be described, so it stays on the VM instead of running
+  without unwind information.
 - macOS hardened runtime: a process signed with the hardened
   runtime needs the `com.apple.security.cs.allow-jit`
   entitlement for executable memory on both architectures, and
