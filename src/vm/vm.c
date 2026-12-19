@@ -390,6 +390,274 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
 }
 
 
+
+/* Opcode handler groups. vm_execute is dispatch only; each group
+   below owns one category of instruction semantics. Helpers are
+   static inline so dispatch stays a single switch with no handler
+   table or call overhead in optimized builds. */
+
+static inline void exec_int_arithmetic(Vm *vm, FreyaOpcode opcode,
+                                       FreyaSpan span) {
+    if (opcode == FREYA_OPCODE_NEG_INT) {
+            FreyaValue operand = pop(vm);
+            if (operand.int_value == INT64_MIN) {
+                runtime_error(vm, span, "integer overflow");
+                push(vm, freya_value_void());
+            } else {
+                push(vm, freya_value_int(-operand.int_value));
+            }
+        return;
+    }
+    if (opcode == FREYA_OPCODE_DIV_INT ||
+        opcode == FREYA_OPCODE_MOD_INT) {
+            FreyaValue right = pop(vm);
+            FreyaValue left = pop(vm);
+            if (right.int_value == 0) {
+                runtime_error(vm, span,
+                              opcode == FREYA_OPCODE_DIV_INT
+                                  ? "division by zero"
+                                  : "modulo by zero");
+                push(vm, freya_value_void());
+            } else if (left.int_value == INT64_MIN &&
+                       right.int_value == -1) {
+                if (opcode == FREYA_OPCODE_DIV_INT) {
+                    runtime_error(vm, span, "integer overflow");
+                    push(vm, freya_value_void());
+                } else {
+                    push(vm, freya_value_int(0));
+                }
+            } else if (opcode == FREYA_OPCODE_DIV_INT) {
+                push(vm,
+                     freya_value_int(left.int_value / right.int_value));
+            } else {
+                push(vm,
+                     freya_value_int(left.int_value % right.int_value));
+            }
+        return;
+    }
+            FreyaValue right = pop(vm);
+            FreyaValue left = pop(vm);
+            int64_t computed = 0;
+            int overflow;
+            if (opcode == FREYA_OPCODE_ADD_INT) {
+                overflow = add_overflows(left.int_value, right.int_value,
+                                         &computed);
+            } else if (opcode == FREYA_OPCODE_SUB_INT) {
+                overflow = sub_overflows(left.int_value, right.int_value,
+                                         &computed);
+            } else {
+                overflow = mul_overflows(left.int_value, right.int_value,
+                                         &computed);
+            }
+            if (overflow) {
+                runtime_error(vm, span, "integer overflow");
+                push(vm, freya_value_void());
+            } else {
+                push(vm, freya_value_int(computed));
+            }
+}
+
+static inline void exec_float_arithmetic(Vm *vm, FreyaOpcode opcode,
+                                         FreyaSpan span) {
+    if (opcode == FREYA_OPCODE_NEG_FLOAT) {
+            FreyaValue operand = pop(vm);
+            push(vm, freya_value_float(-operand.float_value));
+        return;
+    }
+            FreyaValue right = pop(vm);
+            FreyaValue left = pop(vm);
+            double computed = 0.0;
+            if (opcode == FREYA_OPCODE_DIV_FLOAT && right.float_value == 0.0) {
+                runtime_error(vm, span, "division by zero");
+                push(vm, freya_value_void());
+                return;
+            }
+            if (opcode == FREYA_OPCODE_ADD_FLOAT) {
+                computed = left.float_value + right.float_value;
+            } else if (opcode == FREYA_OPCODE_SUB_FLOAT) {
+                computed = left.float_value - right.float_value;
+            } else if (opcode == FREYA_OPCODE_MUL_FLOAT) {
+                computed = left.float_value * right.float_value;
+            } else {
+                computed = left.float_value / right.float_value;
+            }
+            push(vm, freya_value_float(computed));
+}
+
+static inline void exec_comparison(Vm *vm, FreyaOpcode opcode) {
+    FreyaValue right = pop(vm);
+    FreyaValue left = pop(vm);
+    int outcome;
+    if (opcode == FREYA_OPCODE_EQ_STRING ||
+        opcode == FREYA_OPCODE_NE_STRING ||
+        opcode == FREYA_OPCODE_LT_STRING ||
+        opcode == FREYA_OPCODE_LE_STRING ||
+        opcode == FREYA_OPCODE_GT_STRING ||
+        opcode == FREYA_OPCODE_GE_STRING) {
+        int comparison = string_compare(&left, &right);
+        freya_value_release(left);
+        freya_value_release(right);
+        switch (opcode) {
+        case FREYA_OPCODE_EQ_STRING: outcome = comparison == 0; break;
+        case FREYA_OPCODE_NE_STRING: outcome = comparison != 0; break;
+        case FREYA_OPCODE_LT_STRING: outcome = comparison < 0; break;
+        case FREYA_OPCODE_LE_STRING: outcome = comparison <= 0; break;
+        case FREYA_OPCODE_GT_STRING: outcome = comparison > 0; break;
+        default: outcome = comparison >= 0; break;
+        }
+    } else if (opcode == FREYA_OPCODE_EQ_BOOL ||
+               opcode == FREYA_OPCODE_NE_BOOL) {
+        int equal = left.bool_value == right.bool_value;
+        outcome = opcode == FREYA_OPCODE_EQ_BOOL ? equal : !equal;
+    } else if (opcode == FREYA_OPCODE_EQ_FLOAT ||
+               opcode == FREYA_OPCODE_NE_FLOAT ||
+               opcode == FREYA_OPCODE_LT_FLOAT ||
+               opcode == FREYA_OPCODE_LE_FLOAT ||
+               opcode == FREYA_OPCODE_GT_FLOAT ||
+               opcode == FREYA_OPCODE_GE_FLOAT) {
+        switch (opcode) {
+        case FREYA_OPCODE_EQ_FLOAT:
+            outcome = left.float_value == right.float_value;
+            break;
+        case FREYA_OPCODE_NE_FLOAT:
+            outcome = left.float_value != right.float_value;
+            break;
+        case FREYA_OPCODE_LT_FLOAT:
+            outcome = left.float_value < right.float_value;
+            break;
+        case FREYA_OPCODE_LE_FLOAT:
+            outcome = left.float_value <= right.float_value;
+            break;
+        case FREYA_OPCODE_GT_FLOAT:
+            outcome = left.float_value > right.float_value;
+            break;
+        default:
+            outcome = left.float_value >= right.float_value;
+            break;
+        }
+    } else {
+        int comparison = left.int_value < right.int_value   ? -1
+                         : left.int_value > right.int_value ? 1
+                                                            : 0;
+        switch (opcode) {
+        case FREYA_OPCODE_EQ_INT: outcome = comparison == 0; break;
+        case FREYA_OPCODE_NE_INT: outcome = comparison != 0; break;
+        case FREYA_OPCODE_LT_INT: outcome = comparison < 0; break;
+        case FREYA_OPCODE_LE_INT: outcome = comparison <= 0; break;
+        case FREYA_OPCODE_GT_INT: outcome = comparison > 0; break;
+        default: outcome = comparison >= 0; break;
+        }
+    }
+    push(vm, freya_value_bool(outcome));
+}
+
+static inline void exec_call(Vm *vm, Frame *frame,
+                             const FreyaChunk *chunk, FreyaSpan span) {
+            uint16_t index = read_u16(chunk, &frame->ip);
+            uint16_t argc = read_u16(chunk, &frame->ip);
+            const FreyaCompiledFunction *callee =
+                &vm->program->functions[index];
+            Frame *next;
+            size_t i;
+            if (vm->call_depth >= FREYA_MAX_CALL_DEPTH) {
+                runtime_error(vm, span,
+                              "recursion limit exceeded "
+                              "(256 nested calls)");
+                return;
+            }
+            vm->call_counts[index]++;
+            maybe_compile(vm, index);
+            if (vm->jit_codes[index] != NULL) {
+                int64_t *args = (int64_t *)xrealloc(
+                    NULL, (argc == 0 ? 1 : argc) * sizeof *args);
+                int64_t bits;
+                for (i = 0; i < argc; i++) {
+                    args[i] = freya_jit_value_bits(
+                        vm->stack[vm->stack_count - argc + i]);
+                }
+                for (i = 0; i < argc; i++) {
+                    freya_value_release(pop(vm));
+                }
+                bits = invoke_native(vm, index, args);
+                free(args);
+                if (!vm->failed) {
+                    push(vm, freya_jit_bits_value(callee->return_kind,
+                                                  bits));
+                }
+                return;
+            }
+            ensure_stack(vm, callee->max_locals - argc + 64);
+            next = &vm->frames[vm->frame_count++];
+            vm->call_depth++;
+            next->function = callee;
+            next->ip = 0;
+            next->base = vm->stack_count - argc;
+            for (i = argc; i < callee->max_locals; i++) {
+                push(vm, freya_value_void());
+            }
+}
+
+static inline void exec_build_array(Vm *vm, Frame *frame,
+                                    const FreyaChunk *chunk) {
+            uint16_t count = read_u16(chunk, &frame->ip);
+            FreyaValue array = freya_value_array(count);
+            size_t i;
+            for (i = 0; i < count; i++) {
+                array.array->items[i] =
+                    vm->stack[vm->stack_count - count + i];
+            }
+            vm->stack_count -= count;
+            push(vm, array);
+}
+
+static inline void exec_build_struct(Vm *vm, Frame *frame,
+                                     const FreyaChunk *chunk) {
+            uint16_t index = read_u16(chunk, &frame->ip);
+            uint16_t count = read_u16(chunk, &frame->ip);
+            FreyaValue value =
+                freya_value_struct(vm->program->structs[index]);
+            size_t i;
+            for (i = 0; i < count; i++) {
+                uint16_t field = read_u16(chunk, &frame->ip);
+                value.struct_fields[field] =
+                    vm->stack[vm->stack_count - count + i];
+            }
+            vm->stack_count -= count;
+            push(vm, value);
+}
+
+static inline void exec_index_load(Vm *vm, FreyaSpan span) {
+            FreyaValue index = pop(vm);
+            FreyaValue base = pop(vm);
+            if (index.int_value < 0 ||
+                (uint64_t)index.int_value >= base.array->length) {
+                char message[128];
+                snprintf(message, sizeof message,
+                         "array index %lld is out of bounds for length %zu",
+                         (long long)index.int_value, base.array->length);
+                runtime_error(vm, span, message);
+                freya_value_release(base);
+                push(vm, freya_value_void());
+            } else {
+                FreyaValue element = freya_value_retain(
+                    base.array->items[index.int_value]);
+                freya_value_release(base);
+                push(vm, element);
+            }
+}
+
+static inline void exec_field_load(Vm *vm, Frame *frame,
+                                   const FreyaChunk *chunk) {
+            uint16_t field = read_u16(chunk, &frame->ip);
+            FreyaValue base = pop(vm);
+            FreyaValue value =
+                freya_value_retain(base.struct_fields[field]);
+            freya_value_release(base);
+            push(vm, value);
+}
+
+
+
 static void vm_execute(Vm *vm, size_t stop_frame_count) {
     while (vm->frame_count > stop_frame_count && !vm->failed) {
         Frame *frame = &vm->frames[vm->frame_count - 1];
@@ -443,53 +711,19 @@ static void vm_execute(Vm *vm, size_t stop_frame_count) {
             break;
         case FREYA_OPCODE_ADD_INT:
         case FREYA_OPCODE_SUB_INT:
-        case FREYA_OPCODE_MUL_INT: {
-            FreyaValue right = pop(vm);
-            FreyaValue left = pop(vm);
-            int64_t computed = 0;
-            int overflow;
-            if (opcode == FREYA_OPCODE_ADD_INT) {
-                overflow = add_overflows(left.int_value, right.int_value,
-                                         &computed);
-            } else if (opcode == FREYA_OPCODE_SUB_INT) {
-                overflow = sub_overflows(left.int_value, right.int_value,
-                                         &computed);
-            } else {
-                overflow = mul_overflows(left.int_value, right.int_value,
-                                         &computed);
-            }
-            if (overflow) {
-                runtime_error(vm, span, "integer overflow");
-                push(vm, freya_value_void());
-            } else {
-                push(vm, freya_value_int(computed));
-            }
+        case FREYA_OPCODE_MUL_INT:
+        case FREYA_OPCODE_DIV_INT:
+        case FREYA_OPCODE_MOD_INT:
+        case FREYA_OPCODE_NEG_INT:
+            exec_int_arithmetic(vm, opcode, span);
             break;
-        }
         case FREYA_OPCODE_ADD_FLOAT:
         case FREYA_OPCODE_SUB_FLOAT:
         case FREYA_OPCODE_MUL_FLOAT:
-        case FREYA_OPCODE_DIV_FLOAT: {
-            FreyaValue right = pop(vm);
-            FreyaValue left = pop(vm);
-            double computed = 0.0;
-            if (opcode == FREYA_OPCODE_DIV_FLOAT && right.float_value == 0.0) {
-                runtime_error(vm, span, "division by zero");
-                push(vm, freya_value_void());
-                break;
-            }
-            if (opcode == FREYA_OPCODE_ADD_FLOAT) {
-                computed = left.float_value + right.float_value;
-            } else if (opcode == FREYA_OPCODE_SUB_FLOAT) {
-                computed = left.float_value - right.float_value;
-            } else if (opcode == FREYA_OPCODE_MUL_FLOAT) {
-                computed = left.float_value * right.float_value;
-            } else {
-                computed = left.float_value / right.float_value;
-            }
-            push(vm, freya_value_float(computed));
+        case FREYA_OPCODE_DIV_FLOAT:
+        case FREYA_OPCODE_NEG_FLOAT:
+            exec_float_arithmetic(vm, opcode, span);
             break;
-        }
         case FREYA_OPCODE_CONCAT: {
             FreyaValue right = pop(vm);
             FreyaValue left = pop(vm);
@@ -497,48 +731,6 @@ static void vm_execute(Vm *vm, size_t stop_frame_count) {
             freya_value_release(left);
             freya_value_release(right);
             push(vm, joined);
-            break;
-        }
-        case FREYA_OPCODE_DIV_INT:
-        case FREYA_OPCODE_MOD_INT: {
-            FreyaValue right = pop(vm);
-            FreyaValue left = pop(vm);
-            if (right.int_value == 0) {
-                runtime_error(vm, span,
-                              opcode == FREYA_OPCODE_DIV_INT
-                                  ? "division by zero"
-                                  : "modulo by zero");
-                push(vm, freya_value_void());
-            } else if (left.int_value == INT64_MIN &&
-                       right.int_value == -1) {
-                if (opcode == FREYA_OPCODE_DIV_INT) {
-                    runtime_error(vm, span, "integer overflow");
-                    push(vm, freya_value_void());
-                } else {
-                    push(vm, freya_value_int(0));
-                }
-            } else if (opcode == FREYA_OPCODE_DIV_INT) {
-                push(vm,
-                     freya_value_int(left.int_value / right.int_value));
-            } else {
-                push(vm,
-                     freya_value_int(left.int_value % right.int_value));
-            }
-            break;
-        }
-        case FREYA_OPCODE_NEG_INT: {
-            FreyaValue operand = pop(vm);
-            if (operand.int_value == INT64_MIN) {
-                runtime_error(vm, span, "integer overflow");
-                push(vm, freya_value_void());
-            } else {
-                push(vm, freya_value_int(-operand.int_value));
-            }
-            break;
-        }
-        case FREYA_OPCODE_NEG_FLOAT: {
-            FreyaValue operand = pop(vm);
-            push(vm, freya_value_float(-operand.float_value));
             break;
         }
         case FREYA_OPCODE_NOT: {
@@ -551,88 +743,23 @@ static void vm_execute(Vm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_LT_INT:
         case FREYA_OPCODE_LE_INT:
         case FREYA_OPCODE_GT_INT:
-        case FREYA_OPCODE_GE_INT: {
-            FreyaValue right = pop(vm);
-            FreyaValue left = pop(vm);
-            int comparison = left.int_value < right.int_value   ? -1
-                             : left.int_value > right.int_value ? 1
-                                                                : 0;
-            int outcome;
-            switch (opcode) {
-            case FREYA_OPCODE_EQ_INT: outcome = comparison == 0; break;
-            case FREYA_OPCODE_NE_INT: outcome = comparison != 0; break;
-            case FREYA_OPCODE_LT_INT: outcome = comparison < 0; break;
-            case FREYA_OPCODE_LE_INT: outcome = comparison <= 0; break;
-            case FREYA_OPCODE_GT_INT: outcome = comparison > 0; break;
-            default: outcome = comparison >= 0; break;
-            }
-            push(vm, freya_value_bool(outcome));
-            break;
-        }
+        case FREYA_OPCODE_GE_INT:
         case FREYA_OPCODE_EQ_FLOAT:
         case FREYA_OPCODE_NE_FLOAT:
         case FREYA_OPCODE_LT_FLOAT:
         case FREYA_OPCODE_LE_FLOAT:
         case FREYA_OPCODE_GT_FLOAT:
-        case FREYA_OPCODE_GE_FLOAT: {
-            FreyaValue right = pop(vm);
-            FreyaValue left = pop(vm);
-            int outcome;
-            switch (opcode) {
-            case FREYA_OPCODE_EQ_FLOAT:
-                outcome = left.float_value == right.float_value;
-                break;
-            case FREYA_OPCODE_NE_FLOAT:
-                outcome = left.float_value != right.float_value;
-                break;
-            case FREYA_OPCODE_LT_FLOAT:
-                outcome = left.float_value < right.float_value;
-                break;
-            case FREYA_OPCODE_LE_FLOAT:
-                outcome = left.float_value <= right.float_value;
-                break;
-            case FREYA_OPCODE_GT_FLOAT:
-                outcome = left.float_value > right.float_value;
-                break;
-            default:
-                outcome = left.float_value >= right.float_value;
-                break;
-            }
-            push(vm, freya_value_bool(outcome));
-            break;
-        }
+        case FREYA_OPCODE_GE_FLOAT:
         case FREYA_OPCODE_EQ_BOOL:
-        case FREYA_OPCODE_NE_BOOL: {
-            FreyaValue right = pop(vm);
-            FreyaValue left = pop(vm);
-            int equal = left.bool_value == right.bool_value;
-            push(vm, freya_value_bool(opcode == FREYA_OPCODE_EQ_BOOL ? equal
-                                                                   : !equal));
-            break;
-        }
+        case FREYA_OPCODE_NE_BOOL:
         case FREYA_OPCODE_EQ_STRING:
         case FREYA_OPCODE_NE_STRING:
         case FREYA_OPCODE_LT_STRING:
         case FREYA_OPCODE_LE_STRING:
         case FREYA_OPCODE_GT_STRING:
-        case FREYA_OPCODE_GE_STRING: {
-            FreyaValue right = pop(vm);
-            FreyaValue left = pop(vm);
-            int comparison = string_compare(&left, &right);
-            int outcome;
-            freya_value_release(left);
-            freya_value_release(right);
-            switch (opcode) {
-            case FREYA_OPCODE_EQ_STRING: outcome = comparison == 0; break;
-            case FREYA_OPCODE_NE_STRING: outcome = comparison != 0; break;
-            case FREYA_OPCODE_LT_STRING: outcome = comparison < 0; break;
-            case FREYA_OPCODE_LE_STRING: outcome = comparison <= 0; break;
-            case FREYA_OPCODE_GT_STRING: outcome = comparison > 0; break;
-            default: outcome = comparison >= 0; break;
-            }
-            push(vm, freya_value_bool(outcome));
+        case FREYA_OPCODE_GE_STRING:
+            exec_comparison(vm, opcode);
             break;
-        }
         case FREYA_OPCODE_JUMP: {
             int32_t jump = read_i32(chunk, &frame->ip);
             frame->ip = (size_t)((int64_t)frame->ip + jump);
@@ -660,51 +787,9 @@ static void vm_execute(Vm *vm, size_t stop_frame_count) {
             }
             break;
         }
-        case FREYA_OPCODE_CALL: {
-            uint16_t index = read_u16(chunk, &frame->ip);
-            uint16_t argc = read_u16(chunk, &frame->ip);
-            const FreyaCompiledFunction *callee =
-                &vm->program->functions[index];
-            Frame *next;
-            size_t i;
-            if (vm->call_depth >= FREYA_MAX_CALL_DEPTH) {
-                runtime_error(vm, span,
-                              "recursion limit exceeded "
-                              "(256 nested calls)");
-                break;
-            }
-            vm->call_counts[index]++;
-            maybe_compile(vm, index);
-            if (vm->jit_codes[index] != NULL) {
-                int64_t *args = (int64_t *)xrealloc(
-                    NULL, (argc == 0 ? 1 : argc) * sizeof *args);
-                int64_t bits;
-                for (i = 0; i < argc; i++) {
-                    args[i] = freya_jit_value_bits(
-                        vm->stack[vm->stack_count - argc + i]);
-                }
-                for (i = 0; i < argc; i++) {
-                    freya_value_release(pop(vm));
-                }
-                bits = invoke_native(vm, index, args);
-                free(args);
-                if (!vm->failed) {
-                    push(vm, freya_jit_bits_value(callee->return_kind,
-                                                  bits));
-                }
-                break;
-            }
-            ensure_stack(vm, callee->max_locals - argc + 64);
-            next = &vm->frames[vm->frame_count++];
-            vm->call_depth++;
-            next->function = callee;
-            next->ip = 0;
-            next->base = vm->stack_count - argc;
-            for (i = argc; i < callee->max_locals; i++) {
-                push(vm, freya_value_void());
-            }
+        case FREYA_OPCODE_CALL:
+            exec_call(vm, frame, chunk, span);
             break;
-        }
         case FREYA_OPCODE_CALL_BUILTIN: {
             FreyaBuiltin builtin = (FreyaBuiltin)chunk->code[frame->ip++];
             call_builtin(vm, builtin, span);
@@ -727,62 +812,18 @@ static void vm_execute(Vm *vm, size_t stop_frame_count) {
             }
             break;
         }
-        case FREYA_OPCODE_BUILD_ARRAY: {
-            uint16_t count = read_u16(chunk, &frame->ip);
-            FreyaValue array = freya_value_array(count);
-            size_t i;
-            for (i = 0; i < count; i++) {
-                array.array->items[i] =
-                    vm->stack[vm->stack_count - count + i];
-            }
-            vm->stack_count -= count;
-            push(vm, array);
+        case FREYA_OPCODE_BUILD_ARRAY:
+            exec_build_array(vm, frame, chunk);
             break;
-        }
-        case FREYA_OPCODE_BUILD_STRUCT: {
-            uint16_t index = read_u16(chunk, &frame->ip);
-            uint16_t count = read_u16(chunk, &frame->ip);
-            FreyaValue value =
-                freya_value_struct(vm->program->structs[index]);
-            size_t i;
-            for (i = 0; i < count; i++) {
-                uint16_t field = read_u16(chunk, &frame->ip);
-                value.struct_fields[field] =
-                    vm->stack[vm->stack_count - count + i];
-            }
-            vm->stack_count -= count;
-            push(vm, value);
+        case FREYA_OPCODE_BUILD_STRUCT:
+            exec_build_struct(vm, frame, chunk);
             break;
-        }
-        case FREYA_OPCODE_INDEX_LOAD: {
-            FreyaValue index = pop(vm);
-            FreyaValue base = pop(vm);
-            if (index.int_value < 0 ||
-                (uint64_t)index.int_value >= base.array->length) {
-                char message[128];
-                snprintf(message, sizeof message,
-                         "array index %lld is out of bounds for length %zu",
-                         (long long)index.int_value, base.array->length);
-                runtime_error(vm, span, message);
-                freya_value_release(base);
-                push(vm, freya_value_void());
-            } else {
-                FreyaValue element = freya_value_retain(
-                    base.array->items[index.int_value]);
-                freya_value_release(base);
-                push(vm, element);
-            }
+        case FREYA_OPCODE_INDEX_LOAD:
+            exec_index_load(vm, span);
             break;
-        }
-        case FREYA_OPCODE_FIELD_LOAD: {
-            uint16_t field = read_u16(chunk, &frame->ip);
-            FreyaValue base = pop(vm);
-            FreyaValue value =
-                freya_value_retain(base.struct_fields[field]);
-            freya_value_release(base);
-            push(vm, value);
+        case FREYA_OPCODE_FIELD_LOAD:
+            exec_field_load(vm, frame, chunk);
             break;
-        }
         case FREYA_OPCODE_STORE_PATH:
             store_path(vm, frame, chunk, &frame->ip, span);
             break;
