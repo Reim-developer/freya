@@ -98,6 +98,8 @@ typedef struct {
     const char *name;
     const char *file; /* defining module path, for diagnostics */
     size_t arity;
+    FreyaTypeKind *param_kinds; /* arity entries, owned */
+    FreyaTypeKind return_kind;
     size_t max_locals;
     FreyaChunk chunk;
 } FreyaCompiledFunction;

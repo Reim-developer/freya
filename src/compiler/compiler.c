@@ -709,6 +709,14 @@ static void compile_function(Compiler *compiler,
     out->name = function->name;
     out->file = function->file;
     out->arity = function->params.count;
+    out->return_kind = function->return_type->kind;
+    out->param_kinds = (FreyaTypeKind *)xrealloc(
+        NULL, (out->arity == 0 ? 1 : out->arity) * sizeof *out->param_kinds);
+    for (i = 0; i < function->params.count; i++) {
+        const FreyaParam *param =
+            (const FreyaParam *)freya_vec_get(&function->params, i);
+        out->param_kinds[i] = param->type->kind;
+    }
     compiler->chunk = &out->chunk;
     compiler->local_count = 0;
     compiler->next_slot = 0;
@@ -786,6 +794,7 @@ void freya_compiled_program_free(FreyaCompiledProgram *program) {
         for (j = 0; j < chunk->constant_count; j++) {
             freya_value_release(chunk->constants[j]);
         }
+        free(program->functions[i].param_kinds);
         free(chunk->constants);
         free(chunk->code);
         free(chunk->spans);
