@@ -100,9 +100,12 @@ filegroup(
 # Hand-written assembly kernels (src/core/asm/), selected per
 # platform with the portable C fallback in src/core/utf8.c on
 # every other target. GNU assembler syntax covers Linux and macOS
-# on both architectures; Windows takes MASM on x86-64 and
-# armasm64 on ARM64. The kernel library carries no COPTS: C
-# compiler flags are not assembler flags.
+# on both architectures (.S sources); Windows x86-64 takes MASM,
+# whose source keeps the .asm extension because the MSVC
+# toolchain selects the MASM assembler (ml64) by extension, so
+# renaming it to .S would hand MASM syntax to the C compiler
+# driver. The kernel library carries no COPTS: C compiler flags
+# are not assembler flags.
 config_setting(
     name = "linux_x86_64",
     constraint_values = [

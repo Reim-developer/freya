@@ -1,0 +1,27 @@
+# Line endings: LF in the repository and in every working tree.
+# The C sources, the Freya sources, and the assembly kernels are
+# all written with LF, and a CRLF checkout would change string
+# literals and break the byte-exact test expectations.
+* text=auto eol=lf
+
+# Assembly kernels. The .S files are GNU assembler sources for
+# Linux and macOS; the .asm file is the MASM twin for Windows
+# x86-64, kept with the .asm extension because the MSVC toolchain
+# selects the MASM assembler (ml64) by extension. Both are
+# Assembly for language statistics; without the override the .S
+# files are not counted and the .asm file is not detected.
+*.S text eol=lf linguist-language=Assembly linguist-detectable=true
+*.asm text eol=lf linguist-language=Assembly linguist-detectable=true
+
+# Binary assets never take line-ending conversion or diffs.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.tar binary
+*.woff binary
+*.woff2 binary
