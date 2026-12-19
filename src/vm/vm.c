@@ -293,20 +293,20 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
         FREYA_JIT_GENERAL) {
         /* Scalar-signature callee with a heap body: materialize the
            scalar arguments as values and enter the general frame. */
-        FreyaValue value;
+        FreyaValue result;
         for (i = 0; i < callee->arity; i++) {
             freya_vm_push(
                 vm, freya_jit_bits_value(callee->param_kinds[i], args[i]));
         }
-        value = invoke_general(vm, (size_t)callee_index, callee->arity,
-                               NULL, (size_t)-1, NULL);
+        result = invoke_general(vm, (size_t)callee_index, callee->arity,
+                                NULL, (size_t)-1, NULL);
         if (vm->failed) {
             context->error_code = FREYA_JIT_ERROR_VM_FAILED;
-            freya_value_release(value);
+            freya_value_release(result);
             return 0;
         }
-        bits = freya_jit_value_bits(value);
-        freya_value_release(value);
+        bits = freya_jit_value_bits(result);
+        freya_value_release(result);
         return bits;
     }
     saved_frames = vm->frame_count;

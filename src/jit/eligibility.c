@@ -49,6 +49,8 @@ int32_t freya_jit_read_i32(const FreyaChunk *chunk, size_t offset) {
     return freya_bytecode_read_i32(chunk, offset);
 }
 
+#if FREYA_JIT_X86_64
+
 static int valid_kind(FreyaTypeKind kind, int allow_void) {
     return kind <= FREYA_TYPE_CELL && (allow_void || kind != FREYA_TYPE_VOID);
 }
@@ -697,6 +699,8 @@ done:
     free(worklist);
     return ok;
 }
+
+#endif /* FREYA_JIT_X86_64 */
 
 int freya_jit_analyze(const FreyaCompiledProgram *program,
                       size_t function_index, FreyaJitKind *kind_out,
