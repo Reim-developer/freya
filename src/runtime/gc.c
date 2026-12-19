@@ -1,4 +1,5 @@
 #include "runtime/gc.h"
+#include "parser/ast.h"
 
 #include <stdlib.h>
 

@@ -2,7 +2,6 @@
 #define FREYA_LEXER_H
 
 #include "core/core.h"
-#include "parser/ast.h"
 
 typedef enum {
     FREYA_TOK_EOF,

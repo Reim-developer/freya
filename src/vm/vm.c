@@ -5,7 +5,6 @@
 #include <string.h>
 
 #include "core/utf8.h"
-#include "jit/jit.h"
 #include "runtime/gc.h"
 #include "runtime/value.h"
 
@@ -110,15 +109,26 @@ static void unwind(Vm *vm) {
 
 void freya_vm_execute(Vm *vm, size_t stop_frame_count);
 
+/* Kind of a compiled function, FREYA_JIT_NONE when no JIT
+   interface was supplied or compilation declined. */
+static FreyaJitKind jit_code_kind(const Vm *vm,
+                                  const FreyaJitCode *code) {
+    if (vm->options.jit == NULL || code == NULL) {
+        return FREYA_JIT_NONE;
+    }
+    return vm->options.jit->code_kind(code);
+}
+
 void freya_vm_maybe_compile(Vm *vm, size_t index) {
-    if (!vm->options.jit_enabled || vm->jit_state[index] != 0 ||
+    if (!vm->options.jit_enabled || vm->options.jit == NULL ||
+        vm->jit_state[index] != 0 ||
         vm->call_counts[index] < vm->options.jit_threshold) {
         return;
     }
-    vm->jit_codes[index] = freya_jit_compile(vm->program, index);
+    vm->jit_codes[index] = vm->options.jit->compile(vm->program, index);
     vm->jit_state[index] = vm->jit_codes[index] != NULL ? 1 : 2;
-    if (freya_jit_code_kind(vm->jit_codes[index]) == FREYA_JIT_SCALAR) {
-        FreyaJitEntry entry = freya_jit_code_entry(vm->jit_codes[index]);
+    if (jit_code_kind(vm, vm->jit_codes[index]) == FREYA_JIT_SCALAR) {
+        FreyaJitEntry entry = vm->options.jit->code_entry(vm->jit_codes[index]);
         memcpy(&vm->jit_scalar_entries[index], &entry, sizeof entry);
     }
     if (vm->jit_codes[index] != NULL && vm->stats != NULL) {
@@ -147,7 +157,7 @@ static const char *jit_error_message(int code) {
    accounts the native frame and translates a recorded JIT error
    into a diagnostic exactly once. */
 int64_t freya_vm_invoke_native(Vm *vm, size_t index, const int64_t *args) {
-    FreyaJitEntry entry = freya_jit_code_entry(vm->jit_codes[index]);
+    FreyaJitEntry entry = vm->options.jit->code_entry(vm->jit_codes[index]);
     int64_t result;
     vm->call_depth++;
     if (vm->stats != NULL) {
@@ -190,7 +200,7 @@ static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
     size_t saved_frames = vm->frame_count;
     size_t saved_depth = vm->call_depth;
     size_t capacity = callee->max_locals +
-                      freya_jit_code_max_stack(vm->jit_codes[index]) + 64;
+                      vm->options.jit->code_max_stack(vm->jit_codes[index]) + 64;
     size_t i;
     FreyaValue result = freya_value_void();
     memset(&frame, 0, sizeof frame);
@@ -256,7 +266,7 @@ static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
     if (vm->stats != NULL) {
         vm->stats->jit_calls++;
     }
-    freya_jit_code_general_entry(vm->jit_codes[index])(&vm->jit_ctx,
+    vm->options.jit->code_general_entry(vm->jit_codes[index])(&vm->jit_ctx,
                                                        &frame);
     if (frame.returned && !vm->failed) {
         result = frame.result;
@@ -317,18 +327,18 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
     }
     vm->call_counts[callee_index]++;
     freya_vm_maybe_compile(vm, (size_t)callee_index);
-    if (freya_jit_code_kind(vm->jit_codes[callee_index]) ==
+    if (jit_code_kind(vm, vm->jit_codes[callee_index]) ==
         FREYA_JIT_SCALAR) {
         return freya_vm_invoke_native(vm, (size_t)callee_index, args);
     }
-    if (freya_jit_code_kind(vm->jit_codes[callee_index]) ==
+    if (jit_code_kind(vm, vm->jit_codes[callee_index]) ==
         FREYA_JIT_GENERAL) {
         /* Scalar-signature callee with a heap body: materialize the
            scalar arguments as values and enter the general frame. */
         FreyaValue result;
         for (i = 0; i < callee->arity; i++) {
             freya_vm_push(
-                vm, freya_jit_bits_value(callee->param_kinds[i], args[i]));
+                vm, vm->options.jit->bits_value(callee->param_kinds[i], args[i]));
         }
         result = invoke_general(vm, (size_t)callee_index, callee->arity,
                                 NULL, (size_t)-1, NULL);
@@ -337,7 +347,7 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
             freya_value_release(result);
             return 0;
         }
-        bits = freya_jit_value_bits(result);
+        bits = vm->options.jit->value_bits(result);
         freya_value_release(result);
         return bits;
     }
@@ -351,7 +361,7 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
     vm->frame_count++;
     vm->call_depth++;
     for (i = 0; i < callee->arity; i++) {
-        freya_vm_push(vm, freya_jit_bits_value(callee->param_kinds[i], args[i]));
+        freya_vm_push(vm, vm->options.jit->bits_value(callee->param_kinds[i], args[i]));
     }
     for (i = callee->arity; i < callee->max_locals; i++) {
         freya_vm_push(vm, freya_value_void());
@@ -362,7 +372,7 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
         return 0;
     }
     value = freya_vm_pop(vm);
-    bits = freya_jit_value_bits(value);
+    bits = vm->options.jit->value_bits(value);
     freya_value_release(value);
     return bits;
 }
@@ -391,14 +401,14 @@ int freya_vm_enter_function(Vm *vm, size_t index, size_t argc,
         return 1;
     }
     freya_vm_maybe_compile(vm, index);
-    if (freya_jit_code_kind(vm->jit_codes[index]) == FREYA_JIT_GENERAL) {
+    if (jit_code_kind(vm, vm->jit_codes[index]) == FREYA_JIT_GENERAL) {
         FreyaValue value = invoke_general(vm, index, argc, closure_env,
                                           writeback_slot,
                                           writeback_value);
         freya_vm_push(vm, value);
         return 1;
     }
-    if (freya_jit_code_kind(vm->jit_codes[index]) == FREYA_JIT_SCALAR &&
+    if (jit_code_kind(vm, vm->jit_codes[index]) == FREYA_JIT_SCALAR &&
         callee->capture_count == 0) {
         {
             int64_t args_buffer[16];
@@ -408,7 +418,7 @@ int freya_vm_enter_function(Vm *vm, size_t index, size_t argc,
                                       NULL, argc * sizeof *args);
             int64_t bits;
             for (i = 0; i < argc; i++) {
-                args[i] = freya_jit_value_bits(
+                args[i] = vm->options.jit->value_bits(
                     vm->stack[vm->stack_count - argc + i]);
             }
             for (i = 0; i < argc; i++) {
@@ -419,7 +429,7 @@ int freya_vm_enter_function(Vm *vm, size_t index, size_t argc,
                 free(args);
             }
             if (!vm->failed) {
-                freya_vm_push(vm, freya_jit_bits_value(callee->return_kind, bits));
+                freya_vm_push(vm, vm->options.jit->bits_value(callee->return_kind, bits));
             } else {
                 freya_vm_push(vm, freya_value_void());
             }
@@ -945,14 +955,14 @@ static int vm_run_entry(Vm *vm, size_t index) {
     vm->result = freya_value_void();
     vm->call_counts[index]++;
     freya_vm_maybe_compile(vm, index);
-    if (freya_jit_code_kind(vm->jit_codes[index]) == FREYA_JIT_GENERAL) {
+    if (jit_code_kind(vm, vm->jit_codes[index]) == FREYA_JIT_GENERAL) {
         vm->result = invoke_general(vm, index, 0, NULL, (size_t)-1,
                                     NULL);
     } else if (vm->jit_codes[index] != NULL) {
         int64_t bits = freya_vm_invoke_native(vm, index, NULL);
         if (!vm->failed) {
             vm->result =
-                freya_jit_bits_value(function->return_kind, bits);
+                vm->options.jit->bits_value(function->return_kind, bits);
         }
     } else {
         freya_vm_ensure_stack(vm, function->max_locals + 64);
@@ -992,7 +1002,9 @@ static int vm_run_entry(Vm *vm, size_t index) {
 static void vm_finish(Vm *vm) {
     size_t i;
     for (i = 0; i < vm->program->function_count; i++) {
-        freya_jit_code_free(vm->jit_codes[i]);
+        if (vm->options.jit != NULL) {
+            vm->options.jit->code_free(vm->jit_codes[i]);
+        }
     }
     for (i = 0; i < vm->jit_frame_pool_count; i++) {
         free(vm->jit_frame_pool[i]);
@@ -1091,6 +1103,7 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
     options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
     options.program_args = NULL;
     options.program_arg_count = 0;
+    options.jit = NULL;
     return freya_vm_run_with_options(arena, program, diags, out, options,
                                      NULL);
 }

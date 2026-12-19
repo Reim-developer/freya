@@ -1,5 +1,7 @@
 #include "vm/bytecode.h"
 
+#include <stdlib.h>
+
 /* Operand layout for every opcode, including the variable-length
    BUILD_STRUCT and STORE_PATH forms whose trailing operand count is
    read from the instruction itself. Callers must not decode lengths
@@ -90,3 +92,39 @@ size_t freya_bytecode_instruction_length(const FreyaChunk *chunk,
     }
     return offset + length <= chunk->count ? length : 0;
 }
+
+void freya_compiled_program_free(FreyaCompiledProgram *program) {
+    size_t i;
+    size_t j;
+    if (program == NULL) {
+        return;
+    }
+    for (i = 0; i < program->function_count; i++) {
+        FreyaChunk *chunk = &program->functions[i].chunk;
+        for (j = 0; j < chunk->constant_count; j++) {
+            freya_value_release(chunk->constants[j]);
+        }
+        free(program->functions[i].param_kinds);
+        free(chunk->constants);
+        free(chunk->code);
+        free(chunk->spans);
+    }
+    free(program->functions);
+    free(program->tests);
+    free(program->structs);
+    free(program->enums);
+    free(program);
+}
+
+const char *freya_opcode_name(FreyaOpcode opcode) {
+    static const char *names[] = {
+#define FREYA_OPCODE_NAME(name, operand) #name,
+        FREYA_OPCODES(FREYA_OPCODE_NAME)
+#undef FREYA_OPCODE_NAME
+    };
+    if (opcode < 0 || opcode >= FREYA_OPCODE_COUNT) {
+        return "?";
+    }
+    return names[opcode];
+}
+

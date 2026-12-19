@@ -8,6 +8,7 @@
 #include "checker/checker.h"
 #include "core/core.h"
 #include "compiler/compiler.h"
+#include "jit/jit.h"
 #include "vm/vm.h"
 #include "lexer/lexer.h"
 #include "parser/parser.h"
@@ -67,6 +68,8 @@ static inline RunResult run_source_options(const char *source,
                 options.program_args = NULL;
                 options.program_arg_count = 0;
                 options.jit_threshold = jit_threshold;
+                options.jit =
+                    jit_enabled ? freya_jit_interface() : NULL;
                 result.status = freya_vm_run_with_options(
                     arena, compiled, &diags, capture, options,
                     &result.stats);

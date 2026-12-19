@@ -1,4 +1,5 @@
 #include "runtime/value.h"
+#include "parser/ast.h"
 
 #include "runtime/gc.h"
 

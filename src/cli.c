@@ -10,6 +10,7 @@
 #include "checker/checker.h"
 #include "core/core.h"
 #include "compiler/compiler.h"
+#include "jit/jit.h"
 #include "vm/vm.h"
 #include "module/loader.h"
 #include "testing/runner.h"
@@ -94,6 +95,8 @@ static int run_command(const char *path) {
             options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
             options.program_args = program_args;
             options.program_arg_count = program_arg_count;
+            options.jit =
+                jit_enabled ? freya_jit_interface() : NULL;
             status = freya_vm_run_with_options(arena, compiled, &diags,
                                                stdout, options, NULL);
         }

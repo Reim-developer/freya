@@ -4,7 +4,6 @@
 #include "vm/vm.h"
 
 #include "core/checked.h"
-#include "jit/jit.h"
 #include "runtime/value.h"
 
 #define FREYA_MAX_CALL_DEPTH 256

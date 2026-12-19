@@ -11,6 +11,91 @@
    count reaches the threshold. Cold programs pay no JIT cost. */
 #define FREYA_JIT_DEFAULT_THRESHOLD 100
 
+
+/* JIT interface: the shared types generated code and the VM agree
+   on, plus the function table the VM calls through. The VM
+   library does not link the JIT library; the embedder supplies
+   freya_jit_interface() (declared in jit/jit.h) in FreyaVmOptions
+   to enable native compilation, or NULL to run the bytecode VM
+   only. Semantics are identical either way. */
+typedef enum {
+    FREYA_JIT_OK = 0,
+    FREYA_JIT_ERROR_OVERFLOW,
+    FREYA_JIT_ERROR_DIVISION_BY_ZERO,
+    FREYA_JIT_ERROR_MODULO_BY_ZERO,
+    FREYA_JIT_ERROR_SHIFT,
+    FREYA_JIT_ERROR_RECURSION_LIMIT,
+    FREYA_JIT_ERROR_VM_FAILED /* diagnostic already recorded */
+} FreyaJitError;
+
+typedef enum {
+    FREYA_JIT_NONE = 0,
+    FREYA_JIT_SCALAR,
+    FREYA_JIT_GENERAL
+} FreyaJitKind;
+
+/* Shared with generated code; field offsets are part of the
+   codegen contract: vm at 0, error_code at 8, error_function at
+   12, error_offset at 16, depth_ptr at 24, scalar_entries at 32,
+   jit_calls_ptr at 40. Scalar generated code calls an already
+   compiled scalar callee directly through scalar_entries (one
+   FreyaJitEntry per function, NULL until compiled) after checking
+   and accounting the shared call depth through depth_ptr, exactly
+   as the call helper does; uncompiled callees still go through
+   the helper, which counts calls and compiles hot functions.
+   jit_calls_ptr, when non-NULL, counts native entries for the
+   run statistics. */
+typedef struct {
+    void *vm;
+    int error_code;
+    int error_function;
+    int error_offset;
+    size_t *depth_ptr;
+    void **scalar_entries;
+    size_t *jit_calls_ptr;
+} FreyaJitContext;
+
+typedef int64_t (*FreyaJitEntry)(FreyaJitContext *context,
+                                 const int64_t *args);
+
+/* General-path native frame, shared with generated code. Field
+   offsets are part of the codegen contract and asserted in
+   general.c: slots 0, sp 8, count_ptr 88. slots is the locals plus
+   operand-stack buffer (locals first, operand stack above them);
+   sp is the operand-stack top pointer native code maintains and
+   stores back on every exit; count_ptr points at the VM stack
+   count native code synchronizes before helper calls. result is
+   the owned return value once returned is set. */
+typedef struct {
+    FreyaValue *slots;
+    FreyaValue *sp;
+    size_t capacity;
+    size_t locals;
+    size_t function_index;
+    FreyaValue *writeback_value;
+    FreyaValue result;
+    int returned;
+    size_t *count_ptr;
+} FreyaJitFrame;
+
+typedef int (*FreyaJitGeneralEntry)(FreyaJitContext *context,
+                                    FreyaJitFrame *frame);
+
+typedef struct FreyaJitCode FreyaJitCode;
+
+typedef struct {
+    FreyaJitCode *(*compile)(const FreyaCompiledProgram *program,
+                             size_t function_index);
+    FreyaJitKind (*code_kind)(const FreyaJitCode *code);
+    FreyaJitEntry (*code_entry)(const FreyaJitCode *code);
+    FreyaJitGeneralEntry (*code_general_entry)(
+        const FreyaJitCode *code);
+    size_t (*code_max_stack)(const FreyaJitCode *code);
+    void (*code_free)(FreyaJitCode *code);
+    int64_t (*value_bits)(FreyaValue value);
+    FreyaValue (*bits_value)(FreyaTypeKind kind, int64_t bits);
+} FreyaJitInterface;
+
 typedef struct {
     int jit_enabled;
     size_t jit_threshold;
@@ -18,6 +103,9 @@ typedef struct {
        when the count is 0. */
     const char *const *program_args;
     size_t program_arg_count;
+    /* Native compilation interface, or NULL for VM-only execution.
+       jit_enabled has no effect without it. */
+    const FreyaJitInterface *jit;
 } FreyaVmOptions;
 
 typedef struct {
@@ -35,6 +123,9 @@ int freya_vm_run_with_options(FreyaArena *arena,
                               FreyaDiagList *diags, FILE *out,
                               FreyaVmOptions options,
                               FreyaVmStats *stats);
+/* Convenience entry with default options and no JIT interface:
+   bytecode VM only. Supply FreyaVmOptions with a JIT interface
+   for native compilation. */
 int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
                  FreyaDiagList *diags, FILE *out);
 

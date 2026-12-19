@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "vm/bytecode.h"
+#include "vm/vm.h"
 
 /* Supported JIT targets: x86-64 and ARM64 on Linux, macOS, and
    Windows. Every other architecture or operating system runs the
@@ -70,71 +70,6 @@
  * platform matrix and the Windows SEH and macOS hardened-runtime
  * limits. */
 
-typedef enum {
-    FREYA_JIT_OK = 0,
-    FREYA_JIT_ERROR_OVERFLOW,
-    FREYA_JIT_ERROR_DIVISION_BY_ZERO,
-    FREYA_JIT_ERROR_MODULO_BY_ZERO,
-    FREYA_JIT_ERROR_SHIFT,
-    FREYA_JIT_ERROR_RECURSION_LIMIT,
-    FREYA_JIT_ERROR_VM_FAILED /* diagnostic already recorded */
-} FreyaJitError;
-
-typedef enum {
-    FREYA_JIT_NONE = 0,
-    FREYA_JIT_SCALAR,
-    FREYA_JIT_GENERAL
-} FreyaJitKind;
-
-/* Shared with generated code; field offsets are part of the
-   codegen contract: vm at 0, error_code at 8, error_function at
-   12, error_offset at 16, depth_ptr at 24, scalar_entries at 32,
-   jit_calls_ptr at 40. Scalar generated code calls an already
-   compiled scalar callee directly through scalar_entries (one
-   FreyaJitEntry per function, NULL until compiled) after checking
-   and accounting the shared call depth through depth_ptr, exactly
-   as the call helper does; uncompiled callees still go through
-   the helper, which counts calls and compiles hot functions.
-   jit_calls_ptr, when non-NULL, counts native entries for the
-   run statistics. */
-typedef struct {
-    void *vm;
-    int error_code;
-    int error_function;
-    int error_offset;
-    size_t *depth_ptr;
-    void **scalar_entries;
-    size_t *jit_calls_ptr;
-} FreyaJitContext;
-
-typedef int64_t (*FreyaJitEntry)(FreyaJitContext *context,
-                                 const int64_t *args);
-
-/* General-path native frame, shared with generated code. Field
-   offsets are part of the codegen contract and asserted in
-   general.c: slots 0, sp 8, count_ptr 88. slots is the locals plus
-   operand-stack buffer (locals first, operand stack above them);
-   sp is the operand-stack top pointer native code maintains and
-   stores back on every exit; count_ptr points at the VM stack
-   count native code synchronizes before helper calls. result is
-   the owned return value once returned is set. */
-typedef struct {
-    FreyaValue *slots;
-    FreyaValue *sp;
-    size_t capacity;
-    size_t locals;
-    size_t function_index;
-    FreyaValue *writeback_value;
-    FreyaValue result;
-    int returned;
-    size_t *count_ptr;
-} FreyaJitFrame;
-
-typedef int (*FreyaJitGeneralEntry)(FreyaJitContext *context,
-                                    FreyaJitFrame *frame);
-
-typedef struct FreyaJitCode FreyaJitCode;
-
 /* Implemented by the VM; scalar generated code calls it for Freya
    calls. Args are scalar bit patterns in parameter order. On
    failure the context error fields describe the diagnostic. */
@@ -165,6 +100,13 @@ void freya_jit_code_free(FreyaJitCode *code);
 /* Scalar bit-pattern conversion shared by VM and JIT paths. */
 int64_t freya_jit_value_bits(FreyaValue value);
 FreyaValue freya_jit_bits_value(FreyaTypeKind kind, int64_t bits);
+
+/* The interface table the VM calls through. The dependency runs
+   one way, JIT on VM: the JIT library's runtime helpers call the
+   VM opcode handlers, and the VM reaches native compilation only
+   through this table, which the embedder supplies in
+   FreyaVmOptions. Supplying NULL runs the bytecode VM only. */
+const FreyaJitInterface *freya_jit_interface(void);
 
 /* General-path runtime helpers, called from generated code with
    operands baked in as packed immediates. Each returns 0 on

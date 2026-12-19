@@ -1,5 +1,4 @@
 #include "checker/internal.h"
-#include "vm/bytecode.h"
 
 /* Closures, function references, iterator adapters, and builtin
    core methods. Kept separate from checker_expr.c so expression

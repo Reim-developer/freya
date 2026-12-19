@@ -1008,3 +1008,13 @@ void freya_jit_code_free(FreyaJitCode *code) {
     freya_jit_code_release_mapping(code);
     free(code);
 }
+
+const FreyaJitInterface *freya_jit_interface(void) {
+    static const FreyaJitInterface interface = {
+        freya_jit_compile,   freya_jit_code_kind,
+        freya_jit_code_entry, freya_jit_code_general_entry,
+        freya_jit_code_max_stack, freya_jit_code_free,
+        freya_jit_value_bits, freya_jit_bits_value,
+    };
+    return &interface;
+}

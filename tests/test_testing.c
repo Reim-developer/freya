@@ -1,5 +1,6 @@
 #include "checker/checker.h"
 #include "compiler/compiler.h"
+#include "jit/jit.h"
 #include "lexer/lexer.h"
 #include "parser/parser.h"
 #include "test_util.h"
@@ -72,6 +73,7 @@ static size_t run_tests(const char *source, int *statuses,
         options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
         options.program_args = NULL;
         options.program_arg_count = 0;
+        options.jit = freya_jit_interface();
         statuses[i] = compiled->tests[i].skip
                           ? -1
                           : freya_vm_run_test(arena, compiled, i,

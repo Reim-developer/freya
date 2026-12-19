@@ -5,6 +5,46 @@
 #include <stdint.h>
 #include <stdio.h>
 
+/* Types. void is an ordinary type kind, not a special case. */
+typedef enum {
+    FREYA_TYPE_VOID,
+    FREYA_TYPE_INT,
+    FREYA_TYPE_FLOAT,
+    FREYA_TYPE_I32,
+    FREYA_TYPE_U32,
+    FREYA_TYPE_U64,
+    FREYA_TYPE_F32,
+    FREYA_TYPE_CHAR, /* one Unicode scalar value, in int_value */
+    FREYA_TYPE_BOOL,
+    FREYA_TYPE_STRING,
+    FREYA_TYPE_ARRAY,
+    FREYA_TYPE_STRUCT,
+    FREYA_TYPE_ENUM,
+    FREYA_TYPE_RANGE,
+    FREYA_TYPE_FUNCTION,
+    FREYA_TYPE_TUPLE, /* element types in params */
+    FREYA_TYPE_ITERATOR,
+    FREYA_TYPE_MAP, /* type_args: key, value */
+    FREYA_TYPE_SET, /* type_args: element */
+    FREYA_TYPE_CELL,
+    FREYA_TYPE_PARAM,
+    FREYA_TYPE_ERROR
+} FreyaTypeKind;
+
+static inline int freya_kind_is_integer(FreyaTypeKind kind) {
+    return kind == FREYA_TYPE_INT || kind == FREYA_TYPE_I32 ||
+           kind == FREYA_TYPE_U32 || kind == FREYA_TYPE_U64;
+}
+static inline int freya_kind_is_signed_integer(FreyaTypeKind kind) {
+    return kind == FREYA_TYPE_INT || kind == FREYA_TYPE_I32;
+}
+static inline int freya_kind_is_float(FreyaTypeKind kind) {
+    return kind == FREYA_TYPE_FLOAT || kind == FREYA_TYPE_F32;
+}
+static inline int freya_kind_is_numeric(FreyaTypeKind kind) {
+    return freya_kind_is_integer(kind) || freya_kind_is_float(kind);
+}
+
 /* Source span: byte offset/length plus 1-based line and column. */
 typedef struct {
     size_t offset;

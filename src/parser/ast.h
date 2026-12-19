@@ -5,32 +5,6 @@
 
 #include <stddef.h>
 
-/* Types. void is an ordinary type kind, not a special case. */
-typedef enum {
-    FREYA_TYPE_VOID,
-    FREYA_TYPE_INT,
-    FREYA_TYPE_FLOAT,
-    FREYA_TYPE_I32,
-    FREYA_TYPE_U32,
-    FREYA_TYPE_U64,
-    FREYA_TYPE_F32,
-    FREYA_TYPE_CHAR, /* one Unicode scalar value, in int_value */
-    FREYA_TYPE_BOOL,
-    FREYA_TYPE_STRING,
-    FREYA_TYPE_ARRAY,
-    FREYA_TYPE_STRUCT,
-    FREYA_TYPE_ENUM,
-    FREYA_TYPE_RANGE,
-    FREYA_TYPE_FUNCTION,
-    FREYA_TYPE_TUPLE, /* element types in params */
-    FREYA_TYPE_ITERATOR,
-    FREYA_TYPE_MAP, /* type_args: key, value */
-    FREYA_TYPE_SET, /* type_args: element */
-    FREYA_TYPE_CELL,
-    FREYA_TYPE_PARAM,
-    FREYA_TYPE_ERROR
-} FreyaTypeKind;
-
 typedef struct FreyaType {
     FreyaTypeKind kind;
     struct FreyaType *elem; /* array element type */
@@ -41,20 +15,6 @@ typedef struct FreyaType {
     struct FreyaType *return_type; /* function types */
     FreyaSpan span;
 } FreyaType;
-
-static inline int freya_kind_is_integer(FreyaTypeKind kind) {
-    return kind == FREYA_TYPE_INT || kind == FREYA_TYPE_I32 ||
-           kind == FREYA_TYPE_U32 || kind == FREYA_TYPE_U64;
-}
-static inline int freya_kind_is_signed_integer(FreyaTypeKind kind) {
-    return kind == FREYA_TYPE_INT || kind == FREYA_TYPE_I32;
-}
-static inline int freya_kind_is_float(FreyaTypeKind kind) {
-    return kind == FREYA_TYPE_FLOAT || kind == FREYA_TYPE_F32;
-}
-static inline int freya_kind_is_numeric(FreyaTypeKind kind) {
-    return freya_kind_is_integer(kind) || freya_kind_is_float(kind);
-}
 
 int freya_type_equal(const FreyaType *a, const FreyaType *b);
 /* Writes a human-readable type name into buffer; returns buffer. */
@@ -143,6 +103,82 @@ typedef enum {
     FREYA_STD_READ_TEXT_FILE,
     FREYA_STD_WRITE_TEXT_FILE
 } FreyaStdFn;
+
+/* Core method ids: the checker resolves a method call to one of
+   these in FreyaExpr.core_method, the compiler emits it, and the
+   VM and JIT dispatch on it. The enum lives with the AST so the
+   checker needs no bytecode dependency. */
+typedef enum {
+    FREYA_CORE_ITER_MAP,
+    FREYA_CORE_ITER_FILTER,
+    FREYA_CORE_ITER_TAKE,
+    FREYA_CORE_ITER_SKIP,
+    FREYA_CORE_ITER_ENUMERATE,
+    FREYA_CORE_ITER_ZIP,
+    FREYA_CORE_ITER_COLLECT,
+    FREYA_CORE_ITER_COUNT,
+    FREYA_CORE_ITER_SUM_INT,
+    FREYA_CORE_ITER_SUM_FLOAT,
+    FREYA_CORE_ITER_ANY,
+    FREYA_CORE_ITER_ALL,
+    FREYA_CORE_ITER_FIND,
+    FREYA_CORE_ITER_FOR_EACH,
+    FREYA_CORE_ITER_FOLD,
+    FREYA_CORE_OPTION_IS_SOME,
+    FREYA_CORE_OPTION_IS_NONE,
+    FREYA_CORE_OPTION_UNWRAP_OR,
+    FREYA_CORE_OPTION_EXPECT,
+    FREYA_CORE_OPTION_MAP,
+    FREYA_CORE_OPTION_AND_THEN,
+    FREYA_CORE_RESULT_IS_OK,
+    FREYA_CORE_RESULT_IS_ERR,
+    FREYA_CORE_RESULT_UNWRAP_OR,
+    FREYA_CORE_RESULT_EXPECT,
+    FREYA_CORE_RESULT_MAP,
+    FREYA_CORE_RESULT_AND_THEN,
+    FREYA_CORE_ARRAY_PUSH,
+    FREYA_CORE_ARRAY_POP,
+    FREYA_CORE_ARRAY_INSERT,
+    FREYA_CORE_ARRAY_REMOVE,
+    FREYA_CORE_ARRAY_CONTAINS,
+    FREYA_CORE_ARRAY_SORT,
+    FREYA_CORE_ARRAY_REVERSE,
+    FREYA_CORE_ARRAY_JOIN,
+    FREYA_CORE_STRING_SPLIT,
+    FREYA_CORE_STRING_TRIM,
+    FREYA_CORE_STRING_STARTS_WITH,
+    FREYA_CORE_STRING_ENDS_WITH,
+    FREYA_CORE_STRING_CONTAINS,
+    FREYA_CORE_STRING_REPLACE,
+    FREYA_CORE_STRING_UPPER,
+    FREYA_CORE_STRING_LOWER,
+    FREYA_CORE_STRING_PARSE_INT,
+    FREYA_CORE_STRING_PARSE_FLOAT,
+    FREYA_CORE_STRING_PARSE_I32,
+    FREYA_CORE_STRING_PARSE_U32,
+    FREYA_CORE_STRING_PARSE_U64,
+    FREYA_CORE_STRING_PARSE_F32,
+    FREYA_CORE_WRAPPING_ADD,
+    FREYA_CORE_WRAPPING_SUB,
+    FREYA_CORE_WRAPPING_MUL,
+    FREYA_CORE_STRING_BYTE_LEN,
+    FREYA_CORE_STRING_BYTES,
+    FREYA_CORE_STRING_BYTE_AT,
+    FREYA_CORE_STRING_CHARS,
+    FREYA_CORE_MAP_GET,
+    FREYA_CORE_MAP_INSERT,
+    FREYA_CORE_MAP_REMOVE,
+    FREYA_CORE_MAP_CONTAINS,
+    FREYA_CORE_MAP_KEYS,
+    FREYA_CORE_MAP_VALUES,
+    FREYA_CORE_MAP_ENTRIES,
+    FREYA_CORE_SET_ADD,
+    FREYA_CORE_SET_REMOVE,
+    FREYA_CORE_SET_CONTAINS,
+    FREYA_CORE_SET_ELEMENTS,
+    FREYA_CORE_COLLECTION_IS_EMPTY,
+    FREYA_CORE_COLLECTION_CLEAR
+} FreyaCoreMethod;
 
 typedef struct FreyaExpr FreyaExpr;
 
@@ -384,7 +420,7 @@ typedef struct {
     FreyaType *type;
 } FreyaStructField;
 
-typedef struct {
+typedef struct FreyaStructDecl {
     const char *name;
     FreyaSpan span;
     int is_pub;
@@ -400,7 +436,7 @@ typedef struct {
     FreyaType *payload; /* NULL for a unit variant */
 } FreyaEnumVariant;
 
-typedef struct {
+typedef struct FreyaEnumDecl {
     const char *name;
     FreyaSpan span;
     int is_pub;

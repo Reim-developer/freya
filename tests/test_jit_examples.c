@@ -70,6 +70,8 @@ static Run run_example(const char *path, int jit_enabled) {
             options.jit_threshold = 1;
             options.program_args = NULL;
             options.program_arg_count = 0;
+            options.jit =
+                jit_enabled ? freya_jit_interface() : NULL;
             run.status = freya_vm_run_with_options(
                 arena, compiled, &diags, capture, options, &run.stats);
             freya_compiled_program_free(compiled);

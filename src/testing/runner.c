@@ -18,6 +18,7 @@
 #include "compiler/compiler.h"
 #include "core/core.h"
 #include "module/loader.h"
+#include "jit/jit.h"
 #include "vm/vm.h"
 
 /* The freya test runner: discovery, per-file loading, and
@@ -291,6 +292,9 @@ static void run_file(const char *path, const FreyaTestOptions *options,
             vm_options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
             vm_options.program_args = NULL;
             vm_options.program_arg_count = 0;
+            vm_options.jit = options->jit_enabled
+                                 ? freya_jit_interface()
+                                 : NULL;
             result = freya_vm_run_test(arena, compiled, i,
                                        &test_diags, capture,
                                        vm_options);

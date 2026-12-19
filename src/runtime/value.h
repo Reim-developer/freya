@@ -5,7 +5,13 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "parser/ast.h"
+#include "core/core.h"
+
+/* Declaration types are defined by the parser AST; runtime values
+   only borrow pointers to them, so forward declarations keep the
+   runtime library free of a parser dependency. */
+typedef struct FreyaStructDecl FreyaStructDecl;
+typedef struct FreyaEnumDecl FreyaEnumDecl;
 
 /* Runtime values and single-threaded reference counting.
  *
