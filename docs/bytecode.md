@@ -96,6 +96,11 @@ on the right.
 | EQ_TUPLE, NE_TUPLE | | `tuple tuple -> bool` | Element-wise equality, recursive over scalar, range, enum, and tuple elements. |
 | CONTAINS_TUPLE | | `tuple array -> bool` | Array membership by tuple equality. |
 | YIELD | | `value ->` | Suspend the running generator, handing the value to the pull that resumed it. Emitted only in generator bodies, where the generator frame is the sole frame at the statement boundary. Never JIT-compiled. |
+| TO_STRING_CHAR | | `char -> string` | Format one codepoint as UTF-8; interpolation concatenates pieces with CONCAT. |
+| FORMAT_VALUE | u16 width, u16 precision+1 | `scalar/string -> string` | Interpolation format spec: left-pad with spaces to width codepoints; precision is decimal places for floats and a codepoint cap for strings and chars. Precision 0 in the operand means no precision. |
+| BUILD_COLLECTION | u8 is-map, u16 count | `key value... / element... -> collection` | Build a Map (count key/value pairs) or Set (count elements) literal, insertion-ordered with duplicate keys taking the last value at the first position. |
+| EQ_COLLECTION | | `collection collection -> bool` | Order-insensitive map/set equality. |
+| CONTAINS_COLLECTION | | `element collection -> bool` | Map key or set element membership (`in`). |
 | CALL_CORE_METHOD | u16 method, u16 argc, u16 writeback slot, u16 aux | `receiver arg... -> value` | Call a builtin iterator, Option/Result, array, or string method. The writeback slot receives the mutated array for mutating array methods (0xFFFF when none); aux is the concrete enum or `Pair` struct index the result needs. |
 
 ## Compilation notes

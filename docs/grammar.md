@@ -14,7 +14,7 @@ function, never an entry point.
 module      = { import | declaration } ;
 import      = "import" string-literal "as" ident ;
 declaration = [ "pub" ] ( function | generator-function | struct
-            | enum | alias | const )
+            | enum | trait | alias | const )
             | impl ;
 generator-function = "generator" function ;
 alias       = "type" ident "=" type ;
@@ -32,11 +32,14 @@ impl        = "impl" [ type-params ] type ":"
               { function } "end" ;
 type        = base-type { "[" "]" } ;
 tuple-type  = "(" type "," [ type { "," type } [ "," ] ] ")" ;
-base-type   = "void" | "int" | "float" | "bool" | "string" | "range"
+base-type   = "void" | "int" | "float" | "i32" | "u32" | "u64"
+            | "f32" | "char" | "bool" | "string" | "range"
             | ident [ type-args ]
             | ident "." ident [ type-args ]
             | "fn" "(" [ type { "," type } ] ")" "->" type
             | "Iterator" "<" type ">"
+            | "Map" "<" type "," type ">"
+            | "Set" "<" type ">"
             | "(" type ")"
             | tuple-type ;
 type-args   = "<" type { "," type } ">" ;
@@ -52,9 +55,11 @@ checking; recursive aliases are an error. A constant has an `int`,
 `float`, `bool`, or `string` type and a literal value (a leading `-`
 is allowed on numeric literals); it is read like an immutable
 variable and cannot be assigned or captured mutably. The names
-`Option`, `Result`, `Pair`, `Iterator`, `Some`, `None`, `Ok`, and
-`Err` are reserved for the builtin types and variants below. An
-array of functions needs parentheses, `(fn(int) -> int)[]`, because
+`Option`, `Result`, `Pair`, `Iterator`, `Map`, `Set`, `JsonValue`,
+`Some`, `None`, `Ok`, and `Err` are reserved for the builtin types
+and variants below, as are the builtin trait names (`Add`, `Sub`,
+`Mul`, `Div`, `Mod`, `Neg`, `Eq`, `Ord`, `Hash`) and the keywords
+`generator` and `yield`. An array of functions needs parentheses, `(fn(int) -> int)[]`, because
 `fn(int) -> int[]` is a function returning an array.
 
 ## Modules
@@ -72,8 +77,8 @@ end
   search paths and no package manager.
 - Declarations are private to their module by default. `pub function`,
   `pub struct`, `pub enum`, `pub type`, and `pub const` export a
-  declaration. Impl blocks are
-  not exported as declarations; methods travel with the receiver type,
+  declaration, as are `pub generator function` and `pub trait`.
+  Impl blocks are not exported as declarations; methods travel with the receiver type,
   so a `pub struct` iterator can be used by importing modules.
 - Imported declarations are reached through the module alias:
   `math.add(1, 2)`, `math.Box<int>`, `math.Box<int> { value: 1 }`,
@@ -429,10 +434,10 @@ Width and precision are at most 1000.
 - Struct literals must set every field exactly once, with matching
   types. Structs copy by value on assignment, argument passing, and
   return. Arrays are shared references.
-- Builtins: `print` takes one numeric, `bool`, or `string` value and
-  returns `void`; `len` takes a string, array, or range and returns
-  `int`. `assert(condition)` and `assert(condition, message)`
-  return `void` and raise a runtime error carrying the message when
+- Builtins: `print` takes one numeric, `bool`, `char`, or `string`
+  value and returns `void`; `len` takes a string, array, range,
+  map, or set and returns `int`. `assert(condition)` and
+  `assert(condition, message)` return `void` and raise a runtime error carrying the message when
   the condition is false. `abs`, `min`, and `max` take matching
   numeric values (`abs` takes one) and return the same type;
   `sqrt`, `floor`, and `ceil` take one `float` or `f32` and return
@@ -1109,8 +1114,14 @@ string bytes, and `std.read_file` validates them as UTF-8.
 - Trait objects and supertraits: dispatch is static, bounds list
   every trait explicitly, and generic code that needs dynamic
   behavior passes closures instead.
-- Async, FFI, a package manager, and multithreading are out of
-  scope for this version.
+- Async, concurrency, threads, and FFI are out of scope for this
+  version. Generators are the cooperative, single-threaded
+  suspension mechanism; there is no value sent back into a
+  generator, no `yield` delegation syntax, and no generator
+  methods.
+- There is no package manager, LSP, formatter, debugger, or REPL,
+  and no macros, inheritance, exceptions, or null: `Option` and
+  `Result` with `match` and `?` are the explicit forms.
 
 ## Deliberately absent operators
 
@@ -1142,8 +1153,9 @@ string bytes, and `std.read_file` validates them as UTF-8.
 - `print` writes the value followed by a newline. `bool` prints as
   `true` or `false`. `float` prints with the equivalent of C `%.15g`,
   so `3.0` prints as `3`.
-- Heap values (strings, arrays, struct field storage, closure
-  environments, iterator adapter state, and captured `var` cells)
+- Heap values (strings, arrays, struct field storage, enum
+  payloads, closure environments, iterator adapter and generator
+  state, map and set tables, and captured `var` cells)
   are
   reference-counted and released deterministically when their last
   reference goes away: at scope exit, on reassignment, and when a
@@ -1163,7 +1175,8 @@ string bytes, and `std.read_file` validates them as UTF-8.
   needed for correctness.
 - Reference counting and cycle collection are single-threaded.
   Execution is single-threaded; no atomic counting is implied.
-  Cooperative asynchronous execution, if added, shares this model.
+  Generators suspend and resume cooperatively on the same thread
+  and share this model.
 
 ## Command line
 

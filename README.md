@@ -40,6 +40,12 @@ freya run examples/stdlib.frey
 freya run examples/reexport/main.frey
 freya run examples/generators.frey
 freya run examples/json.frey
+freya run examples/structs.frey
+freya run examples/traits.frey
+freya run examples/patterns.frey
+freya run examples/numeric.frey
+freya run examples/unicode.frey
+freya run examples/collections.frey
 ```
 
 `run` type-checks, compiles, and executes `main`;
@@ -61,11 +67,15 @@ ctest --test-dir build
 
 ## Language summary
 
-- Types: `int` (64-bit), `float` (double), `bool`, `string`, `void`,
-  `range`, arrays `T[]`, function types `fn(int) -> int`, lazy
+- Types: `int` (64-bit), `i32`, `u32`, `u64`, `float` (double),
+  `f32`, `bool`, `char` (one Unicode scalar), `string` (valid
+  UTF-8, codepoint semantics), `void`, `range`, arrays `T[]`,
+  `Map<K, V>`, `Set<T>`, function types `fn(int) -> int`, lazy
   `Iterator<T>`, user `struct` types, and user `enum` types with
-  payload variants. `Option<T>`, `Result<T, E>`, and
-  `Pair<A, B>` are builtin. Tuples `(int, string)` are general:
+  payload variants. `Option<T>`, `Result<T, E>`, `Pair<A, B>`, and
+  `JsonValue` are builtin. Sized literals carry a suffix
+  (`42i32`, `1.5f32`); arithmetic is checked, with explicit
+  `wrapping_add`/`wrapping_sub`/`wrapping_mul` forms. Tuples `(int, string)` are general:
   numeric index `pair.0`, destructuring
   `let (q: int, r: int) = divmod(17, 5)`. An array of functions is written
   `(fn(int) -> int)[]`. `void` is an ordinary type, valid as a
@@ -77,7 +87,9 @@ ctest --test-dir build
   Traits with bounds (`function describe<T: Show>(...)`), default
   methods, and static dispatch constrain generic code, and the
   builtin `Add`/`Sub`/`Mul`/`Div`/`Mod`/`Neg`/`Eq`/`Ord` traits
-  overload operators for user types. Compilation is by
+  overload operators for user types, `Iterator<Item>` is the
+  iteration protocol, and `Hash` bounds map keys and set
+  elements. Compilation is by
   monomorphization.
 - Modules: `import "math.frey" as math`, declarations private by
   default, `pub` exports, qualified access `math.add(1, 2)`.
@@ -89,8 +101,11 @@ ctest --test-dir build
   (`values: int...`, collected into an array). Function values
   always take every argument explicitly.
 - Strings interpolate scalar expressions: `"hello, {name}!
-  n={n + 1}"`, formatted as `print` formats them; `{{` is a
-  literal brace.
+  n={n + 1}"`, formatted as `print` formats them, with an optional
+  `{expr:width.precision}` spec; `{{` is a literal brace. `len`
+  counts codepoints; byte access is explicit (`byte_len()`,
+  `bytes()`, `byte_at(i)`, `chars()`,
+  `std.string_from_bytes(...)`).
 - Core stdlib in the `std` namespace, no import needed: file text
   read/write as `Result`, stdin line, argv, env, wall time, sleep,
   seeded random, `std.exit(code)`, and JSON:
@@ -110,7 +125,7 @@ ctest --test-dir build
   so mutation is visible outside and across closures. Closures escape,
   and cycles through closure environments are collected.
 - Iterator adapters are lazy methods on arrays, strings, ranges,
-  `Iterator<T>`, and user iterators: `map`, `filter`, `take`, `skip`,
+  maps, sets, `Iterator<T>`, and user iterators: `map`, `filter`, `take`, `skip`,
   `enumerate`, and `zip` build an `Iterator<T>`; `collect`, `count`,
   `sum`, `any`, `all`, `find`, `for_each`, and `fold`/`reduce` consume it.
   `for` also iterates an `Iterator<T>` directly.
@@ -130,8 +145,13 @@ ctest --test-dir build
   `is_ok`, `is_err`, `unwrap_or`, `expect`, `map`, `and_then`),
   arrays (`push`, `pop`, `insert`, `remove`, `contains`, stable
   `sort`, `reverse`, `join`), and strings (`split`, `trim`,
-  `starts_with`, `ends_with`, `contains`, `replace`, ASCII
-  `upper`/`lower`, `parse_int`, `parse_float`). Mutating array
+  `starts_with`, `ends_with`, `contains`, `replace`,
+  Unicode-aware `upper`/`lower`, `parse_int`, `parse_i32`,
+  `parse_u32`, `parse_u64`, `parse_float`, `parse_f32`), and
+  collections (`Map` `get`/`insert`/`remove`/`contains`/`keys`/
+  `values`/`entries`, `Set` `add`/`remove`/`contains`/
+  `elements`, both insertion-ordered shared references with
+  literal syntax `Map<string, int> { "a": 1 }`). Mutating array
   methods require a `var` receiver and write back a new array;
   aliases do not observe the mutation. `sort` and `reverse` also
   return the receiver array for chaining.
@@ -144,7 +164,8 @@ ctest --test-dir build
 - Functions may be called before their definition. A non-void function
   must return on every path.
 - Control flow: `if`/`elif`/`else`, `while`, `for x: T in iterable:`
-  over arrays, strings, ranges, and user iterators, exhaustive
+  over arrays, strings, ranges, maps, sets, `Iterator<T>` values
+  (including generators), and user iterators, exhaustive
   `match` as expression and statement with nested variant, tuple,
   and struct patterns, guards, literal and range patterns, and
   binding and at-patterns, `break`, `continue`.
@@ -153,17 +174,21 @@ ctest --test-dir build
   `cond ? a : b`, membership `in`/`not in`, slicing `a[start..end]`,
   string repeat, compound assignment, and statement `++`/`--`.
   Precedence and semantics are specified in docs/grammar.md.
-- Methods live in `impl` blocks; the iterator protocol is a `next`
-  method returning `Option<T>`. Structs and enums copy by value;
-  arrays and strings are shared references.
+- Methods live in `impl` blocks; the iterator protocol is an
+  `impl Iterator<T> for Type` with a `next(var self)` method
+  returning `Option<T>` (an inherent `next` alone does not make a
+  type iterable). Structs and enums copy by value; arrays, strings,
+  maps, and sets are shared references.
 - Memory is reference-counted with automatic cycle collection: heap
   values are released deterministically when their last reference
   goes away, and unreachable reference cycles are reclaimed without
   user action. No weak references are needed for correctness.
-- Builtins: `print(value)`, `len(array_string_or_range)`, `int(float)`,
-  `float(int)`, `assert(bool)` and `assert(bool, string)`, and math
-  `abs`, `min`, `max` (int or float), `sqrt`, `floor`, `ceil`, and
-  `pow` (float).
+- Builtins: `print(value)`, `len(string_array_range_map_or_set)`,
+  explicit checked conversions `int(x)`, `i32(x)`, `u32(x)`,
+  `u64(x)`, `float(x)`, `f32(x)`, and `char(n)`, `assert(bool)`
+  and `assert(bool, string)`, and math `abs`, `min`, `max`
+  (matching numeric types), `sqrt`, `floor`, `ceil`, and `pow`
+  (float types).
 - Comments start with `#`. Statements end at a newline; an expression
   may continue on the next line after an operator, inside brackets,
   or before a `.method` in a chain.
