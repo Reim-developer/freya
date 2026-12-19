@@ -380,6 +380,7 @@ cc_library(
 cc_library(
     name = "freya_tools",
     srcs = [
+        "src/tools/debug.c",
         "src/tools/format.c",
         "src/tools/repl.c",
     ],

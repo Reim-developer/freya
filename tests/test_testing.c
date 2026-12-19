@@ -69,6 +69,8 @@ static size_t run_tests(const char *source, int *statuses,
     capture = tmpfile();
     for (i = 0; i < count && i < max_statuses; i++) {
         FreyaVmOptions options;
+
+        memset(&options, 0, sizeof options);
         options.jit_enabled = 1;
         options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
         options.program_args = NULL;

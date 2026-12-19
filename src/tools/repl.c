@@ -130,6 +130,8 @@ static int run_session(const Session *session, const char *extra_decl,
     }
     {
         FreyaVmOptions options;
+
+        memset(&options, 0, sizeof options);
         options.jit_enabled = 1;
         options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
         options.program_args = NULL;

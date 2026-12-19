@@ -24,6 +24,7 @@ static void print_usage(FILE *out) {
           "                  [--filter <text>] [path ...]\n"
           "       freya fmt [--check] <file.frey> [file.frey ...]\n"
           "       freya repl\n"
+          "       freya debug <file.frey>\n"
           "       freya --help\n"
           "       freya --version\n",
           out);
@@ -94,6 +95,8 @@ static int run_command(const char *path) {
         }
         {
             FreyaVmOptions options;
+
+            memset(&options, 0, sizeof options);
             options.jit_enabled = jit_enabled;
             options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
             options.program_args = program_args;
@@ -233,6 +236,9 @@ int main(int argc, char **argv) {
     }
     if (argc == 2 && strcmp(argv[1], "repl") == 0) {
         return freya_repl_command(stdin, stdout, stderr);
+    }
+    if (argc == 3 && strcmp(argv[1], "debug") == 0) {
+        return freya_debug_command(argv[2], stdin, stdout, stderr);
     }
     if (argc >= 3 && strcmp(argv[1], "run") == 0) {
         program_args = (const char *const *)(argv + 3);

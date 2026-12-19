@@ -45,6 +45,10 @@ typedef struct {
     uint64_t rng_state;
     int exited;
     int exit_code;
+    /* Debugger line-change tracking: the last event reported. */
+    const FreyaCompiledFunction *debug_last_function;
+    size_t debug_last_line;
+    size_t debug_last_depth;
 } FreyaVm;
 
 void *freya_vm_xrealloc(void *ptr, size_t size);

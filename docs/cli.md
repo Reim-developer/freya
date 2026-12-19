@@ -155,6 +155,35 @@ have exactly the language's own semantics. The cost of that model
 is honest: side effects outside stdout, such as writing a file,
 repeat on later inputs.
 
+## freya debug
+
+```text
+$ freya debug main.frey
+main.frey:6 in main
+(freya-db) break 3
+breakpoint at line 3
+(freya-db) continue
+main.frey:3 in add
+(freya-db) locals
+  $0 = 20
+  $1 = 22
+  $2 = 42
+(freya-db) continue
+42
+```
+
+Runs the program on the bytecode VM under a pdb-style command
+loop. The JIT is disabled while debugging, so every source line
+is observable; semantics are otherwise identical. Execution
+pauses at the first line of `main`. Commands are `break <line>`,
+`step` (into calls), `next` (over calls), `continue`, `locals`,
+`print <slot>`, and `quit`, with the one-letter forms `b`, `s`,
+`n`, `c`, `l`, `p`, `q`. Local slots are numbered rather than
+named: compiled functions do not retain local names. End of input
+quits, as in pdb. The underlying mechanism is a VM hook invoked
+at every source-line change, exposed to embedders as
+`FreyaVmOptions.debug_hook` in `freya/vm.h`.
+
 ## Building and installing
 
 ```sh

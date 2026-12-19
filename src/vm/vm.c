@@ -545,7 +545,37 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
         const FreyaChunk *chunk = &frame->function->chunk;
         size_t offset = frame->ip;
         FreyaSpan span = chunk->spans[offset];
-        FreyaOpcode opcode = (FreyaOpcode)chunk->code[frame->ip++];
+        FreyaOpcode opcode;
+        if (vm->options.debug_hook != NULL &&
+            (frame->function != vm->debug_last_function ||
+             span.line != vm->debug_last_line ||
+             vm->frame_count != vm->debug_last_depth)) {
+            FreyaDebugEvent event;
+            vm->debug_last_function = frame->function;
+            vm->debug_last_line = span.line;
+            vm->debug_last_depth = vm->frame_count;
+            event.function_name = frame->function->name;
+            event.file = frame->function->file;
+            event.line = span.line;
+            event.column = span.column;
+            event.depth = vm->frame_count;
+            event.locals = vm->stack + frame->base;
+            event.local_count = frame->function->max_locals;
+            if (vm->options.debug_hook(vm->options.debug_userdata,
+                                       &event)) {
+                vm->exited = 1;
+                vm->exit_code = 0;
+                vm->failed = 1;
+                return;
+            }
+            /* The hook may have run Freya code of its own in a
+               future extension; re-read the frame. */
+            frame = &vm->frames[vm->frame_count - 1];
+            chunk = &frame->function->chunk;
+            offset = frame->ip;
+            span = chunk->spans[offset];
+        }
+        opcode = (FreyaOpcode)chunk->code[frame->ip++];
         switch (opcode) {
         case FREYA_OPCODE_CONST: {
             uint16_t index = freya_vm_read_u16(chunk, &frame->ip);
@@ -1154,6 +1184,8 @@ int freya_vm_run_test(FreyaArena *arena,
 int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
                  FreyaDiagList *diags, FILE *out) {
     FreyaVmOptions options;
+
+    memset(&options, 0, sizeof options);
     options.jit_enabled = 1;
     options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
     options.program_args = NULL;

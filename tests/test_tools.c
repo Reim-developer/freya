@@ -187,6 +187,46 @@ static void test_repl_errors_do_not_commit(void) {
                 "5\n", "error");
 }
 
+
+static void test_debug_breakpoint_step_locals(void) {
+    const char *path = "test_debug_fixture.frey";
+    FILE *fixture = fopen(path, "wb");
+    FILE *in = tmpfile();
+    FILE *out = tmpfile();
+    FILE *err = tmpfile();
+    char buffer[4096];
+    size_t got;
+    TEST_ASSERT_NOT_NULL(fixture);
+    fputs("function add(a: int, b: int) -> int:\n"
+          "\tvar sum: int = a + b\n"
+          "\treturn sum\n"
+          "end\n"
+          "function main() -> void:\n"
+          "\tvar total: int = add(20, 22)\n"
+          "\tprint(total)\n"
+          "end\n",
+          fixture);
+    fclose(fixture);
+    TEST_ASSERT_NOT_NULL(in);
+    TEST_ASSERT_NOT_NULL(out);
+    TEST_ASSERT_NOT_NULL(err);
+    fputs("break 3\ncontinue\nlocals\nprint 2\ncontinue\n", in);
+    rewind(in);
+    TEST_ASSERT_EQUAL_INT(0, freya_debug_command(path, in, out, err));
+    fflush(out);
+    rewind(out);
+    got = fread(buffer, 1, sizeof buffer - 1, out);
+    buffer[got] = '\0';
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "breakpoint at line 3"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, ":3 in add"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "$2 = 42"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "42\n"));
+    fclose(in);
+    fclose(out);
+    fclose(err);
+    remove(path);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_format_indentation_and_spacing);
@@ -196,5 +236,6 @@ int main(void) {
     RUN_TEST(test_format_preserves_behavior);
     RUN_TEST(test_repl_persistent_bindings_and_multiline);
     RUN_TEST(test_repl_errors_do_not_commit);
+    RUN_TEST(test_debug_breakpoint_step_locals);
     return UNITY_END();
 }

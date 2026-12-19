@@ -6,7 +6,8 @@
 
 #include "freya/core.h"
 
-/* Developer tools behind the freya fmt and freya repl commands. Each entry point is explicit about its streams and
+/* Developer tools behind the freya fmt, freya repl, and freya debug
+   commands. Each entry point is explicit about its streams and
    returns a process exit status: 0 on success, 1 on a program or
    formatting error, 2 on a usage or file error. */
 
@@ -32,5 +33,12 @@ int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err);
    blocks continue until their end. Prompts are printed only when
    in is a terminal. */
 int freya_repl_command(FILE *in, FILE *out, FILE *err);
+
+/* freya debug <file.frey>: runs the program on the bytecode VM
+   (the JIT is disabled, so every line is observable) under a
+   pdb-style command loop read from in: break, step, next,
+   continue, locals, print, quit. */
+int freya_debug_command(const char *path, FILE *in, FILE *out,
+                        FILE *err);
 
 #endif

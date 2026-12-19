@@ -66,6 +66,8 @@ static Run run_example(const char *path, int jit_enabled) {
             run.status = 2;
         } else {
             FreyaVmOptions options;
+
+            memset(&options, 0, sizeof options);
             options.jit_enabled = jit_enabled;
             options.jit_threshold = 1;
             options.program_args = NULL;
