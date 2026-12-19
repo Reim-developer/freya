@@ -260,7 +260,33 @@ static FreyaType *parse_type(Parser *parser) {
         type = new_type(parser, FREYA_TYPE_STRUCT, name->span);
         type->struct_name = name->text;
     }
-    if (name->text != NULL && strcmp(name->text, "Iterator") == 0 &&
+    if (name->text != NULL &&
+        (strcmp(name->text, "Map") == 0 ||
+         strcmp(name->text, "Set") == 0) &&
+        type->module_alias == NULL && check(parser, FREYA_TOK_LT)) {
+        FreyaType *collection = new_type(
+            parser,
+            strcmp(name->text, "Map") == 0 ? FREYA_TYPE_MAP
+                                           : FREYA_TYPE_SET,
+            name->span);
+        collection->struct_name = name->text;
+        advance(parser);
+        skip_newlines(parser);
+        for (;;) {
+            FreyaType *arg;
+            parser->depth++;
+            arg = parse_type(parser);
+            parser->depth--;
+            FREYA_VEC_PUSH(parser->arena, &collection->type_args,
+                           FreyaType *, arg);
+            skip_newlines(parser);
+            if (!match(parser, FREYA_TOK_COMMA)) break;
+            skip_newlines(parser);
+        }
+        skip_newlines(parser);
+        expect_gt(parser);
+        type = collection;
+    } else if (name->text != NULL && strcmp(name->text, "Iterator") == 0 &&
         type->module_alias == NULL && check(parser, FREYA_TOK_LT)) {
         FreyaType *iterator = new_type(parser, FREYA_TYPE_ITERATOR, name->span);
         advance(parser);
@@ -438,6 +464,45 @@ static FreyaExpr *parse_expr(Parser *parser);
 static FreyaExpr *parse_binary(Parser *parser, int min_precedence);
 static FreyaExpr *parse_conditional_no_range(Parser *parser);
 static void parse_block(Parser *parser, FreyaVec *body);
+
+
+/* Parses { k: v, ... } for Map or { x, ... } for Set into a
+   collection literal whose text/type_args are already set. */
+static FreyaExpr *parse_collection_literal_body(Parser *parser,
+                                                FreyaExpr *expr) {
+    int is_map = strcmp(expr->text, "Map") == 0;
+    advance(parser); /* { */
+    skip_newlines(parser);
+    if (!check(parser, FREYA_TOK_RBRACE)) {
+        for (;;) {
+            FreyaExpr *entry;
+            parser->depth++;
+            entry = parse_expr(parser);
+            parser->depth--;
+            FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *,
+                           entry);
+            skip_newlines(parser);
+            if (is_map) {
+                FreyaExpr *value;
+                expect(parser, FREYA_TOK_COLON,
+                       "':' between map key and value");
+                skip_newlines(parser);
+                parser->depth++;
+                value = parse_expr(parser);
+                parser->depth--;
+                FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *,
+                               value);
+                skip_newlines(parser);
+            }
+            if (!match(parser, FREYA_TOK_COMMA)) break;
+            skip_newlines(parser);
+            if (check(parser, FREYA_TOK_RBRACE)) break;
+        }
+    }
+    skip_newlines(parser);
+    expect(parser, FREYA_TOK_RBRACE, "'}'");
+    return expr;
+}
 
 /* Parses { field: value, ... } into a struct literal expression whose
    text/module_alias/type_args are already set. */
@@ -1249,12 +1314,24 @@ static FreyaExpr *parse_postfix(Parser *parser) {
                     expr = parse_enum_variant_tail(parser, callee, alias,
                                                    type_args, span);
                 } else if (check(parser, FREYA_TOK_LBRACE)) {
+                    int is_collection =
+                        alias == NULL &&
+                        (strcmp(callee, "Map") == 0 ||
+                         strcmp(callee, "Set") == 0);
                     FreyaExpr *literal = new_expr(
-                        parser, FREYA_EXPR_STRUCT_LITERAL, span);
+                        parser,
+                        is_collection
+                            ? FREYA_EXPR_COLLECTION_LITERAL
+                            : FREYA_EXPR_STRUCT_LITERAL,
+                        span);
                     literal->text = callee;
                     literal->module_alias = alias;
                     literal->type_args = type_args;
-                    expr = parse_struct_literal_body(parser, literal);
+                    expr = is_collection
+                               ? parse_collection_literal_body(parser,
+                                                               literal)
+                               : parse_struct_literal_body(parser,
+                                                           literal);
                 } else if (!check(parser, FREYA_TOK_LPAREN)) {
                     FreyaExpr *reference =
                         new_expr(parser, FREYA_EXPR_FUNCTION_REF, span);
@@ -2321,6 +2398,12 @@ static void add_builtin_traits(Parser *parser, FreyaProgram *program) {
     add_builtin_trait(parser, program, "Ord", NULL, "cmp", 0, 1,
                       new_type(parser, FREYA_TYPE_INT,
                                freya_span_make(0, 0, 1, 1)));
+    /* Hash is a marker bound for map keys and set elements. The
+       hash method is not callable; hashing is builtin for the
+       hashable types and user impls are rejected. */
+    add_builtin_trait(parser, program, "Hash", NULL, "hash", 0, 0,
+                      new_type(parser, FREYA_TYPE_U64,
+                               freya_span_make(0, 0, 1, 1)));
     option_item = builtin_named_type(parser, "Option");
     FREYA_VEC_PUSH(parser->arena, &option_item->type_args, FreyaType *,
                    builtin_named_type(parser, "Item"));
@@ -2495,6 +2578,17 @@ int freya_type_equal(const FreyaType *a, const FreyaType *b) {
         return a->struct_name != NULL && b->struct_name != NULL &&
                strcmp(a->struct_name, b->struct_name) == 0;
     }
+    if (a->kind == FREYA_TYPE_MAP || a->kind == FREYA_TYPE_SET) {
+        if (a->type_args.count != b->type_args.count) return 0;
+        for (i = 0; i < a->type_args.count; i++) {
+            if (!freya_type_equal(
+                    *(FreyaType *const *)freya_vec_get(&a->type_args, i),
+                    *(FreyaType *const *)freya_vec_get(&b->type_args, i))) {
+                return 0;
+            }
+        }
+        return 1;
+    }
     if (a->kind == FREYA_TYPE_STRUCT || a->kind == FREYA_TYPE_ENUM) {
         if (a->struct_name == NULL || b->struct_name == NULL ||
             strcmp(a->struct_name, b->struct_name) != 0 ||
@@ -2567,6 +2661,8 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
         snprintf(buffer, size, "%s",
                  type->struct_name == NULL ? "?" : type->struct_name);
         break;
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET:
     case FREYA_TYPE_STRUCT:
     case FREYA_TYPE_ENUM: {
         size_t used;

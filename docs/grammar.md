@@ -768,8 +768,10 @@ end
   (`add`/`sub`/`mul`/`div`/`mod(self, other) -> Self`), `Neg`
   (`neg(self) -> Self`), `Eq` (`eq(self, other) -> bool`), `Ord`
   (`cmp(self, other) -> int`, returning negative, zero, or
-  positive), and `Iterator<Item>` (`next(var self) ->
-  Option<Item>`). Their names are reserved and cannot be
+  positive), `Iterator<Item>` (`next(var self) -> Option<Item>`),
+  and `Hash`, a marker bound for map keys and set elements whose
+  `hash` method is not callable and which cannot be implemented.
+  Their names are reserved and cannot be
   redeclared. Implementing them overloads the operators `+ - * /
   %`, unary `-`, `==` and `!=` (through `Eq`), `< <= > >=`
   (through `Ord.cmp` compared with zero), and the compound
@@ -825,8 +827,10 @@ end
 
 ## Iterator adapters
 
-Adapters are methods on arrays, strings, ranges, `Iterator<T>`, and
-user iterators. The transforming adapters are lazy: they build an
+Adapters are methods on arrays, strings, ranges, maps, sets,
+`Iterator<T>`, and user iterators. Map adapters iterate
+`(K, V)` entry tuples and set adapters iterate elements, both
+over a snapshot taken when the adapter is created. The transforming adapters are lazy: they build an
 `Iterator<T>` value and run no user code until a terminal operation
 or `for` pulls elements.
 
@@ -862,6 +866,67 @@ or `for` pulls elements.
 - `for x: T in iterator:` consumes an `Iterator<T>` directly.
   Adapter element types are inferred from the receiver and the
   closure types; there are no explicit type arguments on adapters.
+
+## Collections
+
+`Map<K, V>` and `Set<T>` are builtin generic hash collections
+with literal syntax:
+
+```text
+let scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
+let seen: Set<int> = Set<int> { 3, 1, 3 }
+let empty: Map<string, int> = Map<string, int> {}
+```
+
+- Iteration is in insertion order, deterministically: `for`,
+  adapters, `keys()`, `values()`, `entries()`, and `elements()`
+  all observe the order entries were first inserted. Inserting an
+  existing key replaces its value without moving it; removing and
+  re-inserting a key appends it at the end. Duplicate keys or
+  elements in a literal follow the same rule: the last value wins
+  at the first position. Iteration and adapters run over a
+  snapshot taken at loop or adapter start, so mutating the
+  collection during iteration does not affect the snapshot.
+- Collections are shared mutable references: `insert`, `remove`,
+  `add`, and `clear` mutate in place, aliases observe the change,
+  and no `var` receiver is required. This is unlike array push
+  write-back. A map value may reference the map itself (through a
+  struct field, for example); such cycles are collected by the
+  cycle collector when unreachable.
+- Hashable key and element types are `int`, `i32`, `u32`, `u64`,
+  `bool`, `char`, `string`, `range`, tuples of hashable types,
+  enums whose payloads are all hashable (including `Option<T>`
+  with hashable `T`), and type parameters bounded by `Hash`:
+  `function count_keys<T: Hash>(m: Map<T, int>) -> int`. Any other
+  key type, including `float` and `f32` (NaN), arrays, maps, sets,
+  structs, and functions, is a type error wherever the collection
+  type appears, and an abstract key without a `Hash` bound is
+  rejected. Keys are immutable types, so a stored key's hash
+  cannot change while it is in the collection; values may be any
+  type.
+- Map methods: `get(key) -> Option<V>`, `insert(key, value) ->
+  Option<V>` (the previous value), `remove(key) -> Option<V>`,
+  `contains(key) -> bool` (also spelled `contains_key`),
+  `keys() -> K[]`, `values() -> V[]`, `entries() -> (K, V)[]`,
+  `is_empty() -> bool`, and `clear()`. Indexing `m[key]` returns
+  the value and is a runtime error when the key is absent; `get`
+  is the explicit optional form. Set methods: `add(x) -> bool`
+  (whether it was newly inserted), `remove(x) -> bool`,
+  `contains(x) -> bool`, `elements() -> T[]`, `is_empty()`, and
+  `clear()`. `len` counts entries, and `key in map` /
+  `element in set` test membership.
+- Equality is order-insensitive: two maps are equal when they hold
+  the same keys with equal values, and two sets when they hold the
+  same elements. Map equality requires a value type with scalar
+  equality. Collections have no ordering and cannot be printed.
+- The implementation is an open-addressing hash table (linear
+  probing, growth at load factor 0.7) over an insertion-ordered
+  entry array. `get`, `contains`, and `insert` are average O(1),
+  insert amortized; `remove` is O(n) because entries shift to
+  preserve order; `keys`, `values`, `entries`, and `elements` are
+  O(n) snapshots. Hashing is deterministic with a fixed seed, so
+  iteration order never depends on hash values; hash-flooding
+  resistance is not claimed.
 
 ## Core methods
 

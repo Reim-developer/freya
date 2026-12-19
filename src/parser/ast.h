@@ -24,6 +24,8 @@ typedef enum {
     FREYA_TYPE_FUNCTION,
     FREYA_TYPE_TUPLE, /* element types in params */
     FREYA_TYPE_ITERATOR,
+    FREYA_TYPE_MAP, /* type_args: key, value */
+    FREYA_TYPE_SET, /* type_args: element */
     FREYA_TYPE_CELL,
     FREYA_TYPE_PARAM,
     FREYA_TYPE_ERROR
@@ -85,7 +87,9 @@ typedef enum {
     FREYA_EXPR_FUNCTION_REF,
     FREYA_EXPR_TUPLE,     /* elements in args */
     FREYA_EXPR_TRY,       /* postfix ? on Option/Result, operand in left */
-    FREYA_EXPR_INTERPOLATE /* parts in interp_parts, exprs in args */
+    FREYA_EXPR_INTERPOLATE, /* parts in interp_parts, exprs in args */
+    FREYA_EXPR_COLLECTION_LITERAL /* Map<K, V> { k: v } or Set<T> { x };
+                                     entries flattened in args */
 } FreyaExprKind;
 
 typedef enum {

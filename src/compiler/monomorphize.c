@@ -115,6 +115,18 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
         append_type_name(mono, buffer, type->elem);
         append_text(mono, buffer, ">");
         return;
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET:
+        append_text(mono, buffer,
+                    type->kind == FREYA_TYPE_MAP ? "Map<" : "Set<");
+        for (i = 0; i < type->type_args.count; i++) {
+            if (i > 0) append_text(mono, buffer, ",");
+            append_type_name(
+                mono, buffer,
+                *(FreyaType *const *)freya_vec_get(&type->type_args, i));
+        }
+        append_text(mono, buffer, ">");
+        return;
     case FREYA_TYPE_TUPLE:
         append_text(mono, buffer, "(");
         for (i = 0; i < type->params.count; i++) {
@@ -685,6 +697,12 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
             type->kind = FREYA_TYPE_F32;
         } else if (strcmp(name, "char") == 0) {
             type->kind = FREYA_TYPE_CHAR;
+        } else if (strcmp(name, "Map") == 0) {
+            type->kind = FREYA_TYPE_MAP;
+            type->struct_name = "Map";
+        } else if (strcmp(name, "Set") == 0) {
+            type->kind = FREYA_TYPE_SET;
+            type->struct_name = "Set";
         } else if (find_enum_decl(mono, name, &index) != NULL) {
             type->kind = FREYA_TYPE_ENUM;
             type->struct_name = freya_arena_strdup(mono->arena, name);

@@ -204,6 +204,25 @@ int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
         *elem_out = make_kind(checker, FREYA_TYPE_CHAR, expr->span);
         return 1;
     }
+    if (receiver->kind == FREYA_TYPE_MAP &&
+        receiver->type_args.count == 2) {
+        FreyaType *tuple = make_kind(checker, FREYA_TYPE_TUPLE,
+                                     expr->span);
+        FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                       *(FreyaType **)freya_vec_get(
+                           &receiver->type_args, 0));
+        FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                       *(FreyaType **)freya_vec_get(
+                           &receiver->type_args, 1));
+        *elem_out = tuple;
+        return 1;
+    }
+    if (receiver->kind == FREYA_TYPE_SET &&
+        receiver->type_args.count == 1) {
+        *elem_out = *(FreyaType **)freya_vec_get(&receiver->type_args,
+                                                 0);
+        return 1;
+    }
     if (receiver->kind == FREYA_TYPE_RANGE) {
         *elem_out = make_kind(checker, FREYA_TYPE_INT, expr->span);
         return 1;
@@ -796,6 +815,125 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             *result_out = generic_of(checker, FREYA_TYPE_ENUM, "Result",
                                      make_kind(checker, target, expr->span),
                                      string_type, expr->span);
+            return 1;
+        }
+        return 0;
+    }
+    if (receiver->kind == FREYA_TYPE_MAP &&
+        receiver->type_args.count == 2) {
+        FreyaType *key =
+            *(FreyaType **)freya_vec_get(&receiver->type_args, 0);
+        FreyaType *value =
+            *(FreyaType **)freya_vec_get(&receiver->type_args, 1);
+        if (strcmp(name, "get") == 0) {
+            if (!arity(checker, expr, 1)) return 1;
+            arg_type(checker, expr, 0, key);
+            expr->core_method = FREYA_CORE_MAP_GET;
+            *result_out = option_of(checker, value, expr->span);
+            return 1;
+        }
+        if (strcmp(name, "insert") == 0) {
+            if (!arity(checker, expr, 2)) return 1;
+            arg_type(checker, expr, 0, key);
+            arg_type(checker, expr, 1, value);
+            expr->core_method = FREYA_CORE_MAP_INSERT;
+            *result_out = option_of(checker, value, expr->span);
+            return 1;
+        }
+        if (strcmp(name, "remove") == 0) {
+            if (!arity(checker, expr, 1)) return 1;
+            arg_type(checker, expr, 0, key);
+            expr->core_method = FREYA_CORE_MAP_REMOVE;
+            *result_out = option_of(checker, value, expr->span);
+            return 1;
+        }
+        if (strcmp(name, "contains") == 0 ||
+            strcmp(name, "contains_key") == 0) {
+            if (!arity(checker, expr, 1)) return 1;
+            arg_type(checker, expr, 0, key);
+            expr->core_method = FREYA_CORE_MAP_CONTAINS;
+            *result_out = bool_type;
+            return 1;
+        }
+        if (strcmp(name, "keys") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_MAP_KEYS;
+            *result_out = array_of(checker, key, expr->span);
+            return 1;
+        }
+        if (strcmp(name, "values") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_MAP_VALUES;
+            *result_out = array_of(checker, value, expr->span);
+            return 1;
+        }
+        if (strcmp(name, "entries") == 0) {
+            FreyaType *tuple = make_kind(checker, FREYA_TYPE_TUPLE,
+                                         expr->span);
+            if (!arity(checker, expr, 0)) return 1;
+            FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                           key);
+            FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                           value);
+            expr->core_method = FREYA_CORE_MAP_ENTRIES;
+            *result_out = array_of(checker, tuple, expr->span);
+            return 1;
+        }
+        if (strcmp(name, "is_empty") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_COLLECTION_IS_EMPTY;
+            *result_out = bool_type;
+            return 1;
+        }
+        if (strcmp(name, "clear") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_COLLECTION_CLEAR;
+            *result_out = void_type;
+            return 1;
+        }
+        return 0;
+    }
+    if (receiver->kind == FREYA_TYPE_SET &&
+        receiver->type_args.count == 1) {
+        FreyaType *element =
+            *(FreyaType **)freya_vec_get(&receiver->type_args, 0);
+        if (strcmp(name, "add") == 0) {
+            if (!arity(checker, expr, 1)) return 1;
+            arg_type(checker, expr, 0, element);
+            expr->core_method = FREYA_CORE_SET_ADD;
+            *result_out = bool_type;
+            return 1;
+        }
+        if (strcmp(name, "remove") == 0) {
+            if (!arity(checker, expr, 1)) return 1;
+            arg_type(checker, expr, 0, element);
+            expr->core_method = FREYA_CORE_SET_REMOVE;
+            *result_out = bool_type;
+            return 1;
+        }
+        if (strcmp(name, "contains") == 0) {
+            if (!arity(checker, expr, 1)) return 1;
+            arg_type(checker, expr, 0, element);
+            expr->core_method = FREYA_CORE_SET_CONTAINS;
+            *result_out = bool_type;
+            return 1;
+        }
+        if (strcmp(name, "elements") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_SET_ELEMENTS;
+            *result_out = array_of(checker, element, expr->span);
+            return 1;
+        }
+        if (strcmp(name, "is_empty") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_COLLECTION_IS_EMPTY;
+            *result_out = bool_type;
+            return 1;
+        }
+        if (strcmp(name, "clear") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_COLLECTION_CLEAR;
+            *result_out = void_type;
             return 1;
         }
         return 0;

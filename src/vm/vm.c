@@ -672,6 +672,8 @@ int freya_vm_scalar_equal(const FreyaValue *left,
         return 0;
     }
     switch (left->kind) {
+    case FREYA_TYPE_VOID:
+        return 1; /* payload-free enum variants */
     case FREYA_TYPE_INT:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
@@ -944,6 +946,11 @@ static inline void exec_build_tuple(Vm *vm, Frame *frame,
 static inline void exec_index_load(Vm *vm, FreyaSpan span) {
             FreyaValue index = freya_vm_pop(vm);
             FreyaValue base = freya_vm_pop(vm);
+            if (base.kind == FREYA_TYPE_MAP) {
+                freya_vm_push(vm, freya_vm_collection_index(
+                                      vm, base, index, span));
+                return;
+            }
             if (base.kind == FREYA_TYPE_STRING) {
                 /* Codepoint indexing: s[i] is the i-th char. This
                    scans from the start, so it is O(n); iteration
@@ -1408,6 +1415,27 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_TO_STRING_CHAR:
             freya_vm_to_string(vm, opcode);
             break;
+        case FREYA_OPCODE_BUILD_COLLECTION:
+            freya_vm_build_collection(vm, frame, chunk);
+            break;
+        case FREYA_OPCODE_EQ_COLLECTION: {
+            FreyaValue right = freya_vm_pop(vm);
+            FreyaValue left = freya_vm_pop(vm);
+            int equal = freya_vm_collection_equal(&left, &right);
+            freya_value_release(left);
+            freya_value_release(right);
+            freya_vm_push(vm, freya_value_bool(equal));
+            break;
+        }
+        case FREYA_OPCODE_CONTAINS_COLLECTION: {
+            FreyaValue right = freya_vm_pop(vm);
+            FreyaValue left = freya_vm_pop(vm);
+            int found = freya_vm_collection_contains(&right, &left);
+            freya_value_release(left);
+            freya_value_release(right);
+            freya_vm_push(vm, freya_value_bool(found));
+            break;
+        }
         case FREYA_OPCODE_FORMAT_VALUE: {
             uint16_t width = freya_vm_read_u16(chunk, &frame->ip);
             uint16_t precision = freya_vm_read_u16(chunk, &frame->ip);

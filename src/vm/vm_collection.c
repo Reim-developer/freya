@@ -1,0 +1,439 @@
+#include "vm/internal.h"
+
+#include <string.h>
+
+/* Map<K, V> and Set<T>: open-addressing hash tables with
+   insertion-order iteration.
+
+   A collection value is a heap array of three slots:
+     [0] entries: an array holding the live entries in insertion
+         order (map: interleaved key/value pairs; set: elements),
+         with capacity at least the live count
+     [1] buckets: an int array, power-of-two length, holding
+         entry position + 1, or 0 for an empty bucket; linear
+         probing resolves collisions
+     [2] count: the live entry count as an int
+
+   Because the outer value and both inner arrays are ordinary heap
+   values, reference counting and the cycle collector cover cycles
+   through map values and set elements with no special cases.
+
+   Complexity: get, contains, and insert are average O(1) (insert
+   amortized; the table grows at load factor 0.7). remove is O(n):
+   entries shift to preserve insertion order and buckets rebuild.
+   keys, values, entries, and elements are O(n) snapshots.
+
+   Hashing is deterministic FNV-1a with a splitmix64 finalizer and
+   a fixed seed. There is no per-process randomization, so hash
+   flooding resistance is not claimed; iteration order never
+   depends on hash values. */
+
+#define COLLECTION_ENTRIES 0
+#define COLLECTION_BUCKETS 1
+#define COLLECTION_COUNT 2
+
+static uint64_t hash_mix(uint64_t hash) {
+    hash ^= hash >> 30;
+    hash *= UINT64_C(0xBF58476D1CE4E5B9);
+    hash ^= hash >> 27;
+    hash *= UINT64_C(0x94D049BB133111EB);
+    hash ^= hash >> 31;
+    return hash;
+}
+
+static uint64_t hash_bytes(uint64_t hash, const char *data,
+                           size_t length) {
+    size_t i;
+    for (i = 0; i < length; i++) {
+        hash ^= (unsigned char)data[i];
+        hash *= UINT64_C(0x100000001B3);
+    }
+    return hash;
+}
+
+static uint64_t hash_value(const FreyaValue *value) {
+    uint64_t hash = UINT64_C(0xCBF29CE484222325);
+    size_t i;
+    hash = hash_mix(hash ^ (uint64_t)value->kind);
+    switch (value->kind) {
+    case FREYA_TYPE_STRING:
+        hash = hash_bytes(hash, value->string->data,
+                          value->string->length);
+        break;
+    case FREYA_TYPE_U64:
+        hash ^= value->uint_value;
+        break;
+    case FREYA_TYPE_RANGE:
+        hash ^= (uint64_t)value->range_start;
+        hash = hash_mix(hash ^ (uint64_t)value->range_end ^
+                        (value->range_inclusive ? 1 : 0));
+        break;
+    case FREYA_TYPE_TUPLE:
+        for (i = 0; i < value->tuple_length; i++) {
+            hash = hash_mix(hash ^ hash_value(&value->tuple_fields[i]));
+        }
+        break;
+    case FREYA_TYPE_ENUM:
+        hash = hash_mix(hash ^ (uint64_t)value->enum_variant);
+        hash = hash_mix(hash ^ hash_value(value->enum_payload));
+        break;
+    default:
+        hash ^= (uint64_t)value->int_value;
+        break;
+    }
+    return hash_mix(hash);
+}
+
+static size_t collection_count(const FreyaValue *collection) {
+    return (size_t)collection->array->items[COLLECTION_COUNT].int_value;
+}
+
+static FreyaValue *collection_entries(const FreyaValue *collection) {
+    return collection->array->items[COLLECTION_ENTRIES].array->items;
+}
+
+static size_t entry_stride(const FreyaValue *collection) {
+    return collection->kind == FREYA_TYPE_MAP ? 2 : 1;
+}
+
+/* Position of key in entries, or (size_t)-1. */
+static size_t collection_find(const FreyaValue *collection,
+                              const FreyaValue *key) {
+    FreyaValue buckets = collection->array->items[COLLECTION_BUCKETS];
+    size_t mask = buckets.array->length - 1;
+    size_t at = (size_t)hash_value(key) & mask;
+    size_t stride = entry_stride(collection);
+    for (;;) {
+        int64_t slot = buckets.array->items[at].int_value;
+        size_t position;
+        if (slot == 0) return (size_t)-1;
+        position = (size_t)slot - 1;
+        if (freya_vm_scalar_equal(
+                &collection_entries(collection)[position * stride],
+                key)) {
+            return position;
+        }
+        at = (at + 1) & mask;
+    }
+}
+
+static void buckets_insert(FreyaValue *buckets,
+                           const FreyaValue *collection,
+                           size_t position) {
+    size_t mask = buckets->array->length - 1;
+    size_t stride = entry_stride(collection);
+    const FreyaValue *key =
+        &collection_entries(collection)[position * stride];
+    size_t at = (size_t)hash_value(key) & mask;
+    while (buckets->array->items[at].int_value != 0) {
+        at = (at + 1) & mask;
+    }
+    buckets->array->items[at] = freya_value_int((int64_t)position + 1);
+}
+
+static void collection_rehash(FreyaValue *collection,
+                              size_t bucket_count) {
+    FreyaValue buckets = freya_value_array(bucket_count);
+    size_t i;
+    size_t count = collection_count(collection);
+    for (i = 0; i < bucket_count; i++) {
+        buckets.array->items[i] = freya_value_int(0);
+    }
+    freya_value_release(collection->array->items[COLLECTION_BUCKETS]);
+    collection->array->items[COLLECTION_BUCKETS] = buckets;
+    for (i = 0; i < count; i++) {
+        buckets_insert(&collection->array->items[COLLECTION_BUCKETS],
+                       collection, i);
+    }
+}
+
+static FreyaValue collection_new(FreyaTypeKind kind) {
+    FreyaValue collection = freya_value_array(3);
+    size_t i;
+    collection.kind = kind;
+    collection.array->items[COLLECTION_ENTRIES] =
+        freya_value_array(kind == FREYA_TYPE_MAP ? 16 : 8);
+    collection.array->items[COLLECTION_BUCKETS] =
+        freya_value_array(16);
+    for (i = 0; i < 16; i++) {
+        collection.array->items[COLLECTION_BUCKETS]
+            .array->items[i] = freya_value_int(0);
+    }
+    collection.array->items[COLLECTION_COUNT] = freya_value_int(0);
+    return collection;
+}
+
+/* Inserts or replaces; takes ownership of key and value (value is
+   void for sets). Returns the previous value (owned), or void with
+   *existed clear. For sets the return is void and *existed reports
+   whether the element was already present. */
+static FreyaValue collection_insert(FreyaValue *collection,
+                                    FreyaValue key, FreyaValue value,
+                                    int *existed) {
+    size_t position = collection_find(collection, &key);
+    size_t count = collection_count(collection);
+    size_t stride = entry_stride(collection);
+    FreyaValue previous = freya_value_void();
+    *existed = position != (size_t)-1;
+    if (*existed) {
+        freya_value_release(key);
+        if (collection->kind == FREYA_TYPE_MAP) {
+            previous =
+                collection_entries(collection)[position * stride + 1];
+            collection_entries(collection)[position * stride + 1] =
+                value;
+        }
+        return previous;
+    }
+    if ((count + 1) * 10 >
+        collection->array->items[COLLECTION_BUCKETS].array->length *
+            7) {
+        collection_rehash(
+            collection,
+            collection->array->items[COLLECTION_BUCKETS]
+                    .array->length *
+                2);
+    }
+    if (count * stride >=
+        collection->array->items[COLLECTION_ENTRIES].array->length) {
+        FreyaValue grown = freya_value_array(
+            collection->array->items[COLLECTION_ENTRIES]
+                    .array->length *
+                2);
+        size_t i;
+        for (i = 0; i < count * stride; i++) {
+            grown.array->items[i] = collection_entries(collection)[i];
+        }
+        freya_value_release(
+            collection->array->items[COLLECTION_ENTRIES]);
+        collection->array->items[COLLECTION_ENTRIES] = grown;
+    }
+    collection_entries(collection)[count * stride] = key;
+    if (collection->kind == FREYA_TYPE_MAP) {
+        collection_entries(collection)[count * stride + 1] = value;
+    }
+    collection->array->items[COLLECTION_COUNT].int_value =
+        (int64_t)count + 1;
+    buckets_insert(&collection->array->items[COLLECTION_BUCKETS],
+                   collection, count);
+    return previous;
+}
+
+/* Removes key; returns the previous value (owned) or void with
+   *existed clear. Remaining entries keep insertion order. */
+static FreyaValue collection_remove(FreyaValue *collection,
+                                    const FreyaValue *key,
+                                    int *existed) {
+    size_t position = collection_find(collection, key);
+    size_t count = collection_count(collection);
+    size_t stride = entry_stride(collection);
+    FreyaValue previous = freya_value_void();
+    size_t i;
+    *existed = position != (size_t)-1;
+    if (!*existed) return previous;
+    freya_value_release(collection_entries(collection)[position *
+                                                       stride]);
+    if (collection->kind == FREYA_TYPE_MAP) {
+        previous =
+            collection_entries(collection)[position * stride + 1];
+    }
+    for (i = position + 1; i < count; i++) {
+        collection_entries(collection)[(i - 1) * stride] =
+            collection_entries(collection)[i * stride];
+        if (stride == 2) {
+            collection_entries(collection)[(i - 1) * stride + 1] =
+                collection_entries(collection)[i * stride + 1];
+        }
+    }
+    collection_entries(collection)[(count - 1) * stride] =
+        freya_value_void();
+    if (stride == 2) {
+        collection_entries(collection)[(count - 1) * stride + 1] =
+            freya_value_void();
+    }
+    collection->array->items[COLLECTION_COUNT].int_value =
+        (int64_t)count - 1;
+    collection_rehash(
+        collection,
+        collection->array->items[COLLECTION_BUCKETS].array->length);
+    return previous;
+}
+
+void freya_vm_build_collection(FreyaVm *vm, FreyaVmFrame *frame,
+                               const FreyaChunk *chunk) {
+    uint8_t is_map = chunk->code[frame->ip++];
+    uint16_t count = freya_vm_read_u16(chunk, &frame->ip);
+    FreyaValue collection =
+        collection_new(is_map ? FREYA_TYPE_MAP : FREYA_TYPE_SET);
+    size_t stride = is_map ? 2 : 1;
+    size_t base = vm->stack_count - (size_t)count * stride;
+    size_t i;
+    for (i = 0; i < count; i++) {
+        int existed;
+        FreyaValue previous = collection_insert(
+            &collection, vm->stack[base + i * stride],
+            is_map ? vm->stack[base + i * stride + 1]
+                   : freya_value_void(),
+            &existed);
+        freya_value_release(previous);
+    }
+    vm->stack_count = base;
+    freya_vm_push(vm, collection);
+}
+
+int freya_vm_collection_contains(const FreyaValue *collection,
+                                 const FreyaValue *key) {
+    return collection_find(collection, key) != (size_t)-1;
+}
+
+int freya_vm_collection_equal(const FreyaValue *left,
+                              const FreyaValue *right) {
+    size_t count = collection_count(left);
+    size_t stride = entry_stride(left);
+    size_t i;
+    if (left->kind != right->kind ||
+        count != collection_count(right)) {
+        return 0;
+    }
+    for (i = 0; i < count; i++) {
+        const FreyaValue *key =
+            &collection_entries(left)[i * stride];
+        size_t position = collection_find(right, key);
+        if (position == (size_t)-1) return 0;
+        if (left->kind == FREYA_TYPE_MAP &&
+            !freya_vm_scalar_equal(
+                &collection_entries(left)[i * stride + 1],
+                &collection_entries(right)[position * stride + 1])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
+                                     FreyaValue index, FreyaSpan span) {
+    size_t position = collection_find(&base, &index);
+    FreyaValue result;
+    if (position == (size_t)-1) {
+        freya_vm_runtime_error(vm, span, "map key is not present");
+        result = freya_value_void();
+    } else {
+        result = freya_value_retain(
+            collection_entries(&base)[position * 2 + 1]);
+    }
+    freya_value_release(base);
+    freya_value_release(index);
+    return result;
+}
+
+static FreyaValue option_result(FreyaVm *vm, size_t aux, int some,
+                                FreyaValue payload) {
+    return freya_value_enum(vm->program->enums[aux], some ? 0 : 1,
+                            payload);
+}
+
+/* Core methods on maps and sets. The receiver and args are owned;
+   the result is owned. Returns 0 when the method is not a
+   collection method. Mutation is in place: aliases observe it. */
+int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
+                               FreyaValue receiver, FreyaValue *args,
+                               size_t aux, FreyaSpan span,
+                               FreyaValue *result_out) {
+    size_t count = collection_count(&receiver);
+    size_t stride = entry_stride(&receiver);
+    size_t i;
+    (void)span;
+    switch (method) {
+    case FREYA_CORE_MAP_GET: {
+        size_t position = collection_find(&receiver, &args[1]);
+        *result_out = option_result(
+            vm, aux, position != (size_t)-1,
+            position == (size_t)-1
+                ? freya_value_void()
+                : freya_value_retain(
+                      collection_entries(&receiver)[position * 2 +
+                                                    1]));
+        break;
+    }
+    case FREYA_CORE_MAP_INSERT: {
+        int existed;
+        FreyaValue previous = collection_insert(
+            &receiver, args[1], args[2], &existed);
+        args[1] = freya_value_void();
+        args[2] = freya_value_void();
+        *result_out = option_result(vm, aux, existed, previous);
+        break;
+    }
+    case FREYA_CORE_MAP_REMOVE: {
+        int existed;
+        FreyaValue previous =
+            collection_remove(&receiver, &args[1], &existed);
+        *result_out = option_result(vm, aux, existed, previous);
+        break;
+    }
+    case FREYA_CORE_MAP_CONTAINS:
+    case FREYA_CORE_SET_CONTAINS:
+        *result_out = freya_value_bool(
+            collection_find(&receiver, &args[1]) != (size_t)-1);
+        break;
+    case FREYA_CORE_MAP_KEYS:
+    case FREYA_CORE_MAP_VALUES:
+    case FREYA_CORE_SET_ELEMENTS: {
+        size_t offset = method == FREYA_CORE_MAP_VALUES ? 1 : 0;
+        *result_out = freya_value_array(count);
+        for (i = 0; i < count; i++) {
+            result_out->array->items[i] = freya_value_retain(
+                collection_entries(&receiver)[i * stride + offset]);
+        }
+        break;
+    }
+    case FREYA_CORE_MAP_ENTRIES:
+        *result_out = freya_value_array(count);
+        for (i = 0; i < count; i++) {
+            FreyaValue pair = freya_value_tuple(2);
+            pair.tuple_fields[0] = freya_value_retain(
+                collection_entries(&receiver)[i * 2]);
+            pair.tuple_fields[1] = freya_value_retain(
+                collection_entries(&receiver)[i * 2 + 1]);
+            result_out->array->items[i] = pair;
+        }
+        break;
+    case FREYA_CORE_SET_ADD: {
+        int existed;
+        FreyaValue previous = collection_insert(
+            &receiver, args[1], freya_value_void(), &existed);
+        args[1] = freya_value_void();
+        freya_value_release(previous);
+        *result_out = freya_value_bool(!existed);
+        break;
+    }
+    case FREYA_CORE_SET_REMOVE: {
+        int existed;
+        FreyaValue previous =
+            collection_remove(&receiver, &args[1], &existed);
+        freya_value_release(previous);
+        *result_out = freya_value_bool(existed);
+        break;
+    }
+    case FREYA_CORE_COLLECTION_IS_EMPTY:
+        *result_out = freya_value_bool(count == 0);
+        break;
+    case FREYA_CORE_COLLECTION_CLEAR:
+        for (i = 0; i < count * stride; i++) {
+            freya_value_release(collection_entries(&receiver)[i]);
+            collection_entries(&receiver)[i] = freya_value_void();
+        }
+        receiver.array->items[COLLECTION_COUNT].int_value = 0;
+        collection_rehash(
+            &receiver,
+            receiver.array->items[COLLECTION_BUCKETS].array->length);
+        *result_out = freya_value_void();
+        break;
+    default:
+        return 0;
+    }
+    freya_value_release(receiver);
+    freya_value_release(args[1]);
+    freya_value_release(args[2]);
+    return 1;
+}

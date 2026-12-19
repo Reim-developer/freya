@@ -28,7 +28,8 @@ int freya_checker_is_builtin_trait_name(const char *name) {
             strcmp(name, "Mul") == 0 || strcmp(name, "Div") == 0 ||
             strcmp(name, "Mod") == 0 || strcmp(name, "Neg") == 0 ||
             strcmp(name, "Eq") == 0 || strcmp(name, "Ord") == 0 ||
-            strcmp(name, "Iterator") == 0);
+            strcmp(name, "Iterator") == 0 ||
+            strcmp(name, "Hash") == 0);
 }
 
 static const FreyaTypeParam *find_param_in(const FreyaVec *params,
@@ -142,6 +143,80 @@ static FreyaBound substitute_bound(FreyaChecker *checker,
     return result;
 }
 
+
+/* Hashable key and element types: immutable scalars, strings,
+   ranges, tuples of hashable types, and enums whose payloads are
+   all hashable. Floats are excluded (NaN), as are arrays, maps,
+   sets, structs, functions, and iterators, whose identity or
+   mutation would make a stored hash unstable. An abstract type
+   parameter is hashable only with an explicit Hash bound. */
+int freya_checker_type_is_hashable(FreyaChecker *checker,
+                                   const FreyaType *type) {
+    size_t i;
+    switch (type->kind) {
+    case FREYA_TYPE_INT:
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32:
+    case FREYA_TYPE_U64:
+    case FREYA_TYPE_BOOL:
+    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_STRING:
+    case FREYA_TYPE_RANGE:
+        return 1;
+    case FREYA_TYPE_TUPLE:
+        for (i = 0; i < type->params.count; i++) {
+            if (!freya_checker_type_is_hashable(
+                    checker,
+                    *(FreyaType *const *)freya_vec_get(&type->params,
+                                                       i))) {
+                return 0;
+            }
+        }
+        return 1;
+    case FREYA_TYPE_ENUM: {
+        const FreyaEnumDecl *decl;
+        if (checker == NULL) return 0;
+        decl = freya_checker_find_enum(checker, type->struct_name);
+        if (decl == NULL) return 0;
+        for (i = 0; i < decl->variants.count; i++) {
+            const FreyaEnumVariant *variant =
+                (const FreyaEnumVariant *)freya_vec_get(&decl->variants,
+                                                        i);
+            FreyaType *payload = variant->payload;
+            if (payload == NULL) continue;
+            if (decl->type_params.count > 0 &&
+                type->type_args.count == decl->type_params.count) {
+                payload = freya_checker_substitute_type(
+                    checker, payload, &decl->type_params,
+                    &type->type_args);
+            }
+            if (!freya_checker_type_is_hashable(checker, payload)) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    case FREYA_TYPE_PARAM: {
+        const FreyaTypeParam *param;
+        if (checker == NULL) return 0;
+        param = freya_checker_find_type_param(checker,
+                                              type->struct_name);
+        if (param == NULL) return 0;
+        for (i = 0; i < param->bounds.count; i++) {
+            const FreyaBound *bound =
+                (const FreyaBound *)freya_vec_get(&param->bounds, i);
+            if (bound->trait_name != NULL &&
+                strcmp(bound->trait_name, "Hash") == 0) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    default:
+        return 0;
+    }
+}
+
 static int primitive_satisfies(const FreyaType *type,
                                const char *trait_name) {
     int numeric = freya_kind_is_numeric(type->kind);
@@ -169,6 +244,9 @@ static int primitive_satisfies(const FreyaType *type,
     }
     if (strcmp(trait_name, "Mod") == 0) {
         return freya_kind_is_integer(type->kind);
+    }
+    if (strcmp(trait_name, "Hash") == 0) {
+        return freya_checker_type_is_hashable(NULL, type);
     }
     return 0;
 }
@@ -286,6 +364,9 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
             }
         }
         return 0;
+    }
+    if (strcmp(bound->trait_name, "Hash") == 0) {
+        return freya_checker_type_is_hashable(checker, type);
     }
     if (type->kind != FREYA_TYPE_STRUCT &&
         type->kind != FREYA_TYPE_ENUM) {

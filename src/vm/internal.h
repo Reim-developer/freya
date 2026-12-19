@@ -75,6 +75,18 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
 void freya_vm_to_string(FreyaVm *vm, FreyaOpcode opcode);
 void freya_vm_format_value(FreyaVm *vm, unsigned width,
                            unsigned precision_plus_one);
+void freya_vm_build_collection(FreyaVm *vm, FreyaVmFrame *frame,
+                               const FreyaChunk *chunk);
+int freya_vm_collection_equal(const FreyaValue *left,
+                              const FreyaValue *right);
+int freya_vm_collection_contains(const FreyaValue *collection,
+                                 const FreyaValue *key);
+int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
+                               FreyaValue receiver, FreyaValue *args,
+                               size_t aux, FreyaSpan span,
+                               FreyaValue *result_out);
+FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
+                                     FreyaValue index, FreyaSpan span);
 void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
                        const FreyaChunk *chunk, FreyaSpan span);
 void freya_vm_make_iterator(FreyaVm *vm, FreyaVmFrame *frame,

@@ -652,6 +652,10 @@ static FreyaOpcode binary_opcode(FreyaOp op, const FreyaType *left_type,
         if (right_type->kind == FREYA_TYPE_STRING) {
             return FREYA_OPCODE_SUBSTRING;
         }
+        if (right_type->kind == FREYA_TYPE_MAP ||
+            right_type->kind == FREYA_TYPE_SET) {
+            return FREYA_OPCODE_CONTAINS_COLLECTION;
+        }
         if (right_type->kind == FREYA_TYPE_RANGE) {
             return FREYA_OPCODE_IN_RANGE;
         }
@@ -665,7 +669,9 @@ static FreyaOpcode binary_opcode(FreyaOp op, const FreyaType *left_type,
         default: return FREYA_OPCODE_CONTAINS_INT;
         }
     case FREYA_OP_EQ:
-        return is_string ? FREYA_OPCODE_EQ_STRING
+        return kind == FREYA_TYPE_MAP || kind == FREYA_TYPE_SET
+                   ? FREYA_OPCODE_EQ_COLLECTION
+                   : is_string ? FREYA_OPCODE_EQ_STRING
                          : is_float ? FREYA_OPCODE_EQ_FLOAT
                                     : is_bool ? FREYA_OPCODE_EQ_BOOL
                                     : kind == FREYA_TYPE_ENUM
@@ -676,7 +682,9 @@ static FreyaOpcode binary_opcode(FreyaOp op, const FreyaType *left_type,
                                           ? FREYA_OPCODE_EQ_TUPLE
                                           : FREYA_OPCODE_EQ_INT;
     case FREYA_OP_NE:
-        return is_string ? FREYA_OPCODE_NE_STRING
+        return kind == FREYA_TYPE_MAP || kind == FREYA_TYPE_SET
+                   ? FREYA_OPCODE_EQ_COLLECTION
+                   : is_string ? FREYA_OPCODE_NE_STRING
                          : is_float ? FREYA_OPCODE_NE_FLOAT
                                     : is_bool ? FREYA_OPCODE_NE_BOOL
                                     : kind == FREYA_TYPE_ENUM
@@ -719,7 +727,21 @@ static void compile_iterable(Compiler *compiler, FreyaExpr *expr,
         return;
     }
     compile_expr(compiler, expr);
-    if (type->kind == FREYA_TYPE_ARRAY) {
+    if (type->kind == FREYA_TYPE_MAP ||
+        type->kind == FREYA_TYPE_SET) {
+        /* Snapshot entries or elements at adapter creation;
+           mutation during iteration does not affect it. */
+        emit_op(compiler, FREYA_OPCODE_CALL_CORE_METHOD, expr->span);
+        emit_u16(compiler,
+                 type->kind == FREYA_TYPE_MAP
+                     ? FREYA_CORE_MAP_ENTRIES
+                     : FREYA_CORE_SET_ELEMENTS,
+                 expr->span);
+        emit_u16(compiler, 1, expr->span);
+        emit_u16(compiler, 0xFFFFu, expr->span);
+        emit_u16(compiler, 0, expr->span);
+        kind = FREYA_ITER_SOURCE_ARRAY;
+    } else if (type->kind == FREYA_TYPE_ARRAY) {
         kind = FREYA_ITER_SOURCE_ARRAY;
     } else if (type->kind == FREYA_TYPE_STRING) {
         kind = FREYA_ITER_SOURCE_STRING;
@@ -1088,7 +1110,10 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
                 binary_opcode(expr->op, expr->left->type,
                               expr->right->type),
                 expr->span);
-        if (expr->op == FREYA_OP_NOT_IN) {
+        if (expr->op == FREYA_OP_NOT_IN ||
+            (expr->op == FREYA_OP_NE &&
+             (expr->left->type->kind == FREYA_TYPE_MAP ||
+              expr->left->type->kind == FREYA_TYPE_SET))) {
             emit_op(compiler, FREYA_OPCODE_NOT, expr->span);
         }
         break;
@@ -1134,6 +1159,19 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
         emit_op(compiler, FREYA_OPCODE_BUILD_ARRAY, expr->span);
         emit_u16(compiler, expr->args.count, expr->span);
         break;
+    case FREYA_EXPR_COLLECTION_LITERAL: {
+        int is_map = strcmp(expr->text, "Map") == 0;
+        for (i = 0; i < expr->args.count; i++) {
+            compile_expr(compiler,
+                         *(FreyaExpr **)freya_vec_get(&expr->args, i));
+        }
+        emit_op(compiler, FREYA_OPCODE_BUILD_COLLECTION, expr->span);
+        emit_byte(compiler, (uint8_t)is_map, expr->span);
+        emit_u16(compiler,
+                 is_map ? expr->args.count / 2 : expr->args.count,
+                 expr->span);
+        break;
+    }
     case FREYA_EXPR_STRUCT_LITERAL: {
         int index = find_struct_index(compiler, expr->text);
         const FreyaStructDecl *decl =
@@ -1775,6 +1813,23 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
             iterable_slot = (size_t)-1;
         } else if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER) {
             compile_expr(compiler, stmt->expr);
+            iterable_slot = declare_local(compiler, NULL);
+            emit_store_local(compiler, iterable_slot, stmt->span);
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_ARRAY &&
+                   (stmt->expr->type->kind == FREYA_TYPE_MAP ||
+                    stmt->expr->type->kind == FREYA_TYPE_SET)) {
+            /* Snapshot entries or elements at loop start. */
+            compile_expr(compiler, stmt->expr);
+            emit_op(compiler, FREYA_OPCODE_CALL_CORE_METHOD,
+                    stmt->span);
+            emit_u16(compiler,
+                     stmt->expr->type->kind == FREYA_TYPE_MAP
+                         ? FREYA_CORE_MAP_ENTRIES
+                         : FREYA_CORE_SET_ELEMENTS,
+                     stmt->span);
+            emit_u16(compiler, 1, stmt->span);
+            emit_u16(compiler, 0xFFFFu, stmt->span);
+            emit_u16(compiler, 0, stmt->span);
             iterable_slot = declare_local(compiler, NULL);
             emit_store_local(compiler, iterable_slot, stmt->span);
         } else if (stmt->iterable_kind == FREYA_ITERABLE_STRING) {

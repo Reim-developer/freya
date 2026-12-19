@@ -189,6 +189,44 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
         freya_checker_validate_type(checker, type->elem, 0, context);
         return;
     }
+    if (type->kind == FREYA_TYPE_MAP ||
+        type->kind == FREYA_TYPE_SET) {
+        size_t expected = type->kind == FREYA_TYPE_MAP ? 2 : 1;
+        if (type->type_args.count != expected) {
+            freya_checker_diag(
+                checker, type->span, "%s requires %zu type "
+                "argument(s), found %zu",
+                type->kind == FREYA_TYPE_MAP ? "Map" : "Set", expected,
+                type->type_args.count);
+            return;
+        }
+        for (i = 0; i < type->type_args.count; i++) {
+            freya_checker_validate_type(
+                checker,
+                *(FreyaType **)freya_vec_get(&type->type_args, i), 0,
+                "a type argument");
+        }
+        {
+            FreyaType *key =
+                *(FreyaType **)freya_vec_get(&type->type_args, 0);
+            if (key->kind != FREYA_TYPE_ERROR &&
+                !freya_checker_type_is_hashable(checker, key)) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, key->span,
+                    "type %s is not hashable and cannot be a %s; "
+                    "hashable types are int, i32, u32, u64, bool, "
+                    "char, string, range, tuples of hashable types, "
+                    "enums with hashable payloads, and type "
+                    "parameters bounded by Hash",
+                    freya_type_name(key, name_buffer,
+                                    sizeof name_buffer),
+                    type->kind == FREYA_TYPE_MAP ? "map key"
+                                                 : "set element");
+            }
+        }
+        return;
+    }
     if (type->kind == FREYA_TYPE_TUPLE) {
         if (type->params.count == 0) {
             freya_checker_diag(checker, type->span,
@@ -345,6 +383,15 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
         strcmp(type->struct_name, "Iterator") == 0) {
         freya_checker_diag(checker, type->span,
             "Iterator requires one element type: Iterator<T>");
+    }
+    if (type->kind == FREYA_TYPE_STRUCT && type->struct_name != NULL &&
+        (strcmp(type->struct_name, "Map") == 0 ||
+         strcmp(type->struct_name, "Set") == 0)) {
+        freya_checker_diag(checker, type->span,
+            "%s requires explicit type arguments: %s",
+            type->struct_name,
+            strcmp(type->struct_name, "Map") == 0 ? "Map<K, V>"
+                                                  : "Set<T>");
     }
 }
 
@@ -715,6 +762,23 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         } else if (iterable->kind == FREYA_TYPE_STRING) {
             stmt->iterable_kind = FREYA_ITERABLE_STRING;
             elem = freya_checker_make_type(checker, FREYA_TYPE_CHAR, stmt->span);
+        } else if (iterable->kind == FREYA_TYPE_MAP &&
+                   iterable->type_args.count == 2) {
+            FreyaType *tuple = freya_checker_make_type(
+                checker, FREYA_TYPE_TUPLE, stmt->span);
+            stmt->iterable_kind = FREYA_ITERABLE_ARRAY;
+            FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                           *(FreyaType **)freya_vec_get(
+                               &iterable->type_args, 0));
+            FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                           *(FreyaType **)freya_vec_get(
+                               &iterable->type_args, 1));
+            elem = tuple;
+        } else if (iterable->kind == FREYA_TYPE_SET &&
+                   iterable->type_args.count == 1) {
+            stmt->iterable_kind = FREYA_ITERABLE_ARRAY;
+            elem = *(FreyaType **)freya_vec_get(&iterable->type_args,
+                                                0);
         } else if (iterable->kind == FREYA_TYPE_RANGE) {
             stmt->iterable_kind = FREYA_ITERABLE_RANGE;
             elem = freya_checker_make_type(checker, FREYA_TYPE_INT, stmt->span);
@@ -970,6 +1034,8 @@ static void validate_function_signature(FreyaChecker *checker,
          strcmp(function->name, "Ok") == 0 ||
          strcmp(function->name, "Err") == 0 ||
          strcmp(function->name, "Option") == 0 ||
+         strcmp(function->name, "Map") == 0 ||
+         strcmp(function->name, "Set") == 0 ||
          strcmp(function->name, "Result") == 0 ||
          strcmp(function->name, "Pair") == 0 ||
          strcmp(function->name, "Iterator") == 0 ||
@@ -1143,6 +1209,10 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
         }
         if (!decl->is_builtin && decl->name != NULL &&
             (strcmp(decl->name, "Option") == 0 ||
+                 strcmp(decl->name, "Map") == 0 ||
+                 strcmp(decl->name, "Set") == 0 ||
+             strcmp(decl->name, "Map") == 0 ||
+             strcmp(decl->name, "Set") == 0 ||
              strcmp(decl->name, "Result") == 0 ||
              strcmp(decl->name, "Pair") == 0 ||
              strcmp(decl->name, "Iterator") == 0 ||
@@ -1210,6 +1280,8 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
              strcmp(decl->name, "Ok") == 0 ||
              strcmp(decl->name, "Err") == 0 ||
              strcmp(decl->name, "Option") == 0 ||
+                 strcmp(decl->name, "Map") == 0 ||
+                 strcmp(decl->name, "Set") == 0 ||
              strcmp(decl->name, "Result") == 0 ||
              strcmp(decl->name, "Pair") == 0 ||
              freya_checker_is_builtin_trait_name(decl->name) ||
@@ -1346,6 +1418,8 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
             if (decl->name != NULL &&
                 (freya_checker_is_builtin_trait_name(decl->name) ||
                  strcmp(decl->name, "Option") == 0 ||
+                 strcmp(decl->name, "Map") == 0 ||
+                 strcmp(decl->name, "Set") == 0 ||
                  strcmp(decl->name, "Result") == 0 ||
                  strcmp(decl->name, "Pair") == 0 ||
                  strcmp(decl->name, "Some") == 0 ||
@@ -1467,6 +1541,12 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
                      "unknown module '%s'", impl->trait_module_alias);
             }
             trait = freya_checker_find_trait(&checker, impl->trait_name);
+            if (strcmp(impl->trait_name, "Hash") == 0) {
+                freya_checker_diag(
+                    &checker, impl->span,
+                    "Hash is a builtin marker bound and cannot be "
+                    "implemented; hashable types are fixed");
+            }
             if (trait == NULL) {
                 freya_checker_diag(&checker, impl->span,
                      "unknown trait '%s' in impl", impl->trait_name);

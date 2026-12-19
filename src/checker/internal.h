@@ -130,6 +130,8 @@ void freya_checker_check_bounds(FreyaChecker *checker,
                                 const FreyaVec *params,
                                 const FreyaVec *args, FreyaSpan span,
                                 const char *owner);
+int freya_checker_type_is_hashable(FreyaChecker *checker,
+                                   const FreyaType *type);
 int freya_checker_type_satisfies(FreyaChecker *checker,
                                  const FreyaType *type,
                                  const FreyaBound *bound);

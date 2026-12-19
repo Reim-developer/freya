@@ -110,10 +110,13 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
         if (arg_type->kind != FREYA_TYPE_STRING &&
             arg_type->kind != FREYA_TYPE_ARRAY &&
             arg_type->kind != FREYA_TYPE_RANGE &&
+            arg_type->kind != FREYA_TYPE_MAP &&
+            arg_type->kind != FREYA_TYPE_SET &&
             arg_type->kind != FREYA_TYPE_ERROR) {
             char name_buffer[160];
             freya_checker_diag(checker, expr->span,
-                 "len expects a string, array, or range, found %s",
+                 "len expects a string, array, range, map, or set, "
+                 "found %s",
                  freya_type_name(arg_type, name_buffer, sizeof name_buffer));
         }
         return freya_checker_make_type(checker, FREYA_TYPE_INT, expr->span);
@@ -340,6 +343,19 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
         return freya_checker_make_type(checker, FREYA_TYPE_BOOL, span);
     case FREYA_OP_EQ:
     case FREYA_OP_NE:
+        if (freya_type_equal(left, right) &&
+            (left->kind == FREYA_TYPE_MAP ||
+             left->kind == FREYA_TYPE_SET) &&
+            left->type_args.count > 0 &&
+            (left->kind == FREYA_TYPE_SET ||
+             (left->type_args.count == 2 &&
+              scalar_equality_type(
+                  checker,
+                  *(FreyaType **)freya_vec_get(&left->type_args,
+                                               1))))) {
+            return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+                                           span);
+        }
         if (!freya_type_equal(left, right) ||
             !scalar_equality_type(checker, left)) {
             freya_checker_diag(checker, span,
@@ -384,6 +400,21 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
                      "substring or a char, found %s",
                      freya_type_name(left, left_name, sizeof left_name));
             }
+        } else if (right->kind == FREYA_TYPE_MAP ||
+                   right->kind == FREYA_TYPE_SET) {
+            FreyaType *key = right->type_args.count > 0
+                                 ? *(FreyaType **)freya_vec_get(
+                                       &right->type_args, 0)
+                                 : NULL;
+            if (key == NULL || !freya_type_equal(left, key)) {
+                freya_checker_diag(
+                    checker, span,
+                    "membership in a %s requires a %s, found %s",
+                    right->kind == FREYA_TYPE_MAP ? "map" : "set",
+                    right->kind == FREYA_TYPE_MAP ? "key" : "element",
+                    freya_type_name(left, left_name,
+                                    sizeof left_name));
+            }
         } else if (right->kind == FREYA_TYPE_RANGE) {
             if (left->kind != FREYA_TYPE_INT) {
                 freya_checker_diag(checker, span,
@@ -392,8 +423,8 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
             }
         } else {
             freya_checker_diag(checker, span,
-                 "membership requires an array, string, or range on "
-                 "the right, found %s",
+                 "membership requires an array, string, range, map, "
+                 "or set on the right, found %s",
                  freya_type_name(right, right_name, sizeof right_name));
         }
         return freya_checker_make_type(checker, FREYA_TYPE_BOOL, span);
@@ -1013,23 +1044,46 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
         break;
     case FREYA_EXPR_INDEX: {
         FreyaType *base = freya_checker_check_expr(checker, expr->left, NULL);
-        FreyaType *index = freya_checker_check_expr(checker, expr->right, NULL);
-        if (index->kind != FREYA_TYPE_INT &&
-            index->kind != FREYA_TYPE_ERROR) {
-            freya_checker_diag(checker, expr->right->span,
-                 "index must be int");
-        }
-        if (base->kind == FREYA_TYPE_ARRAY) {
-            result = base->elem;
-        } else if (base->kind == FREYA_TYPE_STRING) {
-            result = freya_checker_make_type(checker, FREYA_TYPE_CHAR, expr->span);
-        } else {
-            if (base->kind != FREYA_TYPE_ERROR) {
+        FreyaType *index = freya_checker_check_expr(
+            checker, expr->right,
+            base->kind == FREYA_TYPE_MAP && base->type_args.count == 2
+                ? *(FreyaType **)freya_vec_get(&base->type_args, 0)
+                : NULL);
+        if (base->kind == FREYA_TYPE_MAP &&
+            base->type_args.count == 2) {
+            FreyaType *key =
+                *(FreyaType **)freya_vec_get(&base->type_args, 0);
+            if (!freya_type_equal(index, key) &&
+                index->kind != FREYA_TYPE_ERROR) {
                 char name_buffer[160];
-                freya_checker_diag(checker, expr->span, "cannot index a value of type %s",
-                     freya_type_name(base, name_buffer, sizeof name_buffer));
+                char key_buffer[160];
+                freya_checker_diag(
+                    checker, expr->right->span,
+                    "map index must be %s, found %s",
+                    freya_type_name(key, key_buffer,
+                                    sizeof key_buffer),
+                    freya_type_name(index, name_buffer,
+                                    sizeof name_buffer));
             }
-            result = freya_checker_error_type(checker, expr->span);
+            result = *(FreyaType **)freya_vec_get(&base->type_args, 1);
+        } else {
+            if (index->kind != FREYA_TYPE_INT &&
+                index->kind != FREYA_TYPE_ERROR) {
+                freya_checker_diag(checker, expr->right->span,
+                     "index must be int");
+            }
+            if (base->kind == FREYA_TYPE_ARRAY) {
+                result = base->elem;
+            } else if (base->kind == FREYA_TYPE_STRING) {
+                result = freya_checker_make_type(checker, FREYA_TYPE_CHAR, expr->span);
+            } else {
+                if (base->kind != FREYA_TYPE_ERROR) {
+                    char name_buffer[160];
+                    freya_checker_diag(checker, expr->span, "cannot index a value of type %s",
+                         freya_type_name(base, name_buffer, sizeof name_buffer));
+                }
+                result = freya_checker_error_type(checker, expr->span);
+            }
         }
         break;
     }
@@ -1127,6 +1181,45 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
         }
         result = freya_checker_make_type(checker, FREYA_TYPE_ARRAY, expr->span);
         result->elem = elem;
+        break;
+    }
+    case FREYA_EXPR_COLLECTION_LITERAL: {
+        int is_map = strcmp(expr->text, "Map") == 0;
+        FreyaType *type = freya_checker_make_type(
+            checker, is_map ? FREYA_TYPE_MAP : FREYA_TYPE_SET,
+            expr->span);
+        type->struct_name = expr->text;
+        type->type_args = expr->type_args;
+        freya_checker_validate_type(checker, type, 0,
+                                    "a collection literal");
+        if (type->type_args.count == (is_map ? 2u : 1u)) {
+            FreyaType *key =
+                *(FreyaType **)freya_vec_get(&type->type_args, 0);
+            FreyaType *value = is_map
+                                   ? *(FreyaType **)freya_vec_get(
+                                         &type->type_args, 1)
+                                   : NULL;
+            for (i = 0; i < expr->args.count; i++) {
+                FreyaExpr *entry =
+                    *(FreyaExpr **)freya_vec_get(&expr->args, i);
+                FreyaType *want = is_map && (i % 2 == 1) ? value : key;
+                FreyaType *got = freya_checker_check_expr(
+                    checker, entry, want);
+                freya_checker_expect_type(
+                    checker, entry->span, want, got,
+                    is_map ? (i % 2 == 1 ? "map value type mismatch"
+                                          : "map key type mismatch")
+                           : "set element type mismatch");
+            }
+        } else {
+            for (i = 0; i < expr->args.count; i++) {
+                freya_checker_check_expr(
+                    checker,
+                    *(FreyaExpr **)freya_vec_get(&expr->args, i),
+                    NULL);
+            }
+        }
+        result = type;
         break;
     }
     case FREYA_EXPR_STRUCT_LITERAL: {

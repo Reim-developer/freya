@@ -118,6 +118,9 @@
     X(TO_STRING_BOOL, NONE)                                                   \
     X(TO_STRING_CHAR, NONE)                                                   \
     X(FORMAT_VALUE, FORMAT)                                                   \
+    X(BUILD_COLLECTION, COLLECTION)                                           \
+    X(EQ_COLLECTION, NONE)                                                    \
+    X(CONTAINS_COLLECTION, NONE)                                              \
     X(CALL_STD, STD)
 
 typedef enum {
@@ -219,7 +222,20 @@ typedef enum {
     FREYA_CORE_STRING_BYTE_LEN,
     FREYA_CORE_STRING_BYTES,
     FREYA_CORE_STRING_BYTE_AT,
-    FREYA_CORE_STRING_CHARS
+    FREYA_CORE_STRING_CHARS,
+    FREYA_CORE_MAP_GET,
+    FREYA_CORE_MAP_INSERT,
+    FREYA_CORE_MAP_REMOVE,
+    FREYA_CORE_MAP_CONTAINS,
+    FREYA_CORE_MAP_KEYS,
+    FREYA_CORE_MAP_VALUES,
+    FREYA_CORE_MAP_ENTRIES,
+    FREYA_CORE_SET_ADD,
+    FREYA_CORE_SET_REMOVE,
+    FREYA_CORE_SET_CONTAINS,
+    FREYA_CORE_SET_ELEMENTS,
+    FREYA_CORE_COLLECTION_IS_EMPTY,
+    FREYA_CORE_COLLECTION_CLEAR
 } FreyaCoreMethod;
 
 typedef struct {

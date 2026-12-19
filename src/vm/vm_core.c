@@ -157,7 +157,10 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
             length = value.kind == FREYA_TYPE_STRING
                          ? (int64_t)freya_utf8_count(value.string->data,
                                                      value.string->length)
-                         : (int64_t)value.array->length;
+                         : value.kind == FREYA_TYPE_MAP ||
+                                   value.kind == FREYA_TYPE_SET
+                               ? value.array->items[2].int_value
+                               : (int64_t)value.array->length;
         }
         freya_value_release(value);
         freya_vm_push(vm, freya_value_int(length));
@@ -719,6 +722,17 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         args[i - 1] = freya_vm_pop(vm);
     }
     receiver = args[0];
+    if (method >= FREYA_CORE_MAP_GET) {
+        FreyaValue collection_args[3];
+        collection_args[0] = freya_value_void();
+        collection_args[1] = argc > 1 ? args[1] : freya_value_void();
+        collection_args[2] = argc > 2 ? args[2] : freya_value_void();
+        freya_vm_collection_method(vm, method, receiver,
+                                   collection_args, aux, span,
+                                   &result);
+        freya_vm_push(vm, result);
+        return;
+    }
 
     switch (method) {
     case FREYA_CORE_ITER_MAP:
@@ -1434,6 +1448,9 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         }
         break;
     }
+    default:
+        /* Collection methods return above. */
+        break;
     }
 
     if (writeback != 0xFFFFu) {

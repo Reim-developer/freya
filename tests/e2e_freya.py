@@ -61,6 +61,7 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "42\n"),
                        ("unicode.frey",
                         "6\n10\n\u00e9\n\U0001f600\n   42|3.14\n"),
+                       ("collections.frey", "2\nb\na\ntrue\n3\n"),
                        ("patterns.frey",
                         "zero\nbig\nsmall\ninner none\nnone\n"
                         "named\n7\nmid\nnegative\n1\nyes\n18\n"
