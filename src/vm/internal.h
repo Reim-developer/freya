@@ -35,6 +35,10 @@ typedef struct {
     void **jit_scalar_entries; /* FreyaJitEntry per scalar function */
     uint8_t *jit_state;
     FreyaJitContext jit_ctx;
+    /* Recycled general-path frame buffers (see invoke_general). */
+    FreyaValue *jit_frame_pool[8];
+    size_t jit_frame_pool_capacity[8];
+    size_t jit_frame_pool_count;
     FreyaValue result;
     int suspended; /* a YIELD stopped the current generator resume */
     FreyaValue yield_value; /* owned, valid while suspended */

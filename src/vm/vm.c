@@ -194,16 +194,37 @@ static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
     size_t i;
     FreyaValue result = freya_value_void();
     memset(&frame, 0, sizeof frame);
-    frame.slots = (FreyaValue *)freya_vm_xrealloc(
-        NULL, capacity * sizeof *frame.slots);
+    /* Recycle a pooled frame buffer when one fits: general calls
+       are frequent and the buffer contents are fully reinitialized
+       below (locals zeroed, arguments and captures moved in,
+       operand slots written before they are read). Nested general
+       calls hold distinct buffers; the pool only holds buffers of
+       returned frames. */
+    frame.slots = NULL;
+    for (i = 0; i < vm->jit_frame_pool_count; i++) {
+        if (vm->jit_frame_pool_capacity[i] >= capacity) {
+            frame.slots = vm->jit_frame_pool[i];
+            capacity = vm->jit_frame_pool_capacity[i];
+            vm->jit_frame_pool_count--;
+            vm->jit_frame_pool[i] =
+                vm->jit_frame_pool[vm->jit_frame_pool_count];
+            vm->jit_frame_pool_capacity[i] =
+                vm->jit_frame_pool_capacity[vm->jit_frame_pool_count];
+            break;
+        }
+    }
+    if (frame.slots == NULL) {
+        frame.slots = (FreyaValue *)freya_vm_xrealloc(
+            NULL, capacity * sizeof *frame.slots);
+    }
     frame.capacity = capacity;
     frame.locals = callee->max_locals;
     frame.function_index = index;
     frame.result = freya_value_void();
     frame.count_ptr = &vm->stack_count;
-    for (i = 0; i < callee->max_locals; i++) {
-        frame.slots[i] = freya_value_void();
-    }
+    /* A void value is all zero bytes (kind 0). */
+    memset(frame.slots, 0,
+           callee->max_locals * sizeof *frame.slots);
     for (i = 0; i < argc; i++) {
         frame.slots[i] = vm->stack[vm->stack_count - argc + i];
     }
@@ -248,7 +269,14 @@ static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
             freya_value_release(frame.result);
         }
     }
-    free(frame.slots);
+    if (vm->jit_frame_pool_count < 8) {
+        vm->jit_frame_pool[vm->jit_frame_pool_count] = frame.slots;
+        vm->jit_frame_pool_capacity[vm->jit_frame_pool_count] =
+            frame.capacity;
+        vm->jit_frame_pool_count++;
+    } else {
+        free(frame.slots);
+    }
     vm->stack = saved_stack;
     vm->stack_count = saved_count - argc;
     vm->stack_capacity = saved_capacity;
@@ -373,8 +401,11 @@ int freya_vm_enter_function(Vm *vm, size_t index, size_t argc,
     if (freya_jit_code_kind(vm->jit_codes[index]) == FREYA_JIT_SCALAR &&
         callee->capture_count == 0) {
         {
-            int64_t *args = (int64_t *)freya_vm_xrealloc(
-                NULL, (argc == 0 ? 1 : argc) * sizeof *args);
+            int64_t args_buffer[16];
+            int64_t *args = argc <= 16
+                                ? args_buffer
+                                : (int64_t *)freya_vm_xrealloc(
+                                      NULL, argc * sizeof *args);
             int64_t bits;
             for (i = 0; i < argc; i++) {
                 args[i] = freya_jit_value_bits(
@@ -384,7 +415,9 @@ int freya_vm_enter_function(Vm *vm, size_t index, size_t argc,
                 freya_value_release(freya_vm_pop(vm));
             }
             bits = freya_vm_invoke_native(vm, index, args);
-            free(args);
+            if (args != args_buffer) {
+                free(args);
+            }
             if (!vm->failed) {
                 freya_vm_push(vm, freya_jit_bits_value(callee->return_kind, bits));
             } else {
@@ -931,6 +964,9 @@ int freya_vm_run_with_options(FreyaArena *arena,
     }
     for (i = 0; i < program->function_count; i++) {
         freya_jit_code_free(vm.jit_codes[i]);
+    }
+    for (i = 0; i < vm.jit_frame_pool_count; i++) {
+        free(vm.jit_frame_pool[i]);
     }
     free(vm.jit_codes);
     free(vm.jit_scalar_entries);
