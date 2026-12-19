@@ -323,6 +323,48 @@ static int std_rest_is_safe(const char *rest) {
     return 1;
 }
 
+/* Windows Bazel runfiles are manifest-only: declared data files
+   are not materialized under the runfiles tree, and the manifest
+   beside it maps each logical path to its real location. Look
+   the std module up there before giving up. */
+static const char *resolve_std_from_manifest(Loader *loader,
+                                             const char *manifest_path,
+                                             const char *rest) {
+    static const char *const roots[] = {"_main/std/", "freya/std/",
+                                        "std/"};
+    char line[4096];
+    FILE *manifest = fopen(manifest_path, "rb");
+    size_t i;
+    if (manifest == NULL) {
+        return NULL;
+    }
+    while (fgets(line, sizeof line, manifest) != NULL) {
+        for (i = 0; i < sizeof roots / sizeof roots[0]; i++) {
+            size_t root_length = strlen(roots[i]);
+            size_t rest_length = strlen(rest);
+            if (strncmp(line, roots[i], root_length) == 0 &&
+                strncmp(line + root_length, rest, rest_length) == 0 &&
+                line[root_length + rest_length] == ' ') {
+                char *real = line + root_length + rest_length + 1;
+                size_t length = strlen(real);
+                while (length > 0 &&
+                       (real[length - 1] == '\n' ||
+                        real[length - 1] == '\r')) {
+                    real[--length] = '\0';
+                }
+                if (file_exists(real)) {
+                    const char *candidate =
+                        freya_arena_strdup(loader->arena, real);
+                    fclose(manifest);
+                    return candidate;
+                }
+            }
+        }
+    }
+    fclose(manifest);
+    return NULL;
+}
+
 static const char *resolve_std_path(Loader *loader,
                                     const char *import_path) {
     const char *rest = import_path + 4;
@@ -382,6 +424,34 @@ static const char *resolve_std_path(Loader *loader,
                                          exe_suffixes[i]);
             candidate = join_path(loader, base, rest);
             if (file_exists(candidate)) {
+                return candidate;
+            }
+        }
+    }
+    {
+        const char *manifest = getenv("RUNFILES_MANIFEST_FILE");
+        if (manifest != NULL && manifest[0] != '\0') {
+            candidate =
+                resolve_std_from_manifest(loader, manifest, rest);
+            if (candidate != NULL) {
+                return candidate;
+            }
+        }
+        for (i = 0; i < sizeof runfiles_env / sizeof runfiles_env[0];
+             i++) {
+            const char *runfiles_dir = getenv(runfiles_env[i]);
+            if (runfiles_dir == NULL || runfiles_dir[0] == '\0') {
+                continue;
+            }
+            /* TEST_SRCDIR is <bin>/<test>.runfiles and its
+               manifest is the sibling <test>.runfiles_manifest. */
+            candidate = resolve_std_from_manifest(
+                loader,
+                arena_join(loader, runfiles_dir,
+                           strlen(runfiles_dir), '\0', "_manifest",
+                           strlen("_manifest")),
+                rest);
+            if (candidate != NULL) {
                 return candidate;
             }
         }

@@ -91,37 +91,93 @@ static Run run_example(const char *path, int jit_enabled) {
 
 /* Bazel runfiles: on POSIX the test cwd is the runfiles root of
    the main repository, so the examples directory resolves
-   relative to it; on Windows runfiles are manifest-only and the
-   files live under TEST_SRCDIR. Probe both layouts and fail
-   loudly when neither holds the corpus, instead of comparing
-   two load failures. */
+   relative to it. On Windows runfiles are manifest-only: the
+   files are not materialized under TEST_SRCDIR, and the
+   runfiles manifest beside it maps each logical path to its
+   real location. Probe both layouts and fail loudly when
+   neither holds the corpus, instead of comparing two load
+   failures. */
+static int dir_holds_corpus(const char *dir) {
+    char probe[2048];
+    FILE *file;
+    snprintf(probe, sizeof probe, "%s/hello.frey", dir);
+    file = fopen(probe, "rb");
+    if (file == NULL) {
+        return 0;
+    }
+    fclose(file);
+    return 1;
+}
+
+static int resolve_from_manifest(const char *manifest_path,
+                                 char *out, size_t size) {
+    static const char *const KEYS[] = {
+        "_main/examples/hello.frey ",
+        "examples/hello.frey ",
+    };
+    char line[4096];
+    FILE *manifest = fopen(manifest_path, "rb");
+    size_t k;
+    if (manifest == NULL) {
+        return 0;
+    }
+    while (fgets(line, sizeof line, manifest) != NULL) {
+        for (k = 0; k < sizeof KEYS / sizeof KEYS[0]; k++) {
+            size_t key_length = strlen(KEYS[k]);
+            if (strncmp(line, KEYS[k], key_length) == 0) {
+                char *real = line + key_length;
+                size_t length = strlen(real);
+                while (length > 0 &&
+                       (real[length - 1] == '\n' ||
+                        real[length - 1] == '\r')) {
+                    real[--length] = '\0';
+                }
+                if (length > strlen("/hello.frey")) {
+                    real[length - strlen("/hello.frey")] = '\0';
+                    if (dir_holds_corpus(real)) {
+                        snprintf(out, size, "%s", real);
+                        fclose(manifest);
+                        return 1;
+                    }
+                }
+            }
+        }
+    }
+    fclose(manifest);
+    return 0;
+}
+
 static int resolve_examples_dir(const char *arg, char *out,
                                 size_t size) {
     const char *srcdir = getenv("TEST_SRCDIR");
-    char probe[2048];
-    FILE *file;
-    snprintf(probe, sizeof probe, "%s/hello.frey", arg);
-    file = fopen(probe, "rb");
-    if (file != NULL) {
-        fclose(file);
+    const char *manifest = getenv("RUNFILES_MANIFEST_FILE");
+    char candidate[2048];
+    if (dir_holds_corpus(arg)) {
         snprintf(out, size, "%s", arg);
         return 1;
     }
     if (srcdir != NULL) {
-        snprintf(out, size, "%s/_main/%s", srcdir, arg);
-        snprintf(probe, sizeof probe, "%s/hello.frey", out);
-        file = fopen(probe, "rb");
-        if (file != NULL) {
-            fclose(file);
+        snprintf(candidate, sizeof candidate, "%s/_main/%s", srcdir,
+                 arg);
+        if (dir_holds_corpus(candidate)) {
+            snprintf(out, size, "%s", candidate);
             return 1;
         }
-        snprintf(out, size, "%s/%s", srcdir, arg);
-        snprintf(probe, sizeof probe, "%s/hello.frey", out);
-        file = fopen(probe, "rb");
-        if (file != NULL) {
-            fclose(file);
+        snprintf(candidate, sizeof candidate, "%s/%s", srcdir, arg);
+        if (dir_holds_corpus(candidate)) {
+            snprintf(out, size, "%s", candidate);
             return 1;
         }
+        /* TEST_SRCDIR is <bin>/<test>.runfiles; the manifest is
+           the sibling <bin>/<test>.runfiles_manifest. */
+        snprintf(candidate, sizeof candidate, "%s_manifest", srcdir);
+        if (resolve_from_manifest(candidate, out, size)) {
+            return 1;
+        }
+    }
+    if (manifest != NULL &&
+        resolve_from_manifest(manifest, out, size)) {
+        return 1;
     }
     return 0;
 }
@@ -129,7 +185,7 @@ static int resolve_examples_dir(const char *arg, char *out,
 int main(int argc, char **argv) {
     size_t i;
     int failures = 0;
-    char examples_dir[1024];
+    char examples_dir[2048];
     if (argc != 2) {
         fprintf(stderr, "usage: test_jit_examples <examples dir>\n");
         return 2;
@@ -149,7 +205,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     for (i = 0; i < sizeof EXAMPLES / sizeof EXAMPLES[0]; i++) {
-        char path[2048];
+        char path[4096];
         size_t baseline = freya_runtime_live_objects();
         Run jit;
         Run vm;
