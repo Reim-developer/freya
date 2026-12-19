@@ -22,6 +22,7 @@ typedef struct {
     FreyaVec queue;     /* Request */
     FreyaVec requested; /* const char* mangled names */
     FreyaVec pending_lambdas; /* FreyaFunction */
+    FreyaVec impls; /* FreyaImplDecl copy, for trait dispatch */
     size_t lambda_count;
     int failed;
 } Mono;
@@ -530,10 +531,251 @@ static void rewrite_type(Mono *mono, FreyaType *type, const char *file) {
     }
 }
 
+
+/* Parses a mangled type name produced by freya_type_mangled_name
+   back into a type. Monomorphization rewrites generic type names
+   to their mangled form and clears type_args, so trait dispatch
+   resolution on a substituted receiver recovers the impl type
+   arguments from the name. Returns NULL on malformed input. */
+static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
+    FreyaType *type;
+    const char *start = *cursor;
+    size_t length;
+    char name[256];
+    if (**cursor == '(') {
+        (*cursor)++;
+        type = (FreyaType *)freya_arena_alloc(mono->arena, sizeof *type);
+        memset(type, 0, sizeof *type);
+        type->kind = FREYA_TYPE_TUPLE;
+        freya_vec_init(&type->type_args, sizeof(FreyaType *));
+        freya_vec_init(&type->params, sizeof(FreyaType *));
+        if (**cursor != ')') {
+            for (;;) {
+                FreyaType *elem = parse_mangled_type(mono, cursor);
+                if (elem == NULL) {
+                    return NULL;
+                }
+                FREYA_VEC_PUSH(mono->arena, &type->params, FreyaType *,
+                               elem);
+                if (**cursor == ',') {
+                    (*cursor)++;
+                    if (**cursor == ')') {
+                        break;
+                    }
+                    continue;
+                }
+                break;
+            }
+        }
+        if (**cursor != ')') {
+            return NULL;
+        }
+        (*cursor)++;
+    } else if (strncmp(*cursor, "fn(", 3) == 0) {
+        *cursor += 3;
+        type = (FreyaType *)freya_arena_alloc(mono->arena, sizeof *type);
+        memset(type, 0, sizeof *type);
+        type->kind = FREYA_TYPE_FUNCTION;
+        freya_vec_init(&type->type_args, sizeof(FreyaType *));
+        freya_vec_init(&type->params, sizeof(FreyaType *));
+        if (**cursor != ')') {
+            for (;;) {
+                FreyaType *elem = parse_mangled_type(mono, cursor);
+                if (elem == NULL) {
+                    return NULL;
+                }
+                FREYA_VEC_PUSH(mono->arena, &type->params, FreyaType *,
+                               elem);
+                if (**cursor == ',') {
+                    (*cursor)++;
+                    continue;
+                }
+                break;
+            }
+        }
+        if (strncmp(*cursor, ")->", 3) != 0) {
+            return NULL;
+        }
+        *cursor += 3;
+        type->return_type = parse_mangled_type(mono, cursor);
+        if (type->return_type == NULL) {
+            return NULL;
+        }
+    } else {
+        size_t index = 0;
+        while ((**cursor >= 'A' && **cursor <= 'Z') ||
+               (**cursor >= 'a' && **cursor <= 'z') ||
+               (**cursor >= '0' && **cursor <= '9') || **cursor == '_' ||
+               **cursor == '.') {
+            (*cursor)++;
+        }
+        length = (size_t)(*cursor - start);
+        if (length == 0 || length >= sizeof name) {
+            return NULL;
+        }
+        memcpy(name, start, length);
+        name[length] = '\0';
+        type = (FreyaType *)freya_arena_alloc(mono->arena, sizeof *type);
+        memset(type, 0, sizeof *type);
+        freya_vec_init(&type->type_args, sizeof(FreyaType *));
+        freya_vec_init(&type->params, sizeof(FreyaType *));
+        if (strcmp(name, "int") == 0) {
+            type->kind = FREYA_TYPE_INT;
+        } else if (strcmp(name, "float") == 0) {
+            type->kind = FREYA_TYPE_FLOAT;
+        } else if (strcmp(name, "bool") == 0) {
+            type->kind = FREYA_TYPE_BOOL;
+        } else if (strcmp(name, "string") == 0) {
+            type->kind = FREYA_TYPE_STRING;
+        } else if (strcmp(name, "void") == 0) {
+            type->kind = FREYA_TYPE_VOID;
+        } else if (strcmp(name, "range") == 0) {
+            type->kind = FREYA_TYPE_RANGE;
+        } else if (find_enum_decl(mono, name, &index) != NULL) {
+            type->kind = FREYA_TYPE_ENUM;
+            type->struct_name = freya_arena_strdup(mono->arena, name);
+        } else {
+            type->kind = FREYA_TYPE_STRUCT;
+            type->struct_name = freya_arena_strdup(mono->arena, name);
+        }
+        if (**cursor == '<') {
+            (*cursor)++;
+            for (;;) {
+                FreyaType *arg = parse_mangled_type(mono, cursor);
+                if (arg == NULL) {
+                    return NULL;
+                }
+                FREYA_VEC_PUSH(mono->arena, &type->type_args, FreyaType *,
+                               arg);
+                if (**cursor == ',') {
+                    (*cursor)++;
+                    continue;
+                }
+                break;
+            }
+            if (**cursor != '>') {
+                return NULL;
+            }
+            (*cursor)++;
+        }
+    }
+    while (strncmp(*cursor, "[]", 2) == 0) {
+        FreyaType *array =
+            (FreyaType *)freya_arena_alloc(mono->arena, sizeof *array);
+        *cursor += 2;
+        memset(array, 0, sizeof *array);
+        array->kind = FREYA_TYPE_ARRAY;
+        array->elem = type;
+        freya_vec_init(&array->type_args, sizeof(FreyaType *));
+        freya_vec_init(&array->params, sizeof(FreyaType *));
+        type = array;
+    }
+    return type;
+}
+
+/* Resolves trait dispatch recorded by the checker on an abstract
+   receiver, now that monomorphization has substituted a concrete
+   receiver type. Primitive receivers keep resolved_name NULL; the
+   compiler emits the builtin operator for them. */
+static void resolve_trait_dispatch(Mono *mono, const char *trait_name,
+                                   const char *method_name,
+                                   const FreyaType *receiver,
+                                   const char **resolved_name,
+                                   FreyaVec *type_args) {
+    size_t i;
+    size_t j;
+    if (trait_name == NULL || method_name == NULL ||
+        *resolved_name != NULL || receiver == NULL ||
+        (receiver->kind != FREYA_TYPE_STRUCT &&
+         receiver->kind != FREYA_TYPE_ENUM) ||
+        receiver->struct_name == NULL) {
+        return;
+    }
+    for (i = 0; i < mono->impls.count; i++) {
+        const FreyaImplDecl *impl =
+            (const FreyaImplDecl *)freya_vec_get(&mono->impls, i);
+        char receiver_name[512];
+        char buffer[768];
+        {
+            /* The receiver name may already be mangled with its
+               type arguments (Box<Vec>); compare the base name. */
+            const char *lt = strchr(receiver->struct_name, '<');
+            size_t base_length =
+                lt == NULL ? strlen(receiver->struct_name)
+                           : (size_t)(lt - receiver->struct_name);
+            if (impl->trait_name == NULL ||
+                strcmp(impl->trait_name, trait_name) != 0 ||
+                impl->receiver->kind != receiver->kind ||
+                impl->receiver->struct_name == NULL ||
+                strlen(impl->receiver->struct_name) != base_length ||
+                strncmp(impl->receiver->struct_name,
+                        receiver->struct_name, base_length) != 0) {
+                continue;
+            }
+        }
+        freya_type_mangled_name(impl->receiver, receiver_name,
+                                sizeof receiver_name);
+        snprintf(buffer, sizeof buffer, "%s.%s.%s", receiver_name,
+                 trait_name, method_name);
+        *resolved_name = freya_arena_strdup(mono->arena, buffer);
+        type_args->count = 0;
+        if (impl->type_params.count > 0) {
+            if (receiver->type_args.count > 0) {
+                for (j = 0; j < receiver->type_args.count; j++) {
+                    FREYA_VEC_PUSH(mono->arena, type_args, FreyaType *,
+                                   *(FreyaType **)freya_vec_get(
+                                       &receiver->type_args, j));
+                }
+            } else {
+                const char *cursor = receiver->struct_name;
+                FreyaType *parsed = parse_mangled_type(mono, &cursor);
+                if (parsed != NULL) {
+                    for (j = 0; j < parsed->type_args.count; j++) {
+                        FREYA_VEC_PUSH(
+                            mono->arena, type_args, FreyaType *,
+                            *(FreyaType **)freya_vec_get(
+                                &parsed->type_args, j));
+                    }
+                }
+            }
+        }
+        return;
+    }
+}
+
+static const char *operator_method_name(FreyaOp op) {
+    switch (op) {
+    case FREYA_OP_ADD: return "add";
+    case FREYA_OP_SUB: return "sub";
+    case FREYA_OP_MUL: return "mul";
+    case FREYA_OP_DIV: return "div";
+    case FREYA_OP_MOD: return "mod";
+    case FREYA_OP_EQ:
+    case FREYA_OP_NE: return "eq";
+    case FREYA_OP_LT:
+    case FREYA_OP_LE:
+    case FREYA_OP_GT:
+    case FREYA_OP_GE: return "cmp";
+    case FREYA_OP_NEG: return "neg";
+    default: return NULL;
+    }
+}
+
 static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
     size_t i;
     if (expr == NULL) {
         return;
+    }
+    if (expr->trait_name != NULL && expr->left != NULL) {
+        const char *method_name =
+            expr->core_method >= 0
+                ? "next"
+                : expr->kind == FREYA_EXPR_METHOD_CALL
+                      ? expr->text
+                      : operator_method_name(expr->op);
+        resolve_trait_dispatch(mono, expr->trait_name, method_name,
+                               expr->left->type, &expr->resolved_name,
+                               &expr->type_args);
     }
     /* Every expression type is rewritten so generic instantiations
        it names (including std Option/Result results, which no
@@ -581,6 +823,20 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
         }
     }
     if (expr->kind == FREYA_EXPR_METHOD_CALL &&
+        expr->resolved_name != NULL && expr->type_args.count > 0) {
+        size_t index = 0;
+        const FreyaFunction *decl =
+            find_function_decl(mono, expr->resolved_name, &index);
+        if (decl != NULL && decl->type_params.count > 0 &&
+            expr->type_args.count == decl->type_params.count) {
+            expr->resolved_name = request_instantiation(
+                mono, 0, index, decl->name, &expr->type_args, expr->span,
+                file);
+            expr->type_args.count = 0;
+        }
+    }
+    if ((expr->kind == FREYA_EXPR_BINARY ||
+         expr->kind == FREYA_EXPR_UNARY) &&
         expr->resolved_name != NULL && expr->type_args.count > 0) {
         size_t index = 0;
         const FreyaFunction *decl =
@@ -680,6 +936,19 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
 static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
     size_t i;
     size_t j;
+    if (stmt->trait_name != NULL && stmt->kind == FREYA_STMT_FOR &&
+        stmt->expr != NULL) {
+        resolve_trait_dispatch(mono, stmt->trait_name, "next",
+                               stmt->expr->type, &stmt->resolved_name,
+                               &stmt->type_args);
+    }
+    if (stmt->trait_name != NULL && stmt->kind == FREYA_STMT_ASSIGN &&
+        stmt->target != NULL) {
+        resolve_trait_dispatch(mono, stmt->trait_name,
+                               operator_method_name(stmt->op),
+                               stmt->target->type, &stmt->resolved_name,
+                               &stmt->type_args);
+    }
     rewrite_type(mono, stmt->declared, file);
     for (i = 0; i < stmt->bindings.count; i++) {
         rewrite_type(mono,
@@ -815,10 +1084,13 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
     freya_vec_init(&mono.pending_lambdas, sizeof(FreyaFunction));
     mono.lambda_count = 0;
 
+    mono.impls = program->impls;
     /* Lower impl methods to ordinary functions named
-       Receiver.method, with impl type parameters prepended to the
-       method type parameters. The checker has already validated
-       self and duplicate methods. */
+       Receiver.method (inherent) or Receiver.Trait.method (trait),
+       with impl type parameters prepended to the method type
+       parameters. The checker has already validated self, trait
+       signatures, and duplicate methods. Trait default methods the
+       impl does not override are synthesized per impl. */
     for (i = 0; i < program->impls.count; i++) {
         FreyaImplDecl *impl =
             (FreyaImplDecl *)freya_vec_get(&program->impls, i);
@@ -846,14 +1118,122 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
             lowered.is_method = 1;
             freya_type_mangled_name(impl->receiver, receiver_name,
                                     sizeof receiver_name);
-            snprintf(buffer, sizeof buffer, "%s.%s", receiver_name,
-                     method->name);
+            if (impl->trait_name != NULL) {
+                snprintf(buffer, sizeof buffer, "%s.%s.%s",
+                         receiver_name, impl->trait_name, method->name);
+            } else {
+                snprintf(buffer, sizeof buffer, "%s.%s", receiver_name,
+                         method->name);
+            }
             lowered.name = freya_arena_strdup(arena, buffer);
             if (lowered.file == NULL) {
                 lowered.file = impl->file;
             }
             FREYA_VEC_PUSH(arena, &program->functions, FreyaFunction,
                            lowered);
+        }
+        if (impl->trait_name != NULL) {
+            const FreyaTraitDecl *trait = NULL;
+            size_t t;
+            for (t = 0; t < program->traits.count; t++) {
+                const FreyaTraitDecl *candidate =
+                    (const FreyaTraitDecl *)freya_vec_get(
+                        &program->traits, t);
+                if (strcmp(candidate->name, impl->trait_name) == 0) {
+                    trait = candidate;
+                }
+            }
+            if (trait != NULL) {
+                for (t = 0; t < trait->methods.count; t++) {
+                    const FreyaFunction *method =
+                        (const FreyaFunction *)freya_vec_get(
+                            &trait->methods, t);
+                    FreyaFunction lowered;
+                    FreyaVec names;
+                    FreyaVec args;
+                    FreyaTypeParam self_param;
+                    char receiver_name[512];
+                    char buffer[768];
+                    size_t k;
+                    int provided = 0;
+                    if (!method->has_body) {
+                        continue;
+                    }
+                    for (k = 0; k < impl->methods.count; k++) {
+                        const FreyaFunction *candidate =
+                            (const FreyaFunction *)freya_vec_get(
+                                &impl->methods, k);
+                        if (strcmp(candidate->name, method->name) == 0) {
+                            provided = 1;
+                        }
+                    }
+                    if (provided) {
+                        continue;
+                    }
+                    freya_vec_init(&names, sizeof(FreyaTypeParam));
+                    freya_vec_init(&args, sizeof(FreyaType *));
+                    memset(&self_param, 0, sizeof self_param);
+                    self_param.name = "Self";
+                    freya_vec_init(&self_param.bounds,
+                                   sizeof(FreyaBound));
+                    FREYA_VEC_PUSH(arena, &names, FreyaTypeParam,
+                                   self_param);
+                    FREYA_VEC_PUSH(arena, &args, FreyaType *,
+                                   impl->receiver);
+                    for (k = 0; k < trait->type_params.count &&
+                                k < impl->trait_args.count;
+                         k++) {
+                        FREYA_VEC_PUSH(
+                            arena, &names, FreyaTypeParam,
+                            *(FreyaTypeParam *)freya_vec_get(
+                                &trait->type_params, k));
+                        FREYA_VEC_PUSH(
+                            arena, &args, FreyaType *,
+                            *(FreyaType **)freya_vec_get(
+                                &impl->trait_args, k));
+                    }
+                    memset(&lowered, 0, sizeof lowered);
+                    lowered.span = method->span;
+                    lowered.is_pub = 1;
+                    lowered.is_method = 1;
+                    lowered.has_body = 1;
+                    lowered.file = impl->file;
+                    lowered.type_params = impl->type_params;
+                    freya_vec_init(&lowered.params, sizeof(FreyaParam));
+                    freya_vec_init(&lowered.captures,
+                                   sizeof(FreyaCapture));
+                    freya_vec_init(&lowered.body, sizeof(FreyaStmt *));
+                    lowered.return_type = clone_type(
+                        &mono, method->return_type, &names, &args);
+                    for (k = 0; k < method->params.count; k++) {
+                        FreyaParam param = *(FreyaParam *)freya_vec_get(
+                            &method->params, k);
+                        param.type =
+                            clone_type(&mono, param.type, &names, &args);
+                        param.default_value = NULL;
+                        FREYA_VEC_PUSH(arena, &lowered.params,
+                                       FreyaParam, param);
+                    }
+                    for (k = 0; k < method->body.count; k++) {
+                        FreyaStmt *stmt = clone_stmt(
+                            &mono,
+                            *(FreyaStmt **)freya_vec_get(&method->body,
+                                                         k),
+                            &names, &args);
+                        FREYA_VEC_PUSH(arena, &lowered.body,
+                                       FreyaStmt *, stmt);
+                    }
+                    freya_type_mangled_name(impl->receiver,
+                                            receiver_name,
+                                            sizeof receiver_name);
+                    snprintf(buffer, sizeof buffer, "%s.%s.%s",
+                             receiver_name, impl->trait_name,
+                             method->name);
+                    lowered.name = freya_arena_strdup(arena, buffer);
+                    FREYA_VEC_PUSH(arena, &program->functions,
+                                   FreyaFunction, lowered);
+                }
+            }
         }
     }
     program->impls.count = 0;

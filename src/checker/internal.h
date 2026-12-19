@@ -109,6 +109,60 @@ typedef struct {
     const FreyaFunction *method;
 } FreyaMethodMatch;
 
+typedef struct {
+    const FreyaTraitDecl *trait;
+    const FreyaImplDecl *impl; /* NULL abstract or primitive */
+    const FreyaFunction *method;      /* trait signature */
+    const FreyaFunction *impl_method; /* NULL default or abstract */
+    FreyaVec trait_args; /* FreyaType*, substituted for the receiver */
+} FreyaTraitMethodMatch;
+
+const FreyaTraitDecl *freya_checker_find_trait(
+    const FreyaChecker *checker, const char *name);
+int freya_checker_is_builtin_trait_name(const char *name);
+const FreyaTypeParam *freya_checker_find_type_param(
+    const FreyaChecker *checker, const char *name);
+FreyaVec *freya_checker_trait_context(FreyaChecker *checker,
+                                      const FreyaTraitDecl *trait);
+void freya_checker_validate_bounds(FreyaChecker *checker,
+                                   const FreyaVec *params);
+void freya_checker_check_bounds(FreyaChecker *checker,
+                                const FreyaVec *params,
+                                const FreyaVec *args, FreyaSpan span,
+                                const char *owner);
+int freya_checker_type_satisfies(FreyaChecker *checker,
+                                 const FreyaType *type,
+                                 const FreyaBound *bound);
+const FreyaImplDecl *freya_checker_find_trait_impl(
+    FreyaChecker *checker, const FreyaType *receiver,
+    const char *trait_name, FreyaVec *trait_args_out,
+    FreyaVec *impl_args_out);
+int freya_checker_find_trait_method_in(FreyaChecker *checker,
+                                       const FreyaType *receiver,
+                                       const char *trait_name,
+                                       const char *method_name,
+                                       FreyaTraitMethodMatch *out);
+int freya_checker_find_trait_method(FreyaChecker *checker,
+                                    const FreyaType *receiver,
+                                    const char *method_name,
+                                    FreyaTraitMethodMatch *out,
+                                    int *ambiguous_out);
+void freya_checker_annotate_trait_dispatch(
+    FreyaChecker *checker, FreyaExpr *expr,
+    const FreyaTraitMethodMatch *match, const FreyaType *receiver,
+    const char *method_name);
+FreyaType *freya_checker_substitute_trait_type(
+    FreyaChecker *checker, const FreyaTraitMethodMatch *match,
+    FreyaType *receiver, const FreyaType *type);
+FreyaVec freya_checker_trait_signature_params(
+    FreyaChecker *checker, const FreyaTraitMethodMatch *match,
+    FreyaType *receiver);
+int freya_checker_operator_trait(FreyaOp op, const char **trait_out,
+                                 const char **method_out);
+FreyaType *freya_checker_check_trait_method_call(
+    FreyaChecker *checker, FreyaExpr *expr, FreyaType *receiver,
+    const FreyaTraitMethodMatch *match);
+
 int freya_checker_find_method(FreyaChecker *checker,
                               const FreyaType *receiver, const char *name,
                               FreyaMethodMatch *out);

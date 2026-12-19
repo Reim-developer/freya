@@ -9,7 +9,7 @@ void test_regression_010_user_iterator_adapter(void) {
         "struct Naturals:\n"
         "\tcurrent: int\n"
         "end\n"
-        "impl Naturals:\n"
+        "impl Iterator<int> for Naturals:\n"
         "\tfunction next(var self: Naturals) -> Option<int>:\n"
         "\t\tlet value: int = self.current\n"
         "\t\tself.current += 1\n"

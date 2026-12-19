@@ -10,7 +10,7 @@ void test_regression_008_generic_iterator_writeback(void) {
         "\tvalue: T\n"
         "\tremaining: int\n"
         "end\n"
-        "impl<T> Repeat<T>:\n"
+        "impl<T> Iterator<T> for Repeat<T>:\n"
         "\tfunction next(var self: Repeat<T>) -> Option<T>:\n"
         "\t\tif self.remaining <= 0:\n"
         "\t\t\treturn None\n"

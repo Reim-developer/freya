@@ -53,7 +53,9 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "hello, world!\nhello, world?\n10\n"),
                        ("interpolation.frey",
                         "hello, freya! n=43\n{literal}} brace\n"),
-                       ("stdlib.frey", "1\n0\nunset\n")]:
+                       ("stdlib.frey", "1\n0\nunset\n"),
+                       ("traits.frey",
+                        "[vec]\n4\n5\ntrue\ntrue\n4\n6\n")]:
     result = run(["run", str(EXAMPLES / name)])
     check(f"example {name}", result.returncode == 0
           and result.stdout == expected,
@@ -190,7 +192,7 @@ check("private access rejected", result.returncode == 1
 result = module_program({
     "shapes.frey": "pub enum Shape:\n\tCircle(float)\n\tPoint\nend\n"
                    "pub struct Counter:\n\tcurrent: int\n\tlimit: int\nend\n"
-                   "impl Counter:\n"
+                   "impl Iterator<int> for Counter:\n"
                    "\tfunction next(var self: Counter) -> Option<int>:\n"
                    "\t\tif self.current >= self.limit:\n"
                    "\t\t\treturn None\n\t\tend\n"
@@ -208,6 +210,28 @@ result = module_program({
 })
 check("module enum and iterator", result.returncode == 0
       and result.stdout == "3\n0\n1\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+
+# Traits cross module boundaries: a pub trait implemented in the
+# importing module, and a bound naming a module trait.
+result = module_program({
+    "show.frey": "pub trait Show:\n"
+                 "\tfunction show(self: Self) -> string\n"
+                 "\tfunction label(self: Self) -> string:\n"
+                 "\t\treturn \"[\" + self.show() + \"]\"\n"
+                 "\tend\nend\n",
+    "main.frey": "import \"show.frey\" as show\n"
+                 "struct Vec:\n\tx: int\nend\n"
+                 "impl show.Show for Vec:\n"
+                 "\tfunction show(self: Vec) -> string:\n"
+                 "\t\treturn \"vec\"\n\tend\nend\n"
+                 "function describe<T: show.Show>(value: T) -> string:\n"
+                 "\treturn value.label()\nend\n"
+                 "function main() -> void:\n"
+                 "\tprint(describe<Vec>(Vec { x: 1 }))\nend\n",
+})
+check("module trait", result.returncode == 0
+      and result.stdout == "[vec]\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
 # Import cycles name the cycle path.

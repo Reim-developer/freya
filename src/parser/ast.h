@@ -186,7 +186,11 @@ struct FreyaExpr {
     size_t variadic_count; /* trailing args to pack when pack_variadic */
     FreyaType *try_return; /* checker: enclosing return type for ? */
     int try_is_result;
-    FreyaStdFn std_id; /* CALL: core stdlib function, or NONE */ /* checker: ? operand is Result, not Option */
+    FreyaStdFn std_id; /* CALL: core stdlib function, or NONE */
+    const char *trait_name; /* checker: trait dispatch (method call,
+                               binary/unary operator overload, or
+                               iterator adapter next); resolved_name
+                               is NULL while the receiver is abstract */
     FreyaVec interp_parts; /* FreyaInterpPart, args.count + 1 entries */
 };
 
@@ -234,7 +238,9 @@ struct FreyaStmt {
     int is_compound;
     int iterable_kind;    /* FreyaIterableKind, filled by checker */
     int is_captured;      /* var captured by a lambda: cell storage */
-    const char *resolved_name; /* iterator next function */
+    const char *resolved_name; /* iterator next function, or trait
+                                  operator function for compound assign */
+    const char *trait_name; /* checker: trait dispatch pending or done */
     FreyaVec bindings; /* FreyaBinding for destructuring let/var */
 };
 
@@ -248,9 +254,19 @@ typedef struct {
     int is_variadic; /* last parameter, collects trailing arguments */
 } FreyaParam;
 
+/* One trait bound on a type parameter: T: Show, T: Iterator<int>.
+   trait_name is the internal qualified name after loading. */
+typedef struct {
+    const char *trait_name;
+    const char *module_alias; /* qualifier before module resolution */
+    FreyaVec type_args;       /* FreyaType* */
+    FreyaSpan span;
+} FreyaBound;
+
 typedef struct {
     const char *name;
     FreyaSpan span;
+    FreyaVec bounds; /* FreyaBound */
 } FreyaTypeParam;
 
 struct FreyaFunction {
@@ -265,6 +281,7 @@ struct FreyaFunction {
     FreyaVec body; /* FreyaStmt* */
     int is_method; /* lowered impl method: self writes back */
     int is_lambda;
+    int has_body; /* 0 for a trait method signature without a default */
 };
 
 typedef struct {
@@ -305,7 +322,20 @@ typedef struct {
     const char *file;
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec methods;     /* FreyaFunction */
+    const char *trait_name; /* NULL for an inherent impl */
+    const char *trait_module_alias;
+    FreyaVec trait_args; /* FreyaType* for impl Iterator<int> for T */
 } FreyaImplDecl;
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    int is_builtin; /* synthetic Add/Eq/Iterator/... declaration */
+    const char *file;
+    FreyaVec type_params; /* FreyaTypeParam */
+    FreyaVec methods;     /* FreyaFunction; has_body = default method */
+} FreyaTraitDecl;
 
 typedef struct {
     const char *path;  /* import path as written */
@@ -345,6 +375,7 @@ typedef struct {
     FreyaVec structs;   /* FreyaStructDecl */
     FreyaVec enums;     /* FreyaEnumDecl */
     FreyaVec impls;     /* FreyaImplDecl */
+    FreyaVec traits;    /* FreyaTraitDecl */
     FreyaVec aliases;   /* FreyaAliasDecl */
     FreyaVec constants; /* FreyaConstDecl */
 } FreyaProgram;

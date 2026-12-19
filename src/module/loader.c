@@ -455,6 +455,20 @@ static const FreyaStructDecl *find_own_struct(const Module *module,
     return NULL;
 }
 
+static const FreyaTraitDecl *find_own_trait(const Module *module,
+                                            const char *name) {
+    size_t i;
+    for (i = 0; i < module->program.traits.count; i++) {
+        const FreyaTraitDecl *decl = (const FreyaTraitDecl *)freya_vec_get(
+            &module->program.traits, i);
+        if (!decl->is_builtin && decl->name != NULL &&
+            strcmp(decl->name, name) == 0) {
+            return decl;
+        }
+    }
+    return NULL;
+}
+
 static const Module *find_import_in(Loader *loader, const Module *module,
                                     const char *alias) {
     size_t i;
@@ -483,7 +497,8 @@ typedef enum {
     DECL_STRUCT,
     DECL_ENUM,
     DECL_ALIAS,
-    DECL_CONST
+    DECL_CONST,
+    DECL_TRAIT
 } DeclKind;
 
 typedef struct {
@@ -511,6 +526,7 @@ static ResolvedDecl resolve_decl(Loader *loader, const Module *module,
         const FreyaEnumDecl *enumeration = find_own_enum(module, name);
         const FreyaAliasDecl *alias = find_own_alias(module, name);
         const FreyaConstDecl *constant = find_own_const(module, name);
+        const FreyaTraitDecl *trait = find_own_trait(module, name);
         if (function != NULL) {
             result.kind = DECL_FUNCTION;
             result.is_pub = function->is_pub;
@@ -526,6 +542,9 @@ static ResolvedDecl resolve_decl(Loader *loader, const Module *module,
         } else if (constant != NULL) {
             result.kind = DECL_CONST;
             result.is_pub = constant->is_pub;
+        } else if (trait != NULL) {
+            result.kind = DECL_TRAIT;
+            result.is_pub = trait->is_pub;
         }
         if (result.kind != DECL_NONE) {
             result.module = module;
@@ -661,6 +680,62 @@ static void rewrite_type(Rewrite *rewrite, FreyaType *type) {
     if (strcmp(type->struct_name, "Option") == 0 ||
                strcmp(type->struct_name, "Result") == 0) {
         type->kind = FREYA_TYPE_ENUM;
+    }
+}
+
+/* Qualifies a trait reference (bound or impl header) to the
+   internal name of its declaration. Builtin traits keep their bare
+   name; an unknown name is left for the checker to diagnose. */
+static void rewrite_trait_ref(Rewrite *rewrite, const char **name,
+                              const char **module_alias) {
+    if (*name == NULL) {
+        return;
+    }
+    if (*module_alias != NULL) {
+        const Module *target = find_import(rewrite, *module_alias);
+        ResolvedDecl resolved;
+        if (target == NULL) {
+            return;
+        }
+        resolved = resolve_decl(rewrite->loader, target, *name, 1, 0);
+        if (resolved.kind == DECL_TRAIT && resolved.is_pub) {
+            *name = qualified_name(rewrite->loader, resolved.module,
+                                   resolved.name);
+            *module_alias = NULL;
+        }
+        return;
+    }
+    {
+        ResolvedDecl resolved = resolve_decl(rewrite->loader,
+                                             rewrite->module, *name, 0, 0);
+        if (resolved.kind == DECL_TRAIT) {
+            *name = qualified_name(rewrite->loader, resolved.module,
+                                   resolved.name);
+        }
+    }
+}
+
+static void rewrite_bounds(Rewrite *rewrite, FreyaVec *params) {
+    size_t i;
+    size_t j;
+    size_t k;
+    if (params == NULL) {
+        return;
+    }
+    for (i = 0; i < params->count; i++) {
+        FreyaTypeParam *param =
+            (FreyaTypeParam *)freya_vec_get(params, i);
+        for (j = 0; j < param->bounds.count; j++) {
+            FreyaBound *bound =
+                (FreyaBound *)freya_vec_get(&param->bounds, j);
+            rewrite_trait_ref(rewrite, &bound->trait_name,
+                              &bound->module_alias);
+            for (k = 0; k < bound->type_args.count; k++) {
+                rewrite_type(rewrite,
+                             *(FreyaType **)freya_vec_get(
+                                 &bound->type_args, k));
+            }
+        }
     }
 }
 
@@ -1013,6 +1088,7 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
     freya_vec_init(&program_out->structs, sizeof(FreyaStructDecl));
     freya_vec_init(&program_out->enums, sizeof(FreyaEnumDecl));
     freya_vec_init(&program_out->impls, sizeof(FreyaImplDecl));
+    freya_vec_init(&program_out->traits, sizeof(FreyaTraitDecl));
     freya_vec_init(&program_out->aliases, sizeof(FreyaAliasDecl));
     freya_vec_init(&program_out->constants, sizeof(FreyaConstDecl));
 
@@ -1035,7 +1111,8 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
                 &module->program.imports, j);
             if (find_own_function(module, import->alias) != NULL ||
                 find_own_struct(module, import->alias) != NULL ||
-                find_own_enum(module, import->alias) != NULL) {
+                find_own_enum(module, import->alias) != NULL ||
+                find_own_trait(module, import->alias) != NULL) {
                 diags->current_file = module->path;
                 freya_diag_add(arena, diags, import->span,
                                "module alias '%s' collides with a "
@@ -1091,6 +1168,7 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
             if (find_own_function(module, use->as_name) != NULL ||
                 find_own_struct(module, use->as_name) != NULL ||
                 find_own_enum(module, use->as_name) != NULL ||
+                find_own_trait(module, use->as_name) != NULL ||
                 find_own_alias(module, use->as_name) != NULL ||
                 find_own_const(module, use->as_name) != NULL ||
                 find_import_in(&loader, module, use->as_name) != NULL) {
@@ -1146,6 +1224,7 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
             size_t k;
             if (decl->is_builtin) continue;
             rewrite.type_params = &decl->type_params;
+            rewrite_bounds(&rewrite, &decl->type_params);
             for (k = 0; k < decl->fields.count; k++) {
                 rewrite_type(&rewrite,
                              ((FreyaStructField *)freya_vec_get(
@@ -1162,11 +1241,31 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
             }
             rewrite.type_params = &decl->type_params;
             rewrite.extra_type_params = NULL;
+            rewrite_bounds(&rewrite, &decl->type_params);
             for (k = 0; k < decl->variants.count; k++) {
                 rewrite_type(&rewrite,
                              ((FreyaEnumVariant *)freya_vec_get(
                                   &decl->variants, k))
                                  ->payload);
+            }
+        }
+        for (j = 0; j < module->program.traits.count; j++) {
+            FreyaTraitDecl *decl = (FreyaTraitDecl *)freya_vec_get(
+                &module->program.traits, j);
+            size_t k;
+            if (decl->is_builtin) {
+                continue;
+            }
+            rewrite.type_params = &decl->type_params;
+            rewrite.extra_type_params = NULL;
+            rewrite_bounds(&rewrite, &decl->type_params);
+            for (k = 0; k < decl->methods.count; k++) {
+                FreyaFunction *method = (FreyaFunction *)freya_vec_get(
+                    &decl->methods, k);
+                rewrite.type_params = &decl->type_params;
+                rewrite.extra_type_params = NULL;
+                rewrite_bounds(&rewrite, &method->type_params);
+                rewrite_function_body(&rewrite, method);
             }
         }
         for (j = 0; j < module->program.impls.count; j++) {
@@ -1175,12 +1274,21 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
             size_t k;
             rewrite.type_params = &impl->type_params;
             rewrite.extra_type_params = NULL;
+            rewrite_bounds(&rewrite, &impl->type_params);
+            rewrite_trait_ref(&rewrite, &impl->trait_name,
+                              &impl->trait_module_alias);
+            for (k = 0; k < impl->trait_args.count; k++) {
+                rewrite_type(&rewrite,
+                             *(FreyaType **)freya_vec_get(
+                                 &impl->trait_args, k));
+            }
             rewrite_type(&rewrite, impl->receiver);
             for (k = 0; k < impl->methods.count; k++) {
                 FreyaFunction *method = (FreyaFunction *)freya_vec_get(
                     &impl->methods, k);
                 rewrite.type_params = &method->type_params;
                 rewrite.extra_type_params = &impl->type_params;
+                rewrite_bounds(&rewrite, &method->type_params);
                 rewrite_function_body(&rewrite, method);
             }
             rewrite.extra_type_params = NULL;
@@ -1190,6 +1298,7 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
                 &module->program.functions, j);
             rewrite.type_params = &function->type_params;
             rewrite.extra_type_params = NULL;
+            rewrite_bounds(&rewrite, &function->type_params);
             rewrite_function_body(&rewrite, function);
         }
         rewrite.type_params = NULL;
@@ -1218,6 +1327,14 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
                                FreyaStructDecl, *decl);
             }
         }
+        for (k = 0; k < entry->program.traits.count; k++) {
+            FreyaTraitDecl *decl = (FreyaTraitDecl *)freya_vec_get(
+                &entry->program.traits, k);
+            if (decl->is_builtin) {
+                FREYA_VEC_PUSH(arena, &program_out->traits,
+                               FreyaTraitDecl, *decl);
+            }
+        }
     }
     for (i = 0; i < loader.modules.count; i++) {
         Module *module = (Module *)freya_vec_get(&loader.modules, i);
@@ -1239,6 +1356,22 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
             decl->name = qualified_name(&loader, module, decl->name);
             decl->file = module->path;
             FREYA_VEC_PUSH(arena, &program_out->enums, FreyaEnumDecl,
+                           *decl);
+        }
+        for (j = 0; j < module->program.traits.count; j++) {
+            FreyaTraitDecl *decl = (FreyaTraitDecl *)freya_vec_get(
+                &module->program.traits, j);
+            size_t k;
+            if (decl->is_builtin) {
+                continue;
+            }
+            decl->name = qualified_name(&loader, module, decl->name);
+            decl->file = module->path;
+            for (k = 0; k < decl->methods.count; k++) {
+                ((FreyaFunction *)freya_vec_get(&decl->methods, k))->file =
+                    module->path;
+            }
+            FREYA_VEC_PUSH(arena, &program_out->traits, FreyaTraitDecl,
                            *decl);
         }
         for (j = 0; j < module->program.impls.count; j++) {

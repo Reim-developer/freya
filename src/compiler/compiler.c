@@ -617,6 +617,26 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
     }
 }
 
+/* Emits a static trait dispatch call. Operands are already on the
+   stack, receiver first. */
+static void emit_trait_call(Compiler *compiler, const char *resolved_name,
+                            size_t argc, FreyaSpan span) {
+    int index = find_function_index(compiler, resolved_name);
+    if (index < 0) {
+        compile_error(compiler, span, "unknown trait method");
+        index = 0;
+    }
+    emit_op(compiler, FREYA_OPCODE_CALL_METHOD, span);
+    emit_u16(compiler, (size_t)index, span);
+    emit_u16(compiler, argc, span);
+    emit_u16(compiler, 0xFFFFu, span);
+}
+
+static int is_user_type(const FreyaType *type) {
+    return type != NULL && (type->kind == FREYA_TYPE_STRUCT ||
+                            type->kind == FREYA_TYPE_ENUM);
+}
+
 static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
     size_t i;
     switch (expr->kind) {
@@ -715,7 +735,9 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
     }
     case FREYA_EXPR_UNARY:
         compile_expr(compiler, expr->left);
-        if (expr->op == FREYA_OP_NOT) {
+        if (expr->trait_name != NULL && is_user_type(expr->left->type)) {
+            emit_trait_call(compiler, expr->resolved_name, 1, expr->span);
+        } else if (expr->op == FREYA_OP_NOT) {
             emit_op(compiler, FREYA_OPCODE_NOT, expr->span);
         } else if (expr->op == FREYA_OP_BIT_NOT) {
             emit_op(compiler, FREYA_OPCODE_BIT_NOT_INT, expr->span);
@@ -750,6 +772,25 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
         }
         compile_expr(compiler, expr->left);
         compile_expr(compiler, expr->right);
+        if (expr->trait_name != NULL && is_user_type(expr->left->type)) {
+            emit_trait_call(compiler, expr->resolved_name, 2, expr->span);
+            if (expr->op == FREYA_OP_NE) {
+                emit_op(compiler, FREYA_OPCODE_NOT, expr->span);
+            } else if (expr->op == FREYA_OP_LT ||
+                       expr->op == FREYA_OP_LE ||
+                       expr->op == FREYA_OP_GT ||
+                       expr->op == FREYA_OP_GE) {
+                /* Ord.cmp returns negative, zero, or positive. */
+                emit_constant(compiler, freya_value_int(0), expr->span);
+                emit_op(compiler,
+                        expr->op == FREYA_OP_LT ? FREYA_OPCODE_LT_INT
+                        : expr->op == FREYA_OP_LE ? FREYA_OPCODE_LE_INT
+                        : expr->op == FREYA_OP_GT ? FREYA_OPCODE_GT_INT
+                                                  : FREYA_OPCODE_GE_INT,
+                        expr->span);
+            }
+            break;
+        }
         emit_op(compiler,
                 binary_opcode(expr->op, expr->left->type,
                               expr->right->type),
@@ -969,6 +1010,88 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
     }
     case FREYA_EXPR_METHOD_CALL: {
         int index;
+        if (expr->trait_name != NULL && !is_user_type(expr->left->type) &&
+            expr->core_method < 0) {
+            /* Builtin trait method on a primitive receiver, or an
+               abstract receiver instantiated with a primitive type:
+               emit the builtin operator. */
+            if (strcmp(expr->text, "cmp") == 0) {
+                size_t mark = compiler->local_count;
+                size_t left_slot;
+                size_t right_slot;
+                size_t not_less;
+                size_t not_greater;
+                size_t end1;
+                size_t end2;
+                scope_enter(compiler);
+                compile_expr(compiler, expr->left);
+                left_slot = declare_local(compiler, NULL);
+                emit_store_local(compiler, left_slot, expr->span);
+                compile_expr(compiler,
+                             *(FreyaExpr **)freya_vec_get(&expr->args,
+                                                          0));
+                right_slot = declare_local(compiler, NULL);
+                emit_store_local(compiler, right_slot, expr->span);
+                emit_load_local(compiler, left_slot, expr->span);
+                emit_load_local(compiler, right_slot, expr->span);
+                emit_op(compiler,
+                        binary_opcode(FREYA_OP_LT, expr->left->type,
+                                      expr->left->type),
+                        expr->span);
+                not_less = emit_jump(compiler,
+                                     FREYA_OPCODE_JUMP_IF_FALSE,
+                                     expr->span);
+                emit_constant(compiler, freya_value_int(-1), expr->span);
+                end1 = emit_jump(compiler, FREYA_OPCODE_JUMP, expr->span);
+                patch_jump(compiler, not_less);
+                emit_load_local(compiler, left_slot, expr->span);
+                emit_load_local(compiler, right_slot, expr->span);
+                emit_op(compiler,
+                        binary_opcode(FREYA_OP_GT, expr->left->type,
+                                      expr->left->type),
+                        expr->span);
+                not_greater = emit_jump(compiler,
+                                        FREYA_OPCODE_JUMP_IF_FALSE,
+                                        expr->span);
+                emit_constant(compiler, freya_value_int(1), expr->span);
+                end2 = emit_jump(compiler, FREYA_OPCODE_JUMP, expr->span);
+                patch_jump(compiler, not_greater);
+                emit_constant(compiler, freya_value_int(0), expr->span);
+                patch_jump(compiler, end1);
+                patch_jump(compiler, end2);
+                scope_leave(compiler, mark, expr->span);
+                break;
+            }
+            compile_expr(compiler, expr->left);
+            if (expr->args.count > 0) {
+                compile_expr(compiler,
+                             *(FreyaExpr **)freya_vec_get(&expr->args,
+                                                          0));
+            }
+            if (strcmp(expr->text, "neg") == 0) {
+                emit_op(compiler,
+                        expr->left->type->kind == FREYA_TYPE_FLOAT
+                            ? FREYA_OPCODE_NEG_FLOAT
+                            : FREYA_OPCODE_NEG_INT,
+                        expr->span);
+            } else {
+                FreyaOp op = strcmp(expr->text, "add") == 0 ? FREYA_OP_ADD
+                             : strcmp(expr->text, "sub") == 0
+                                 ? FREYA_OP_SUB
+                             : strcmp(expr->text, "mul") == 0
+                                 ? FREYA_OP_MUL
+                             : strcmp(expr->text, "div") == 0
+                                 ? FREYA_OP_DIV
+                             : strcmp(expr->text, "mod") == 0
+                                 ? FREYA_OP_MOD
+                                 : FREYA_OP_EQ;
+                emit_op(compiler,
+                        binary_opcode(op, expr->left->type,
+                                      expr->left->type),
+                        expr->span);
+            }
+            break;
+        }
         if (expr->core_method >= 0) {
             compile_core_method(compiler, expr);
             break;
@@ -1144,10 +1267,16 @@ static void compile_assign(Compiler *compiler, FreyaStmt *stmt) {
             }
         }
         emit_load_local(compiler, rhs_slot, stmt->span);
-        emit_op(compiler,
-                binary_opcode(stmt->op, stmt->target->type,
-                              stmt->expr->type),
-                stmt->span);
+        if (stmt->trait_name != NULL &&
+            is_user_type(stmt->target->type)) {
+            emit_trait_call(compiler, stmt->resolved_name, 2,
+                            stmt->span);
+        } else {
+            emit_op(compiler,
+                    binary_opcode(stmt->op, stmt->target->type,
+                                  stmt->expr->type),
+                    stmt->span);
+        }
         if (step_count == 0) {
             emit_store_local(compiler, root_slot, stmt->span);
         } else {

@@ -270,6 +270,9 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
                           *(FreyaType **)freya_vec_get(&type->type_args, i),
                           0, "a type argument");
         }
+        freya_checker_check_bounds(checker, &decl->type_params,
+                                   &type->type_args, type->span,
+                                   decl->name);
         return;
     }
     if (type->kind == FREYA_TYPE_STRUCT) {
@@ -296,8 +299,18 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
         }
         decl = freya_checker_find_struct(checker, type->struct_name);
         if (decl == NULL) {
-            freya_checker_diag(checker, type->span, "unknown type '%s'",
-                 type->struct_name == NULL ? "?" : type->struct_name);
+            if (freya_checker_find_trait(checker, type->struct_name) !=
+                NULL) {
+                freya_checker_diag(
+                    checker, type->span,
+                    "'%s' is a trait, not a type; use it as a bound, "
+                    "as in <T: %s>, or a concrete implementing type",
+                    type->struct_name, type->struct_name);
+            } else {
+                freya_checker_diag(checker, type->span,
+                                   "unknown type '%s'",
+                     type->struct_name == NULL ? "?" : type->struct_name);
+            }
             return;
         }
         if (decl->type_params.count == 0 && type->type_args.count > 0) {
@@ -317,6 +330,9 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
                           *(FreyaType **)freya_vec_get(&type->type_args, i),
                           0, "a type argument");
         }
+        freya_checker_check_bounds(checker, &decl->type_params,
+                                   &type->type_args, type->span,
+                                   decl->name);
         return;
     }
     if (type->kind == FREYA_TYPE_ARRAY) {
@@ -569,10 +585,52 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             }
             actual = freya_checker_check_expr(checker, stmt->expr, NULL);
             {
-                FreyaType *combined = freya_checker_binary_result_type(
-                    checker, stmt->op, target_type, actual, stmt->span);
-                freya_checker_expect_type(checker, stmt->span, target_type, combined,
-                            "compound assignment type mismatch");
+                const char *trait_name = NULL;
+                const char *method_name = NULL;
+                FreyaTraitMethodMatch tmatch;
+                if ((target_type->kind == FREYA_TYPE_STRUCT ||
+                     target_type->kind == FREYA_TYPE_ENUM ||
+                     target_type->kind == FREYA_TYPE_PARAM) &&
+                    freya_type_equal(target_type, actual) &&
+                    freya_checker_operator_trait(stmt->op, &trait_name,
+                                                 &method_name) &&
+                    freya_checker_find_trait_method_in(
+                        checker, target_type, trait_name, method_name,
+                        &tmatch)) {
+                    stmt->trait_name = trait_name;
+                    if (tmatch.impl != NULL) {
+                        char receiver_name[512];
+                        char buffer[768];
+                        freya_type_mangled_name(tmatch.impl->receiver,
+                                                receiver_name,
+                                                sizeof receiver_name);
+                        snprintf(buffer, sizeof buffer, "%s.%s.%s",
+                                 receiver_name, trait_name,
+                                 method_name);
+                        stmt->resolved_name = freya_arena_strdup(
+                            checker->arena, buffer);
+                        stmt->type_args.count = 0;
+                        if (tmatch.impl->type_params.count > 0) {
+                            size_t k;
+                            for (k = 0;
+                                 k < target_type->type_args.count; k++) {
+                                FREYA_VEC_PUSH(
+                                    checker->arena, &stmt->type_args,
+                                    FreyaType *,
+                                    *(FreyaType **)freya_vec_get(
+                                        &target_type->type_args, k));
+                            }
+                        }
+                    }
+                } else {
+                    FreyaType *combined =
+                        freya_checker_binary_result_type(
+                            checker, stmt->op, target_type, actual,
+                            stmt->span);
+                    freya_checker_expect_type(
+                        checker, stmt->span, target_type, combined,
+                        "compound assignment type mismatch");
+                }
             }
         } else {
             actual = freya_checker_check_expr(checker, stmt->expr, target_type);
@@ -656,94 +714,67 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             stmt->iterable_kind = FREYA_ITERABLE_ADAPTER;
             elem = iterable->elem;
         } else if (iterable->kind == FREYA_TYPE_STRUCT ||
-                   iterable->kind == FREYA_TYPE_ENUM) {
-            FreyaMethodMatch match;
-            if (!freya_checker_find_method(checker, iterable, "next", &match)) {
+                   iterable->kind == FREYA_TYPE_ENUM ||
+                   iterable->kind == FREYA_TYPE_PARAM) {
+            FreyaTraitMethodMatch tmatch;
+            if (!freya_checker_find_trait_method_in(
+                    checker, iterable, "Iterator", "next", &tmatch)) {
                 char name_buffer[160];
-                freya_checker_diag(checker, stmt->expr->span,
-                     "type %s is not iterable: it has no next method "
-                     "from an impl block",
-                     freya_type_name(iterable, name_buffer,
-                                     sizeof name_buffer));
+                freya_checker_diag(
+                    checker, stmt->expr->span,
+                    "type %s is not iterable: it has no impl of "
+                    "trait Iterator<Item>%s",
+                    freya_type_name(iterable, name_buffer,
+                                    sizeof name_buffer),
+                    iterable->kind == FREYA_TYPE_PARAM
+                        ? "; add an Iterator<Item> bound"
+                        : "");
             } else {
-                FreyaVec params;
-                const char *internal_name = NULL;
-                FreyaType *returned;
-                freya_checker_method_signature(checker, &match, &params,
-                                 &internal_name);
-                stmt->resolved_name = internal_name;
-                /* Generic iterator: impl parameters are taken from
-                   the receiver instantiation, method parameters
-                   must be none for the protocol. */
-                if (match.method->type_params.count > 0) {
-                    freya_checker_diag(checker, stmt->expr->span,
-                         "iterator next method must not declare its "
-                         "own type parameters");
-                }
-                if (match.impl->type_params.count > 0) {
-                    size_t k;
-                    if (iterable->type_args.count !=
-                        match.impl->type_params.count) {
-                        freya_checker_diag(checker, stmt->expr->span,
-                             "cannot determine iterator type "
-                             "arguments from the receiver type");
-                    }
-                    for (k = 0; k < iterable->type_args.count; k++) {
-                        FREYA_VEC_PUSH(
-                            checker->arena, &stmt->type_args, FreyaType *,
-                            *(FreyaType **)freya_vec_get(
-                                &iterable->type_args, k));
-                    }
-                }
-                if (match.method->params.count != 1) {
-                    freya_checker_diag(checker, stmt->expr->span,
-                         "iterator next method must take only self");
-                }
-                returned = match.method->return_type;
-                if (params.count > 0 &&
-                    stmt->type_args.count == params.count) {
-                    returned = freya_checker_substitute_type(checker, returned,
-                                               &params,
-                                               &stmt->type_args);
-                }
-                if (returned->kind == FREYA_TYPE_STRUCT &&
-                    returned->struct_name != NULL &&
-                    strcmp(returned->struct_name, "Option") == 0) {
-                    returned->kind = FREYA_TYPE_ENUM;
-                }
-                if (returned->kind != FREYA_TYPE_ENUM ||
-                    returned->struct_name == NULL ||
-                    strcmp(returned->struct_name, "Option") != 0 ||
-                    returned->type_args.count != 1) {
-                    char name_buffer[160];
-                    freya_checker_diag(checker, stmt->expr->span,
-                         "iterator next method must return "
-                         "Option<T>, found %s",
-                         freya_type_name(returned, name_buffer,
-                                         sizeof name_buffer));
-                } else {
-                    stmt->iterable_kind = FREYA_ITERABLE_USER;
+                stmt->iterable_kind = FREYA_ITERABLE_USER;
+                stmt->trait_name = "Iterator";
+                if (tmatch.trait_args.count == 1) {
                     elem = *(FreyaType **)freya_vec_get(
-                        &returned->type_args, 0);
+                        &tmatch.trait_args, 0);
                 }
-                /* Write-back requires a mutable iterator variable,
-                   or a temporary the loop owns. A let variable
-                   with var self is rejected. */
-                if (match.method->params.count > 0) {
-                    const FreyaParam *self_param =
-                        (const FreyaParam *)freya_vec_get(
-                            &match.method->params, 0);
-                    if (self_param->is_var &&
-                        stmt->expr->kind == FREYA_EXPR_NAME) {
-                        const FreyaCheckerSymbol *symbol =
-                            freya_checker_lookup_symbol(checker, stmt->expr->text);
-                        if (symbol != NULL && !symbol->mutable) {
-                            freya_checker_diag(checker, stmt->expr->span,
-                                 "iterator '%s' is immutable but its "
-                                 "next method takes var self; declare "
-                                 "it with var",
-                                 stmt->expr->text);
+                if (tmatch.impl != NULL) {
+                    char receiver_name[512];
+                    char buffer[768];
+                    freya_type_mangled_name(tmatch.impl->receiver,
+                                            receiver_name,
+                                            sizeof receiver_name);
+                    snprintf(buffer, sizeof buffer,
+                             "%s.Iterator.next", receiver_name);
+                    stmt->resolved_name =
+                        freya_arena_strdup(checker->arena, buffer);
+                    stmt->type_args.count = 0;
+                    if (tmatch.impl->type_params.count > 0) {
+                        size_t k;
+                        for (k = 0; k < iterable->type_args.count; k++) {
+                            FREYA_VEC_PUSH(
+                                checker->arena, &stmt->type_args,
+                                FreyaType *,
+                                *(FreyaType **)freya_vec_get(
+                                    &iterable->type_args, k));
                         }
+                        freya_checker_check_bounds(
+                            checker, &tmatch.impl->type_params,
+                            &stmt->type_args, stmt->expr->span,
+                            receiver_name);
+                    }
+                }
+                /* next takes var self: a named iterator must be
+                   mutable so it advances in place; a temporary is
+                   owned by the loop. */
+                if (stmt->expr->kind == FREYA_EXPR_NAME) {
+                    const FreyaCheckerSymbol *symbol =
+                        freya_checker_lookup_symbol(checker,
+                                                    stmt->expr->text);
+                    if (symbol != NULL && !symbol->mutable) {
+                        freya_checker_diag(
+                            checker, stmt->expr->span,
+                            "iterator '%s' is immutable but its next "
+                            "method takes var self; declare it with var",
+                            stmt->expr->text);
                     }
                 }
             }
@@ -877,6 +908,11 @@ static void validate_type_params(FreyaChecker *checker, const FreyaVec *params,
     for (i = 0; i < params->count; i++) {
         const FreyaTypeParam *param =
             (const FreyaTypeParam *)freya_vec_get(params, i);
+        if (param->span.length == 0) {
+            /* Synthetic builtin declaration (Option, Pair, builtin
+               traits): its parameter names never shadow user code. */
+            continue;
+        }
         if (freya_checker_is_builtin_name(param->name) ||
             strcmp(param->name, "void") == 0 ||
             strcmp(param->name, "bool") == 0 ||
@@ -893,6 +929,11 @@ static void validate_type_params(FreyaChecker *checker, const FreyaVec *params,
         if (freya_checker_find_enum(checker, param->name) != NULL) {
             freya_checker_diag(checker, param->span,
                  "type parameter '%s' in %s shadows an enum type",
+                 param->name, owner);
+        }
+        if (freya_checker_find_trait(checker, param->name) != NULL) {
+            freya_checker_diag(checker, param->span,
+                 "type parameter '%s' in %s shadows a trait",
                  param->name, owner);
         }
         for (j = 0; j < i; j++) {
@@ -912,6 +953,7 @@ static void validate_function_signature(FreyaChecker *checker,
                                         FreyaFunction *function) {
     size_t j;
     validate_type_params(checker, &function->type_params, function->name);
+    freya_checker_validate_bounds(checker, &function->type_params);
     if (function->name != NULL &&
         (freya_checker_is_builtin_name(function->name) ||
          strcmp(function->name, "Some") == 0 ||
@@ -921,7 +963,8 @@ static void validate_function_signature(FreyaChecker *checker,
          strcmp(function->name, "Option") == 0 ||
          strcmp(function->name, "Result") == 0 ||
          strcmp(function->name, "Pair") == 0 ||
-         strcmp(function->name, "Iterator") == 0)) {
+         strcmp(function->name, "Iterator") == 0 ||
+         freya_checker_is_builtin_trait_name(function->name))) {
         freya_checker_diag(checker, function->span,
              "'%s' is a builtin and cannot be redeclared",
              function->name);
@@ -1077,7 +1120,9 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
             (FreyaStructDecl *)freya_vec_get(&program->structs, i);
         diags->current_file = decl->file;
         checker.type_params = &decl->type_params;
+        checker.extra_type_params = NULL;
         validate_type_params(&checker, &decl->type_params, decl->name);
+        freya_checker_validate_bounds(&checker, &decl->type_params);
         for (j = 0; j < i; j++) {
             FreyaStructDecl *other =
                 (FreyaStructDecl *)freya_vec_get(&program->structs, j);
@@ -1096,10 +1141,12 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
              strcmp(decl->name, "None") == 0 ||
              strcmp(decl->name, "Ok") == 0 ||
              strcmp(decl->name, "Err") == 0 ||
+             freya_checker_is_builtin_trait_name(decl->name) ||
+             freya_checker_find_trait(&checker, decl->name) != NULL ||
              freya_checker_find_enum(&checker, decl->name) != NULL)) {
             freya_checker_diag(&checker, decl->span,
-                 "struct name '%s' collides with an enum or builtin "
-                 "type",
+                 "struct name '%s' collides with an enum, trait, or "
+                 "builtin type",
                  decl->name);
         }
         if (decl->fields.count == 0) {
@@ -1138,6 +1185,7 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
         checker.type_params = &decl->type_params;
         checker.extra_type_params = NULL;
         validate_type_params(&checker, &decl->type_params, decl->name);
+        freya_checker_validate_bounds(&checker, &decl->type_params);
         for (j = 0; j < i; j++) {
             FreyaEnumDecl *other =
                 (FreyaEnumDecl *)freya_vec_get(&program->enums, j);
@@ -1155,9 +1203,12 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
              strcmp(decl->name, "Option") == 0 ||
              strcmp(decl->name, "Result") == 0 ||
              strcmp(decl->name, "Pair") == 0 ||
+             freya_checker_is_builtin_trait_name(decl->name) ||
+             freya_checker_find_trait(&checker, decl->name) != NULL ||
              strcmp(decl->name, "Iterator") == 0)) {
             freya_checker_diag(&checker, decl->span,
-                 "enum name '%s' is reserved for a builtin type or variant",
+                 "enum name '%s' is reserved for a builtin type, trait, "
+                 "or variant",
                  decl->name);
         }
         if (decl->variants.count == 0) {
@@ -1201,6 +1252,7 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
         }
         if (freya_checker_find_struct(&checker, decl->name) != NULL ||
             freya_checker_find_enum(&checker, decl->name) != NULL ||
+            freya_checker_find_trait(&checker, decl->name) != NULL ||
             freya_checker_is_builtin_name(decl->name)) {
             freya_checker_diag(&checker, decl->span,
                  "type alias '%s' collides with a declared type", decl->name);
@@ -1260,21 +1312,195 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
                                   actual, "constant type mismatch");
     }
 
+    for (i = 0; i < program->traits.count; i++) {
+        FreyaTraitDecl *decl =
+            (FreyaTraitDecl *)freya_vec_get(&program->traits, i);
+        FreyaVec *context;
+        diags->current_file = decl->file;
+        context = freya_checker_trait_context(&checker, decl);
+        checker.type_params = context;
+        checker.extra_type_params = NULL;
+        validate_type_params(&checker, &decl->type_params, decl->name);
+        freya_checker_validate_bounds(&checker, &decl->type_params);
+        if (!decl->is_builtin) {
+            for (j = 0; j < i; j++) {
+                FreyaTraitDecl *other = (FreyaTraitDecl *)freya_vec_get(
+                    &program->traits, j);
+                if (!other->is_builtin && decl->name != NULL &&
+                    other->name != NULL &&
+                    strcmp(decl->name, other->name) == 0) {
+                    freya_checker_diag(&checker, decl->span,
+                         "trait '%s' is already declared", decl->name);
+                }
+            }
+            if (decl->name != NULL &&
+                (freya_checker_is_builtin_trait_name(decl->name) ||
+                 strcmp(decl->name, "Option") == 0 ||
+                 strcmp(decl->name, "Result") == 0 ||
+                 strcmp(decl->name, "Pair") == 0 ||
+                 strcmp(decl->name, "Some") == 0 ||
+                 strcmp(decl->name, "None") == 0 ||
+                 strcmp(decl->name, "Ok") == 0 ||
+                 strcmp(decl->name, "Err") == 0 ||
+                 freya_checker_find_struct(&checker, decl->name) != NULL ||
+                 freya_checker_find_enum(&checker, decl->name) != NULL ||
+                 freya_checker_find_function(&checker, decl->name) !=
+                     NULL)) {
+                freya_checker_diag(&checker, decl->span,
+                     "trait name '%s' collides with a builtin trait or "
+                     "a declared type or function",
+                     decl->name);
+            }
+        }
+        for (j = 0; j < decl->methods.count; j++) {
+            FreyaFunction *method =
+                (FreyaFunction *)freya_vec_get(&decl->methods, j);
+            size_t k;
+            diags->current_file = method->file;
+            checker.type_params = context;
+            checker.extra_type_params = NULL;
+            if (method->type_params.count > 0) {
+                freya_checker_diag(&checker, method->span,
+                     "trait method '%s' must not declare its own type "
+                     "parameters",
+                     method->name);
+            }
+            for (k = 0; k < j; k++) {
+                FreyaFunction *other = (FreyaFunction *)freya_vec_get(
+                    &decl->methods, k);
+                if (strcmp(method->name, other->name) == 0) {
+                    freya_checker_diag(&checker, method->span,
+                         "method '%s' is declared twice in trait '%s'",
+                         method->name, decl->name);
+                }
+            }
+            freya_checker_validate_type(&checker, method->return_type, 1,
+                                        "a return type");
+            if (method->params.count == 0) {
+                freya_checker_diag(&checker, method->span,
+                     "trait method '%s' must take self as its first "
+                     "parameter",
+                     method->name);
+            }
+            for (k = 0; k < method->params.count; k++) {
+                FreyaParam *param =
+                    (FreyaParam *)freya_vec_get(&method->params, k);
+                freya_checker_validate_type(&checker, param->type, 0,
+                                            "a parameter");
+                if (param->default_value != NULL || param->is_variadic) {
+                    freya_checker_diag(&checker, param->span,
+                         "trait method parameter '%s' cannot have a "
+                         "default value or be variadic",
+                         param->name);
+                }
+                if (k == 0 &&
+                    (strcmp(param->name, "self") != 0 ||
+                     param->type->kind != FREYA_TYPE_PARAM ||
+                     param->type->struct_name == NULL ||
+                     strcmp(param->type->struct_name, "Self") != 0)) {
+                    freya_checker_diag(&checker, param->span,
+                         "the first parameter of trait method '%s' "
+                         "must be self: Self (or var self: Self)",
+                         method->name);
+                }
+            }
+        }
+    }
+
     for (i = 0; i < program->impls.count; i++) {
         FreyaImplDecl *impl =
             (FreyaImplDecl *)freya_vec_get(&program->impls, i);
+        const FreyaTraitDecl *trait = NULL;
         diags->current_file = impl->file;
         checker.type_params = &impl->type_params;
         checker.extra_type_params = NULL;
         validate_type_params(&checker, &impl->type_params, "impl");
-        freya_checker_validate_type(&checker, impl->receiver, 0, "an impl receiver");
+        freya_checker_validate_bounds(&checker, &impl->type_params);
+        freya_checker_validate_type(&checker, impl->receiver, 0,
+                                    "an impl receiver");
         if (impl->receiver->kind != FREYA_TYPE_STRUCT &&
             impl->receiver->kind != FREYA_TYPE_ENUM &&
             impl->receiver->kind != FREYA_TYPE_ERROR) {
             freya_checker_diag(&checker, impl->span,
                  "impl receiver must be a struct or enum type");
         }
-        if (impl->methods.count == 0) {
+        if (impl->type_params.count > 0 &&
+            (impl->receiver->kind == FREYA_TYPE_STRUCT ||
+             impl->receiver->kind == FREYA_TYPE_ENUM)) {
+            size_t k;
+            int in_order =
+                impl->receiver->type_args.count ==
+                impl->type_params.count;
+            for (k = 0; in_order && k < impl->type_params.count; k++) {
+                const FreyaTypeParam *param =
+                    (const FreyaTypeParam *)freya_vec_get(
+                        &impl->type_params, k);
+                const FreyaType *arg = *(FreyaType *const *)freya_vec_get(
+                    &impl->receiver->type_args, k);
+                if (arg->kind != FREYA_TYPE_PARAM ||
+                    arg->struct_name == NULL ||
+                    strcmp(arg->struct_name, param->name) != 0) {
+                    in_order = 0;
+                }
+            }
+            if (!in_order) {
+                freya_checker_diag(&checker, impl->span,
+                     "generic impl receiver must apply the impl type "
+                     "parameters in order, as in impl<T> Box<T>: or "
+                     "impl<T> Show for Box<T>:");
+            }
+        }
+        if (impl->trait_name != NULL) {
+            size_t k;
+            if (impl->trait_module_alias != NULL) {
+                freya_checker_diag(&checker, impl->span,
+                     "unknown module '%s'", impl->trait_module_alias);
+            }
+            trait = freya_checker_find_trait(&checker, impl->trait_name);
+            if (trait == NULL) {
+                freya_checker_diag(&checker, impl->span,
+                     "unknown trait '%s' in impl", impl->trait_name);
+            } else {
+                if (impl->trait_args.count !=
+                    trait->type_params.count) {
+                    freya_checker_diag(&checker, impl->span,
+                         "trait '%s' requires %zu type argument(s) in "
+                         "an impl, found %zu",
+                         trait->name, trait->type_params.count,
+                         impl->trait_args.count);
+                }
+                for (k = 0; k < impl->trait_args.count; k++) {
+                    freya_checker_validate_type(
+                        &checker,
+                        *(FreyaType **)freya_vec_get(&impl->trait_args,
+                                                     k),
+                        0, "a trait type argument");
+                }
+                freya_checker_check_bounds(&checker,
+                                           &trait->type_params,
+                                           &impl->trait_args, impl->span,
+                                           trait->name);
+            }
+            for (k = 0; k < i; k++) {
+                FreyaImplDecl *other = (FreyaImplDecl *)freya_vec_get(
+                    &program->impls, k);
+                if (other->trait_name != NULL &&
+                    strcmp(other->trait_name, impl->trait_name) == 0 &&
+                    other->receiver->kind == impl->receiver->kind &&
+                    other->receiver->struct_name != NULL &&
+                    impl->receiver->struct_name != NULL &&
+                    strcmp(other->receiver->struct_name,
+                           impl->receiver->struct_name) == 0) {
+                    char name_buffer[160];
+                    freya_checker_diag(&checker, impl->span,
+                         "duplicate impl of trait '%s' for type %s; a "
+                         "type implements a trait at most once",
+                         impl->trait_name,
+                         freya_type_name(impl->receiver, name_buffer,
+                                         sizeof name_buffer));
+                }
+            }
+        } else if (impl->methods.count == 0) {
             freya_checker_diag(&checker, impl->span,
                  "impl block must declare at least one method");
         }
@@ -1320,6 +1546,84 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
                                          sizeof actual));
                 }
             }
+            if (trait != NULL) {
+                const FreyaFunction *trait_method = NULL;
+                size_t k;
+                if (method->type_params.count > 0) {
+                    freya_checker_diag(&checker, method->span,
+                         "trait impl method '%s' must not declare its "
+                         "own type parameters",
+                         method->name);
+                }
+                for (k = 0; k < method->params.count; k++) {
+                    FreyaParam *param = (FreyaParam *)freya_vec_get(
+                        &method->params, k);
+                    if (param->default_value != NULL ||
+                        param->is_variadic) {
+                        freya_checker_diag(&checker, param->span,
+                             "trait impl method parameter '%s' cannot "
+                             "have a default value or be variadic",
+                             param->name);
+                    }
+                }
+                for (k = 0; k < trait->methods.count; k++) {
+                    const FreyaFunction *candidate =
+                        (const FreyaFunction *)freya_vec_get(
+                            &trait->methods, k);
+                    if (strcmp(candidate->name, method->name) == 0) {
+                        trait_method = candidate;
+                    }
+                }
+                if (trait_method == NULL) {
+                    freya_checker_diag(&checker, method->span,
+                         "method '%s' is not declared in trait '%s'",
+                         method->name, trait->name);
+                } else {
+                    FreyaTraitMethodMatch match;
+                    FreyaVec expected_params;
+                    FreyaType *expected_return;
+                    int matches = 1;
+                    memset(&match, 0, sizeof match);
+                    match.trait = trait;
+                    match.impl = impl;
+                    match.method = trait_method;
+                    match.impl_method = method;
+                    match.trait_args = impl->trait_args;
+                    expected_params =
+                        freya_checker_trait_signature_params(
+                            &checker, &match, impl->receiver);
+                    expected_return =
+                        freya_checker_substitute_trait_type(
+                            &checker, &match, impl->receiver,
+                            trait_method->return_type);
+                    if (expected_params.count != method->params.count ||
+                        !freya_type_equal(expected_return,
+                                          method->return_type)) {
+                        matches = 0;
+                    }
+                    for (k = 0; matches &&
+                                k < expected_params.count;
+                         k++) {
+                        const FreyaParam *expected =
+                            (const FreyaParam *)freya_vec_get(
+                                &expected_params, k);
+                        const FreyaParam *actual =
+                            (const FreyaParam *)freya_vec_get(
+                                &method->params, k);
+                        if (expected->is_var != actual->is_var ||
+                            !freya_type_equal(expected->type,
+                                              actual->type)) {
+                            matches = 0;
+                        }
+                    }
+                    if (!matches) {
+                        freya_checker_diag(&checker, method->span,
+                             "method '%s' does not match the signature "
+                             "declared in trait '%s'",
+                             method->name, trait->name);
+                    }
+                }
+            }
             for (a = 0; a < program->impls.count; a++) {
                 FreyaImplDecl *other_impl =
                     (FreyaImplDecl *)freya_vec_get(&program->impls, a);
@@ -1335,7 +1639,11 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
                 for (b = 0; b < other_impl->methods.count; b++) {
                     FreyaFunction *other = (FreyaFunction *)freya_vec_get(
                         &other_impl->methods, b);
-                    if (other != method &&
+                    int same_category =
+                        (impl->trait_name == NULL &&
+                         other_impl->trait_name == NULL) ||
+                        a == i;
+                    if (other != method && same_category &&
                         strcmp(other->name, method->name) == 0 &&
                         (a < i || (a == i && b < j))) {
                         freya_checker_diag(&checker, method->span,
@@ -1346,7 +1654,37 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
                 }
             }
         }
+        if (trait != NULL) {
+            size_t k;
+            for (k = 0; k < trait->methods.count; k++) {
+                const FreyaFunction *trait_method =
+                    (const FreyaFunction *)freya_vec_get(&trait->methods,
+                                                         k);
+                int provided = 0;
+                if (trait_method->has_body) {
+                    continue;
+                }
+                for (j = 0; j < impl->methods.count; j++) {
+                    FreyaFunction *method = (FreyaFunction *)freya_vec_get(
+                        &impl->methods, j);
+                    if (strcmp(method->name, trait_method->name) == 0) {
+                        provided = 1;
+                    }
+                }
+                if (!provided) {
+                    char name_buffer[160];
+                    freya_checker_diag(&checker, impl->span,
+                         "impl of trait '%s' for type %s is missing "
+                         "method '%s'",
+                         trait->name,
+                         freya_type_name(impl->receiver, name_buffer,
+                                         sizeof name_buffer),
+                         trait_method->name);
+                }
+            }
+        }
     }
+
     checker.extra_type_params = NULL;
 
     for (i = 0; i < program->functions.count; i++) {
@@ -1404,6 +1742,30 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
                 (FreyaFunction *)freya_vec_get(&impl->methods, j);
             checker.extra_type_params = &impl->type_params;
             check_function_body(&checker, method);
+        }
+    }
+    checker.extra_type_params = NULL;
+    for (i = 0; i < program->traits.count; i++) {
+        FreyaTraitDecl *decl =
+            (FreyaTraitDecl *)freya_vec_get(&program->traits, i);
+        if (decl->is_builtin) {
+            continue;
+        }
+        for (j = 0; j < decl->methods.count; j++) {
+            FreyaFunction *method =
+                (FreyaFunction *)freya_vec_get(&decl->methods, j);
+            FreyaVec saved_params;
+            if (!method->has_body) {
+                continue;
+            }
+            /* Default bodies are checked once, abstractly, with
+               Self bounded by the trait itself. */
+            saved_params = method->type_params;
+            method->type_params =
+                *freya_checker_trait_context(&checker, decl);
+            checker.extra_type_params = NULL;
+            check_function_body(&checker, method);
+            method->type_params = saved_params;
         }
     }
     checker.extra_type_params = NULL;

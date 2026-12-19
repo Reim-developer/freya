@@ -134,11 +134,10 @@ end
   passed, returned, and stored in arrays and struct fields. No other
   operation is available on `T`: arithmetic, equality, comparison,
   field access, indexing, `print`, `len`, and numeric conversion on a
-  bare `T` are type errors. There are no constraints or traits in
-  this version, so generic code cannot assume any operation on `T`.
-  Operations become available on concrete instantiations through
-  ordinary typed code, for example by passing `Box<int>` to a
-  function that reads its `int` field.
+  bare `T` are type errors unless a trait bound grants the
+  operation; see Traits below. Operations also become available on
+  concrete instantiations through ordinary typed code, for example
+  by passing `Box<int>` to a function that reads its `int` field.
 - A type parameter must not be declared twice, and must not shadow a
   builtin type, a struct type, or an enum type. `main` must not be
   generic. Generic enums and generic impl blocks follow the same
@@ -542,7 +541,7 @@ end
   return releases locals, operand temporaries, and performs
   `var self` write-back exactly like an explicit `return`.
 
-## Methods and the iterator protocol
+## Methods, traits, and the iterator protocol
 
 ```text
 struct Counter:
@@ -550,7 +549,7 @@ struct Counter:
 	limit: int
 end
 
-impl Counter:
+impl Iterator<int> for Counter:
 	function next(var self: Counter) -> Option<int>:
 		if self.current >= self.limit:
 			return None
@@ -570,15 +569,16 @@ end
   mutable variable, not a temporary or a `let` binding. Method calls
   are `counter.next()`; generic methods take explicit type
   arguments, impl parameters first: `repeat.peek<string, int>(7)`.
-  There is no operator overloading for user types.
 - `for x: T in iterable:` accepts an array (element type is the
   array element type), a string (one-byte `string` per iteration;
   strings are byte strings), a range (`int`), or a user iterator:
-  a struct or enum with an impl method `next` taking only `self`
-  and returning `Option<T>`. The declared loop variable type must
-  equal `T`. A generic iterator takes its type arguments from the
-  receiver instantiation; `next` must not declare its own type
-  parameters.
+  a struct or enum implementing the builtin trait `Iterator<T>`
+  (a `next` method taking `var self` and returning `Option<T>`),
+  or a value of abstract type bounded by `Iterator<T>`. An
+  inherent `next` method alone does not make a type iterable. The
+  declared loop variable type must equal `T`. A generic iterator
+  takes its type arguments from the receiver instantiation; `next`
+  must not declare its own type parameters.
 - A named iterator variable advances in place through `var self`
   write-back, so after the loop it holds its final state. A
   temporary iterator is owned by the loop. `break`, `continue`, and
@@ -591,10 +591,96 @@ end
   affect the loop, and arrays cannot grow, so the length never
   changes under the loop. Strings are immutable. A user iterator's
   state is whatever its `next` method does.
-- A user-defined impl method takes precedence over a core method of
-  the same name on the same receiver type. Calling a struct field
-  that holds a function value uses method-call syntax:
-  `holder.callback(1)`.
+- Method resolution order is inherent impl method, then trait
+  method, then core method, then a struct field holding a function
+  value, which is called with method-call syntax:
+  `holder.callback(1)`. If two traits provide the same method name
+  for a receiver, the call is ambiguous and is a type error; an
+  inherent method of that name resolves the ambiguity by winning.
+
+### Traits
+
+```text
+trait Show:
+	function show(self: Self) -> string
+	function label(self: Self) -> string:
+		return "[" + self.show() + "]"
+	end
+end
+
+impl Show for Vec:
+	function show(self: Vec) -> string:
+		return "vec"
+	end
+end
+
+function describe<T: Show>(value: T) -> string:
+	return value.label()
+end
+```
+
+- A trait declares method signatures whose first parameter is
+  `self: Self` or `var self: Self`. A signature without a body is a
+  required method; a method with a body is a default method that
+  an impl may override. Default methods are checked once against
+  `Self` bounded by the trait itself, so they may call other
+  methods of the same trait on `self` but not inherent methods of
+  any concrete type. A trait may declare type parameters
+  (`trait Convert<T>:`) and may be empty (a marker trait). Trait
+  methods declare no type parameters of their own, and neither
+  trait signatures nor trait impl methods take default or variadic
+  parameters.
+- `impl Trait for Type:` implements a trait for a struct or enum
+  receiver; `impl<T: Show> Show for Box<T>:` implements it
+  generically, with the receiver applying the impl parameters in
+  order. The impl must provide every required method with exactly
+  the trait signature (with `Self` replaced by the receiver and
+  trait parameters by the impl trait arguments) and no method the
+  trait does not declare. There is at most one impl of a given
+  trait per receiver declaration, even with different trait
+  arguments: a second impl is a duplicate-impl error, so a type
+  cannot implement `Iterator<int>` and `Iterator<string>` at once.
+  There is no orphan rule: an impl may live in any module, and the
+  duplicate check is program-wide. A trait impl for a primitive
+  type is an error; primitives already implement the builtin
+  traits below.
+- Bounds are written `T: Show`, combined with `+`
+  (`T: Show + Add`), and may name a module trait (`T: show.Show`)
+  or a generic trait (`I: Iterator<int>`). Bounds are allowed on
+  function, struct, enum, impl, method, and trait type parameters.
+  A bound is checked at every instantiation site: a generic call,
+  a struct literal, an enum variant, a method call, and a type
+  annotation naming a bounded struct or enum. Instantiating with
+  a type that does not implement the trait is a bound-violation
+  error naming the type and the bound. An abstract parameter
+  satisfies a bound only when its own bounds include the same
+  trait with equal trait arguments.
+- Dispatch is static. A method call on a bounded `T` resolves at
+  monomorphization to the concrete impl; there are no trait
+  objects, so a trait name is not a type and `let x: Show` is a
+  type error. There are no supertraits: a trait cannot require
+  another trait, and bounds list each trait explicitly.
+- The builtin traits are `Add`, `Sub`, `Mul`, `Div`, `Mod`
+  (`add`/`sub`/`mul`/`div`/`mod(self, other) -> Self`), `Neg`
+  (`neg(self) -> Self`), `Eq` (`eq(self, other) -> bool`), `Ord`
+  (`cmp(self, other) -> int`, returning negative, zero, or
+  positive), and `Iterator<Item>` (`next(var self) ->
+  Option<Item>`). Their names are reserved and cannot be
+  redeclared. Implementing them overloads the operators `+ - * /
+  %`, unary `-`, `==` and `!=` (through `Eq`), `< <= > >=`
+  (through `Ord.cmp` compared with zero), and the compound
+  assignments `+= -= *= /= %=` for struct and enum receivers,
+  including on a bounded abstract receiver. `++` and `--` are not
+  overloaded. Builtin scalar, string, and range semantics keep
+  precedence: trait operators apply only to struct, enum, and
+  abstract receivers, so an `Eq` impl on a scalar-payload enum
+  replaces the builtin enum equality.
+- Primitive types implement the builtin traits as builtin impls:
+  `int` and `float` implement `Add`, `Sub`, `Mul`, `Div`, `Neg`,
+  `Eq`, and `Ord`, and `int` also `Mod`; `string` implements
+  `Add`, `Eq`, and `Ord`; `bool` and `range` implement `Eq`. So
+  `total<int>(2, 3)` satisfies a `T: Add` bound, and the trait
+  methods are callable directly: `5.add(2)`, `5.cmp(3)`.
 
 ## Closures and function values
 
@@ -735,9 +821,9 @@ cryptographic. File paths and contents are byte strings; no
 encoding conversion happens.
 
 ## Deliberately absent
-- Traits and constraints beyond the structural iterator protocol,
-  and operator overloading: generic code passes behavior as closure
-  arguments instead.
+- Trait objects and supertraits: dispatch is static, bounds list
+  every trait explicitly, and generic code that needs dynamic
+  behavior passes closures instead.
 - Async, FFI, a package manager, and multithreading are out of
   scope for this version.
 
@@ -754,8 +840,9 @@ encoding conversion happens.
 - Spaceship comparison (`<=>`): no ordering type exists to return.
 - Unsigned or logical right shift (`>>>`): `int` is signed; the
   arithmetic shift is the one shift.
-- Operator overloading, and compound assignment as an expression:
-  assignment is a statement, keeping side effects explicit.
+- Compound assignment as an expression: assignment is a statement,
+  keeping side effects explicit. Operator overloading exists only
+  through the builtin traits; there are no user-defined operators.
 - `a--b` lexes `--` as the decrement token, so write `a - -b` with
   spaces for subtracting a negative.
 

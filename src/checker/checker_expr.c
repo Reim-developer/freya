@@ -249,6 +249,8 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
                 *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
                 "a type argument");
         }
+        freya_checker_check_bounds(checker, &function->type_params,
+                                   &expr->type_args, expr->span, name);
         freya_checker_normalize_args(checker, expr, &function->params, 0,
                                      &function->type_params,
                                      &expr->type_args, "function", name);
@@ -457,6 +459,32 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
 static FreyaType *check_binary(FreyaChecker *checker, FreyaExpr *expr) {
     FreyaType *left = freya_checker_check_expr(checker, expr->left, NULL);
     FreyaType *right = freya_checker_check_expr(checker, expr->right, NULL);
+    const char *trait_name = NULL;
+    const char *method_name = NULL;
+    FreyaTraitMethodMatch tmatch;
+    /* Operator overloading through the builtin traits. Builtin
+       scalar/string/range semantics keep precedence because trait
+       dispatch only applies to struct, enum, and abstract
+       receivers; an Eq impl on a scalar-payload enum therefore
+       wins over builtin enum equality. */
+    if ((left->kind == FREYA_TYPE_STRUCT ||
+         left->kind == FREYA_TYPE_ENUM ||
+         left->kind == FREYA_TYPE_PARAM) &&
+        freya_type_equal(left, right) &&
+        freya_checker_operator_trait(expr->op, &trait_name,
+                                     &method_name) &&
+        freya_checker_find_trait_method_in(checker, left, trait_name,
+                                           method_name, &tmatch)) {
+        freya_checker_annotate_trait_dispatch(checker, expr, &tmatch,
+                                              left, method_name);
+        if (expr->op == FREYA_OP_EQ || expr->op == FREYA_OP_NE ||
+            expr->op == FREYA_OP_LT || expr->op == FREYA_OP_LE ||
+            expr->op == FREYA_OP_GT || expr->op == FREYA_OP_GE) {
+            return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+                                           expr->span);
+        }
+        return left;
+    }
     return freya_checker_binary_result_type(checker, expr->op, left, right, expr->span);
 }
 
@@ -713,6 +741,8 @@ static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
                       *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
                       "a type argument");
     }
+    freya_checker_check_bounds(checker, &decl->type_params,
+                               &expr->type_args, expr->span, decl->name);
     for (i = 0; i < decl->variants.count; i++) {
         const FreyaEnumVariant *candidate =
             (const FreyaEnumVariant *)freya_vec_get(&decl->variants, i);
@@ -803,7 +833,7 @@ int freya_checker_find_method(FreyaChecker *checker, const FreyaType *receiver,
                           receiver->type_args.count;
             }
         }
-        if (!matches) {
+        if (!matches || impl->trait_name != NULL) {
             continue;
         }
         for (j = 0; j < impl->methods.count; j++) {
@@ -861,6 +891,31 @@ static FreyaType *check_method_call(FreyaChecker *checker, FreyaExpr *expr) {
         return freya_checker_error_type(checker, expr->span);
     }
     if (!freya_checker_find_method(checker, receiver, expr->text, &match)) {
+        FreyaTraitMethodMatch tmatch;
+        int ambiguous = 0;
+        if (freya_checker_find_trait_method(checker, receiver,
+                                            expr->text, &tmatch,
+                                            &ambiguous)) {
+            if (ambiguous) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span,
+                    "method '%s' is ambiguous for type %s: more than "
+                    "one trait provides it",
+                    expr->text,
+                    freya_type_name(receiver, name_buffer,
+                                    sizeof name_buffer));
+                for (i = 0; i < expr->args.count; i++) {
+                    freya_checker_check_expr(
+                        checker,
+                        *(FreyaExpr **)freya_vec_get(&expr->args, i),
+                        NULL);
+                }
+                return freya_checker_error_type(checker, expr->span);
+            }
+            return freya_checker_check_trait_method_call(
+                checker, expr, receiver, &tmatch);
+        }
         FreyaType *core_result = NULL;
         freya_checker_reject_named_args(checker, expr,
                                         "a core method or function field");
@@ -952,6 +1007,8 @@ static FreyaType *check_method_call(FreyaChecker *checker, FreyaExpr *expr) {
                       *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
                       "a type argument");
     }
+    freya_checker_check_bounds(checker, &params, &expr->type_args,
+                               expr->span, expr->text);
     /* A var self receiver writes back, so the receiver must be a
        mutable variable. */
     if (match.method->params.count > 0) {
@@ -1044,11 +1101,22 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
                 result = operand;
             }
         } else {
-            if (operand->kind != FREYA_TYPE_INT &&
+            FreyaTraitMethodMatch tmatch;
+            if (expr->op == FREYA_OP_NEG &&
+                (operand->kind == FREYA_TYPE_STRUCT ||
+                 operand->kind == FREYA_TYPE_ENUM ||
+                 operand->kind == FREYA_TYPE_PARAM) &&
+                freya_checker_find_trait_method_in(
+                    checker, operand, "Neg", "neg", &tmatch)) {
+                freya_checker_annotate_trait_dispatch(
+                    checker, expr, &tmatch, operand, "neg");
+                result = operand;
+            } else if (operand->kind != FREYA_TYPE_INT &&
                 operand->kind != FREYA_TYPE_FLOAT &&
                 operand->kind != FREYA_TYPE_ERROR) {
                 freya_checker_diag(checker, expr->span,
-                     "unary - and + require an int or float operand");
+                     "unary - and + require an int or float operand, "
+                     "or a Neg impl for a user type");
                 result = freya_checker_error_type(checker, expr->span);
             } else {
                 result = operand;
@@ -1215,6 +1283,9 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
                 *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
                 "a type argument");
         }
+        freya_checker_check_bounds(checker, &decl->type_params,
+                                   &expr->type_args, expr->span,
+                                   decl->name);
         for (i = 0; i < decl->fields.count; i++) {
             const FreyaStructField *field =
                 (const FreyaStructField *)freya_vec_get(&decl->fields, i);

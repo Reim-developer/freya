@@ -71,8 +71,12 @@ ctest --test-dir build
 - Generics: `struct Box<T>:`, `enum Shape<T>:`, `impl<T> Repeat<T>:`,
   and `function identity<T>(value: T) -> T:`,
   instantiated with explicit type arguments (`Box<int>`,
-  `identity<int>(42)`); there is no type argument inference and no
-  constraint or trait system. Compilation is by monomorphization.
+  `identity<int>(42)`); there is no type argument inference.
+  Traits with bounds (`function describe<T: Show>(...)`), default
+  methods, and static dispatch constrain generic code, and the
+  builtin `Add`/`Sub`/`Mul`/`Div`/`Mod`/`Neg`/`Eq`/`Ord` traits
+  overload operators for user types. Compilation is by
+  monomorphization.
 - Modules: `import "math.frey" as math`, declarations private by
   default, `pub` exports, qualified access `math.add(1, 2)`.
   Functions, constants, and type aliases cross modules the same way.

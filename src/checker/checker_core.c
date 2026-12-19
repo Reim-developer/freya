@@ -110,6 +110,9 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
             checker, *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
             "a type argument");
     }
+    freya_checker_check_bounds(checker, &function->type_params,
+                               &expr->type_args, expr->span,
+                               function->name);
     expr->resolved_name = function->name;
     return freya_checker_function_type(checker, function, &expr->type_args);
 }
@@ -184,14 +187,12 @@ static int scalar_equality(FreyaType *type) {
            type->kind == FREYA_TYPE_RANGE || type->kind == FREYA_TYPE_ENUM;
 }
 
-/* Element type of an iterable receiver. For a user iterator this
-   also records the next method on expr for the compiler. */
+/* Element type of an iterable receiver. For a user iterator (an
+   Iterator<Item> impl, or an abstract parameter bounded by one)
+   this also records the next method on expr for the compiler. */
 int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
                                 FreyaType *receiver, FreyaType **elem_out) {
-    FreyaMethodMatch match;
-    FreyaVec params;
-    const char *internal_name = NULL;
-    FreyaType *returned;
+    FreyaTraitMethodMatch tmatch;
     size_t i;
     if (receiver->kind == FREYA_TYPE_ARRAY ||
         receiver->kind == FREYA_TYPE_ITERATOR) {
@@ -206,44 +207,39 @@ int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
         *elem_out = make_kind(checker, FREYA_TYPE_INT, expr->span);
         return 1;
     }
-    if ((receiver->kind != FREYA_TYPE_STRUCT &&
-         receiver->kind != FREYA_TYPE_ENUM) ||
-        !freya_checker_find_method(checker, receiver, "next", &match)) {
+    if (!freya_checker_find_trait_method_in(checker, receiver,
+                                            "Iterator", "next",
+                                            &tmatch) ||
+        tmatch.trait_args.count != 1) {
         return 0;
     }
-    freya_checker_method_signature(checker, &match, &params, &internal_name);
-    expr->resolved_name = internal_name;
-    expr->type_args.count = 0;
-    for (i = 0; i < receiver->type_args.count; i++) {
-        FREYA_VEC_PUSH(checker->arena, &expr->type_args, FreyaType *,
-                       *(FreyaType **)freya_vec_get(&receiver->type_args, i));
+    expr->trait_name = "Iterator";
+    if (tmatch.impl != NULL) {
+        char receiver_name[512];
+        char buffer[768];
+        freya_type_mangled_name(tmatch.impl->receiver, receiver_name,
+                                sizeof receiver_name);
+        snprintf(buffer, sizeof buffer, "%s.Iterator.next",
+                 receiver_name);
+        expr->resolved_name = freya_arena_strdup(checker->arena, buffer);
+        expr->type_args.count = 0;
+        if (tmatch.impl->type_params.count > 0) {
+            for (i = 0; i < receiver->type_args.count; i++) {
+                FREYA_VEC_PUSH(
+                    checker->arena, &expr->type_args, FreyaType *,
+                    *(FreyaType **)freya_vec_get(&receiver->type_args,
+                                                 i));
+            }
+            freya_checker_check_bounds(checker,
+                                       &tmatch.impl->type_params,
+                                       &expr->type_args, expr->span,
+                                       receiver_name);
+        }
+    } else {
+        expr->resolved_name = NULL;
+        expr->type_args.count = 0;
     }
-    if (match.method->type_params.count > 0 ||
-        match.method->params.count != 1) {
-        freya_checker_diag(checker, expr->span,
-                           "iterator next method must take only self and "
-                           "declare no type parameters");
-        return 0;
-    }
-    returned = match.method->return_type;
-    if (params.count > 0 && expr->type_args.count == params.count) {
-        returned = freya_checker_substitute_type(checker, returned, &params,
-                                                 &expr->type_args);
-    }
-    if (returned->kind == FREYA_TYPE_STRUCT &&
-        returned->struct_name != NULL &&
-        strcmp(returned->struct_name, "Option") == 0) {
-        returned->kind = FREYA_TYPE_ENUM;
-    }
-    if (returned->kind != FREYA_TYPE_ENUM ||
-        returned->struct_name == NULL ||
-        strcmp(returned->struct_name, "Option") != 0 ||
-        returned->type_args.count != 1) {
-        freya_checker_diag(checker, expr->span,
-                           "iterator next method must return Option<T>");
-        return 0;
-    }
-    *elem_out = *(FreyaType **)freya_vec_get(&returned->type_args, 0);
+    *elem_out = *(FreyaType **)freya_vec_get(&tmatch.trait_args, 0);
     return 1;
 }
 
@@ -472,6 +468,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
     FreyaType *string_type = make_kind(checker, FREYA_TYPE_STRING, expr->span);
     FreyaType *void_type = make_kind(checker, FREYA_TYPE_VOID, expr->span);
     FreyaType *elem = NULL;
+    size_t user_type_args = expr->type_args.count;
     if (expr->type_args.count > 0) {
         /* Core methods infer from receiver and closure types. */
         size_t i;
@@ -483,9 +480,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
     }
     if (freya_checker_iterable_elem(checker, expr, receiver, &elem)) {
         if (check_iterator_method(checker, expr, receiver, elem, result_out)) {
-            if (expr->type_args.count > 0 &&
-                receiver->kind != FREYA_TYPE_STRUCT &&
-                receiver->kind != FREYA_TYPE_ENUM) {
+            if (user_type_args > 0) {
                 freya_checker_diag(checker, expr->span,
                                    "core method '%s' takes no explicit "
                                    "type arguments",

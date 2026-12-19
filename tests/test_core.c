@@ -30,7 +30,7 @@ static const char *NATURALS =
     "struct Naturals:\n"
     "\tcurrent: int\n"
     "end\n"
-    "impl Naturals:\n"
+    "impl Iterator<int> for Naturals:\n"
     "\tfunction next(var self: Naturals) -> Option<int>:\n"
     "\t\tlet value: int = self.current\n"
     "\t\tself.current += 1\n"

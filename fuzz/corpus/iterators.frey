@@ -12,7 +12,7 @@ struct Counter:
 	limit: int
 end
 
-impl Counter:
+impl Iterator<int> for Counter:
 	function next(var self: Counter) -> Option<int>:
 		if self.current >= self.limit:
 			return None

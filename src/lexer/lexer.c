@@ -66,6 +66,7 @@ static const Keyword KEYWORDS[] = {
     {"or", FREYA_TOK_OR},             {"not", FREYA_TOK_NOT},
     {"fn", FREYA_TOK_FN},             {"type", FREYA_TOK_TYPE},
     {"const", FREYA_TOK_CONST},       {"use", FREYA_TOK_USE},
+    {"trait", FREYA_TOK_TRAIT},
 };
 
 static void lex_ident(Lexer *lx) {
@@ -408,7 +409,7 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "var", "if", "elif", "else", "while",
         "for", "in", "break", "continue", "return",
         "end", "true", "false", "and", "or",
-        "not", "fn", "type", "const", "':'", "','", "'.'", "'..'",
+        "not", "fn", "type", "const", "trait", "':'", "','", "'.'", "'..'",
         "'('", "')'", "'['", "']'", "'{'",
         "'}'", "'->'", "'='", "'=='", "'!='",
         "'<'", "'<='", "'>'", "'>='", "'+'",
