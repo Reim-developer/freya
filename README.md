@@ -37,13 +37,16 @@ freya run examples/propagation.frey
 freya run examples/arguments.frey
 freya run examples/interpolation.frey
 freya run examples/stdlib.frey
+freya run examples/reexport/main.frey
 ```
 
 `run` type-checks, compiles, and executes `main`;
-`freya run --no-jit <file.frey>` disables the JIT. `check` parses and
-type-checks only. `disasm` prints the compiled bytecode listing. Exit status is 0 on success (or the `int` returned by `main`),
-1 on a parse, type, or runtime error, and 2 on a command-line or file
-error. Diagnostics have the form `file:line:column: error: message`.
+`freya run --no-jit <file.frey> [args...]` disables the JIT, and
+arguments after the script path are available as `std.args()`.
+`check` parses and type-checks only. `disasm` prints the compiled
+bytecode listing. Exit status is 0 on success (or the `int` returned
+by `main`, or the code passed to `std.exit`), 1 on a parse, type, or
+runtime error, and 2 on a command-line or file error. Diagnostics have the form `file:line:column: error: message`.
 
 ## Building
 

@@ -46,7 +46,14 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                        ("closures.frey", "41\n42\n36\n120\n"),
                        ("adapters.frey", "56\n6\n0\na\n1\nb\n20\n"),
                        ("core.frey",
-                        "apple, fig, pear\n60\nFREYA\n43\ntrue\n42\n")]:
+                        "apple, fig, pear\n60\nFREYA\n43\ntrue\n42\n"),
+                       ("tuples.frey", "42\nfreya\n3\n2\n"),
+                       ("propagation.frey", "42\n-1\ntrue\n"),
+                       ("arguments.frey",
+                        "hello, world!\nhello, world?\n10\n"),
+                       ("interpolation.frey",
+                        "hello, freya! n=43\n{literal}} brace\n"),
+                       ("stdlib.frey", "1\n0\nunset\n")]:
     result = run(["run", str(EXAMPLES / name)])
     check(f"example {name}", result.returncode == 0
           and result.stdout == expected,
@@ -330,6 +337,145 @@ check("module const alias function value", result.returncode == 0
 result = run(["run", "--no-jit", str(EXAMPLES / "hello.frey")])
 check("no-jit hello", result.returncode == 0
       and result.stdout == "hello, freya\n", repr(result.stdout))
+
+# Re-export example: pub use chain through a middle module.
+result = run(["run", str(EXAMPLES / "reexport" / "main.frey")])
+check("example reexport", result.returncode == 0
+      and result.stdout == "3\n7\n42\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+
+# Stdlib through the real binary: argv, env, stdin, file round-trip,
+# file error as Result, and exit code.
+with tempfile.TemporaryDirectory() as directory:
+    data_path = str(Path(directory) / "data.txt")
+    source = (
+        "function main() -> void:\n"
+        "\tprint(len(std.args()))\n"
+        "\tprint(std.args()[0])\n"
+        "\tmatch std.env(\"FREYA_E2E_ENV\"):\n"
+        "\t\tSome(value):\n"
+        "\t\t\tprint(value)\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(\"missing\")\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tmatch std.read_line():\n"
+        "\t\tSome(line):\n"
+        "\t\t\tprint(line)\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(\"eof\")\n"
+        "\t\tend\n"
+        "\tend\n"
+        f"\tmatch std.write_file(\"{data_path}\", \"payload\\n\"):\n"
+        "\t\tOk(n):\n"
+        "\t\t\tprint(n)\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\tend\n"
+        "\tend\n"
+        f"\tmatch std.read_file(\"{data_path}\"):\n"
+        "\t\tOk(content):\n"
+        "\t\t\tprint(content)\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tmatch std.read_file(\"/nonexistent/freya-e2e\"):\n"
+        "\t\tOk(content):\n"
+        "\t\t\tprint(content)\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n")
+    with tempfile.NamedTemporaryFile("w", suffix=".frey",
+                                     delete=False) as handle:
+        handle.write(source)
+        stdlib_path = handle.name
+    env = dict(os.environ)
+    env["FREYA_E2E_ENV"] = "present"
+    result = run(["run", stdlib_path, "alpha", "beta"],
+                 input="stdin line\n", env=env)
+    check("stdlib argv env stdin file",
+          result.returncode == 0
+          and result.stdout.startswith(
+              "2\nalpha\npresent\nstdin line\n8\npayload\n\n"
+              "/nonexistent/freya-e2e: "),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+result = program(
+    "function main() -> void:\n"
+    "\tprint(\"before\")\n"
+    "\tstd.exit(5)\n"
+    "end\n")
+check("std exit code", result.returncode == 5
+      and result.stdout == "before\n" and result.stderr == "",
+      f"rc={result.returncode} out={result.stdout!r} "
+      f"err={result.stderr!r}")
+
+# Differentials for the new surface: default/named calls stay
+# scalar and JIT-eligible; try, tuples, interpolation, variadic,
+# and std calls fall back whole-function. Both modes must agree.
+differential("default and named hot",
+             "function add(a: int, b: int = 10) -> int:\n"
+             "\treturn a + b\nend\n"
+             "function main() -> void:\n"
+             "\tvar total: int = 0\n"
+             "\tfor i: int in 0..200:\n"
+             "\t\ttotal += add(i) + add(b: 1, a: i)\n"
+             "\tend\n"
+             "\tprint(total)\nend\n")
+differential("try propagation",
+             "function half(n: int) -> Option<int>:\n"
+             "\treturn n % 2 == 0 ? Some(n / 2) : None\nend\n"
+             "function quarter(n: int) -> Option<int>:\n"
+             "\tlet h: int = half(n)?\n"
+             "\treturn half(h)\nend\n"
+             "function main() -> void:\n"
+             "\tfor i: int in 0..200:\n"
+             "\t\tmatch quarter(i * 4):\n"
+             "\t\t\tSome(v):\n"
+             "\t\t\t\tprint(v)\n"
+             "\t\t\tend\n"
+             "\t\t\tNone:\n"
+             "\t\t\t\tprint(-1)\n"
+             "\t\t\tend\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n")
+differential("tuples interpolation variadic",
+             "function sum(values: int...) -> int:\n"
+             "\tvar total: int = 0\n"
+             "\tfor v: int in values:\n"
+             "\t\ttotal += v\n"
+             "\tend\n"
+             "\treturn total\nend\n"
+             "function main() -> void:\n"
+             "\tfor i: int in 0..200:\n"
+             "\t\tlet pair: (int, int) = (i, sum(i, 1, 2))\n"
+             "\t\tprint(\"{pair.0}:{pair.1}\")\n"
+             "\tend\n"
+             "end\n")
+differential("std exit through hot caller",
+             "function boom(n: int) -> int:\n"
+             "\tif n > 150:\n"
+             "\t\tstd.exit(7)\n"
+             "\tend\n"
+             "\treturn n\nend\n"
+             "function hot(n: int) -> int:\n"
+             "\treturn boom(n) + 1\nend\n"
+             "function main() -> void:\n"
+             "\tvar total: int = 0\n"
+             "\tfor i: int in 0..200:\n"
+             "\t\ttotal += hot(i)\n"
+             "\tend\n"
+             "\tprint(total)\nend\n")
+
 
 # main returning int sets the exit status.
 result = program("function main() -> int:\n\treturn 7\nend\n")
