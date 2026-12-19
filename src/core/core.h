@@ -57,11 +57,13 @@ void *freya_vec_get(const FreyaVec *vec, size_t index);
 /* Diagnostics: user-facing errors with source locations. */
 typedef struct {
     FreyaSpan span;
+    const char *file; /* defining module path, or NULL */
     char *message;
 } FreyaDiag;
 
 typedef struct {
     FreyaVec items; /* FreyaDiag */
+    const char *current_file; /* stamped onto new diagnostics */
 } FreyaDiagList;
 
 void freya_diag_init(FreyaDiagList *list);

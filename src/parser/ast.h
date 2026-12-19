@@ -12,13 +12,16 @@ typedef enum {
     FREYA_TYPE_STRING,
     FREYA_TYPE_ARRAY,
     FREYA_TYPE_STRUCT,
+    FREYA_TYPE_PARAM,
     FREYA_TYPE_ERROR
 } FreyaTypeKind;
 
 typedef struct FreyaType {
     FreyaTypeKind kind;
     struct FreyaType *elem; /* array element type */
-    const char *struct_name;
+    const char *struct_name; /* struct name, or type parameter name */
+    const char *module_alias; /* qualifier before module resolution */
+    FreyaVec type_args; /* FreyaType* for generic struct types */
     FreyaSpan span;
 } FreyaType;
 
@@ -75,6 +78,8 @@ struct FreyaExpr {
     double float_value;
     int bool_value;
     const char *text; /* string literal, name, field name, struct name */
+    const char *module_alias; /* qualifier on calls and struct literals */
+    FreyaVec type_args; /* FreyaType* for generic calls and literals */
     size_t text_length; /* string literal byte length, may contain NUL */
     FreyaOp op;
     FreyaExpr *left;
@@ -124,6 +129,14 @@ typedef struct {
 typedef struct {
     const char *name;
     FreyaSpan span;
+} FreyaTypeParam;
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    const char *file; /* defining module path, for diagnostics */
+    FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec params; /* FreyaParam */
     FreyaType *return_type;
     FreyaVec body; /* FreyaStmt* */
@@ -138,10 +151,20 @@ typedef struct {
 typedef struct {
     const char *name;
     FreyaSpan span;
+    int is_pub;
+    const char *file; /* defining module path, for diagnostics */
+    FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec fields; /* FreyaStructField */
 } FreyaStructDecl;
 
 typedef struct {
+    const char *path;  /* import path as written */
+    const char *alias;
+    FreyaSpan span;
+} FreyaImport;
+
+typedef struct {
+    FreyaVec imports;   /* FreyaImport */
     FreyaVec functions; /* FreyaFunction */
     FreyaVec structs;   /* FreyaStructDecl */
 } FreyaProgram;

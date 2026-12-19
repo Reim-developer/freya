@@ -13,6 +13,9 @@ typedef enum {
     /* Keywords */
     FREYA_TOK_FUNCTION,
     FREYA_TOK_STRUCT,
+    FREYA_TOK_PUB,
+    FREYA_TOK_IMPORT,
+    FREYA_TOK_AS,
     FREYA_TOK_LET,
     FREYA_TOK_VAR,
     FREYA_TOK_IF,

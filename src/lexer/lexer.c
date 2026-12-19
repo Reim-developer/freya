@@ -48,6 +48,8 @@ typedef struct {
 
 static const Keyword KEYWORDS[] = {
     {"function", FREYA_TOK_FUNCTION}, {"struct", FREYA_TOK_STRUCT},
+    {"pub", FREYA_TOK_PUB},           {"import", FREYA_TOK_IMPORT},
+    {"as", FREYA_TOK_AS},
     {"let", FREYA_TOK_LET},           {"var", FREYA_TOK_VAR},
     {"if", FREYA_TOK_IF},             {"elif", FREYA_TOK_ELIF},
     {"else", FREYA_TOK_ELSE},         {"while", FREYA_TOK_WHILE},
@@ -318,7 +320,8 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
 const char *freya_token_kind_name(FreyaTokenKind kind) {
     static const char *const NAMES[] = {
         "end of file", "newline",  "identifier", "integer",  "float",
-        "string",      "function", "struct",     "let",      "var",
+        "string",      "function", "struct",     "pub",      "import",
+        "as",          "let",      "var",
         "if",          "elif",     "else",       "while",    "for",
         "in",          "break",    "continue",   "return",   "end",      "true",
         "false",       "and",      "or",         "not",      "':'",

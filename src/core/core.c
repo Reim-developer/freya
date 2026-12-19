@@ -113,6 +113,7 @@ void *freya_vec_get(const FreyaVec *vec, size_t index) {
 
 void freya_diag_init(FreyaDiagList *list) {
     freya_vec_init(&list->items, sizeof(FreyaDiag));
+    list->current_file = NULL;
 }
 
 void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
@@ -124,6 +125,7 @@ void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
     vsnprintf(buffer, sizeof buffer, format, args);
     va_end(args);
     diag.span = span;
+    diag.file = list->current_file;
     diag.message = freya_arena_strdup(arena, buffer);
     FREYA_VEC_PUSH(arena, &list->items, FreyaDiag, diag);
 }
@@ -138,7 +140,9 @@ void freya_diag_print(const FreyaDiagList *list, const char *file_name,
     for (i = 0; i < list->items.count; i++) {
         const FreyaDiag *diag =
             (const FreyaDiag *)freya_vec_get(&list->items, i);
-        fprintf(out, "%s:%zu:%zu: error: %s\n", file_name, diag->span.line,
+        fprintf(out, "%s:%zu:%zu: error: %s\n",
+                diag->file != NULL ? diag->file : file_name,
+                diag->span.line,
                 diag->span.column, diag->message);
     }
 }
