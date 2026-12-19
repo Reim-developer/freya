@@ -1,0 +1,18 @@
+# Sized numeric types: explicit suffixes, checked overflow,
+# explicit conversions, and wrapping methods.
+# Expected output:
+# 42
+# 18446744073709551615
+# 0
+# 0.300000012
+# 42
+
+function main() -> void:
+	let answer: i32 = 40i32 + 2i32
+	let biggest: u64 = 18446744073709551615u64
+	print(answer)
+	print(biggest)
+	print(biggest.wrapping_add(1u64))
+	print(0.1f32 + 0.2f32)
+	print("42".parse_u32().unwrap_or(0u32))
+end
