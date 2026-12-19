@@ -36,6 +36,7 @@ freya run examples/tuples.frey
 freya run examples/propagation.frey
 freya run examples/arguments.frey
 freya run examples/interpolation.frey
+freya run examples/stdlib.frey
 ```
 
 `run` type-checks, compiles, and executes `main`;
@@ -81,6 +82,9 @@ ctest --test-dir build
 - Strings interpolate scalar expressions: `"hello, {name}!
   n={n + 1}"`, formatted as `print` formats them; `{{` is a
   literal brace.
+- Core stdlib in the `std` namespace, no import needed: file text
+  read/write as `Result`, stdin line, argv, env, wall time, sleep,
+  seeded random, and `std.exit(code)`.
 - Closures: `fn(x: int) -> int => x + 1` or a block lambda ending in
   `end`. Named functions are values (`let f: fn(int) -> int = double`;
   generic functions need explicit type arguments, `identity<int>`).

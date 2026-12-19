@@ -535,6 +535,9 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
     if (expr == NULL) {
         return;
     }
+    /* Every expression type is rewritten so generic instantiations
+       it names (including std Option/Result results, which no
+       source type names) are requested. */
     rewrite_type(mono, expr->type, file);
     rewrite_type(mono, expr->try_return, file);
     for (i = 0; i < expr->captures.count; i++) {

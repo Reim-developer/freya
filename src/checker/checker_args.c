@@ -204,3 +204,129 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
     expr->pack_variadic = variadic;
     expr->variadic_count = variadic_args.count;
 }
+
+/* Core stdlib: std.name(args), resolved by the loader into a call
+   with module_alias "std". Signatures are fixed; file errors are
+   Result values, never runtime errors. std.exit diverges: its type
+   is the expected type when one is known, void otherwise. */
+typedef struct {
+    const char *name;
+    FreyaStdFn id;
+    size_t argc;
+    FreyaTypeKind params[2];
+} StdSignature;
+
+static const StdSignature STD_SIGNATURES[] = {
+    {"read_file", FREYA_STD_READ_FILE, 1, {FREYA_TYPE_STRING, 0}},
+    {"write_file", FREYA_STD_WRITE_FILE, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING}},
+    {"read_line", FREYA_STD_READ_LINE, 0, {0, 0}},
+    {"args", FREYA_STD_ARGS, 0, {0, 0}},
+    {"env", FREYA_STD_ENV, 1, {FREYA_TYPE_STRING, 0}},
+    {"time_now", FREYA_STD_TIME_NOW, 0, {0, 0}},
+    {"sleep_ms", FREYA_STD_SLEEP_MS, 1, {FREYA_TYPE_INT, 0}},
+    {"random_seed", FREYA_STD_RANDOM_SEED, 1, {FREYA_TYPE_INT, 0}},
+    {"random_int", FREYA_STD_RANDOM_INT, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_INT}},
+    {"exit", FREYA_STD_EXIT, 1, {FREYA_TYPE_INT, 0}},
+};
+
+static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
+                                FreyaTypeKind first,
+                                FreyaTypeKind second, FreyaSpan span) {
+    FreyaType *type =
+        freya_checker_make_type(checker, FREYA_TYPE_ENUM, span);
+    type->struct_name = name;
+    FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                   freya_checker_make_type(checker, first, span));
+    if (second != FREYA_TYPE_ERROR) {
+        FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                       freya_checker_make_type(checker, second, span));
+    }
+    return type;
+}
+
+FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
+                                        FreyaExpr *expr,
+                                        FreyaType *expected) {
+    const char *name = expr->left->text;
+    const StdSignature *signature = NULL;
+    size_t i;
+    for (i = 0; i < sizeof STD_SIGNATURES / sizeof STD_SIGNATURES[0];
+         i++) {
+        if (strcmp(STD_SIGNATURES[i].name, name) == 0) {
+            signature = &STD_SIGNATURES[i];
+            break;
+        }
+    }
+    freya_checker_reject_named_args(checker, expr, "a std function");
+    if (expr->type_args.count > 0) {
+        freya_checker_diag(checker, expr->span,
+                           "std function '%s' is not generic", name);
+    }
+    if (signature == NULL) {
+        freya_checker_diag(checker, expr->span,
+                           "unknown std function 'std.%s'", name);
+        for (i = 0; i < expr->args.count; i++) {
+            freya_checker_check_expr(
+                checker, *(FreyaExpr **)freya_vec_get(&expr->args, i),
+                NULL);
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_ERROR,
+                                       expr->span);
+    }
+    expr->std_id = signature->id;
+    if (expr->args.count != signature->argc) {
+        freya_checker_diag(checker, expr->span,
+                           "std.%s expects %zu argument(s), found %zu",
+                           name, signature->argc, expr->args.count);
+    }
+    for (i = 0; i < expr->args.count; i++) {
+        FreyaType *param = NULL;
+        FreyaType *actual;
+        if (i < signature->argc) {
+            param = freya_checker_make_type(
+                checker, signature->params[i], expr->span);
+        }
+        actual = freya_checker_check_expr(
+            checker, *(FreyaExpr **)freya_vec_get(&expr->args, i), param);
+        if (param != NULL) {
+            freya_checker_expect_type(
+                checker,
+                (*(FreyaExpr **)freya_vec_get(&expr->args, i))->span,
+                param, actual, "argument type mismatch");
+        }
+    }
+    switch (signature->id) {
+    case FREYA_STD_READ_FILE:
+        return std_enum_type(checker, "Result", FREYA_TYPE_STRING,
+                             FREYA_TYPE_STRING, expr->span);
+    case FREYA_STD_WRITE_FILE:
+        return std_enum_type(checker, "Result", FREYA_TYPE_INT,
+                             FREYA_TYPE_STRING, expr->span);
+    case FREYA_STD_READ_LINE:
+    case FREYA_STD_ENV:
+        return std_enum_type(checker, "Option", FREYA_TYPE_STRING,
+                             FREYA_TYPE_ERROR, expr->span);
+    case FREYA_STD_ARGS: {
+        FreyaType *type =
+            freya_checker_make_type(checker, FREYA_TYPE_ARRAY, expr->span);
+        type->elem =
+            freya_checker_make_type(checker, FREYA_TYPE_STRING, expr->span);
+        return type;
+    }
+    case FREYA_STD_TIME_NOW:
+        return freya_checker_make_type(checker, FREYA_TYPE_FLOAT,
+                                       expr->span);
+    case FREYA_STD_RANDOM_INT:
+        return freya_checker_make_type(checker, FREYA_TYPE_INT, expr->span);
+    case FREYA_STD_EXIT:
+        return expected != NULL
+                   ? freya_checker_clone_type(checker, expected)
+                   : freya_checker_make_type(checker, FREYA_TYPE_VOID,
+                                             expr->span);
+    default:
+        return freya_checker_make_type(checker, FREYA_TYPE_VOID,
+                                       expr->span);
+    }
+}

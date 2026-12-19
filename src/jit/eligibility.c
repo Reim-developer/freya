@@ -47,6 +47,7 @@ int freya_jit_operand_length(FreyaOpcode opcode) {
         return 4;
     case FREYA_OPCODE_CALL:
     case FREYA_OPCODE_MAKE_CLOSURE:
+    case FREYA_OPCODE_CALL_STD:
         return 4;
     case FREYA_OPCODE_MAKE_ITERATOR:
         return 3;

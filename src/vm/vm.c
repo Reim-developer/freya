@@ -1216,6 +1216,9 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_CALL_CORE_METHOD:
             freya_vm_call_core_method(vm, frame, chunk, span);
             break;
+        case FREYA_OPCODE_CALL_STD:
+            freya_vm_call_std(vm, frame, chunk, span);
+            break;
         case FREYA_OPCODE_TO_STRING_INT:
         case FREYA_OPCODE_TO_STRING_FLOAT:
         case FREYA_OPCODE_TO_STRING_BOOL:
@@ -1307,6 +1310,7 @@ int freya_vm_run_with_options(FreyaArena *arena,
     vm.options = options;
     vm.stats = stats;
     vm.result = freya_value_void();
+    vm.rng_state = UINT64_C(0x9E3779B97F4A7C15);
     vm.jit_ctx.vm = &vm;
     if (stats != NULL) {
         memset(stats, 0, sizeof *stats);
@@ -1356,7 +1360,7 @@ int freya_vm_run_with_options(FreyaArena *arena,
     if (vm.failed) {
         unwind(&vm);
         freya_value_release(vm.result);
-        status = 1;
+        status = vm.exited ? vm.exit_code : 1;
     } else {
         status =
             vm.result.kind == FREYA_TYPE_INT ? (int)vm.result.int_value : 0;
@@ -1380,6 +1384,8 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
     FreyaVmOptions options;
     options.jit_enabled = 1;
     options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
+    options.program_args = NULL;
+    options.program_arg_count = 0;
     return freya_vm_run_with_options(arena, program, diags, out, options,
                                      NULL);
 }

@@ -115,7 +115,8 @@
     X(CONTAINS_TUPLE, NONE)                                                   \
     X(TO_STRING_INT, NONE)                                                    \
     X(TO_STRING_FLOAT, NONE)                                                  \
-    X(TO_STRING_BOOL, NONE)
+    X(TO_STRING_BOOL, NONE)                                                   \
+    X(CALL_STD, STD)
 
 typedef enum {
 #define FREYA_OPCODE_ENUM(name, operand) FREYA_OPCODE_##name,

@@ -1,0 +1,382 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include "vm/internal.h"
+
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+/* Core stdlib (std.name): file text IO, stdin line, argv, env,
+   time, sleep, seeded random, exit. File failures are Result
+   values carrying the path and the OS error text; they are never
+   runtime errors. Random is xorshift64* with a fixed default seed,
+   so an unseeded program is deterministic; std.random_seed
+   reseeds. std.exit sets the exited flag and stops the VM through
+   the failed path without a diagnostic, unwinding and releasing
+   every live value. */
+
+#define FREYA_STD_FILE_LIMIT (64u * 1024u * 1024u)
+
+static FreyaValue result_value(FreyaVm *vm, size_t enum_index, int ok,
+                               FreyaValue payload) {
+    return freya_value_enum(vm->program->enums[enum_index], ok ? 0 : 1,
+                            payload);
+}
+
+static FreyaValue option_value(FreyaVm *vm, size_t enum_index, int some,
+                               FreyaValue payload) {
+    return freya_value_enum(vm->program->enums[enum_index], some ? 0 : 1,
+                            payload);
+}
+
+static FreyaValue error_string(const char *path, size_t path_length,
+                               const char *message) {
+    size_t message_length = strlen(message);
+    size_t total = path_length + 2 + message_length;
+    char *buffer = (char *)malloc(total + 1);
+    FreyaValue value;
+    if (buffer == NULL) {
+        return freya_value_string(message, message_length);
+    }
+    memcpy(buffer, path, path_length);
+    memcpy(buffer + path_length, ": ", 2);
+    memcpy(buffer + path_length + 2, message, message_length + 1);
+    value = freya_value_string(buffer, total);
+    free(buffer);
+    return value;
+}
+
+static char *path_copy(const FreyaValue *value) {
+    char *path = (char *)malloc(value->string->length + 1);
+    if (path == NULL) {
+        return NULL;
+    }
+    memcpy(path, value->string->data, value->string->length);
+    path[value->string->length] = '\0';
+    return path;
+}
+
+static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
+                                FreyaValue path_value) {
+    char *path = path_copy(&path_value);
+    FILE *file;
+    char *buffer = NULL;
+    size_t length = 0;
+    size_t capacity = 0;
+    FreyaValue result;
+    if (path == NULL) {
+        result = result_value(
+            vm, enum_index, 0,
+            error_string(path_value.string->data,
+                         path_value.string->length, "out of memory"));
+        freya_value_release(path_value);
+        return result;
+    }
+    file = fopen(path, "rb");
+    if (file == NULL) {
+        result = result_value(
+            vm, enum_index, 0,
+            error_string(path, strlen(path), strerror(errno)));
+        free(path);
+        freya_value_release(path_value);
+        return result;
+    }
+    for (;;) {
+        size_t want;
+        size_t got;
+        if (length == capacity) {
+            size_t next = capacity == 0 ? 8192 : capacity * 2;
+            char *grown;
+            if (next > FREYA_STD_FILE_LIMIT + 1) {
+                next = FREYA_STD_FILE_LIMIT + 1;
+            }
+            grown = (char *)realloc(buffer, next);
+            if (grown == NULL) {
+                fclose(file);
+                free(buffer);
+                result = result_value(
+                    vm, enum_index, 0,
+                    error_string(path, strlen(path), "out of memory"));
+                free(path);
+                freya_value_release(path_value);
+                return result;
+            }
+            buffer = grown;
+            capacity = next;
+        }
+        want = capacity - length;
+        got = fread(buffer + length, 1, want, file);
+        length += got;
+        if (got < want) {
+            if (ferror(file)) {
+                int saved = errno;
+                fclose(file);
+                free(buffer);
+                result = result_value(
+                    vm, enum_index, 0,
+                    error_string(path, strlen(path),
+                                 saved != 0 ? strerror(saved)
+                                            : "read error"));
+                free(path);
+                freya_value_release(path_value);
+                return result;
+            }
+            break;
+        }
+        if (length > FREYA_STD_FILE_LIMIT) {
+            fclose(file);
+            free(buffer);
+            result = result_value(
+                vm, enum_index, 0,
+                error_string(path, strlen(path),
+                             "file is larger than the 64 MiB read "
+                             "limit"));
+            free(path);
+            freya_value_release(path_value);
+            return result;
+        }
+    }
+    fclose(file);
+    result = result_value(vm, enum_index, 1,
+                          freya_value_string(buffer, length));
+    free(buffer);
+    free(path);
+    freya_value_release(path_value);
+    return result;
+}
+
+static FreyaValue std_write_file(FreyaVm *vm, size_t enum_index,
+                                 FreyaValue path_value,
+                                 FreyaValue content) {
+    char *path = path_copy(&path_value);
+    FILE *file;
+    FreyaValue result;
+    if (path == NULL) {
+        result = result_value(
+            vm, enum_index, 0,
+            error_string(path_value.string->data,
+                         path_value.string->length, "out of memory"));
+        freya_value_release(path_value);
+        freya_value_release(content);
+        return result;
+    }
+    file = fopen(path, "wb");
+    if (file == NULL) {
+        result = result_value(
+            vm, enum_index, 0,
+            error_string(path, strlen(path), strerror(errno)));
+        free(path);
+        freya_value_release(path_value);
+        freya_value_release(content);
+        return result;
+    }
+    if (content.string->length > 0 &&
+        fwrite(content.string->data, 1, content.string->length, file) !=
+            content.string->length) {
+        int saved = errno;
+        fclose(file);
+        result = result_value(
+            vm, enum_index, 0,
+            error_string(path, strlen(path),
+                         saved != 0 ? strerror(saved) : "write error"));
+        free(path);
+        freya_value_release(path_value);
+        freya_value_release(content);
+        return result;
+    }
+    if (fclose(file) != 0) {
+        result = result_value(
+            vm, enum_index, 0,
+            error_string(path, strlen(path), strerror(errno)));
+        free(path);
+        freya_value_release(path_value);
+        freya_value_release(content);
+        return result;
+    }
+    result = result_value(
+        vm, enum_index, 1,
+        freya_value_int((int64_t)content.string->length));
+    free(path);
+    freya_value_release(path_value);
+    freya_value_release(content);
+    return result;
+}
+
+static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index) {
+    size_t capacity = 128;
+    size_t length = 0;
+    char *buffer = (char *)malloc(capacity);
+    int c;
+    FreyaValue result;
+    if (buffer == NULL) {
+        return option_value(vm, enum_index, 0, freya_value_void());
+    }
+    while ((c = fgetc(stdin)) != EOF) {
+        if (c == '\n') {
+            break;
+        }
+        if (length + 1 >= capacity) {
+            char *grown;
+            capacity *= 2;
+            grown = (char *)realloc(buffer, capacity);
+            if (grown == NULL) {
+                free(buffer);
+                return option_value(vm, enum_index, 0,
+                                    freya_value_void());
+            }
+            buffer = grown;
+        }
+        buffer[length++] = (char)c;
+    }
+    if (c == EOF && length == 0) {
+        free(buffer);
+        return option_value(vm, enum_index, 0, freya_value_void());
+    }
+    if (length > 0 && buffer[length - 1] == '\r') {
+        length--;
+    }
+    result = option_value(vm, enum_index, 1,
+                          freya_value_string(buffer, length));
+    free(buffer);
+    return result;
+}
+
+static uint64_t random_next(FreyaVm *vm) {
+    uint64_t x = vm->rng_state;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    vm->rng_state = x;
+    return x * UINT64_C(2685821657736338717);
+}
+
+void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
+                       const FreyaChunk *chunk, FreyaSpan span) {
+    FreyaStdFn id = (FreyaStdFn)chunk->code[frame->ip++];
+    size_t argc = chunk->code[frame->ip++];
+    size_t enum_index = freya_vm_read_u16(chunk, &frame->ip);
+    FreyaValue args[2];
+    size_t i;
+    for (i = argc; i > 0; i--) {
+        args[i - 1] = freya_vm_pop(vm);
+    }
+    switch (id) {
+    case FREYA_STD_READ_FILE:
+        freya_vm_push(vm, std_read_file(vm, enum_index, args[0]));
+        break;
+    case FREYA_STD_WRITE_FILE:
+        freya_vm_push(vm,
+                      std_write_file(vm, enum_index, args[0], args[1]));
+        break;
+    case FREYA_STD_READ_LINE:
+        freya_vm_push(vm, std_read_line(vm, enum_index));
+        break;
+    case FREYA_STD_ARGS: {
+        FreyaValue array =
+            freya_value_array(vm->options.program_arg_count);
+        for (i = 0; i < vm->options.program_arg_count; i++) {
+            const char *arg = vm->options.program_args[i];
+            array.array->items[i] =
+                freya_value_string(arg, strlen(arg));
+        }
+        freya_vm_push(vm, array);
+        break;
+    }
+    case FREYA_STD_ENV: {
+        char *name = path_copy(&args[0]);
+        const char *value = name == NULL ? NULL : getenv(name);
+        if (value == NULL) {
+            freya_vm_push(vm, option_value(vm, enum_index, 0,
+                                           freya_value_void()));
+        } else {
+            freya_vm_push(
+                vm, option_value(vm, enum_index, 1,
+                                 freya_value_string(value,
+                                                    strlen(value))));
+        }
+        free(name);
+        freya_value_release(args[0]);
+        break;
+    }
+    case FREYA_STD_TIME_NOW: {
+        struct timespec now;
+        clock_gettime(CLOCK_REALTIME, &now);
+        freya_vm_push(
+            vm, freya_value_float((double)now.tv_sec +
+                                  (double)now.tv_nsec / 1e9));
+        break;
+    }
+    case FREYA_STD_SLEEP_MS: {
+        int64_t ms = args[0].int_value;
+        freya_value_release(args[0]);
+        if (ms < 0) {
+            freya_vm_runtime_error(vm, span,
+                                   "std.sleep_ms duration is negative");
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
+        {
+            struct timespec request;
+            request.tv_sec = (time_t)(ms / 1000);
+            request.tv_nsec = (long)(ms % 1000) * 1000000L;
+            nanosleep(&request, NULL);
+        }
+        freya_vm_push(vm, freya_value_void());
+        break;
+    }
+    case FREYA_STD_RANDOM_SEED:
+        /* Seed 0 maps to the default state: xorshift state must be
+           nonzero. */
+        vm->rng_state = args[0].int_value == 0
+                            ? UINT64_C(0x9E3779B97F4A7C15)
+                            : (uint64_t)args[0].int_value;
+        freya_value_release(args[0]);
+        freya_vm_push(vm, freya_value_void());
+        break;
+    case FREYA_STD_RANDOM_INT: {
+        int64_t min = args[0].int_value;
+        int64_t max = args[1].int_value;
+        uint64_t range;
+        uint64_t draw;
+        freya_value_release(args[0]);
+        freya_value_release(args[1]);
+        if (min > max) {
+            freya_vm_runtime_error(
+                vm, span, "std.random_int minimum exceeds maximum");
+            freya_vm_push(vm, freya_value_int(0));
+            break;
+        }
+        range = (uint64_t)max - (uint64_t)min + 1;
+        if (range == 0) {
+            /* Full int64 range. */
+            draw = random_next(vm);
+            freya_vm_push(vm, freya_value_int((int64_t)draw));
+            break;
+        }
+        /* Rejection sampling: no modulo bias. */
+        {
+            uint64_t limit = UINT64_MAX - (UINT64_MAX % range);
+            do {
+                draw = random_next(vm);
+            } while (draw >= limit);
+        }
+        freya_vm_push(
+            vm, freya_value_int((int64_t)((uint64_t)min + draw % range)));
+        break;
+    }
+    case FREYA_STD_EXIT:
+        vm->exited = 1;
+        vm->exit_code = (int)args[0].int_value;
+        /* Stop through the failed path so every caller, adapter,
+           and JIT helper unwinds; no diagnostic is recorded. */
+        vm->failed = 1;
+        freya_value_release(args[0]);
+        freya_vm_push(vm, freya_value_void());
+        break;
+    default:
+        freya_vm_runtime_error(vm, span, "invalid std function");
+        freya_vm_push(vm, freya_value_void());
+        break;
+    }
+}

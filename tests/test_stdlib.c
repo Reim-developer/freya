@@ -1,0 +1,128 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include "unity.h"
+#include "test_util.h"
+
+#include <stdlib.h>
+
+void setUp(void) {}
+void tearDown(void) {}
+
+static void test_env_and_args(void) {
+    RunResult result;
+    setenv("FREYA_TEST_ENV", "yes", 1);
+    result = run_source(
+        "function main() -> void:\n"
+        "\tmatch std.env(\"FREYA_TEST_ENV\"):\n"
+        "\t\tSome(value):\n"
+        "\t\t\tprint(value)\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(\"missing\")\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tmatch std.env(\"FREYA_TEST_ENV_ABSENT\"):\n"
+        "\t\tSome(value):\n"
+        "\t\t\tprint(value)\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(\"missing\")\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tprint(len(std.args()))\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(0, result.status);
+    TEST_ASSERT_EQUAL_STRING("yes\nmissing\n0\n", result.output);
+}
+
+static void test_random_deterministic(void) {
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tstd.random_seed(42)\n"
+        "\tprint(std.random_int(1, 100))\n"
+        "\tprint(std.random_int(1, 100))\n"
+        "\tstd.random_seed(42)\n"
+        "\tprint(std.random_int(1, 100))\n"
+        "\tprint(std.random_int(1, 100))\n"
+        "\tprint(std.random_int(7, 7))\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(0, result.status);
+    /* Same seed, same sequence; exact values pin the algorithm. */
+    TEST_ASSERT_EQUAL_STRING("1\n99\n1\n99\n7\n", result.output);
+}
+
+static void test_time_and_sleep(void) {
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tlet start: float = std.time_now()\n"
+        "\tstd.sleep_ms(1)\n"
+        "\tprint(std.time_now() >= start)\n"
+        "\tprint(start > 1000000000.0)\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(0, result.status);
+    TEST_ASSERT_EQUAL_STRING("true\ntrue\n", result.output);
+}
+
+static void test_file_error_is_result(void) {
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tmatch std.read_file(\"/nonexistent/freya-test-file\"):\n"
+        "\t\tOk(content):\n"
+        "\t\t\tprint(content)\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(0, result.status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.output, "/nonexistent/freya-test-file: "));
+}
+
+static void test_exit_code_and_divergence(void) {
+    RunResult result = run_source(
+        "function pick(flag: bool) -> int:\n"
+        "\tif flag:\n"
+        "\t\tstd.exit(3)\n"
+        "\tend\n"
+        "\treturn 1\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(pick(true))\n"
+        "\tprint(\"unreachable\")\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(3, result.status);
+    TEST_ASSERT_EQUAL_STRING("", result.output);
+    TEST_ASSERT_EQUAL_STRING("", result.diagnostics);
+}
+
+static void test_unknown_std_function(void) {
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tprint(std.nope())\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "unknown std"));
+}
+
+static void test_std_wrong_arguments(void) {
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tprint(std.env(1))\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "mismatch"));
+}
+
+int main(void) {
+    UNITY_BEGIN();
+    RUN_TEST(test_env_and_args);
+    RUN_TEST(test_random_deterministic);
+    RUN_TEST(test_time_and_sleep);
+    RUN_TEST(test_file_error_is_result);
+    RUN_TEST(test_exit_code_and_divergence);
+    RUN_TEST(test_unknown_std_function);
+    RUN_TEST(test_std_wrong_arguments);
+    return UNITY_END();
+}

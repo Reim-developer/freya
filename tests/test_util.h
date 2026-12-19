@@ -64,6 +64,8 @@ static inline RunResult run_source_options(const char *source,
             {
                 FreyaVmOptions options;
                 options.jit_enabled = jit_enabled;
+                options.program_args = NULL;
+                options.program_arg_count = 0;
                 options.jit_threshold = jit_threshold;
                 result.status = freya_vm_run_with_options(
                     arena, compiled, &diags, capture, options,

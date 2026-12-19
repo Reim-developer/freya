@@ -14,6 +14,10 @@
 typedef struct {
     int jit_enabled;
     size_t jit_threshold;
+    /* Arguments after the script path, for std.args(). May be NULL
+       when the count is 0. */
+    const char *const *program_args;
+    size_t program_arg_count;
 } FreyaVmOptions;
 
 typedef struct {

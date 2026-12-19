@@ -98,6 +98,22 @@ typedef enum {
     FREYA_OP_POS
 } FreyaOp;
 
+/* Core stdlib functions, called as std.name(...). The checker
+   resolves the name to one of these; NONE means not a std call. */
+typedef enum {
+    FREYA_STD_NONE = 0,
+    FREYA_STD_READ_FILE,
+    FREYA_STD_WRITE_FILE,
+    FREYA_STD_READ_LINE,
+    FREYA_STD_ARGS,
+    FREYA_STD_ENV,
+    FREYA_STD_TIME_NOW,
+    FREYA_STD_SLEEP_MS,
+    FREYA_STD_RANDOM_SEED,
+    FREYA_STD_RANDOM_INT,
+    FREYA_STD_EXIT
+} FreyaStdFn;
+
 typedef struct FreyaExpr FreyaExpr;
 
 typedef struct {
@@ -169,7 +185,8 @@ struct FreyaExpr {
     int pack_variadic; /* checker: pack trailing args into an array */
     size_t variadic_count; /* trailing args to pack when pack_variadic */
     FreyaType *try_return; /* checker: enclosing return type for ? */
-    int try_is_result; /* checker: ? operand is Result, not Option */
+    int try_is_result;
+    FreyaStdFn std_id; /* CALL: core stdlib function, or NONE */ /* checker: ? operand is Result, not Option */
     FreyaVec interp_parts; /* FreyaInterpPart, args.count + 1 entries */
 };
 

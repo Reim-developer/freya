@@ -94,6 +94,9 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
 
 void freya_checker_reject_named_args(FreyaChecker *checker,
                                      FreyaExpr *expr, const char *what);
+FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
+                                        FreyaExpr *expr,
+                                        FreyaType *expected);
 void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
                                   const FreyaVec *params, size_t offset,
                                   const FreyaVec *type_params,

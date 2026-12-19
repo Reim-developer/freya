@@ -695,11 +695,33 @@ or `for` pulls elements.
   and non-finite float spellings such as `nan` are `Err` values
   (`"invalid int"` / `"invalid float"`), never runtime errors.
 
-## Deliberately absent
+## Core standard library
 
-- String interpolation: concatenation with `+` and explicit
-  conversion is the one form; interpolation would need a formatting
-  language inside literals.
+The `std` namespace needs no import. A local variable named `std`
+or a module imported as `std` shadows it. Only functions exist in
+the namespace; `std` alone is not a value. Named arguments are not
+accepted for std functions.
+
+| Function | Type | Semantics |
+|---|---|---|
+| `std.read_file(path)` | `Result<string, string>` | Whole file as text bytes. Failure is `Err("path: os error")`, never a runtime error. Files over 64 MiB are `Err`. |
+| `std.write_file(path, content)` | `Result<int, string>` | Creates or truncates; `Ok` is bytes written. Failure is `Err` as above. |
+| `std.read_line()` | `Option<string>` | One stdin line without the trailing newline (`\r\n` also stripped). `None` at end of input; a final line without a newline is `Some`. |
+| `std.args()` | `string[]` | Arguments after the script path. |
+| `std.env(name)` | `Option<string>` | Environment value; `Some("")` when set but empty, `None` when unset. |
+| `std.time_now()` | `float` | Seconds since the Unix epoch, wall clock. |
+| `std.sleep_ms(ms)` | `void` | Sleeps at least `ms` milliseconds. A negative duration is a runtime error. |
+| `std.random_seed(seed)` | `void` | Reseeds the generator. Seed 0 selects the default state. |
+| `std.random_int(min, max)` | `int` | Uniform in the inclusive range, without modulo bias. `min > max` is a runtime error. |
+| `std.exit(code)` | diverging | Ends the program with `code` as the exit status, unwinding and releasing every live value. It has the expected type where one is known, so `let x: int = std.exit(1)` and `return std.exit(1)` type-check, and a path ending in `std.exit(...)` counts as returning. |
+
+Random is xorshift64* with a fixed default seed: an unseeded
+program draws the same sequence on every run, and
+`std.random_seed` makes a sequence reproducible. It is not
+cryptographic. File paths and contents are byte strings; no
+encoding conversion happens.
+
+## Deliberately absent
 - Traits and constraints beyond the structural iterator protocol,
   and operator overloading: generic code passes behavior as closure
   arguments instead.
@@ -761,7 +783,7 @@ or `for` pulls elements.
 ## Command line
 
 ```text
-freya run <file.frey>
+freya run [--no-jit] <file.frey> [args...]
 freya check <file.frey>
 freya disasm <file.frey>
 freya --help
@@ -773,5 +795,7 @@ accepted. Import paths must end in `.frey`. `run`, `check`, and
 `disasm` all operate on the whole multi-file program; `disasm` lists
 functions from every module under module-qualified names, with generic
 instantiations named by their concrete type arguments.
-Exit status: 0 on success or the `int` returned by `main`, 1 on a
-parse, type, or runtime error, 2 on a command-line or file error.
+Arguments after the script path are available to the program as
+`std.args()`. Exit status: 0 on success or the `int` returned by
+`main`, the code passed to `std.exit`, 1 on a parse, type, or
+runtime error, 2 on a command-line or file error.

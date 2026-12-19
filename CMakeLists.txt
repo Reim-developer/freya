@@ -27,6 +27,7 @@ add_library(freya_core STATIC
   src/module/loader.c
   src/vm/vm.c
   src/vm/vm_core.c
+  src/vm/vm_std.c
   src/jit/emit.c
   src/jit/eligibility.c
   src/jit/jit.c
@@ -64,7 +65,7 @@ FetchContent_Declare(unity
 )
 FetchContent_MakeAvailable(unity)
 
-foreach(test_name test_lexer test_parser test_checker test_generics test_modules test_vm test_jit test_gc test_hostile test_operators test_iterators test_closures test_core test_tuples test_propagation test_arguments test_interpolation)
+foreach(test_name test_lexer test_parser test_checker test_generics test_modules test_vm test_jit test_gc test_hostile test_operators test_iterators test_closures test_core test_tuples test_propagation test_arguments test_interpolation test_stdlib)
   add_executable(${test_name} tests/${test_name}.c)
   target_link_libraries(${test_name} PRIVATE freya_core unity)
   if(NOT MSVC)

@@ -4,9 +4,14 @@
    match, and method calls. Statement and declaration checking
    lives in checker.c. */
 
-static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr) {
+static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
+                             FreyaType *expected) {
     const char *name = expr->left->text;
     size_t i;
+    if (expr->module_alias != NULL &&
+        strcmp(expr->module_alias, "std") == 0) {
+        return freya_checker_check_std_call(checker, expr, expected);
+    }
     if (expr->left->kind != FREYA_EXPR_NAME ||
         (expr->module_alias == NULL &&
          freya_checker_lookup_symbol(checker, name) != NULL &&
@@ -1055,7 +1060,7 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
         result = check_binary(checker, expr);
         break;
     case FREYA_EXPR_CALL:
-        result = check_call(checker, expr);
+        result = check_call(checker, expr, expected);
         break;
     case FREYA_EXPR_INDEX: {
         FreyaType *base = freya_checker_check_expr(checker, expr->left, NULL);
@@ -1500,6 +1505,34 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
         break;
     }
     case FREYA_EXPR_METHOD_CALL:
+        if (expr->left != NULL && expr->left->kind == FREYA_EXPR_NAME &&
+            strcmp(expr->left->text, "std") == 0 &&
+            freya_checker_lookup_symbol(checker, "std") == NULL) {
+            /* std.name(args) is the core stdlib namespace. A local
+               named std wins; a module imported as std was already
+               rewritten to a qualified call by the loader. */
+            FreyaExpr *name_expr = (FreyaExpr *)freya_arena_alloc(
+                checker->arena, sizeof *name_expr);
+            memset(name_expr, 0, sizeof *name_expr);
+            name_expr->kind = FREYA_EXPR_NAME;
+            name_expr->span = expr->span;
+            name_expr->text = expr->text;
+            freya_vec_init(&name_expr->args, sizeof(FreyaExpr *));
+            freya_vec_init(&name_expr->fields, sizeof(FreyaFieldInit));
+            freya_vec_init(&name_expr->type_args, sizeof(FreyaType *));
+            freya_vec_init(&name_expr->arms, sizeof(FreyaMatchArm));
+            freya_vec_init(&name_expr->captures, sizeof(FreyaCapture));
+            freya_vec_init(&name_expr->arg_names, sizeof(const char *));
+            freya_vec_init(&name_expr->interp_parts,
+                           sizeof(FreyaInterpPart));
+            name_expr->core_method = -1;
+            name_expr->variant_index = (size_t)-1;
+            expr->kind = FREYA_EXPR_CALL;
+            expr->module_alias = "std";
+            expr->left = name_expr;
+            result = freya_checker_check_std_call(checker, expr, expected);
+            break;
+        }
         result = check_method_call(checker, expr);
         break;
     default:

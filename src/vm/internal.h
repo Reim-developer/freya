@@ -35,6 +35,9 @@ typedef struct {
     FreyaJitContext jit_ctx;
     FreyaValue result;
     int failed;
+    uint64_t rng_state;
+    int exited;
+    int exit_code;
 } FreyaVm;
 
 void *freya_vm_xrealloc(void *ptr, size_t size);
@@ -70,6 +73,8 @@ FreyaValue freya_vm_call_closure_sync(FreyaVm *vm, FreyaValue closure,
 void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
                            FreyaSpan span);
 void freya_vm_to_string(FreyaVm *vm, FreyaOpcode opcode);
+void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
+                       const FreyaChunk *chunk, FreyaSpan span);
 void freya_vm_make_iterator(FreyaVm *vm, FreyaVmFrame *frame,
                             const FreyaChunk *chunk);
 void freya_vm_iter_next_op(FreyaVm *vm, FreyaVmFrame *frame,

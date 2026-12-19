@@ -558,6 +558,20 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
         emit_op(compiler, FREYA_OPCODE_BUILD_ARRAY, expr->span);
         emit_u16(compiler, 0, expr->span);
     }
+    if (expr->std_id != FREYA_STD_NONE) {
+        size_t enum_index = 0xFFFFu;
+        if (expr->type != NULL && expr->type->kind == FREYA_TYPE_ENUM) {
+            int found = find_enum_index(compiler, expr->type->struct_name);
+            if (found >= 0) {
+                enum_index = (size_t)found;
+            }
+        }
+        emit_op(compiler, FREYA_OPCODE_CALL_STD, expr->span);
+        emit_byte(compiler, (uint8_t)expr->std_id, expr->span);
+        emit_byte(compiler, (uint8_t)expr->args.count, expr->span);
+        emit_u16(compiler, enum_index, expr->span);
+        return;
+    }
     {
         FreyaBuiltin builtin;
         int is_builtin = 1;
