@@ -17,6 +17,7 @@ add_library(freya_core STATIC
   src/lexer/lexer.c
   src/parser/parser.c
   src/checker/checker.c
+  src/runtime/value.c
   src/interp/interp.c
 )
 target_include_directories(freya_core PUBLIC src)

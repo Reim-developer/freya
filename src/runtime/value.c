@@ -1,0 +1,164 @@
+#include "runtime/value.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+static size_t live_objects;
+static size_t total_allocations;
+
+static void *runtime_xmalloc(size_t size) {
+    void *ptr = malloc(size == 0 ? 1 : size);
+    if (ptr == NULL) {
+        fputs("freya: out of memory\n", stderr);
+        exit(2);
+    }
+    live_objects++;
+    total_allocations++;
+    return ptr;
+}
+
+static void runtime_free(void *ptr) {
+    live_objects--;
+    free(ptr);
+}
+
+size_t freya_runtime_live_objects(void) {
+    return live_objects;
+}
+
+size_t freya_runtime_total_allocations(void) {
+    return total_allocations;
+}
+
+FreyaValue freya_value_void(void) {
+    FreyaValue value;
+    memset(&value, 0, sizeof value);
+    value.kind = FREYA_TYPE_VOID;
+    return value;
+}
+
+FreyaValue freya_value_int(int64_t number) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_INT;
+    value.int_value = number;
+    return value;
+}
+
+FreyaValue freya_value_float(double number) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_FLOAT;
+    value.float_value = number;
+    return value;
+}
+
+FreyaValue freya_value_bool(int boolean) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_BOOL;
+    value.bool_value = boolean;
+    return value;
+}
+
+FreyaValue freya_value_string(const char *data, size_t length) {
+    FreyaValue value = freya_value_void();
+    FreyaString *string =
+        (FreyaString *)runtime_xmalloc(sizeof *string + length + 1);
+    string->refcount = 1;
+    string->length = length;
+    memcpy(string->data, data, length);
+    string->data[length] = '\0';
+    value.kind = FREYA_TYPE_STRING;
+    value.string = string;
+    return value;
+}
+
+FreyaValue freya_value_string_concat(const FreyaValue *left,
+                                     const FreyaValue *right) {
+    FreyaValue value = freya_value_void();
+    size_t length = left->string->length + right->string->length;
+    FreyaString *string =
+        (FreyaString *)runtime_xmalloc(sizeof *string + length + 1);
+    string->refcount = 1;
+    string->length = length;
+    memcpy(string->data, left->string->data, left->string->length);
+    memcpy(string->data + left->string->length, right->string->data,
+           right->string->length);
+    string->data[length] = '\0';
+    value.kind = FREYA_TYPE_STRING;
+    value.string = string;
+    return value;
+}
+
+FreyaValue freya_value_array(size_t length) {
+    FreyaValue value = freya_value_void();
+    FreyaArray *array = (FreyaArray *)runtime_xmalloc(
+        sizeof *array + length * sizeof(FreyaValue));
+    size_t i;
+    array->refcount = 1;
+    array->length = length;
+    for (i = 0; i < length; i++) {
+        array->items[i] = freya_value_void();
+    }
+    value.kind = FREYA_TYPE_ARRAY;
+    value.array = array;
+    return value;
+}
+
+FreyaValue freya_value_struct(const FreyaStructDecl *decl) {
+    FreyaValue value = freya_value_void();
+    size_t i;
+    value.kind = FREYA_TYPE_STRUCT;
+    value.struct_decl = decl;
+    value.struct_fields = (FreyaValue *)runtime_xmalloc(
+        decl->fields.count * sizeof(FreyaValue));
+    for (i = 0; i < decl->fields.count; i++) {
+        value.struct_fields[i] = freya_value_void();
+    }
+    return value;
+}
+
+FreyaValue freya_value_retain(FreyaValue value) {
+    if (value.kind == FREYA_TYPE_STRING) {
+        value.string->refcount++;
+        return value;
+    }
+    if (value.kind == FREYA_TYPE_ARRAY) {
+        value.array->refcount++;
+        return value;
+    }
+    if (value.kind == FREYA_TYPE_STRUCT) {
+        FreyaValue copy = freya_value_struct(value.struct_decl);
+        size_t i;
+        for (i = 0; i < value.struct_decl->fields.count; i++) {
+            copy.struct_fields[i] =
+                freya_value_retain(value.struct_fields[i]);
+        }
+        return copy;
+    }
+    return value;
+}
+
+void freya_value_release(FreyaValue value) {
+    size_t i;
+    if (value.kind == FREYA_TYPE_STRING) {
+        if (--value.string->refcount == 0) {
+            runtime_free(value.string);
+        }
+        return;
+    }
+    if (value.kind == FREYA_TYPE_ARRAY) {
+        if (--value.array->refcount == 0) {
+            for (i = 0; i < value.array->length; i++) {
+                freya_value_release(value.array->items[i]);
+            }
+            runtime_free(value.array);
+        }
+        return;
+    }
+    if (value.kind == FREYA_TYPE_STRUCT) {
+        for (i = 0; i < value.struct_decl->fields.count; i++) {
+            freya_value_release(value.struct_fields[i]);
+        }
+        runtime_free(value.struct_fields);
+        return;
+    }
+}
