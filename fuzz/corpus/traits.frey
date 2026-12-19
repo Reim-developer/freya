@@ -1,6 +1,7 @@
-# Traits, generic bounds, and operator overloading through the
-# builtin Add, Eq, and Ord traits. Dispatch is static: a bounded
-# type parameter resolves to the impl of its concrete type.
+# Traits, supertraits, generic bounds, trait objects (dyn), and
+# operator overloading through the builtin Add, Eq, and Ord
+# traits. Bounded dispatch is static; dyn dispatch goes through a
+# vtable at runtime.
 # Run with: freya run examples/traits.frey
 
 trait Show:
@@ -65,6 +66,16 @@ function total<T: Add>(a: T, b: T) -> T:
 	return a + b
 end
 
+trait Named: Show:
+	function name(self: Self) -> string
+end
+
+impl Named for Vec:
+	function name(self: Vec) -> string:
+		return "vec"
+	end
+end
+
 function drain<I: Iterator<int>>(var it: I) -> int:
 	var sum: int = 0
 	for n: int in it:
@@ -85,4 +96,12 @@ function main() -> void:
 	print(a.x)
 	var countdown: Countdown = Countdown { current: 3 }
 	print(drain<Countdown>(countdown))
+	let shapes: dyn Show[] = [Vec { x: 0, y: 0 }]
+	print(shapes[0].label())
+	let named: dyn Named = Vec { x: 1, y: 1 }
+	print(named.name())
+	let shown: dyn Show = named
+	print(shown.show())
+	var dyn_it: dyn Iterator<int> = Countdown { current: 2 }
+	print(drain<dyn Iterator<int>>(dyn_it))
 end

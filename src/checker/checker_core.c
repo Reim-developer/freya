@@ -243,6 +243,10 @@ int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
         *elem_out = make_kind(checker, FREYA_TYPE_INT, expr->span);
         return 1;
     }
+    if (receiver->kind == FREYA_TYPE_DYN) {
+        return freya_checker_dyn_iterator_elem(
+            checker, receiver, elem_out, &expr->variant_index);
+    }
     if (!freya_checker_find_trait_method_in(checker, receiver,
                                             "Iterator", "next",
                                             &tmatch) ||

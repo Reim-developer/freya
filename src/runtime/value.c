@@ -142,7 +142,8 @@ FreyaValue freya_value_retain_slow(FreyaValue value) {
         value.kind == FREYA_TYPE_ITERATOR ||
         value.kind == FREYA_TYPE_CELL ||
         value.kind == FREYA_TYPE_MAP ||
-        value.kind == FREYA_TYPE_SET) {
+        value.kind == FREYA_TYPE_SET ||
+        value.kind == FREYA_TYPE_DYN) {
         value.array->refcount++;
         return value;
     }
@@ -185,7 +186,8 @@ void freya_value_release_slow(FreyaValue value) {
         value.kind == FREYA_TYPE_ITERATOR ||
         value.kind == FREYA_TYPE_CELL ||
         value.kind == FREYA_TYPE_MAP ||
-        value.kind == FREYA_TYPE_SET) {
+        value.kind == FREYA_TYPE_SET ||
+        value.kind == FREYA_TYPE_DYN) {
         freya_gc_on_array_free(value.array);
         for (i = 0; i < value.array->length; i++) {
             freya_value_release(value.array->items[i]);

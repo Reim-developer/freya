@@ -840,6 +840,25 @@ static int iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
         freya_value_release(result);
         return 1;
     }
+    case FREYA_ITER_SOURCE_DYN: {
+        /* Pull next through the dyn vtable; the dyn value in the
+           state is mutated in place for var self. */
+        size_t slot = (size_t)state->items[3].int_value;
+        FreyaValue dyn = freya_value_retain(state->items[1]);
+        FreyaValue result = freya_vm_dyn_call_value(
+            vm, dyn, slot, NULL, 0, 1, span);
+        if (vm->failed) {
+            freya_value_release(result);
+            return 0;
+        }
+        if (result.enum_variant != 0) {
+            freya_value_release(result);
+            return 0;
+        }
+        *out = freya_value_retain(*result.enum_payload);
+        freya_value_release(result);
+        return 1;
+    }
     case FREYA_ITER_GENERATOR:
         return freya_vm_generator_next(vm, iterator, span, out);
     case FREYA_ITER_MAP: {
@@ -932,6 +951,104 @@ void freya_vm_iter_next_op(FreyaVm *vm, uint16_t enum_index,
         freya_vm_push(vm, option_value(vm, enum_index, 0, freya_value_void()));
     }
     freya_value_release(iterator);
+}
+
+void freya_vm_make_dyn(FreyaVm *vm, uint8_t mode,
+                       const FreyaChunk *chunk, size_t entries_offset,
+                       uint16_t count) {
+    FreyaValue dyn = freya_value_heap(FREYA_TYPE_DYN, 3 + count);
+    size_t i;
+    if (mode == FREYA_DYN_UPCAST) {
+        FreyaValue source = freya_vm_pop(vm);
+        FreyaValue trait_name = freya_vm_pop(vm);
+        dyn.array->items[0] =
+            freya_value_retain(source.array->items[0]);
+        dyn.array->items[1] = trait_name;
+        dyn.array->items[2] =
+            freya_value_retain(source.array->items[2]);
+        for (i = 0; i < count; i++) {
+            uint16_t slot = freya_bytecode_read_u16(
+                chunk, entries_offset + i * 2);
+            dyn.array->items[3 + i] = source.array->items[3 + slot];
+        }
+        freya_value_release(source);
+    } else {
+        FreyaValue value = freya_vm_pop(vm);
+        FreyaValue concrete_name = freya_vm_pop(vm);
+        FreyaValue trait_name = freya_vm_pop(vm);
+        dyn.array->items[0] = value;
+        dyn.array->items[1] = trait_name;
+        dyn.array->items[2] = concrete_name;
+        for (i = 0; i < count; i++) {
+            dyn.array->items[3 + i] = freya_value_int(
+                freya_bytecode_read_u16(chunk,
+                                        entries_offset + i * 2));
+        }
+    }
+    freya_vm_push(vm, dyn);
+}
+
+FreyaValue freya_vm_dyn_call_value(FreyaVm *vm, FreyaValue dyn,
+                                   size_t slot, FreyaValue *args,
+                                   size_t argc, int var_self,
+                                   FreyaSpan span) {
+    FreyaValue concrete = dyn.array->items[0];
+    FreyaValue result;
+    size_t i;
+    if (concrete.kind == FREYA_TYPE_ITERATOR) {
+        /* dyn Iterator<T> built from an iterable value: next pulls
+           the iterator state directly. */
+        size_t enum_index =
+            (size_t)dyn.array->items[3 + slot].int_value;
+        FreyaValue element;
+        for (i = 0; i < argc; i++) {
+            freya_value_release(args[i]);
+        }
+        if (iter_next_raw(vm, concrete, span, &element)) {
+            result = option_value(vm, enum_index, 1, element);
+        } else {
+            result = option_value(vm, enum_index, 0,
+                                  freya_value_void());
+        }
+        freya_value_release(dyn);
+        return result;
+    }
+    {
+        size_t index = (size_t)dyn.array->items[3 + slot].int_value;
+        FreyaValue *call_args = (FreyaValue *)freya_vm_xrealloc(
+            NULL, (argc + 1) * sizeof *call_args);
+        call_args[0] = freya_value_retain(concrete);
+        for (i = 0; i < argc; i++) {
+            call_args[i + 1] = args[i];
+        }
+        /* The owned dyn reference keeps the heap object alive for
+           the var self write-back into items[0] across the call,
+           including reentrant mutation through an alias. */
+        result = freya_vm_call_sync(
+            vm, index, call_args, argc + 1, NULL,
+            var_self ? &dyn.array->items[0] : NULL, span);
+        free(call_args);
+    }
+    freya_value_release(dyn);
+    return result;
+}
+
+void freya_vm_call_dyn(FreyaVm *vm, uint16_t slot, uint16_t argc,
+                       uint8_t var_self, FreyaSpan span) {
+    FreyaValue *args = NULL;
+    FreyaValue dyn;
+    size_t i;
+    if (argc > 0) {
+        args = (FreyaValue *)freya_vm_xrealloc(
+            NULL, argc * sizeof *args);
+        for (i = 0; i < argc; i++) {
+            args[argc - 1 - i] = freya_vm_pop(vm);
+        }
+    }
+    dyn = freya_vm_pop(vm);
+    freya_vm_push(vm, freya_vm_dyn_call_value(vm, dyn, slot, args,
+                                              argc, var_self, span));
+    free(args);
 }
 
 static FreyaValue array_copy(FreyaValue source, size_t length) {

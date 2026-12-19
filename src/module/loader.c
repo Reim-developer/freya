@@ -864,6 +864,9 @@ static int is_param_name(Rewrite *rewrite, const char *name) {
            is_param_name_in(rewrite->extra_type_params, name);
 }
 
+static void rewrite_trait_ref(Rewrite *rewrite, const char **name,
+                              const char **module_alias);
+
 static void rewrite_type(Rewrite *rewrite, FreyaType *type) {
     size_t i;
     if (type == NULL) {
@@ -881,6 +884,12 @@ static void rewrite_type(Rewrite *rewrite, FreyaType *type) {
                      *(FreyaType **)freya_vec_get(&type->params, i));
     }
     rewrite_type(rewrite, type->return_type);
+    if (type->kind == FREYA_TYPE_DYN) {
+        /* The trait name qualifies like a bound trait reference. */
+        rewrite_trait_ref(rewrite, &type->struct_name,
+                          &type->module_alias);
+        return;
+    }
     if ((type->kind != FREYA_TYPE_STRUCT &&
          type->kind != FREYA_TYPE_ENUM) ||
         type->struct_name == NULL) {

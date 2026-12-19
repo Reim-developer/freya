@@ -789,6 +789,20 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
                                       writeback, aux, span);
             break;
         }
+        case FREYA_OPCODE_MAKE_DYN: {
+            uint8_t mode = chunk->code[frame->ip++];
+            uint16_t count = freya_vm_read_u16(chunk, &frame->ip);
+            freya_vm_make_dyn(vm, mode, chunk, frame->ip, count);
+            frame->ip += (size_t)count * 2;
+            break;
+        }
+        case FREYA_OPCODE_CALL_DYN: {
+            uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
+            uint16_t argc = freya_vm_read_u16(chunk, &frame->ip);
+            uint8_t var_self = chunk->code[frame->ip++];
+            freya_vm_call_dyn(vm, slot, argc, var_self, span);
+            break;
+        }
         case FREYA_OPCODE_CALL_STD: {
             FreyaStdFn id = (FreyaStdFn)chunk->code[frame->ip++];
             size_t argc = chunk->code[frame->ip++];

@@ -1,0 +1,537 @@
+#include "checker/internal.h"
+
+/* Trait objects: dyn Trait types, object safety, coercion from
+   concrete, abstract, supertrait-dyn, and iterable values, and
+   method calls through the vtable.
+
+   A dyn value is a shared heap object (like an array): copying a
+   dyn value aliases the same concrete value, so a var self method
+   call through one alias is visible through every alias. This is
+   the one place class/struct copy semantics do not apply, and it
+   is what makes cycles through a dyn value collectable by the
+   ordinary cycle collector.
+
+   Object safety: a trait is dyn-able when every method in its
+   supertrait closure takes self or var self and mentions Self
+   nowhere else -- not in another parameter and not in the return
+   type. That excludes Add/Eq/Ord/Neg and friends, whose signatures
+   are about a second value of the same unknown concrete type.
+   Hash is excluded because its method is not callable. Marker
+   traits with no methods are allowed; the vtable is empty. */
+
+void freya_checker_dyn_methods(FreyaChecker *checker,
+                               const FreyaTraitDecl *trait,
+                               const FreyaVec *args, FreyaVec *out) {
+    FreyaVec closure;
+    size_t i;
+    size_t j;
+    freya_vec_init(&closure, sizeof(FreyaBound));
+    freya_checker_trait_supertrait_bounds(checker, trait, args,
+                                          &closure);
+    for (i = 0; i < closure.count; i++) {
+        const FreyaBound *bound =
+            (const FreyaBound *)freya_vec_get(&closure, i);
+        const FreyaTraitDecl *super =
+            freya_checker_find_trait(checker, bound->trait_name);
+        if (super == NULL) {
+            continue;
+        }
+        for (j = 0; j < super->methods.count; j++) {
+            FreyaDynMethod entry;
+            entry.trait = super;
+            entry.method = (const FreyaFunction *)freya_vec_get(
+                &super->methods, j);
+            entry.trait_args = bound->type_args;
+            FREYA_VEC_PUSH(checker->arena, out, FreyaDynMethod, entry);
+        }
+    }
+    for (j = 0; j < trait->methods.count; j++) {
+        FreyaDynMethod entry;
+        size_t k;
+        entry.trait = trait;
+        entry.method =
+            (const FreyaFunction *)freya_vec_get(&trait->methods, j);
+        freya_vec_init(&entry.trait_args, sizeof(FreyaType *));
+        if (args != NULL) {
+            for (k = 0; k < args->count; k++) {
+                FREYA_VEC_PUSH(checker->arena, &entry.trait_args,
+                               FreyaType *,
+                               *(FreyaType **)freya_vec_get(args, k));
+            }
+        }
+        FREYA_VEC_PUSH(checker->arena, out, FreyaDynMethod, entry);
+    }
+}
+
+static int type_mentions_self(const FreyaType *type) {
+    size_t i;
+    if (type == NULL) {
+        return 0;
+    }
+    if (type->kind == FREYA_TYPE_PARAM && type->struct_name != NULL &&
+        strcmp(type->struct_name, "Self") == 0) {
+        return 1;
+    }
+    if (type_mentions_self(type->elem) ||
+        type_mentions_self(type->return_type)) {
+        return 1;
+    }
+    for (i = 0; i < type->type_args.count; i++) {
+        if (type_mentions_self(
+                *(FreyaType *const *)freya_vec_get(&type->type_args,
+                                                   i))) {
+            return 1;
+        }
+    }
+    for (i = 0; i < type->params.count; i++) {
+        if (type_mentions_self(
+                *(FreyaType *const *)freya_vec_get(&type->params, i))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Diagnoses every object-safety violation of a dyn trait type. */
+static void check_object_safety(FreyaChecker *checker,
+                                const FreyaTraitDecl *trait,
+                                const FreyaVec *args, FreyaSpan span) {
+    FreyaVec methods;
+    size_t i;
+    if (strcmp(trait->name, "Hash") == 0) {
+        freya_checker_diag(
+            checker, span,
+            "dyn Hash is not allowed: Hash is a marker bound whose "
+            "method is not callable, so a trait object could not "
+            "dispatch anything");
+        return;
+    }
+    freya_vec_init(&methods, sizeof(FreyaDynMethod));
+    freya_checker_dyn_methods(checker, trait, args, &methods);
+    for (i = 0; i < methods.count; i++) {
+        const FreyaDynMethod *entry =
+            (const FreyaDynMethod *)freya_vec_get(&methods, i);
+        const FreyaFunction *method = entry->method;
+        size_t j;
+        for (j = 1; j < method->params.count; j++) {
+            const FreyaParam *param =
+                (const FreyaParam *)freya_vec_get(&method->params, j);
+            if (type_mentions_self(param->type)) {
+                freya_checker_diag(
+                    checker, span,
+                    "dyn %s is not allowed: method '%s' of trait "
+                    "'%s' takes Self as parameter '%s', but the "
+                    "concrete type behind a trait object is unknown "
+                    "at the call site; object-safe methods mention "
+                    "Self only as the receiver",
+                    trait->name, method->name, entry->trait->name,
+                    param->name);
+            }
+        }
+        if (type_mentions_self(method->return_type)) {
+            freya_checker_diag(
+                checker, span,
+                "dyn %s is not allowed: method '%s' of trait '%s' "
+                "returns Self, but the concrete type behind a trait "
+                "object is unknown at the call site; object-safe "
+                "methods mention Self only as the receiver",
+                trait->name, method->name, entry->trait->name);
+        }
+    }
+}
+
+void freya_checker_validate_dyn_type(FreyaChecker *checker,
+                                     FreyaType *type) {
+    const FreyaTraitDecl *trait;
+    size_t i;
+    if (type->module_alias != NULL) {
+        freya_checker_diag(checker, type->span, "unknown module '%s'",
+                           type->module_alias);
+        return;
+    }
+    trait = freya_checker_find_trait(checker, type->struct_name);
+    if (trait == NULL) {
+        freya_checker_diag(
+            checker, type->span,
+            "unknown trait '%s' in dyn type; dyn requires a trait, "
+            "as in dyn Show",
+            type->struct_name == NULL ? "?" : type->struct_name);
+        return;
+    }
+    if (type->type_args.count != trait->type_params.count) {
+        freya_checker_diag(
+            checker, type->span,
+            "dyn %s requires %zu type argument(s), found %zu",
+            trait->name, trait->type_params.count,
+            type->type_args.count);
+    }
+    for (i = 0; i < type->type_args.count; i++) {
+        freya_checker_validate_type(
+            checker, *(FreyaType **)freya_vec_get(&type->type_args, i),
+            0, "a dyn type argument");
+    }
+    freya_checker_check_bounds(checker, &trait->type_params,
+                               &type->type_args, type->span,
+                               trait->name);
+    check_object_safety(checker, trait, &type->type_args, type->span);
+}
+
+int freya_checker_dyn_iterator_elem(FreyaChecker *checker,
+                                    const FreyaType *type,
+                                    FreyaType **elem_out,
+                                    size_t *slot_out) {
+    const FreyaTraitDecl *trait;
+    FreyaVec methods;
+    size_t i;
+    if (type->kind != FREYA_TYPE_DYN) {
+        return 0;
+    }
+    trait = freya_checker_find_trait(checker, type->struct_name);
+    if (trait == NULL) {
+        return 0;
+    }
+    freya_vec_init(&methods, sizeof(FreyaDynMethod));
+    freya_checker_dyn_methods(checker, trait, &type->type_args,
+                              &methods);
+    for (i = 0; i < methods.count; i++) {
+        const FreyaDynMethod *entry =
+            (const FreyaDynMethod *)freya_vec_get(&methods, i);
+        if (strcmp(entry->trait->name, "Iterator") == 0 &&
+            strcmp(entry->method->name, "next") == 0 &&
+            entry->trait_args.count == 1) {
+            *elem_out =
+                *(FreyaType **)freya_vec_get(&entry->trait_args, 0);
+            *slot_out = i;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Rewrites expr in place into a coercion node whose operand is a
+   copy of the original expression. */
+static FreyaExpr *wrap_coercion(FreyaChecker *checker, FreyaExpr *expr,
+                                FreyaType *expected, int mode) {
+    FreyaExpr *original =
+        (FreyaExpr *)freya_arena_alloc(checker->arena, sizeof *original);
+    *original = *expr;
+    expr->kind = FREYA_EXPR_DYN_COERCE;
+    expr->left = original;
+    expr->right = NULL;
+    expr->text = NULL;
+    expr->module_alias = NULL;
+    expr->resolved_name = NULL;
+    expr->trait_name = expected->struct_name;
+    expr->type = expected;
+    expr->core_method = -1;
+    expr->is_field_call = 0;
+    expr->dyn_mode = mode;
+    freya_vec_init(&expr->args, sizeof(FreyaExpr *));
+    freya_vec_init(&expr->fields, sizeof(FreyaFieldInit));
+    freya_vec_init(&expr->type_args, sizeof(FreyaType *));
+    freya_vec_init(&expr->arms, sizeof(FreyaMatchArm));
+    freya_vec_init(&expr->captures, sizeof(FreyaCapture));
+    freya_vec_init(&expr->arg_names, sizeof(const char *));
+    freya_vec_init(&expr->interp_parts, sizeof(FreyaInterpPart));
+    freya_vec_init(&expr->dyn_vtable, sizeof(FreyaDynVtableEntry));
+    return original;
+}
+
+static void push_entry(FreyaChecker *checker, FreyaExpr *expr,
+                       const char *name, const char *trait_name,
+                       int slot) {
+    FreyaDynVtableEntry entry;
+    memset(&entry, 0, sizeof entry);
+    entry.name = name;
+    entry.trait_name = trait_name;
+    entry.slot = slot;
+    freya_vec_init(&entry.type_args, sizeof(FreyaType *));
+    FREYA_VEC_PUSH(checker->arena, &expr->dyn_vtable,
+                   FreyaDynVtableEntry, entry);
+}
+
+FreyaType *freya_checker_maybe_coerce_dyn(FreyaChecker *checker,
+                                          FreyaExpr *expr,
+                                          FreyaType *expected,
+                                          FreyaType *actual) {
+    const FreyaTraitDecl *trait;
+    FreyaVec methods;
+    FreyaBound bound;
+    size_t i;
+    char expected_name[192];
+    char actual_name[192];
+    if (expected == NULL || expected->kind != FREYA_TYPE_DYN ||
+        actual->kind == FREYA_TYPE_ERROR ||
+        freya_type_equal(expected, actual)) {
+        return actual;
+    }
+    trait = freya_checker_find_trait(checker, expected->struct_name);
+    if (trait == NULL || expected->module_alias != NULL) {
+        return actual; /* diagnosed where the type was written */
+    }
+    freya_type_name(expected, expected_name, sizeof expected_name);
+    freya_type_name(actual, actual_name, sizeof actual_name);
+    memset(&bound, 0, sizeof bound);
+    bound.trait_name = expected->struct_name;
+    bound.type_args = expected->type_args;
+    bound.span = expr->span;
+    freya_vec_init(&methods, sizeof(FreyaDynMethod));
+    freya_checker_dyn_methods(checker, trait, &expected->type_args,
+                              &methods);
+
+    if (actual->kind == FREYA_TYPE_DYN) {
+        /* Upcast: dyn Sub coerces to dyn Super when Super is a
+           supertrait of Sub with matching arguments. */
+        const FreyaTraitDecl *source =
+            freya_checker_find_trait(checker, actual->struct_name);
+        FreyaVec closure;
+        FreyaVec source_methods;
+        int allowed = 0;
+        freya_vec_init(&closure, sizeof(FreyaBound));
+        freya_checker_trait_supertrait_bounds(
+            checker, source, &actual->type_args, &closure);
+        for (i = 0; i < closure.count; i++) {
+            if (freya_checker_bound_equal(
+                    (const FreyaBound *)freya_vec_get(&closure, i),
+                    &bound)) {
+                allowed = 1;
+            }
+        }
+        if (!allowed) {
+            freya_checker_diag(
+                checker, expr->span,
+                "cannot coerce %s to %s: %s is not a supertrait of "
+                "%s, and a trait object cannot change its trait",
+                actual_name, expected_name, expected->struct_name,
+                actual->struct_name);
+            return expected;
+        }
+        freya_vec_init(&source_methods, sizeof(FreyaDynMethod));
+        freya_checker_dyn_methods(checker, source, &actual->type_args,
+                                  &source_methods);
+        wrap_coercion(checker, expr, expected, FREYA_DYN_UPCAST);
+        for (i = 0; i < methods.count; i++) {
+            const FreyaDynMethod *want =
+                (const FreyaDynMethod *)freya_vec_get(&methods, i);
+            size_t j;
+            int slot = -1;
+            for (j = 0; j < source_methods.count; j++) {
+                const FreyaDynMethod *have =
+                    (const FreyaDynMethod *)freya_vec_get(
+                        &source_methods, j);
+                if (have->trait == want->trait &&
+                    strcmp(have->method->name, want->method->name) ==
+                        0) {
+                    slot = (int)j;
+                }
+            }
+            push_entry(checker, expr, NULL, want->trait->name, slot);
+        }
+        return expected;
+    }
+
+    if (actual->kind == FREYA_TYPE_STRUCT ||
+        actual->kind == FREYA_TYPE_ENUM) {
+        if (!freya_checker_type_satisfies(checker, actual, &bound)) {
+            freya_checker_diag(
+                checker, expr->span,
+                "type %s does not implement trait %s, so it cannot "
+                "coerce to %s; add an impl of %s for %s",
+                actual_name, expected->struct_name, expected_name,
+                expected->struct_name, actual_name);
+            return expected;
+        }
+        wrap_coercion(checker, expr, expected, FREYA_DYN_CONCRETE);
+        for (i = 0; i < methods.count; i++) {
+            const FreyaDynMethod *entry =
+                (const FreyaDynMethod *)freya_vec_get(&methods, i);
+            FreyaTraitMethodMatch match;
+            char receiver_name[512];
+            char buffer[768];
+            FreyaDynVtableEntry *pushed;
+            size_t j;
+            if (!freya_checker_find_trait_method_in(
+                    checker, actual, entry->trait->name,
+                    entry->method->name, &match) ||
+                match.impl == NULL) {
+                freya_checker_diag(
+                    checker, expr->span,
+                    "type %s does not implement trait %s, so it "
+                    "cannot coerce to %s",
+                    actual_name, entry->trait->name, expected_name);
+                push_entry(checker, expr, NULL, entry->trait->name,
+                           -1);
+                continue;
+            }
+            freya_type_mangled_name(match.impl->receiver,
+                                    receiver_name,
+                                    sizeof receiver_name);
+            snprintf(buffer, sizeof buffer, "%s.%s.%s", receiver_name,
+                     entry->trait->name, entry->method->name);
+            push_entry(checker, expr,
+                       freya_arena_strdup(checker->arena, buffer),
+                       entry->trait->name, -1);
+            pushed = (FreyaDynVtableEntry *)freya_vec_get(
+                &expr->dyn_vtable, expr->dyn_vtable.count - 1);
+            if (match.impl->type_params.count > 0) {
+                for (j = 0; j < actual->type_args.count; j++) {
+                    FREYA_VEC_PUSH(
+                        checker->arena, &pushed->type_args, FreyaType *,
+                        *(FreyaType **)freya_vec_get(
+                            &actual->type_args, j));
+                }
+            }
+        }
+        return expected;
+    }
+
+    if (actual->kind == FREYA_TYPE_PARAM) {
+        if (!freya_checker_type_satisfies(checker, actual, &bound)) {
+            freya_checker_diag(
+                checker, expr->span,
+                "type parameter %s is not bounded by %s, so it "
+                "cannot coerce to %s; add a %s bound",
+                actual_name, expected->struct_name, expected_name,
+                expected->struct_name);
+            return expected;
+        }
+        wrap_coercion(checker, expr, expected, FREYA_DYN_ABSTRACT);
+        for (i = 0; i < methods.count; i++) {
+            const FreyaDynMethod *entry =
+                (const FreyaDynMethod *)freya_vec_get(&methods, i);
+            push_entry(checker, expr, entry->method->name,
+                       entry->trait->name, -1);
+        }
+        return expected;
+    }
+
+    if (strcmp(expected->struct_name, "Iterator") == 0 &&
+        expected->type_args.count == 1) {
+        /* Any iterable value coerces to dyn Iterator<T>: the
+           concrete value is the iterator state, and next pulls
+           from it. This covers generator Iterator<T> values,
+           arrays, strings, ranges, maps, and sets. */
+        FreyaType *elem = NULL;
+        FreyaType *want =
+            *(FreyaType **)freya_vec_get(&expected->type_args, 0);
+        if (actual->kind == FREYA_TYPE_ITERATOR) {
+            elem = actual->elem;
+        } else if (actual->kind == FREYA_TYPE_ARRAY ||
+                   actual->kind == FREYA_TYPE_STRING ||
+                   actual->kind == FREYA_TYPE_RANGE ||
+                   actual->kind == FREYA_TYPE_MAP ||
+                   actual->kind == FREYA_TYPE_SET) {
+            freya_checker_iterable_elem(checker, expr, actual, &elem);
+        }
+        if (elem != NULL && freya_type_equal(elem, want)) {
+            wrap_coercion(checker, expr, expected,
+                          FREYA_DYN_ITERATOR);
+            push_entry(checker, expr, NULL, "Iterator", -1);
+            return expected;
+        }
+        if (elem != NULL) {
+            char elem_name[160];
+            char want_name[160];
+            freya_checker_diag(
+                checker, expr->span,
+                "cannot coerce %s to %s: it iterates %s, not %s",
+                actual_name, expected_name,
+                freya_type_name(elem, elem_name, sizeof elem_name),
+                freya_type_name(want, want_name, sizeof want_name));
+            return expected;
+        }
+    }
+
+    freya_checker_diag(
+        checker, expr->span,
+        "cannot coerce %s to %s: only a struct or enum value "
+        "implementing %s, a type parameter bounded by %s, or a "
+        "dyn value of a subtrait coerces to a trait object",
+        actual_name, expected_name, expected->struct_name,
+        expected->struct_name);
+    return expected;
+}
+
+int freya_checker_check_dyn_method_call(FreyaChecker *checker,
+                                        FreyaExpr *expr,
+                                        FreyaType *receiver,
+                                        FreyaType **result_out) {
+    const FreyaTraitDecl *trait =
+        freya_checker_find_trait(checker, receiver->struct_name);
+    FreyaVec methods;
+    size_t i;
+    if (trait == NULL) {
+        return 0;
+    }
+    freya_vec_init(&methods, sizeof(FreyaDynMethod));
+    freya_checker_dyn_methods(checker, trait, &receiver->type_args,
+                              &methods);
+    for (i = 0; i < methods.count; i++) {
+        const FreyaDynMethod *entry =
+            (const FreyaDynMethod *)freya_vec_get(&methods, i);
+        FreyaTraitMethodMatch match;
+        FreyaVec params;
+        FreyaVec empty_params;
+        FreyaVec empty_args;
+        size_t j;
+        if (strcmp(entry->method->name, expr->text) != 0) {
+            continue;
+        }
+        if (expr->type_args.count > 0) {
+            freya_checker_diag(
+                checker, expr->span,
+                "trait method '%s' takes no explicit type arguments",
+                expr->text);
+            for (j = 0; j < expr->type_args.count; j++) {
+                freya_checker_validate_type(
+                    checker,
+                    *(FreyaType **)freya_vec_get(&expr->type_args, j),
+                    0, "a type argument");
+            }
+            expr->type_args.count = 0;
+        }
+        if (entry->method->params.count > 0) {
+            const FreyaParam *self_param =
+                (const FreyaParam *)freya_vec_get(
+                    &entry->method->params, 0);
+            expr->inclusive = self_param->is_var;
+            if (self_param->is_var) {
+                if (expr->left->kind != FREYA_EXPR_NAME) {
+                    freya_checker_diag(
+                        checker, expr->span,
+                        "method '%s' takes var self and must be "
+                        "called on a mutable variable",
+                        expr->text);
+                } else {
+                    const FreyaCheckerSymbol *symbol =
+                        freya_checker_lookup_symbol(checker,
+                                                    expr->left->text);
+                    if (symbol != NULL && !symbol->mutable) {
+                        freya_checker_diag(
+                            checker, expr->span,
+                            "method '%s' takes var self but '%s' is "
+                            "immutable; declare it with var",
+                            expr->text, expr->left->text);
+                    }
+                }
+            }
+        }
+        memset(&match, 0, sizeof match);
+        match.trait = entry->trait;
+        match.method = entry->method;
+        match.trait_args = entry->trait_args;
+        params = freya_checker_trait_signature_params(checker, &match,
+                                                      receiver);
+        freya_vec_init(&empty_params, sizeof(FreyaTypeParam));
+        freya_vec_init(&empty_args, sizeof(FreyaType *));
+        freya_checker_normalize_args(checker, expr, &params, 1,
+                                     &empty_params, &empty_args,
+                                     "method", expr->text);
+        expr->trait_name = entry->trait->name;
+        expr->variant_index = i;
+        *result_out = freya_checker_substitute_trait_type(
+            checker, &match, receiver, entry->method->return_type);
+        return 1;
+    }
+    return 0;
+}

@@ -194,6 +194,10 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
         freya_checker_validate_type(checker, type->elem, 0, context);
         return;
     }
+    if (type->kind == FREYA_TYPE_DYN) {
+        freya_checker_validate_dyn_type(checker, type);
+        return;
+    }
     if (type->kind == FREYA_TYPE_MAP ||
         type->kind == FREYA_TYPE_SET) {
         size_t expected = type->kind == FREYA_TYPE_MAP ? 2 : 1;
@@ -350,8 +354,10 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
                 freya_checker_diag(
                     checker, type->span,
                     "'%s' is a trait, not a type; use it as a bound, "
-                    "as in <T: %s>, or a concrete implementing type",
-                    type->struct_name, type->struct_name);
+                    "as in <T: %s>, as a trait object, as in dyn %s, "
+                    "or a concrete implementing type",
+                    type->struct_name, type->struct_name,
+                    type->struct_name);
             } else {
                 freya_checker_diag(checker, type->span,
                                    "unknown type '%s'",
@@ -790,6 +796,22 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         } else if (iterable->kind == FREYA_TYPE_ITERATOR) {
             stmt->iterable_kind = FREYA_ITERABLE_ADAPTER;
             elem = iterable->elem;
+        } else if (iterable->kind == FREYA_TYPE_DYN &&
+                   freya_checker_dyn_iterator_elem(
+                       checker, iterable, &elem, &stmt->dyn_slot)) {
+            stmt->iterable_kind = FREYA_ITERABLE_DYN;
+            if (stmt->expr->kind == FREYA_EXPR_NAME) {
+                const FreyaCheckerSymbol *symbol =
+                    freya_checker_lookup_symbol(checker,
+                                                stmt->expr->text);
+                if (symbol != NULL && !symbol->mutable) {
+                    freya_checker_diag(
+                        checker, stmt->expr->span,
+                        "iterator '%s' is immutable but its next "
+                        "method takes var self; declare it with var",
+                        stmt->expr->text);
+                }
+            }
         } else if (iterable->kind == FREYA_TYPE_STRUCT ||
                    iterable->kind == FREYA_TYPE_ENUM ||
                    iterable->kind == FREYA_TYPE_PARAM) {

@@ -614,6 +614,33 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
         }
         return 0;
     }
+    if (type->kind == FREYA_TYPE_DYN) {
+        /* A trait object satisfies its own trait bound and every
+           supertrait bound, so dyn Iterator<int> can instantiate
+           I: Iterator<int>; dispatch then goes through the
+           vtable at the call sites the checker recorded. */
+        FreyaBound have;
+        FreyaVec closure;
+        memset(&have, 0, sizeof have);
+        have.trait_name = type->struct_name;
+        have.type_args = type->type_args;
+        if (freya_checker_bound_equal(&have, bound)) {
+            return 1;
+        }
+        freya_vec_init(&closure, sizeof(FreyaBound));
+        freya_checker_trait_supertrait_bounds(
+            checker,
+            freya_checker_find_trait(checker, type->struct_name),
+            &type->type_args, &closure);
+        for (i = 0; i < closure.count; i++) {
+            if (freya_checker_bound_equal(
+                    (const FreyaBound *)freya_vec_get(&closure, i),
+                    bound)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
     if (strcmp(bound->trait_name, "Hash") == 0) {
         return freya_checker_type_is_hashable(checker, type);
     }

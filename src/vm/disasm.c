@@ -236,6 +236,23 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 fputc(']', out);
                 break;
             }
+            case FREYA_OPCODE_MAKE_DYN: {
+                uint16_t count = peek_u16(chunk, offset + 1);
+                size_t i;
+                fprintf(out, " mode=%u vtable=[", chunk->code[offset]);
+                for (i = 0; i < count; i++) {
+                    fprintf(out, "%s%u", i == 0 ? "" : " ",
+                            peek_u16(chunk, offset + 3 + i * 2));
+                }
+                fputc(']', out);
+                break;
+            }
+            case FREYA_OPCODE_CALL_DYN:
+                fprintf(out, " slot=%u argc=%u var_self=%u",
+                        peek_u16(chunk, offset),
+                        peek_u16(chunk, offset + 2),
+                        chunk->code[offset + 4]);
+                break;
             default:
                 break;
             }

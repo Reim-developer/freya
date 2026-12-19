@@ -182,6 +182,39 @@ FreyaType *freya_checker_check_trait_method_call(
     FreyaChecker *checker, FreyaExpr *expr, FreyaType *receiver,
     const FreyaTraitMethodMatch *match);
 
+/* One flattened dyn vtable method: supertrait methods first in
+   supertrait declaration order, then the trait's own methods.
+   trait_args are the declaring trait's arguments for this dyn
+   type. */
+typedef struct {
+    const FreyaTraitDecl *trait;
+    const FreyaFunction *method;
+    FreyaVec trait_args; /* FreyaType* */
+} FreyaDynMethod;
+
+void freya_checker_dyn_methods(FreyaChecker *checker,
+                               const FreyaTraitDecl *trait,
+                               const FreyaVec *args, FreyaVec *out);
+void freya_checker_validate_dyn_type(FreyaChecker *checker,
+                                     FreyaType *type);
+/* Wraps expr in a dyn coercion when expected is a dyn type the
+   actual type coerces to; diagnoses a failed coercion with the
+   reason. Returns the resulting type. */
+FreyaType *freya_checker_maybe_coerce_dyn(FreyaChecker *checker,
+                                          FreyaExpr *expr,
+                                          FreyaType *expected,
+                                          FreyaType *actual);
+int freya_checker_check_dyn_method_call(FreyaChecker *checker,
+                                        FreyaExpr *expr,
+                                        FreyaType *receiver,
+                                        FreyaType **result_out);
+/* When type is dyn Iterator<T> (or a dyn trait extending it),
+   returns the element type and the vtable slot of next. */
+int freya_checker_dyn_iterator_elem(FreyaChecker *checker,
+                                    const FreyaType *type,
+                                    FreyaType **elem_out,
+                                    size_t *slot_out);
+
 int freya_checker_find_method(FreyaChecker *checker,
                               const FreyaType *receiver, const char *name,
                               FreyaMethodMatch *out);

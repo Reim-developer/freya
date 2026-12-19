@@ -67,7 +67,7 @@ Dispatch on a bounded `T` is static: a method call resolves at
 monomorphization to the concrete impl. A trait name alone is not a
 type (`let x: Show` is a type error); dynamic dispatch uses an
 explicit trait object type, `dyn Show`, covered in
-[Classes and trait objects](classes.md).
+[Trait objects](#trait-objects-dyn-trait).
 
 ## Supertraits
 
@@ -121,6 +121,82 @@ function main() -> void:
 end
 # output:
 # tag=x x
+```
+
+## Trait objects: dyn Trait
+
+`dyn Show` is a trait object type: a concrete value plus a vtable
+of the trait's methods (supertrait methods first, in supertrait
+declaration order, then the trait's own). Coercion is implicit
+only where a `dyn` type is expected -- a declaration, assignment,
+return, argument, struct field, array or tuple element, ternary
+branch, match arm, or enum payload -- and the value must implement
+the trait; a missing impl is an error naming the type and trait.
+A bounded type parameter coerces (`T: Show` to `dyn Show`), a
+`dyn Named` coerces to `dyn Show` when `Show` is a supertrait of
+`Named`, and any iterable value coerces to `dyn Iterator<T>`,
+including a generator `Iterator<T>`. Containers are invariant:
+`Vec[]` does not coerce to `dyn Show[]`; write the elements where
+`dyn Show` is expected. A `dyn Iterator<T>` is itself iterable and
+takes iterator adapters, and a trait object satisfies its own
+trait bound, so `dyn Iterator<int>` can instantiate
+`I: Iterator<int>`.
+
+Only trait methods are accessible through a `dyn` value; field
+access is an error. A `var self` method still requires a mutable
+variable receiver.
+
+A `dyn` value is a shared heap object, like an array: copying it
+aliases the same concrete value, so a `var self` call through one
+alias is visible through every alias. This is the one place the
+struct copy semantics do not apply; it is also what makes cycles
+through a `dyn` value collectable by the ordinary cycle
+collector.
+
+Object safety: a trait can be used with `dyn` only when every
+method in its supertrait closure mentions `Self` solely as the
+receiver. A method taking `Self` as another parameter or
+returning `Self` is diagnosed with the method and the reason,
+because the concrete type behind a trait object is unknown at the
+call site. That excludes `Add`, `Eq`, `Ord`, `Neg`, and the other
+operator traits. `dyn Hash` is excluded because the `hash` method
+is not callable. A marker trait with no methods is allowed; its
+vtable is empty.
+
+```freya run
+trait Show:
+    function show(self: Self) -> string
+end
+
+struct Tag:
+    text: string
+end
+
+struct Counter:
+    n: int
+end
+
+impl Show for Tag:
+    function show(self: Tag) -> string:
+        return self.text
+    end
+end
+
+impl Show for Counter:
+    function show(self: Counter) -> string:
+        return "counter"
+    end
+end
+
+function main() -> void:
+    let items: dyn Show[] = [Tag { text: "a" }, Counter { n: 2 }]
+    for item: dyn Show in items:
+        print(item.show())
+    end
+end
+# output:
+# a
+# counter
 ```
 
 ## Builtin traits

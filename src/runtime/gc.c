@@ -54,7 +54,8 @@ static void visit_value_edges(const FreyaValue *value, EdgeVisit visit,
         value->kind == FREYA_TYPE_ITERATOR ||
         value->kind == FREYA_TYPE_CELL ||
         value->kind == FREYA_TYPE_MAP ||
-        value->kind == FREYA_TYPE_SET) {
+        value->kind == FREYA_TYPE_SET ||
+        value->kind == FREYA_TYPE_DYN) {
         visit(value->array, context);
         return;
     }
@@ -139,7 +140,8 @@ static void collect_value_contents(FreyaValue value) {
         value.kind == FREYA_TYPE_ITERATOR ||
         value.kind == FREYA_TYPE_CELL ||
         value.kind == FREYA_TYPE_MAP ||
-        value.kind == FREYA_TYPE_SET) {
+        value.kind == FREYA_TYPE_SET ||
+        value.kind == FREYA_TYPE_DYN) {
         if (value.array->gc_color != FREYA_GC_WHITE) {
             freya_value_release(value);
         }

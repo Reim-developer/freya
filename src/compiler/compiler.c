@@ -726,6 +726,15 @@ static void compile_iterable(Compiler *compiler, FreyaExpr *expr,
         compile_expr(compiler, expr);
         return;
     }
+    if (type->kind == FREYA_TYPE_DYN) {
+        /* dyn Iterator<T>: the iterator state pulls next through
+           the vtable slot the checker recorded. */
+        compile_expr(compiler, expr);
+        emit_op(compiler, FREYA_OPCODE_MAKE_ITERATOR, expr->span);
+        emit_byte(compiler, (uint8_t)FREYA_ITER_SOURCE_DYN, expr->span);
+        emit_u16(compiler, owner->variant_index, expr->span);
+        return;
+    }
     compile_expr(compiler, expr);
     if (type->kind == FREYA_TYPE_MAP ||
         type->kind == FREYA_TYPE_SET) {
@@ -1366,8 +1375,101 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
         scope_leave(compiler, mark, expr->span);
         break;
     }
+    case FREYA_EXPR_DYN_COERCE: {
+        size_t k;
+        emit_constant(compiler,
+                      freya_value_string(expr->trait_name,
+                                         strlen(expr->trait_name)),
+                      expr->span);
+        if (expr->dyn_mode != FREYA_DYN_UPCAST) {
+            char concrete[512];
+            if (expr->dyn_mode == FREYA_DYN_ITERATOR) {
+                char elem[256];
+                freya_type_mangled_name(
+                    *(FreyaType **)freya_vec_get(
+                        &expr->type->type_args, 0),
+                    elem, sizeof elem);
+                snprintf(concrete, sizeof concrete, "Iterator<%s>",
+                         elem);
+            } else {
+                freya_type_mangled_name(expr->left->type, concrete,
+                                        sizeof concrete);
+            }
+            emit_constant(compiler,
+                          freya_value_string(concrete,
+                                             strlen(concrete)),
+                          expr->span);
+        }
+        if (expr->dyn_mode == FREYA_DYN_ITERATOR &&
+            expr->left->type->kind != FREYA_TYPE_ITERATOR) {
+            compile_iterable(compiler, expr->left, expr->left);
+        } else {
+            compile_expr(compiler, expr->left);
+        }
+        emit_op(compiler, FREYA_OPCODE_MAKE_DYN, expr->span);
+        emit_byte(compiler, (uint8_t)expr->dyn_mode, expr->span);
+        emit_u16(compiler, expr->dyn_vtable.count, expr->span);
+        for (k = 0; k < expr->dyn_vtable.count; k++) {
+            FreyaDynVtableEntry *entry =
+                (FreyaDynVtableEntry *)freya_vec_get(&expr->dyn_vtable,
+                                                     k);
+            size_t value = 0;
+            if (expr->dyn_mode == FREYA_DYN_UPCAST) {
+                value = entry->slot >= 0 ? (size_t)entry->slot : 0;
+            } else if (expr->dyn_mode == FREYA_DYN_ITERATOR) {
+                char buffer[512];
+                FreyaType option_type;
+                memset(&option_type, 0, sizeof option_type);
+                option_type.kind = FREYA_TYPE_ENUM;
+                option_type.struct_name = "Option";
+                freya_vec_init(&option_type.type_args,
+                               sizeof(FreyaType *));
+                freya_vec_init(&option_type.params,
+                               sizeof(FreyaType *));
+                FREYA_VEC_PUSH(compiler->arena, &option_type.type_args,
+                               FreyaType *,
+                               *(FreyaType **)freya_vec_get(
+                                   &expr->type->type_args, 0));
+                freya_type_mangled_name(&option_type, buffer,
+                                        sizeof buffer);
+                {
+                    int found = find_enum_index(compiler, buffer);
+                    value = found >= 0 ? (size_t)found : 0;
+                    if (found < 0) {
+                        compile_error(compiler, expr->span,
+                                      "unknown Option instantiation");
+                    }
+                }
+            } else {
+                int found = find_function_index(compiler, entry->name);
+                value = found >= 0 ? (size_t)found : 0;
+                if (found < 0) {
+                    compile_error(compiler, expr->span,
+                                  "unknown trait method for dyn "
+                                  "vtable");
+                }
+            }
+            emit_u16(compiler, value, expr->span);
+        }
+        break;
+    }
     case FREYA_EXPR_METHOD_CALL: {
         int index;
+        if (expr->left->type != NULL &&
+            expr->left->type->kind == FREYA_TYPE_DYN &&
+            expr->core_method < 0) {
+            compile_expr(compiler, expr->left);
+            for (i = 0; i < expr->args.count; i++) {
+                compile_expr(compiler,
+                             *(FreyaExpr **)freya_vec_get(&expr->args,
+                                                          i));
+            }
+            emit_op(compiler, FREYA_OPCODE_CALL_DYN, expr->span);
+            emit_u16(compiler, expr->variant_index, expr->span);
+            emit_u16(compiler, expr->args.count, expr->span);
+            emit_byte(compiler, expr->inclusive ? 1 : 0, expr->span);
+            break;
+        }
         if (expr->trait_name != NULL && !is_user_type(expr->left->type) &&
             expr->core_method < 0) {
             /* Builtin trait method on a primitive receiver, or an
@@ -1815,8 +1917,14 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
             /* Range literal: bounds compile directly to scalar
                locals below, keeping the loop JIT-eligible. */
             iterable_slot = (size_t)-1;
-        } else if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER) {
-            compile_expr(compiler, stmt->expr);
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER ||
+                   stmt->iterable_kind == FREYA_ITERABLE_DYN) {
+            if (stmt->iterable_kind == FREYA_ITERABLE_DYN) {
+                stmt->expr->variant_index = stmt->dyn_slot;
+                compile_iterable(compiler, stmt->expr, stmt->expr);
+            } else {
+                compile_expr(compiler, stmt->expr);
+            }
             iterable_slot = declare_local(compiler, NULL);
             emit_store_local(compiler, iterable_slot, stmt->span);
         } else if (stmt->iterable_kind == FREYA_ITERABLE_ARRAY &&
@@ -2022,6 +2130,7 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
                 emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
             }
         } else if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER ||
+                   stmt->iterable_kind == FREYA_ITERABLE_DYN ||
                    stmt->iterable_kind == FREYA_ITERABLE_STRING) {
             size_t option_slot;
             int option_index = find_enum_index(

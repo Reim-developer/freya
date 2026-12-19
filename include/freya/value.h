@@ -189,7 +189,8 @@ void freya_gc_on_array_decrement(FreyaArray *array);
 static inline int freya_value_is_array_like(FreyaTypeKind kind) {
     return kind == FREYA_TYPE_ARRAY || kind == FREYA_TYPE_FUNCTION ||
            kind == FREYA_TYPE_ITERATOR || kind == FREYA_TYPE_CELL ||
-           kind == FREYA_TYPE_MAP || kind == FREYA_TYPE_SET;
+           kind == FREYA_TYPE_MAP || kind == FREYA_TYPE_SET ||
+           kind == FREYA_TYPE_DYN;
 }
 
 /* Returns a new owned reference to the same value: strings and arrays

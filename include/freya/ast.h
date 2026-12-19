@@ -48,8 +48,10 @@ typedef enum {
     FREYA_EXPR_TUPLE,     /* elements in args */
     FREYA_EXPR_TRY,       /* postfix ? on Option/Result, operand in left */
     FREYA_EXPR_INTERPOLATE, /* parts in interp_parts, exprs in args */
-    FREYA_EXPR_COLLECTION_LITERAL /* Map<K, V> { k: v } or Set<T> { x };
+    FREYA_EXPR_COLLECTION_LITERAL, /* Map<K, V> { k: v } or Set<T> { x };
                                      entries flattened in args */
+    FREYA_EXPR_DYN_COERCE /* checker-inserted coercion to dyn Trait;
+                             operand in left, vtable in dyn_vtable */
 } FreyaExprKind;
 
 typedef enum {
@@ -253,6 +255,29 @@ typedef struct {
     FreyaVec body; /* FreyaStmt* for match statement arm */
 } FreyaMatchArm;
 
+/* One vtable entry of a dyn coercion. In concrete mode name is
+   the lowered impl function (Receiver.Trait.method) and type_args
+   its instantiation arguments. In abstract mode (coercing a
+   bounded type parameter) name is the method name and trait_name
+   the declaring trait; the monomorphizer resolves both. In
+   dyn-to-dyn mode slot is the entry index in the source vtable. */
+typedef struct {
+    const char *name;
+    const char *trait_name;
+    FreyaVec type_args; /* FreyaType* */
+    int slot;
+} FreyaDynVtableEntry;
+
+/* How a dyn coercion builds its vtable. */
+enum {
+    FREYA_DYN_CONCRETE = 0, /* struct/enum value, function entries */
+    FREYA_DYN_ABSTRACT = 1, /* bounded parameter, resolved by mono */
+    FREYA_DYN_UPCAST = 2,   /* dyn Sub to dyn Super, slot entries */
+    FREYA_DYN_ITERATOR = 3  /* Iterator<T> or iterable value coerced
+                               to dyn Iterator<T>; the single entry
+                               is the Option<T> enum index */
+};
+
 typedef struct {
     const char *text; /* literal chunk, may contain NUL */
     size_t length;
@@ -310,6 +335,8 @@ struct FreyaExpr {
                                iterator adapter next); resolved_name
                                is NULL while the receiver is abstract */
     FreyaVec interp_parts; /* FreyaInterpPart, args.count + 1 entries */
+    FreyaVec dyn_vtable; /* FreyaDynVtableEntry, DYN_COERCE only */
+    int dyn_mode;        /* FREYA_DYN_* for DYN_COERCE */
 };
 
 typedef enum {
@@ -318,7 +345,8 @@ typedef enum {
     FREYA_ITERABLE_STRING,
     FREYA_ITERABLE_RANGE,
     FREYA_ITERABLE_USER,
-    FREYA_ITERABLE_ADAPTER
+    FREYA_ITERABLE_ADAPTER,
+    FREYA_ITERABLE_DYN /* dyn Iterator<T>: next through the vtable */
 } FreyaIterableKind;
 
 typedef enum {
@@ -361,6 +389,7 @@ struct FreyaStmt {
                                   operator function for compound assign */
     const char *trait_name; /* checker: trait dispatch pending or done */
     FreyaVec bindings; /* FreyaBinding for destructuring let/var */
+    size_t dyn_slot;   /* vtable slot of next for a dyn iterator */
 };
 
 typedef struct {

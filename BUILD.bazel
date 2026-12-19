@@ -144,6 +144,7 @@ cc_library(
         "src/checker/checker_expr.c",
         "src/checker/checker_patterns.c",
         "src/checker/checker_traits.c",
+        "src/checker/checker_dyn.c",
     ],
     hdrs = [
         "include/freya/checker.h",

@@ -118,6 +118,7 @@ static FreyaExpr *new_expr(Parser *parser, FreyaExprKind kind,
     freya_vec_init(&expr->captures, sizeof(FreyaCapture));
     freya_vec_init(&expr->arg_names, sizeof(const char *));
     freya_vec_init(&expr->interp_parts, sizeof(FreyaInterpPart));
+    freya_vec_init(&expr->dyn_vtable, sizeof(FreyaDynVtableEntry));
     expr->core_method = -1;
     expr->variant_index = (size_t)-1;
     return expr;
@@ -230,6 +231,51 @@ static FreyaType *parse_type(Parser *parser) {
             FreyaSpan array_span = advance(parser)->span;
             FreyaType *array;
             expect(parser, FREYA_TOK_RBRACKET, "']' after '[' in array type");
+            array = new_type(parser, FREYA_TYPE_ARRAY, array_span);
+            array->elem = type;
+            type = array;
+        }
+        return type;
+    }
+    if (check(parser, FREYA_TOK_IDENT) &&
+        strcmp(peek(parser)->text, "dyn") == 0 &&
+        peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+        /* Trait object type: dyn Trait, dyn module.Trait<args>.
+           dyn is contextual in type position, so a type named dyn
+           still parses when no trait name follows. */
+        FreyaSpan span = advance(parser)->span; /* dyn */
+        const FreyaToken *trait = advance(parser);
+        FreyaType *type = new_type(parser, FREYA_TYPE_DYN, span);
+        type->struct_name = trait->text;
+        if (check(parser, FREYA_TOK_DOT) &&
+            peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+            advance(parser); /* . */
+            type->module_alias = trait->text;
+            type->struct_name = advance(parser)->text;
+        }
+        if (match(parser, FREYA_TOK_LT)) {
+            skip_newlines(parser);
+            for (;;) {
+                FreyaType *arg;
+                parser->depth++;
+                arg = parse_type(parser);
+                parser->depth--;
+                FREYA_VEC_PUSH(parser->arena, &type->type_args,
+                               FreyaType *, arg);
+                skip_newlines(parser);
+                if (!match(parser, FREYA_TOK_COMMA)) {
+                    break;
+                }
+                skip_newlines(parser);
+            }
+            skip_newlines(parser);
+            expect_gt(parser);
+        }
+        while (check(parser, FREYA_TOK_LBRACKET)) {
+            FreyaSpan array_span = advance(parser)->span;
+            FreyaType *array;
+            expect(parser, FREYA_TOK_RBRACKET,
+                   "']' after '[' in array type");
             array = new_type(parser, FREYA_TYPE_ARRAY, array_span);
             array->elem = type;
             type = array;
@@ -2830,7 +2876,8 @@ int freya_type_equal(const FreyaType *a, const FreyaType *b) {
         }
         return 1;
     }
-    if (a->kind == FREYA_TYPE_STRUCT || a->kind == FREYA_TYPE_ENUM) {
+    if (a->kind == FREYA_TYPE_STRUCT || a->kind == FREYA_TYPE_ENUM ||
+        a->kind == FREYA_TYPE_DYN) {
         if (a->struct_name == NULL || b->struct_name == NULL ||
             strcmp(a->struct_name, b->struct_name) != 0 ||
             a->type_args.count != b->type_args.count) {
@@ -2905,10 +2952,18 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     case FREYA_TYPE_MAP:
     case FREYA_TYPE_SET:
     case FREYA_TYPE_STRUCT:
-    case FREYA_TYPE_ENUM: {
+    case FREYA_TYPE_ENUM:
+    case FREYA_TYPE_DYN: {
         size_t used;
         size_t i;
-        if (type->module_alias != NULL) {
+        if (type->kind == FREYA_TYPE_DYN) {
+            snprintf(buffer, size, "dyn %s%s%s",
+                     type->module_alias == NULL ? ""
+                                                : type->module_alias,
+                     type->module_alias == NULL ? "" : ".",
+                     type->struct_name == NULL ? "?"
+                                                : type->struct_name);
+        } else if (type->module_alias != NULL) {
             snprintf(buffer, size, "%s.%s", type->module_alias,
                      type->struct_name == NULL ? "?" : type->struct_name);
         } else {
@@ -3007,6 +3062,40 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
         freya_type_mangled_name(type->return_type, inner, sizeof inner);
         used = strlen(buffer);
         if (used + 1 < size) snprintf(buffer+used, size-used, ")->%s", inner);
+        break;
+    }
+    case FREYA_TYPE_DYN: {
+        char inner[256];
+        size_t j;
+        snprintf(buffer, size, "dyn<%s%s%s",
+                 type->module_alias == NULL ? "" : type->module_alias,
+                 type->module_alias == NULL ? "" : ".",
+                 type->struct_name == NULL ? "?" : type->struct_name);
+        if (type->type_args.count > 0) {
+            used = strlen(buffer);
+            if (used + 1 < size) {
+                snprintf(buffer + used, size - used, "<");
+            }
+            for (j = 0; j < type->type_args.count; j++) {
+                freya_type_mangled_name(
+                    *(FreyaType *const *)freya_vec_get(&type->type_args,
+                                                       j),
+                    inner, sizeof inner);
+                used = strlen(buffer);
+                if (used + 1 < size) {
+                    snprintf(buffer + used, size - used, "%s%s",
+                             j == 0 ? "" : ",", inner);
+                }
+            }
+            used = strlen(buffer);
+            if (used + 1 < size) {
+                snprintf(buffer + used, size - used, ">");
+            }
+        }
+        used = strlen(buffer);
+        if (used + 1 < size) {
+            snprintf(buffer + used, size - used, ">");
+        }
         break;
     }
     default:

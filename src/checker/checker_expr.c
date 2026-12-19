@@ -976,6 +976,40 @@ static FreyaType *check_method_call(FreyaChecker *checker, FreyaExpr *expr) {
         }
         return freya_checker_error_type(checker, expr->span);
     }
+    if (receiver->kind == FREYA_TYPE_DYN) {
+        FreyaType *dyn_result = NULL;
+        if (freya_checker_check_dyn_method_call(checker, expr, receiver,
+                                                &dyn_result)) {
+            return dyn_result;
+        }
+        /* Iterator adapters on a dyn Iterator fall through to the
+           core method check below. */
+        FreyaType *core_result = NULL;
+        freya_checker_reject_named_args(checker, expr,
+                                        "a core method");
+        if (freya_checker_check_core_method(checker, expr, receiver,
+                                            &core_result)) {
+            return core_result != NULL
+                       ? core_result
+                       : freya_checker_error_type(checker, expr->span);
+        }
+        {
+            char name_buffer[160];
+            freya_checker_diag(
+                checker, expr->span,
+                "type %s has no method '%s'; a trait object exposes "
+                "only the methods of its trait and supertraits",
+                freya_type_name(receiver, name_buffer,
+                                sizeof name_buffer),
+                expr->text);
+        }
+        for (i = 0; i < expr->args.count; i++) {
+            freya_checker_check_expr(
+                checker,
+                *(FreyaExpr **)freya_vec_get(&expr->args, i), NULL);
+        }
+        return freya_checker_error_type(checker, expr->span);
+    }
     if (!freya_checker_find_method(checker, receiver, expr->text, &match)) {
         FreyaTraitMethodMatch tmatch;
         int ambiguous = 0;
@@ -1128,8 +1162,8 @@ static FreyaType *check_method_call(FreyaChecker *checker, FreyaExpr *expr) {
     return match.method->return_type;
 }
 
-FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
-                             FreyaType *expected) {
+static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
+                                   FreyaType *expected) {
     FreyaType *result;
     size_t i;
     switch (expr->kind) {
@@ -1349,6 +1383,14 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
                 freya_checker_diag(checker, expr->span, "struct '%s' has no field '%s'",
                      base->struct_name, expr->text);
             }
+        } else if (base->kind == FREYA_TYPE_DYN) {
+            char name_buffer[160];
+            freya_checker_diag(
+                checker, expr->span,
+                "trait object %s has no field '%s'; only trait "
+                "methods are accessible through a dyn value",
+                freya_type_name(base, name_buffer, sizeof name_buffer),
+                expr->text == NULL ? "?" : expr->text);
         } else if (base->kind != FREYA_TYPE_ERROR) {
             char name_buffer[160];
             freya_checker_diag(checker, expr->span,
@@ -1805,6 +1847,22 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
         result = freya_checker_error_type(checker, expr->span);
         break;
     }
+    expr->type = result;
+    return result;
+}
+
+/* Every checked expression passes the dyn coercion boundary: when
+   the expected type is a trait object and the value coerces, the
+   expression is wrapped in place. This one boundary covers let
+   and var initializers, assignments, returns, call arguments,
+   struct fields, array and tuple elements, ternary branches,
+   match arms, and enum payloads, because all of them thread an
+   expected type through here. */
+FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
+                                    FreyaType *expected) {
+    FreyaType *result = check_expr_inner(checker, expr, expected);
+    result = freya_checker_maybe_coerce_dyn(checker, expr, expected,
+                                            result);
     expr->type = result;
     return result;
 }

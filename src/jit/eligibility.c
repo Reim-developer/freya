@@ -482,7 +482,7 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
     case FREYA_OPCODE_MAKE_ITERATOR: {
         uint8_t kind = chunk->code[offset + 1];
         uint16_t aux = freya_jit_read_u16(chunk, offset + 2);
-        if (kind > FREYA_ITER_SOURCE_USER ||
+        if (kind > FREYA_ITER_SOURCE_DYN ||
             (kind == FREYA_ITER_SOURCE_USER &&
              aux >= program->function_count)) {
             return 0;
@@ -533,6 +533,42 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         }
         need = argc;
         delta = 1 - (long)argc;
+        break;
+    }
+    case FREYA_OPCODE_MAKE_DYN: {
+        uint8_t mode = chunk->code[offset + 1];
+        uint16_t count = freya_jit_read_u16(chunk, offset + 2);
+        size_t i;
+        if (mode > FREYA_DYN_ITERATOR || count > 1024) {
+            return 0;
+        }
+        if (mode != FREYA_DYN_UPCAST &&
+            mode != FREYA_DYN_ITERATOR) {
+            for (i = 0; i < count; i++) {
+                if (freya_jit_read_u16(chunk,
+                                       offset + 4 + i * 2) >=
+                    program->function_count) {
+                    return 0;
+                }
+            }
+        }
+        if (mode == FREYA_DYN_ITERATOR &&
+            (count != 1 ||
+             freya_jit_read_u16(chunk, offset + 4) >=
+                 program->enum_count)) {
+            return 0;
+        }
+        need = mode == FREYA_DYN_UPCAST ? 2 : 3;
+        delta = 1 - need;
+        break;
+    }
+    case FREYA_OPCODE_CALL_DYN: {
+        uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+        if (argc > 1024 || chunk->code[offset + 5] > 1) {
+            return 0;
+        }
+        need = (long)argc + 1;
+        delta = -(long)argc;
         break;
     }
     case FREYA_OPCODE_YIELD:

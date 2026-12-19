@@ -111,6 +111,28 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
         append_type_name(mono, buffer, type->elem);
         append_text(mono, buffer, ">");
         return;
+    case FREYA_TYPE_DYN:
+        append_text(mono, buffer, "dyn<");
+        if (type->module_alias != NULL) {
+            append_text(mono, buffer, type->module_alias);
+            append_text(mono, buffer, ".");
+        }
+        append_text(mono, buffer,
+                    type->struct_name == NULL ? "?"
+                                              : type->struct_name);
+        if (type->type_args.count > 0) {
+            append_text(mono, buffer, "<");
+            for (i = 0; i < type->type_args.count; i++) {
+                if (i > 0) append_text(mono, buffer, ",");
+                append_type_name(
+                    mono, buffer,
+                    *(FreyaType *const *)freya_vec_get(
+                        &type->type_args, i));
+            }
+            append_text(mono, buffer, ">");
+        }
+        append_text(mono, buffer, ">");
+        return;
     case FREYA_TYPE_MAP:
     case FREYA_TYPE_SET:
         append_text(mono, buffer,
@@ -377,6 +399,29 @@ static FreyaExpr *clone_expr(Mono *mono, const FreyaExpr *expr,
     freya_vec_init(&result->captures, sizeof(FreyaCapture));
     freya_vec_init(&result->arg_names, sizeof(const char *));
     freya_vec_init(&result->interp_parts, sizeof(FreyaInterpPart));
+    freya_vec_init(&result->dyn_vtable, sizeof(FreyaDynVtableEntry));
+    for (i = 0; i < expr->dyn_vtable.count; i++) {
+        FreyaDynVtableEntry entry = *(FreyaDynVtableEntry *)freya_vec_get(
+            &expr->dyn_vtable, i);
+        size_t j;
+        freya_vec_init(&entry.type_args, sizeof(FreyaType *));
+        for (j = 0; j < ((FreyaDynVtableEntry *)freya_vec_get(
+                             &expr->dyn_vtable, i))
+                            ->type_args.count;
+             j++) {
+            FREYA_VEC_PUSH(
+                mono->arena, &entry.type_args, FreyaType *,
+                clone_type(mono,
+                           *(FreyaType **)freya_vec_get(
+                               &((FreyaDynVtableEntry *)freya_vec_get(
+                                     &expr->dyn_vtable, i))
+                                    ->type_args,
+                               j),
+                           params, args));
+        }
+        FREYA_VEC_PUSH(mono->arena, &result->dyn_vtable,
+                       FreyaDynVtableEntry, entry);
+    }
     for (i = 0; i < expr->arg_names.count; i++) {
         FREYA_VEC_PUSH(mono->arena, &result->arg_names, const char *,
                        *(const char **)freya_vec_get(&expr->arg_names, i));
@@ -693,6 +738,8 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
             type->kind = FREYA_TYPE_F32;
         } else if (strcmp(name, "char") == 0) {
             type->kind = FREYA_TYPE_CHAR;
+        } else if (strcmp(name, "dyn") == 0) {
+            type->kind = FREYA_TYPE_DYN;
         } else if (strcmp(name, "Map") == 0) {
             type->kind = FREYA_TYPE_MAP;
             type->struct_name = "Map";
@@ -725,6 +772,15 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
                 return NULL;
             }
             (*cursor)++;
+        }
+        if (type->kind == FREYA_TYPE_DYN &&
+            type->type_args.count == 1) {
+            /* dyn<Trait<args>>: the single parsed argument is the
+               trait reference itself. */
+            FreyaType *trait_ref =
+                *(FreyaType **)freya_vec_get(&type->type_args, 0);
+            type->struct_name = trait_ref->struct_name;
+            type->type_args = trait_ref->type_args;
         }
     }
     while (strncmp(*cursor, "[]", 2) == 0) {
@@ -829,9 +885,145 @@ static const char *operator_method_name(FreyaOp op) {
     }
 }
 
+/* Vtable slot of a trait method in a dyn type, mirroring the
+   checker's flattening: supertrait methods first in declaration
+   order (transitively, deduplicated by trait name), then the
+   trait's own methods. Returns -1 when absent. Needed when an
+   abstract receiver is instantiated with a dyn type, so dispatch
+   recorded as trait dispatch becomes a vtable call. */
+static int dyn_slot_walk(Mono *mono, const char *trait_name,
+                         const char *declaring, const char *method,
+                         const char **seen, size_t *seen_count,
+                         int *slot, int *var_self_out, int depth) {
+    size_t i;
+    size_t j;
+    const FreyaTraitDecl *trait = NULL;
+    if (depth > 64) {
+        return 0;
+    }
+    for (i = 0; i < mono->program->traits.count; i++) {
+        const FreyaTraitDecl *candidate =
+            (const FreyaTraitDecl *)freya_vec_get(
+                &mono->program->traits, i);
+        if (candidate->name != NULL &&
+            strcmp(candidate->name, trait_name) == 0) {
+            trait = candidate;
+        }
+    }
+    if (trait == NULL) {
+        return 0;
+    }
+    for (i = 0; i < trait->supertraits.count; i++) {
+        const FreyaBound *super = (const FreyaBound *)freya_vec_get(
+            &trait->supertraits, i);
+        int duplicate = 0;
+        for (j = 0; j < *seen_count; j++) {
+            if (strcmp(seen[j], super->trait_name) == 0) {
+                duplicate = 1;
+            }
+        }
+        if (duplicate) {
+            continue;
+        }
+        if (*seen_count < 64) {
+            seen[(*seen_count)++] = super->trait_name;
+        }
+        if (dyn_slot_walk(mono, super->trait_name, declaring, method,
+                          seen, seen_count, slot, var_self_out,
+                          depth + 1)) {
+            return 1;
+        }
+    }
+    for (j = 0; j < trait->methods.count; j++) {
+        const FreyaFunction *candidate =
+            (const FreyaFunction *)freya_vec_get(&trait->methods, j);
+        if (strcmp(trait->name, declaring) == 0 &&
+            strcmp(candidate->name, method) == 0) {
+            if (var_self_out != NULL && candidate->params.count > 0) {
+                *var_self_out = ((const FreyaParam *)freya_vec_get(
+                                     &candidate->params, 0))
+                                    ->is_var;
+            }
+            return 1;
+        }
+        (*slot)++;
+    }
+    return 0;
+}
+
+static int dyn_method_slot(Mono *mono, const char *dyn_trait,
+                           const char *declaring, const char *method,
+                           int *var_self_out) {
+    const char *seen[64];
+    size_t seen_count = 0;
+    int slot = 0;
+    if (var_self_out != NULL) {
+        *var_self_out = 0;
+    }
+    if (!dyn_slot_walk(mono, dyn_trait, declaring, method, seen,
+                       &seen_count, &slot, var_self_out, 0)) {
+        return -1;
+    }
+    return slot;
+}
+
 static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
     size_t i;
     if (expr == NULL) {
+        return;
+    }
+    if (expr->kind == FREYA_EXPR_DYN_COERCE) {
+        size_t k;
+        rewrite_type(mono, expr->type, file);
+        rewrite_expr(mono, expr->left, file);
+        for (k = 0; k < expr->dyn_vtable.count; k++) {
+            FreyaDynVtableEntry *entry =
+                (FreyaDynVtableEntry *)freya_vec_get(&expr->dyn_vtable,
+                                                     k);
+            size_t a;
+            if (expr->dyn_mode == FREYA_DYN_ABSTRACT &&
+                entry->name != NULL) {
+                const char *resolved = NULL;
+                resolve_trait_dispatch(mono, entry->trait_name,
+                                       entry->name,
+                                       expr->left->type, &resolved,
+                                       &entry->type_args);
+                if (resolved != NULL) {
+                    entry->name = resolved;
+                }
+            }
+            for (a = 0; a < entry->type_args.count; a++) {
+                rewrite_type(
+                    mono,
+                    *(FreyaType **)freya_vec_get(&entry->type_args, a),
+                    file);
+            }
+            if (entry->name != NULL && entry->type_args.count > 0) {
+                size_t index = 0;
+                const FreyaFunction *decl =
+                    find_function_decl(mono, entry->name, &index);
+                if (decl != NULL && decl->type_params.count > 0 &&
+                    entry->type_args.count ==
+                        decl->type_params.count) {
+                    entry->name = request_instantiation(
+                        mono, 0, index, decl->name, &entry->type_args,
+                        expr->span, file);
+                    entry->type_args.count = 0;
+                }
+            }
+        }
+        if (expr->dyn_mode == FREYA_DYN_ITERATOR &&
+            expr->type != NULL && expr->type->type_args.count == 1) {
+            /* The Option<T> the iterator next returns. */
+            size_t index = 0;
+            const FreyaEnumDecl *decl =
+                find_enum_decl(mono, "Option", &index);
+            if (decl != NULL) {
+                request_instantiation(mono, 2, index, decl->name,
+                                      &expr->type->type_args,
+                                      expr->span, file);
+            }
+        }
         return;
     }
     if (expr->trait_name != NULL && expr->left != NULL) {
@@ -841,9 +1033,24 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
                 : expr->kind == FREYA_EXPR_METHOD_CALL
                       ? expr->text
                       : operator_method_name(expr->op);
-        resolve_trait_dispatch(mono, expr->trait_name, method_name,
-                               expr->left->type, &expr->resolved_name,
-                               &expr->type_args);
+        if (expr->left->type != NULL &&
+            expr->left->type->kind == FREYA_TYPE_DYN &&
+            method_name != NULL) {
+            int var_self = 0;
+            int slot = dyn_method_slot(mono,
+                                       expr->left->type->struct_name,
+                                       expr->trait_name, method_name,
+                                       &var_self);
+            if (slot >= 0) {
+                expr->variant_index = (size_t)slot;
+                expr->inclusive = var_self;
+            }
+        } else {
+            resolve_trait_dispatch(mono, expr->trait_name, method_name,
+                                   expr->left->type,
+                                   &expr->resolved_name,
+                                   &expr->type_args);
+        }
     }
     /* Every expression type is rewritten so generic instantiations
        it names (including std Option/Result results, which no
@@ -1007,9 +1214,20 @@ static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
     size_t j;
     if (stmt->trait_name != NULL && stmt->kind == FREYA_STMT_FOR &&
         stmt->expr != NULL) {
-        resolve_trait_dispatch(mono, stmt->trait_name, "next",
-                               stmt->expr->type, &stmt->resolved_name,
-                               &stmt->type_args);
+        if (stmt->expr->type != NULL &&
+            stmt->expr->type->kind == FREYA_TYPE_DYN) {
+            int slot = dyn_method_slot(mono,
+                                       stmt->expr->type->struct_name,
+                                       "Iterator", "next", NULL);
+            stmt->iterable_kind = FREYA_ITERABLE_DYN;
+            stmt->dyn_slot = slot >= 0 ? (size_t)slot : 0;
+            stmt->type_args.count = 0;
+        } else {
+            resolve_trait_dispatch(mono, stmt->trait_name, "next",
+                                   stmt->expr->type,
+                                   &stmt->resolved_name,
+                                   &stmt->type_args);
+        }
     }
     if (stmt->trait_name != NULL && stmt->kind == FREYA_STMT_ASSIGN &&
         stmt->target != NULL) {

@@ -115,7 +115,8 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "hello, freya! n=43\n{literal}} brace\n"),
                        ("stdlib.frey", "1\n0\nunset\n"),
                        ("traits.frey",
-                        "[vec]\n4\n5\ntrue\ntrue\n4\n6\n"),
+                        "[vec]\n4\n5\ntrue\ntrue\n4\n6\n"
+                        "[vec]\nvec\nvec\n3\n"),
                        ("numeric.frey",
                         "42\n18446744073709551615\n0\n0.300000012\n"
                         "42\n"),
@@ -381,6 +382,58 @@ check("supertrait cycle diagnosed", result.returncode == 1
       and "is its own supertrait" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
 
+# Trait objects: coercion into arrays and returns, supertrait
+# upcast, dyn Iterator from a user iterator and from a generator,
+# var self aliasing, and hostile missing-impl / non-object-safe /
+# field-access diagnostics. The differential loop below also runs
+# the dyn program under JIT and --no-jit.
+DYN_SOURCE = (
+    "trait Show:\n\tfunction show(self: Self) -> string\nend\n"
+    "trait Named: Show:\n\tfunction name(self: Self) -> string\nend\n"
+    "struct Tag:\n\ttext: string\nend\n"
+    "impl Show for Tag:\n\tfunction show(self: Tag) -> string:\n"
+    "\t\treturn self.text\n\tend\nend\n"
+    "impl Named for Tag:\n\tfunction name(self: Tag) -> string:\n"
+    "\t\treturn \"tag\"\n\tend\nend\n"
+    "struct Countdown:\n\tn: int\nend\n"
+    "impl Iterator<int> for Countdown:\n"
+    "\tfunction next(var self: Countdown) -> Option<int>:\n"
+    "\t\tif self.n <= 0:\n\t\t\treturn None\n\t\tend\n"
+    "\t\tlet v: int = self.n\n\t\tself.n -= 1\n"
+    "\t\treturn Some(v)\n\tend\nend\n"
+    "generator function gen() -> Iterator<int>:\n"
+    "\tyield 10\n\tyield 20\nend\n"
+    "function main() -> void:\n"
+    "\tlet items: dyn Show[] = [Tag { text: \"a\" }]\n"
+    "\tprint(items[0].show())\n"
+    "\tlet named: dyn Named = Tag { text: \"b\" }\n"
+    "\tlet up: dyn Show = named\n"
+    "\tprint(up.show())\n"
+    "\tvar it: dyn Iterator<int> = Countdown { n: 2 }\n"
+    "\tfor n: int in it:\n\t\tprint(n)\n\tend\n"
+    "\tvar g: dyn Iterator<int> = gen()\n"
+    "\tprint(len(g.collect()))\nend\n")
+result = program(DYN_SOURCE)
+check("dyn coercion upcast and iterator", result.returncode == 0
+      and result.stdout == "a\nb\n2\n1\n2\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+result = program(
+    "trait Show:\n\tfunction show(self: Self) -> string\nend\n"
+    "struct Tag:\n\ttext: string\nend\n"
+    "function main() -> void:\n"
+    "\tlet x: dyn Show = Tag { text: \"a\" }\n"
+    "\tprint(x.show())\nend\n", "check")
+check("dyn missing impl diagnosed", result.returncode == 1
+      and "does not implement trait Show" in result.stderr,
+      f"rc={result.returncode} err={result.stderr!r}")
+result = program(
+    "function main() -> void:\n\tlet x: dyn Eq = 3\n"
+    "\tprint(\"hi\")\nend\n", "check")
+check("dyn non-object-safe diagnosed", result.returncode == 1
+      and "dyn Eq is not allowed" in result.stderr
+      and "object-safe" in result.stderr,
+      f"rc={result.returncode} err={result.stderr!r}")
+
 # Import cycles name the cycle path.
 result = module_program({
     "a.frey": "import \"b.frey\" as b\n"
@@ -457,6 +510,21 @@ def differential(name, source):
 
 
 differential("fib", Path(EXAMPLES / "fib.frey").read_text(encoding="utf-8"))
+differential("dyn trait objects", DYN_SOURCE)
+# Hot dyn dispatch: the loop body crosses the JIT threshold, so the
+# general path compiles MAKE_DYN and CALL_DYN through helpers.
+differential("dyn hot loop",
+             "trait Bump:\n\tfunction bump(var self: Self) -> int\nend\n"
+             "struct Counter:\n\tn: int\nend\n"
+             "impl Bump for Counter:\n"
+             "\tfunction bump(var self: Counter) -> int:\n"
+             "\t\tself.n += 1\n\t\treturn self.n\n\tend\nend\n"
+             "function main() -> void:\n"
+             "\tvar total: int = 0\n"
+             "\tfor i: int in 0..5000:\n"
+             "\t\tvar c: dyn Bump = Counter { n: i }\n"
+             "\t\ttotal += c.bump()\n\tend\n"
+             "\tprint(total)\nend\n")
 differential("overflow",
              "function boom(n: int) -> int:\n\treturn n + 1\nend\n"
              "function main() -> void:\n"

@@ -26,6 +26,10 @@ typedef enum {
     FREYA_TYPE_ITERATOR,
     FREYA_TYPE_MAP, /* type_args: key, value */
     FREYA_TYPE_SET, /* type_args: element */
+    /* Trait object: dyn Trait<...>. struct_name is the trait name,
+       type_args the trait arguments. The runtime value is a shared
+       heap object holding the concrete value and its vtable. */
+    FREYA_TYPE_DYN,
     FREYA_TYPE_CELL,
     FREYA_TYPE_PARAM,
     FREYA_TYPE_ERROR

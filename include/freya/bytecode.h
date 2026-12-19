@@ -122,7 +122,9 @@
     X(EQ_COLLECTION, NONE)                                                    \
     X(CONTAINS_COLLECTION, NONE)                                              \
     X(CALL_STD, STD)                                                          \
-    X(YIELD, NONE)
+    X(YIELD, NONE)                                                            \
+    X(MAKE_DYN, DYN)                                                          \
+    X(CALL_DYN, DYN_CALL)
 
 typedef enum {
 #define FREYA_OPCODE_ENUM(name, operand) FREYA_OPCODE_##name,
@@ -169,7 +171,9 @@ typedef enum {
     FREYA_ITER_SKIP,
     FREYA_ITER_ENUMERATE,
     FREYA_ITER_ZIP,
-    FREYA_ITER_GENERATOR
+    FREYA_ITER_GENERATOR,
+    FREYA_ITER_SOURCE_DYN /* source is a dyn Iterator<T>, aux is the
+                             vtable slot of next */
 } FreyaIteratorKind;
 
 typedef struct {
