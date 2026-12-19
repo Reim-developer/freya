@@ -114,6 +114,7 @@ void freya_compiled_program_free(FreyaCompiledProgram *program) {
             freya_value_release(chunk->constants[j]);
         }
         free(program->functions[i].param_kinds);
+        free(program->functions[i].debug_locals);
         free(chunk->constants);
         free(chunk->code);
         free(chunk->spans);

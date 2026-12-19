@@ -25,6 +25,8 @@ typedef struct {
     size_t slot;
     int depth;
     int active;
+    size_t debug_index; /* into Compiler.debug_locals, or (size_t)-1
+                           for a hidden slot */
 } Local;
 
 typedef struct {
@@ -50,6 +52,12 @@ typedef struct {
     size_t local_capacity;
     size_t next_slot;
     size_t max_locals;
+    /* Named-local ranges for the function being compiled; ownership
+       moves to the FreyaCompiledFunction at the end of
+       compile_function. */
+    FreyaDebugLocal *debug_locals;
+    size_t debug_local_count;
+    size_t debug_local_capacity;
     int scope_depth;
     Loop *loops;
     int current_is_method;
@@ -157,10 +165,54 @@ static size_t declare_local(Compiler *compiler, const char *name) {
     local->slot = compiler->next_slot++;
     local->depth = compiler->scope_depth;
     local->active = 1;
+    local->debug_index = (size_t)-1;
+    if (name != NULL) {
+        /* Record the debugger range. It opens at the next
+           instruction to be emitted: parameters and captures are
+           declared before any code, so they start at 0, and a
+           binding declared after its initializer is evaluated
+           becomes visible only once its store is reached. The
+           range closes in scope_leave, at match-arm exit, or at
+           the end of the function. Hidden slots (name NULL) get
+           no entry, so they never appear by name. */
+        FreyaDebugLocal *debug_local;
+        if (compiler->debug_local_count ==
+            compiler->debug_local_capacity) {
+            compiler->debug_local_capacity =
+                compiler->debug_local_capacity == 0
+                    ? 32
+                    : compiler->debug_local_capacity * 2;
+            compiler->debug_locals = (FreyaDebugLocal *)xrealloc(
+                compiler->debug_locals,
+                compiler->debug_local_capacity *
+                    sizeof *compiler->debug_locals);
+        }
+        local->debug_index = compiler->debug_local_count;
+        debug_local =
+            &compiler->debug_locals[compiler->debug_local_count++];
+        debug_local->name = name;
+        debug_local->slot = local->slot;
+        debug_local->start_ip = compiler->chunk->count;
+        debug_local->end_ip = (size_t)-1;
+    }
     if (compiler->next_slot > compiler->max_locals) {
         compiler->max_locals = compiler->next_slot;
     }
     return local->slot;
+}
+
+/* Closes a local's debugger range at end_ip (exclusive). The first
+   close wins: a range is closed exactly once, when its scope is
+   left, and later closes on other paths must not extend it. */
+static void close_debug_local(Compiler *compiler, const Local *local,
+                              size_t end_ip) {
+    if (local->debug_index != (size_t)-1) {
+        FreyaDebugLocal *debug_local =
+            &compiler->debug_locals[local->debug_index];
+        if (debug_local->end_ip == (size_t)-1) {
+            debug_local->end_ip = end_ip;
+        }
+    }
 }
 
 static int resolve_local(Compiler *compiler, const char *name,
@@ -197,8 +249,13 @@ static void scope_enter(Compiler *compiler) {
 
 static void scope_leave(Compiler *compiler, size_t mark, FreyaSpan span) {
     size_t i;
+    /* Debugger ranges end where the scope's code ends, before the
+       releases: the first instruction after the scope (including
+       a break target patched to here) is already out of scope. */
+    size_t end_ip = compiler->chunk->count;
     emit_releases_from(compiler, mark, span);
     for (i = mark; i < compiler->local_count; i++) {
+        close_debug_local(compiler, &compiler->locals[i], end_ip);
         compiler->locals[i].active = 0;
     }
     compiler->local_count = mark;
@@ -702,6 +759,17 @@ static void compile_match(Compiler *compiler, FreyaExpr *scrutinee,
             compile_expr(compiler, arm->value);
         } else {
             compile_block(compiler, &arm->body);
+        }
+        /* Arm bindings and arm-body locals leave scope here, not
+           through scope_leave; their debugger ranges end at the
+           arm's last instruction, before the releases. */
+        {
+            size_t arm_end_ip = compiler->chunk->count;
+            size_t j;
+            for (j = arm_mark; j < compiler->local_count; j++) {
+                close_debug_local(compiler, &compiler->locals[j],
+                                  arm_end_ip);
+            }
         }
         emit_releases_from(compiler, arm_mark, span);
         if (is_expr || i + 1 < arms->count) {
@@ -2518,6 +2586,9 @@ static void compile_function(Compiler *compiler,
     compiler->local_count = 0;
     compiler->next_slot = 0;
     compiler->max_locals = 0;
+    compiler->debug_locals = NULL;
+    compiler->debug_local_count = 0;
+    compiler->debug_local_capacity = 0;
     compiler->scope_depth = 0;
     compiler->loop_count = 0;
     compiler->current_is_method = function->is_method;
@@ -2552,6 +2623,23 @@ static void compile_function(Compiler *compiler,
                        function->span);
     emit_op(compiler, FREYA_OPCODE_RETURN, function->span);
     out->max_locals = compiler->max_locals;
+    /* Parameters, captures, and function-body locals are still in
+       scope here; close their debugger ranges at the end of the
+       chunk and hand the table to the compiled function. */
+    for (i = 0; i < compiler->local_count; i++) {
+        close_debug_local(compiler, &compiler->locals[i],
+                          compiler->chunk->count);
+    }
+    for (i = 0; i < compiler->debug_local_count; i++) {
+        if (compiler->debug_locals[i].end_ip == (size_t)-1) {
+            compiler->debug_locals[i].end_ip = compiler->chunk->count;
+        }
+    }
+    out->debug_locals = compiler->debug_locals;
+    out->debug_local_count = compiler->debug_local_count;
+    compiler->debug_locals = NULL;
+    compiler->debug_local_count = 0;
+    compiler->debug_local_capacity = 0;
 }
 
 

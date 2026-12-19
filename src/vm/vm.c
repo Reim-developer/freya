@@ -561,6 +561,10 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
             event.depth = vm->frame_count;
             event.locals = vm->stack + frame->base;
             event.local_count = frame->function->max_locals;
+            event.debug_locals = frame->function->debug_locals;
+            event.debug_local_count =
+                frame->function->debug_local_count;
+            event.ip = offset;
             if (vm->options.debug_hook(vm->options.debug_userdata,
                                        &event)) {
                 vm->exited = 1;

@@ -111,7 +111,10 @@ typedef struct {
 /* Debugger hook: invoked on the bytecode VM at every source-line
    change in the innermost frame (entering a function counts).
    locals borrows the frame's local slots, valid only during the
-   call. Return 0 to continue execution, 1 to stop the program
+   call. debug_locals borrows the function's named-local ranges
+   (see FreyaDebugLocal in freya/bytecode.h); the names in scope
+   at ip are those whose [start_ip, end_ip) range covers it.
+   Return 0 to continue execution, 1 to stop the program
    (the run then returns 0 with no diagnostic). The hook only
    fires for VM frames, so a debugger disables the JIT; with no
    hook set, execution pays one predictable branch per line
@@ -124,6 +127,9 @@ typedef struct {
     size_t depth; /* call depth, 1 for main */
     const FreyaValue *locals;
     size_t local_count;
+    const FreyaDebugLocal *debug_locals;
+    size_t debug_local_count;
+    size_t ip; /* instruction offset within the function's chunk */
 } FreyaDebugEvent;
 
 typedef int (*FreyaDebugHook)(void *userdata,
