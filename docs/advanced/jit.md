@@ -250,11 +250,20 @@ General path:
   and scalar entries from the VM use a fixed argument buffer
   for up to 16 arguments.
 
-Small scalar callees are not inlined: a direct call is already
-the whole call overhead, and inlining would need frame-slot
-remapping and diagnostic relocation in both emitters for a gain
-confined to tiny leaf callees in hot loops. Loop-head alignment
-padding was measured and reverted; it did not help.
+Small scalar leaf callees are inlined into a scalar caller at
+compile time: the callee body is spliced into the caller chunk
+with its locals remapped into an inline frame area, its constants
+appended, and each return rewritten as a jump past the splice, so
+both emitters share one transform. Only leaf callees inline (no
+calls of their own, so inlining cannot nest or recurse), bounded
+by callee size, local count, and a total spliced-byte budget per
+caller. Semantics are unchanged: the recursion depth check still
+runs at the call site, and an error inside an inlined body is
+reported in the callee at the callee's own span. The one visible
+difference is accounting: an inlined call does not increment the
+JIT call counter, because no call happens. Heap (general-path)
+callees are not inlined. Loop-head alignment padding was measured
+and reverted; it did not help.
 
 ---
 

@@ -1142,6 +1142,67 @@ static void test_hostile_bytecode_rejected(void) {
     }
 }
 
+
+/* Small scalar leaf callees are inlined into a scalar caller at
+   compile time. The differential covers branchy bodies with early
+   returns and extra locals, an overflow reported inside the
+   inlined callee at its own span, and the recursion depth limit
+   still firing at an inlined call site. */
+static void test_small_callee_inlining_differential(void) {
+    expect_differential(
+        "function clamp_step(n: int) -> int:\n"
+        "\tvar adjusted: int = n\n"
+        "\tif adjusted > 10:\n"
+        "\t\treturn 10\n"
+        "\telif adjusted < 0:\n"
+        "\t\treturn 0\n"
+        "\tend\n"
+        "\tadjusted += 1\n"
+        "\treturn adjusted\n"
+        "end\n"
+        "function work(n: int) -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tvar i: int = 0\n"
+        "\twhile i < n:\n"
+        "\t\ttotal += clamp_step(i - 5)\n"
+        "\t\ti += 1\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(work(100))\n"
+        "end\n");
+    expect_differential(
+        "function bump(n: int) -> int:\n"
+        "\treturn n + 1\n"
+        "end\n"
+        "function work(n: int) -> int:\n"
+        "\tvar total: int = n\n"
+        "\tvar i: int = 0\n"
+        "\twhile i < 3:\n"
+        "\t\ttotal = bump(total)\n"
+        "\t\ti += 1\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(work(9223372036854775806))\n"
+        "end\n");
+    expect_differential(
+        "function leaf(n: int) -> int:\n"
+        "\treturn n + 1\n"
+        "end\n"
+        "function dive(n: int) -> int:\n"
+        "\tif n == 0:\n"
+        "\t\treturn leaf(n)\n"
+        "\tend\n"
+        "\treturn dive(n - 1) + leaf(n)\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(dive(300))\n"
+        "end\n");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_fib_differential_and_compiled);
@@ -1176,6 +1237,7 @@ int main(void) {
     RUN_TEST(test_jit_gc_map_value_cycle);
     RUN_TEST(test_jit_gc_error_with_live_cycle);
     RUN_TEST(test_windows_unwind_registered);
+    RUN_TEST(test_small_callee_inlining_differential);
     RUN_TEST(test_hostile_bytecode_rejected);
     return UNITY_END();
 }

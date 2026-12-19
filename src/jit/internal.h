@@ -16,6 +16,27 @@
 #define FREYA_JIT_WINDOWS 0
 #endif
 
+int freya_jit_analyze(const FreyaCompiledProgram *program,
+                      size_t function_index, FreyaJitKind *kind_out,
+                      size_t *max_stack_out, int32_t *depths);
+
+/* A scalar caller chunk with small leaf callees spliced in; see
+   inline.c for the rules and the diagnostic mapping. */
+typedef struct {
+    FreyaChunk chunk;
+    FreyaCompiledFunction function;
+    uint32_t *error_function;
+    uint32_t *error_offset;
+    uint8_t *inline_check;
+    size_t max_stack;
+} FreyaJitInlined;
+
+int freya_jit_inline_small_callees(const FreyaCompiledProgram *program,
+                                   size_t function_index,
+                                   size_t caller_max_stack,
+                                   FreyaJitInlined *out);
+void freya_jit_inlined_free(FreyaJitInlined *inlined);
+
 int freya_jit_scalar_signature(const FreyaCompiledFunction *function);
 uint16_t freya_jit_read_u16(const FreyaChunk *chunk, size_t offset);
 int32_t freya_jit_read_i32(const FreyaChunk *chunk, size_t offset);
@@ -76,7 +97,7 @@ FreyaJitCode *freya_jit_compile_general(
 /* Scalar-path ARM64 codegen; the caller proved eligibility. */
 FreyaJitCode *freya_jit_compile_scalar_arm64(
     const FreyaCompiledProgram *program, size_t function_index,
-    size_t max_stack);
+    size_t max_stack, const FreyaJitInlined *inlined);
 #endif
 
 #endif

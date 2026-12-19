@@ -27,7 +27,27 @@ typedef struct {
     size_t patch_capacity;
     int64_t *native_offsets; /* per bytecode offset */
     size_t function_index;
+    /* Optional diagnostic map for a chunk with inlined callees:
+       per transformed offset, the function and offset an error
+       there is reported against. NULL for an ordinary chunk. */
+    const uint32_t *error_function;
+    const uint32_t *error_offset;
 } FreyaJitCodegen;
+
+/* Resolves the diagnostic attribution of an error at a bytecode
+   offset in the chunk being emitted. */
+static inline void freya_jit_error_site(const FreyaJitCodegen *gen,
+                                        size_t bc_offset,
+                                        uint32_t *function_out,
+                                        uint32_t *offset_out) {
+    if (gen->error_function != NULL) {
+        *function_out = gen->error_function[bc_offset];
+        *offset_out = gen->error_offset[bc_offset];
+    } else {
+        *function_out = (uint32_t)gen->function_index;
+        *offset_out = (uint32_t)bc_offset;
+    }
+}
 
 static inline void freya_jit_emit(FreyaJitCodegen *gen,
                                   const uint8_t *bytes, size_t count) {
@@ -93,6 +113,8 @@ static inline int freya_jit_codegen_init(FreyaJitCodegen *gen,
     gen->patch_count = 0;
     gen->patch_capacity = 0;
     gen->function_index = function_index;
+    gen->error_function = NULL;
+    gen->error_offset = NULL;
     freya_emit_init(&gen->code);
     gen->native_offsets = (int64_t *)malloc(
         (chunk_count + 1) * sizeof *gen->native_offsets);
