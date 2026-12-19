@@ -1,0 +1,7 @@
+import "lib.frey" as lib
+
+pub use lib.add
+
+function main() -> void:
+	print(add(1, 2))
+end

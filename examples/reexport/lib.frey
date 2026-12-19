@@ -1,0 +1,5 @@
+pub const ANSWER: int = 42
+
+pub function add(a: int, b: int) -> int:
+	return a + b
+end

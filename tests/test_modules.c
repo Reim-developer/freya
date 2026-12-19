@@ -342,6 +342,146 @@ static void test_duplicate_alias_and_bad_path(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "must end in .frey"));
 }
 
+static void write_lib(void) {
+    write_file("lib.frey",
+               "pub const ANSWER: int = 42\n"
+               "pub function add(a: int, b: int) -> int:\n"
+               "\treturn a + b\n"
+               "end\n"
+               "function secret() -> int:\n"
+               "\treturn 1\n"
+               "end\n"
+               "pub struct Point:\n"
+               "\tx: int\n"
+               "\ty: int\n"
+               "end\n"
+               "pub enum Shape:\n"
+               "\tCircle(float)\n"
+               "\tDot\n"
+               "end\n"
+               "pub type Meters = float\n");
+}
+
+static void test_use_and_pub_use_chain(void) {
+    ModuleResult result;
+    begin_case();
+    write_lib();
+    write_file("mid.frey",
+               "import \"lib.frey\" as lib\n"
+               "pub use lib.add\n"
+               "pub use lib.ANSWER\n"
+               "pub use lib.Point\n"
+               "pub use lib.Shape\n"
+               "pub use lib.Meters\n"
+               "use lib.add as plus\n"
+               "pub function via_plus(a: int, b: int) -> int:\n"
+               "\treturn plus(a, b)\n"
+               "end\n");
+    write_file("main.frey",
+               "import \"mid.frey\" as mid\n"
+               "use mid.add as sum\n"
+               "use mid.Point\n"
+               "function main() -> void:\n"
+               "\tprint(mid.add(1, 2))\n"
+               "\tprint(sum(3, 4))\n"
+               "\tprint(mid.ANSWER)\n"
+               "\tlet p: Point = Point { x: 1, y: 2 }\n"
+               "\tprint(p.x + p.y)\n"
+               "\tlet s: mid.Shape = mid.Shape::Circle(2.0)\n"
+               "\tmatch s:\n"
+               "\t\tCircle(r):\n"
+               "\t\t\tprint(r)\n"
+               "\t\tend\n"
+               "\t\tDot:\n"
+               "\t\t\tprint(0.0)\n"
+               "\t\tend\n"
+               "\tend\n"
+               "\tlet d: mid.Meters = 1.5\n"
+               "\tprint(d)\n"
+               "\tprint(mid.via_plus(5, 6))\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(0, result.status);
+    TEST_ASSERT_EQUAL_STRING("3\n7\n42\n3\n2\n1.5\n11\n",
+                             result.output);
+}
+
+static void test_pub_use_private_rejected(void) {
+    ModuleResult result;
+    begin_case();
+    write_lib();
+    write_file("main.frey",
+               "import \"lib.frey\" as lib\n"
+               "pub use lib.secret\n"
+               "function main() -> void:\n"
+               "\tprint(1)\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "private in module 'lib'; pub use "
+                                "cannot re-export it"));
+}
+
+static void test_use_unknown_and_collision(void) {
+    ModuleResult result;
+    begin_case();
+    write_lib();
+    write_file("main.frey",
+               "import \"lib.frey\" as lib\n"
+               "use lib.nope\n"
+               "function main() -> void:\n"
+               "\tprint(1)\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.diagnostics, "has no declaration 'nope'"));
+    write_file("main.frey",
+               "import \"lib.frey\" as lib\n"
+               "use lib.add\n"
+               "function add(a: int, b: int) -> int:\n"
+               "\treturn a - b\n"
+               "end\n"
+               "function main() -> void:\n"
+               "\tprint(add(1, 2))\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "collides"));
+    write_file("main.frey",
+               "use lib.add\n"
+               "function main() -> void:\n"
+               "\tprint(add(1, 2))\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.diagnostics, "unknown module alias"));
+}
+
+static void test_plain_use_does_not_reexport(void) {
+    ModuleResult result;
+    begin_case();
+    write_lib();
+    write_file("mid.frey",
+               "import \"lib.frey\" as lib\n"
+               "use lib.add\n"
+               "pub function call(a: int, b: int) -> int:\n"
+               "\treturn add(a, b)\n"
+               "end\n");
+    write_file("main.frey",
+               "import \"mid.frey\" as mid\n"
+               "function main() -> void:\n"
+               "\tprint(mid.add(1, 2))\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.diagnostics, "module function is unknown"));
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_diamond_imports_share_one_module);
@@ -352,5 +492,9 @@ int main(void) {
     RUN_TEST(test_type_error_in_imported_module_blocks_execution);
     RUN_TEST(test_imported_main_is_not_an_entry_point);
     RUN_TEST(test_duplicate_alias_and_bad_path);
+    RUN_TEST(test_use_and_pub_use_chain);
+    RUN_TEST(test_pub_use_private_rejected);
+    RUN_TEST(test_use_unknown_and_collision);
+    RUN_TEST(test_plain_use_does_not_reexport);
     return UNITY_END();
 }

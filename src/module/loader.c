@@ -455,6 +455,106 @@ static const FreyaStructDecl *find_own_struct(const Module *module,
     return NULL;
 }
 
+static const Module *find_import_in(Loader *loader, const Module *module,
+                                    const char *alias) {
+    size_t i;
+    for (i = 0; i < module->resolved.count; i++) {
+        const ResolvedImport *resolved =
+            (const ResolvedImport *)freya_vec_get(&module->resolved, i);
+        if (strcmp(resolved->alias, alias) == 0) {
+            return (const Module *)freya_vec_get(&loader->modules,
+                                                 resolved->target);
+        }
+    }
+    return NULL;
+}
+
+/* Declaration resolution through use/pub use chains. Internal
+   resolution (external = 0) sees the module's own declarations and
+   every use binding. External resolution sees own pub declarations
+   and pub use re-exports only. The result names the defining
+   module and the declaration's name there; is_pub is 0 when the
+   declaration exists but is not visible externally. Import cycles
+   are rejected during loading, so chains terminate; the depth
+   guard is defensive. */
+typedef enum {
+    DECL_NONE,
+    DECL_FUNCTION,
+    DECL_STRUCT,
+    DECL_ENUM,
+    DECL_ALIAS,
+    DECL_CONST
+} DeclKind;
+
+typedef struct {
+    DeclKind kind;
+    const Module *module;
+    const char *name;
+    int is_pub;
+} ResolvedDecl;
+
+static ResolvedDecl resolve_decl(Loader *loader, const Module *module,
+                                 const char *name, int external,
+                                 int depth) {
+    ResolvedDecl result;
+    size_t i;
+    result.kind = DECL_NONE;
+    result.module = NULL;
+    result.name = NULL;
+    result.is_pub = 0;
+    if (depth > 64) {
+        return result;
+    }
+    {
+        const FreyaFunction *function = find_own_function(module, name);
+        const FreyaStructDecl *structure = find_own_struct(module, name);
+        const FreyaEnumDecl *enumeration = find_own_enum(module, name);
+        const FreyaAliasDecl *alias = find_own_alias(module, name);
+        const FreyaConstDecl *constant = find_own_const(module, name);
+        if (function != NULL) {
+            result.kind = DECL_FUNCTION;
+            result.is_pub = function->is_pub;
+        } else if (structure != NULL) {
+            result.kind = DECL_STRUCT;
+            result.is_pub = structure->is_pub;
+        } else if (enumeration != NULL) {
+            result.kind = DECL_ENUM;
+            result.is_pub = enumeration->is_pub;
+        } else if (alias != NULL) {
+            result.kind = DECL_ALIAS;
+            result.is_pub = alias->is_pub;
+        } else if (constant != NULL) {
+            result.kind = DECL_CONST;
+            result.is_pub = constant->is_pub;
+        }
+        if (result.kind != DECL_NONE) {
+            result.module = module;
+            result.name = name;
+            if (!external) {
+                result.is_pub = 1;
+            }
+            return result;
+        }
+    }
+    for (i = 0; i < module->program.uses.count; i++) {
+        const FreyaUse *use =
+            (const FreyaUse *)freya_vec_get(&module->program.uses, i);
+        const Module *target;
+        if (strcmp(use->as_name, name) != 0) {
+            continue;
+        }
+        if (external && !use->is_pub) {
+            continue;
+        }
+        target = find_import_in(loader, module, use->module_alias);
+        if (target == NULL) {
+            continue;
+        }
+        return resolve_decl(loader, target, use->name, 1, depth + 1);
+    }
+    return result;
+}
+
 static int is_param_name_in(const FreyaVec *params, const char *name) {
     size_t i;
     if (params == NULL || name == NULL) {
@@ -499,31 +599,16 @@ static void rewrite_type(Rewrite *rewrite, FreyaType *type) {
     }
     if (type->module_alias != NULL) {
         const Module *target = find_import(rewrite, type->module_alias);
-        const FreyaStructDecl *struct_decl;
-        const FreyaEnumDecl *enum_decl;
+        ResolvedDecl resolved;
         if (target == NULL) {
             loader_diag(rewrite->loader, rewrite->module->path, type->span,
                         "unknown module");
             return;
         }
-        struct_decl = find_own_struct(target, type->struct_name);
-        enum_decl = find_own_enum(target, type->struct_name);
-        {
-            const FreyaAliasDecl *alias_decl =
-                find_own_alias(target, type->struct_name);
-            if (alias_decl != NULL) {
-                if (!alias_decl->is_pub) {
-                    loader_diag(rewrite->loader, rewrite->module->path,
-                                type->span, "type alias is private");
-                    return;
-                }
-                type->struct_name = qualified_name(
-                    rewrite->loader, target, type->struct_name);
-                type->module_alias = NULL;
-                return;
-            }
-        }
-        if (struct_decl == NULL && enum_decl == NULL) {
+        resolved = resolve_decl(rewrite->loader, target,
+                                type->struct_name, 1, 0);
+        if (resolved.kind != DECL_STRUCT &&
+            resolved.kind != DECL_ENUM && resolved.kind != DECL_ALIAS) {
             rewrite->loader->diags->current_file = rewrite->module->path;
             freya_diag_add(rewrite->loader->arena, rewrite->loader->diags,
                            type->span, "module '%s' has no type '%s'",
@@ -532,8 +617,7 @@ static void rewrite_type(Rewrite *rewrite, FreyaType *type) {
             rewrite->loader->failed = 1;
             return;
         }
-        if ((struct_decl != NULL && !struct_decl->is_pub) ||
-            (enum_decl != NULL && !enum_decl->is_pub)) {
+        if (!resolved.is_pub) {
             rewrite->loader->diags->current_file = rewrite->module->path;
             freya_diag_add(rewrite->loader->arena, rewrite->loader->diags,
                            type->span,
@@ -543,10 +627,14 @@ static void rewrite_type(Rewrite *rewrite, FreyaType *type) {
             rewrite->loader->failed = 1;
             return;
         }
-        type->kind = enum_decl != NULL ? FREYA_TYPE_ENUM
-                                       : FREYA_TYPE_STRUCT;
-        type->struct_name =
-            qualified_name(rewrite->loader, target, type->struct_name);
+        if (resolved.kind == DECL_ENUM) {
+            type->kind = FREYA_TYPE_ENUM;
+        } else if (resolved.kind == DECL_STRUCT) {
+            type->kind = FREYA_TYPE_STRUCT;
+        }
+        type->struct_name = qualified_name(rewrite->loader,
+                                           resolved.module,
+                                           resolved.name);
         type->module_alias = NULL;
         return;
     }
@@ -554,18 +642,23 @@ static void rewrite_type(Rewrite *rewrite, FreyaType *type) {
         type->type_args.count == 0) {
         return;
     }
-    if (find_own_enum(rewrite->module, type->struct_name) != NULL) {
-        type->kind = FREYA_TYPE_ENUM;
-        type->struct_name = qualified_name(rewrite->loader, rewrite->module,
-                                           type->struct_name);
-    } else if (find_own_struct(rewrite->module, type->struct_name) !=
-               NULL) {
-        type->struct_name = qualified_name(rewrite->loader, rewrite->module,
-                                           type->struct_name);
-    } else if (find_own_alias(rewrite->module, type->struct_name) != NULL) {
-        type->struct_name = qualified_name(rewrite->loader, rewrite->module,
-                                           type->struct_name);
-    } else if (strcmp(type->struct_name, "Option") == 0 ||
+    {
+        ResolvedDecl resolved = resolve_decl(
+            rewrite->loader, rewrite->module, type->struct_name, 0, 0);
+        if (resolved.kind == DECL_ENUM) {
+            type->kind = FREYA_TYPE_ENUM;
+            type->struct_name = qualified_name(
+                rewrite->loader, resolved.module, resolved.name);
+            return;
+        }
+        if (resolved.kind == DECL_STRUCT ||
+            resolved.kind == DECL_ALIAS) {
+            type->struct_name = qualified_name(
+                rewrite->loader, resolved.module, resolved.name);
+            return;
+        }
+    }
+    if (strcmp(type->struct_name, "Option") == 0 ||
                strcmp(type->struct_name, "Result") == 0) {
         type->kind = FREYA_TYPE_ENUM;
     }
@@ -632,13 +725,23 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
         rewrite->locals.count = mark;
         if (arm->module_alias != NULL && arm->enum_name != NULL) {
             const Module *target = find_import(rewrite, arm->module_alias);
-            if (target != NULL && find_own_enum(target, arm->enum_name) != NULL) {
-                arm->enum_name = qualified_name(rewrite->loader, target, arm->enum_name);
-                arm->module_alias = NULL;
+            if (target != NULL) {
+                ResolvedDecl resolved = resolve_decl(
+                    rewrite->loader, target, arm->enum_name, 1, 0);
+                if (resolved.kind == DECL_ENUM && resolved.is_pub) {
+                    arm->enum_name = qualified_name(
+                        rewrite->loader, resolved.module, resolved.name);
+                    arm->module_alias = NULL;
+                }
             }
-        } else if (arm->enum_name != NULL &&
-                   find_own_enum(rewrite->module, arm->enum_name) != NULL) {
-            arm->enum_name = qualified_name(rewrite->loader, rewrite->module, arm->enum_name);
+        } else if (arm->enum_name != NULL) {
+            ResolvedDecl resolved = resolve_decl(
+                rewrite->loader, rewrite->module, arm->enum_name, 0, 0);
+            if (resolved.kind == DECL_ENUM) {
+                arm->enum_name = qualified_name(rewrite->loader,
+                                                resolved.module,
+                                                resolved.name);
+            }
         }
     }
     if (expr->kind == FREYA_EXPR_METHOD_CALL && expr->left != NULL &&
@@ -663,43 +766,74 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
         expr->kind = FREYA_EXPR_CALL;
     }
     if (expr->kind == FREYA_EXPR_NAME && !rewrite_is_local(rewrite, expr->text)) {
-        if (find_own_const(rewrite->module, expr->text) != NULL) {
-            expr->text = qualified_name(rewrite->loader, rewrite->module, expr->text);
-        } else if (find_own_function(rewrite->module, expr->text) != NULL) {
+        ResolvedDecl resolved = resolve_decl(rewrite->loader,
+                                             rewrite->module, expr->text,
+                                             0, 0);
+        if (resolved.kind == DECL_CONST) {
+            expr->text = qualified_name(rewrite->loader, resolved.module,
+                                        resolved.name);
+        } else if (resolved.kind == DECL_FUNCTION) {
             expr->kind = FREYA_EXPR_FUNCTION_REF;
-            expr->text = qualified_name(rewrite->loader, rewrite->module, expr->text);
+            expr->text = qualified_name(rewrite->loader, resolved.module,
+                                        resolved.name);
         }
     }
     if (expr->kind == FREYA_EXPR_FUNCTION_REF) {
         if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
-            const FreyaFunction *decl = target == NULL ? NULL :
-                find_own_function(target, expr->text);
-            if (target == NULL || decl == NULL || !decl->is_pub) {
+            ResolvedDecl resolved;
+            resolved.kind = DECL_NONE;
+            resolved.is_pub = 0;
+            if (target != NULL) {
+                resolved = resolve_decl(rewrite->loader, target,
+                                        expr->text, 1, 0);
+            }
+            if (resolved.kind != DECL_FUNCTION || !resolved.is_pub) {
                 loader_diag(rewrite->loader, rewrite->module->path, expr->span,
-                            decl != NULL ? "module function is private" : "module function is unknown");
+                            resolved.kind == DECL_FUNCTION ? "module function is private" : "module function is unknown");
                 return;
             }
-            expr->text = qualified_name(rewrite->loader, target, expr->text);
+            expr->text = qualified_name(rewrite->loader,
+                                                 resolved.module,
+                                                 resolved.name);
             expr->module_alias = NULL;
-        } else if (find_own_function(rewrite->module, expr->text) != NULL) {
-            expr->text = qualified_name(rewrite->loader, rewrite->module, expr->text);
+        } else {
+            ResolvedDecl resolved = resolve_decl(
+                rewrite->loader, rewrite->module, expr->text,
+                0, 0);
+            if (resolved.kind == DECL_FUNCTION) {
+                expr->text = qualified_name(
+                    rewrite->loader, resolved.module, resolved.name);
+            }
         }
     }
     if (expr->kind == FREYA_EXPR_ENUM_VARIANT) {
         if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
-            const FreyaEnumDecl *decl = target == NULL ? NULL :
-                find_own_enum(target, expr->resolved_name);
-            if (target == NULL || decl == NULL || !decl->is_pub) {
+            ResolvedDecl resolved;
+            resolved.kind = DECL_NONE;
+            resolved.is_pub = 0;
+            if (target != NULL) {
+                resolved = resolve_decl(rewrite->loader, target,
+                                        expr->resolved_name, 1, 0);
+            }
+            if (resolved.kind != DECL_ENUM || !resolved.is_pub) {
                 loader_diag(rewrite->loader, rewrite->module->path, expr->span,
-                            decl != NULL ? "module enum is private" : "module enum is unknown");
+                            resolved.kind == DECL_ENUM ? "module enum is private" : "module enum is unknown");
                 return;
             }
-            expr->resolved_name = qualified_name(rewrite->loader, target, expr->resolved_name);
+            expr->resolved_name = qualified_name(rewrite->loader,
+                                                 resolved.module,
+                                                 resolved.name);
             expr->module_alias = NULL;
-        } else if (find_own_enum(rewrite->module, expr->resolved_name) != NULL) {
-            expr->resolved_name = qualified_name(rewrite->loader, rewrite->module, expr->resolved_name);
+        } else {
+            ResolvedDecl resolved = resolve_decl(
+                rewrite->loader, rewrite->module, expr->resolved_name,
+                0, 0);
+            if (resolved.kind == DECL_ENUM) {
+                expr->resolved_name = qualified_name(
+                    rewrite->loader, resolved.module, resolved.name);
+            }
         }
     }
     if (expr->kind == FREYA_EXPR_CALL && expr->left != NULL &&
@@ -707,33 +841,59 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
         !rewrite_is_local(rewrite, expr->left->text)) {
         if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
-            const FreyaFunction *decl = target == NULL ? NULL :
-                find_own_function(target, expr->left->text);
-            if (target == NULL || decl == NULL || !decl->is_pub) {
+            ResolvedDecl resolved;
+            resolved.kind = DECL_NONE;
+            resolved.is_pub = 0;
+            if (target != NULL) {
+                resolved = resolve_decl(rewrite->loader, target,
+                                        expr->left->text, 1, 0);
+            }
+            if (resolved.kind != DECL_FUNCTION || !resolved.is_pub) {
                 loader_diag(rewrite->loader, rewrite->module->path, expr->span,
-                            decl != NULL ? "module function is private" : "module function is unknown");
+                            resolved.kind == DECL_FUNCTION ? "module function is private" : "module function is unknown");
                 return;
             }
-            expr->left->text = qualified_name(rewrite->loader, target, expr->left->text);
+            expr->left->text = qualified_name(rewrite->loader,
+                                              resolved.module,
+                                              resolved.name);
             expr->module_alias = NULL;
-        } else if (find_own_function(rewrite->module, expr->left->text) != NULL) {
-            expr->left->text = qualified_name(rewrite->loader, rewrite->module, expr->left->text);
+        } else {
+            ResolvedDecl resolved = resolve_decl(
+                rewrite->loader, rewrite->module, expr->left->text, 0, 0);
+            if (resolved.kind == DECL_FUNCTION) {
+                expr->left->text = qualified_name(rewrite->loader,
+                                                  resolved.module,
+                                                  resolved.name);
+            }
         }
     }
     if (expr->kind == FREYA_EXPR_STRUCT_LITERAL) {
         if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
-            const FreyaStructDecl *decl = target == NULL ? NULL :
-                find_own_struct(target, expr->text);
-            if (target == NULL || decl == NULL || !decl->is_pub) {
+            ResolvedDecl resolved;
+            resolved.kind = DECL_NONE;
+            resolved.is_pub = 0;
+            if (target != NULL) {
+                resolved = resolve_decl(rewrite->loader, target,
+                                        expr->text, 1, 0);
+            }
+            if (resolved.kind != DECL_STRUCT || !resolved.is_pub) {
                 loader_diag(rewrite->loader, rewrite->module->path, expr->span,
-                            decl != NULL ? "module struct is private" : "module struct is unknown");
+                            resolved.kind == DECL_STRUCT ? "module struct is private" : "module struct is unknown");
                 return;
             }
-            expr->text = qualified_name(rewrite->loader, target, expr->text);
+            expr->text = qualified_name(rewrite->loader,
+                                                 resolved.module,
+                                                 resolved.name);
             expr->module_alias = NULL;
-        } else if (find_own_struct(rewrite->module, expr->text) != NULL) {
-            expr->text = qualified_name(rewrite->loader, rewrite->module, expr->text);
+        } else {
+            ResolvedDecl resolved = resolve_decl(
+                rewrite->loader, rewrite->module, expr->text,
+                0, 0);
+            if (resolved.kind == DECL_STRUCT) {
+                expr->text = qualified_name(
+                    rewrite->loader, resolved.module, resolved.name);
+            }
         }
     }
     if (expr->kind == FREYA_EXPR_FIELD && expr->text != NULL &&
@@ -742,19 +902,24 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
         !rewrite_is_local(rewrite, expr->left->text) &&
         find_import(rewrite, expr->left->text) != NULL) {
         const Module *target = find_import(rewrite, expr->left->text);
-        const FreyaConstDecl *constant = find_own_const(target, expr->text);
-        const FreyaFunction *function = find_own_function(target, expr->text);
-        if (constant != NULL && constant->is_pub) {
+        ResolvedDecl resolved = resolve_decl(rewrite->loader, target,
+                                             expr->text, 1, 0);
+        if (resolved.kind == DECL_CONST && resolved.is_pub) {
             expr->kind = FREYA_EXPR_NAME;
-            expr->text = qualified_name(rewrite->loader, target, expr->text);
+            expr->text = qualified_name(rewrite->loader, resolved.module,
+                                        resolved.name);
             expr->left = NULL;
-        } else if (function != NULL && function->is_pub) {
+        } else if (resolved.kind == DECL_FUNCTION && resolved.is_pub) {
             expr->kind = FREYA_EXPR_FUNCTION_REF;
-            expr->text = qualified_name(rewrite->loader, target, expr->text);
+            expr->text = qualified_name(rewrite->loader, resolved.module,
+                                        resolved.name);
             expr->left = NULL;
         } else {
             loader_diag(rewrite->loader, rewrite->module->path, expr->span,
-                        (constant != NULL || function != NULL) ? "module member is private" : "module member is unknown");
+                        (resolved.kind == DECL_CONST ||
+                         resolved.kind == DECL_FUNCTION)
+                            ? "module member is private"
+                            : "module member is unknown");
         }
     }
 }
@@ -792,13 +957,23 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
         size_t mark;
         if (arm->module_alias != NULL && arm->enum_name != NULL) {
             const Module *target = find_import(rewrite, arm->module_alias);
-            if (target != NULL && find_own_enum(target, arm->enum_name) != NULL) {
-                arm->enum_name = qualified_name(rewrite->loader, target, arm->enum_name);
-                arm->module_alias = NULL;
+            if (target != NULL) {
+                ResolvedDecl resolved = resolve_decl(
+                    rewrite->loader, target, arm->enum_name, 1, 0);
+                if (resolved.kind == DECL_ENUM && resolved.is_pub) {
+                    arm->enum_name = qualified_name(
+                        rewrite->loader, resolved.module, resolved.name);
+                    arm->module_alias = NULL;
+                }
             }
-        } else if (arm->enum_name != NULL &&
-                   find_own_enum(rewrite->module, arm->enum_name) != NULL) {
-            arm->enum_name = qualified_name(rewrite->loader, rewrite->module, arm->enum_name);
+        } else if (arm->enum_name != NULL) {
+            ResolvedDecl resolved = resolve_decl(
+                rewrite->loader, rewrite->module, arm->enum_name, 0, 0);
+            if (resolved.kind == DECL_ENUM) {
+                arm->enum_name = qualified_name(rewrite->loader,
+                                                resolved.module,
+                                                resolved.name);
+            }
         }
         mark = rewrite->locals.count;
         rewrite_push_local(rewrite, arm->binding);
@@ -833,6 +1008,7 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
     freya_vec_init(&loader.modules, sizeof(Module));
     freya_vec_init(&loader.stack, sizeof(size_t));
     freya_vec_init(&program_out->imports, sizeof(FreyaImport));
+    freya_vec_init(&program_out->uses, sizeof(FreyaUse));
     freya_vec_init(&program_out->functions, sizeof(FreyaFunction));
     freya_vec_init(&program_out->structs, sizeof(FreyaStructDecl));
     freya_vec_init(&program_out->enums, sizeof(FreyaEnumDecl));
@@ -868,6 +1044,74 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
                 diags->current_file = NULL;
                 loader.failed = 1;
             }
+        }
+    }
+    if (loader.failed) {
+        return 1;
+    }
+
+    /* Validate use/pub use bindings: the alias must be imported,
+       the target must be a public declaration (possibly through a
+       pub use chain), and the bound name must not collide. */
+    for (i = 0; i < loader.modules.count; i++) {
+        Module *module = (Module *)freya_vec_get(&loader.modules, i);
+        for (j = 0; j < module->program.uses.count; j++) {
+            const FreyaUse *use = (const FreyaUse *)freya_vec_get(
+                &module->program.uses, j);
+            const Module *target =
+                find_import_in(&loader, module, use->module_alias);
+            size_t k;
+            diags->current_file = module->path;
+            if (target == NULL) {
+                freya_diag_add(arena, diags, use->span,
+                               "use refers to unknown module alias "
+                               "'%s'",
+                               use->module_alias);
+                loader.failed = 1;
+            } else {
+                ResolvedDecl resolved =
+                    resolve_decl(&loader, target, use->name, 1, 0);
+                if (resolved.kind == DECL_NONE) {
+                    freya_diag_add(arena, diags, use->span,
+                                   "module '%s' has no declaration "
+                                   "'%s'",
+                                   use->module_alias, use->name);
+                    loader.failed = 1;
+                } else if (!resolved.is_pub) {
+                    freya_diag_add(
+                        arena, diags, use->span,
+                        "declaration '%s' is private in module '%s'; "
+                        "%s cannot %s it",
+                        use->name, use->module_alias,
+                        use->is_pub ? "pub use" : "use",
+                        use->is_pub ? "re-export" : "import");
+                    loader.failed = 1;
+                }
+            }
+            if (find_own_function(module, use->as_name) != NULL ||
+                find_own_struct(module, use->as_name) != NULL ||
+                find_own_enum(module, use->as_name) != NULL ||
+                find_own_alias(module, use->as_name) != NULL ||
+                find_own_const(module, use->as_name) != NULL ||
+                find_import_in(&loader, module, use->as_name) != NULL) {
+                freya_diag_add(arena, diags, use->span,
+                               "use name '%s' collides with a "
+                               "declaration or module alias in this "
+                               "module",
+                               use->as_name);
+                loader.failed = 1;
+            }
+            for (k = 0; k < j; k++) {
+                const FreyaUse *earlier = (const FreyaUse *)freya_vec_get(
+                    &module->program.uses, k);
+                if (strcmp(earlier->as_name, use->as_name) == 0) {
+                    freya_diag_add(arena, diags, use->span,
+                                   "use name '%s' is bound twice",
+                                   use->as_name);
+                    loader.failed = 1;
+                }
+            }
+            diags->current_file = NULL;
         }
     }
     if (loader.failed) {

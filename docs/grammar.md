@@ -73,12 +73,25 @@ end
   declaration. Impl blocks are
   not exported as declarations; methods travel with the receiver type,
   so a `pub struct` iterator can be used by importing modules.
-- Imported declarations are reached only through the module alias:
+- Imported declarations are reached through the module alias:
   `math.add(1, 2)`, `math.Box<int>`, `math.Box<int> { value: 1 }`,
   `math.LIMIT`, `let f: math.IntFn = math.double`.
-  Unqualified imported names do not leak into the importing module.
-  There is no re-export: a module cannot forward another module's
-  declarations.
+  Unqualified imported names do not leak into the importing module
+  on their own.
+- `use math.add` binds one imported declaration under its own name
+  in this module; `use math.add as plus` binds it under a new name.
+  Functions, structs, enums, type aliases, and constants can be
+  bound. The target must be `pub` in its module (or itself
+  re-exported, below); binding a private or unknown declaration is
+  an error, as is a bound name colliding with a declaration, a
+  module alias, or another use binding.
+- `pub use math.add` also re-exports the declaration: modules
+  importing this one reach it as `mid.add`, bind it with their own
+  `use mid.add`, or re-export it again with `pub use mid.add`.
+  Chains resolve to the defining declaration, so types and generic
+  instantiations are identical however they were reached. A plain
+  `use` does not re-export. Re-exporting a private declaration is
+  an error: `pub use` cannot widen visibility.
 - Each file is loaded and checked once, however many modules import
   it. Two aliases for the same file denote the same module, and its
   generic instantiations are shared.

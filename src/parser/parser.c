@@ -1664,6 +1664,33 @@ static void parse_import(Parser *parser, FreyaProgram *program) {
 }
 
 
+static void parse_use(Parser *parser, FreyaProgram *program, int is_pub) {
+    FreyaSpan span = advance(parser)->span; /* use */
+    const FreyaToken *alias =
+        expect(parser, FREYA_TOK_IDENT, "a module alias after 'use'");
+    const FreyaToken *name;
+    FreyaUse use;
+    expect(parser, FREYA_TOK_DOT, "'.' after the module alias in 'use'");
+    name = expect(parser, FREYA_TOK_IDENT,
+                  "a declaration name after '.' in 'use'");
+    use.module_alias = alias->text;
+    use.name = name->text;
+    use.as_name = name->text;
+    use.span = span;
+    use.is_pub = is_pub;
+    if (match(parser, FREYA_TOK_AS)) {
+        use.as_name =
+            expect(parser, FREYA_TOK_IDENT, "a name after 'as'")->text;
+    }
+    FREYA_VEC_PUSH(parser->arena, &program->uses, FreyaUse, use);
+    if (check(parser, FREYA_TOK_NEWLINE)) {
+        skip_newlines(parser);
+    } else if (!check(parser, FREYA_TOK_EOF)) {
+        expect(parser, FREYA_TOK_NEWLINE,
+               "a newline after the use declaration");
+    }
+}
+
 static void parse_alias(Parser *parser, FreyaProgram *program, int is_pub) {
     FreyaSpan span = advance(parser)->span;
     const FreyaToken *name = expect(parser, FREYA_TOK_IDENT, "a type alias name");
@@ -1702,6 +1729,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     parser.no_struct_literal = 0;
     parser.no_range = 0;
     freya_vec_init(&result.program.imports, sizeof(FreyaImport));
+    freya_vec_init(&result.program.uses, sizeof(FreyaUse));
     freya_vec_init(&result.program.functions, sizeof(FreyaFunction));
     freya_vec_init(&result.program.structs, sizeof(FreyaStructDecl));
     freya_vec_init(&result.program.enums, sizeof(FreyaEnumDecl));
@@ -1795,11 +1823,13 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             parse_const(&parser, &result.program, is_pub);
         } else if (!is_pub && check(&parser, FREYA_TOK_IMPORT)) {
             parse_import(&parser, &result.program);
+        } else if (check(&parser, FREYA_TOK_USE)) {
+            parse_use(&parser, &result.program, is_pub);
         } else {
             if (!parser.failed) {
                 freya_diag_add(
                     arena, diags, peek(&parser)->span,
-                    "expected an import, function, struct, enum, type, const, or "
+                    "expected an import, use, function, struct, enum, type, const, or "
                     "impl declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }

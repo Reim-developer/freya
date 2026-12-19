@@ -85,6 +85,10 @@ ctest --test-dir build
 - Core stdlib in the `std` namespace, no import needed: file text
   read/write as `Result`, stdin line, argv, env, wall time, sleep,
   seeded random, and `std.exit(code)`.
+- `use math.add` binds an imported declaration locally (with
+  optional `as` rename); `pub use math.add` re-exports it so
+  importers reach it through this module. Private declarations
+  cannot be bound or re-exported.
 - Closures: `fn(x: int) -> int => x + 1` or a block lambda ending in
   `end`. Named functions are values (`let f: fn(int) -> int = double`;
   generic functions need explicit type arguments, `identity<int>`).
