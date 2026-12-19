@@ -101,8 +101,12 @@ Generic functions and structs are compiled by monomorphization:
 each distinct concrete instantiation becomes its own function or
 struct layout, named for example `identity<int>` or
 `math.Box<Box<int>>` in `freya disasm` output. Instantiations are
-deduplicated across call sites and across modules. Dispatch is
-static; there are no trait objects.
+deduplicated across call sites and across modules. Dispatch on a
+bounded type parameter is static. Dynamic dispatch uses the
+explicit trait object type `dyn Trait`, specified in
+[Traits](traits.md#trait-objects-dyn-trait); classes, specified in
+[Classes](classes.md), are sugar over a struct and its inherent
+impl and coerce to `dyn Trait` like struct values.
 
 Instantiation is bounded so that recursive generic expansion cannot
 hang or crash the compiler: at most 512 distinct instantiations per

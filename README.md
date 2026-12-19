@@ -57,13 +57,13 @@ standard library reference, and advanced chapters. Start at the
   generators, errors and testing, modules and the standard library.
 - [Language reference](docs/reference/lexical.md) - lexical
   structure, types, expressions, statements, declarations, generics,
-  traits, modules, memory, errors, and builtins.
+  traits, classes, modules, memory, errors, and builtins.
 - [Standard library](docs/stdlib/index.md) - the native `std`
   namespace, core methods, and one page per `std/` module:
-  collections, strings, math, option, result, iter, json, path,
-  random, time, and testing.
+  collections, strings, math, option, result, iter, json, reflect,
+  path, random, time, and testing.
 - [Command line reference](docs/cli.md) - `run`, `check`, `disasm`,
-  and `test`, with flags and exit codes.
+  `test`, `fmt`, `repl`, and `debug`, with flags and exit codes.
 - [Native testing](docs/advanced/testing.md),
   [Bytecode reference](docs/advanced/bytecode.md), and
   [Baseline JIT](docs/advanced/jit.md) - the advanced chapters.
@@ -78,8 +78,9 @@ Runnable programs tour one feature each in [examples/](examples/):
 `hello`, `fib`, `structs`, `operators`, `iterators`, `closures`,
 `adapters`, `core`, `tuples`, `propagation`, `arguments`,
 `interpolation`, `stdlib`, `stdlib_modules`, `generators`, `json`,
-`traits`, `patterns`, `numeric`, `unicode`, `collections`,
-`testing`, plus the multi-file `generics/` and `reexport/`
+`traits`, `classes`, `reflection`, `patterns`, `numeric`,
+`unicode`, `collections`, `testing`, plus the multi-file
+`generics/` and `reexport/`
 examples.
 
 ## Language at a glance

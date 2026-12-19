@@ -80,18 +80,24 @@ Propagation with `?` turns those values into early returns without
 changing the error. See
 [The native std namespace](../stdlib/native.md).
 
+## Dynamic dispatch, classes, and tools
+
+Trait objects (`dyn Trait`) and supertraits are part of the
+language; see [Traits](traits.md). Classes are syntax sugar over a
+struct and its inherent impl, with no class inheritance; see
+[Classes](classes.md). The formatter, REPL, and debugger ship as
+the `freya fmt`, `freya repl`, and `freya debug` commands; see the
+[Command line reference](../cli.md).
+
 ## Deliberately absent
 
-- Trait objects and supertraits: dispatch is static, bounds list
-  every trait explicitly, and generic code that needs dynamic
-  behavior passes closures instead.
 - Async, concurrency, threads, and FFI are out of scope for this
   version. Generators are the cooperative, single-threaded
   suspension mechanism; there is no value sent back into a
   generator, no `yield` delegation syntax, and no generator methods.
-- There is no package manager, LSP, formatter, debugger, or REPL,
-  and no macros, inheritance, exceptions, or null: `Option` and
-  `Result` with `match` and `?` are the explicit forms.
+- There is no package manager or LSP, and no macros, class
+  inheritance, exceptions, or null: `Option` and `Result` with
+  `match` and `?` are the explicit forms.
 
 ---
 

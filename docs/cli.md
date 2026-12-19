@@ -6,6 +6,9 @@ freya check <file.frey>
 freya disasm <file.frey>
 freya test [--no-jit] [--list] [--nocapture] [--filter <text>]
            [path ...]
+freya fmt [--check] <file.frey> [file.frey ...]
+freya repl
+freya debug <file.frey>
 freya --help
 freya --version
 ```
@@ -128,6 +131,11 @@ the exit status is 1 when any file is not formatted, which makes it
 usable as a CI gate. A file that does not lex is reported with its
 diagnostic and left untouched.
 
+Exit status is 0 when every file is formatted, or was rewritten
+successfully. It is 1 when `--check` finds an unformatted file or a
+file does not lex. It is 2 on a usage error (an unknown option, or
+no file) or a file error (a file that cannot be read or written).
+
 ## freya repl
 
 ```text
@@ -154,6 +162,11 @@ whole for each input, showing only the new output, so bindings
 have exactly the language's own semantics. The cost of that model
 is honest: side effects outside stdout, such as writing a file,
 repeat on later inputs.
+
+Exit status is 0 when the session ends at end of input or with
+`exit` or `quit`; an input that fails to check or run is reported
+and does not change the exit status. Extra arguments are a usage
+error with exit status 2.
 
 ## freya debug
 
@@ -183,6 +196,11 @@ named: compiled functions do not retain local names. End of input
 quits, as in pdb. The underlying mechanism is a VM hook invoked
 at every source-line change, exposed to embedders as
 `FreyaVmOptions.debug_hook` in `freya/vm.h`.
+
+Exit status follows `freya run`: 0 on success, the `int` returned
+by `main`, or the code passed to `std.exit`; 1 on a parse, type, or
+runtime error; and 2 on a command-line or file error such as a
+missing entry file.
 
 ## Building and installing
 
