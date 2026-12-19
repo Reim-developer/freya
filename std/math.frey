@@ -1,0 +1,121 @@
+# Math utilities, written in Freya.
+# Import with: import "std/math.frey" as math
+
+pub function clamp<T: Ord>(value: T, low: T, high: T) -> T:
+	if value < low:
+		return low
+	end
+	if value > high:
+		return high
+	end
+	return value
+end
+
+pub function sign(value: int) -> int:
+	if value > 0:
+		return 1
+	end
+	if value < 0:
+		return -1
+	end
+	return 0
+end
+
+# Greatest common divisor of the absolute values. gcd(0, 0) is 0.
+pub function gcd(a: int, b: int) -> int:
+	var x: int = abs(a)
+	var y: int = abs(b)
+	while y != 0:
+		let rest: int = x % y
+		x = y
+		y = rest
+	end
+	return x
+end
+
+# Least common multiple; 0 when either input is 0. Overflow of
+# the result is a runtime error, like all int arithmetic.
+pub function lcm(a: int, b: int) -> int:
+	if a == 0 or b == 0:
+		return 0
+	end
+	return abs(a / gcd(a, b) * b)
+end
+
+# Integer power by squaring. A negative exponent is a runtime
+# error through the checked arithmetic of the loop guard below.
+pub function pow_int(base: int, exponent: int) -> int:
+	assert(exponent >= 0, "pow_int exponent is negative")
+	var result: int = 1
+	var factor: int = base
+	var left: int = exponent
+	while left > 0:
+		if left % 2 == 1:
+			result *= factor
+		end
+		left /= 2
+		if left > 0:
+			factor *= factor
+		end
+	end
+	return result
+end
+
+pub function factorial(n: int) -> int:
+	assert(n >= 0, "factorial of a negative number")
+	var result: int = 1
+	for i: int in 2..=n:
+		result *= i
+	end
+	return result
+end
+
+pub function is_prime(n: int) -> bool:
+	if n < 2:
+		return false
+	end
+	if n % 2 == 0:
+		return n == 2
+	end
+	var divisor: int = 3
+	while divisor <= n / divisor:
+		if n % divisor == 0:
+			return false
+		end
+		divisor += 2
+	end
+	return true
+end
+
+# 1 + 2 + ... + n for n >= 0, computed in O(1).
+pub function sum_to(n: int) -> int:
+	assert(n >= 0, "sum_to of a negative number")
+	return n * (n + 1) / 2
+end
+
+# Linear interpolation; t is not clamped.
+pub function lerp(a: float, b: float, t: float) -> float:
+	return a + (b - a) * t
+end
+
+pub function average(xs: int[]) -> Option<float>:
+	if len(xs) == 0:
+		return None
+	end
+	return Some(float(xs.sum()) / float(len(xs)))
+end
+
+# Median of a copy; the input order is preserved. For an even
+# count the mean of the two middle values is returned.
+pub function median(xs: int[]) -> Option<float>:
+	if len(xs) == 0:
+		return None
+	end
+	var sorted: int[] = xs
+	let ordered: int[] = sorted.sort()
+	let middle: int = len(ordered) / 2
+	if len(ordered) % 2 == 1:
+		return Some(float(ordered[middle]))
+	end
+	return Some((float(ordered[middle - 1]) + float(ordered[middle])) / 2.0)
+end

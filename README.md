@@ -37,6 +37,7 @@ freya run examples/propagation.frey
 freya run examples/arguments.frey
 freya run examples/interpolation.frey
 freya run examples/stdlib.frey
+freya run examples/stdlib_modules.frey
 freya run examples/reexport/main.frey
 freya run examples/generators.frey
 freya run examples/json.frey
@@ -94,8 +95,10 @@ ctest --test-dir build
 - Modules: `import "math.frey" as math`, declarations private by
   default, `pub` exports, qualified access `math.add(1, 2)`.
   Functions, constants, and type aliases cross modules the same way.
-  Import paths are relative to the importing file; import cycles are
-  an error. See [examples/generics/](examples/generics/).
+  Import paths are relative to the importing file, except
+  `std/<name>.frey` standard library paths; import cycles are
+  an error. See [examples/generics/](examples/generics/) and
+  [docs/stdlib.md](docs/stdlib.md).
 - Parameters may have literal defaults, calls may name arguments
   (`greet(punct: "?")`), and the last parameter may be variadic
   (`values: int...`, collected into an array). Function values
@@ -106,7 +109,12 @@ ctest --test-dir build
   counts codepoints; byte access is explicit (`byte_len()`,
   `bytes()`, `byte_at(i)`, `chars()`,
   `std.string_from_bytes(...)`).
-- Core stdlib in the `std` namespace, no import needed: file text
+- Standard library modules written in Freya ship in `std/` and
+  import as `import "std/collections.frey" as collections`
+  (collections, strings, math, option, result, iter, json, path,
+  testing, random, time); see [docs/stdlib.md](docs/stdlib.md).
+  The native `std` namespace needs no import and holds only host
+  primitives: file text
   read/write as `Result`, stdin line, argv, env, wall time, sleep,
   seeded random, `std.exit(code)`, and JSON:
   `std.json_parse(text) -> Result<JsonValue, string>` and

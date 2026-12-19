@@ -1,0 +1,87 @@
+# Option combinators beyond the core methods, written in Freya.
+# Import with: import "std/option.frey" as option
+
+pub function zip<A, B>(a: Option<A>, b: Option<B>) -> Option<(A, B)>:
+	match a:
+		Some(left):
+			match b:
+				Some(right):
+					return Some((left, right))
+				end
+				None:
+					return None
+				end
+			end
+		end
+		None:
+			return None
+		end
+	end
+end
+
+pub function flatten<T>(value: Option<Option<T>>) -> Option<T>:
+	match value:
+		Some(inner):
+			return inner
+		end
+		None:
+			return None
+		end
+	end
+end
+
+pub function filter<T>(value: Option<T>, keep: fn(T) -> bool) -> Option<T>:
+	match value:
+		Some(inner):
+			return keep(inner) ? Some(inner) : None
+		end
+		None:
+			return None
+		end
+	end
+end
+
+# The value, or the lazily computed alternative.
+pub function or_else<T>(value: Option<T>, fallback: fn() -> Option<T>) -> Option<T>:
+	if value.is_some():
+		return value
+	end
+	return fallback()
+end
+
+pub function map_or<T, U>(value: Option<T>, fallback: U, f: fn(T) -> U) -> U:
+	match value:
+		Some(inner):
+			return f(inner)
+		end
+		None:
+			return fallback
+		end
+	end
+end
+
+pub function contains<T: Eq>(value: Option<T>, target: T) -> bool:
+	match value:
+		Some(inner):
+			return inner == target
+		end
+		None:
+			return false
+		end
+	end
+end
+
+# Option<Result<T, E>> becomes Result<Option<T>, E>.
+pub function transpose<T, E>(value: Option<Result<T, E>>) -> Result<Option<T>, E>:
+	match value:
+		Some(Ok(inner)):
+			return Ok(Some(inner))
+		end
+		Some(Err(error)):
+			return Err(error)
+		end
+		None:
+			return Ok(None)
+		end
+	end
+end

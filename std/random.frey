@@ -1,0 +1,41 @@
+# Random helpers over the native std.random_int primitive,
+# written in Freya. Seed with std.random_seed for reproducible
+# sequences; the generator is not cryptographic.
+# Import with: import "std/random.frey" as random
+
+# Fisher-Yates shuffle in place; the caller observes the new
+# order through the shared array.
+pub function shuffle<T>(var xs: T[]) -> void:
+	var i: int = len(xs) - 1
+	while i > 0:
+		let j: int = std.random_int(0, i)
+		let held: T = xs[i]
+		xs[i] = xs[j]
+		xs[j] = held
+		i -= 1
+	end
+end
+
+pub function choice<T>(xs: T[]) -> Option<T>:
+	if len(xs) == 0:
+		return None
+	end
+	return Some(xs[std.random_int(0, len(xs) - 1)])
+end
+
+# k distinct elements in random order. k is clamped to the
+# array length; a non-positive k yields an empty array. The
+# input array is not modified.
+pub function sample<T>(xs: T[], k: int) -> T[]:
+	var copy: T[] = []
+	for x: T in xs:
+		copy.push(x)
+	end
+	shuffle<T>(copy)
+	let count: int = min(max(k, 0), len(copy))
+	return copy[0..count]
+end
+
+pub function boolean() -> bool:
+	return std.random_int(0, 1) == 1
+end

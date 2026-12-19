@@ -1,8 +1,21 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include "module/loader.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#include <stdint.h>
+#elif defined(__linux__)
+#include <limits.h>
+#include <unistd.h>
+#endif
 
 #include "lexer/lexer.h"
 #include "parser/parser.h"
@@ -68,8 +81,36 @@ static void loader_diag(Loader *loader, const char *file, FreyaSpan span,
     loader->failed = 1;
 }
 
+static int is_separator(char c) {
+    return c == '/'
+#if defined(_WIN32)
+           || c == '\\'
+#endif
+        ;
+}
+
+static const char *find_separator(const char *text) {
+    while (*text != '\0' && !is_separator(*text)) {
+        text++;
+    }
+    return *text == '\0' ? NULL : text;
+}
+
+static const char *find_last_separator(const char *text) {
+    const char *found = NULL;
+    while (*text != '\0') {
+        if (is_separator(*text)) {
+            found = text;
+        }
+        text++;
+    }
+    return found;
+}
+
 /* Lexically normalizes a path: removes "." components and resolves
-   ".." against preceding components where possible. */
+   ".." against preceding components where possible. Backslash is a
+   separator on Windows only; elsewhere it is a filename character.
+   The normalized form always uses '/'. */
 static const char *normalize_path(Loader *loader, const char *path) {
     FreyaVec parts;
     FreyaVec buffer;
@@ -78,7 +119,7 @@ static const char *normalize_path(Loader *loader, const char *path) {
     freya_vec_init(&parts, sizeof(const char *));
     freya_vec_init(&buffer, sizeof(char));
     while (*cursor != '\0') {
-        const char *slash = strchr(cursor, '/');
+        const char *slash = find_separator(cursor);
         size_t length =
             slash == NULL ? strlen(cursor) : (size_t)(slash - cursor);
         if (length == 0 || (length == 1 && cursor[0] == '.')) {
@@ -126,7 +167,7 @@ static const char *normalize_path(Loader *loader, const char *path) {
 static const char *resolve_import_path(Loader *loader,
                                        const char *importer_path,
                                        const char *import_path) {
-    const char *slash = strrchr(importer_path, '/');
+    const char *slash = find_last_separator(importer_path);
     FreyaVec buffer;
     size_t i;
     if (slash == NULL) {
@@ -142,6 +183,153 @@ static const char *resolve_import_path(Loader *loader,
     }
     FREYA_VEC_PUSH(loader->arena, &buffer, char, '\0');
     return normalize_path(loader, (const char *)buffer.items);
+}
+
+
+/* Standard library modules written in Freya live in a std/
+   directory and are imported as "std/<name>.frey". Resolution
+   order: $FREYA_STD, <exe-dir>/std, <exe-dir>/../std (the build
+   tree layout, binary in build/), <exe-dir>/../share/freya/std
+   (the installed layout, binary in bin/), then ./std relative to
+   the working directory. The first candidate that exists wins;
+   when none exists the import is an error naming the searched
+   form, never a silent relative-file fallback. */
+static int file_exists(const char *path) {
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        return 0;
+    }
+    fclose(file);
+    return 1;
+}
+
+static const char *join_path(Loader *loader, const char *base,
+                             const char *rest) {
+    FreyaVec buffer;
+    size_t i;
+    freya_vec_init(&buffer, sizeof(char));
+    for (i = 0; base[i] != '\0'; i++) {
+        FREYA_VEC_PUSH(loader->arena, &buffer, char, base[i]);
+    }
+    if (buffer.count > 0 &&
+        !is_separator(((const char *)buffer.items)[buffer.count - 1])) {
+        FREYA_VEC_PUSH(loader->arena, &buffer, char, '/');
+    }
+    for (i = 0; rest[i] != '\0'; i++) {
+        FREYA_VEC_PUSH(loader->arena, &buffer, char, rest[i]);
+    }
+    FREYA_VEC_PUSH(loader->arena, &buffer, char, '\0');
+    return normalize_path(loader, (const char *)buffer.items);
+}
+
+/* Directory containing the running executable, or NULL when the
+   platform cannot report it. */
+static const char *executable_dir(Loader *loader) {
+    char buffer[4096];
+    const char *slash;
+#if defined(_WIN32)
+    DWORD length = GetModuleFileNameA(NULL, buffer, sizeof buffer);
+    if (length == 0 || length >= sizeof buffer) {
+        return NULL;
+    }
+#elif defined(__APPLE__)
+    uint32_t size = sizeof buffer;
+    if (_NSGetExecutablePath(buffer, &size) != 0) {
+        return NULL;
+    }
+#elif defined(__linux__)
+    ssize_t length = readlink("/proc/self/exe", buffer,
+                              sizeof buffer - 1);
+    if (length < 0 || (size_t)length >= sizeof buffer - 1) {
+        return NULL;
+    }
+    buffer[length] = '\0';
+#else
+    (void)buffer;
+    return NULL;
+#endif
+    slash = find_last_separator(buffer);
+    if (slash == NULL || slash == buffer) {
+        return slash == buffer ? "/" : NULL;
+    }
+    return freya_arena_strndup(loader->arena, buffer,
+                               (size_t)(slash - buffer));
+}
+
+static int is_std_import(const char *path) {
+    return strncmp(path, "std/", 4) == 0;
+}
+
+/* The part after "std/" must stay inside the std directory: no
+   empty, ".", or ".." components. */
+static int std_rest_is_safe(const char *rest) {
+    const char *cursor = rest;
+    if (*cursor == '\0') {
+        return 0;
+    }
+    while (*cursor != '\0') {
+        const char *slash = find_separator(cursor);
+        size_t length =
+            slash == NULL ? strlen(cursor) : (size_t)(slash - cursor);
+        if (length == 0 ||
+            (length == 1 && cursor[0] == '.') ||
+            (length == 2 && cursor[0] == '.' && cursor[1] == '.')) {
+            return 0;
+        }
+        if (slash == NULL) {
+            break;
+        }
+        cursor = slash + 1;
+    }
+    return 1;
+}
+
+static const char *resolve_std_path(Loader *loader,
+                                    const char *import_path) {
+    const char *rest = import_path + 4;
+    const char *env_dir = getenv("FREYA_STD");
+    const char *exe_dir;
+    const char *candidate;
+    static const char *const exe_suffixes[] = {
+        "std", "../std", "../share/freya/std",
+    };
+    size_t i;
+    if (env_dir != NULL && env_dir[0] != '\0') {
+        candidate = join_path(loader, env_dir, rest);
+        if (file_exists(candidate)) {
+            return candidate;
+        }
+    }
+    exe_dir = executable_dir(loader);
+    if (exe_dir != NULL) {
+        for (i = 0; i < sizeof exe_suffixes / sizeof exe_suffixes[0];
+             i++) {
+            const char *base = join_path(loader, exe_dir,
+                                         exe_suffixes[i]);
+            candidate = join_path(loader, base, rest);
+            if (file_exists(candidate)) {
+                return candidate;
+            }
+        }
+    }
+    candidate = join_path(loader, "std", rest);
+    if (file_exists(candidate)) {
+        return candidate;
+    }
+    return NULL;
+}
+
+static int is_absolute_import(const char *path) {
+    if (path[0] == '/' || path[0] == '\\') {
+        return 1;
+    }
+#if defined(_WIN32)
+    if (path[0] != '\0' && path[1] == ':' &&
+        is_separator(path[2])) {
+        return 1;
+    }
+#endif
+    return 0;
 }
 
 static const char *unique_qualifier(Loader *loader, const char *hint) {
@@ -308,7 +496,7 @@ static int load_module(Loader *loader, const char *path,
             loader->failed = 1;
             continue;
         }
-        if (import->path[0] == '/') {
+        if (is_absolute_import(import->path)) {
             loader->diags->current_file = path;
             freya_diag_add(
                 loader->arena, loader->diags, import->span,
@@ -318,8 +506,35 @@ static int load_module(Loader *loader, const char *path,
             loader->failed = 1;
             continue;
         }
-        resolved_path =
-            resolve_import_path(loader, path, import->path);
+        if (is_std_import(import->path)) {
+            if (!std_rest_is_safe(import->path + 4)) {
+                loader->diags->current_file = path;
+                freya_diag_add(loader->arena, loader->diags,
+                               import->span,
+                               "std import path '%s' must stay "
+                               "inside the std directory",
+                               import->path);
+                loader->diags->current_file = NULL;
+                loader->failed = 1;
+                continue;
+            }
+            resolved_path = resolve_std_path(loader, import->path);
+            if (resolved_path == NULL) {
+                loader->diags->current_file = path;
+                freya_diag_add(loader->arena, loader->diags,
+                               import->span,
+                               "cannot find standard library module "
+                               "'%s' (searched $FREYA_STD, the "
+                               "executable directory, and ./std)",
+                               import->path);
+                loader->diags->current_file = NULL;
+                loader->failed = 1;
+                continue;
+            }
+        } else {
+            resolved_path =
+                resolve_import_path(loader, path, import->path);
+        }
         if (!load_module(loader, resolved_path, import->alias,
                          import->span, path, &target)) {
             continue;

@@ -1,0 +1,19 @@
+# Standard library modules written in Freya, imported from std/.
+# Run with: freya run examples/stdlib_modules.frey
+import "std/collections.frey" as collections
+import "std/strings.frey" as strings
+import "std/math.frey" as math
+import "std/iter.frey" as iter
+import "std/path.frey" as path
+
+function main() -> void:
+	var heap: collections.Heap<int> = collections.heap_new<int>()
+	for n: int in [5, 1, 9, 3]:
+		heap.push<int>(n)
+	end
+	print(heap.pop<int>().unwrap_or(0))
+	print(strings.pad_left("42", 5, "0"))
+	print(math.gcd(48, 36))
+	print(iter.range_step(0, 10, 3).sum())
+	print(path.normalize("a/./b/../c"))
+end

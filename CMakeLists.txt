@@ -57,6 +57,19 @@ endif()
 
 add_executable(freya src/cli.c)
 target_link_libraries(freya PRIVATE freya_core)
+
+# The Freya-written standard library ships as std/*.frey sources.
+# Copy them next to the binary in the build tree so
+# import "std/..." resolves from any working directory and any
+# build directory location; the install rules below place them in
+# share/freya/std for an installed bin/freya.
+add_custom_command(TARGET freya POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+    ${CMAKE_CURRENT_SOURCE_DIR}/std
+    $<TARGET_FILE_DIR:freya>/std)
+install(TARGETS freya RUNTIME DESTINATION bin)
+install(DIRECTORY std/ DESTINATION share/freya/std
+  FILES_MATCHING PATTERN "*.frey")
 if(NOT MSVC)
   target_compile_options(freya PRIVATE -Wall -Wextra -Wpedantic -Werror)
 endif()

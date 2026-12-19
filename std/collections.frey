@@ -1,0 +1,222 @@
+# Collection algorithms and containers, written in Freya.
+# Import with: import "std/collections.frey" as collections
+
+# First index whose element is not less than target, in a sorted
+# array. Returns len(xs) when every element is less.
+pub function lower_bound<T: Ord>(xs: T[], target: T) -> int:
+	var low: int = 0
+	var high: int = len(xs)
+	while low < high:
+		let mid: int = low + (high - low) / 2
+		if xs[mid] < target:
+			low = mid + 1
+		else:
+			high = mid
+		end
+	end
+	return low
+end
+
+# First index whose element is greater than target, in a sorted
+# array. Returns len(xs) when no element is greater.
+pub function upper_bound<T: Ord>(xs: T[], target: T) -> int:
+	var low: int = 0
+	var high: int = len(xs)
+	while low < high:
+		let mid: int = low + (high - low) / 2
+		if xs[mid] <= target:
+			low = mid + 1
+		else:
+			high = mid
+		end
+	end
+	return low
+end
+
+# Index of target in a sorted array, or None. With duplicates the
+# first matching index is returned.
+pub function binary_search<T: Ord>(xs: T[], target: T) -> Option<int>:
+	let at: int = lower_bound<T>(xs, target)
+	if at < len(xs) and xs[at].cmp(target) == 0:
+		return Some(at)
+	end
+	return None
+end
+
+# A binary max-heap. push and pop are O(log n); peek is O(1).
+pub struct Heap<T: Ord>:
+	items: T[]
+end
+
+pub function heap_new<T: Ord>() -> Heap<T>:
+	return Heap<T> { items: [] }
+end
+
+impl<T: Ord> Heap<T>:
+	function size(self: Heap<T>) -> int:
+		return len(self.items)
+	end
+	function is_empty(self: Heap<T>) -> bool:
+		return len(self.items) == 0
+	end
+	function peek(self: Heap<T>) -> Option<T>:
+		if len(self.items) == 0:
+			return None
+		end
+		return Some(self.items[0])
+	end
+	function push(var self: Heap<T>, value: T) -> void:
+		var items: T[] = self.items
+		items.push(value)
+		var at: int = len(items) - 1
+		while at > 0:
+			let parent: int = (at - 1) / 2
+			if items[parent] >= items[at]:
+				break
+			end
+			let held: T = items[parent]
+			items[parent] = items[at]
+			items[at] = held
+			at = parent
+		end
+		self.items = items
+	end
+	function pop(var self: Heap<T>) -> Option<T>:
+		if len(self.items) == 0:
+			return None
+		end
+		var items: T[] = self.items
+		let top: T = items[0]
+		let last: T = items.pop().expect("heap is not empty")
+		if len(items) > 0:
+			items[0] = last
+			var at: int = 0
+			while true:
+				let left: int = at * 2 + 1
+				let right: int = left + 1
+				var largest: int = at
+				if left < len(items) and items[left] > items[largest]:
+					largest = left
+				end
+				if right < len(items) and items[right] > items[largest]:
+					largest = right
+				end
+				if largest == at:
+					break
+				end
+				let held: T = items[at]
+				items[at] = items[largest]
+				items[largest] = held
+				at = largest
+			end
+		end
+		self.items = items
+		return Some(top)
+	end
+end
+
+# A double-ended queue over an array with a head offset.
+# push_back, pop_front, and pop_back are amortized O(1);
+# push_front is O(n). The backing array compacts when the dead
+# prefix grows past half of it.
+pub struct Deque<T>:
+	items: T[]
+	head: int
+end
+
+pub function deque_new<T>() -> Deque<T>:
+	return Deque<T> { items: [], head: 0 }
+end
+
+impl<T> Deque<T>:
+	function size(self: Deque<T>) -> int:
+		return len(self.items) - self.head
+	end
+	function is_empty(self: Deque<T>) -> bool:
+		return len(self.items) == self.head
+	end
+	function push_back(var self: Deque<T>, value: T) -> void:
+		var items: T[] = self.items
+		items.push(value)
+		self.items = items
+	end
+	function push_front(var self: Deque<T>, value: T) -> void:
+		if self.head > 0:
+			self.head -= 1
+			self.items[self.head] = value
+			return
+		end
+		var items: T[] = self.items
+		items.insert(0, value)
+		self.items = items
+	end
+	function pop_front(var self: Deque<T>) -> Option<T>:
+		if self.is_empty<T>():
+			return None
+		end
+		let value: T = self.items[self.head]
+		self.head += 1
+		if self.head * 2 >= len(self.items) and self.head > 0:
+			self.items = self.items[self.head..]
+			self.head = 0
+		end
+		return Some(value)
+	end
+	function pop_back(var self: Deque<T>) -> Option<T>:
+		if self.is_empty<T>():
+			return None
+		end
+		var items: T[] = self.items
+		let value: Option<T> = items.pop()
+		self.items = items
+		return value
+	end
+	function peek_front(self: Deque<T>) -> Option<T>:
+		if self.is_empty<T>():
+			return None
+		end
+		return Some(self.items[self.head])
+	end
+	function peek_back(self: Deque<T>) -> Option<T>:
+		if self.is_empty<T>():
+			return None
+		end
+		return Some(self.items[len(self.items) - 1])
+	end
+	function to_array(self: Deque<T>) -> T[]:
+		return self.items[self.head..]
+	end
+	function clear(var self: Deque<T>) -> void:
+		self.items = []
+		self.head = 0
+	end
+end
+
+# Counts occurrences of each element, in first-seen order.
+pub function frequencies<T: Hash>(xs: T[]) -> Map<T, int>:
+	let counts: Map<T, int> = Map<T, int> {}
+	for x: T in xs:
+		counts.insert(x, counts.get(x).unwrap_or(0) + 1)
+	end
+	return counts
+end
+
+# Groups elements by a key function, preserving first-seen key
+# order and element order within each group.
+pub function group_by<T, K: Hash>(xs: T[], key: fn(T) -> K) -> Map<K, T[]>:
+	let groups: Map<K, T[]> = Map<K, T[]> {}
+	for x: T in xs:
+		let k: K = key(x)
+		match groups.get(k):
+			Some(existing):
+				var bucket: T[] = existing
+				bucket.push(x)
+				groups.insert(k, bucket)
+			end
+			None:
+				groups.insert(k, [x])
+			end
+		end
+	end
+	return groups
+end

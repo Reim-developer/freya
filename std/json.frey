@@ -1,0 +1,124 @@
+# JsonValue helpers over the native std.json_parse and
+# std.json_stringify primitives, written in Freya.
+# Import with: import "std/json.frey" as json
+
+pub function as_string(value: JsonValue) -> Option<string>:
+	match value:
+		JsonValue::String(text):
+			return Some(text)
+		end
+		_:
+			return None
+		end
+	end
+end
+
+pub function as_number(value: JsonValue) -> Option<float>:
+	match value:
+		JsonValue::Number(number):
+			return Some(number)
+		end
+		_:
+			return None
+		end
+	end
+end
+
+pub function as_bool(value: JsonValue) -> Option<bool>:
+	match value:
+		JsonValue::Bool(flag):
+			return Some(flag)
+		end
+		_:
+			return None
+		end
+	end
+end
+
+pub function as_array(value: JsonValue) -> Option<JsonValue[]>:
+	match value:
+		JsonValue::Array(items):
+			return Some(items)
+		end
+		_:
+			return None
+		end
+	end
+end
+
+pub function as_object(value: JsonValue) -> Option<Map<string, JsonValue>>:
+	match value:
+		JsonValue::Object(fields):
+			return Some(fields)
+		end
+		_:
+			return None
+		end
+	end
+end
+
+pub function is_null(value: JsonValue) -> bool:
+	match value:
+		JsonValue::Null:
+			return true
+		end
+		_:
+			return false
+		end
+	end
+end
+
+# Field of an object value, or None when the value is not an
+# object or the field is absent.
+pub function get(value: JsonValue, field: string) -> Option<JsonValue>:
+	match as_object(value):
+		Some(fields):
+			return fields.get(field)
+		end
+		None:
+			return None
+		end
+	end
+end
+
+pub function string_field(value: JsonValue, field: string) -> Option<string>:
+	match get(value, field):
+		Some(found):
+			return as_string(found)
+		end
+		None:
+			return None
+		end
+	end
+end
+
+pub function number_field(value: JsonValue, field: string) -> Option<float>:
+	match get(value, field):
+		Some(found):
+			return as_number(found)
+		end
+		None:
+			return None
+		end
+	end
+end
+
+# Builds a JsonValue array from strings.
+pub function from_strings(values: string[]) -> JsonValue:
+	var items: JsonValue[] = []
+	for value: string in values:
+		items.push(JsonValue::String(value))
+	end
+	return JsonValue::Array(items)
+end
+
+# Builds a JsonValue object from parallel key/value arrays.
+# Later duplicate keys win, matching the parser.
+pub function from_pairs(keys: string[], values: JsonValue[]) -> JsonValue:
+	let fields: Map<string, JsonValue> = Map<string, JsonValue> {}
+	let count: int = min(len(keys), len(values))
+	for i: int in 0..count:
+		fields.insert(keys[i], values[i])
+	end
+	return JsonValue::Object(fields)
+end

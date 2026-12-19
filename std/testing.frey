@@ -1,0 +1,68 @@
+# Assertion and test-harness helpers, written in Freya.
+# Import with: import "std/testing.frey" as testing
+
+pub function assert_eq_int(actual: int, expected: int, label: string) -> void:
+	assert(actual == expected,
+		"{label}: expected {expected}, got {actual}")
+end
+
+pub function assert_eq_string(actual: string, expected: string, label: string) -> void:
+	assert(actual == expected,
+		"{label}: expected \"{expected}\", got \"{actual}\"")
+end
+
+pub function assert_eq_bool(actual: bool, expected: bool, label: string) -> void:
+	assert(actual == expected,
+		"{label}: expected {expected}, got {actual}")
+end
+
+pub function assert_true(condition: bool, label: string) -> void:
+	assert(condition, label)
+end
+
+pub function assert_false(condition: bool, label: string) -> void:
+	assert(not condition, label)
+end
+
+# A counting harness: check records a result and prints only
+# failures; summary prints the totals and returns the exit code
+# main should return (0 when everything passed).
+pub struct Harness:
+	passed: int
+	failed: int
+end
+
+pub function harness_new() -> Harness:
+	return Harness { passed: 0, failed: 0 }
+end
+
+impl Harness:
+	function check(var self: Harness, label: string, condition: bool) -> void:
+		if condition:
+			self.passed += 1
+		else:
+			self.failed += 1
+			print("FAIL {label}")
+		end
+	end
+	function check_eq_int(var self: Harness, label: string, actual: int, expected: int) -> void:
+		if actual == expected:
+			self.passed += 1
+		else:
+			self.failed += 1
+			print("FAIL {label}: expected {expected}, got {actual}")
+		end
+	end
+	function check_eq_string(var self: Harness, label: string, actual: string, expected: string) -> void:
+		if actual == expected:
+			self.passed += 1
+		else:
+			self.failed += 1
+			print("FAIL {label}: expected \"{expected}\", got \"{actual}\"")
+		end
+	end
+	function summary(self: Harness) -> int:
+		print("{self.passed} passed, {self.failed} failed")
+		return self.failed == 0 ? 0 : 1
+	end
+end

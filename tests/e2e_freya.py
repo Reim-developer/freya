@@ -529,6 +529,36 @@ check("disasm fib", result.returncode == 0
       and "function main/0" in result.stdout,
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
+# Standard library modules written in Freya: the tour example,
+# the Freya test program run from a foreign working directory
+# (std imports resolve through the executable, not the cwd), and
+# hostile std import paths.
+result = run(["run", str(EXAMPLES / "stdlib_modules.frey")])
+check("example stdlib_modules", result.returncode == 0
+      and result.stdout == "9\n00042\n12\n18\na/c\n",
+      f"rc={result.returncode} out={result.stdout!r} "
+      f"err={result.stderr!r}")
+with tempfile.TemporaryDirectory() as directory:
+    result = run(["run", str(EXAMPLES.parent / "tests" / "freya"
+                             / "std_tests.frey")], cwd=directory)
+    check("std tests from foreign cwd", result.returncode == 0
+          and result.stdout.endswith("0 failed\n")
+          and "FAIL" not in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+result = program(
+    "import \"std/../examples/hello.frey\" as escape\n"
+    "function main() -> void:\n\tprint(1)\nend\n")
+check("std import escape rejected", result.returncode == 1
+      and "must stay inside the std directory" in result.stderr,
+      f"rc={result.returncode} err={result.stderr!r}")
+result = program(
+    "import \"std/no_such_module.frey\" as missing\n"
+    "function main() -> void:\n\tprint(1)\nend\n")
+check("std import missing diagnosed", result.returncode == 1
+      and "cannot find standard library module" in result.stderr,
+      f"rc={result.returncode} err={result.stderr!r}")
+
 # CLI contract.
 result = run(["--version"])
 check("version", result.returncode == 0
