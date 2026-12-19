@@ -371,11 +371,46 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
             break;
         }
         case FREYA_OPCODE_CALL: {
+            /* Direct call when the callee already compiled to
+               scalar native code, mirroring the x86-64 emitter:
+               check and account the shared depth limit here and
+               propagate a recorded error the same way; other
+               callees take the helper. */
             uint16_t callee = freya_jit_read_u16(chunk, offset + 1);
             uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
             size_t fail_pos;
             size_t over_pos;
-            freya_a64_sub_imm(&gen, 1, TOP, (uint64_t)argc * 8, 9);
+            size_t helper_pos;
+            size_t check_pos;
+            size_t skip_pos;
+            freya_a64_ldr(&gen, 10, CTX, 24);      /* depth_ptr */
+            freya_a64_ldr(&gen, 11, 10, 0);
+            freya_a64_cmp_imm(&gen, 11, 256);
+            emit_cond_error(&gen, FREYA_A64_HS,
+                            FREYA_JIT_ERROR_RECURSION_LIMIT, offset);
+            freya_a64_ldr(&gen, 9, CTX, 32);       /* scalar_entries */
+            freya_a64_add_imm(&gen, 9, 9, (uint64_t)callee * 8, 17);
+            freya_a64_ldr(&gen, 9, 9, 0);
+            helper_pos = freya_a64_cbz(&gen, 9);
+            freya_a64_ldr(&gen, 11, 10, 0);
+            freya_a64_add_imm(&gen, 11, 11, 1, 17);
+            freya_a64_str(&gen, 11, 10, 0);
+            freya_a64_ldr(&gen, 11, CTX, 40);      /* jit_calls_ptr */
+            skip_pos = freya_a64_cbz(&gen, 11);
+            freya_a64_ldr(&gen, 12, 11, 0);
+            freya_a64_add_imm(&gen, 12, 12, 1, 17);
+            freya_a64_str(&gen, 12, 11, 0);
+            freya_a64_patch_here(&gen, skip_pos);
+            freya_a64_sub_imm(&gen, 1, TOP, (uint64_t)argc * 8, 17);
+            freya_a64_mov_reg(&gen, 0, CTX);
+            freya_a64_blr(&gen, 9);
+            freya_a64_ldr(&gen, 10, CTX, 24);
+            freya_a64_ldr(&gen, 11, 10, 0);
+            freya_a64_sub_imm(&gen, 11, 11, 1, 17);
+            freya_a64_str(&gen, 11, 10, 0);
+            check_pos = freya_a64_b_local(&gen);
+            freya_a64_patch_here(&gen, helper_pos);
+            freya_a64_sub_imm(&gen, 1, TOP, (uint64_t)argc * 8, 17);
             freya_a64_mov_reg(&gen, 0, CTX);
             freya_a64_mov_imm32(&gen, 2, callee);
             freya_a64_mov_imm32(&gen, 3, (uint32_t)function_index);
@@ -383,11 +418,12 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
             freya_a64_mov_imm64(
                 &gen, 9, (uint64_t)(uintptr_t)&freya_jit_call_helper);
             freya_a64_blr(&gen, 9);
+            freya_a64_patch_here(&gen, check_pos);
             freya_a64_ldr_w(&gen, 10, CTX, 8);
             fail_pos = freya_a64_cbnz_w(&gen, 10);
             if (argc > 0) {
                 freya_a64_sub_imm(&gen, TOP, TOP, (uint64_t)argc * 8,
-                                  9);
+                                  17);
             }
             push_reg(&gen, 0);
             over_pos = freya_a64_b_local(&gen);

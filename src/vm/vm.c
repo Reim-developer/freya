@@ -117,6 +117,10 @@ void freya_vm_maybe_compile(Vm *vm, size_t index) {
     }
     vm->jit_codes[index] = freya_jit_compile(vm->program, index);
     vm->jit_state[index] = vm->jit_codes[index] != NULL ? 1 : 2;
+    if (freya_jit_code_kind(vm->jit_codes[index]) == FREYA_JIT_SCALAR) {
+        FreyaJitEntry entry = freya_jit_code_entry(vm->jit_codes[index]);
+        memcpy(&vm->jit_scalar_entries[index], &entry, sizeof entry);
+    }
     if (vm->jit_codes[index] != NULL && vm->stats != NULL) {
         vm->stats->jit_compiled++;
     }
@@ -872,14 +876,22 @@ int freya_vm_run_with_options(FreyaArena *arena,
         NULL, program->function_count * sizeof *vm.call_counts);
     vm.jit_codes = (FreyaJitCode **)freya_vm_xrealloc(
         NULL, program->function_count * sizeof *vm.jit_codes);
+    vm.jit_scalar_entries = (void **)freya_vm_xrealloc(
+        NULL, program->function_count * sizeof *vm.jit_scalar_entries);
     vm.jit_state = (uint8_t *)freya_vm_xrealloc(
         NULL, program->function_count * sizeof *vm.jit_state);
     memset(vm.call_counts, 0,
            program->function_count * sizeof *vm.call_counts);
     memset(vm.jit_codes, 0,
            program->function_count * sizeof *vm.jit_codes);
+    memset(vm.jit_scalar_entries, 0,
+           program->function_count * sizeof *vm.jit_scalar_entries);
     memset(vm.jit_state, 0,
            program->function_count * sizeof *vm.jit_state);
+    vm.jit_ctx.depth_ptr = &vm.call_depth;
+    vm.jit_ctx.scalar_entries = vm.jit_scalar_entries;
+    vm.jit_ctx.jit_calls_ptr =
+        stats != NULL ? &stats->jit_calls : NULL;
     main_function = &program->functions[program->main_index];
     vm.call_counts[program->main_index] = 1;
     freya_vm_maybe_compile(&vm, (size_t)program->main_index);
@@ -921,6 +933,7 @@ int freya_vm_run_with_options(FreyaArena *arena,
         freya_jit_code_free(vm.jit_codes[i]);
     }
     free(vm.jit_codes);
+    free(vm.jit_scalar_entries);
     free(vm.jit_state);
     free(vm.call_counts);
     free(vm.stack);

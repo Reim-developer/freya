@@ -26,6 +26,12 @@ _Static_assert(offsetof(FreyaJitFrame, slots) == 0, "frame layout");
 _Static_assert(offsetof(FreyaJitFrame, sp) == 8, "frame layout");
 _Static_assert(offsetof(FreyaJitFrame, count_ptr) == 88, "frame layout");
 _Static_assert(offsetof(FreyaValue, kind) == 0, "value layout");
+_Static_assert(offsetof(FreyaJitContext, error_code) == 8, "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, depth_ptr) == 24, "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, scalar_entries) == 32,
+               "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, jit_calls_ptr) == 40,
+               "ctx layout");
 
 void freya_jit_release_slot(FreyaValue *slot) {
     freya_value_release(*slot);

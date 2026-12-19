@@ -32,6 +32,7 @@ typedef struct {
     FreyaVmStats *stats;
     size_t *call_counts;
     FreyaJitCode **jit_codes;
+    void **jit_scalar_entries; /* FreyaJitEntry per scalar function */
     uint8_t *jit_state;
     FreyaJitContext jit_ctx;
     FreyaValue result;

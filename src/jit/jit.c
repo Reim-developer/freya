@@ -105,6 +105,28 @@ static void emit_cond_error(FreyaJitCodegen *gen, uint8_t cc,
     freya_emit_patch_rel32(&gen->code, over_pos, gen->code.count);
 }
 
+/* First two scalar-entry arguments: context and the argument
+   array at the operand top. */
+static void emit_scalar_call_args(FreyaJitCodegen *gen, uint16_t argc) {
+#if FREYA_JIT_WINDOWS
+    if (argc == 0) {
+        FREYA_JIT_EMIT(gen, 0x4c, 0x89, 0xe2); /* mov rdx, r12 */
+    } else {
+        FREYA_JIT_EMIT(gen, 0x49, 0x8d, 0x94, 0x24); /* lea rdx, [r12-n] */
+        freya_emit_u32(&gen->code, (uint32_t)(-(int32_t)(argc * 8)));
+    }
+    FREYA_JIT_EMIT(gen, 0x48, 0x89, 0xd9);     /* mov rcx, rbx */
+#else
+    if (argc == 0) {
+        FREYA_JIT_EMIT(gen, 0x49, 0x89, 0xe6); /* mov rsi, r12 */
+    } else {
+        FREYA_JIT_EMIT(gen, 0x49, 0x8d, 0xb4, 0x24); /* lea rsi, [r12-n] */
+        freya_emit_u32(&gen->code, (uint32_t)(-(int32_t)(argc * 8)));
+    }
+    FREYA_JIT_EMIT(gen, 0x48, 0x89, 0xdf);     /* mov rdi, rbx */
+#endif
+}
+
 static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
                                     size_t function_index,
                                     size_t max_stack) {
@@ -442,18 +464,48 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
             break;
         }
         case FREYA_OPCODE_CALL: {
+            /* Direct call when the callee already compiled to
+               scalar native code: check and account the shared
+               depth limit here, exactly as the helper does, and
+               propagate a recorded error the same way. Uncompiled,
+               general-path, and VM callees take the helper, which
+               counts the call and compiles hot functions. */
             uint16_t callee = freya_jit_read_u16(chunk, offset + 1);
             uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
             size_t jne_pos;
+            size_t helper_pos;
+            size_t check_pos;
+            size_t skip_pos;
+            FREYA_JIT_EMIT(&gen, 0x4c, 0x8b, 0x53, 0x18); /* mov r10, [rbx+24] */
+            FREYA_JIT_EMIT(&gen, 0x49, 0x81, 0x3a);       /* cmp qword [r10], 256 */
+            freya_emit_u32(&gen.code, 256);
+            emit_cond_error(&gen, 0x83,
+                            FREYA_JIT_ERROR_RECURSION_LIMIT, offset);
+            FREYA_JIT_EMIT(&gen, 0x48, 0x8b, 0x43, 0x20); /* mov rax, [rbx+32] */
+            FREYA_JIT_EMIT(&gen, 0x48, 0x8b, 0x80);       /* mov rax, [rax+callee*8] */
+            freya_emit_u32(&gen.code, (uint32_t)callee * 8);
+            FREYA_JIT_EMIT(&gen, 0x48, 0x85, 0xc0);       /* test rax, rax */
+            FREYA_JIT_EMIT(&gen, 0x0f, 0x84);             /* je helper */
+            helper_pos = gen.code.count;
+            freya_emit_u32(&gen.code, 0);
+            FREYA_JIT_EMIT(&gen, 0x49, 0xff, 0x02);       /* inc qword [r10] */
+            FREYA_JIT_EMIT(&gen, 0x4c, 0x8b, 0x5b, 0x28); /* mov r11, [rbx+40] */
+            FREYA_JIT_EMIT(&gen, 0x4d, 0x85, 0xdb);       /* test r11, r11 */
+            FREYA_JIT_EMIT(&gen, 0x0f, 0x84);             /* je skip */
+            skip_pos = gen.code.count;
+            freya_emit_u32(&gen.code, 0);
+            FREYA_JIT_EMIT(&gen, 0x49, 0xff, 0x03);       /* inc qword [r11] */
+            freya_emit_patch_rel32(&gen.code, skip_pos, gen.code.count);
+            emit_scalar_call_args(&gen, argc);
+            FREYA_JIT_EMIT(&gen, 0xff, 0xd0);             /* call rax */
+            FREYA_JIT_EMIT(&gen, 0x4c, 0x8b, 0x53, 0x18); /* mov r10, [rbx+24] */
+            FREYA_JIT_EMIT(&gen, 0x49, 0xff, 0x0a);       /* dec qword [r10] */
+            FREYA_JIT_EMIT(&gen, 0xe9);                   /* jmp check */
+            check_pos = gen.code.count;
+            freya_emit_u32(&gen.code, 0);
+            freya_emit_patch_rel32(&gen.code, helper_pos, gen.code.count);
+            emit_scalar_call_args(&gen, argc);
 #if FREYA_JIT_WINDOWS
-            if (argc == 0) {
-                FREYA_JIT_EMIT(&gen, 0x4c, 0x89, 0xe2); /* mov rdx, r12 */
-            } else {
-                FREYA_JIT_EMIT(&gen, 0x49, 0x8d, 0x94, 0x24); /* lea rdx,[r12-n] */
-                freya_emit_u32(&gen.code,
-                               (uint32_t)(-(int32_t)(argc * 8)));
-            }
-            FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0xd9);     /* mov rcx, rbx */
             FREYA_JIT_EMIT(&gen, 0x41, 0xb8);           /* mov r8d, callee */
             freya_emit_u32(&gen.code, callee);
             FREYA_JIT_EMIT(&gen, 0x41, 0xb9);           /* mov r9d, caller */
@@ -461,14 +513,6 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
             FREYA_JIT_EMIT(&gen, 0xc7, 0x44, 0x24, 0x20); /* mov [rsp+32], offset */
             freya_emit_u32(&gen.code, (uint32_t)offset);
 #else
-            if (argc == 0) {
-                FREYA_JIT_EMIT(&gen, 0x49, 0x89, 0xe6); /* mov rsi, r12 */
-            } else {
-                FREYA_JIT_EMIT(&gen, 0x49, 0x8d, 0xb4, 0x24); /* lea rsi,[r12-n] */
-                freya_emit_u32(&gen.code,
-                               (uint32_t)(-(int32_t)(argc * 8)));
-            }
-            FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0xdf);     /* mov rdi, rbx */
             FREYA_JIT_EMIT(&gen, 0xba);                 /* mov edx, callee */
             freya_emit_u32(&gen.code, callee);
             FREYA_JIT_EMIT(&gen, 0xb9);                 /* mov ecx, caller */
@@ -479,6 +523,7 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
             freya_jit_emit_mov_rax_imm64(
                 &gen, (uint64_t)(uintptr_t)&freya_jit_call_helper);
             FREYA_JIT_EMIT(&gen, 0xff, 0xd0);           /* call rax */
+            freya_emit_patch_rel32(&gen.code, check_pos, gen.code.count);
             FREYA_JIT_EMIT(&gen, 0x83, 0x7b, 0x08, 0x00); /* cmp [rbx+8], 0 */
             FREYA_JIT_EMIT(&gen, 0x0f, 0x85);           /* jne propagate */
             jne_pos = gen.code.count;

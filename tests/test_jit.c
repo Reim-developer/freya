@@ -146,6 +146,74 @@ static void test_recursion_limit_differential(void) {
     expect_differential(source);
 }
 
+static void test_direct_scalar_calls(void) {
+    /* Compiled scalar callees are called directly from scalar
+       native code; depth accounting, error propagation, and the
+       entry statistics must match the helper path exactly. */
+    const char *source =
+        "function down(n: int) -> int:\n"
+        "\tif n == 0:\n"
+        "\t\treturn 0\n"
+        "\tend\n"
+        "\treturn down(n - 1) + 1\n"
+        "end\n"
+        "function even(n: int) -> bool:\n"
+        "\tif n == 0:\n"
+        "\t\treturn true\n"
+        "\tend\n"
+        "\treturn odd(n - 1)\n"
+        "end\n"
+        "function odd(n: int) -> bool:\n"
+        "\tif n == 0:\n"
+        "\t\treturn false\n"
+        "\tend\n"
+        "\treturn even(n - 1)\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(down(200))\n"
+        "\tprint(even(200))\n"
+        "\tprint(odd(201))\n"
+        "end\n";
+    RunResult jit = run_source_options(source, 1, 1);
+    TEST_ASSERT_EQUAL_INT(0, jit.status);
+    TEST_ASSERT_EQUAL_STRING("200\ntrue\ntrue\n", jit.output);
+#if FREYA_JIT_SUPPORTED
+    TEST_ASSERT_TRUE(jit.stats.jit_calls > 500);
+#endif
+    expect_differential(source);
+    /* Exact depth boundary and overflow inside a direct chain. */
+    expect_differential(
+        "function down(n: int) -> int:\n"
+        "\tif n == 0:\n"
+        "\t\treturn 0\n"
+        "\tend\n"
+        "\treturn down(n - 1) + 1\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(down(253))\n"
+        "end\n");
+    expect_differential(
+        "function down(n: int) -> int:\n"
+        "\tif n == 0:\n"
+        "\t\treturn 0\n"
+        "\tend\n"
+        "\treturn down(n - 1) + 1\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(down(254))\n"
+        "end\n");
+    expect_differential(
+        "function boom(n: int) -> int:\n"
+        "\tif n == 0:\n"
+        "\t\treturn 9223372036854775807 + 1\n"
+        "\tend\n"
+        "\treturn boom(n - 1)\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(boom(50))\n"
+        "end\n");
+}
+
 static void test_mixed_jit_vm_calls(void) {
     /* hot() compiles on the scalar path; label() uses strings and
        compiles on the general path; each calls across the boundary. */
@@ -814,6 +882,7 @@ int main(void) {
     RUN_TEST(test_overflow_error_differential);
     RUN_TEST(test_div_zero_error_differential);
     RUN_TEST(test_recursion_limit_differential);
+    RUN_TEST(test_direct_scalar_calls);
     RUN_TEST(test_mixed_jit_vm_calls);
     RUN_TEST(test_jit_calls_vm_callee);
     RUN_TEST(test_generic_instantiation_jit);

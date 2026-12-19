@@ -88,12 +88,23 @@ typedef enum {
 
 /* Shared with generated code; field offsets are part of the
    codegen contract: vm at 0, error_code at 8, error_function at
-   12, error_offset at 16. */
+   12, error_offset at 16, depth_ptr at 24, scalar_entries at 32,
+   jit_calls_ptr at 40. Scalar generated code calls an already
+   compiled scalar callee directly through scalar_entries (one
+   FreyaJitEntry per function, NULL until compiled) after checking
+   and accounting the shared call depth through depth_ptr, exactly
+   as the call helper does; uncompiled callees still go through
+   the helper, which counts calls and compiles hot functions.
+   jit_calls_ptr, when non-NULL, counts native entries for the
+   run statistics. */
 typedef struct {
     void *vm;
     int error_code;
     int error_function;
     int error_offset;
+    size_t *depth_ptr;
+    void **scalar_entries;
+    size_t *jit_calls_ptr;
 } FreyaJitContext;
 
 typedef int64_t (*FreyaJitEntry)(FreyaJitContext *context,
