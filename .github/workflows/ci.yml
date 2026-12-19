@@ -12,63 +12,308 @@ concurrency:
 permissions:
   contents: read
 
+# Platform tiers are documented in CONTRIBUTING.md ("Supported
+# platforms"). Tier 1 builds and tests natively across the
+# compiler matrix; tier 2 cross-compiles with the zig toolchains
+# and tests under qemu user emulation; sanitizer, coverage, and
+# documentation jobs run alongside.
+
 jobs:
-  build:
-    name: ${{ matrix.name }}
+  tier1:
+    name: "Tier 1: ${{ matrix.name }}"
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Linux x86-64 (GCC)
+          - name: Linux x86-64 (GCC 12)
+            slug: linux-x64-gcc12
+            os: ubuntu-22.04
+            cc: gcc-12
+            apt: gcc-12
+          - name: Linux x86-64 (GCC 13)
+            slug: linux-x64-gcc13
             os: ubuntu-24.04
-            cc: gcc
-          - name: Linux x86-64 (Clang)
+            cc: gcc-13
+            apt: ""
+          - name: Linux x86-64 (GCC 14)
+            slug: linux-x64-gcc14
+            os: ubuntu-24.04
+            cc: gcc-14
+            apt: gcc-14
+          - name: Linux x86-64 (Clang 17)
+            slug: linux-x64-clang17
+            os: ubuntu-24.04
+            cc: clang-17
+            apt: clang-17
+          - name: Linux x86-64 (Clang 18)
+            slug: linux-x64-clang18
+            os: ubuntu-24.04
+            cc: clang-18
+            apt: ""
+          - name: Linux x86-64 (Clang 20)
+            slug: linux-x64-clang20
             os: ubuntu-24.04
             cc: clang
+            apt: ""
+            clang-version: "20"
           - name: Linux ARM64 (GCC)
+            slug: linux-arm64-gcc
             os: ubuntu-24.04-arm
             cc: gcc
+            apt: ""
+          - name: Linux ARM64 (Clang)
+            slug: linux-arm64-clang
+            os: ubuntu-24.04-arm
+            cc: clang
+            apt: ""
           - name: macOS ARM64 (Clang)
+            slug: macos-arm64-clang
             os: macos-15
             cc: clang
+            apt: ""
           - name: macOS x86-64 (Clang)
+            slug: macos-x64-clang
             os: macos-15-intel
             cc: clang
-          - name: Windows x86-64 (MSVC)
+            apt: ""
+          - name: Windows x86-64 (MSVC 2022)
+            slug: windows-x64-msvc2022
+            os: windows-2022
+            cc: ""
+            apt: ""
+          - name: Windows x86-64 (MSVC 2025)
+            slug: windows-x64-msvc2025
             os: windows-2025
             cc: ""
+            apt: ""
           - name: Windows ARM64 (MSVC)
+            slug: windows-arm64-msvc
             os: windows-11-arm
             cc: ""
+            apt: ""
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Configure
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: ci-${{ matrix.slug }}
+          repository-cache: true
+      - name: Install compiler
+        if: matrix.apt != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.apt }}
+      - name: Install Clang ${{ matrix.clang-version }}
+        if: matrix.clang-version != ''
+        uses: egor-tensin/setup-clang@v2
+        with:
+          version: ${{ matrix.clang-version }}
+      - name: Build
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.cc }}" ]; then
+            bazel build --repo_env=CC=${{ matrix.cc }} //...
+          else
+            bazel build //...
+          fi
+      - name: Test
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.cc }}" ]; then
+            bazel test --repo_env=CC=${{ matrix.cc }} //...
+          else
+            bazel test //...
+          fi
+
+  tier2:
+    name: "Tier 2: ${{ matrix.name }}"
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux armv7 (glibc, qemu-arm)
+            slug: linux-armv7
+            config: linux_armv7
+            qemu: qemu-arm-static
+            apt: gcc-arm-linux-gnueabihf qemu-user-static
+          - name: Linux riscv64 (glibc, qemu-riscv64)
+            slug: linux-riscv64
+            config: linux_riscv64
+            qemu: qemu-riscv64-static
+            apt: gcc-riscv64-linux-gnu qemu-user-static
+          - name: Linux x86-64 (musl)
+            slug: linux-x64-musl
+            config: linux_amd64_musl
+            qemu: ""
+            apt: ""
+          - name: Linux ARM64 (musl, qemu-aarch64)
+            slug: linux-arm64-musl
+            config: linux_arm64_musl
+            qemu: qemu-aarch64-static
+            apt: qemu-user-static
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: ci-${{ matrix.slug }}
+          repository-cache: true
+      - name: Install cross compiler and qemu user emulation
+        if: matrix.apt != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.apt }}
+      - name: Cross-compile
+        run: >-
+          bazel build --config=${{ matrix.config }}
+          --linkopt=-static
+          //:freya //:test_lexer //:test_parser //:test_vm
+          //:test_stdlib //:test_regressions
+      - name: Test under emulation
         shell: bash
         env:
-          CC: ${{ matrix.cc }}
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - name: Build
-        run: cmake --build build --config Release --parallel
-      - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+          FREYA_STD: ${{ github.workspace }}/std
+        run: |
+          set -euo pipefail
+          run() { ${{ matrix.qemu }} "$@"; }
+          run bazel-bin/freya --version
+          run bazel-bin/freya run examples/hello.frey
+          run bazel-bin/freya run examples/stdlib_modules.frey
+          run bazel-bin/freya test tests/freya/std_test.frey
+          run bazel-bin/test_lexer
+          run bazel-bin/test_parser
+          run bazel-bin/test_vm
+          run bazel-bin/test_stdlib
+          run bazel-bin/test_regressions
 
   sanitize:
-    name: Linux x86-64 ASan + UBSan
+    name: "Sanitize: ${{ matrix.name }}"
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86-64 ASan + UBSan (GCC)
+            slug: asan-gcc
+            config: asan
+            cc: gcc
+          - name: Linux x86-64 ASan + UBSan (Clang)
+            slug: asan-clang
+            config: asan
+            cc: clang
+          - name: Linux x86-64 UBSan (GCC)
+            slug: ubsan-gcc
+            config: ubsan
+            cc: gcc
+          - name: Linux x86-64 UBSan (Clang)
+            slug: ubsan-clang
+            config: ubsan
+            cc: clang
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Configure
-        run: >-
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-          -DFREYA_SANITIZE=ON
-      - name: Build
-        run: cmake --build build --parallel
-      - name: Test
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: ci-${{ matrix.slug }}
+          repository-cache: true
+      - name: Test with sanitizers
         env:
           ASAN_OPTIONS: detect_leaks=1
-        run: ctest --test-dir build --output-on-failure
+        run: >-
+          bazel test --config=${{ matrix.config }}
+          --repo_env=CC=${{ matrix.cc }} //...
+
+  coverage:
+    name: "Coverage: Linux x86-64 (GCC)"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: ci-coverage
+          repository-cache: true
+      - name: Coverage
+        run: bazel coverage --config=coverage --repo_env=CC=gcc //...
+      - name: Summarize
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lcov
+          lcov --summary bazel-out/_coverage/_coverage_report.dat \
+            | tee coverage-summary.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: |
+            coverage-summary.txt
+          if-no-files-found: error
+
+  docs:
+    name: "Docs: examples, std tests, mdBook"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: ci-docs
+          repository-cache: true
+      - name: Verify documentation examples and std tests
+        run: bazel test //:docs_examples //:std_native //:e2e_freya
+      - name: Install mdBook
+        run: |
+          curl -fsSL -o mdbook.tar.gz \
+            https://github.com/rust-lang/mdBook/releases/download/v0.4.40/mdbook-v0.4.40-x86_64-unknown-linux-gnu.tar.gz
+          echo "9ef07fd288ba58ff3b99d1c94e6d414d431c9a61fdb20348e5beb74b823d546b  mdbook.tar.gz" \
+            | sha256sum --check -
+          tar -xzf mdbook.tar.gz
+          ./mdbook --version
+      - name: Build book
+        run: ./mdbook build
+
+  # Single stable required check for branch protection. The matrix
+  # job names above change whenever a compiler or platform is
+  # added, so protection requires this job by its exact name
+  # ("CI gate") and this job requires every matrix job. See
+  # CONTRIBUTING.md ("Branch and pull request workflow").
+  gate:
+    name: "CI gate"
+    if: always()
+    needs: [tier1, tier2, sanitize, coverage, docs]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every CI job to succeed
+        env:
+          TIER1: ${{ needs.tier1.result }}
+          TIER2: ${{ needs.tier2.result }}
+          SANITIZE: ${{ needs.sanitize.result }}
+          COVERAGE: ${{ needs.coverage.result }}
+          DOCS: ${{ needs.docs.result }}
+        run: |
+          set -u
+          failed=0
+          for job in tier1 tier2 sanitize coverage docs; do
+            var=$(printf '%s' "$job" | tr '[:lower:]' '[:upper:]')
+            eval "result=\$$var"
+            echo "$job: $result"
+            if [ "$result" != "success" ]; then
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "CI gate: at least one required job did not succeed"
+            exit 1
+          fi
+          echo "CI gate: all required jobs succeeded"
