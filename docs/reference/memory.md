@@ -2,11 +2,19 @@
 
 ## Copy and share
 
-Structs, enums, and tuples copy by value on assignment, argument
-passing, and return. Scalars are values. Arrays, strings, maps,
-sets, closure environments, iterator adapter and generator state,
-and captured `var` cells are shared references: assigning one binds
-another name to the same heap value.
+Structs, classes, enums, and tuples copy by value on assignment,
+argument passing, and return: a class value is a struct value, so
+mutating a copy through a `var self` method or a property setter
+does not affect the original, apart from shared fields inside it.
+Scalars are values. Arrays, strings, maps, sets, trait objects
+(`dyn Trait`), closure environments, iterator adapter and
+generator state, and captured `var` cells are shared references:
+assigning one binds another name to the same heap value. Copying a
+`dyn` value aliases the same concrete value, so a `var self` trait
+method call through one alias is visible through every alias; this
+is the shared, dynamically dispatched form of a struct or class
+value. See [Classes](classes.md) and
+[Traits](traits.md#trait-objects-dyn-trait).
 
 Mutation rules differ by type, and the difference is explicit:
 
@@ -19,7 +27,8 @@ Mutation rules differ by type, and the difference is explicit:
   in place. Aliases observe the change and no `var` receiver is
   required.
 - A `var self` method mutates a copy and writes it back to the
-  receiver variable on return.
+  receiver variable on return. Through a `dyn` value the write-back
+  lands in the shared concrete value, so every alias observes it.
 - A captured `var` is a shared cell; a captured immutable binding
   is a copy made at closure creation (for heap values, a retained
   reference to the same array or string).

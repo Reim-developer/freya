@@ -44,6 +44,16 @@ The names `Option`, `Result`, `Pair`, `Iterator`, `Map`, `Set`,
 builtin types and variants, as are the builtin trait names `Add`,
 `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`, `Ord`, and `Hash`.
 
+`use` is a reserved keyword: it introduces a use binding or a
+re-export (see [Modules](modules.md)) and cannot name a variable,
+parameter, field, function, or type. The words `class`, `static`,
+`property`, `init`, and `dyn` are contextual. `class` is special
+only in declaration position, `static`, `property`, and `init` only
+where a class member is expected, and `dyn` only in type position
+before a trait name; elsewhere each remains an ordinary identifier,
+so existing identifiers with those names keep working. See
+[Classes](classes.md) and [Traits](traits.md).
+
 ## Literals
 
 Integer literals are decimal. A sized literal carries an adjacent

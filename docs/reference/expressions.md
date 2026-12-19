@@ -29,16 +29,22 @@ primary     = int-literal | float-literal | string-literal
             | ident [ type-args ] "{" field-inits "}"
             | ident "." ident [ type-args ]
             | ident "." ident [ type-args ] "{" field-inits "}"
-            | ident "::" ident [ "(" expr ")" ]
-            | ident "." ident "::" ident [ "(" expr ")" ]
+            | ident [ type-args ] "::" ident [ "(" [ args ] ")" ]
+            | ident "." ident [ type-args ] "::" ident
+              [ "(" [ args ] ")" ]
             | "Some" [ type-args ] "(" expr ")"
             | "None" [ type-args ] [ "(" ")" ]
-            | "match" expr "{" pattern "=>" expr
-              { "," pattern "=>" expr } "}"
+            | "Ok" [ type-args ] "(" expr ")"
+            | "Err" [ type-args ] "(" expr ")"
+            | "Map" type-args "{" [ expr ":" expr
+              { "," expr ":" expr } ] "}"
+            | "Set" type-args "{" [ expr { "," expr } ] "}"
+            | "match" expr "{" match-arm { "," match-arm } "}"
             | "[" [ expr { "," expr } ] "]"
             | lambda
             | "(" expr ")"
             | "(" expr "," [ expr { "," expr } [ "," ] ] ")" ;
+match-arm   = pattern [ "if" expr ] "=>" expr ;
 lambda      = "fn" "(" [ params ] ")" "->" type
               ( "=>" expr | ":" block "end" )
             | "generator" "fn" "(" [ params ] ")" "->" type
@@ -50,8 +56,13 @@ arg         = [ ident ":" ] expr ;
 
 A call or struct literal may carry explicit type arguments between
 the name and the opening parenthesis or brace, as in
-`identity<int>(42)` and `Box<int> { value: 1 }`. The angle brackets
-are recognized as type arguments only when the closing `>` is
+`identity<int>(42)` and `Box<int> { value: 1 }`. The `::` form is a
+static call or an enum variant: `Counter::new("main")`,
+`Box<int>::new(7)`, `shapes.Shape::Circle(1.5)`. Map and set
+literals carry their type arguments before the brace:
+`Map<string, int> { "a": 1 }`, `Set<int> { 1, 2 }`, and the empty
+forms `Map<string, int> {}` and `Set<int> {}`. The angle brackets are
+recognized as type arguments only when the closing `>` is
 followed by `(` or `{`; otherwise `<` and `>` are comparison
 operators, so `a < b > c` remains a comparison.
 

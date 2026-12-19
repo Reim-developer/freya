@@ -84,6 +84,8 @@ on the right.
 | EQ_ENUM, NE_ENUM | | `enum enum -> bool` | Variant and scalar payload equality. |
 | EQ_RANGE, NE_RANGE | | `range range -> bool` | Range equality. |
 | CALL_METHOD | u16 function, u16 argc, u16 writeback slot | `arg... -> value` | Call an impl method; on return, local 0 (`self`) is copied back into the caller's writeback slot, or discarded when the slot is 0xFFFF. |
+| MAKE_DYN | u8 mode, u16 count, count u16 entries | `trait-name concrete-name value -> dyn`, or `trait-name dyn -> dyn` for an upcast | Build a trait object: the concrete value plus a vtable of count entries (function indexes, or the `Option<T>` enum index for a `dyn Iterator<T>` built from an iterable). The mode selects a concrete, abstract, upcast, or iterator coercion; an upcast copies the selected vtable slots from the source `dyn` value. |
+| CALL_DYN | u16 slot, u16 argc, u8 var-self | `dyn arg... -> value` | Call the trait method in vtable slot of a trait object. When var-self is set, the mutated concrete value is written back into the shared `dyn` value, so every alias observes it. |
 | MAKE_CELL | | `value -> cell` | Box a captured `var` value in a shared cell. Only `var` bindings captured by a lambda are boxed. |
 | LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `var` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
 | MAKE_CLOSURE | u16 function, u16 capture count | `capture... -> closure` | Build a closure value: function index plus captured values (cells for `var` captures, copies otherwise). A named function value is a closure with zero captures. |

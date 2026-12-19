@@ -15,7 +15,7 @@ function, never an entry point.
 module      = { import | declaration | test-block } ;
 import      = "import" string-literal "as" ident ;
 declaration = [ "pub" ] ( function | generator-function | struct
-            | enum | trait | alias | const )
+            | class | enum | trait | alias | const )
             | impl | use ;
 use         = [ "pub" ] "use" ident "." ident [ "as" ident ] ;
 test-block  = "test" string-literal [ "skip" ] ":" block "end"
@@ -26,14 +26,31 @@ alias       = "type" ident "=" type ;
 const       = "const" ident ":" type "=" [ "-" ] literal ;
 function    = "function" ident [ type-params ]
               "(" [ params ] ")" "->" type ":" block "end" ;
-type-params = "<" ident { "," ident } ">" ;
+type-params = "<" type-param { "," type-param } ">" ;
+type-param  = ident [ ":" trait-bound { "+" trait-bound } ] ;
+trait-bound = ident [ "." ident ] [ type-args ] ;
 params      = param { "," param } ;
 param       = [ "var" ] ident ":" type [ "..." ] [ "=" literal ] ;
 struct      = "struct" ident [ type-params ] ":"
               { ident ":" type newline } "end" ;
+class       = "class" ident [ type-params ] ":"
+              { class-member } "end" ;
+class-member = [ "pub" ] ( ident ":" type newline
+            | "init" "(" [ params ] ")" [ ":" block "end" ]
+            | "static" function
+            | "property" ident ":" type ":" block "end"
+            | "property" ident "set" "(" param ")"
+              ":" block "end"
+            | function ) ;
 enum        = "enum" ident [ type-params ] ":"
               { ident [ "(" type ")" ] newline } "end" ;
-impl        = "impl" [ type-params ] type ":"
+trait       = "trait" ident [ type-params ]
+              [ ":" trait-bound { "+" trait-bound } ] ":"
+              { trait-method } "end" ;
+trait-method = "function" ident "(" params ")" "->" type
+              ( newline | ":" block "end" ) ;
+impl        = "impl" [ type-params ]
+              ( type | trait-bound "for" type ) ":"
               { function } "end" ;
 ```
 
@@ -74,17 +91,17 @@ An enum variant carries zero or one payload value. Construction is
 qualified: `Shape::Circle(1.5)`, `Shape::Point`,
 `Outcome<int>::Ok(7)`, and across modules
 `shapes.Shape::Circle(1.5)` for a `pub enum`. Generic type
-arguments are explicit, except for the builtin `Option<T>` below.
+arguments are explicit, apart from the inference exceptions in
+[Types](types.md#inference-exceptions).
 
 `Option<T>` is builtin with variants `Some(T)` and `None`, and
 `Result<T, E>` is builtin with variants `Ok(T)` and `Err(E)`.
 Construction is `Some(value)`, `None`, `Ok(value)`, and
-`Err(error)`; type arguments come from an annotated context
-(annotation, parameter, return, or field) or are written explicitly:
-`Some<int>(1)`, `None<int>()`, `Ok<int, string>(1)`. `Some(value)`
-also infers `T` from the payload with no context. Without a context
-and without explicit type arguments, `None`, `Ok`, and `Err` are
-type errors, because the missing type argument cannot be inferred.
+`Err(error)`, or with explicit type arguments: `Some<int>(1)`,
+`None<int>()`, `Ok<int, string>(1)`. When the type arguments may
+instead come from context or from the payload is one of the
+inference exceptions stated in
+[Types](types.md#inference-exceptions).
 
 ```freya run
 function main() -> void:

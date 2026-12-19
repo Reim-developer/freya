@@ -47,11 +47,8 @@ end
 
 Generic methods take explicit type arguments at the call site, impl
 parameters first: `heap.push<int>(3)`, `repeat.peek<string, int>(7)`.
-Adapter methods are the exception: their element types are inferred
-from the receiver and the closure types, and they take no explicit
-type arguments. `Option` and `Result` construction takes type
-arguments from an annotated context or explicitly; see
-[Declarations](declarations.md#structs-enums-aliases-and-constants).
+The exceptions to explicit type arguments are stated once in
+[Types](types.md#inference-exceptions).
 
 ## Checking generic declarations
 
