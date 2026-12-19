@@ -82,7 +82,7 @@ typedef struct FreyaValue {
 struct FreyaString {
     size_t refcount;
     size_t length;
-    char data[]; /* length bytes plus a NUL terminator */
+    char data[1]; /* length bytes plus a NUL terminator follow */
 };
 
 /* Cycle-collector colors; see freya/gc.h. */

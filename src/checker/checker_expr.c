@@ -14,7 +14,7 @@
    is assumed comparable); the runtime comparison is depth-capped
    so cyclic values terminate. */
 static int assertable_type(FreyaChecker *checker, const FreyaType *type,
-                           const char **seen, size_t seen_count) {
+                           const char *const *seen, size_t seen_count) {
     size_t i;
     if (type->kind == FREYA_TYPE_ERROR ||
         freya_kind_is_numeric(type->kind) ||
@@ -761,7 +761,7 @@ int freya_checker_check_block(FreyaChecker *checker, FreyaVec *body);
    already being expanded is not zeroable by recursion alone,
    except through Option, which is None without expanding. */
 static int type_has_zero(FreyaChecker *checker, const FreyaType *type,
-                         const char **seen, size_t seen_count) {
+                         const char *const *seen, size_t seen_count) {
     size_t i;
     if (type == NULL) {
         return 0;
