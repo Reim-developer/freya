@@ -55,6 +55,40 @@ jobs:
           repository-cache: true
       - name: Build distribution archive
         run: bazel build --config=release //:dist
+      # macOS: sign the distribution binary under the hardened
+      # runtime with the JIT entitlements, verify the signature
+      # and entitlements, smoke-test the signed binary, and
+      # repackage. The identity defaults to ad-hoc ("-"), which
+      # runs locally but is not distributable; set the
+      # FREYA_CODESIGN_IDENTITY secret to a Developer ID identity
+      # for distribution. Notarization additionally requires an
+      # Apple Developer account and is not automated here.
+      - name: Sign macOS binary with JIT entitlements
+        if: startsWith(matrix.os, 'macos')
+        shell: bash
+        env:
+          FREYA_CODESIGN_IDENTITY: ${{ secrets.FREYA_CODESIGN_IDENTITY }}
+        run: |
+          set -euo pipefail
+          identity="${FREYA_CODESIGN_IDENTITY:--}"
+          work="$(mktemp -d)"
+          tar -xzf bazel-bin/dist.tar.gz -C "$work"
+          root="$(tar -tzf bazel-bin/dist.tar.gz | head -n 1 \
+            | cut -d/ -f1)"
+          bin="$work/$root/bin/freya"
+          codesign --force --options runtime \
+            --entitlements packaging/macos/freya.entitlements \
+            --sign "$identity" "$bin"
+          codesign --verify --strict --verbose=2 "$bin"
+          codesign --display --entitlements - "$bin" \
+            | grep -q "com.apple.security.cs.allow-jit"
+          codesign --display --entitlements - "$bin" \
+            | grep -q \
+              "com.apple.security.cs.allow-unsigned-executable-memory"
+          "$bin" run examples/hello.frey
+          "$bin" run examples/fib.frey
+          "$bin" run examples/generators.frey
+          tar -czf bazel-bin/dist.tar.gz -C "$work" "$root"
       - name: Name artifact
         shell: bash
         run: cp bazel-bin/dist.tar.gz "freya-${{ matrix.slug }}.tar.gz"
