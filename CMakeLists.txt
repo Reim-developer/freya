@@ -19,7 +19,9 @@ add_library(freya_core STATIC
   src/checker/checker.c
   src/runtime/value.c
   src/runtime/gc.c
-  src/interp/interp.c
+  src/compiler/compiler.c
+  src/vm/vm.c
+  src/vm/disasm.c
 )
 target_include_directories(freya_core PUBLIC src)
 if(NOT MSVC)
@@ -53,7 +55,7 @@ FetchContent_Declare(unity
 )
 FetchContent_MakeAvailable(unity)
 
-foreach(test_name test_lexer test_parser test_checker test_interp test_gc test_hostile)
+foreach(test_name test_lexer test_parser test_checker test_vm test_gc test_hostile)
   add_executable(${test_name} tests/${test_name}.c)
   target_link_libraries(${test_name} PRIVATE freya_core unity)
   if(NOT MSVC)

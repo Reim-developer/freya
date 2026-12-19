@@ -4,7 +4,8 @@
 
 #include "checker/checker.h"
 #include "core/core.h"
-#include "interp/interp.h"
+#include "compiler/compiler.h"
+#include "vm/vm.h"
 #include "lexer/lexer.h"
 #include "parser/parser.h"
 
@@ -43,6 +44,7 @@ static char *read_file(const char *path, size_t *length) {
 static void print_usage(FILE *out) {
     fputs("usage: freya run <file.frey>\n"
           "       freya check <file.frey>\n"
+          "       freya disasm <file.frey>\n"
           "       freya --help\n"
           "       freya --version\n",
           out);
@@ -52,6 +54,7 @@ typedef int (*CommandFn)(const char *path);
 
 static int run_command(const char *path);
 static int check_command(const char *path);
+static int disasm_command(const char *path);
 
 typedef struct {
     const char *name;
@@ -61,6 +64,7 @@ typedef struct {
 static const Command COMMANDS[] = {
     {"run", run_command},
     {"check", check_command},
+    {"disasm", disasm_command},
 };
 
 /* Parses and type-checks; returns 0 and fills program/arena on success. */
@@ -103,13 +107,45 @@ static int run_command(const char *path) {
         return status;
     }
     freya_diag_init(&diags);
-    status = freya_run(arena, &program, &diags, stdout);
+    {
+        FreyaCompiledProgram *compiled =
+            freya_compile(arena, &program, &diags);
+        if (compiled == NULL) {
+            freya_diag_print(&diags, path, stderr);
+            freya_arena_free(arena);
+            return 1;
+        }
+        status = freya_vm_run(arena, compiled, &diags, stdout);
+        freya_compiled_program_free(compiled);
+    }
     if (freya_diag_has_errors(&diags)) {
         freya_diag_print(&diags, path, stderr);
         status = 1;
     }
     freya_arena_free(arena);
     return status;
+}
+
+static int disasm_command(const char *path) {
+    FreyaArena *arena = NULL;
+    FreyaProgram program;
+    FreyaDiagList diags;
+    FreyaCompiledProgram *compiled;
+    int status = load_program(path, &arena, &program);
+    if (status != 0) {
+        return status;
+    }
+    freya_diag_init(&diags);
+    compiled = freya_compile(arena, &program, &diags);
+    if (compiled == NULL) {
+        freya_diag_print(&diags, path, stderr);
+        freya_arena_free(arena);
+        return 1;
+    }
+    freya_disasm(compiled, stdout);
+    freya_compiled_program_free(compiled);
+    freya_arena_free(arena);
+    return 0;
 }
 
 static int check_command(const char *path) {

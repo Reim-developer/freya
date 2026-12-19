@@ -8,7 +8,7 @@
 
 /* Runtime values and single-threaded reference counting.
  *
- * Ownership discipline, applied everywhere in the interpreter:
+ * Ownership discipline, applied everywhere in the VM:
  * - Every FreyaValue obtained from a constructor, freya_value_retain,
  *   or expression evaluation is an owned reference. Its owner must
  *   either release it exactly once with freya_value_release or
@@ -39,15 +39,22 @@
 typedef struct FreyaString FreyaString;
 typedef struct FreyaArray FreyaArray;
 
+/* Tagged value: scalars are stored inline, strings and arrays are
+   heap objects, and a struct value owns its field array. The union
+   keeps stack copies small; kind says which member is active. */
 typedef struct FreyaValue {
     FreyaTypeKind kind;
-    int64_t int_value;
-    double float_value;
-    int bool_value;
-    FreyaString *string;
-    FreyaArray *array;
-    const FreyaStructDecl *struct_decl;
-    struct FreyaValue *struct_fields; /* owned field array, struct only */
+    union {
+        int64_t int_value;
+        double float_value;
+        int bool_value;
+        FreyaString *string;
+        FreyaArray *array;
+        struct {
+            const FreyaStructDecl *struct_decl;
+            struct FreyaValue *struct_fields; /* owned, struct only */
+        };
+    };
 } FreyaValue;
 
 struct FreyaString {

@@ -7,7 +7,8 @@
 
 #include "checker/checker.h"
 #include "core/core.h"
-#include "interp/interp.h"
+#include "compiler/compiler.h"
+#include "vm/vm.h"
 #include "lexer/lexer.h"
 #include "parser/parser.h"
 
@@ -51,7 +52,17 @@ static inline RunResult run_source(const char *source) {
         return result;
     }
     capture = tmpfile();
-    result.status = freya_run(arena, &parsed.program, &diags, capture);
+    {
+        FreyaCompiledProgram *compiled =
+            freya_compile(arena, &parsed.program, &diags);
+        if (compiled == NULL) {
+            result.status = 1;
+        } else {
+            result.status =
+                freya_vm_run(arena, compiled, &diags, capture);
+            freya_compiled_program_free(compiled);
+        }
+    }
     fflush(capture);
     size = ftell(capture);
     rewind(capture);

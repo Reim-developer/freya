@@ -1,0 +1,161 @@
+#include "vm/vm.h"
+
+#include <string.h>
+
+static uint16_t peek_u16(const FreyaChunk *chunk, size_t offset) {
+    return (uint16_t)(chunk->code[offset] |
+                      ((uint16_t)chunk->code[offset + 1] << 8));
+}
+
+static int32_t peek_i32(const FreyaChunk *chunk, size_t offset) {
+    uint32_t encoded = (uint32_t)chunk->code[offset] |
+                       ((uint32_t)chunk->code[offset + 1] << 8) |
+                       ((uint32_t)chunk->code[offset + 2] << 16) |
+                       ((uint32_t)chunk->code[offset + 3] << 24);
+    return (int32_t)encoded;
+}
+
+static void print_constant(const FreyaValue *value, FILE *out) {
+    switch (value->kind) {
+    case FREYA_TYPE_INT:
+        fprintf(out, "%lld", (long long)value->int_value);
+        break;
+    case FREYA_TYPE_FLOAT:
+        fprintf(out, "%.15g", value->float_value);
+        break;
+    case FREYA_TYPE_BOOL:
+        fputs(value->bool_value ? "true" : "false", out);
+        break;
+    case FREYA_TYPE_STRING: {
+        size_t i;
+        fputc('"', out);
+        for (i = 0; i < value->string->length; i++) {
+            unsigned char c = (unsigned char)value->string->data[i];
+            if (c == '"' || c == '\\') {
+                fprintf(out, "\\%c", c);
+            } else if (c == '\n') {
+                fputs("\\n", out);
+            } else if (c == '\t') {
+                fputs("\\t", out);
+            } else if (c == '\r') {
+                fputs("\\r", out);
+            } else if (c < 0x20 || c == 0x7F) {
+                fprintf(out, "\\x%02x", c);
+            } else {
+                fputc(c, out);
+            }
+        }
+        fputc('"', out);
+        break;
+    }
+    default:
+        fputs("void", out);
+        break;
+    }
+}
+
+static const char *builtin_name(uint8_t builtin) {
+    switch (builtin) {
+    case FREYA_BUILTIN_PRINT:
+        return "print";
+    case FREYA_BUILTIN_LEN:
+        return "len";
+    case FREYA_BUILTIN_INT:
+        return "int";
+    case FREYA_BUILTIN_FLOAT:
+        return "float";
+    default:
+        return "?";
+    }
+}
+
+void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
+    size_t f;
+    for (f = 0; f < program->function_count; f++) {
+        const FreyaCompiledFunction *function = &program->functions[f];
+        const FreyaChunk *chunk = &function->chunk;
+        size_t offset = 0;
+        fprintf(out, "function %s/%zu locals=%zu:\n", function->name,
+                function->arity, function->max_locals);
+        while (offset < chunk->count) {
+            size_t start = offset;
+            FreyaOpcode opcode = (FreyaOpcode)chunk->code[offset++];
+            fprintf(out, "  %04zu %-20s", start, freya_opcode_name(opcode));
+            switch (opcode) {
+            case FREYA_OPCODE_CONST: {
+                uint16_t index = peek_u16(chunk, offset);
+                offset += 2;
+                fprintf(out, " %u ; ", index);
+                print_constant(&chunk->constants[index], out);
+                break;
+            }
+            case FREYA_OPCODE_LOAD_LOCAL:
+            case FREYA_OPCODE_STORE_LOCAL:
+            case FREYA_OPCODE_RELEASE_LOCAL:
+            case FREYA_OPCODE_INC_LOCAL:
+            case FREYA_OPCODE_BUILD_ARRAY:
+            case FREYA_OPCODE_FIELD_LOAD:
+                fprintf(out, " %u", peek_u16(chunk, offset));
+                offset += 2;
+                break;
+            case FREYA_OPCODE_JUMP:
+            case FREYA_OPCODE_JUMP_IF_FALSE:
+            case FREYA_OPCODE_JUMP_IF_FALSE_KEEP:
+            case FREYA_OPCODE_JUMP_IF_TRUE_KEEP: {
+                int32_t jump = peek_i32(chunk, offset);
+                offset += 4;
+                fprintf(out, " %04zu",
+                        (size_t)((int64_t)offset + jump));
+                break;
+            }
+            case FREYA_OPCODE_CALL: {
+                uint16_t index = peek_u16(chunk, offset);
+                uint16_t argc = peek_u16(chunk, offset + 2);
+                offset += 4;
+                fprintf(out, " %s/%u", program->functions[index].name, argc);
+                break;
+            }
+            case FREYA_OPCODE_CALL_BUILTIN:
+                fprintf(out, " %s", builtin_name(chunk->code[offset]));
+                offset += 1;
+                break;
+            case FREYA_OPCODE_BUILD_STRUCT: {
+                uint16_t index = peek_u16(chunk, offset);
+                uint16_t count = peek_u16(chunk, offset + 2);
+                size_t i;
+                offset += 4;
+                fprintf(out, " %s fields=[", program->structs[index]->name);
+                for (i = 0; i < count; i++) {
+                    fprintf(out, "%s%u", i == 0 ? "" : " ",
+                            peek_u16(chunk, offset));
+                    offset += 2;
+                }
+                fputc(']', out);
+                break;
+            }
+            case FREYA_OPCODE_STORE_PATH: {
+                uint16_t root = peek_u16(chunk, offset);
+                uint16_t count = peek_u16(chunk, offset + 2);
+                size_t i;
+                offset += 4;
+                fprintf(out, " local=%u steps=[", root);
+                for (i = 0; i < count; i++) {
+                    uint8_t is_index = chunk->code[offset];
+                    uint16_t field = peek_u16(chunk, offset + 1);
+                    offset += 3;
+                    if (is_index) {
+                        fprintf(out, "%sindex", i == 0 ? "" : " ");
+                    } else {
+                        fprintf(out, "%sfield %u", i == 0 ? "" : " ", field);
+                    }
+                }
+                fputc(']', out);
+                break;
+            }
+            default:
+                break;
+            }
+            fprintf(out, " ; line %zu\n", chunk->spans[start].line);
+        }
+    }
+}
