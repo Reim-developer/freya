@@ -407,6 +407,11 @@ cc_library(
     ],
 )
 
+# Every library, for the unit tests that link the whole
+# pipeline. The distribution archive ships only the public
+# libraries: freya_testing is private (its header is internal
+# and its visibility is the package default), so it is not
+# part of the embedder surface and stays out of dist_lib.
 FREYA_LIBRARIES = [
     ":freya_bytecode",
     ":freya_checker",
@@ -420,6 +425,12 @@ FREYA_LIBRARIES = [
     ":freya_testing",
     ":freya_tools",
     ":freya_vm",
+]
+
+DIST_LIBRARIES = [
+    library
+    for library in FREYA_LIBRARIES
+    if library != ":freya_testing"
 ]
 
 cc_binary(
@@ -456,7 +467,7 @@ pkg_files(
 
 pkg_files(
     name = "dist_lib",
-    srcs = FREYA_LIBRARIES,
+    srcs = DIST_LIBRARIES,
     prefix = "lib",
 )
 
