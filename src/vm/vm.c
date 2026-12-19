@@ -1241,9 +1241,13 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
                     *target = self_copy;
                 }
             }
-            for (i = 0; i < frame->function->max_locals; i++) {
-                freya_value_release(vm->stack[frame->base + i]);
-                vm->stack[frame->base + i] = freya_value_void();
+            /* Release locals and any operand-stack temporaries the
+               frame still holds below the return value. The ? early
+               return can fire mid-expression, with earlier operands
+               still on the stack; they are owned by this frame. */
+            for (i = frame->base; i < vm->stack_count; i++) {
+                freya_value_release(vm->stack[i]);
+                vm->stack[i] = freya_value_void();
             }
             vm->stack_count = frame->base;
             vm->frame_count--;

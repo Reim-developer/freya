@@ -900,6 +900,20 @@ static FreyaExpr *parse_postfix(Parser *parser) {
             expr = index;
             continue;
         }
+        if (check(parser, FREYA_TOK_QUESTION) && parser->pos > 0 &&
+            peek(parser)->span.offset ==
+                parser->tokens[parser->pos - 1].span.offset +
+                    parser->tokens[parser->pos - 1].span.length) {
+            /* Postfix ? propagates None/Err. It must be adjacent to
+               the operand (f()?), which keeps the conditional
+               operator (cond ? a : b, with whitespace before ?)
+               unambiguous. */
+            FreyaSpan span = advance(parser)->span;
+            FreyaExpr *try_expr = new_expr(parser, FREYA_EXPR_TRY, span);
+            try_expr->left = expr;
+            expr = try_expr;
+            continue;
+        }
         if (check(parser, FREYA_TOK_NEWLINE)) {
             size_t ahead = 0;
             while (peek_at(parser, ahead)->kind == FREYA_TOK_NEWLINE) {

@@ -59,7 +59,7 @@ on the right.
 | JUMP_IF_TRUE_KEEP | i32 offset | `bool -> bool` | Jump when true, keeping the value (short-circuit `or`). |
 | CALL | u16 function, u16 argc | `arg... -> value` | Call a function; arguments become its first locals. |
 | CALL_BUILTIN | u8 builtin, u8 argc | `arg... -> value` | Call a builtin: `print`, `len`, `int`, `float`, `assert`, or a math builtin. |
-| RETURN | | `value ->` | Release frame locals and return value to the caller. |
+| RETURN | | `value ->` | Release frame locals and operand temporaries below the value, then return value to the caller. The `?` early return relies on this to fire mid-expression. |
 | BUILD_ARRAY | u16 count | `value... -> array` | Build an array from count values, in order. |
 | BUILD_STRUCT | u16 struct, u16 count, count u16 field indexes | `value... -> struct` | Build a struct; values are in source order and each field index says where it lands. |
 | INDEX_LOAD | | `array int -> value` | Bounds-checked element load, retained. |

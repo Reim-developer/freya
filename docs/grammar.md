@@ -218,7 +218,9 @@ power       = unary [ "**" power ] ;
 unary       = ("-" | "+" | "~" | "not") unary | postfix ;
 postfix     = primary { "(" [ args ] ")" | "[" expr "]"
               | "[" [ expr ] ".." [ expr ] "]" | "." ident
-              | "." ident [ type-args ] "(" [ args ] ")" } ;
+              | "." int-literal
+              | "." ident [ type-args ] "(" [ args ] ")"
+              | "?" } ;
 primary     = int-literal | float-literal | string-literal
             | "true" | "false" | ident
             | ident [ type-args ] "{" field-inits "}"
@@ -264,7 +266,7 @@ Operator precedence, loosest to tightest:
 | 12 | `*` `/` `%` `//` | left |
 | 13 | `**` | right |
 | 14 | unary `-` `+` `~` `not` | right |
-| 15 | call, index, slice, field, method call | left |
+| 15 | call, index, slice, field, tuple index, method call, `?` propagation | left |
 
 Range binds tighter than membership and equality, so `3 in 1..4` and
 `r == 2..5` group the range first. Exponent binds tighter than a
@@ -444,6 +446,37 @@ end
   form; print the elements.
 - A struct must not contain itself by value through a tuple
   element, exactly as through a direct field.
+
+## Error propagation with ?
+
+```text
+function parse_positive(text: string) -> Result<int, string>:
+	let value: int = text.parse_int()?
+	if value <= 0:
+		return Err("not positive")
+	end
+	return Ok(value)
+end
+```
+
+- Postfix `expr?` unwraps `Option<T>` to `T` or `Result<T, E>`
+  to `T`. On `None` or `Err(error)` the enclosing function returns
+  immediately with `None` or `Err(error)`; the error value is
+  carried through unchanged. There is no implicit error
+  conversion.
+- The enclosing function (or lambda) must return `Option<U>` for
+  an `Option` operand, or `Result<U, E>` with the same error type
+  `E` for a `Result` operand. Any other combination, and `?` on a
+  non-`Option`/`Result` value, is a type error. `U` need not equal
+  `T`.
+- `?` is written adjacent to its operand with no whitespace:
+  `f()?`, `value?`. The conditional operator keeps whitespace
+  before its `?`: `cond ? a : b`. Adjacency is what distinguishes
+  the two; `cond? a : b` parses as propagation and is an error.
+- `?` may appear anywhere an expression may, including
+  mid-expression (`"prefix-" + maybe()? + "-suffix"`). The early
+  return releases locals, operand temporaries, and performs
+  `var self` write-back exactly like an explicit `return`.
 
 ## Methods and the iterator protocol
 

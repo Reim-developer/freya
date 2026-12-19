@@ -855,11 +855,60 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
     case FREYA_EXPR_MATCH:
         compile_match(compiler, expr->left, &expr->arms, 1, expr->span);
         break;
-    case FREYA_EXPR_TRY:
     case FREYA_EXPR_INTERPOLATE:
         compile_error(compiler, expr->span, "unsupported expression");
         emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
         break;
+    case FREYA_EXPR_TRY: {
+        /* Evaluate the operand once into a hidden local. Some/Ok
+           yields the payload; None/Err constructs the enclosing
+           function's return value and returns immediately. RETURN
+           releases locals and any operand-stack temporaries below
+           the result, so ? is safe mid-expression. */
+        size_t mark = compiler->local_count;
+        size_t slot;
+        size_t fail_jump;
+        size_t end_jump;
+        int index = expr->try_return == NULL
+                        ? -1
+                        : find_enum_index(compiler,
+                                          expr->try_return->struct_name);
+        scope_enter(compiler);
+        compile_expr(compiler, expr->left);
+        slot = declare_local(compiler, NULL);
+        emit_store_local(compiler, slot, expr->span);
+        emit_load_local(compiler, slot, expr->span);
+        emit_op(compiler, FREYA_OPCODE_ENUM_TAG, expr->span);
+        emit_constant(compiler, freya_value_int(0), expr->span);
+        emit_op(compiler, FREYA_OPCODE_EQ_INT, expr->span);
+        fail_jump = emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
+                              expr->span);
+        emit_load_local(compiler, slot, expr->span);
+        emit_op(compiler, FREYA_OPCODE_ENUM_PAYLOAD, expr->span);
+        end_jump = emit_jump(compiler, FREYA_OPCODE_JUMP, expr->span);
+        patch_jump(compiler, fail_jump);
+        if (expr->try_is_result) {
+            emit_load_local(compiler, slot, expr->span);
+            emit_op(compiler, FREYA_OPCODE_ENUM_PAYLOAD, expr->span);
+        } else {
+            emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
+        }
+        if (index < 0) {
+            compile_error(compiler, expr->span,
+                          "unknown Option/Result instantiation for ?");
+            index = 0;
+        }
+        emit_op(compiler, FREYA_OPCODE_BUILD_ENUM, expr->span);
+        emit_u16(compiler, (size_t)index, expr->span);
+        emit_u16(compiler, expr->variant_index, expr->span);
+        emit_releases_from(compiler,
+                           compiler->current_is_method ? 1 : 0,
+                           expr->span);
+        emit_op(compiler, FREYA_OPCODE_RETURN, expr->span);
+        patch_jump(compiler, end_jump);
+        scope_leave(compiler, mark, expr->span);
+        break;
+    }
     case FREYA_EXPR_METHOD_CALL: {
         int index;
         if (expr->core_method >= 0) {

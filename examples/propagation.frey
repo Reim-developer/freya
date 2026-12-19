@@ -1,0 +1,13 @@
+function parse_positive(text: string) -> Result<int, string>:
+	let value: int = text.parse_int()?
+	if value <= 0:
+		return Err("not positive")
+	end
+	return Ok(value)
+end
+
+function main() -> void:
+	print(parse_positive("42").unwrap_or(-1))
+	print(parse_positive("x").unwrap_or(-1))
+	print(parse_positive("-3").is_err())
+end

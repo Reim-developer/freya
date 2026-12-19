@@ -33,6 +33,7 @@ freya run examples/closures.frey
 freya run examples/adapters.frey
 freya run examples/core.frey
 freya run examples/tuples.frey
+freya run examples/propagation.frey
 ```
 
 `run` type-checks, compiles, and executes `main`;
@@ -82,6 +83,10 @@ ctest --test-dir build
   `enumerate`, and `zip` build an `Iterator<T>`; `collect`, `count`,
   `sum`, `any`, `all`, `find`, `for_each`, and `fold`/`reduce` consume it.
   `for` also iterates an `Iterator<T>` directly.
+- Postfix `expr?` propagates `None`/`Err` from the enclosing
+  function, which must return a matching `Option`/`Result` type.
+  It is written adjacent to its operand (`f()?`); the conditional
+  keeps whitespace (`cond ? a : b`).
 - Core methods cover `Option`/`Result` (`is_some`, `is_none`,
   `is_ok`, `is_err`, `unwrap_or`, `expect`, `map`, `and_then`),
   arrays (`push`, `pop`, `insert`, `remove`, `contains`, stable
