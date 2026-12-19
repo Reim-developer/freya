@@ -5,7 +5,8 @@ small: rules_cc for the C targets, rules_python for the end-to-end
 and documentation test drivers, rules_pkg for the distribution
 archive, platforms for platform constraints, and
 hermetic_cc_toolchain (zig cc) for the cross-compiled tier-2 CI
-targets. The zig toolchains are not registered here, so ordinary
+targets, and yyjson for the native JSON parser/stringifier
+behind std.json_parse and std.json_stringify. The zig toolchains are not registered here, so ordinary
 builds always use the host compiler (GCC, Clang, or MSVC); cross
 builds opt in explicitly with --extra_toolchains and --platforms,
 as documented in CONTRIBUTING.md.
@@ -17,6 +18,7 @@ module(
 )
 
 bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "yyjson", version = "0.10.0")
 bazel_dep(name = "rules_cc", version = "0.2.31")
 bazel_dep(name = "rules_pkg", version = "1.4.0")
 bazel_dep(name = "rules_python", version = "2.5.2")

@@ -100,6 +100,12 @@ enum: `JsonValue::Null`, `JsonValue::Bool(bool)`,
   hand-built deep values, and cyclic objects (a map containing
   itself through `JsonValue::Object`) fail explicitly instead of
   overflowing the stack or looping forever.
+- Parsing and stringifying run in yyjson behind a thin wrapper
+  that preserves the semantics above. Parse failures are
+  `Err("invalid JSON at byte N: ...")` with the byte offset of
+  the failure, including invalid UTF-8. The typed surface for
+  import is `std/json.typed.freya` (`parse`, `stringify`); the
+  helpers in `std/json.frey` are written in Freya on top.
 
 ```freya run
 function main() -> void:

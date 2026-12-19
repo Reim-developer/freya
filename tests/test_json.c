@@ -80,14 +80,15 @@ static void test_string_escapes_and_unicode(void) {
              SHOW);
     expect_no_leak(source,
                    "\"a\\\"b/c\\n\\t\xc3\xa9\xf0\x9f\x98\x80\"\n"
-                   "\"\\u0001\\u001f\"\n"
-                   "invalid JSON at byte 12: lone high surrogate "
-                   "in \\u escape\n"
-                   "invalid JSON at byte 12: lone low surrogate "
-                   "in \\u escape\n"
-                   "invalid JSON at byte 6: invalid escape in "
-                   "string\n"
-                   "invalid JSON at byte 13: unterminated string\n");
+                   "\"\\u0001\\u001F\"\n"
+                   "invalid JSON at byte 12: no low surrogate "
+                   "in string\n"
+                   "invalid JSON at byte 6: invalid high "
+                   "surrogate in string\n"
+                   "invalid JSON at byte 6: invalid escaped "
+                   "character in string\n"
+                   "invalid JSON at byte 13: unexpected end "
+                   "of data\n");
 }
 
 static void test_invalid_inputs(void) {
@@ -117,30 +118,33 @@ static void test_invalid_inputs(void) {
     expect_no_leak(source,
                    "invalid JSON at byte 0: unexpected end of JSON "
                    "input\n"
-                   "invalid JSON at byte 6: unexpected character "
-                   "in JSON input\n"
-                   "invalid JSON at byte 8: expected a string key "
-                   "in object\n"
-                   "invalid JSON at byte 5: expected ':' in object\n"
-                   "invalid JSON at byte 6: unexpected character "
-                   "in JSON input\n"
+                   "invalid JSON at byte 5: trailing comma "
+                   "is not allowed\n"
+                   "invalid JSON at byte 7: trailing comma "
+                   "is not allowed\n"
+                   "invalid JSON at byte 5: unexpected character, "
+                   "expected a colon after object key\n"
+                   "invalid JSON at byte 6: unexpected character, "
+                   "expected a valid JSON value\n"
                    "invalid JSON at byte 4: trailing characters "
                    "after the JSON value\n"
-                   "invalid JSON at byte 1: trailing characters "
-                   "after the JSON value\n"
-                   "invalid JSON at byte 2: invalid number: digit "
-                   "required after decimal point\n"
-                   "invalid JSON at byte 0: unexpected character "
-                   "in JSON input\n"
-                   "invalid JSON at byte 0: unexpected character "
-                   "in JSON input\n"
-                   "invalid JSON at byte 2: invalid number: digit "
-                   "required in exponent\n"
+                   "invalid JSON at byte 0: number with leading "
+                   "zero is not allowed\n"
+                   "invalid JSON at byte 2: unexpected end "
+                   "of data\n"
+                   "invalid JSON at byte 0: unexpected character, "
+                   "expected a valid root value\n"
+                   "invalid JSON at byte 0: unexpected character, "
+                   "expected a valid root value\n"
+                   "invalid JSON at byte 2: unexpected end "
+                   "of data\n"
                    "invalid JSON at byte 0: number is out of "
                    "float range\n"
-                   "invalid JSON at byte 0: invalid literal\n"
-                   "invalid JSON at byte 0: invalid literal\n"
-                   "invalid JSON at byte 2: unescaped control "
+                   "invalid JSON at byte 3: unexpected end "
+                   "of data\n"
+                   "invalid JSON at byte 0: invalid literal, "
+                   "expected a valid literal such as 'null'\n"
+                   "invalid JSON at byte 2: unexpected control "
                    "character in string\n");
 }
 
@@ -212,7 +216,8 @@ static void test_construct_match_and_propagate(void) {
         "1\n"
         "[1.5,null,true,\"s\"]\n"
         "[3]\n"
-        "invalid JSON at byte 0: invalid literal\n");
+        "invalid JSON at byte 0: invalid literal, expected a "
+        "valid literal such as 'null'\n");
 }
 
 static void test_stringify_hostile_values(void) {
@@ -297,6 +302,41 @@ static void test_type_errors(void) {
                  "is not generic");
 }
 
+static void test_hostile_inputs(void) {
+    char source[8192];
+    snprintf(source, sizeof source,
+             "%s"
+             "function main() -> void:\n"
+             /* Escaped and literal spellings of one key collide:
+                last value, first position. */
+             "\tshow(\"{{\\\"\\\\u0061\\\": 1, \\\"a\\\": 2, "
+             "\\\"\\\\u0061\\\": 3}\")\n"
+             /* Deep objects hit the same cap as deep arrays. */
+             "\tshow(\"{{\\\"a\\\":\" * 129 + \"1\" + \"}\" * 129)\n"
+             /* A syntax error before the depth cap wins over it. */
+             "\tshow(\"[,\" + \"[\" * 200)\n"
+             /* Exponent overflow and underflow. */
+             "\tshow(\"-1e999\")\n"
+             "\tshow(\"1e-999\")\n"
+             /* Every C0 control, escaped, round-trips escaped. */
+             "\tshow(\"\\\"\\\\u0000\\\\u0001\\\\u001f\\\"\")\n"
+             /* Embedded NUL in a key and value. */
+             "\tshow(\"{{\\\"a\\\\u0000b\\\": \\\"c\\\\u0000d\\\"}\")\n"
+             "end\n",
+             SHOW);
+    expect_no_leak(source,
+                   "{\"a\":3}\n"
+                   "invalid JSON at byte 640: JSON nesting is "
+                   "deeper than 128\n"
+                   "invalid JSON at byte 1: unexpected character, "
+                   "expected a valid JSON value\n"
+                   "invalid JSON at byte 0: number is out of "
+                   "float range\n"
+                   "0\n"
+                   "\"\\u0000\\u0001\\u001F\"\n"
+                   "{\"a\\u0000b\":\"c\\u0000d\"}\n");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_roundtrip);
@@ -307,5 +347,6 @@ int main(void) {
     RUN_TEST(test_stringify_hostile_values);
     RUN_TEST(test_number_precision_is_float);
     RUN_TEST(test_type_errors);
+    RUN_TEST(test_hostile_inputs);
     return UNITY_END();
 }

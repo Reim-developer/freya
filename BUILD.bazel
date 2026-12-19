@@ -77,7 +77,10 @@ STACK_LINKOPTS = select({
 # (see src/module/loader.c and docs/stdlib/index.md).
 filegroup(
     name = "std_files",
-    srcs = glob(["std/*.frey"]),
+    srcs = glob([
+        "std/*.frey",
+        "std/*.typed.freya",
+    ]),
     visibility = ["//visibility:public"],
 )
 
@@ -238,7 +241,10 @@ cc_library(
     includes = ["include"],
     linkstatic = True,
     visibility = ["//visibility:public"],
-    deps = [":freya_bytecode"],
+    deps = [
+        ":freya_bytecode",
+        "@yyjson",
+    ],
 )
 
 cc_library(
@@ -307,7 +313,7 @@ cc_binary(
     data = [":std_files"],
     defines = DEFINES,
     linkopts = STACK_LINKOPTS,
-    # Static-link dependencies into the shipped binary.
+    # Static-link dependencies (yyjson) into the shipped binary.
     linkstatic = True,
     visibility = ["//visibility:public"],
     deps = [

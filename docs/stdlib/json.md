@@ -1,7 +1,9 @@
 # std/json
 
 `JsonValue` helpers over the native `std.json_parse` and
-`std.json_stringify` primitives, written in Freya. JSON semantics
+`std.json_stringify` primitives, written in Freya. The native
+hot path (yyjson) is declared for import in
+`std/json.typed.freya` as `parse` and `stringify`. JSON semantics
 (numbers as `float`, insertion order, strict parsing, the 128
 nesting cap) are specified in
 [The native std namespace](native.md#jsonvalue-and-json-semantics).

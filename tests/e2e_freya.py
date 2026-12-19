@@ -127,7 +127,7 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "{\"name\":\"freya\",\"tags\":"
                         "[1,2.5,true,null]}\n\"freya\"\n"
                         "invalid JSON at byte 3: unexpected end "
-                        "of JSON input\n"),
+                        "of data\n"),
                        ("patterns.frey",
                         "zero\nbig\nsmall\ninner none\nnone\n"
                         "named\n7\nmid\nnegative\n1\nyes\n18\n"
@@ -701,7 +701,7 @@ with tempfile.TemporaryDirectory() as directory:
                               / "std_test.frey")], cwd=directory)
     check("std tests from foreign cwd", result.returncode == 0
           and result.stdout.endswith(
-              "82 passed, 0 failed, 0 skipped\n")
+              "84 passed, 0 failed, 0 skipped\n")
           and "FAILED" not in result.stdout,
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")

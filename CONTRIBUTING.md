@@ -17,8 +17,9 @@ the path. The build is C11. Dependencies are declared in
 `MODULE.bazel` (Bzlmod) and fetched by Bazel: rules_cc,
 rules_python (the end-to-end and documentation test drivers run
 on a hermetic Python), rules_pkg (the distribution archive),
-platforms, hermetic_cc_toolchain (cross-compilation, below), and
-Unity, the C test framework, as a pinned archive.
+platforms, hermetic_cc_toolchain (cross-compilation, below),
+yyjson (the native JSON parser and stringifier), and Unity, the
+C test framework, as a pinned archive.
 
 Named configurations live in `.bazelrc`:
 
@@ -92,6 +93,28 @@ bazel build --config=linux_arm64_musl //:freya
 Tier 3: build-only, checked when a clean cross target exists and
 never blocking. There are no tier-3 targets yet; adding one means
 adding its config and CI job in the same change.
+
+## Standard library model
+
+The standard library follows the Python hybrid model. Algorithms
+and high-level API are written in Freya under `std/*.frey`, where
+they are readable, testable with the native test runner, and free
+of native-code risk. Hot paths are native C, exposed to Freya
+through a typed stub: a `.typed.freya` module whose typed
+declarations are the user-facing surface of the native code.
+
+JSON is the first example. Parsing and stringifying run in
+yyjson (a Bzlmod dependency, never copied source) behind the
+`std.json_parse` and `std.json_stringify` primitives, with a thin
+C wrapper preserving Freya semantics: the 128 nesting cap,
+duplicate keys taking the last value at the first position,
+numbers as `float` with their precision limits, and explicit
+byte offsets in parse errors. `std/json.typed.freya` declares
+that native surface for import, and `std/json.frey` holds the
+high-level helpers written in Freya. A new native hot path
+follows the same shape: native implementation, `.typed.freya`
+stub, Freya helpers on top, and differential tests against the
+behavior it replaces.
 
 ## Architecture
 

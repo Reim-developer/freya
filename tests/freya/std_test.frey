@@ -10,6 +10,7 @@ import "std/option.frey" as option
 import "std/result.frey" as result
 import "std/iter.frey" as iter
 import "std/json.frey" as json
+import "std/json.typed.freya" as json_native
 import "std/path.frey" as path
 import "std/random.frey" as random
 import "std/time.frey" as time
@@ -334,6 +335,13 @@ test "json is_null":
 	assert_true(json.is_null(JsonValue::Null))
 end
 
+test "json typed stub parse":
+	assert_eq(json_native.stringify(json_native.parse("[1, 2]").expect("parses")), "[1,2]")
+end
+
+test "json typed stub error":
+	assert_true(json_native.parse("nope").is_err())
+end
 
 # path
 
