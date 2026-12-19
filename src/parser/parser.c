@@ -3,7 +3,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FREYA_MAX_EXPR_DEPTH 256
+/* Each nesting level recurses through the whole precedence chain
+   (parse_expr down to parse_primary), so the depth limit is also a
+   stack budget: 256 levels overflow the 1 MiB default Windows
+   stack in test_hostile, while 64 stays well inside it on every
+   platform and is far beyond hand-written nesting. */
+#define FREYA_MAX_EXPR_DEPTH 64
 
 typedef struct {
     FreyaArena *arena;
@@ -1070,6 +1075,10 @@ static FreyaExpr *parse_primary(Parser *parser) {
     FreyaExpr *expr;
     if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
         error_at(parser, token->span, "expression is nested too deeply");
+        if (!check(parser, FREYA_TOK_EOF) &&
+            !check(parser, FREYA_TOK_NEWLINE)) {
+            advance(parser); /* guarantee recovery makes progress */
+        }
         return new_expr(parser, FREYA_EXPR_INT, token->span);
     }
     switch (token->kind) {
@@ -1312,6 +1321,14 @@ static FreyaExpr *parse_primary(Parser *parser) {
 static FreyaExpr *parse_postfix(Parser *parser) {
     FreyaExpr *expr = parse_primary(parser);
     for (;;) {
+        /* Once the depth limit has fired, do not let postfix calls
+           or indexing recurse further during error recovery: each
+           remaining '(' would otherwise nest another
+           parse_call_args chain and overflow the stack on hostile
+           input such as thousands of open parentheses. */
+        if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
+            return expr;
+        }
         if (check(parser, FREYA_TOK_LT) &&
             (expr->kind == FREYA_EXPR_NAME ||
              (expr->kind == FREYA_EXPR_FIELD &&

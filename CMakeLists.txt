@@ -63,6 +63,12 @@ endif()
 
 add_executable(freya src/cli.c)
 target_link_libraries(freya PRIVATE freya_core)
+if(MSVC)
+  # Recursive descent, checking, and compilation recurse over the
+  # AST; reserve the same 8 MiB main-thread stack Linux gives by
+  # default instead of the 1 MiB Windows default.
+  target_link_options(freya PRIVATE /STACK:8388608)
+endif()
 
 # The Freya-written standard library ships as std/*.frey sources.
 # Copy them next to the binary in the build tree so
@@ -93,6 +99,7 @@ foreach(test_name test_lexer test_parser test_checker test_generics test_modules
   add_executable(${test_name} tests/${test_name}.c)
   target_link_libraries(${test_name} PRIVATE freya_core unity)
   if(MSVC)
+    target_link_options(${test_name} PRIVATE /STACK:8388608)
     target_compile_options(${test_name} PRIVATE /W4 /WX /utf-8)
     target_compile_definitions(${test_name} PRIVATE
       _CRT_SECURE_NO_WARNINGS)
@@ -111,6 +118,7 @@ if(regression_sources)
   )
   target_link_libraries(test_regressions PRIVATE freya_core unity)
   if(MSVC)
+    target_link_options(test_regressions PRIVATE /STACK:8388608)
     target_compile_options(test_regressions PRIVATE /W4 /WX /utf-8)
     target_compile_definitions(test_regressions PRIVATE
       _CRT_SECURE_NO_WARNINGS)
