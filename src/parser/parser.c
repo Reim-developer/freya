@@ -1,5 +1,7 @@
 #include "freya/parser.h"
 
+#include <errno.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1071,6 +1073,28 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
     return expr;
 }
 
+/* One format-spec number from digit text, clamped to INT_MAX.
+   The checker rejects width and precision above 1000, so clamping
+   preserves the diagnostic for every out-of-range value instead
+   of overflowing int the way atoi did. */
+static int parse_format_number(const char *text) {
+    char *end = NULL;
+    long value;
+    errno = 0;
+    value = strtol(text, &end, 10);
+    if (errno == ERANGE || value > INT_MAX) {
+        return INT_MAX;
+    }
+    if (end == text || value < 0) {
+        return -1;
+    }
+    return (int)value;
+}
+
+static int clamp_format_value(int64_t value) {
+    return value > INT_MAX ? INT_MAX : (int)value;
+}
+
 static FreyaExpr *parse_primary(Parser *parser) {
     const FreyaToken *token = peek(parser);
     FreyaExpr *expr;
@@ -1158,21 +1182,23 @@ static FreyaExpr *parse_primary(Parser *parser) {
                        into width and precision. */
                     const char *text = advance(parser)->text;
                     const char *dot = strchr(text, '.');
-                    spec->format_width = atoi(text);
+                    spec->format_width = parse_format_number(text);
                     spec->format_precision =
-                        dot == NULL ? -1 : atoi(dot + 1);
+                        dot == NULL ? -1
+                                    : parse_format_number(dot + 1);
                 } else if (check(parser, FREYA_TOK_INT) &&
                            peek(parser)->literal_kind ==
                                FREYA_TYPE_INT) {
-                    spec->format_width = (int)advance(parser)->int_value;
+                    spec->format_width =
+                        clamp_format_value(advance(parser)->int_value);
                 }
                 if (spec->format_precision < 0 &&
                     match(parser, FREYA_TOK_DOT)) {
                     if (check(parser, FREYA_TOK_INT) &&
                         peek(parser)->literal_kind ==
                             FREYA_TYPE_INT) {
-                        spec->format_precision =
-                            (int)advance(parser)->int_value;
+                        spec->format_precision = clamp_format_value(
+                            advance(parser)->int_value);
                     } else {
                         error_at(parser, peek(parser)->span,
                                  "format precision must be an integer");
