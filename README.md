@@ -34,6 +34,7 @@ freya run examples/adapters.frey
 freya run examples/core.frey
 freya run examples/tuples.frey
 freya run examples/propagation.frey
+freya run examples/arguments.frey
 ```
 
 `run` type-checks, compiles, and executes `main`;
@@ -72,6 +73,10 @@ ctest --test-dir build
   Functions, constants, and type aliases cross modules the same way.
   Import paths are relative to the importing file; import cycles are
   an error. See [examples/generics/](examples/generics/).
+- Parameters may have literal defaults, calls may name arguments
+  (`greet(punct: "?")`), and the last parameter may be variadic
+  (`values: int...`, collected into an array). Function values
+  always take every argument explicitly.
 - Closures: `fn(x: int) -> int => x + 1` or a block lambda ending in
   `end`. Named functions are values (`let f: fn(int) -> int = double`;
   generic functions need explicit type arguments, `identity<int>`).

@@ -572,6 +572,7 @@ static void rewrite_type(Rewrite *rewrite, FreyaType *type) {
 }
 
 static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt);
+static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr);
 static void rewrite_block(Rewrite *rewrite, FreyaVec *body) {
     size_t mark = rewrite->locals.count;
     size_t i;
@@ -587,6 +588,7 @@ static void rewrite_function_body(Rewrite *rewrite, FreyaFunction *function) {
     for (i = 0; i < function->params.count; i++) {
         FreyaParam *param = (FreyaParam *)freya_vec_get(&function->params, i);
         rewrite_type(rewrite, param->type);
+        rewrite_expr(rewrite, param->default_value);
         rewrite_push_local(rewrite, param->name);
     }
     rewrite_block(rewrite, &function->body);

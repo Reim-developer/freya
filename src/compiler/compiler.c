@@ -547,6 +547,16 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
     }
     for (i = 0; i < expr->args.count; i++) {
         compile_expr(compiler, *(FreyaExpr **)freya_vec_get(&expr->args, i));
+        if (expr->pack_variadic && expr->variadic_count > 0 &&
+            i + 1 == expr->args.count) {
+            /* Trailing variadic elements pack into one array. */
+            emit_op(compiler, FREYA_OPCODE_BUILD_ARRAY, expr->span);
+            emit_u16(compiler, expr->variadic_count, expr->span);
+        }
+    }
+    if (expr->pack_variadic && expr->variadic_count == 0) {
+        emit_op(compiler, FREYA_OPCODE_BUILD_ARRAY, expr->span);
+        emit_u16(compiler, 0, expr->span);
     }
     {
         FreyaBuiltin builtin;
@@ -585,7 +595,11 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
         }
         emit_op(compiler, FREYA_OPCODE_CALL, expr->span);
         emit_u16(compiler, (size_t)index, expr->span);
-        emit_u16(compiler, expr->args.count, expr->span);
+        emit_u16(compiler,
+                 expr->pack_variadic
+                     ? expr->args.count - expr->variadic_count + 1
+                     : expr->args.count,
+                 expr->span);
     }
 }
 
@@ -943,6 +957,10 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
             compile_expr(compiler,
                          *(FreyaExpr **)freya_vec_get(&expr->args, i));
         }
+        if (expr->pack_variadic) {
+            emit_op(compiler, FREYA_OPCODE_BUILD_ARRAY, expr->span);
+            emit_u16(compiler, expr->variadic_count, expr->span);
+        }
         if (expr->left->kind == FREYA_EXPR_NAME) {
             size_t slot;
             if (resolve_local(compiler, expr->left->text, &slot)) {
@@ -955,7 +973,11 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
         }
         emit_op(compiler, FREYA_OPCODE_CALL_METHOD, expr->span);
         emit_u16(compiler, (size_t)index, expr->span);
-        emit_u16(compiler, expr->args.count + 1, expr->span);
+        emit_u16(compiler,
+                 expr->pack_variadic
+                     ? expr->args.count - expr->variadic_count + 2
+                     : expr->args.count + 1,
+                 expr->span);
         emit_u16(compiler, writeback, expr->span);
         break;
     }
@@ -1640,7 +1662,8 @@ static void compile_function(Compiler *compiler,
     for (i = 0; i < function->params.count; i++) {
         const FreyaParam *param =
             (const FreyaParam *)freya_vec_get(&function->params, i);
-        out->param_kinds[i] = param->type->kind;
+        out->param_kinds[i] = param->is_variadic ? FREYA_TYPE_ARRAY
+                                                 : param->type->kind;
     }
     compiler->chunk = &out->chunk;
     compiler->local_count = 0;

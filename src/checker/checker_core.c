@@ -61,6 +61,12 @@ FreyaType *freya_checker_function_type(FreyaChecker *checker,
             param = freya_checker_substitute_type(
                 checker, param, &function->type_params, type_args);
         }
+        if (((const FreyaParam *)freya_vec_get(&function->params, i))
+                ->is_variadic) {
+            /* A variadic function as a value takes the collected
+               array explicitly: fn(T[]) for values: T... */
+            param = array_of(checker, param, function->span);
+        }
         FREYA_VEC_PUSH(checker->arena, &type->params, FreyaType *, param);
     }
     type->return_type = function->return_type;

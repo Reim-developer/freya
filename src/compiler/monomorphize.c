@@ -361,6 +361,10 @@ static FreyaExpr *clone_expr(Mono *mono, const FreyaExpr *expr,
             FreyaParam param =
                 *(FreyaParam *)freya_vec_get(&expr->lambda->params, i);
             param.type = clone_type(mono, param.type, params, args);
+            if (param.default_value != NULL) {
+                param.default_value =
+                    clone_expr(mono, param.default_value, params, args);
+            }
             FREYA_VEC_PUSH(mono->arena, &function->params, FreyaParam, param);
         }
         function->captures = result->captures;
@@ -760,10 +764,10 @@ static void rewrite_function(Mono *mono, FreyaFunction *function) {
     size_t i;
     rewrite_type(mono, function->return_type, function->file);
     for (i = 0; i < function->params.count; i++) {
-        rewrite_type(mono,
-                     ((FreyaParam *)freya_vec_get(&function->params, i))
-                         ->type,
-                     function->file);
+        FreyaParam *param =
+            (FreyaParam *)freya_vec_get(&function->params, i);
+        rewrite_type(mono, param->type, function->file);
+        rewrite_expr(mono, param->default_value, function->file);
     }
     for (i = 0; i < function->body.count; i++) {
         rewrite_stmt(mono,
@@ -986,6 +990,11 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
                 FreyaParam copy = *param;
                 copy.type = clone_type(&mono, param->type,
                                        &decl->type_params, &request.args);
+                if (copy.default_value != NULL) {
+                    copy.default_value = clone_expr(
+                        &mono, copy.default_value, &decl->type_params,
+                        &request.args);
+                }
                 FREYA_VEC_PUSH(arena, &clone.params, FreyaParam, copy);
             }
             for (i = 0; i < decl->body.count; i++) {

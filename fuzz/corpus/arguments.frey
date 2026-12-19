@@ -1,0 +1,17 @@
+function greet(name: string = "world", punct: string = "!") -> string:
+	return "hello, " + name + punct
+end
+
+function sum(values: int...) -> int:
+	var total: int = 0
+	for v: int in values:
+		total += v
+	end
+	return total
+end
+
+function main() -> void:
+	print(greet())
+	print(greet(punct: "?"))
+	print(sum(1, 2, 3, 4))
+end

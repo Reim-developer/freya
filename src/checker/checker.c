@@ -925,11 +925,80 @@ static void validate_function_signature(FreyaChecker *checker,
              function->name);
     }
     freya_checker_validate_type(checker, function->return_type, 1, "a return type");
+    {
+        int seen_default = 0;
+        for (j = 0; j < function->params.count; j++) {
+            FreyaParam *param =
+                (FreyaParam *)freya_vec_get(&function->params, j);
+            if (param->is_variadic &&
+                j + 1 != function->params.count) {
+                freya_checker_diag(
+                    checker, param->span,
+                    "variadic parameter '%s' must be the last "
+                    "parameter of '%s'",
+                    param->name, function->name);
+            }
+            if (param->is_variadic && param->default_value != NULL) {
+                freya_checker_diag(
+                    checker, param->span,
+                    "variadic parameter '%s' cannot have a default "
+                    "value",
+                    param->name);
+            }
+            if (param->default_value != NULL) {
+                seen_default = 1;
+            } else if (!param->is_variadic && seen_default) {
+                freya_checker_diag(
+                    checker, param->span,
+                    "parameter '%s' without a default follows a "
+                    "parameter with a default in '%s'; parameters "
+                    "with defaults must come last",
+                    param->name, function->name);
+            }
+        }
+    }
     for (j = 0; j < function->params.count; j++) {
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&function->params, j);
         size_t k;
         freya_checker_validate_type(checker, param->type, 0, "a parameter");
+        if (param->default_value != NULL) {
+            FreyaExpr *value = param->default_value;
+            FreyaTypeKind literal_kind = FREYA_TYPE_ERROR;
+            if (value->kind == FREYA_EXPR_INT) {
+                literal_kind = FREYA_TYPE_INT;
+            } else if (value->kind == FREYA_EXPR_FLOAT) {
+                literal_kind = FREYA_TYPE_FLOAT;
+            } else if (value->kind == FREYA_EXPR_BOOL) {
+                literal_kind = FREYA_TYPE_BOOL;
+            } else if (value->kind == FREYA_EXPR_STRING) {
+                literal_kind = FREYA_TYPE_STRING;
+            } else if (value->kind == FREYA_EXPR_UNARY &&
+                       value->op == FREYA_OP_NEG &&
+                       value->left->kind == FREYA_EXPR_INT) {
+                literal_kind = FREYA_TYPE_INT;
+            } else if (value->kind == FREYA_EXPR_UNARY &&
+                       value->op == FREYA_OP_NEG &&
+                       value->left->kind == FREYA_EXPR_FLOAT) {
+                literal_kind = FREYA_TYPE_FLOAT;
+            }
+            if (literal_kind == FREYA_TYPE_ERROR) {
+                freya_checker_diag(
+                    checker, value->span,
+                    "default value for parameter '%s' must be a "
+                    "literal (int, float, bool, or string)",
+                    param->name);
+            } else if (param->type->kind != literal_kind) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, value->span,
+                    "default value for parameter '%s' has the wrong "
+                    "type: parameter is %s",
+                    param->name,
+                    freya_type_name(param->type, name_buffer,
+                                    sizeof name_buffer));
+            }
+        }
         for (k = 0; k < j; k++) {
             FreyaParam *other =
                 (FreyaParam *)freya_vec_get(&function->params, k);
@@ -956,7 +1025,15 @@ static void check_function_body(FreyaChecker *checker,
     for (j = 0; j < function->params.count; j++) {
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&function->params, j);
-        freya_checker_declare_symbol_flag(checker, param->name, param->type,
+        FreyaType *local_type = param->type;
+        if (param->is_variadic) {
+            /* Inside the body the variadic parameter is the
+               collected array. */
+            local_type = freya_checker_make_type(checker, FREYA_TYPE_ARRAY,
+                                                 param->span);
+            local_type->elem = param->type;
+        }
+        freya_checker_declare_symbol_flag(checker, param->name, local_type,
                                           param->is_var, param->span,
                                           &param->is_captured);
     }
@@ -1216,6 +1293,13 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
             } else {
                 FreyaParam *self_param =
                     (FreyaParam *)freya_vec_get(&method->params, 0);
+                if (self_param->default_value != NULL ||
+                    self_param->is_variadic) {
+                    freya_checker_diag(
+                        &checker, self_param->span,
+                        "self cannot have a default value or be "
+                        "variadic");
+                }
                 if (strcmp(self_param->name, "self") != 0) {
                     freya_checker_diag(&checker, self_param->span,
                          "the first parameter of method '%s' must be "

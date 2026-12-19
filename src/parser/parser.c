@@ -417,16 +417,28 @@ static FreyaExpr *parse_struct_literal_body(Parser *parser,
 }
 
 
+/* Parses ( [ name ":" ] expr { "," ... } ). Named arguments record
+   the name in arg_names parallel to args (NULL for positional);
+   the checker resolves them against the callee parameters. */
 static void parse_call_args(Parser *parser, FreyaExpr *expr) {
     advance(parser); /* ( */
     skip_newlines(parser);
     if (!check(parser, FREYA_TOK_RPAREN)) {
         for (;;) {
             FreyaExpr *arg;
+            const char *arg_name = NULL;
+            if (check(parser, FREYA_TOK_IDENT) &&
+                peek_at(parser, 1)->kind == FREYA_TOK_COLON) {
+                arg_name = advance(parser)->text;
+                advance(parser); /* : */
+                skip_newlines(parser);
+            }
             parser->depth++;
             arg = parse_expr(parser);
             parser->depth--;
             FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *, arg);
+            FREYA_VEC_PUSH(parser->arena, &expr->arg_names, const char *,
+                           arg_name);
             skip_newlines(parser);
             if (!match(parser, FREYA_TOK_COMMA)) {
                 break;
@@ -557,6 +569,19 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span) {
             param.name = param_name->text;
             param.span = param_name->span;
             param.type = parse_type(parser);
+            if (check(parser, FREYA_TOK_ELLIPSIS) ||
+                check(parser, FREYA_TOK_ASSIGN)) {
+                error_at(parser, peek(parser)->span,
+                         "lambda parameters cannot have default values "
+                         "or be variadic; function values take every "
+                         "argument explicitly");
+                if (match(parser, FREYA_TOK_ASSIGN)) {
+                    skip_newlines(parser);
+                    parse_expr(parser);
+                } else {
+                    advance(parser);
+                }
+            }
             FREYA_VEC_PUSH(parser->arena, &function->params, FreyaParam, param);
             skip_newlines(parser);
             if (!match(parser, FREYA_TOK_COMMA)) break;
@@ -788,26 +813,7 @@ static FreyaExpr *parse_postfix(Parser *parser) {
                     call->left = name_expr;
                     call->module_alias = alias;
                     call->type_args = type_args;
-                    advance(parser); /* ( */
-                    skip_newlines(parser);
-                    if (!check(parser, FREYA_TOK_RPAREN)) {
-                        for (;;) {
-                            FreyaExpr *arg;
-                            parser->depth++;
-                            arg = parse_expr(parser);
-                            parser->depth--;
-                            FREYA_VEC_PUSH(parser->arena, &call->args,
-                                           FreyaExpr *, arg);
-                            skip_newlines(parser);
-                            if (!match(parser, FREYA_TOK_COMMA)) {
-                                break;
-                            }
-                            skip_newlines(parser);
-                        }
-                    }
-                    skip_newlines(parser);
-                    expect(parser, FREYA_TOK_RPAREN,
-                           "')' after arguments");
+                    parse_call_args(parser, call);
                     expr = call;
                 }
                 continue;
@@ -834,25 +840,7 @@ static FreyaExpr *parse_postfix(Parser *parser) {
             } else {
                 call->left = expr;
             }
-            advance(parser);
-            skip_newlines(parser);
-            if (!check(parser, FREYA_TOK_RPAREN)) {
-                for (;;) {
-                    FreyaExpr *arg;
-                    parser->depth++;
-                    arg = parse_expr(parser);
-                    parser->depth--;
-                    FREYA_VEC_PUSH(parser->arena, &call->args, FreyaExpr *,
-                                   arg);
-                    skip_newlines(parser);
-                    if (!match(parser, FREYA_TOK_COMMA)) {
-                        break;
-                    }
-                    skip_newlines(parser);
-                }
-            }
-            skip_newlines(parser);
-            expect(parser, FREYA_TOK_RPAREN, "')' after arguments");
+            parse_call_args(parser, call);
             expr = call;
             continue;
         }
@@ -1492,6 +1480,15 @@ static void parse_function_into(Parser *parser, FreyaVec *out,
             param.name = param_name->text;
             param.span = param_name->span;
             param.type = parse_type(parser);
+            if (match(parser, FREYA_TOK_ELLIPSIS)) {
+                param.is_variadic = 1;
+            }
+            if (match(parser, FREYA_TOK_ASSIGN)) {
+                skip_newlines(parser);
+                parser->depth++;
+                param.default_value = parse_expr(parser);
+                parser->depth--;
+            }
             FREYA_VEC_PUSH(parser->arena, &function.params, FreyaParam,
                            param);
             skip_newlines(parser);

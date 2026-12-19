@@ -92,6 +92,15 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
                                           int is_expr, FreyaSpan span,
                                           int *all_return_out);
 
+void freya_checker_reject_named_args(FreyaChecker *checker,
+                                     FreyaExpr *expr, const char *what);
+void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
+                                  const FreyaVec *params, size_t offset,
+                                  const FreyaVec *type_params,
+                                  const FreyaVec *type_args,
+                                  const char *callee_kind,
+                                  const char *callee_name);
+
 typedef struct {
     const FreyaImplDecl *impl;
     const FreyaFunction *method;

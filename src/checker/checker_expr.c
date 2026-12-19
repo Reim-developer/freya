@@ -32,6 +32,8 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr) {
             freya_checker_diag(checker, expr->span,
                  "calling a function value takes no type arguments");
         }
+        freya_checker_reject_named_args(checker, expr,
+                                        "a function value");
         if (expr->args.count != callee->params.count) {
             freya_checker_diag(checker, expr->span,
                  "function value expects %zu argument(s), found %zu",
@@ -65,6 +67,11 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr) {
     }
     if (freya_checker_is_builtin_name(name) && expr->type_args.count > 0) {
         freya_checker_diag(checker, expr->span, "builtin '%s' is not generic", name);
+    }
+    if (freya_checker_is_builtin_name(name)) {
+        char what[96];
+        snprintf(what, sizeof what, "builtin '%s'", name);
+        freya_checker_reject_named_args(checker, expr, what);
     }
     if (strcmp(name, "print") == 0) {
         FreyaType *arg_type;
@@ -237,36 +244,9 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr) {
                 *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
                 "a type argument");
         }
-        if (expr->args.count != function->params.count) {
-            freya_checker_diag(checker, expr->span,
-                 "function '%s' expects %zu argument(s), found %zu", name,
-                 function->params.count, expr->args.count);
-        }
-        for (i = 0; i < expr->args.count; i++) {
-            FreyaType *expected = NULL;
-            FreyaType *actual;
-            if (i < function->params.count) {
-                expected = ((const FreyaParam *)freya_vec_get(
-                                &function->params, i))
-                               ->type;
-                if (function->type_params.count > 0 &&
-                    expr->type_args.count ==
-                        function->type_params.count) {
-                    expected = freya_checker_substitute_type(checker, expected,
-                                               &function->type_params,
-                                               &expr->type_args);
-                }
-            }
-            actual = freya_checker_check_expr(
-                checker, *(FreyaExpr **)freya_vec_get(&expr->args, i),
-                expected);
-            if (expected != NULL) {
-                freya_checker_expect_type(checker,
-                            (*(FreyaExpr **)freya_vec_get(&expr->args, i))
-                                ->span,
-                            expected, actual, "argument type mismatch");
-            }
-        }
+        freya_checker_normalize_args(checker, expr, &function->params, 0,
+                                     &function->type_params,
+                                     &expr->type_args, "function", name);
         if (function->type_params.count > 0 &&
             expr->type_args.count == function->type_params.count) {
             return freya_checker_substitute_type(checker, function->return_type,
@@ -653,6 +633,7 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker, FreyaType *scru
 
 static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
                                      FreyaType *expected) {
+    freya_checker_reject_named_args(checker, expr, "an enum variant");
     const FreyaEnumDecl *decl;
     const FreyaEnumVariant *variant = NULL;
     FreyaType *result;
@@ -876,6 +857,8 @@ static FreyaType *check_method_call(FreyaChecker *checker, FreyaExpr *expr) {
     }
     if (!freya_checker_find_method(checker, receiver, expr->text, &match)) {
         FreyaType *core_result = NULL;
+        freya_checker_reject_named_args(checker, expr,
+                                        "a core method or function field");
         if (freya_checker_check_core_method(checker, expr, receiver,
                                             &core_result)) {
             return core_result != NULL
@@ -987,39 +970,9 @@ static FreyaType *check_method_call(FreyaChecker *checker, FreyaExpr *expr) {
             }
         }
     }
-    if (expr->args.count + 1 != match.method->params.count) {
-        freya_checker_diag(checker, expr->span,
-             "method '%s' expects %zu argument(s) after the receiver, "
-             "found %zu",
-             expr->text,
-             match.method->params.count == 0
-                 ? 0
-                 : match.method->params.count - 1,
-             expr->args.count);
-    }
-    for (i = 0; i < expr->args.count; i++) {
-        FreyaType *expected = NULL;
-        FreyaType *actual;
-        if (i + 1 < match.method->params.count) {
-            expected = ((const FreyaParam *)freya_vec_get(
-                            &match.method->params, i + 1))
-                           ->type;
-            if (params.count > 0 &&
-                expr->type_args.count == params.count) {
-                expected = freya_checker_substitute_type(checker, expected, &params,
-                                           &expr->type_args);
-            }
-        }
-        actual = freya_checker_check_expr(
-            checker, *(FreyaExpr **)freya_vec_get(&expr->args, i),
-            expected);
-        if (expected != NULL) {
-            freya_checker_expect_type(checker,
-                        (*(FreyaExpr **)freya_vec_get(&expr->args, i))
-                            ->span,
-                        expected, actual, "argument type mismatch");
-        }
-    }
+    freya_checker_normalize_args(checker, expr, &match.method->params, 1,
+                                 &params, &expr->type_args, "method",
+                                 expr->text);
     if (params.count > 0 && expr->type_args.count == params.count) {
         return freya_checker_substitute_type(checker, match.method->return_type,
                                &params, &expr->type_args);

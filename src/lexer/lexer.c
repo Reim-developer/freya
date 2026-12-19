@@ -61,7 +61,7 @@ static const Keyword KEYWORDS[] = {
     {"false", FREYA_TOK_FALSE},       {"and", FREYA_TOK_AND},
     {"or", FREYA_TOK_OR},             {"not", FREYA_TOK_NOT},
     {"fn", FREYA_TOK_FN},             {"type", FREYA_TOK_TYPE},
-    {"const", FREYA_TOK_CONST},
+    {"const", FREYA_TOK_CONST},       {"use", FREYA_TOK_USE},
 };
 
 static void lex_ident(Lexer *lx) {
@@ -222,6 +222,7 @@ typedef struct {
 
 /* Longest first so two-character operators win. */
 static const Symbol SYMBOLS[] = {
+    {"...", FREYA_TOK_ELLIPSIS},
     {"**=", FREYA_TOK_POW_ASSIGN}, {"//=", FREYA_TOK_FLOOR_DIV_ASSIGN},
     {"<<=", FREYA_TOK_SHL_ASSIGN}, {">>=", FREYA_TOK_SHR_ASSIGN},
     {"..=", FREYA_TOK_DOTDOTEQ}, {"**", FREYA_TOK_STARSTAR},
@@ -362,6 +363,8 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "'=>'", "'++'", "'--'", "'+='", "'-='",
         "'*='", "'/='", "'%='", "'&='", "'|='",
         "'^='", "'<<='", "'>>='", "'**='", "'//='",
+        "'...'", "'use'", "string interpolation", "string interpolation",
+        "string interpolation",
     };
     if ((size_t)kind < sizeof NAMES / sizeof NAMES[0]) {
         return NAMES[kind];

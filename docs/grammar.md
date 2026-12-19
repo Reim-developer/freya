@@ -21,7 +21,7 @@ function    = "function" ident [ type-params ]
               "(" [ params ] ")" "->" type ":" block "end" ;
 type-params = "<" ident { "," ident } ">" ;
 params      = param { "," param } ;
-param       = [ "var" ] ident ":" type ;
+param       = [ "var" ] ident ":" type [ "..." ] [ "=" literal ] ;
 struct      = "struct" ident [ type-params ] ":"
               { ident ":" type newline } "end" ;
 enum        = "enum" ident [ type-params ] ":"
@@ -239,6 +239,8 @@ primary     = int-literal | float-literal | string-literal
 lambda      = "fn" "(" [ params ] ")" "->" type
               ( "=>" expr | ":" block "end" ) ;
 field-inits = ident ":" expr { "," ident ":" expr } ;
+args        = arg { "," arg } ;
+arg         = [ ident ":" ] expr ;
 ```
 
 A call or struct literal may carry explicit type arguments between
@@ -405,6 +407,55 @@ end
 - Enum values copy by value like structs; the payload is retained
   and released with the enum value. Cycles through an enum payload
   inside an array are collected like any other cycle.
+
+## Default, named, and variadic arguments
+
+```text
+function greet(name: string = "world", punct: string = "!") -> string:
+	return "hello, " + name + punct
+end
+
+function sum(values: int...) -> int:
+	var total: int = 0
+	for v: int in values:
+		total += v
+	end
+	return total
+end
+```
+
+- A parameter may declare a literal default: `name: string =
+  "world"`. Defaults are literals only (`int`, `float`, `bool`,
+  `string`, with a leading `-` on numbers), matching constants;
+  there is no call-site expression to evaluate, so a default
+  cannot observe caller state. Parameters with defaults must come
+  after every required parameter. A required parameter after a
+  defaulted one is a type error at the declaration.
+- Callers may pass arguments by name: `greet(punct: "?")`,
+  `greet(punct: ".", name: "tuple")`. Named arguments must come
+  after all positional arguments. An unknown name, a parameter
+  passed twice, and a missing required argument are type errors.
+  Arguments evaluate in parameter order, regardless of the order
+  named arguments are written in.
+- The last parameter may be variadic: `values: int...` collects
+  the trailing positional arguments into an `int[]` local named
+  `values`. It may follow defaulted parameters, cannot itself
+  have a default, and cannot be passed by name. There is no
+  spread syntax: forwarding is explicit, element by element or by
+  passing the collected array to a function value (below).
+- Named arguments require a named function or an impl method,
+  whose parameter names are known. Builtins, core methods, enum
+  variants, function fields, and function values reject named
+  arguments; pass positionally.
+- A function used as a value takes every argument explicitly:
+  defaults are not applied through a function value, so `greet`
+  above has type `fn(string, string) -> string`. A variadic
+  function value takes the collected array: `sum` has type
+  `fn(int[]) -> int`.
+- Lambda parameters cannot have defaults or be variadic, for the
+  same reason: a lambda is only ever called through its value.
+  `self` cannot have a default or be variadic. `main` still takes
+  no parameters at all.
 
 ## Tuples and destructuring
 
@@ -649,8 +700,6 @@ or `for` pulls elements.
 - String interpolation: concatenation with `+` and explicit
   conversion is the one form; interpolation would need a formatting
   language inside literals.
-- Default, named, and variadic arguments: every call passes every
-  argument explicitly, matching the explicit-semantics rule.
 - Traits and constraints beyond the structural iterator protocol,
   and operator overloading: generic code passes behavior as closure
   arguments instead.
