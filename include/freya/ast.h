@@ -5,6 +5,52 @@
 
 #include <stddef.h>
 
+/* Adding a node kind: every walk below switches or recurses on
+ * these kinds by hand, so a new kind is not done until each
+ * relevant walk handles it (or is shown not to need it).
+ *
+ * FreyaExprKind:
+ *   parser.c            parse_primary / parse_expr produce it
+ *   loader.c            rewrite_expr (name qualification)
+ *   checker_expr.c      check_expr_inner (typing, annotation)
+ *   checker_core.c, checker_dyn.c, checker_traits.c
+ *                       method-call and operator dispatch
+ *   monomorphize.c      clone_expr and rewrite_expr
+ *   compiler.c          compile_expr (bytecode emission)
+ * FreyaStmtKind:
+ *   parser.c            parse_stmt produces it
+ *   loader.c            rewrite_stmt / rewrite_block
+ *   checker.c           check_stmt
+ *   monomorphize.c      clone_stmt and rewrite_stmt
+ *   compiler.c          compile_stmt / compile_block
+ * FreyaPatternKind:
+ *   parser.c            parse_pattern produces it
+ *   loader.c            rewrite_pattern
+ *   checker_patterns.c  validate_pattern and the usefulness
+ *                       (exhaustiveness) matrix walks
+ *   monomorphize.c      clone_pattern (structural: a new child
+ *                       field must be cloned there)
+ *   compiler.c          compile_pattern_test and
+ *                       compile_pattern_bindings
+ * FreyaTypeKind (in freya/core.h, walked through FreyaType):
+ *   parser.c            parse_type produces it
+ *   parser/type.c       freya_type_equal, freya_type_name,
+ *                       freya_type_mangled_name
+ *   loader.c            rewrite_type
+ *   checker.c           freya_checker_validate_type
+ *   checker_patterns.c  substituted
+ *   monomorphize.c      clone_type, rewrite_type, and
+ *                       parse_mangled_type (mangled names)
+ *   compiler.c          emit_zero_value and the reflection
+ *                       snapshot walks
+ * A new declaration kind additionally touches the loader merge
+ * and qualification walks, checker.c declaration validation,
+ * monomorphize.c rewrite_function / rewrite_struct /
+ * rewrite_enum, and compiler.c reflect_snapshot.
+ * The formatter (src/tools/format.c) is token-based and the
+ * JIT eligibility scan is bytecode-based; neither walks the
+ * AST, so neither needs a new kind. */
+
 typedef struct FreyaType {
     FreyaTypeKind kind;
     struct FreyaType *elem; /* array element type */
@@ -100,8 +146,6 @@ typedef enum {
     FREYA_STD_STRING_FROM_BYTES,
     FREYA_STD_JSON_PARSE,
     FREYA_STD_JSON_STRINGIFY,
-    /* Appended after the original ids so existing bytecode keeps
-       its meaning. */
     FREYA_STD_READ_TEXT_FILE,
     FREYA_STD_WRITE_TEXT_FILE,
     /* Controlled reflection primitives; see std/reflect.frey. */
