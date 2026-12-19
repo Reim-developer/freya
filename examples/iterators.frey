@@ -38,7 +38,7 @@ function main() -> void:
 	for x: int in [10, 20, 30]:
 		print(x)
 	end
-	for c: string in "ab":
+	for c: char in "ab":
 		print(c)
 	end
 	for i: int in 0..3:

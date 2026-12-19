@@ -592,6 +592,8 @@ static Matrix specialize_value(Usefulness *ctx, FreyaPattern **rows,
                           inner->text_length) == 0;
         } else if (inner->literal_kind == FREYA_TYPE_U64) {
             keep = inner->uint_value == case_pattern->uint_value;
+        } else if (inner->literal_kind == FREYA_TYPE_CHAR) {
+            keep = inner->int_value == case_pattern->int_value;
         } else {
             keep = inner->float_value == case_pattern->float_value;
         }
@@ -761,6 +763,11 @@ static char *literal_witness(Usefulness *ctx,
     } else if (pattern->literal_kind == FREYA_TYPE_FLOAT ||
                pattern->literal_kind == FREYA_TYPE_F32) {
         snprintf(buffer, sizeof buffer, "%g", pattern->float_value);
+    } else if (pattern->literal_kind == FREYA_TYPE_CHAR) {
+        snprintf(buffer, sizeof buffer, "'%c'",
+                 pattern->int_value >= 32 && pattern->int_value < 127
+                     ? (char)pattern->int_value
+                     : '?');
     } else if (pattern->literal_kind == FREYA_TYPE_U64) {
         snprintf(buffer, sizeof buffer, "%llu",
                  (unsigned long long)pattern->uint_value);
@@ -823,7 +830,8 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
         if (type->kind == FREYA_TYPE_STRING ||
             type->kind == FREYA_TYPE_FLOAT ||
             type->kind == FREYA_TYPE_F32 ||
-            type->kind == FREYA_TYPE_U64) {
+            type->kind == FREYA_TYPE_U64 ||
+            type->kind == FREYA_TYPE_CHAR) {
             const FreyaPattern *inner = unwrap_pattern(first);
             Matrix spec = specialize_value(ctx, rows, nrows, ncols, 0, 0,
                                            inner);
@@ -898,7 +906,8 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
     if (type->kind == FREYA_TYPE_STRING ||
         type->kind == FREYA_TYPE_FLOAT ||
         type->kind == FREYA_TYPE_F32 ||
-        type->kind == FREYA_TYPE_U64) {
+        type->kind == FREYA_TYPE_U64 ||
+            type->kind == FREYA_TYPE_CHAR) {
         size_t r;
         for (r = 0; r <= nrows; r++) {
             const FreyaPattern *case_pattern = NULL;
@@ -924,7 +933,9 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
                            type->kind == FREYA_TYPE_F32) &&
                           other->float_value == inner->float_value) ||
                          (type->kind == FREYA_TYPE_U64 &&
-                          other->uint_value == inner->uint_value))) {
+                          other->uint_value == inner->uint_value) ||
+                         (type->kind == FREYA_TYPE_CHAR &&
+                          other->int_value == inner->int_value))) {
                         duplicate = 1;
                     }
                 }

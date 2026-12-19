@@ -116,6 +116,8 @@
     X(TO_STRING_INT, NONE)                                                    \
     X(TO_STRING_FLOAT, NONE)                                                  \
     X(TO_STRING_BOOL, NONE)                                                   \
+    X(TO_STRING_CHAR, NONE)                                                   \
+    X(FORMAT_VALUE, FORMAT)                                                   \
     X(CALL_STD, STD)
 
 typedef enum {
@@ -144,7 +146,8 @@ typedef enum {
     FREYA_BUILTIN_I32,
     FREYA_BUILTIN_U32,
     FREYA_BUILTIN_U64,
-    FREYA_BUILTIN_F32
+    FREYA_BUILTIN_F32,
+    FREYA_BUILTIN_CHAR
 } FreyaBuiltin;
 
 typedef enum {
@@ -212,7 +215,11 @@ typedef enum {
     FREYA_CORE_STRING_PARSE_F32,
     FREYA_CORE_WRAPPING_ADD,
     FREYA_CORE_WRAPPING_SUB,
-    FREYA_CORE_WRAPPING_MUL
+    FREYA_CORE_WRAPPING_MUL,
+    FREYA_CORE_STRING_BYTE_LEN,
+    FREYA_CORE_STRING_BYTES,
+    FREYA_CORE_STRING_BYTE_AT,
+    FREYA_CORE_STRING_CHARS
 } FreyaCoreMethod;
 
 typedef struct {

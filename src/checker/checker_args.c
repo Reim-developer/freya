@@ -229,6 +229,8 @@ static const StdSignature STD_SIGNATURES[] = {
     {"random_int", FREYA_STD_RANDOM_INT, 2,
      {FREYA_TYPE_INT, FREYA_TYPE_INT}},
     {"exit", FREYA_STD_EXIT, 1, {FREYA_TYPE_INT, 0}},
+    {"string_from_bytes", FREYA_STD_STRING_FROM_BYTES, 1,
+     {FREYA_TYPE_ARRAY, 0}},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -287,6 +289,10 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         if (i < signature->argc) {
             param = freya_checker_make_type(
                 checker, signature->params[i], expr->span);
+            if (signature->id == FREYA_STD_STRING_FROM_BYTES) {
+                param->elem = freya_checker_make_type(
+                    checker, FREYA_TYPE_INT, expr->span);
+            }
         }
         actual = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, i), param);
@@ -299,6 +305,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     }
     switch (signature->id) {
     case FREYA_STD_READ_FILE:
+    case FREYA_STD_STRING_FROM_BYTES:
         return std_enum_type(checker, "Result", FREYA_TYPE_STRING,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_WRITE_FILE:

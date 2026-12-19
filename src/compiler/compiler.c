@@ -389,6 +389,12 @@ static void compile_pattern_test(Compiler *compiler,
                           freya_value_u64(pattern->uint_value), span);
             emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
             break;
+        case FREYA_TYPE_CHAR:
+            emit_constant(compiler,
+                          freya_value_char((uint32_t)pattern->int_value),
+                          span);
+            emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
+            break;
         case FREYA_TYPE_I32:
         case FREYA_TYPE_U32:
             emit_constant(compiler,
@@ -607,7 +613,10 @@ static FreyaOpcode binary_opcode(FreyaOp op, const FreyaType *left_type,
     int is_bool = kind == FREYA_TYPE_BOOL;
     switch (op) {
     case FREYA_OP_ADD:
-        return is_string ? FREYA_OPCODE_CONCAT
+        return (is_string || kind == FREYA_TYPE_CHAR) &&
+                       (right_type->kind == FREYA_TYPE_STRING ||
+                        right_type->kind == FREYA_TYPE_CHAR)
+                   ? FREYA_OPCODE_CONCAT
                          : is_float ? FREYA_OPCODE_ADD_FLOAT : FREYA_OPCODE_ADD_INT;
     case FREYA_OP_SUB:
         return is_float ? FREYA_OPCODE_SUB_FLOAT : FREYA_OPCODE_SUB_INT;
@@ -846,6 +855,7 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
         else if (strcmp(name, "u32") == 0) builtin = FREYA_BUILTIN_U32;
         else if (strcmp(name, "u64") == 0) builtin = FREYA_BUILTIN_U64;
         else if (strcmp(name, "f32") == 0) builtin = FREYA_BUILTIN_F32;
+        else if (strcmp(name, "char") == 0) builtin = FREYA_BUILTIN_CHAR;
         else if (strcmp(name, "assert") == 0) builtin = FREYA_BUILTIN_ASSERT;
         else if (strcmp(name, "abs") == 0) {
             builtin = freya_kind_is_float(expr->type->kind)
@@ -909,7 +919,9 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
     switch (expr->kind) {
     case FREYA_EXPR_INT:
         emit_constant(compiler,
-                      expr->literal_kind == FREYA_TYPE_U64
+                      expr->literal_kind == FREYA_TYPE_CHAR
+                          ? freya_value_char((uint32_t)expr->int_value)
+                          : expr->literal_kind == FREYA_TYPE_U64
                           ? freya_value_u64(expr->uint_value)
                           : freya_value_sized_int(
                                 expr->literal_kind == FREYA_TYPE_VOID
@@ -1039,7 +1051,20 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
             break;
         }
         compile_expr(compiler, expr->left);
+        if (expr->left->type->kind == FREYA_TYPE_CHAR &&
+            ((expr->op == FREYA_OP_ADD &&
+              expr->right->type->kind == FREYA_TYPE_STRING) ||
+             ((expr->op == FREYA_OP_IN ||
+               expr->op == FREYA_OP_NOT_IN) &&
+              expr->right->type->kind == FREYA_TYPE_STRING))) {
+            emit_op(compiler, FREYA_OPCODE_TO_STRING_CHAR, expr->span);
+        }
         compile_expr(compiler, expr->right);
+        if (expr->right->type->kind == FREYA_TYPE_CHAR &&
+            expr->op == FREYA_OP_ADD &&
+            expr->left->type->kind == FREYA_TYPE_STRING) {
+            emit_op(compiler, FREYA_OPCODE_TO_STRING_CHAR, expr->span);
+        }
         if (expr->trait_name != NULL && is_user_type(expr->left->type)) {
             emit_trait_call(compiler, expr->resolved_name, 2, expr->span);
             if (expr->op == FREYA_OP_NE) {
@@ -1207,13 +1232,36 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
             FreyaInterpPart *part = (FreyaInterpPart *)freya_vec_get(
                 &expr->interp_parts, i + 1);
             compile_expr(compiler, inner);
-            if (freya_kind_is_integer(inner->type->kind)) {
-                emit_op(compiler, FREYA_OPCODE_TO_STRING_INT, expr->span);
-            } else if (freya_kind_is_float(inner->type->kind)) {
-                emit_op(compiler, FREYA_OPCODE_TO_STRING_FLOAT,
-                        expr->span);
-            } else if (inner->type->kind == FREYA_TYPE_BOOL) {
-                emit_op(compiler, FREYA_OPCODE_TO_STRING_BOOL, expr->span);
+            {
+                FreyaInterpPart *spec = (FreyaInterpPart *)freya_vec_get(
+                    &expr->interp_parts, i);
+                if (spec->format_width >= 0 ||
+                    spec->format_precision >= 0) {
+                    emit_op(compiler, FREYA_OPCODE_FORMAT_VALUE,
+                            expr->span);
+                    emit_u16(compiler,
+                             spec->format_width < 0
+                                 ? 0
+                                 : (size_t)spec->format_width,
+                             expr->span);
+                    emit_u16(compiler,
+                             spec->format_precision < 0
+                                 ? 0
+                                 : (size_t)spec->format_precision + 1,
+                             expr->span);
+                } else if (freya_kind_is_integer(inner->type->kind)) {
+                    emit_op(compiler, FREYA_OPCODE_TO_STRING_INT,
+                            expr->span);
+                } else if (freya_kind_is_float(inner->type->kind)) {
+                    emit_op(compiler, FREYA_OPCODE_TO_STRING_FLOAT,
+                            expr->span);
+                } else if (inner->type->kind == FREYA_TYPE_BOOL) {
+                    emit_op(compiler, FREYA_OPCODE_TO_STRING_BOOL,
+                            expr->span);
+                } else if (inner->type->kind == FREYA_TYPE_CHAR) {
+                    emit_op(compiler, FREYA_OPCODE_TO_STRING_CHAR,
+                            expr->span);
+                }
             }
             emit_op(compiler, FREYA_OPCODE_CONCAT, expr->span);
             if (part->length > 0) {
@@ -1535,6 +1583,11 @@ static void compile_assign(Compiler *compiler, FreyaStmt *stmt) {
             }
         }
         emit_load_local(compiler, rhs_slot, stmt->span);
+        if (stmt->op == FREYA_OP_ADD &&
+            stmt->target->type->kind == FREYA_TYPE_STRING &&
+            stmt->expr->type->kind == FREYA_TYPE_CHAR) {
+            emit_op(compiler, FREYA_OPCODE_TO_STRING_CHAR, stmt->span);
+        }
         if (stmt->trait_name != NULL &&
             is_user_type(stmt->target->type)) {
             emit_trait_call(compiler, stmt->resolved_name, 2,
@@ -1724,13 +1777,18 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
             compile_expr(compiler, stmt->expr);
             iterable_slot = declare_local(compiler, NULL);
             emit_store_local(compiler, iterable_slot, stmt->span);
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_STRING) {
+            /* Codepoint iteration through the iterator state, so a
+               string loop is O(n), not an index scan per element. */
+            compile_iterable(compiler, stmt->expr, stmt->expr);
+            iterable_slot = declare_local(compiler, NULL);
+            emit_store_local(compiler, iterable_slot, stmt->span);
         } else {
             compile_expr(compiler, stmt->expr);
             iterable_slot = declare_local(compiler, NULL);
             emit_store_local(compiler, iterable_slot, stmt->span);
         }
-        if (stmt->iterable_kind == FREYA_ITERABLE_ARRAY ||
-            stmt->iterable_kind == FREYA_ITERABLE_STRING) {
+        if (stmt->iterable_kind == FREYA_ITERABLE_ARRAY) {
             /* Snapshot the length once; elements are read live, so
                assigning an element during iteration is visible to
                later iterations. The iterable value itself is held
@@ -1904,7 +1962,8 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
                 patch_jump(compiler, break_jump);
                 emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
             }
-        } else if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER) {
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER ||
+                   stmt->iterable_kind == FREYA_ITERABLE_STRING) {
             size_t option_slot;
             int option_index = find_enum_index(
                 compiler, stmt->declared != NULL ? "Option" : "Option");

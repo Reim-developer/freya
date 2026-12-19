@@ -59,6 +59,8 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                        ("numeric.frey",
                         "42\n18446744073709551615\n0\n0.300000012\n"
                         "42\n"),
+                       ("unicode.frey",
+                        "6\n10\n\u00e9\n\U0001f600\n   42|3.14\n"),
                        ("patterns.frey",
                         "zero\nbig\nsmall\ninner none\nnone\n"
                         "named\n7\nmid\nnegative\n1\nyes\n18\n"
@@ -531,6 +533,18 @@ result = run(["bogus", "x.frey"])
 check("unknown command", result.returncode == 2, f"rc={result.returncode}")
 result = run([])
 check("no arguments", result.returncode == 2, f"rc={result.returncode}")
+
+# Invalid UTF-8 file content is an Err, never lossy.
+with tempfile.NamedTemporaryFile("wb", suffix=".bin", delete=False) as handle:
+    handle.write(b"hello \xff\xfe")
+    bad_data = handle.name
+result = program(
+    "function main() -> void:\n"
+    f"\tprint(std.read_file(\"{bad_data}\").is_err())\n"
+    "end\n")
+check("read_file invalid utf-8", result.returncode == 0
+      and result.stdout == "true\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
 # Hostile source through the real binary.
 with tempfile.NamedTemporaryFile("wb", suffix=".frey", delete=False) as handle:

@@ -104,6 +104,7 @@ FreyaValue freya_value_bool(int boolean);
 FreyaValue freya_value_sized_int(FreyaTypeKind kind, int64_t number);
 FreyaValue freya_value_u64(uint64_t number);
 FreyaValue freya_value_f32(float number);
+FreyaValue freya_value_char(uint32_t codepoint);
 
 /* Owned results; the caller must release or transfer them. */
 FreyaValue freya_value_string(const char *data, size_t length);

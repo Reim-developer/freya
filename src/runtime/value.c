@@ -78,6 +78,13 @@ FreyaValue freya_value_u64(uint64_t number) {
     return value;
 }
 
+FreyaValue freya_value_char(uint32_t codepoint) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_CHAR;
+    value.int_value = (int64_t)codepoint;
+    return value;
+}
+
 FreyaValue freya_value_f32(float number) {
     FreyaValue value = freya_value_void();
     value.kind = FREYA_TYPE_F32;

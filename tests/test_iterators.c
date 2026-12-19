@@ -121,7 +121,7 @@ static void test_builtin_iterators(void) {
                   "\t\tprint(x)\n"
                   "\t\txs[1] = 99\n"
                   "\tend\n"
-                  "\tfor c: string in \"ab\":\n"
+                  "\tfor c: char in \"ab\":\n"
                   "\t\tprint(c)\n"
                   "\tend\n"
                   "\tfor i: int in 0..3:\n"

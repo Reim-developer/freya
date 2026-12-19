@@ -14,6 +14,7 @@ typedef enum {
     FREYA_TYPE_U32,
     FREYA_TYPE_U64,
     FREYA_TYPE_F32,
+    FREYA_TYPE_CHAR, /* one Unicode scalar value, in int_value */
     FREYA_TYPE_BOOL,
     FREYA_TYPE_STRING,
     FREYA_TYPE_ARRAY,
@@ -129,7 +130,8 @@ typedef enum {
     FREYA_STD_SLEEP_MS,
     FREYA_STD_RANDOM_SEED,
     FREYA_STD_RANDOM_INT,
-    FREYA_STD_EXIT
+    FREYA_STD_EXIT,
+    FREYA_STD_STRING_FROM_BYTES
 } FreyaStdFn;
 
 typedef struct FreyaExpr FreyaExpr;
@@ -208,6 +210,11 @@ typedef struct {
 typedef struct {
     const char *text; /* literal chunk, may contain NUL */
     size_t length;
+    /* Format spec of the expression following this chunk:
+       {expr:width}, {expr:width.precision}, {expr:.precision}.
+       -1 means absent. */
+    int format_width;
+    int format_precision;
 } FreyaInterpPart;
 
 /* One destructuring binding; name NULL discards the element. */

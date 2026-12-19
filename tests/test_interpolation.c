@@ -66,11 +66,11 @@ static void test_invalid_expression(void) {
         "end\n");
     RunResult spec = run_source(
         "function main() -> void:\n"
-        "\tprint(\"{1:03}\")\n"
+        "\tprint(\"{1:.2}\")\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, empty.status);
     TEST_ASSERT_EQUAL_INT(1, spec.status);
-    TEST_ASSERT_NOT_NULL(strstr(spec.diagnostics, "string interpolation"));
+    TEST_ASSERT_NOT_NULL(strstr(spec.diagnostics, "format precision"));
 }
 
 static void test_unterminated(void) {

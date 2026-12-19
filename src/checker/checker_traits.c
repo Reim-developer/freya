@@ -148,10 +148,12 @@ static int primitive_satisfies(const FreyaType *type,
     if (strcmp(trait_name, "Eq") == 0) {
         return numeric || type->kind == FREYA_TYPE_BOOL ||
                type->kind == FREYA_TYPE_STRING ||
+               type->kind == FREYA_TYPE_CHAR ||
                type->kind == FREYA_TYPE_RANGE;
     }
     if (strcmp(trait_name, "Ord") == 0) {
-        return numeric || type->kind == FREYA_TYPE_STRING;
+        return numeric || type->kind == FREYA_TYPE_STRING ||
+               type->kind == FREYA_TYPE_CHAR;
     }
     if (strcmp(trait_name, "Add") == 0) {
         return numeric || type->kind == FREYA_TYPE_STRING;

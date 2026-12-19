@@ -312,22 +312,51 @@ Operator semantics:
   string. A negative count is a runtime error, as is a result over
   64 MiB.
 - `in` tests membership: element in array (element type must match
-  and support equality), substring in string (byte-wise; the empty
+  and support equality), substring or `char` in string (the empty
   substring is always found), and `int` in range. `not in` negates.
   The result is `bool`.
 - Slicing `a[start..end]`, `a[start..]`, `a[..end]`, and `a[..]`
   copies a subarray or substring. Bounds are explicit errors, never
   clamped: `0 <= start <= end <= len` must hold or the slice is a
-  runtime error. String indexing `s[i]` returns the one-byte string
-  at byte `i`, bounds-checked.
+  runtime error. String slice bounds count codepoints. String
+  indexing `s[i]` returns the `char` at codepoint `i`,
+  bounds-checked; indexing scans from the start, so it is O(n),
+  while iteration and `chars()` are linear.
 - `start..end` is a `range` value (end exclusive) and `start..=end`
   includes the end. Bounds are `int`. `len(range)` is the element
   count, zero for an empty range, saturating at the maximum `int`.
   Ranges support equality and membership and are iterable.
 
 String literals are double-quoted and support the escapes `\n`, `\t`,
-`\r`, `\\`, `\"`, and `\0`. Strings are byte strings; `len` counts
-bytes.
+`\r`, `\\`, `\"`, `\'`, `\0`, and `\u{...}` with a hex Unicode
+scalar value (surrogates and values above U+10FFFF are
+diagnostics). A `char` literal is single-quoted and holds exactly
+one scalar value: `'a'`, `'\n'`, `'\u{1F600}'`.
+
+Strings are always valid UTF-8, and `len` counts codepoints (not
+bytes, and not grapheme clusters: a combining sequence counts each
+scalar). A `char` is one scalar value. `int(c)` is the codepoint
+and `char(n)` builds a char from an `int`, a runtime error when
+`n` is not a scalar value. `string + char` and `char + string`
+concatenate. Byte access is explicit: `s.byte_len()` counts bytes,
+`s.bytes()` is the byte values as `int[]`, `s.byte_at(i)` is one
+byte bounds-checked, `s.chars()` is the `char[]` of codepoints,
+and `std.string_from_bytes(bytes)` validates and returns
+`Result<string, string>`, with `Err("invalid UTF-8")` for invalid
+bytes or values outside 0..255.
+
+Invalid UTF-8 never enters a string silently. Source text must be
+valid UTF-8. `std.read_file` returns `Err("path: invalid UTF-8")`
+for invalid file content. `std.read_line`, `std.env`, and
+`std.args` have no `Result` channel, so invalid UTF-8 there is a
+runtime error naming the source.
+
+Interpolation accepts a minimal format spec: `{expr:width}`,
+`{expr:width.precision}`, and `{expr:.precision}`. Width pads with
+spaces on the left to that many codepoints. Precision is decimal
+places for `float` and `f32`, and a maximum codepoint count for
+`string` and `char`; precision on other types is a type error.
+Width and precision are at most 1000.
 
 ## Typing rules
 
@@ -385,7 +414,8 @@ bytes.
   scalar. Arrays, structs, and enums with heap payloads have no
   equality.
 - Comparison requires two operands of the same numeric type, or two
-  strings. String comparison is byte-wise lexicographic.
+  strings, or two chars (by codepoint). String comparison is
+  byte-wise lexicographic, which orders by codepoint for UTF-8.
 - `and`, `or`, and `not` require `bool` operands. Conditions must be
   `bool`.
 - Array literals take their element type from the annotation context,
@@ -644,8 +674,8 @@ end
   are `counter.next()`; generic methods take explicit type
   arguments, impl parameters first: `repeat.peek<string, int>(7)`.
 - `for x: T in iterable:` accepts an array (element type is the
-  array element type), a string (one-byte `string` per iteration;
-  strings are byte strings), a range (`int`), or a user iterator:
+  array element type), a string (one `char` per codepoint), a
+  range (`int`), or a user iterator:
   a struct or enum implementing the builtin trait `Iterator<T>`
   (a `next` method taking `var self` and returning `Option<T>`),
   or a value of abstract type bounded by `Iterator<T>`. An
@@ -855,22 +885,29 @@ or `for` pulls elements.
   and write back a newly allocated array, so other aliases of the
   old array do not observe the mutation. `sort` and `reverse` also
   return the receiver array, so `words.sort().join(", ")` chains.
-- Strings (byte semantics throughout): `split(separator) -> string[]`,
-  `trim()`, `starts_with(prefix)`, `ends_with(suffix)`,
-  `contains(needle)`, `replace(old, new)`, ASCII `upper()` and
-  `lower()`, `parse_int() -> Result<int, string>`,
+- Strings (codepoint semantics throughout): `split(separator) ->
+  string[]`, `trim()`, `starts_with(prefix)`, `ends_with(suffix)`,
+  `contains(needle)`, `replace(old, new)`, `upper()` and `lower()`,
+  `byte_len() -> int`, `bytes() -> int[]`, `byte_at(index) -> int`,
+  and `chars() -> char[]`, `parse_int() -> Result<int, string>`,
   `parse_i32() -> Result<i32, string>`,
   `parse_u32() -> Result<u32, string>`,
   `parse_u64() -> Result<u64, string>`,
   `parse_float() -> Result<float, string>`, and
   `parse_f32() -> Result<f32, string>`. Splitting on an empty
-  separator yields one-byte strings, and the empty string split on
+  separator yields one-codepoint strings, and the empty string split on
   an empty separator yields an empty array; otherwise empty parts
   are kept, so `"".split(",")` is one empty string. Replacing an
   empty needle returns the original string. Parsing is strict and
   whole-string: surrounding spaces, trailing characters, overflow,
   and non-finite float spellings such as `nan` are `Err` values
   (`"invalid int"` / `"invalid float"`), never runtime errors.
+  `trim` removes Unicode whitespace (ASCII whitespace, U+00A0,
+  U+1680, U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, and
+  U+3000). `upper` and `lower` apply simple one-to-one case mapping
+  for ASCII, Latin-1, Greek, and Cyrillic; this is not full case
+  folding, so mappings that change the codepoint count (such as
+  sharp s to SS) and locale rules are not applied.
 
 ## Core standard library
 
@@ -881,22 +918,24 @@ accepted for std functions.
 
 | Function | Type | Semantics |
 |---|---|---|
-| `std.read_file(path)` | `Result<string, string>` | Whole file as text bytes. Failure is `Err("path: os error")`, never a runtime error. Files over 64 MiB are `Err`. |
+| `std.read_file(path)` | `Result<string, string>` | Whole file as text. Failure is `Err("path: os error")`, never a runtime error; invalid UTF-8 content is `Err("path: invalid UTF-8")`. Files over 64 MiB are `Err`. |
 | `std.write_file(path, content)` | `Result<int, string>` | Creates or truncates; `Ok` is bytes written. Failure is `Err` as above. |
-| `std.read_line()` | `Option<string>` | One stdin line without the trailing newline (`\r\n` also stripped). `None` at end of input; a final line without a newline is `Some`. |
-| `std.args()` | `string[]` | Arguments after the script path. |
-| `std.env(name)` | `Option<string>` | Environment value; `Some("")` when set but empty, `None` when unset. |
+| `std.read_line()` | `Option<string>` | One stdin line without the trailing newline (`\r\n` also stripped). `None` at end of input; a final line without a newline is `Some`. Invalid UTF-8 input is a runtime error. |
+| `std.args()` | `string[]` | Arguments after the script path. An argument that is not valid UTF-8 is a runtime error. |
+| `std.env(name)` | `Option<string>` | Environment value; `Some("")` when set but empty, `None` when unset. A value that is not valid UTF-8 is a runtime error. |
 | `std.time_now()` | `float` | Seconds since the Unix epoch, wall clock. |
 | `std.sleep_ms(ms)` | `void` | Sleeps at least `ms` milliseconds. A negative duration is a runtime error. |
 | `std.random_seed(seed)` | `void` | Reseeds the generator. Seed 0 selects the default state. |
 | `std.random_int(min, max)` | `int` | Uniform in the inclusive range, without modulo bias. `min > max` is a runtime error. |
 | `std.exit(code)` | diverging | Ends the program with `code` as the exit status, unwinding and releasing every live value. It has the expected type where one is known, so `let x: int = std.exit(1)` and `return std.exit(1)` type-check, and a path ending in `std.exit(...)` counts as returning. |
 
+| `std.string_from_bytes(bytes)` | `Result<string, string>` | Validates byte values 0..255 as UTF-8. Invalid input is `Err("invalid UTF-8")`. |
+
 Random is xorshift64* with a fixed default seed: an unseeded
 program draws the same sequence on every run, and
 `std.random_seed` makes a sequence reproducible. It is not
-cryptographic. File paths and contents are byte strings; no
-encoding conversion happens.
+cryptographic. File contents are text: `std.write_file` writes the
+string bytes, and `std.read_file` validates them as UTF-8.
 
 ## Deliberately absent
 - Trait objects and supertraits: dispatch is static, bounds list

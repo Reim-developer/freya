@@ -1,5 +1,7 @@
 #include "lexer/lexer.h"
 
+#include "core/utf8.h"
+
 #include <errno.h>
 #include <math.h>
 #include <stdlib.h>
@@ -224,6 +226,135 @@ static void lex_number(Lexer *lx) {
    interpolation and ends the chunk with INTERP_START/INTERP_MID.
    The closing quote ends it with STRING/INTERP_END. A single '}'
    inside a chunk is literal text, as before interpolation existed. */
+
+/* Parse a \u{XXXX} escape; lx->pos is at 'u'. On success lx->pos is
+   past '}' and the scalar is returned. Diagnostics name the exact
+   failure; 0 is returned after a diagnostic. */
+static uint32_t lex_unicode_escape(Lexer *lx, size_t escape_offset) {
+    uint32_t codepoint = 0;
+    size_t digits = 0;
+    lx->pos++; /* u */
+    if (lx->pos >= lx->length || lx->source[lx->pos] != '{') {
+        freya_diag_add(lx->arena, lx->diags,
+                       span_at(lx, escape_offset, 2),
+                       "unicode escape must be written \\u{...}");
+        return 0;
+    }
+    lx->pos++; /* { */
+    while (lx->pos < lx->length && lx->source[lx->pos] != '}') {
+        char c = lx->source[lx->pos];
+        unsigned digit;
+        if (c >= '0' && c <= '9') digit = (unsigned)(c - '0');
+        else if (c >= 'a' && c <= 'f') digit = (unsigned)(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') digit = (unsigned)(c - 'A' + 10);
+        else break;
+        codepoint = codepoint * 16 + digit;
+        if (codepoint > 0x10FFFF) {
+            freya_diag_add(lx->arena, lx->diags,
+                           span_at(lx, escape_offset,
+                                   lx->pos - escape_offset),
+                           "unicode escape is above U+10FFFF");
+            while (lx->pos < lx->length && lx->source[lx->pos] != '}') {
+                lx->pos++;
+            }
+            if (lx->pos < lx->length) lx->pos++;
+            return 0;
+        }
+        digits++;
+        lx->pos++;
+    }
+    if (lx->pos >= lx->length || lx->source[lx->pos] != '}' ||
+        digits == 0) {
+        freya_diag_add(lx->arena, lx->diags,
+                       span_at(lx, escape_offset,
+                               lx->pos - escape_offset),
+                       "unicode escape must be \\u{...} with hex digits");
+        return 0;
+    }
+    lx->pos++; /* } */
+    if (!freya_utf8_is_scalar(codepoint)) {
+        freya_diag_add(lx->arena, lx->diags,
+                       span_at(lx, escape_offset,
+                               lx->pos - escape_offset),
+                       "unicode escape is a surrogate, not a scalar value");
+        return 0;
+    }
+    return codepoint;
+}
+
+/* One escape after a backslash, shared by string and char literals.
+   lx->pos is at the escape letter. Returns the codepoint; the
+   caller encodes it. Invalid escapes are diagnostics. */
+static uint32_t lex_escape(Lexer *lx, size_t escape_offset) {
+    char c;
+    if (lx->pos >= lx->length) return 0;
+    c = lx->source[lx->pos];
+    switch (c) {
+    case 'n': lx->pos++; return '\n';
+    case 't': lx->pos++; return '\t';
+    case 'r': lx->pos++; return '\r';
+    case '\\': lx->pos++; return '\\';
+    case '"': lx->pos++; return '"';
+    case '\'': lx->pos++; return '\'';
+    case '0': lx->pos++; return 0;
+    case 'u': return lex_unicode_escape(lx, escape_offset);
+    default:
+        freya_diag_add(lx->arena, lx->diags,
+                       span_at(lx, escape_offset, 2),
+                       "invalid escape sequence '\\%c'", c);
+        lx->pos++;
+        return (unsigned char)c;
+    }
+}
+
+/* Char literal: 'a', '\n', '\u{1F600}'. Exactly one scalar value. */
+static void lex_char(Lexer *lx) {
+    size_t start = lx->pos;
+    uint32_t codepoint = 0;
+    FreyaToken token;
+    lx->pos++; /* opening quote */
+    if (lx->pos < lx->length && lx->source[lx->pos] == '\'') {
+        freya_diag_add(lx->arena, lx->diags, span_at(lx, start, 2),
+                       "empty char literal");
+        lx->pos++;
+    } else if (lx->pos < lx->length && lx->source[lx->pos] == '\\') {
+        size_t escape_offset = lx->pos;
+        lx->pos++;
+        codepoint = lex_escape(lx, escape_offset);
+    } else if (lx->pos < lx->length && lx->source[lx->pos] != '\n') {
+        size_t step = freya_utf8_decode(lx->source + lx->pos,
+                                        lx->length - lx->pos,
+                                        &codepoint);
+        if (step == 0) {
+            freya_diag_add(lx->arena, lx->diags, span_at(lx, lx->pos, 1),
+                           "invalid UTF-8 in char literal");
+            lx->pos++;
+        } else {
+            lx->pos += step;
+        }
+    }
+    if (lx->pos < lx->length && lx->source[lx->pos] == '\'') {
+        lx->pos++;
+    } else {
+        freya_diag_add(lx->arena, lx->diags, span_at(lx, start, 1),
+                       "char literal must contain exactly one "
+                       "character");
+        while (lx->pos < lx->length && lx->source[lx->pos] != '\'' &&
+               lx->source[lx->pos] != '\n') {
+            lx->pos++;
+        }
+        if (lx->pos < lx->length && lx->source[lx->pos] == '\'') {
+            lx->pos++;
+        }
+    }
+    memset(&token, 0, sizeof token);
+    token.kind = FREYA_TOK_CHAR;
+    token.span = span_at(lx, start, lx->pos - start);
+    token.int_value = (int64_t)codepoint;
+    token.literal_kind = FREYA_TYPE_CHAR;
+    FREYA_VEC_PUSH(lx->arena, &lx->tokens, FreyaToken, token);
+}
+
 static void lex_string_chunk(Lexer *lx, int resume) {
     size_t start = lx->pos;
     FreyaVec bytes;
@@ -269,28 +400,19 @@ static void lex_string_chunk(Lexer *lx, int resume) {
         }
         if (c == '\\') {
             size_t escape_offset = lx->pos;
-            char decoded;
+            uint32_t codepoint;
+            char encoded[4];
+            size_t encoded_length;
+            size_t i;
             lx->pos++;
             if (lx->pos >= lx->length) {
                 break;
             }
-            switch (lx->source[lx->pos]) {
-            case 'n': decoded = '\n'; break;
-            case 't': decoded = '\t'; break;
-            case 'r': decoded = '\r'; break;
-            case '\\': decoded = '\\'; break;
-            case '"': decoded = '"'; break;
-            case '0': decoded = '\0'; break;
-            default:
-                freya_diag_add(lx->arena, lx->diags,
-                               span_at(lx, escape_offset, 2),
-                               "invalid escape sequence '\\%c'",
-                               lx->source[lx->pos]);
-                decoded = lx->source[lx->pos];
-                break;
+            codepoint = lex_escape(lx, escape_offset);
+            encoded_length = freya_utf8_encode(codepoint, encoded);
+            for (i = 0; i < encoded_length; i++) {
+                FREYA_VEC_PUSH(lx->arena, &bytes, char, encoded[i]);
             }
-            FREYA_VEC_PUSH(lx->arena, &bytes, char, decoded);
-            lx->pos++;
             continue;
         }
         FREYA_VEC_PUSH(lx->arena, &bytes, char, c);
@@ -409,6 +531,10 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
             lex_string_chunk(&lx, 0);
             continue;
         }
+        if (c == '\'') {
+            lex_char(&lx);
+            continue;
+        }
         if (lx.interp_count > 0 && c == '{') {
             lx.interp_depths[lx.interp_count - 1]++;
         }
@@ -462,7 +588,7 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
 const char *freya_token_kind_name(FreyaTokenKind kind) {
     static const char *const NAMES[] = {
         "end of file", "newline", "identifier", "integer", "float",
-        "string", "function", "struct", "enum", "match",
+        "string", "char literal", "function", "struct", "enum", "match",
         "impl", "pub", "import", "as", "let",
         "var", "if", "elif", "else", "while",
         "for", "in", "break", "continue", "return",

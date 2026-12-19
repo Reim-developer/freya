@@ -73,6 +73,8 @@ FreyaValue freya_vm_call_closure_sync(FreyaVm *vm, FreyaValue closure,
 void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
                            FreyaSpan span);
 void freya_vm_to_string(FreyaVm *vm, FreyaOpcode opcode);
+void freya_vm_format_value(FreyaVm *vm, unsigned width,
+                           unsigned precision_plus_one);
 void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
                        const FreyaChunk *chunk, FreyaSpan span);
 void freya_vm_make_iterator(FreyaVm *vm, FreyaVmFrame *frame,

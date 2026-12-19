@@ -1,5 +1,6 @@
 #include "parser/parser.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #define FREYA_MAX_EXPR_DEPTH 256
@@ -148,6 +149,7 @@ static const BuiltinType BUILTIN_TYPES[] = {
     {"string", FREYA_TYPE_STRING}, {"range", FREYA_TYPE_RANGE},
     {"i32", FREYA_TYPE_I32},       {"u32", FREYA_TYPE_U32},
     {"u64", FREYA_TYPE_U64},       {"f32", FREYA_TYPE_F32},
+    {"char", FREYA_TYPE_CHAR},
 };
 
 static FreyaType *parse_type(Parser *parser) {
@@ -664,6 +666,12 @@ static FreyaPattern *parse_pattern(Parser *parser) {
         pattern->literal_kind = FREYA_TYPE_BOOL;
         pattern->bool_value = token->kind == FREYA_TOK_TRUE;
         break;
+    case FREYA_TOK_CHAR:
+        advance(parser);
+        pattern = new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
+        pattern->literal_kind = FREYA_TYPE_CHAR;
+        pattern->int_value = token->int_value;
+        break;
     case FREYA_TOK_STRING:
         advance(parser);
         pattern = new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
@@ -1017,6 +1025,12 @@ static FreyaExpr *parse_primary(Parser *parser) {
         expr = new_expr(parser, FREYA_EXPR_BOOL, token->span);
         expr->bool_value = token->kind == FREYA_TOK_TRUE;
         return expr;
+    case FREYA_TOK_CHAR:
+        advance(parser);
+        expr = new_expr(parser, FREYA_EXPR_INT, token->span);
+        expr->int_value = token->int_value;
+        expr->literal_kind = FREYA_TYPE_CHAR;
+        return expr;
     case FREYA_TOK_STRING:
         advance(parser);
         expr = new_expr(parser, FREYA_EXPR_STRING, token->span);
@@ -1031,6 +1045,8 @@ static FreyaExpr *parse_primary(Parser *parser) {
             FreyaExpr *inner;
             part.text = chunk->text;
             part.length = chunk->text_length;
+            part.format_width = -1;
+            part.format_precision = -1;
             FREYA_VEC_PUSH(parser->arena, &expr->interp_parts,
                            FreyaInterpPart, part);
             if (chunk->kind == FREYA_TOK_INTERP_END) {
@@ -1040,6 +1056,47 @@ static FreyaExpr *parse_primary(Parser *parser) {
             parser->depth++;
             inner = parse_expr(parser);
             parser->depth--;
+            if (check(parser, FREYA_TOK_COLON)) {
+                /* Format spec {expr:width}, {expr:width.precision},
+                   or {expr:.precision}; stored on the chunk before
+                   this expression. A colon inside a nested ternary
+                   or match was consumed by parse_expr itself. */
+                FreyaInterpPart *spec = (FreyaInterpPart *)freya_vec_get(
+                    &expr->interp_parts, expr->interp_parts.count - 1);
+                advance(parser); /* : */
+                if (check(parser, FREYA_TOK_FLOAT) &&
+                    peek(parser)->literal_kind == FREYA_TYPE_FLOAT) {
+                    /* 8.2 lexes as one float token; split its text
+                       into width and precision. */
+                    const char *text = advance(parser)->text;
+                    const char *dot = strchr(text, '.');
+                    spec->format_width = atoi(text);
+                    spec->format_precision =
+                        dot == NULL ? -1 : atoi(dot + 1);
+                } else if (check(parser, FREYA_TOK_INT) &&
+                           peek(parser)->literal_kind ==
+                               FREYA_TYPE_INT) {
+                    spec->format_width = (int)advance(parser)->int_value;
+                }
+                if (spec->format_precision < 0 &&
+                    match(parser, FREYA_TOK_DOT)) {
+                    if (check(parser, FREYA_TOK_INT) &&
+                        peek(parser)->literal_kind ==
+                            FREYA_TYPE_INT) {
+                        spec->format_precision =
+                            (int)advance(parser)->int_value;
+                    } else {
+                        error_at(parser, peek(parser)->span,
+                                 "format precision must be an integer");
+                    }
+                }
+                if (spec->format_width < 0 &&
+                    spec->format_precision < 0) {
+                    error_at(parser, peek(parser)->span,
+                             "format spec must be :width, "
+                             ":width.precision, or :.precision");
+                }
+            }
             FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *,
                            inner);
             skip_newlines(parser);
@@ -2472,6 +2529,7 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     case FREYA_TYPE_U32: snprintf(buffer, size, "u32"); break;
     case FREYA_TYPE_U64: snprintf(buffer, size, "u64"); break;
     case FREYA_TYPE_F32: snprintf(buffer, size, "f32"); break;
+    case FREYA_TYPE_CHAR: snprintf(buffer, size, "char"); break;
     case FREYA_TYPE_BOOL: snprintf(buffer, size, "bool"); break;
     case FREYA_TYPE_STRING: snprintf(buffer, size, "string"); break;
     case FREYA_TYPE_RANGE: snprintf(buffer, size, "range"); break;
@@ -2572,6 +2630,7 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
     case FREYA_TYPE_U32: snprintf(buffer, size, "u32"); break;
     case FREYA_TYPE_U64: snprintf(buffer, size, "u64"); break;
     case FREYA_TYPE_F32: snprintf(buffer, size, "f32"); break;
+    case FREYA_TYPE_CHAR: snprintf(buffer, size, "char"); break;
     case FREYA_TYPE_BOOL: snprintf(buffer, size, "bool"); break;
     case FREYA_TYPE_STRING: snprintf(buffer, size, "string"); break;
     case FREYA_TYPE_RANGE: snprintf(buffer, size, "range"); break;

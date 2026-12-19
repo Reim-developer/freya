@@ -102,6 +102,7 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
     case FREYA_TYPE_U32: append_text(mono, buffer, "u32"); return;
     case FREYA_TYPE_U64: append_text(mono, buffer, "u64"); return;
     case FREYA_TYPE_F32: append_text(mono, buffer, "f32"); return;
+    case FREYA_TYPE_CHAR: append_text(mono, buffer, "char"); return;
     case FREYA_TYPE_BOOL: append_text(mono, buffer, "bool"); return;
     case FREYA_TYPE_STRING: append_text(mono, buffer, "string"); return;
     case FREYA_TYPE_RANGE: append_text(mono, buffer, "range"); return;
@@ -682,6 +683,8 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
             type->kind = FREYA_TYPE_U64;
         } else if (strcmp(name, "f32") == 0) {
             type->kind = FREYA_TYPE_F32;
+        } else if (strcmp(name, "char") == 0) {
+            type->kind = FREYA_TYPE_CHAR;
         } else if (find_enum_decl(mono, name, &index) != NULL) {
             type->kind = FREYA_TYPE_ENUM;
             type->struct_name = freya_arena_strdup(mono->arena, name);

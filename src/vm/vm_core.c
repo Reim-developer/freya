@@ -1,5 +1,7 @@
 #include "vm/internal.h"
 
+#include "core/utf8.h"
+
 #include <ctype.h>
 #include <math.h>
 #include <stdlib.h>
@@ -40,6 +42,12 @@ static void format_scalar(const FreyaValue *value, char *buffer,
     case FREYA_TYPE_BOOL:
         snprintf(buffer, size, "%s", value->bool_value ? "true" : "false");
         break;
+    case FREYA_TYPE_CHAR: {
+        size_t length = freya_utf8_encode((uint32_t)value->int_value,
+                                          buffer);
+        if (length < size) buffer[length] = '\0';
+        break;
+    }
     default:
         snprintf(buffer, size, "%s", "");
         break;
@@ -53,6 +61,59 @@ void freya_vm_to_string(FreyaVm *vm, FreyaOpcode opcode) {
     format_scalar(&value, buffer, sizeof buffer);
     freya_value_release(value);
     freya_vm_push(vm, freya_value_string(buffer, strlen(buffer)));
+}
+
+/* Interpolation format spec {expr:width.precision}: width pads
+   with spaces on the left to that many codepoints; precision is
+   decimal places for float and f32, and a maximum codepoint count
+   for string and char. The checker rejects other combinations. */
+void freya_vm_format_value(FreyaVm *vm, unsigned width,
+                           unsigned precision_plus_one) {
+    FreyaValue value = freya_vm_pop(vm);
+    int precision = precision_plus_one == 0
+                        ? -1
+                        : (int)precision_plus_one - 1;
+    char *buffer;
+    size_t length;
+    size_t codepoints;
+    if (freya_kind_is_float(value.kind) && precision >= 0) {
+        buffer = (char *)freya_vm_xrealloc(NULL, (size_t)precision + 64);
+        snprintf(buffer, (size_t)precision + 64, "%.*f", precision,
+                 value.float_value);
+        length = strlen(buffer);
+    } else if (value.kind == FREYA_TYPE_STRING) {
+        length = value.string->length;
+        if (precision >= 0) {
+            size_t keep = freya_utf8_offset(value.string->data, length,
+                                            (size_t)precision);
+            if (keep != (size_t)-1) length = keep;
+        }
+        buffer = (char *)freya_vm_xrealloc(NULL, length + 1);
+        memcpy(buffer, value.string->data, length);
+        buffer[length] = '\0';
+    } else {
+        buffer = (char *)freya_vm_xrealloc(NULL, 64);
+        format_scalar(&value, buffer, 64);
+        length = strlen(buffer);
+        if (precision >= 0 && value.kind == FREYA_TYPE_CHAR &&
+            precision == 0) {
+            length = 0;
+            buffer[0] = '\0';
+        }
+    }
+    codepoints = freya_utf8_count(buffer, length);
+    if (width > codepoints) {
+        size_t pad = width - codepoints;
+        char *padded = (char *)freya_vm_xrealloc(NULL, pad + length + 1);
+        memset(padded, ' ', pad);
+        memcpy(padded + pad, buffer, length + 1);
+        free(buffer);
+        buffer = padded;
+        length += pad;
+    }
+    freya_value_release(value);
+    freya_vm_push(vm, freya_value_string(buffer, length));
+    free(buffer);
 }
 
 void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
@@ -94,11 +155,26 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
             }
         } else {
             length = value.kind == FREYA_TYPE_STRING
-                         ? (int64_t)value.string->length
+                         ? (int64_t)freya_utf8_count(value.string->data,
+                                                     value.string->length)
                          : (int64_t)value.array->length;
         }
         freya_value_release(value);
         freya_vm_push(vm, freya_value_int(length));
+        break;
+    }
+    case FREYA_BUILTIN_CHAR: {
+        int64_t codepoint = args[0].int_value;
+        if (codepoint < 0 ||
+            !freya_utf8_is_scalar((uint32_t)codepoint) ||
+            codepoint > 0x10FFFF) {
+            freya_vm_runtime_error(
+                vm, span,
+                "char codepoint must be a Unicode scalar value");
+            freya_vm_push(vm, freya_value_void());
+        } else {
+            freya_vm_push(vm, freya_value_char((uint32_t)codepoint));
+        }
         break;
     }
     case FREYA_BUILTIN_INT:
@@ -409,8 +485,14 @@ static int iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
         if (index >= length || index >= (int64_t)source.string->length) {
             return 0;
         }
-        *out = freya_value_string(source.string->data + index, 1);
-        state->items[2].int_value = index + 1;
+        {
+            uint32_t codepoint = 0;
+            size_t step = freya_utf8_decode(
+                source.string->data + index,
+                source.string->length - (size_t)index, &codepoint);
+            *out = freya_value_char(codepoint);
+            state->items[2].int_value = index + (int64_t)step;
+        }
         return 1;
     }
     case FREYA_ITER_SOURCE_RANGE: {
@@ -1050,13 +1132,18 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         size_t capacity = 0;
         FreyaValue *parts = NULL;
         if (sep_length == 0) {
-            for (i = 0; i < length; i++) {
+            size_t at = 0;
+            while (at < length) {
+                uint32_t codepoint = 0;
+                size_t step =
+                    freya_utf8_decode(data + at, length - at, &codepoint);
                 if (count == capacity) {
                     capacity = capacity == 0 ? 8 : capacity * 2;
                     parts = (FreyaValue *)freya_vm_xrealloc(
                         parts, capacity * sizeof *parts);
                 }
-                parts[count++] = string_slice_value(data + i, 1);
+                parts[count++] = string_slice_value(data + at, step);
+                at += step;
             }
         } else {
             size_t from = 0;
@@ -1082,13 +1169,28 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     }
     case FREYA_CORE_STRING_TRIM: {
+        const char *data = receiver.string->data;
         size_t start = 0;
         size_t end = receiver.string->length;
-        while (start < end &&
-               isspace((unsigned char)receiver.string->data[start])) start++;
-        while (end > start &&
-               isspace((unsigned char)receiver.string->data[end - 1])) end--;
-        result = string_slice_value(receiver.string->data + start, end - start);
+        while (start < end) {
+            uint32_t codepoint = 0;
+            size_t step =
+                freya_utf8_decode(data + start, end - start, &codepoint);
+            if (!freya_utf8_is_space(codepoint)) break;
+            start += step;
+        }
+        while (end > start) {
+            size_t at = start;
+            size_t last = start;
+            uint32_t codepoint = 0;
+            while (at < end) {
+                last = at;
+                at += freya_utf8_decode(data + at, end - at, &codepoint);
+            }
+            if (!freya_utf8_is_space(codepoint)) break;
+            end = last;
+        }
+        result = string_slice_value(data + start, end - start);
         break;
     }
     case FREYA_CORE_STRING_STARTS_WITH:
@@ -1148,16 +1250,65 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
     }
     case FREYA_CORE_STRING_UPPER:
     case FREYA_CORE_STRING_LOWER: {
+        const char *data = receiver.string->data;
         size_t length = receiver.string->length;
-        char *buffer = (char *)freya_vm_xrealloc(NULL, length == 0 ? 1 : length);
-        for (i = 0; i < length; i++) {
-            unsigned char c = (unsigned char)receiver.string->data[i];
-            buffer[i] = (char)(method == FREYA_CORE_STRING_UPPER
-                                   ? toupper(c)
-                                   : tolower(c));
+        size_t at = 0;
+        size_t write = 0;
+        char *buffer =
+            (char *)freya_vm_xrealloc(NULL, length * 2 + 1);
+        while (at < length) {
+            uint32_t codepoint = 0;
+            size_t step =
+                freya_utf8_decode(data + at, length - at, &codepoint);
+            uint32_t mapped = method == FREYA_CORE_STRING_UPPER
+                                  ? freya_utf8_to_upper(codepoint)
+                                  : freya_utf8_to_lower(codepoint);
+            write += freya_utf8_encode(mapped, buffer + write);
+            at += step;
         }
-        result = freya_value_string(buffer, length);
+        result = freya_value_string(buffer, write);
         free(buffer);
+        break;
+    }
+    case FREYA_CORE_STRING_BYTE_LEN:
+        result = freya_value_int((int64_t)receiver.string->length);
+        break;
+    case FREYA_CORE_STRING_BYTES: {
+        size_t length = receiver.string->length;
+        result = freya_value_array(length);
+        for (i = 0; i < length; i++) {
+            result.array->items[i] = freya_value_int(
+                (unsigned char)receiver.string->data[i]);
+        }
+        break;
+    }
+    case FREYA_CORE_STRING_BYTE_AT: {
+        int64_t index = args[1].int_value;
+        if (index < 0 || (uint64_t)index >= receiver.string->length) {
+            char message[128];
+            snprintf(message, sizeof message,
+                     "byte index %lld is out of bounds for byte "
+                     "length %zu",
+                     (long long)index, receiver.string->length);
+            freya_vm_runtime_error(vm, span, message);
+            result = freya_value_void();
+        } else {
+            result = freya_value_int(
+                (unsigned char)receiver.string->data[index]);
+        }
+        break;
+    }
+    case FREYA_CORE_STRING_CHARS: {
+        const char *data = receiver.string->data;
+        size_t length = receiver.string->length;
+        size_t at = 0;
+        size_t index = 0;
+        result = freya_value_array(freya_utf8_count(data, length));
+        while (at < length) {
+            uint32_t codepoint = 0;
+            at += freya_utf8_decode(data + at, length - at, &codepoint);
+            result.array->items[index++] = freya_value_char(codepoint);
+        }
         break;
     }
     case FREYA_CORE_STRING_PARSE_INT:

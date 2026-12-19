@@ -2,6 +2,8 @@
 
 #include "vm/internal.h"
 
+#include "core/utf8.h"
+
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -138,6 +140,17 @@ static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
         }
     }
     fclose(file);
+    if (!freya_utf8_is_valid(buffer, length)) {
+        /* Strings are always valid UTF-8; invalid file content is
+           an Err, never a lossy conversion. */
+        result = result_value(
+            vm, enum_index, 0,
+            error_string(path, strlen(path), "invalid UTF-8"));
+        free(buffer);
+        free(path);
+        freya_value_release(path_value);
+        return result;
+    }
     result = result_value(vm, enum_index, 1,
                           freya_value_string(buffer, length));
     free(buffer);
@@ -203,7 +216,8 @@ static FreyaValue std_write_file(FreyaVm *vm, size_t enum_index,
     return result;
 }
 
-static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index) {
+static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index,
+                                FreyaSpan span) {
     size_t capacity = 128;
     size_t length = 0;
     char *buffer = (char *)malloc(capacity);
@@ -235,6 +249,13 @@ static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index) {
     }
     if (length > 0 && buffer[length - 1] == '\r') {
         length--;
+    }
+    if (!freya_utf8_is_valid(buffer, length)) {
+        freya_vm_runtime_error(vm, span,
+                               "std.read_line input is not valid "
+                               "UTF-8");
+        free(buffer);
+        return option_value(vm, enum_index, 0, freya_value_void());
     }
     result = option_value(vm, enum_index, 1,
                           freya_value_string(buffer, length));
@@ -270,15 +291,22 @@ void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
                       std_write_file(vm, enum_index, args[0], args[1]));
         break;
     case FREYA_STD_READ_LINE:
-        freya_vm_push(vm, std_read_line(vm, enum_index));
+        freya_vm_push(vm, std_read_line(vm, enum_index, span));
         break;
     case FREYA_STD_ARGS: {
         FreyaValue array =
             freya_value_array(vm->options.program_arg_count);
         for (i = 0; i < vm->options.program_arg_count; i++) {
             const char *arg = vm->options.program_args[i];
-            array.array->items[i] =
-                freya_value_string(arg, strlen(arg));
+            if (!freya_utf8_is_valid(arg, strlen(arg))) {
+                freya_vm_runtime_error(
+                    vm, span,
+                    "program argument is not valid UTF-8");
+                array.array->items[i] = freya_value_string("", 0);
+            } else {
+                array.array->items[i] =
+                    freya_value_string(arg, strlen(arg));
+            }
         }
         freya_vm_push(vm, array);
         break;
@@ -287,6 +315,12 @@ void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
         char *name = path_copy(&args[0]);
         const char *value = name == NULL ? NULL : getenv(name);
         if (value == NULL) {
+            freya_vm_push(vm, option_value(vm, enum_index, 0,
+                                           freya_value_void()));
+        } else if (!freya_utf8_is_valid(value, strlen(value))) {
+            freya_vm_runtime_error(
+                vm, span,
+                "environment value is not valid UTF-8");
             freya_vm_push(vm, option_value(vm, enum_index, 0,
                                            freya_value_void()));
         } else {
@@ -363,6 +397,33 @@ void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
         }
         freya_vm_push(
             vm, freya_value_int((int64_t)((uint64_t)min + draw % range)));
+        break;
+    }
+    case FREYA_STD_STRING_FROM_BYTES: {
+        FreyaValue bytes = args[0];
+        size_t length = bytes.array->length;
+        char *buffer = (char *)malloc(length == 0 ? 1 : length);
+        int ok = buffer != NULL;
+        for (i = 0; ok && i < length; i++) {
+            int64_t byte = bytes.array->items[i].int_value;
+            if (byte < 0 || byte > 255) {
+                ok = 0;
+            } else {
+                buffer[i] = (char)byte;
+            }
+        }
+        if (ok && !freya_utf8_is_valid(buffer, length)) ok = 0;
+        if (!ok) {
+            freya_vm_push(
+                vm, result_value(vm, enum_index, 0,
+                                 freya_value_string("invalid UTF-8", 13)));
+        } else {
+            freya_vm_push(vm, result_value(
+                                  vm, enum_index, 1,
+                                  freya_value_string(buffer, length)));
+        }
+        free(buffer);
+        freya_value_release(bytes);
         break;
     }
     case FREYA_STD_EXIT:

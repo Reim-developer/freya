@@ -78,7 +78,7 @@ int freya_checker_is_builtin_name(const char *name) {
            strcmp(name, "sqrt") == 0 || strcmp(name, "floor") == 0 ||
            strcmp(name, "ceil") == 0 || strcmp(name, "pow") == 0 || strcmp(name, "i32") == 0 ||
            strcmp(name, "u32") == 0 || strcmp(name, "u64") == 0 ||
-           strcmp(name, "f32") == 0;
+           strcmp(name, "f32") == 0 || strcmp(name, "char") == 0;
 }
 
 const FreyaConstDecl *freya_checker_find_const(const FreyaChecker *checker,
@@ -294,7 +294,8 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
             (type->struct_name != NULL &&
              (strcmp(type->struct_name, "void") == 0 ||
               strcmp(type->struct_name, "bool") == 0 ||
-              strcmp(type->struct_name, "string") == 0))) {
+              strcmp(type->struct_name, "string") == 0 ||
+              strcmp(type->struct_name, "char") == 0))) {
             freya_checker_diag(checker, type->span, "'%s' is not a generic type",
                  type->struct_name);
             return;
@@ -713,7 +714,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             elem = iterable->elem;
         } else if (iterable->kind == FREYA_TYPE_STRING) {
             stmt->iterable_kind = FREYA_ITERABLE_STRING;
-            elem = freya_checker_make_type(checker, FREYA_TYPE_STRING, stmt->span);
+            elem = freya_checker_make_type(checker, FREYA_TYPE_CHAR, stmt->span);
         } else if (iterable->kind == FREYA_TYPE_RANGE) {
             stmt->iterable_kind = FREYA_ITERABLE_RANGE;
             elem = freya_checker_make_type(checker, FREYA_TYPE_INT, stmt->span);
@@ -923,7 +924,8 @@ static void validate_type_params(FreyaChecker *checker, const FreyaVec *params,
         if (freya_checker_is_builtin_name(param->name) ||
             strcmp(param->name, "void") == 0 ||
             strcmp(param->name, "bool") == 0 ||
-            strcmp(param->name, "string") == 0) {
+            strcmp(param->name, "string") == 0 ||
+            strcmp(param->name, "char") == 0) {
             freya_checker_diag(checker, param->span,
                  "type parameter '%s' in %s shadows a builtin type",
                  param->name, owner);
@@ -1295,9 +1297,11 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
         freya_checker_validate_type(&checker, decl->type, 0, "a constant");
         if (!freya_kind_is_numeric(decl->type->kind) &&
             decl->type->kind != FREYA_TYPE_BOOL &&
+            decl->type->kind != FREYA_TYPE_CHAR &&
             decl->type->kind != FREYA_TYPE_STRING) {
             freya_checker_diag(&checker, decl->span,
-                 "constants must have a numeric, bool, or string type");
+                 "constants must have a numeric, bool, char, or "
+                 "string type");
         }
         if (!((decl->value->kind == FREYA_EXPR_INT ||
                decl->value->kind == FREYA_EXPR_FLOAT ||

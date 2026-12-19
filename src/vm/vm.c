@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "core/utf8.h"
 #include "jit/jit.h"
 #include "runtime/gc.h"
 #include "runtime/value.h"
@@ -674,6 +675,7 @@ int freya_vm_scalar_equal(const FreyaValue *left,
     case FREYA_TYPE_INT:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
+    case FREYA_TYPE_CHAR:
         return left->int_value == right->int_value;
     case FREYA_TYPE_U64:
         return left->uint_value == right->uint_value;
@@ -943,22 +945,34 @@ static inline void exec_index_load(Vm *vm, FreyaSpan span) {
             FreyaValue index = freya_vm_pop(vm);
             FreyaValue base = freya_vm_pop(vm);
             if (base.kind == FREYA_TYPE_STRING) {
-                if (index.int_value < 0 ||
-                    (uint64_t)index.int_value >= base.string->length) {
+                /* Codepoint indexing: s[i] is the i-th char. This
+                   scans from the start, so it is O(n); iteration
+                   and chars() are the linear paths. */
+                size_t offset = index.int_value < 0
+                                    ? (size_t)-1
+                                    : freya_utf8_offset(
+                                          base.string->data,
+                                          base.string->length,
+                                          (size_t)index.int_value);
+                if (offset == (size_t)-1 ||
+                    offset >= base.string->length) {
                     char message[128];
                     snprintf(message, sizeof message,
                              "string index %lld is out of bounds for "
                              "length %zu",
                              (long long)index.int_value,
-                             base.string->length);
+                             freya_utf8_count(base.string->data,
+                                              base.string->length));
                     freya_vm_runtime_error(vm, span, message);
                     freya_value_release(base);
                     freya_vm_push(vm, freya_value_void());
                 } else {
-                    FreyaValue element = freya_value_string(
-                        base.string->data + index.int_value, 1);
+                    uint32_t codepoint = 0;
+                    freya_utf8_decode(base.string->data + offset,
+                                      base.string->length - offset,
+                                      &codepoint);
                     freya_value_release(base);
-                    freya_vm_push(vm, element);
+                    freya_vm_push(vm, freya_value_char(codepoint));
                 }
                 return;
             }
@@ -1078,8 +1092,10 @@ static inline void exec_slice(Vm *vm, Frame *frame,
     FreyaValue end_value = freya_vm_pop(vm);
     FreyaValue start_value = freya_vm_pop(vm);
     FreyaValue base = freya_vm_pop(vm);
-    int64_t length = is_string ? (int64_t)base.string->length
-                               : (int64_t)base.array->length;
+    int64_t length = is_string
+                         ? (int64_t)freya_utf8_count(base.string->data,
+                                                     base.string->length)
+                         : (int64_t)base.array->length;
     int64_t start = (flags & 1) ? start_value.int_value : 0;
     int64_t end = (flags & 2) ? end_value.int_value : length;
     if (start < 0 || end < start || end > length) {
@@ -1094,8 +1110,14 @@ static inline void exec_slice(Vm *vm, Frame *frame,
         return;
     }
     if (is_string) {
+        size_t start_byte = freya_utf8_offset(base.string->data,
+                                              base.string->length,
+                                              (size_t)start);
+        size_t end_byte = freya_utf8_offset(base.string->data,
+                                            base.string->length,
+                                            (size_t)end);
         FreyaValue result = freya_value_string(
-            base.string->data + start, (size_t)(end - start));
+            base.string->data + start_byte, end_byte - start_byte);
         freya_value_release(base);
         freya_vm_push(vm, result);
     } else {
@@ -1383,8 +1405,15 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_TO_STRING_INT:
         case FREYA_OPCODE_TO_STRING_FLOAT:
         case FREYA_OPCODE_TO_STRING_BOOL:
+        case FREYA_OPCODE_TO_STRING_CHAR:
             freya_vm_to_string(vm, opcode);
             break;
+        case FREYA_OPCODE_FORMAT_VALUE: {
+            uint16_t width = freya_vm_read_u16(chunk, &frame->ip);
+            uint16_t precision = freya_vm_read_u16(chunk, &frame->ip);
+            freya_vm_format_value(vm, width, precision);
+            break;
+        }
         case FREYA_OPCODE_RETURN: {
             FreyaValue value = freya_vm_pop(vm);
             size_t i;

@@ -47,7 +47,7 @@ static void test_adapter_chains(void) {
         "\t\t.take(2).sum())\n"
         "\tprint(values.skip(4).collect()[0])\n"
         "\tprint((0..100).take(3).count())\n"
-        "\tprint(\"abc\".map(fn(c: string) -> string => c + c).collect()[1])\n"
+        "\tprint(\"abc\".map(fn(c: char) -> string => \"\" + c + c).collect()[1])\n"
         "\tlet pairs: Pair<int, string>[] =\n"
         "\t\t[\"a\", \"b\"].enumerate().collect()\n"
         "\tprint(pairs[1].first)\n"

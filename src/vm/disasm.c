@@ -152,7 +152,8 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 static const char *const std_names[] = {
                     "none",       "read_file", "write_file", "read_line",
                     "args",       "env",       "time_now",   "sleep_ms",
-                    "random_seed", "random_int", "exit"};
+                    "random_seed", "random_int", "exit",
+                    "string_from_bytes"};
                 unsigned id = chunk->code[offset];
                 fprintf(out, " std.%s/%u enum=%u",
                         id < sizeof std_names / sizeof std_names[0]
@@ -169,6 +170,12 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                         peek_u16(chunk, offset + 4),
                         peek_u16(chunk, offset + 6));
                 offset += 8;
+                break;
+            case FREYA_OPCODE_FORMAT_VALUE:
+                fprintf(out, " width=%u precision=%u",
+                        peek_u16(chunk, offset),
+                        peek_u16(chunk, offset + 2));
+                offset += 4;
                 break;
             case FREYA_OPCODE_SLICE_ARRAY:
             case FREYA_OPCODE_SLICE_STRING:

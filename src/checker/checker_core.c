@@ -184,6 +184,7 @@ static int scalar_equality(FreyaType *type) {
     }
     return freya_kind_is_numeric(type->kind) ||
            type->kind == FREYA_TYPE_BOOL || type->kind == FREYA_TYPE_STRING ||
+           type->kind == FREYA_TYPE_CHAR ||
            type->kind == FREYA_TYPE_RANGE || type->kind == FREYA_TYPE_ENUM;
 }
 
@@ -200,7 +201,7 @@ int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
         return 1;
     }
     if (receiver->kind == FREYA_TYPE_STRING) {
-        *elem_out = make_kind(checker, FREYA_TYPE_STRING, expr->span);
+        *elem_out = make_kind(checker, FREYA_TYPE_CHAR, expr->span);
         return 1;
     }
     if (receiver->kind == FREYA_TYPE_RANGE) {
@@ -652,10 +653,11 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             mutable_receiver(checker, expr);
             if (expr->args.count == 0) {
                 if (!freya_kind_is_numeric(inner->kind) &&
-                    inner->kind != FREYA_TYPE_STRING) {
+                    inner->kind != FREYA_TYPE_STRING &&
+                    inner->kind != FREYA_TYPE_CHAR) {
                     freya_checker_diag(checker, expr->span,
                                        "sort without a comparator requires "
-                                       "numeric or string elements");
+                                       "numeric, char, or string elements");
                 }
             } else if (expr->args.count == 1) {
                 FreyaType *closure = arg_type(checker, expr, 0, NULL);
@@ -738,6 +740,36 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             arg_type(checker, expr, 1, string_type);
             expr->core_method = FREYA_CORE_STRING_REPLACE;
             *result_out = string_type;
+            return 1;
+        }
+        if (strcmp(name, "byte_len") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_STRING_BYTE_LEN;
+            *result_out = make_kind(checker, FREYA_TYPE_INT, expr->span);
+            return 1;
+        }
+        if (strcmp(name, "bytes") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_STRING_BYTES;
+            *result_out = array_of(
+                checker, make_kind(checker, FREYA_TYPE_INT, expr->span),
+                expr->span);
+            return 1;
+        }
+        if (strcmp(name, "byte_at") == 0) {
+            if (!arity(checker, expr, 1)) return 1;
+            arg_type(checker, expr, 0,
+                     make_kind(checker, FREYA_TYPE_INT, expr->span));
+            expr->core_method = FREYA_CORE_STRING_BYTE_AT;
+            *result_out = make_kind(checker, FREYA_TYPE_INT, expr->span);
+            return 1;
+        }
+        if (strcmp(name, "chars") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_STRING_CHARS;
+            *result_out = array_of(
+                checker, make_kind(checker, FREYA_TYPE_CHAR, expr->span),
+                expr->span);
             return 1;
         }
         if (strcmp(name, "parse_int") == 0 ||
