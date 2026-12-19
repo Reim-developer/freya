@@ -714,12 +714,10 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
 void freya_vm_make_closure(FreyaVm *vm, uint16_t index,
                            uint16_t captures) {
     FreyaValue closure = freya_value_heap(FREYA_TYPE_FUNCTION, captures + 1);
-    size_t i;
     closure.array->items[0] = freya_value_int(index);
-    for (i = 0; i < captures; i++) {
-        closure.array->items[i + 1] =
-            vm->stack[vm->stack_count - captures + i];
-    }
+    memcpy(closure.array->items + 1,
+           vm->stack + vm->stack_count - captures,
+           captures * sizeof *closure.array->items);
     vm->stack_count -= captures;
     freya_vm_push(vm, closure);
 }
@@ -731,10 +729,9 @@ void freya_vm_call_value(FreyaVm *vm, uint16_t argc, FreyaSpan span) {
     /* Move args down over the callee slot, then enter the frame.
        The closure value is released after its captures are retained
        by enter_function. */
-    for (i = 0; i < argc; i++) {
-        vm->stack[vm->stack_count - argc - 1 + i] =
-            vm->stack[vm->stack_count - argc + i];
-    }
+    memmove(vm->stack + vm->stack_count - argc - 1,
+            vm->stack + vm->stack_count - argc,
+            argc * sizeof *vm->stack);
     vm->stack_count--;
     if (!freya_vm_enter_function(vm, index, argc, &closure, (size_t)-1,
                                  NULL, span)) {
@@ -964,7 +961,9 @@ static int natural_compare(const FreyaValue *left, const FreyaValue *right) {
            : left->int_value > right->int_value ? 1 : 0;
 }
 
-/* Stable merge sort; comparator closures run synchronously. */
+/* Stable merge sort; comparator closures run synchronously.
+   qsort cannot express this: it is not stable and its comparator
+   receives no context for the VM or the closure. */
 static void stable_sort(FreyaVm *vm, FreyaValue *items, FreyaValue *scratch,
                         size_t lo, size_t hi, FreyaValue *comparator,
                         FreyaSpan span) {
@@ -993,9 +992,15 @@ static void stable_sort(FreyaVm *vm, FreyaValue *items, FreyaValue *scratch,
         }
         scratch[k++] = order <= 0 ? items[i++] : items[j++];
     }
-    while (i < mid) scratch[k++] = items[i++];
-    while (j < hi) scratch[k++] = items[j++];
-    for (i = lo; i < hi; i++) items[i] = scratch[i];
+    if (i < mid) {
+        memcpy(scratch + k, items + i,
+               (mid - i) * sizeof *scratch);
+        k += mid - i;
+    }
+    if (j < hi) {
+        memcpy(scratch + k, items + j, (hi - j) * sizeof *scratch);
+    }
+    memcpy(items + lo, scratch + lo, (hi - lo) * sizeof *items);
 }
 
 static FreyaValue string_slice_value(const char *data, size_t length) {
@@ -1098,7 +1103,8 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             items[count++] = element;
         }
         result = freya_value_array(count);
-        for (i = 0; i < count; i++) result.array->items[i] = items[i];
+        memcpy(result.array->items, items,
+               count * sizeof *result.array->items);
         free(items);
         break;
     }
@@ -1485,7 +1491,8 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             }
         }
         result = freya_value_array(count);
-        for (i = 0; i < count; i++) result.array->items[i] = parts[i];
+        memcpy(result.array->items, parts,
+               count * sizeof *result.array->items);
         free(parts);
         break;
     }

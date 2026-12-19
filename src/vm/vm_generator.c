@@ -48,10 +48,8 @@ void freya_vm_make_generator(FreyaVm *vm, size_t index, size_t argc,
     FreyaValue state = freya_value_heap(FREYA_TYPE_ITERATOR, GEN_SLOTS);
     FreyaValue stack = freya_value_array(function->max_locals);
     size_t i;
-    for (i = 0; i < argc; i++) {
-        stack.array->items[i] =
-            vm->stack[vm->stack_count - argc + i];
-    }
+    memcpy(stack.array->items, vm->stack + vm->stack_count - argc,
+           argc * sizeof *stack.array->items);
     vm->stack_count -= argc;
     if (closure_env != NULL) {
         for (i = 0; i < function->capture_count; i++) {
@@ -128,10 +126,11 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     capacity = count < 256 ? 256 : count;
     buffer = (FreyaValue *)freya_vm_xrealloc(
         NULL, capacity * sizeof *buffer);
-    for (i = 0; i < count; i++) {
-        buffer[i] = stack_array.array->items[i];
-        stack_array.array->items[i] = freya_value_void();
-    }
+    memcpy(buffer, stack_array.array->items,
+           count * sizeof *buffer);
+    /* Void the heap slots (all zero bytes) so releasing the shell
+       does not release the transferred values a second time. */
+    memset(stack_array.array->items, 0, count * sizeof *buffer);
     freya_value_release(stack_array);
     state->items[GEN_STACK] = freya_value_void();
     state->items[GEN_STATE] = freya_value_int(GEN_RUNNING);
@@ -157,9 +156,8 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
         /* Suspend again: copy the stack back into the heap graph. */
         FreyaValue suspended_stack =
             freya_value_array(vm->stack_count);
-        for (i = 0; i < vm->stack_count; i++) {
-            suspended_stack.array->items[i] = vm->stack[i];
-        }
+        memcpy(suspended_stack.array->items, vm->stack,
+               vm->stack_count * sizeof *suspended_stack.array->items);
         state->items[GEN_STACK] = suspended_stack;
         state->items[GEN_STACK_COUNT] =
             freya_value_int((int64_t)vm->stack_count);

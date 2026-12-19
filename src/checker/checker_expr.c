@@ -62,11 +62,11 @@ static int assertable_type(FreyaChecker *checker, const FreyaType *type,
         if (type->struct_name == NULL || seen_count >= 32) {
             return 0;
         }
+        memcpy(seen_next, seen, seen_count * sizeof *seen_next);
         for (i = 0; i < seen_count; i++) {
             if (strcmp(seen[i], type->struct_name) == 0) {
                 return 1;
             }
-            seen_next[i] = seen[i];
         }
         seen_next[seen_count] = type->struct_name;
         if (type->kind == FREYA_TYPE_STRUCT) {

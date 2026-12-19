@@ -515,8 +515,9 @@ static Matrix specialize_ctor(Usefulness *ctx, FreyaPattern **rows,
         } else {
             continue;
         }
-        for (i = 1; i < ncols; i++) {
-            dest[arity + i - 1] = rows[r * ncols + i];
+        if (ncols > 1) {
+            memcpy(dest + arity, rows + r * ncols + 1,
+                   (ncols - 1) * sizeof *dest);
         }
         out.nrows++;
     }
@@ -532,13 +533,13 @@ static Matrix default_matrix(Usefulness *ctx, FreyaPattern **rows,
     out.rows = alloc_row(ctx, (nrows == 0 ? 1 : nrows) * (ncols - 1));
     out.nrows = 0;
     for (r = 0; r < nrows; r++) {
-        size_t i;
         if (!is_wildcard(rows[r * ncols])) {
             continue;
         }
-        for (i = 1; i < ncols; i++) {
-            out.rows[out.nrows * (ncols - 1) + i - 1] =
-                rows[r * ncols + i];
+        if (ncols > 1) {
+            memcpy(out.rows + out.nrows * (ncols - 1),
+                   rows + r * ncols + 1,
+                   (ncols - 1) * sizeof *out.rows);
         }
         out.nrows++;
     }
@@ -577,7 +578,6 @@ static Matrix specialize_value(Usefulness *ctx, FreyaPattern **rows,
     for (r = 0; r < nrows; r++) {
         FreyaPattern *first = rows[r * ncols];
         const FreyaPattern *inner = unwrap_pattern(first);
-        size_t i;
         int keep;
         if (is_wildcard(first)) {
             keep = 1;
@@ -600,9 +600,10 @@ static Matrix specialize_value(Usefulness *ctx, FreyaPattern **rows,
         if (!keep) {
             continue;
         }
-        for (i = 1; i < ncols; i++) {
-            out.rows[out.nrows * (ncols - 1) + i - 1] =
-                rows[r * ncols + i];
+        if (ncols > 1) {
+            memcpy(out.rows + out.nrows * (ncols - 1),
+                   rows + r * ncols + 1,
+                   (ncols - 1) * sizeof *out.rows);
         }
         out.nrows++;
     }
@@ -861,20 +862,22 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
             int result;
             pattern_subpatterns(ctx, first, type, arity, arg_types,
                                 spec_query);
-            for (i = 0; i < arity; i++) {
-                spec_types[i] = arg_types[i];
-            }
-            for (i = 1; i < ncols; i++) {
-                spec_query[arity + i - 1] = query[i];
-                spec_types[arity + i - 1] = types[i];
+            memcpy(spec_types, arg_types,
+                   arity * sizeof *spec_types);
+            if (ncols > 1) {
+                memcpy(spec_query + arity, query + 1,
+                       (ncols - 1) * sizeof *spec_query);
+                memcpy(spec_types + arity, types + 1,
+                       (ncols - 1) * sizeof *spec_types);
             }
             result = useful(ctx, spec.rows, spec.nrows, spec_query,
                             spec_types, arity + ncols - 1, spec_witness);
             if (result != 0) {
                 witness[0] =
                     ctor_witness(ctx, type, ctor, arity, spec_witness);
-                for (i = 1; i < ncols; i++) {
-                    witness[i] = spec_witness[arity + i - 1];
+                if (ncols > 1) {
+                    memcpy(witness + 1, spec_witness + arity,
+                           (ncols - 1) * sizeof *witness);
                 }
             }
             return result;
@@ -1017,17 +1020,20 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
                 spec_query[i] = wildcard_pattern(ctx, arg_types[i]);
                 spec_types[i] = arg_types[i];
             }
-            for (i = 1; i < ncols; i++) {
-                spec_query[arity + i - 1] = query[i];
-                spec_types[arity + i - 1] = types[i];
+            if (ncols > 1) {
+                memcpy(spec_query + arity, query + 1,
+                       (ncols - 1) * sizeof *spec_query);
+                memcpy(spec_types + arity, types + 1,
+                       (ncols - 1) * sizeof *spec_types);
             }
             result = useful(ctx, spec.rows, spec.nrows, spec_query,
                             spec_types, arity + ncols - 1, spec_witness);
             if (result != 0) {
                 witness[0] =
                     ctor_witness(ctx, type, ctor, arity, spec_witness);
-                for (i = 1; i < ncols; i++) {
-                    witness[i] = spec_witness[arity + i - 1];
+                if (ncols > 1) {
+                    memcpy(witness + 1, spec_witness + arity,
+                           (ncols - 1) * sizeof *witness);
                 }
                 return result;
             }

@@ -6,6 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* A void value is all zero bytes: kind FREYA_TYPE_VOID is 0 and
+   every payload field is zero, so memset initializes void slots. */
+_Static_assert(FREYA_TYPE_VOID == 0, "void kind must be zero");
+
 static size_t live_objects;
 static size_t total_allocations;
 
@@ -73,15 +77,12 @@ FreyaValue freya_value_array(size_t length) {
     FreyaValue value = freya_value_void();
     FreyaArray *array = (FreyaArray *)runtime_xmalloc(
         sizeof *array + length * sizeof(FreyaValue));
-    size_t i;
     array->refcount = 1;
     array->length = length;
     array->gc_trial = 0;
     array->gc_color = FREYA_GC_BLACK;
     array->gc_buffered = 0;
-    for (i = 0; i < length; i++) {
-        array->items[i] = freya_value_void();
-    }
+    memset(array->items, 0, length * sizeof *array->items);
     value.kind = FREYA_TYPE_ARRAY;
     value.array = array;
     freya_gc_on_allocation();
@@ -90,28 +91,24 @@ FreyaValue freya_value_array(size_t length) {
 
 FreyaValue freya_value_struct(const FreyaStructDecl *decl) {
     FreyaValue value = freya_value_void();
-    size_t i;
     value.kind = FREYA_TYPE_STRUCT;
     value.struct_decl = decl;
     value.struct_fields = (FreyaValue *)runtime_xmalloc(
         decl->fields.count * sizeof(FreyaValue));
-    for (i = 0; i < decl->fields.count; i++) {
-        value.struct_fields[i] = freya_value_void();
-    }
+    memset(value.struct_fields, 0,
+           decl->fields.count * sizeof *value.struct_fields);
     freya_gc_on_allocation();
     return value;
 }
 
 FreyaValue freya_value_tuple(size_t length) {
     FreyaValue value = freya_value_void();
-    size_t i;
     value.kind = FREYA_TYPE_TUPLE;
     value.tuple_length = length;
     value.tuple_fields = (FreyaValue *)runtime_xmalloc(
         (length == 0 ? 1 : length) * sizeof(FreyaValue));
-    for (i = 0; i < length; i++) {
-        value.tuple_fields[i] = freya_value_void();
-    }
+    memset(value.tuple_fields, 0,
+           length * sizeof *value.tuple_fields);
     freya_gc_on_allocation();
     return value;
 }

@@ -200,14 +200,14 @@ static FreyaValue collection_insert(FreyaValue *collection,
             collection->array->items[COLLECTION_ENTRIES]
                     .array->length *
                 2);
-        size_t i;
-        for (i = 0; i < count * stride; i++) {
-            grown.array->items[i] = collection_entries(collection)[i];
-            /* Ownership moved to grown; void the old slot so
-               releasing the old entries array does not release the
-               transferred keys and values a second time. */
-            collection_entries(collection)[i] = freya_value_void();
-        }
+        memcpy(grown.array->items, collection_entries(collection),
+               count * stride * sizeof *grown.array->items);
+        /* Ownership moved to grown; void the old slots (a void
+           value is all zero bytes) so releasing the old entries
+           array does not release the transferred keys and values
+           a second time. */
+        memset(collection_entries(collection), 0,
+               count * stride * sizeof *grown.array->items);
         freya_value_release(
             collection->array->items[COLLECTION_ENTRIES]);
         collection->array->items[COLLECTION_ENTRIES] = grown;
@@ -232,7 +232,6 @@ static FreyaValue collection_remove(FreyaValue *collection,
     size_t count = collection_count(collection);
     size_t stride = entry_stride(collection);
     FreyaValue previous = freya_value_void();
-    size_t i;
     *existed = position != (size_t)-1;
     if (!*existed) return previous;
     freya_value_release(collection_entries(collection)[position *
@@ -241,20 +240,12 @@ static FreyaValue collection_remove(FreyaValue *collection,
         previous =
             collection_entries(collection)[position * stride + 1];
     }
-    for (i = position + 1; i < count; i++) {
-        collection_entries(collection)[(i - 1) * stride] =
-            collection_entries(collection)[i * stride];
-        if (stride == 2) {
-            collection_entries(collection)[(i - 1) * stride + 1] =
-                collection_entries(collection)[i * stride + 1];
-        }
-    }
-    collection_entries(collection)[(count - 1) * stride] =
-        freya_value_void();
-    if (stride == 2) {
-        collection_entries(collection)[(count - 1) * stride + 1] =
-            freya_value_void();
-    }
+    memmove(collection_entries(collection) + position * stride,
+            collection_entries(collection) + (position + 1) * stride,
+            (count - position - 1) * stride *
+                sizeof *collection_entries(collection));
+    memset(collection_entries(collection) + (count - 1) * stride,
+           0, stride * sizeof *collection_entries(collection));
     collection->array->items[COLLECTION_COUNT].int_value =
         (int64_t)count - 1;
     collection_rehash(

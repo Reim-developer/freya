@@ -567,11 +567,9 @@ void freya_vm_op_comparison(FreyaVm *vm, FreyaOpcode opcode) {
 
 void freya_vm_op_build_array(FreyaVm *vm, uint16_t count) {
             FreyaValue array = freya_value_array(count);
-            size_t i;
-            for (i = 0; i < count; i++) {
-                array.array->items[i] =
-                    vm->stack[vm->stack_count - count + i];
-            }
+            memcpy(array.array->items,
+                   vm->stack + vm->stack_count - count,
+                   count * sizeof *array.array->items);
             vm->stack_count -= count;
             freya_vm_push(vm, array);
 }
@@ -593,10 +591,8 @@ void freya_vm_op_build_struct(FreyaVm *vm, const FreyaChunk *chunk,
 
 void freya_vm_op_build_tuple(FreyaVm *vm, uint16_t count) {
     FreyaValue tuple = freya_value_tuple(count);
-    size_t i;
-    for (i = 0; i < count; i++) {
-        tuple.tuple_fields[i] = vm->stack[vm->stack_count - count + i];
-    }
+    memcpy(tuple.tuple_fields, vm->stack + vm->stack_count - count,
+           count * sizeof *tuple.tuple_fields);
     vm->stack_count -= count;
     freya_vm_push(vm, tuple);
 }

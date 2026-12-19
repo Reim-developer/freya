@@ -160,9 +160,7 @@ static inline size_t freya_jit_hot_locals(const FreyaChunk *chunk,
     if (max_locals > 4096) {
         return 0; /* eligibility already bounds frames below this */
     }
-    for (i = 0; i < max_locals; i++) {
-        counts[i] = 0;
-    }
+    memset(counts, 0, max_locals * sizeof *counts);
     while (ip < chunk->count) {
         FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
         if (opcode == FREYA_OPCODE_LOAD_LOCAL ||

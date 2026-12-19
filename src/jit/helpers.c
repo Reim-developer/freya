@@ -1,6 +1,7 @@
 #include "freya/jit.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "vm/internal.h"
 
@@ -366,19 +367,15 @@ void freya_jit_enum_payload(FreyaValue *sp) {
 
 void freya_jit_build_array(FreyaValue *sp, uint16_t count) {
     FreyaValue array = freya_value_array(count);
-    uint16_t i;
-    for (i = 0; i < count; i++) {
-        array.array->items[i] = sp[i - (int)count];
-    }
+    memcpy(array.array->items, sp - count,
+           count * sizeof *array.array->items);
     sp[-(int)count] = array;
 }
 
 void freya_jit_build_tuple(FreyaValue *sp, uint16_t count) {
     FreyaValue tuple = freya_value_tuple(count);
-    uint16_t i;
-    for (i = 0; i < count; i++) {
-        tuple.tuple_fields[i] = sp[i - (int)count];
-    }
+    memcpy(tuple.tuple_fields, sp - count,
+           count * sizeof *tuple.tuple_fields);
     sp[-(int)count] = tuple;
 }
 

@@ -73,9 +73,8 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
     int too_many_reported = 0;
     size_t i;
     freya_vec_init(&variadic_args, sizeof(FreyaExpr *));
-    for (i = 0; i < fixed; i++) {
-        slots[i] = NULL;
-    }
+    /* slots is arena memory, which is zero-initialized: every
+       slot starts NULL. */
     for (i = 0; i < expr->args.count; i++) {
         FreyaExpr *arg = *(FreyaExpr **)freya_vec_get(&expr->args, i);
         const char *name = i < expr->arg_names.count

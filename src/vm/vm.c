@@ -235,9 +235,8 @@ static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
     /* A void value is all zero bytes (kind 0). */
     memset(frame.slots, 0,
            callee->max_locals * sizeof *frame.slots);
-    for (i = 0; i < argc; i++) {
-        frame.slots[i] = vm->stack[vm->stack_count - argc + i];
-    }
+    memcpy(frame.slots, vm->stack + vm->stack_count - argc,
+           argc * sizeof *frame.slots);
     vm->stack_count -= argc;
     if (closure_env != NULL) {
         for (i = 0; i < callee->capture_count; i++) {
@@ -894,7 +893,6 @@ static void vm_init(Vm *vm, FreyaArena *arena,
                     const FreyaCompiledProgram *program,
                     FreyaDiagList *diags, FILE *out,
                     FreyaVmOptions options, FreyaVmStats *stats) {
-    size_t i;
     memset(vm, 0, sizeof *vm);
     vm->arena = arena;
     vm->program = program;
@@ -925,12 +923,15 @@ static void vm_init(Vm *vm, FreyaArena *arena,
         NULL, (program->function_count == 0 ? 1
                                             : program->function_count) *
                   sizeof *vm->jit_state);
-    for (i = 0; i < program->function_count; i++) {
-        vm->call_counts[i] = 0;
-        vm->jit_codes[i] = NULL;
-        vm->jit_scalar_entries[i] = NULL;
-        vm->jit_state[i] = 0;
-    }
+    /* Zero bytes are 0 counts, NULL code pointers, and state 0. */
+    memset(vm->call_counts, 0,
+           program->function_count * sizeof *vm->call_counts);
+    memset(vm->jit_codes, 0,
+           program->function_count * sizeof *vm->jit_codes);
+    memset(vm->jit_scalar_entries, 0,
+           program->function_count * sizeof *vm->jit_scalar_entries);
+    memset(vm->jit_state, 0,
+           program->function_count * sizeof *vm->jit_state);
     vm->jit_ctx.depth_ptr = &vm->call_depth;
     vm->jit_ctx.scalar_entries = vm->jit_scalar_entries;
     vm->jit_ctx.jit_calls_ptr =
