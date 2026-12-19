@@ -19,9 +19,12 @@ value. See [Classes](classes.md) and
 Mutation rules differ by type, and the difference is explicit:
 
 - Array mutating methods (`push`, `pop`, `insert`, `remove`,
-  `sort`, `reverse`) require a `var` receiver and write back a
-  newly allocated array. Other aliases of the old array do not
-  observe the mutation. Element assignment `xs[i] = value` writes
+  `sort`, `reverse`) require a `var` receiver and write the
+  result back to it. Other aliases of the old array do not
+  observe the mutation: growth is copy-on-write, mutating in
+  place only when the receiver is provably unaliased, so
+  builder loops (`xs.push(x)`, `s += x`) grow geometrically
+  instead of copying per step. Element assignment `xs[i] = value` writes
   through the shared array and aliases do observe it.
 - Map and set methods (`insert`, `remove`, `add`, `clear`) mutate
   in place. Aliases observe the change and no `var` receiver is

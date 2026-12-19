@@ -91,8 +91,8 @@ out-of-range slice is a runtime error.
 An array type is written `T[]`. Array literals take their element
 type from the annotation or from the first element; an empty array
 needs the annotation. Arrays are shared references, but the
-mutating methods require a `var` receiver and write back a new
-array, so aliases do not observe the mutation. That rule keeps
+mutating methods require a `var` receiver and write the result
+back to it, so aliases do not observe the mutation. That rule keeps
 mutation visible at the assignment site.
 
 ```freya run

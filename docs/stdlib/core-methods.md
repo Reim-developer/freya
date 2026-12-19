@@ -52,9 +52,10 @@ Further combinators are in [std/option](option.md) and
 | `join(separator) -> string` | Join a `string[]` with a separator. |
 
 The mutating methods (`push`, `pop`, `insert`, `remove`, `sort`,
-`reverse`) require a mutable variable receiver and write back a
-newly allocated array, so other aliases of the old array do not
-observe the mutation. Sorting is stable: equal elements keep their
+`reverse`) require a mutable variable receiver and write the
+result back to it, so other aliases of the old array do not
+observe the mutation (copy-on-write: in-place growth only when
+the receiver is provably unaliased). Sorting is stable: equal elements keep their
 original order.
 
 ```freya run
