@@ -90,21 +90,51 @@ static int is_separator(char c) {
 }
 
 static const char *find_separator(const char *text) {
-    while (*text != '\0' && !is_separator(*text)) {
-        text++;
-    }
-    return *text == '\0' ? NULL : text;
+#if defined(_WIN32)
+    return strpbrk(text, "/\\");
+#else
+    return strchr(text, '/');
+#endif
 }
 
 static const char *find_last_separator(const char *text) {
-    const char *found = NULL;
-    while (*text != '\0') {
-        if (is_separator(*text)) {
-            found = text;
-        }
-        text++;
+    const char *slash = strrchr(text, '/');
+#if defined(_WIN32)
+    const char *backslash = strrchr(text, '\\');
+    if (backslash != NULL && (slash == NULL || backslash > slash)) {
+        return backslash;
     }
-    return found;
+#endif
+    return slash;
+}
+
+/* Exact-size arena string of first[0..first_length), an optional
+   separator character (0 for none), and second, NUL-terminated.
+   The total length is overflow-checked before allocation; an
+   impossible length is out of memory, like allocation failure. */
+static char *arena_join(Loader *loader, const char *first,
+                        size_t first_length, char separator,
+                        const char *second, size_t second_length) {
+    size_t extra = (separator != '\0' ? 1 : 0) + 1;
+    char *joined;
+    char *at;
+    if (first_length > SIZE_MAX - extra ||
+        second_length > SIZE_MAX - extra - first_length) {
+        fputs("freya: out of memory\n", stderr);
+        exit(2);
+    }
+    joined = (char *)freya_arena_alloc(
+        loader->arena, first_length + second_length + extra);
+    at = joined;
+    memcpy(at, first, first_length);
+    at += first_length;
+    if (separator != '\0') {
+        *at++ = separator;
+    }
+    memcpy(at, second, second_length);
+    at += second_length;
+    *at = '\0';
+    return joined;
 }
 
 /* Lexically normalizes a path: removes "." components and resolves
@@ -113,11 +143,12 @@ static const char *find_last_separator(const char *text) {
    The normalized form always uses '/'. */
 static const char *normalize_path(Loader *loader, const char *path) {
     FreyaVec parts;
-    FreyaVec buffer;
     const char *cursor = path;
     size_t i;
+    size_t total;
+    char *buffer;
+    char *at;
     freya_vec_init(&parts, sizeof(const char *));
-    freya_vec_init(&buffer, sizeof(char));
     while (*cursor != '\0') {
         const char *slash = find_separator(cursor);
         size_t length =
@@ -144,45 +175,56 @@ static const char *normalize_path(Loader *loader, const char *path) {
         }
         cursor = slash + 1;
     }
+    /* Exact-size assembly: optional leading slash, the parts
+       joined by slashes, or "." when nothing remains. Part
+       lengths come from the input path, so the total cannot
+       exceed its length plus two; the sum is checked anyway. */
+    total = path[0] == '/' ? 1 : 0;
+    for (i = 0; i < parts.count; i++) {
+        const char *part = *(const char **)freya_vec_get(&parts, i);
+        size_t length = strlen(part) + (i > 0 ? 1 : 0);
+        if (length > SIZE_MAX - 1 - total) {
+            fputs("freya: out of memory\n", stderr);
+            exit(2);
+        }
+        total += length;
+    }
+    if (total == 0) {
+        total = 1; /* "." */
+    }
+    buffer = (char *)freya_arena_alloc(loader->arena, total + 1);
+    at = buffer;
     if (path[0] == '/') {
-        FREYA_VEC_PUSH(loader->arena, &buffer, char, '/');
+        *at++ = '/';
     }
     for (i = 0; i < parts.count; i++) {
         const char *part = *(const char **)freya_vec_get(&parts, i);
-        size_t j;
+        size_t length = strlen(part);
         if (i > 0) {
-            FREYA_VEC_PUSH(loader->arena, &buffer, char, '/');
+            *at++ = '/';
         }
-        for (j = 0; part[j] != '\0'; j++) {
-            FREYA_VEC_PUSH(loader->arena, &buffer, char, part[j]);
-        }
+        memcpy(at, part, length);
+        at += length;
     }
-    if (buffer.count == 0) {
-        FREYA_VEC_PUSH(loader->arena, &buffer, char, '.');
+    if (at == buffer) {
+        *at++ = '.';
     }
-    FREYA_VEC_PUSH(loader->arena, &buffer, char, '\0');
-    return (const char *)buffer.items;
+    *at = '\0';
+    return buffer;
 }
 
 static const char *resolve_import_path(Loader *loader,
                                        const char *importer_path,
                                        const char *import_path) {
     const char *slash = find_last_separator(importer_path);
-    FreyaVec buffer;
-    size_t i;
     if (slash == NULL) {
         return normalize_path(loader, import_path);
     }
-    freya_vec_init(&buffer, sizeof(char));
-    for (i = 0; i < (size_t)(slash - importer_path); i++) {
-        FREYA_VEC_PUSH(loader->arena, &buffer, char, importer_path[i]);
-    }
-    FREYA_VEC_PUSH(loader->arena, &buffer, char, '/');
-    for (i = 0; import_path[i] != '\0'; i++) {
-        FREYA_VEC_PUSH(loader->arena, &buffer, char, import_path[i]);
-    }
-    FREYA_VEC_PUSH(loader->arena, &buffer, char, '\0');
-    return normalize_path(loader, (const char *)buffer.items);
+    return normalize_path(
+        loader,
+        arena_join(loader, importer_path,
+                   (size_t)(slash - importer_path), '/', import_path,
+                   strlen(import_path)));
 }
 
 
@@ -209,21 +251,14 @@ static int file_exists(const char *path) {
 
 static const char *join_path(Loader *loader, const char *base,
                              const char *rest) {
-    FreyaVec buffer;
-    size_t i;
-    freya_vec_init(&buffer, sizeof(char));
-    for (i = 0; base[i] != '\0'; i++) {
-        FREYA_VEC_PUSH(loader->arena, &buffer, char, base[i]);
-    }
-    if (buffer.count > 0 &&
-        !is_separator(((const char *)buffer.items)[buffer.count - 1])) {
-        FREYA_VEC_PUSH(loader->arena, &buffer, char, '/');
-    }
-    for (i = 0; rest[i] != '\0'; i++) {
-        FREYA_VEC_PUSH(loader->arena, &buffer, char, rest[i]);
-    }
-    FREYA_VEC_PUSH(loader->arena, &buffer, char, '\0');
-    return normalize_path(loader, (const char *)buffer.items);
+    size_t base_length = strlen(base);
+    char separator =
+        base_length > 0 && !is_separator(base[base_length - 1])
+            ? '/'
+            : '\0';
+    return normalize_path(
+        loader, arena_join(loader, base, base_length, separator,
+                           rest, strlen(rest)));
 }
 
 /* Directory containing the running executable, or NULL when the
@@ -437,31 +472,16 @@ static int load_module(Loader *loader, const char *path,
                     const Module *on_stack =
                         (const Module *)freya_vec_get(&loader->modules, at);
                     const char *text = on_stack->path;
-                    size_t k;
                     if (j > 0) {
-                        const char *arrow = " -> ";
-                        for (k = 0; arrow[k] != '\0'; k++) {
-                            FREYA_VEC_PUSH(loader->arena, &buffer, char,
-                                           arrow[k]);
-                        }
+                        freya_vec_append(loader->arena, &buffer,
+                                         " -> ", 4);
                     }
-                    for (k = 0; text[k] != '\0'; k++) {
-                        FREYA_VEC_PUSH(loader->arena, &buffer, char,
-                                       text[k]);
-                    }
+                    freya_vec_append(loader->arena, &buffer, text,
+                                     strlen(text));
                 }
-                {
-                    const char *arrow = " -> ";
-                    size_t k;
-                    for (k = 0; arrow[k] != '\0'; k++) {
-                        FREYA_VEC_PUSH(loader->arena, &buffer, char,
-                                       arrow[k]);
-                    }
-                    for (k = 0; path[k] != '\0'; k++) {
-                        FREYA_VEC_PUSH(loader->arena, &buffer, char,
-                                       path[k]);
-                    }
-                }
+                freya_vec_append(loader->arena, &buffer, " -> ", 4);
+                freya_vec_append(loader->arena, &buffer, path,
+                                 strlen(path));
                 FREYA_VEC_PUSH(loader->arena, &buffer, char, '\0');
                 loader->diags->current_file = importer_path;
                 freya_diag_add(loader->arena, loader->diags, import_span,
@@ -599,21 +619,12 @@ static int load_module(Loader *loader, const char *path,
 
 static const char *qualified_name(Loader *loader, const Module *module,
                                   const char *name) {
-    FreyaVec buffer;
-    size_t i;
     if (module->qualifier[0] == '\0') {
         return name;
     }
-    freya_vec_init(&buffer, sizeof(char));
-    for (i = 0; module->qualifier[i] != '\0'; i++) {
-        FREYA_VEC_PUSH(loader->arena, &buffer, char, module->qualifier[i]);
-    }
-    FREYA_VEC_PUSH(loader->arena, &buffer, char, '.');
-    for (i = 0; name[i] != '\0'; i++) {
-        FREYA_VEC_PUSH(loader->arena, &buffer, char, name[i]);
-    }
-    FREYA_VEC_PUSH(loader->arena, &buffer, char, '\0');
-    return (const char *)buffer.items;
+    return arena_join(loader, module->qualifier,
+                      strlen(module->qualifier), '.', name,
+                      strlen(name));
 }
 
 typedef struct {
