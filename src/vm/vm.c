@@ -70,7 +70,12 @@ static FreyaValue pop(Vm *vm) {
 
 static void runtime_error(Vm *vm, FreyaSpan span, const char *message) {
     if (!vm->failed) {
+        if (vm->frame_count > 0) {
+            vm->diags->current_file =
+                vm->frames[vm->frame_count - 1].function->file;
+        }
         freya_diag_add(vm->arena, vm->diags, span, "%s", message);
+        vm->diags->current_file = NULL;
     }
     vm->failed = 1;
 }

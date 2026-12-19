@@ -20,6 +20,7 @@ add_library(freya_core STATIC
   src/runtime/value.c
   src/runtime/gc.c
   src/compiler/compiler.c
+  src/compiler/monomorphize.c
   src/vm/vm.c
   src/vm/disasm.c
 )

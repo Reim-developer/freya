@@ -96,6 +96,7 @@ typedef struct {
 
 typedef struct {
     const char *name;
+    const char *file; /* defining module path, for diagnostics */
     size_t arity;
     size_t max_locals;
     FreyaChunk chunk;

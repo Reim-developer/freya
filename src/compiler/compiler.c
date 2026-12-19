@@ -1,5 +1,7 @@
 #include "compiler/compiler.h"
 
+#include "compiler/monomorphize.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -705,6 +707,7 @@ static void compile_function(Compiler *compiler,
     size_t i;
     memset(out, 0, sizeof *out);
     out->name = function->name;
+    out->file = function->file;
     out->arity = function->params.count;
     compiler->chunk = &out->chunk;
     compiler->local_count = 0;
@@ -732,6 +735,9 @@ FreyaCompiledProgram *freya_compile(FreyaArena *arena, FreyaProgram *program,
     Compiler compiler;
     FreyaCompiledProgram *compiled;
     size_t i;
+    if (!freya_monomorphize(arena, program, diags)) {
+        return NULL;
+    }
     memset(&compiler, 0, sizeof compiler);
     compiled = (FreyaCompiledProgram *)xrealloc(NULL, sizeof *compiled);
     memset(compiled, 0, sizeof *compiled);

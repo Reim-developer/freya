@@ -20,6 +20,7 @@ typedef struct {
     int loop_depth;
     FreyaType *return_type;
     const char *function_name;
+    const FreyaVec *type_params; /* FreyaTypeParam of current declaration */
 } Checker;
 
 static FreyaType *make_type(Checker *checker, FreyaTypeKind kind,
@@ -28,6 +29,7 @@ static FreyaType *make_type(Checker *checker, FreyaTypeKind kind,
         (FreyaType *)freya_arena_alloc(checker->arena, sizeof *type);
     type->kind = kind;
     type->span = span;
+    freya_vec_init(&type->type_args, sizeof(FreyaType *));
     return type;
 }
 
@@ -79,18 +81,119 @@ static int is_builtin_name(const char *name) {
            strcmp(name, "int") == 0 || strcmp(name, "float") == 0;
 }
 
+static int is_type_param(const Checker *checker, const char *name) {
+    size_t i;
+    if (checker->type_params == NULL || name == NULL) {
+        return 0;
+    }
+    for (i = 0; i < checker->type_params->count; i++) {
+        const FreyaTypeParam *param = (const FreyaTypeParam *)freya_vec_get(
+            checker->type_params, i);
+        if (strcmp(param->name, name) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Clones a type replacing type parameters with type arguments. */
+static FreyaType *substitute_type(Checker *checker, const FreyaType *type,
+                                  const FreyaVec *params,
+                                  const FreyaVec *args) {
+    FreyaType *result;
+    size_t i;
+    if (type->kind == FREYA_TYPE_PARAM ||
+        (type->kind == FREYA_TYPE_STRUCT && type->module_alias == NULL &&
+         type->type_args.count == 0)) {
+        for (i = 0; i < params->count && i < args->count; i++) {
+            const FreyaTypeParam *param =
+                (const FreyaTypeParam *)freya_vec_get(params, i);
+            if (type->struct_name != NULL &&
+                strcmp(param->name, type->struct_name) == 0) {
+                return *(FreyaType **)freya_vec_get(args, i);
+            }
+        }
+        if (type->kind == FREYA_TYPE_PARAM) {
+            return (FreyaType *)type;
+        }
+    }
+    result = make_type(checker, type->kind, type->span);
+    result->struct_name = type->struct_name;
+    result->module_alias = type->module_alias;
+    if (type->elem != NULL) {
+        result->elem = substitute_type(checker, type->elem, params, args);
+    }
+    for (i = 0; i < type->type_args.count; i++) {
+        FreyaType *arg = substitute_type(
+            checker, *(FreyaType **)freya_vec_get(&type->type_args, i),
+            params, args);
+        FREYA_VEC_PUSH(checker->arena, &result->type_args, FreyaType *,
+                       arg);
+    }
+    return result;
+}
+
 /* Validates that a type refers to declared structs and that void appears
    only where allow_void is set (function return types). */
 static void validate_type(Checker *checker, FreyaType *type, int allow_void,
                           const char *context) {
+    size_t i;
     if (type->kind == FREYA_TYPE_VOID && !allow_void) {
         diag(checker, type->span, "void is not a valid type for %s", context);
         return;
     }
-    if (type->kind == FREYA_TYPE_STRUCT &&
-        find_struct(checker, type->struct_name) == NULL) {
-        diag(checker, type->span, "unknown type '%s'",
-             type->struct_name == NULL ? "?" : type->struct_name);
+    if (type->kind == FREYA_TYPE_PARAM) {
+        if (!is_type_param(checker, type->struct_name)) {
+            diag(checker, type->span, "unknown type '%s'",
+                 type->struct_name == NULL ? "?" : type->struct_name);
+        }
+        return;
+    }
+    if (type->kind == FREYA_TYPE_STRUCT) {
+        const FreyaStructDecl *decl;
+        if (type->module_alias != NULL) {
+            diag(checker, type->span, "unknown module '%s'",
+                 type->module_alias);
+            return;
+        }
+        if (type->type_args.count == 0 &&
+            is_type_param(checker, type->struct_name)) {
+            type->kind = FREYA_TYPE_PARAM;
+            return;
+        }
+        if (is_builtin_name(type->struct_name == NULL ? ""
+                                                      : type->struct_name) ||
+            (type->struct_name != NULL &&
+             (strcmp(type->struct_name, "void") == 0 ||
+              strcmp(type->struct_name, "bool") == 0 ||
+              strcmp(type->struct_name, "string") == 0))) {
+            diag(checker, type->span, "'%s' is not a generic type",
+                 type->struct_name);
+            return;
+        }
+        decl = find_struct(checker, type->struct_name);
+        if (decl == NULL) {
+            diag(checker, type->span, "unknown type '%s'",
+                 type->struct_name == NULL ? "?" : type->struct_name);
+            return;
+        }
+        if (decl->type_params.count == 0 && type->type_args.count > 0) {
+            diag(checker, type->span, "struct '%s' is not generic",
+                 decl->name);
+        }
+        if (decl->type_params.count > 0 &&
+            type->type_args.count != decl->type_params.count) {
+            diag(checker, type->span,
+                 "generic struct '%s' requires %zu explicit type "
+                 "argument(s), found %zu",
+                 decl->name, decl->type_params.count,
+                 type->type_args.count);
+        }
+        for (i = 0; i < type->type_args.count; i++) {
+            validate_type(checker,
+                          *(FreyaType **)freya_vec_get(&type->type_args, i),
+                          0, "a type argument");
+        }
         return;
     }
     if (type->kind == FREYA_TYPE_ARRAY) {
@@ -172,6 +275,18 @@ static FreyaType *check_call(Checker *checker, FreyaExpr *expr) {
         }
         return error_type(checker, expr->span);
     }
+    if (expr->module_alias != NULL) {
+        diag(checker, expr->span, "unknown module '%s'",
+             expr->module_alias);
+        for (i = 0; i < expr->args.count; i++) {
+            check_expr(checker,
+                       *(FreyaExpr **)freya_vec_get(&expr->args, i), NULL);
+        }
+        return error_type(checker, expr->span);
+    }
+    if (is_builtin_name(name) && expr->type_args.count > 0) {
+        diag(checker, expr->span, "builtin '%s' is not generic", name);
+    }
     if (strcmp(name, "print") == 0) {
         FreyaType *arg_type;
         if (expr->args.count != 1) {
@@ -246,6 +361,25 @@ static FreyaType *check_call(Checker *checker, FreyaExpr *expr) {
             }
             return error_type(checker, expr->span);
         }
+        if (function->type_params.count == 0 &&
+            expr->type_args.count > 0) {
+            diag(checker, expr->span, "function '%s' is not generic",
+                 name);
+        }
+        if (function->type_params.count > 0 &&
+            expr->type_args.count != function->type_params.count) {
+            diag(checker, expr->span,
+                 "generic function '%s' requires %zu explicit type "
+                 "argument(s), found %zu",
+                 name, function->type_params.count,
+                 expr->type_args.count);
+        }
+        for (i = 0; i < expr->type_args.count; i++) {
+            validate_type(
+                checker,
+                *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
+                "a type argument");
+        }
         if (expr->args.count != function->params.count) {
             diag(checker, expr->span,
                  "function '%s' expects %zu argument(s), found %zu", name,
@@ -258,6 +392,13 @@ static FreyaType *check_call(Checker *checker, FreyaExpr *expr) {
                 expected = ((const FreyaParam *)freya_vec_get(
                                 &function->params, i))
                                ->type;
+                if (function->type_params.count > 0 &&
+                    expr->type_args.count ==
+                        function->type_params.count) {
+                    expected = substitute_type(checker, expected,
+                                               &function->type_params,
+                                               &expr->type_args);
+                }
             }
             actual = check_expr(
                 checker, *(FreyaExpr **)freya_vec_get(&expr->args, i),
@@ -268,6 +409,12 @@ static FreyaType *check_call(Checker *checker, FreyaExpr *expr) {
                                 ->span,
                             expected, actual, "argument type mismatch");
             }
+        }
+        if (function->type_params.count > 0 &&
+            expr->type_args.count == function->type_params.count) {
+            return substitute_type(checker, function->return_type,
+                                   &function->type_params,
+                                   &expr->type_args);
         }
         return function->return_type;
     }
@@ -443,6 +590,13 @@ static FreyaType *check_expr(Checker *checker, FreyaExpr *expr,
                             &decl->fields, i);
                     if (strcmp(field->name, expr->text) == 0) {
                         result = field->type;
+                        if (decl->type_params.count > 0 &&
+                            base->type_args.count ==
+                                decl->type_params.count) {
+                            result = substitute_type(
+                                checker, result, &decl->type_params,
+                                &base->type_args);
+                        }
                         found = 1;
                         break;
                     }
@@ -501,18 +655,47 @@ static FreyaType *check_expr(Checker *checker, FreyaExpr *expr,
             result = error_type(checker, expr->span);
             break;
         }
+        if (expr->module_alias != NULL) {
+            diag(checker, expr->span, "unknown module '%s'",
+                 expr->module_alias);
+        }
+        if (decl->type_params.count == 0 && expr->type_args.count > 0) {
+            diag(checker, expr->span, "struct '%s' is not generic",
+                 decl->name);
+        }
+        if (decl->type_params.count > 0 &&
+            expr->type_args.count != decl->type_params.count) {
+            diag(checker, expr->span,
+                 "generic struct '%s' requires %zu explicit type "
+                 "argument(s), found %zu",
+                 decl->name, decl->type_params.count,
+                 expr->type_args.count);
+        }
+        for (i = 0; i < expr->type_args.count; i++) {
+            validate_type(
+                checker,
+                *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
+                "a type argument");
+        }
         for (i = 0; i < decl->fields.count; i++) {
             const FreyaStructField *field =
                 (const FreyaStructField *)freya_vec_get(&decl->fields, i);
+            FreyaType *field_type = field->type;
             size_t j;
             int found = 0;
+            if (decl->type_params.count > 0 &&
+                expr->type_args.count == decl->type_params.count) {
+                field_type = substitute_type(checker, field_type,
+                                             &decl->type_params,
+                                             &expr->type_args);
+            }
             for (j = 0; j < expr->fields.count; j++) {
                 FreyaFieldInit *init =
                     (FreyaFieldInit *)freya_vec_get(&expr->fields, j);
                 if (strcmp(init->name, field->name) == 0) {
                     FreyaType *actual =
-                        check_expr(checker, init->value, field->type);
-                    expect_type(checker, init->value->span, field->type,
+                        check_expr(checker, init->value, field_type);
+                    expect_type(checker, init->value->span, field_type,
                                 actual, "field type mismatch");
                     found = 1;
                 }
@@ -556,6 +739,11 @@ static FreyaType *check_expr(Checker *checker, FreyaExpr *expr,
         }
         result = make_type(checker, FREYA_TYPE_STRUCT, expr->span);
         result->struct_name = decl->name;
+        for (i = 0; i < expr->type_args.count; i++) {
+            FREYA_VEC_PUSH(checker->arena, &result->type_args, FreyaType *,
+                           *(FreyaType **)freya_vec_get(&expr->type_args,
+                                                        i));
+        }
         break;
     }
     default:
@@ -765,6 +953,38 @@ static int struct_cycle(Checker *checker, const FreyaStructDecl *decl,
     return 0;
 }
 
+static void validate_type_params(Checker *checker, const FreyaVec *params,
+                                 const char *owner) {
+    size_t i;
+    size_t j;
+    for (i = 0; i < params->count; i++) {
+        const FreyaTypeParam *param =
+            (const FreyaTypeParam *)freya_vec_get(params, i);
+        if (is_builtin_name(param->name) ||
+            strcmp(param->name, "void") == 0 ||
+            strcmp(param->name, "bool") == 0 ||
+            strcmp(param->name, "string") == 0) {
+            diag(checker, param->span,
+                 "type parameter '%s' in %s shadows a builtin type",
+                 param->name, owner);
+        }
+        if (find_struct(checker, param->name) != NULL) {
+            diag(checker, param->span,
+                 "type parameter '%s' in %s shadows a struct type",
+                 param->name, owner);
+        }
+        for (j = 0; j < i; j++) {
+            const FreyaTypeParam *other =
+                (const FreyaTypeParam *)freya_vec_get(params, j);
+            if (strcmp(param->name, other->name) == 0) {
+                diag(checker, param->span,
+                     "type parameter '%s' is declared twice in %s",
+                     param->name, owner);
+            }
+        }
+    }
+}
+
 int freya_check(FreyaArena *arena, FreyaProgram *program,
                 FreyaDiagList *diags) {
     Checker checker;
@@ -778,11 +998,15 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
     checker.loop_depth = 0;
     checker.return_type = NULL;
     checker.function_name = NULL;
+    checker.type_params = NULL;
     freya_vec_init(&checker.symbols, sizeof(Symbol));
 
     for (i = 0; i < program->structs.count; i++) {
         FreyaStructDecl *decl =
             (FreyaStructDecl *)freya_vec_get(&program->structs, i);
+        diags->current_file = decl->file;
+        checker.type_params = &decl->type_params;
+        validate_type_params(&checker, &decl->type_params, decl->name);
         for (j = 0; j < i; j++) {
             FreyaStructDecl *other =
                 (FreyaStructDecl *)freya_vec_get(&program->structs, j);
@@ -824,6 +1048,10 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
     for (i = 0; i < program->functions.count; i++) {
         FreyaFunction *function =
             (FreyaFunction *)freya_vec_get(&program->functions, i);
+        diags->current_file = function->file;
+        checker.type_params = &function->type_params;
+        validate_type_params(&checker, &function->type_params,
+                             function->name);
         if (function->name != NULL && is_builtin_name(function->name)) {
             diag(&checker, function->span,
                  "'%s' is a builtin and cannot be redeclared",
@@ -856,12 +1084,18 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
         }
     }
 
+    checker.type_params = NULL;
     main_function = find_function(&checker, "main");
     if (main_function == NULL) {
         diag(&checker, freya_span_make(0, 0, 1, 1),
              "program has no main function; declare "
              "function main() -> void: or function main() -> int:");
     } else {
+        diags->current_file = main_function->file;
+        if (main_function->type_params.count != 0) {
+            diag(&checker, main_function->span,
+                 "main must not be generic");
+        }
         if (main_function->params.count != 0) {
             diag(&checker, main_function->span,
                  "main must take no parameters");
@@ -880,6 +1114,8 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
         int definitely_returns;
         checker.return_type = function->return_type;
         checker.function_name = function->name;
+        checker.type_params = &function->type_params;
+        diags->current_file = function->file;
         checker.symbols.count = 0;
         checker.scope_depth = 0;
         for (j = 0; j < function->params.count; j++) {
@@ -902,5 +1138,7 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
         }
     }
 
+    checker.type_params = NULL;
+    diags->current_file = NULL;
     return !freya_diag_has_errors(diags);
 }
