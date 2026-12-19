@@ -139,6 +139,7 @@ static uint64_t pack_op(FreyaOpcode opcode, uint16_t first,
 static void emit_load_retain(Gen *gen, int deref_cell) {
     size_t slow[3];
     size_t done;
+    size_t range_done;
     size_t next;
     size_t i;
     if (deref_cell) {
@@ -149,13 +150,11 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
         EMIT(gen, 0x48, 0x83, 0xc6, 0x20);      /* add rsi, 32 */
         patch_here(gen, have);
     }
-    EMIT(gen, 0x83, 0x3e, FREYA_TYPE_STRUCT);
-    slow[0] = emit_jcc(gen, 0x84);
-    EMIT(gen, 0x83, 0x3e, FREYA_TYPE_ENUM);
-    slow[1] = emit_jcc(gen, 0x84);
-    EMIT(gen, 0x83, 0x3e, FREYA_TYPE_TUPLE);
-    slow[2] = emit_jcc(gen, 0x84);
-    /* Copy [rsi] to [r12]. */
+    /* Copy [rsi] to [r12] first, then classify the copied kind:
+       scalars (the common case) need one comparison, strings and
+       array-like values retain by incrementing the refcount, and
+       struct/tuple/enum copies go through the helper, which
+       overwrites the speculative copy. */
     EMIT(gen, 0x48, 0x8b, 0x06);
     EMIT(gen, 0x49, 0x89, 0x04, 0x24);
     EMIT(gen, 0x48, 0x8b, 0x46, 0x08);
@@ -164,17 +163,22 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0x10);
     EMIT(gen, 0x48, 0x8b, 0x46, 0x18);
     EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0x18);
-    EMIT(gen, 0x41, 0x83, 0x3c, 0x24, FREYA_TYPE_STRING);
-    done = emit_jcc(gen, 0x82); /* jb done (scalar kinds) */
-    EMIT(gen, 0x41, 0x83, 0x3c, 0x24, FREYA_TYPE_RANGE);
-    {
-        size_t range_done = emit_jcc(gen, 0x84);
-        EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0x08); /* mov rax, [r12+8] */
-        EMIT(gen, 0x48, 0xff, 0x00);             /* inc qword [rax] */
-        patch_here(gen, range_done);
-    }
+    EMIT(gen, 0x41, 0x8b, 0x04, 0x24);         /* mov eax, [r12] */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRING);  /* cmp eax, string */
+    done = emit_jcc(gen, 0x82);                /* jb done (scalar) */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRUCT);
+    slow[0] = emit_jcc(gen, 0x84);
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_ENUM);
+    slow[1] = emit_jcc(gen, 0x84);
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_TUPLE);
+    slow[2] = emit_jcc(gen, 0x84);
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_RANGE);
+    range_done = emit_jcc(gen, 0x84);
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0x08);   /* mov rax, [r12+8] */
+    EMIT(gen, 0x48, 0xff, 0x00);               /* inc qword [rax] */
+    patch_here(gen, range_done);
     patch_here(gen, done);
-    EMIT(gen, 0x49, 0x83, 0xc4, 0x20); /* add r12, 32 */
+    EMIT(gen, 0x49, 0x83, 0xc4, 0x20);         /* add r12, 32 */
     next = emit_jmp(gen);
     for (i = 0; i < 3; i++) {
         patch_here(gen, slow[i]);
@@ -260,10 +264,20 @@ FreyaJitCode *freya_jit_compile_general(
         switch (opcode) {
         case FREYA_OPCODE_CONST: {
             uint16_t index = freya_jit_read_u16(chunk, offset + 1);
-            EMIT(&gen, 0x48, 0xbe); /* mov rsi, &constant */
-            freya_emit_u64(&gen.code,
-                           (uint64_t)(uintptr_t)&chunk->constants[index]);
-            emit_load_retain(&gen, 0);
+            FreyaValue constant = chunk->constants[index];
+            int64_t bits = freya_jit_value_bits(constant);
+            if ((constant.kind == FREYA_TYPE_INT ||
+                 constant.kind == FREYA_TYPE_BOOL ||
+                 constant.kind == FREYA_TYPE_VOID) &&
+                bits >= INT32_MIN && bits <= INT32_MAX) {
+                emit_push_scalar(&gen, constant.kind, bits);
+            } else {
+                EMIT(&gen, 0x48, 0xbe); /* mov rsi, &constant */
+                freya_emit_u64(
+                    &gen.code,
+                    (uint64_t)(uintptr_t)&chunk->constants[index]);
+                emit_load_retain(&gen, 0);
+            }
             break;
         }
         case FREYA_OPCODE_VOID:
@@ -801,6 +815,75 @@ FreyaJitCode *freya_jit_compile_general(
                         freya_jit_read_u16(chunk, offset + 3)),
                 offset, locals, depth);
             break;
+        case FREYA_OPCODE_INDEX_LOAD: {
+            /* Array fast path: in-bounds int index into an array
+               whose base release cannot free it (refcount above
+               one) and whose cycle-collector decrement hook is a
+               no-op apart from a possible collection trigger (the
+               array is already a buffered purple root; delaying
+               that trigger is unobservable, collection still runs
+               on later decrements, allocations, and at exit).
+               Everything else -- maps, strings, out-of-bounds,
+               struct/tuple/enum elements -- takes the helper,
+               which keeps the exact diagnostics. */
+            size_t helper[9];
+            size_t done;
+            size_t range_done;
+            size_t next;
+            size_t i;
+            EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xc0,
+                 FREYA_TYPE_ARRAY);            /* cmp [r12-64], array */
+            helper[0] = emit_jcc(&gen, 0x85);
+            EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xe0,
+                 FREYA_TYPE_INT);              /* cmp [r12-32], int */
+            helper[1] = emit_jcc(&gen, 0x85);
+            EMIT(&gen, 0x49, 0x8b, 0x44, 0x24, 0xe8); /* mov rax, [r12-24] */
+            EMIT(&gen, 0x49, 0x8b, 0x4c, 0x24, 0xc8); /* mov rcx, [r12-56] */
+            EMIT(&gen, 0x48, 0x3b, 0x41, 0x08);       /* cmp rax, [rcx+8] */
+            helper[2] = emit_jcc(&gen, 0x83);         /* jae helper */
+            EMIT(&gen, 0x48, 0x83, 0x39, 0x01);       /* cmp qword [rcx], 1 */
+            helper[3] = emit_jcc(&gen, 0x86);         /* jbe helper */
+            EMIT(&gen, 0x83, 0x79, 0x18, 3);          /* cmp [rcx+24], purple */
+            helper[4] = emit_jcc(&gen, 0x85);
+            EMIT(&gen, 0x83, 0x79, 0x1c, 0x00);       /* cmp [rcx+28], 0 */
+            helper[5] = emit_jcc(&gen, 0x84);         /* je helper */
+            EMIT(&gen, 0x48, 0xc1, 0xe0, 0x05);       /* shl rax, 5 */
+            EMIT(&gen, 0x48, 0x8d, 0x74, 0x01, 0x20); /* lea rsi, [rcx+rax+32] */
+            EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_STRUCT);
+            helper[6] = emit_jcc(&gen, 0x84);
+            EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_ENUM);
+            helper[7] = emit_jcc(&gen, 0x84);
+            EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_TUPLE);
+            helper[8] = emit_jcc(&gen, 0x84);
+            EMIT(&gen, 0x48, 0xff, 0x09);             /* dec qword [rcx] */
+            EMIT(&gen, 0x48, 0x8b, 0x06);             /* copy element */
+            EMIT(&gen, 0x49, 0x89, 0x44, 0x24, 0xc0);
+            EMIT(&gen, 0x48, 0x8b, 0x46, 0x08);
+            EMIT(&gen, 0x49, 0x89, 0x44, 0x24, 0xc8);
+            EMIT(&gen, 0x48, 0x8b, 0x46, 0x10);
+            EMIT(&gen, 0x49, 0x89, 0x44, 0x24, 0xd0);
+            EMIT(&gen, 0x48, 0x8b, 0x46, 0x18);
+            EMIT(&gen, 0x49, 0x89, 0x44, 0x24, 0xd8);
+            EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xc0,
+                 FREYA_TYPE_STRING);
+            done = emit_jcc(&gen, 0x82);              /* jb done */
+            EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xc0,
+                 FREYA_TYPE_RANGE);
+            range_done = emit_jcc(&gen, 0x84);
+            EMIT(&gen, 0x49, 0x8b, 0x44, 0x24, 0xc8); /* mov rax, [r12-56] */
+            EMIT(&gen, 0x48, 0xff, 0x00);             /* inc qword [rax] */
+            patch_here(&gen, range_done);
+            patch_here(&gen, done);
+            EMIT(&gen, 0x49, 0x83, 0xec, 0x20);       /* sub r12, 32 */
+            next = emit_jmp(&gen);
+            for (i = 0; i < 9; i++) {
+                patch_here(&gen, helper[i]);
+            }
+            emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,
+                             (uint64_t)opcode, offset, locals, depth);
+            patch_here(&gen, next);
+            break;
+        }
         default:
             /* Remaining binary and unary opcodes: sized arithmetic
                fallbacks are handled above; everything else here is

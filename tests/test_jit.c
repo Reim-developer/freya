@@ -302,6 +302,42 @@ static void test_scalar_peephole_differential(void) {
         "end\n");
 }
 
+static void test_index_load_fast_path_differential(void) {
+    expect_differential(
+        "struct Point:\n"
+        "\tx: int\n"
+        "\ty: int\n"
+        "end\n"
+        "function work(n: int) -> int:\n"
+        "\tlet values: int[] = [10, 20, 30, 40]\n"
+        "\tlet words: string[] = [\"a\", \"bb\", \"ccc\"]\n"
+        "\tlet points: Point[] = [Point { x: 1, y: 2 }]\n"
+        "\tlet nested: int[][] = [[1, 2], [3]]\n"
+        "\tvar total: int = 0\n"
+        "\tvar i: int = 0\n"
+        "\twhile i < n:\n"
+        "\t\ttotal = total + values[i % 4] + len(words[i % 3])\n"
+        "\t\ttotal = total + points[0].x + nested[0][1]\n"
+        "\t\ti = i + 1\n"
+        "\tend\n"
+        "\tprint(\"hello\"[1])\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(work(50))\n"
+        "end\n");
+    expect_differential(
+        "function main() -> void:\n"
+        "\tlet values: int[] = [1, 2, 3]\n"
+        "\tprint(values[5])\n"
+        "end\n");
+    expect_differential(
+        "function main() -> void:\n"
+        "\tlet values: int[] = [1, 2, 3]\n"
+        "\tprint(values[-1])\n"
+        "end\n");
+}
+
 static void test_mixed_jit_vm_calls(void) {
     /* hot() compiles on the scalar path; label() uses strings and
        compiles on the general path; each calls across the boundary. */
@@ -972,6 +1008,7 @@ int main(void) {
     RUN_TEST(test_recursion_limit_differential);
     RUN_TEST(test_direct_scalar_calls);
     RUN_TEST(test_scalar_peephole_differential);
+    RUN_TEST(test_index_load_fast_path_differential);
     RUN_TEST(test_mixed_jit_vm_calls);
     RUN_TEST(test_jit_calls_vm_callee);
     RUN_TEST(test_generic_instantiation_jit);

@@ -121,14 +121,8 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
         freya_a64_add_imm(gen, 9, 9, 32, 17);
         freya_a64_patch_here(gen, have);
     }
-    freya_a64_ldr_w(gen, 10, 9, 0);
-    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRUCT);
-    slow[0] = freya_a64_b_cond(gen, FREYA_A64_EQ);
-    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ENUM);
-    slow[1] = freya_a64_b_cond(gen, FREYA_A64_EQ);
-    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_TUPLE);
-    slow[2] = freya_a64_b_cond(gen, FREYA_A64_EQ);
-    /* Copy [x9] to [x20]. */
+    /* Copy [x9] to [x20] first, then classify the copied kind,
+       mirroring the x86-64 emitter. */
     freya_a64_ldp(gen, 10, 11, 9, 0);
     freya_a64_stp(gen, 10, 11, TOP, 0);
     freya_a64_ldp(gen, 10, 11, 9, 16);
@@ -136,6 +130,12 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     freya_a64_ldr_w(gen, 10, TOP, 0);
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
     done = freya_a64_b_cond(gen, FREYA_A64_LO);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRUCT);
+    slow[0] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ENUM);
+    slow[1] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_TUPLE);
+    slow[2] = freya_a64_b_cond(gen, FREYA_A64_EQ);
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_RANGE);
     range_done = freya_a64_b_cond(gen, FREYA_A64_EQ);
     freya_a64_ldr(gen, 10, TOP, 8);
@@ -216,10 +216,19 @@ FreyaJitCode *freya_jit_compile_general(
         switch (opcode) {
         case FREYA_OPCODE_CONST: {
             uint16_t index = freya_jit_read_u16(chunk, offset + 1);
-            freya_a64_mov_imm64(
-                &gen, 9,
-                (uint64_t)(uintptr_t)&chunk->constants[index]);
-            emit_load_retain(&gen, 0);
+            FreyaValue constant = chunk->constants[index];
+            int64_t bits = freya_jit_value_bits(constant);
+            if ((constant.kind == FREYA_TYPE_INT ||
+                 constant.kind == FREYA_TYPE_BOOL ||
+                 constant.kind == FREYA_TYPE_VOID) &&
+                bits >= INT32_MIN && bits <= INT32_MAX) {
+                emit_push_scalar(&gen, constant.kind, bits);
+            } else {
+                freya_a64_mov_imm64(
+                    &gen, 9,
+                    (uint64_t)(uintptr_t)&chunk->constants[index]);
+                emit_load_retain(&gen, 0);
+            }
             break;
         }
         case FREYA_OPCODE_VOID:
@@ -734,6 +743,74 @@ FreyaJitCode *freya_jit_compile_general(
                         freya_jit_read_u16(chunk, offset + 3)),
                 offset, locals, depth);
             break;
+        case FREYA_OPCODE_INDEX_LOAD: {
+            /* Array fast path, mirroring the x86-64 emitter:
+               in-bounds int index, base refcount above one, and
+               the array already a buffered purple GC root so the
+               skipped decrement hook only delays a collection
+               trigger. Everything else takes the helper. */
+            size_t helper[9];
+            size_t done;
+            size_t range_done;
+            size_t next;
+            size_t i;
+            freya_a64_ldur_w(&gen, 10, TOP, -64);
+            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_ARRAY);
+            helper[0] = freya_a64_b_cond(&gen, FREYA_A64_NE);
+            freya_a64_ldur_w(&gen, 10, TOP, -32);
+            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_INT);
+            helper[1] = freya_a64_b_cond(&gen, FREYA_A64_NE);
+            freya_a64_ldur(&gen, 9, TOP, -24);        /* index */
+            freya_a64_ldur(&gen, 10, TOP, -56);       /* array */
+            freya_a64_ldr(&gen, 11, 10, 8);           /* length */
+            freya_a64_cmp_reg(&gen, 9, 11);
+            helper[2] = freya_a64_b_cond(&gen, FREYA_A64_HS);
+            freya_a64_ldr(&gen, 11, 10, 0);           /* refcount */
+            freya_a64_cmp_imm(&gen, 11, 1);
+            helper[3] = freya_a64_b_cond(&gen, FREYA_A64_LS);
+            freya_a64_ldr_w(&gen, 11, 10, 24);        /* gc_color */
+            freya_a64_cmp_imm(&gen, 11, 3);           /* purple */
+            helper[4] = freya_a64_b_cond(&gen, FREYA_A64_NE);
+            freya_a64_ldr_w(&gen, 11, 10, 28);        /* gc_buffered */
+            helper[5] = freya_a64_cbz_w(&gen, 11);
+            freya_a64_lsl_imm(&gen, 9, 9, 5);
+            freya_a64_alu_reg(&gen, FREYA_A64_ADD, 9, 9, 10);
+            freya_a64_add_imm(&gen, 9, 9, 32, 17);   /* element */
+            freya_a64_ldr_w(&gen, 11, 9, 0);
+            freya_a64_cmp_imm(&gen, 11, FREYA_TYPE_STRUCT);
+            helper[6] = freya_a64_b_cond(&gen, FREYA_A64_EQ);
+            freya_a64_cmp_imm(&gen, 11, FREYA_TYPE_ENUM);
+            helper[7] = freya_a64_b_cond(&gen, FREYA_A64_EQ);
+            freya_a64_cmp_imm(&gen, 11, FREYA_TYPE_TUPLE);
+            helper[8] = freya_a64_b_cond(&gen, FREYA_A64_EQ);
+            freya_a64_ldr(&gen, 11, 10, 0);
+            freya_a64_sub_imm(&gen, 11, 11, 1, 17);
+            freya_a64_str(&gen, 11, 10, 0);           /* release base */
+            freya_a64_ldp(&gen, 11, 12, 9, 0);
+            freya_a64_stp(&gen, 11, 12, TOP, -64);
+            freya_a64_ldp(&gen, 11, 12, 9, 16);
+            freya_a64_stp(&gen, 11, 12, TOP, -48);
+            freya_a64_ldur_w(&gen, 11, TOP, -64);
+            freya_a64_cmp_imm(&gen, 11, FREYA_TYPE_STRING);
+            done = freya_a64_b_cond(&gen, FREYA_A64_LO);
+            freya_a64_cmp_imm(&gen, 11, FREYA_TYPE_RANGE);
+            range_done = freya_a64_b_cond(&gen, FREYA_A64_EQ);
+            freya_a64_ldur(&gen, 11, TOP, -56);
+            freya_a64_ldr(&gen, 12, 11, 0);
+            freya_a64_add_imm(&gen, 12, 12, 1, 17);
+            freya_a64_str(&gen, 12, 11, 0);           /* retain */
+            freya_a64_patch_here(&gen, range_done);
+            freya_a64_patch_here(&gen, done);
+            freya_a64_sub_imm(&gen, TOP, TOP, 32, 17);
+            next = freya_a64_b_local(&gen);
+            for (i = 0; i < 9; i++) {
+                freya_a64_patch_here(&gen, helper[i]);
+            }
+            emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,
+                             (uint64_t)opcode, offset, locals, depth);
+            freya_a64_patch_here(&gen, next);
+            break;
+        }
         default:
             /* Remaining binary and unary opcodes: sized arithmetic
                fallbacks are handled above; everything else here is
