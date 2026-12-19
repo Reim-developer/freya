@@ -2,10 +2,7 @@
 # and only run when a terminal operation consumes it.
 function main() -> void:
 	let values: int[] = [1, 2, 3, 4, 5, 6]
-	print(values
-		.map(fn(x: int) -> int => x * x)
-		.filter(fn(x: int) -> bool => x % 2 == 0)
-		.sum())
+	print(values.map(fn(x: int) -> int => x * x).filter(fn(x: int) -> bool => x % 2 == 0).sum())
 	print((0..100).take(4).fold(0, fn(acc: int, x: int) -> int => acc + x))
 	for pair: Pair<int, string> in ["a", "b"].enumerate():
 		print(pair.first)

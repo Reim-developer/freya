@@ -133,17 +133,14 @@ pub function type_info(name: string) -> Option<TypeInfo>:
 			var field_infos: FieldInfo[] = []
 			for item: JsonValue in as_array(member(fields, "fields")):
 				let entry: Map<string, JsonValue> = as_object(item)
-				field_infos.push(FieldInfo {
-					name: as_string(member(entry, "name")),
+				field_infos.push(FieldInfo { name: as_string(member(entry, "name")),
 					type_name: as_string(member(entry, "type_name")),
-					is_pub: as_bool(member(entry, "is_pub"))
-				})
+					is_pub: as_bool(member(entry, "is_pub")) })
 			end
 			var method_infos: MethodInfo[] = []
 			for item: JsonValue in as_array(member(fields, "methods")):
 				let entry: Map<string, JsonValue> = as_object(item)
-				method_infos.push(MethodInfo {
-					name: as_string(member(entry, "name")),
+				method_infos.push(MethodInfo { name: as_string(member(entry, "name")),
 					signature: as_string(member(entry, "signature")),
 					declaring_trait: as_option_string(member(entry, "declaring_trait")),
 					param_type_names: string_list(member(entry, "param_type_names")),
@@ -154,28 +151,20 @@ pub function type_info(name: string) -> Option<TypeInfo>:
 					is_property_setter: as_bool(member(entry, "is_property_setter")),
 					is_constructor: as_bool(member(entry, "is_constructor")),
 					var_self: as_bool(member(entry, "var_self")),
-					has_default: as_bool(member(entry, "has_default"))
-				})
+					has_default: as_bool(member(entry, "has_default")) })
 			end
 			var variant_infos: VariantInfo[] = []
 			for item: JsonValue in as_array(member(fields, "variants")):
 				let entry: Map<string, JsonValue> = as_object(item)
-				variant_infos.push(VariantInfo {
-					name: as_string(member(entry, "name")),
-					payload_type_name: as_option_string(member(entry, "payload_type_name"))
-				})
+				variant_infos.push(VariantInfo { name: as_string(member(entry, "name")),
+					payload_type_name: as_option_string(member(entry, "payload_type_name")) })
 			end
-			return Some(TypeInfo {
-				name: as_string(member(fields, "name")),
-				kind: as_string(member(fields, "kind")),
-				is_pub: as_bool(member(fields, "is_pub")),
-				type_params: string_list(member(fields, "type_params")),
-				fields: field_infos,
-				methods: method_infos,
-				variants: variant_infos,
+			return Some(TypeInfo { name: as_string(member(fields, "name")),
+				kind: as_string(member(fields, "kind")), is_pub: as_bool(member(fields, "is_pub")),
+				type_params: string_list(member(fields, "type_params")), fields: field_infos,
+				methods: method_infos, variants: variant_infos,
 				supertraits: string_list(member(fields, "supertraits")),
-				implemented_traits: string_list(member(fields, "implemented_traits"))
-			})
+				implemented_traits: string_list(member(fields, "implemented_traits")) })
 		end
 	end
 end
