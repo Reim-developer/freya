@@ -96,9 +96,11 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_TIME_NOW:
         return argc == 0;
     case FREYA_STD_WRITE_FILE:
+    case FREYA_STD_WRITE_TEXT_FILE:
     case FREYA_STD_RANDOM_INT:
         return argc == 2;
     case FREYA_STD_READ_FILE:
+    case FREYA_STD_READ_TEXT_FILE:
     case FREYA_STD_ENV:
     case FREYA_STD_SLEEP_MS:
     case FREYA_STD_RANDOM_SEED:

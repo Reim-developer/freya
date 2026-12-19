@@ -234,6 +234,10 @@ static const StdSignature STD_SIGNATURES[] = {
     {"json_parse", FREYA_STD_JSON_PARSE, 1, {FREYA_TYPE_STRING, 0}},
     {"json_stringify", FREYA_STD_JSON_STRINGIFY, 1,
      {FREYA_TYPE_ENUM, 0}},
+    {"read_text_file", FREYA_STD_READ_TEXT_FILE, 1,
+     {FREYA_TYPE_STRING, 0}},
+    {"write_text_file", FREYA_STD_WRITE_TEXT_FILE, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING}},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -311,10 +315,12 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     }
     switch (signature->id) {
     case FREYA_STD_READ_FILE:
+    case FREYA_STD_READ_TEXT_FILE:
     case FREYA_STD_STRING_FROM_BYTES:
         return std_enum_type(checker, "Result", FREYA_TYPE_STRING,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_WRITE_FILE:
+    case FREYA_STD_WRITE_TEXT_FILE:
         return std_enum_type(checker, "Result", FREYA_TYPE_INT,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_READ_LINE:

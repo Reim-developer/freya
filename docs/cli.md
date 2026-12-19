@@ -18,7 +18,12 @@ text goes to stderr and the exit status is 2.
 The entry file extension is not enforced; any readable file is
 accepted. Import paths must end in `.frey`. `run`, `check`, and
 `disasm` all operate on the whole multi-file program. Diagnostics
-have the form `file:line:column: error: message`.
+have the form `file:line:column: error: message`. Source files may
+carry LF, CRLF, or CR line endings, mixed in one file; see
+[Lexical structure](reference/lexical.md#source-text). The standard
+streams are binary on every platform: `print` terminates lines
+with one LF byte, string data is written exactly, and
+`std.read_line` accepts LF, CRLF, and CR terminators.
 
 ## freya run
 

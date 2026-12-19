@@ -540,6 +540,79 @@ check("std exit code", result.returncode == 5
       f"rc={result.returncode} out={result.stdout!r} "
       f"err={result.stderr!r}")
 
+# Newline translation is explicit. The plain file pair moves exact
+# bytes; the text pair normalizes to LF on read and writes CRLF on
+# every platform, simulating Windows text semantics on Linux too.
+# All checks here are byte-exact, in binary mode.
+with tempfile.TemporaryDirectory() as directory:
+    exact_path = str(Path(directory) / "exact.bin")
+    text_path = str(Path(directory) / "text.txt")
+    content = "a\\r\\nb\\nc\\rd"
+    source = (
+        "function main() -> void:\n"
+        f"\tprint(std.write_file({freya_string_literal(exact_path)}, \"{content}\").unwrap_or(-1))\n"
+        f"\tprint(std.read_file({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"{content}\")\n"
+        f"\tprint(std.read_text_file({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n"
+        f"\tprint(std.write_text_file({freya_string_literal(text_path)}, \"{content}\").unwrap_or(-1))\n"
+        f"\tprint(std.read_file({freya_string_literal(text_path)}).unwrap_or(\"?\") == \"a\\r\\nb\\r\\nc\\rd\")\n"
+        f"\tprint(std.read_text_file({freya_string_literal(text_path)}).unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n"
+        "end\n")
+    with tempfile.NamedTemporaryFile("w", suffix=".frey",
+                                     encoding="utf-8",
+                                     delete=False) as handle:
+        handle.write(source)
+        path = handle.name
+    done = subprocess.run([FREYA, "run", path], capture_output=True,
+                          timeout=30)
+    check("file newline modes",
+          done.returncode == 0
+          and done.stdout == b"8\ntrue\ntrue\n9\ntrue\ntrue\n"
+          and Path(exact_path).read_bytes() == b"a\r\nb\nc\rd"
+          and Path(text_path).read_bytes() == b"a\r\nb\r\nc\rd",
+          f"rc={done.returncode} out={done.stdout!r} "
+          f"err={done.stderr!r}")
+
+# print writes string bytes exactly and terminates with one LF,
+# even when the string itself contains CRLF.
+with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
+                                 delete=False) as handle:
+    handle.write("function main() -> void:\n"
+                 "\tprint(\"a\\r\\nb\")\n"
+                 "end\n")
+    path = handle.name
+done = subprocess.run([FREYA, "run", path], capture_output=True,
+                      timeout=30)
+check("print exact bytes, LF terminator",
+      done.returncode == 0 and done.stdout == b"a\r\nb\n",
+      f"rc={done.returncode} out={done.stdout!r} err={done.stderr!r}")
+
+# read_line accepts LF, CRLF, and CR terminators, a final line
+# without one, and reports end of input as None.
+with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
+                                 delete=False) as handle:
+    handle.write(
+        "function main() -> void:\n"
+        "\tprint(std.read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(std.read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(std.read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(std.read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(std.read_line().unwrap_or(\"<eof>\"))\n"
+        "end\n")
+    path = handle.name
+done = subprocess.run([FREYA, "run", path],
+                      input=b"one\r\ntwo\rthree\nfour",
+                      capture_output=True, timeout=30)
+check("read_line terminators",
+      done.returncode == 0
+      and done.stdout == b"one\ntwo\nthree\nfour\n<eof>\n",
+      f"rc={done.returncode} out={done.stdout!r} err={done.stderr!r}")
+done = subprocess.run([FREYA, "run", path], input=b"\r\n\r",
+                      capture_output=True, timeout=30)
+check("read_line empty lines",
+      done.returncode == 0
+      and done.stdout == b"\n\n<eof>\n<eof>\n<eof>\n",
+      f"rc={done.returncode} out={done.stdout!r} err={done.stderr!r}")
+
 # Differentials for the new surface: default/named calls stay
 # scalar and JIT-eligible; try, tuples, interpolation, variadic,
 # and std calls fall back whole-function. Both modes must agree.

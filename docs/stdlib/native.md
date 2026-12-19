@@ -9,9 +9,11 @@ accepted for std functions.
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `std.read_file(path)` | `Result<string, string>` | Whole file as text. Failure is `Err("path: os error")`, never a runtime error; invalid UTF-8 content is `Err("path: invalid UTF-8")`. Files over 64 MiB are `Err`. |
-| `std.write_file(path, content)` | `Result<int, string>` | Creates or truncates; `Ok` is bytes written. Failure is `Err` as above. |
-| `std.read_line()` | `Option<string>` | One stdin line without the trailing newline (`\r\n` also stripped). `None` at end of input; a final line without a newline is `Some`. Invalid UTF-8 input is a runtime error. |
+| `std.read_file(path)` | `Result<string, string>` | Whole file, exact bytes, no newline translation on any platform. Failure is `Err("path: os error")`, never a runtime error; invalid UTF-8 content is `Err("path: invalid UTF-8")`. Files over 64 MiB are `Err`. |
+| `std.read_text_file(path)` | `Result<string, string>` | Like `std.read_file`, then CRLF and CR line endings are normalized to LF. The only newline translation on read, and it is explicit in the name. |
+| `std.write_file(path, content)` | `Result<int, string>` | Creates or truncates and writes the exact string bytes, no newline translation on any platform; `Ok` is bytes written. Failure is `Err` as above. |
+| `std.write_text_file(path, content)` | `Result<int, string>` | Like `std.write_file`, but LF line endings are written as CRLF, the Windows text convention, on every platform. An existing CRLF stays one CRLF and a lone CR is written as data. `Ok` is the byte count on disk, after translation. |
+| `std.read_line()` | `Option<string>` | One stdin line without its terminator. LF, CRLF, and CR each terminate a line. `None` at end of input; a final line without a terminator is `Some`, and an empty line is `Some("")`. Invalid UTF-8 input is a runtime error. |
 | `std.args()` | `string[]` | Arguments after the script path. An argument that is not valid UTF-8 is a runtime error. |
 | `std.env(name)` | `Option<string>` | Environment value; `Some("")` when set but empty, `None` when unset. A value that is not valid UTF-8 is a runtime error. |
 | `std.time_now()` | `float` | Seconds since the Unix epoch, wall clock. |
@@ -27,7 +29,15 @@ Random is xorshift64* with a fixed default seed: an unseeded
 program draws the same sequence on every run, and
 `std.random_seed` makes a sequence reproducible. It is not
 cryptographic. File contents are text: `std.write_file` writes the
-string bytes, and `std.read_file` validates them as UTF-8.
+string bytes exactly and `std.read_file` validates them as UTF-8.
+Newline translation is never silent: the plain pair moves exact
+bytes on Linux, macOS, and Windows alike, so a CRLF file read with
+`std.read_file` keeps its CR bytes and a string written with
+`std.write_file` lands byte for byte. The `text` pair is the
+explicit translation: `std.read_text_file` normalizes CRLF and CR
+to LF, and `std.write_text_file` writes LF as CRLF, identically on
+every platform. A text round trip therefore preserves LF line
+endings as CRLF on disk and reads them back as LF.
 
 ```freya run
 function main() -> void:

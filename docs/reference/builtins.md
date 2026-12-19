@@ -7,7 +7,7 @@ arguments are not accepted for builtins; pass positionally.
 
 | Builtin | Type | Semantics |
 | --- | --- | --- |
-| `print(value)` | `void` | One numeric, `bool`, `char`, or `string` value, written followed by a newline. `bool` prints as `true` or `false`; `float` prints with 15 significant digits, so `3.0` prints as `3`; `f32` prints with 9. |
+| `print(value)` | `void` | One numeric, `bool`, `char`, or `string` value, written followed by one LF byte. No newline translation happens on any platform: a string containing CRLF prints those exact bytes, and the line terminator is LF even on Windows. `bool` prints as `true` or `false`; `float` prints with 15 significant digits, so `3.0` prints as `3`; `f32` prints with 9. |
 | `len(value)` | `int` | Codepoint count of a string, element count of an array, map, or set, or element count of a range (zero for an empty range, saturating at the maximum `int`). |
 
 ```freya run

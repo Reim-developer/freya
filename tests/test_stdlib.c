@@ -119,6 +119,34 @@ static void test_std_wrong_arguments(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "mismatch"));
 }
 
+static void test_text_file_functions_jit_and_vm_agree(void) {
+    /* Hot enough to compile under the JIT; both modes must agree
+       on the new std ids and their Result shapes. The paths do not
+       exist, so every call is an Err on every platform. */
+    const char *source =
+        "function probe() -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..200:\n"
+        "\t\tif std.read_text_file(\"/nonexistent/freya-text\").is_err():\n"
+        "\t\t\ttotal += 1\n"
+        "\t\tend\n"
+        "\t\tif std.write_text_file(\"/nonexistent/freya-text\", \"x\\n\").is_err():\n"
+        "\t\t\ttotal += 1\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(probe())\n"
+        "end\n";
+    RunResult jit = run_source_options(source, 1, 1);
+    RunResult vm = run_source_options(source, 0, 1);
+    TEST_ASSERT_EQUAL_INT(0, jit.status);
+    TEST_ASSERT_EQUAL_INT(0, vm.status);
+    TEST_ASSERT_EQUAL_STRING("400\n", jit.output);
+    TEST_ASSERT_EQUAL_STRING(vm.output, jit.output);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_env_and_args);
@@ -128,5 +156,6 @@ int main(void) {
     RUN_TEST(test_exit_code_and_divergence);
     RUN_TEST(test_unknown_std_function);
     RUN_TEST(test_std_wrong_arguments);
+    RUN_TEST(test_text_file_functions_jit_and_vm_agree);
     return UNITY_END();
 }

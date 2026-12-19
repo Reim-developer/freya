@@ -14,14 +14,23 @@
 #include <windows.h>
 #endif
 
-/* Core stdlib (std.name): file text IO, stdin line, argv, env,
+/* Core stdlib (std.name): file IO, stdin line, argv, env,
    time, sleep, seeded random, exit. File failures are Result
    values carrying the path and the OS error text; they are never
    runtime errors. Random is xorshift64* with a fixed default seed,
    so an unseeded program is deterministic; std.random_seed
    reseeds. std.exit sets the exited flag and stops the VM through
    the failed path without a diagnostic, unwinding and releasing
-   every live value. */
+   every live value.
+
+   Newline translation is explicit, never silent. read_file and
+   write_file move the exact bytes on every platform (binary
+   mode). read_text_file normalizes CRLF and CR line endings to
+   LF, and write_text_file writes LF line endings as CRLF, the
+   Windows text convention, on every platform; an existing CRLF
+   stays one CRLF and a lone CR is data. The translation is done
+   here, not by the C library text mode, so it is identical on
+   Linux, macOS, and Windows. */
 
 #define FREYA_STD_FILE_LIMIT (64u * 1024u * 1024u)
 
@@ -64,8 +73,56 @@ static char *path_copy(const FreyaValue *value) {
     return path;
 }
 
+
+/* Normalizes CRLF and CR to LF in place; returns the new length,
+   which never exceeds the old. */
+static size_t normalize_newlines(char *buffer, size_t length) {
+    size_t read = 0;
+    size_t written = 0;
+    while (read < length) {
+        char c = buffer[read++];
+        if (c == '\r') {
+            if (read < length && buffer[read] == '\n') {
+                read++;
+            }
+            buffer[written++] = '\n';
+        } else {
+            buffer[written++] = c;
+        }
+    }
+    return written;
+}
+
+/* Expands LF to CRLF for write_text_file. An existing CRLF stays
+   one CRLF and a lone CR is copied as data. Returns a malloc'd
+   buffer, or NULL on allocation failure. */
+static char *expand_newlines(const char *data, size_t length,
+                             size_t *length_out) {
+    size_t i;
+    size_t written = 0;
+    size_t capacity = length;
+    char *buffer;
+    for (i = 0; i < length; i++) {
+        if (data[i] == '\n' && (i == 0 || data[i - 1] != '\r')) {
+            capacity++;
+        }
+    }
+    buffer = (char *)malloc(capacity == 0 ? 1 : capacity);
+    if (buffer == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < length; i++) {
+        if (data[i] == '\n' && (i == 0 || data[i - 1] != '\r')) {
+            buffer[written++] = '\r';
+        }
+        buffer[written++] = data[i];
+    }
+    *length_out = written;
+    return buffer;
+}
+
 static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
-                                FreyaValue path_value) {
+                                FreyaValue path_value, int text_mode) {
     char *path = path_copy(&path_value);
     FILE *file;
     char *buffer = NULL;
@@ -156,6 +213,9 @@ static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
         freya_value_release(path_value);
         return result;
     }
+    if (text_mode) {
+        length = normalize_newlines(buffer, length);
+    }
     result = result_value(vm, enum_index, 1,
                           freya_value_string(buffer, length));
     free(buffer);
@@ -166,8 +226,11 @@ static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
 
 static FreyaValue std_write_file(FreyaVm *vm, size_t enum_index,
                                  FreyaValue path_value,
-                                 FreyaValue content) {
+                                 FreyaValue content, int text_mode) {
     char *path = path_copy(&path_value);
+    const char *data = content.string->data;
+    size_t length = content.string->length;
+    char *expanded = NULL;
     FILE *file;
     FreyaValue result;
     if (path == NULL) {
@@ -179,25 +242,38 @@ static FreyaValue std_write_file(FreyaVm *vm, size_t enum_index,
         freya_value_release(content);
         return result;
     }
+    if (text_mode) {
+        expanded = expand_newlines(data, length, &length);
+        if (expanded == NULL) {
+            result = result_value(
+                vm, enum_index, 0,
+                error_string(path, strlen(path), "out of memory"));
+            free(path);
+            freya_value_release(path_value);
+            freya_value_release(content);
+            return result;
+        }
+        data = expanded;
+    }
     file = fopen(path, "wb");
     if (file == NULL) {
         result = result_value(
             vm, enum_index, 0,
             error_string(path, strlen(path), strerror(errno)));
+        free(expanded);
         free(path);
         freya_value_release(path_value);
         freya_value_release(content);
         return result;
     }
-    if (content.string->length > 0 &&
-        fwrite(content.string->data, 1, content.string->length, file) !=
-            content.string->length) {
+    if (length > 0 && fwrite(data, 1, length, file) != length) {
         int saved = errno;
         fclose(file);
         result = result_value(
             vm, enum_index, 0,
             error_string(path, strlen(path),
                          saved != 0 ? strerror(saved) : "write error"));
+        free(expanded);
         free(path);
         freya_value_release(path_value);
         freya_value_release(content);
@@ -207,14 +283,16 @@ static FreyaValue std_write_file(FreyaVm *vm, size_t enum_index,
         result = result_value(
             vm, enum_index, 0,
             error_string(path, strlen(path), strerror(errno)));
+        free(expanded);
         free(path);
         freya_value_release(path_value);
         freya_value_release(content);
         return result;
     }
-    result = result_value(
-        vm, enum_index, 1,
-        freya_value_int((int64_t)content.string->length));
+    /* Ok is the byte count on disk, after any translation. */
+    result = result_value(vm, enum_index, 1,
+                          freya_value_int((int64_t)length));
+    free(expanded);
     free(path);
     freya_value_release(path_value);
     freya_value_release(content);
@@ -231,8 +309,18 @@ static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index,
     if (buffer == NULL) {
         return option_value(vm, enum_index, 0, freya_value_void());
     }
+    /* LF, CRLF, and CR all terminate the line, as in source text.
+       The CLI puts stdin in binary mode on Windows, so no C
+       library translation hides the raw terminators. */
     while ((c = fgetc(stdin)) != EOF) {
         if (c == '\n') {
+            break;
+        }
+        if (c == '\r') {
+            int next = fgetc(stdin);
+            if (next != '\n' && next != EOF) {
+                ungetc(next, stdin);
+            }
             break;
         }
         if (length + 1 >= capacity) {
@@ -251,9 +339,6 @@ static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index,
     if (c == EOF && length == 0) {
         free(buffer);
         return option_value(vm, enum_index, 0, freya_value_void());
-    }
-    if (length > 0 && buffer[length - 1] == '\r') {
-        length--;
     }
     if (!freya_utf8_is_valid(buffer, length)) {
         freya_vm_runtime_error(vm, span,
@@ -286,11 +371,18 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     }
     switch (id) {
     case FREYA_STD_READ_FILE:
-        freya_vm_push(vm, std_read_file(vm, enum_index, args[0]));
+        freya_vm_push(vm, std_read_file(vm, enum_index, args[0], 0));
+        break;
+    case FREYA_STD_READ_TEXT_FILE:
+        freya_vm_push(vm, std_read_file(vm, enum_index, args[0], 1));
         break;
     case FREYA_STD_WRITE_FILE:
-        freya_vm_push(vm,
-                      std_write_file(vm, enum_index, args[0], args[1]));
+        freya_vm_push(
+            vm, std_write_file(vm, enum_index, args[0], args[1], 0));
+        break;
+    case FREYA_STD_WRITE_TEXT_FILE:
+        freya_vm_push(
+            vm, std_write_file(vm, enum_index, args[0], args[1], 1));
         break;
     case FREYA_STD_READ_LINE:
         freya_vm_push(vm, std_read_line(vm, enum_index, span));

@@ -2,6 +2,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 #include "checker/checker.h"
 #include "core/core.h"
 #include "compiler/compiler.h"
@@ -188,6 +193,16 @@ static int test_command(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     size_t i;
+#if defined(_WIN32)
+    /* Binary mode on the standard streams: print terminates lines
+       with one LF byte and writes string data exactly, with no C
+       library text-mode translation turning LF into CRLF or an
+       embedded CRLF into CR CR LF. std.read_line likewise sees
+       the raw LF, CRLF, or CR terminators and handles each. */
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stderr), _O_BINARY);
+#endif
     if (argc == 2 &&
         (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0)) {
         print_usage(stdout);

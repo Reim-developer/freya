@@ -137,7 +137,11 @@ typedef enum {
     FREYA_STD_EXIT,
     FREYA_STD_STRING_FROM_BYTES,
     FREYA_STD_JSON_PARSE,
-    FREYA_STD_JSON_STRINGIFY
+    FREYA_STD_JSON_STRINGIFY,
+    /* Appended after the original ids so existing bytecode keeps
+       its meaning. */
+    FREYA_STD_READ_TEXT_FILE,
+    FREYA_STD_WRITE_TEXT_FILE
 } FreyaStdFn;
 
 typedef struct FreyaExpr FreyaExpr;
