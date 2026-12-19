@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "runtime/gc.h"
 #include "runtime/value.h"
 
 #define FREYA_MAX_CALL_DEPTH 256
@@ -807,6 +808,7 @@ int freya_run(FreyaArena *arena, FreyaProgram *program, FreyaDiagList *diags,
     if (main_function == NULL) {
         freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
                        "program has no main function");
+        freya_gc_collect();
         return 1;
     }
     freya_vec_init(&no_args, sizeof(FreyaValue));
@@ -816,9 +818,13 @@ int freya_run(FreyaArena *arena, FreyaProgram *program, FreyaDiagList *diags,
     freya_value_release(interp.return_value);
     if (freya_diag_has_errors(diags)) {
         freya_value_release(result);
+        freya_gc_collect();
         return 1;
     }
     status = result.kind == FREYA_TYPE_INT ? (int)result.int_value : 0;
     freya_value_release(result);
+    /* Final collection: unreachable cycles dropped by the program are
+       reclaimed before exit, on success and error paths alike. */
+    freya_gc_collect();
     return status;
 }

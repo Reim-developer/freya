@@ -1,5 +1,7 @@
 #include "runtime/value.h"
 
+#include "runtime/gc.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,6 +22,10 @@ static void *runtime_xmalloc(size_t size) {
 static void runtime_free(void *ptr) {
     live_objects--;
     free(ptr);
+}
+
+void freya_runtime_free_object(void *ptr) {
+    runtime_free(ptr);
 }
 
 size_t freya_runtime_live_objects(void) {
@@ -68,6 +74,7 @@ FreyaValue freya_value_string(const char *data, size_t length) {
     string->data[length] = '\0';
     value.kind = FREYA_TYPE_STRING;
     value.string = string;
+    freya_gc_on_allocation();
     return value;
 }
 
@@ -85,6 +92,7 @@ FreyaValue freya_value_string_concat(const FreyaValue *left,
     string->data[length] = '\0';
     value.kind = FREYA_TYPE_STRING;
     value.string = string;
+    freya_gc_on_allocation();
     return value;
 }
 
@@ -95,11 +103,15 @@ FreyaValue freya_value_array(size_t length) {
     size_t i;
     array->refcount = 1;
     array->length = length;
+    array->gc_trial = 0;
+    array->gc_color = FREYA_GC_BLACK;
+    array->gc_buffered = 0;
     for (i = 0; i < length; i++) {
         array->items[i] = freya_value_void();
     }
     value.kind = FREYA_TYPE_ARRAY;
     value.array = array;
+    freya_gc_on_allocation();
     return value;
 }
 
@@ -113,6 +125,7 @@ FreyaValue freya_value_struct(const FreyaStructDecl *decl) {
     for (i = 0; i < decl->fields.count; i++) {
         value.struct_fields[i] = freya_value_void();
     }
+    freya_gc_on_allocation();
     return value;
 }
 
@@ -147,10 +160,13 @@ void freya_value_release(FreyaValue value) {
     }
     if (value.kind == FREYA_TYPE_ARRAY) {
         if (--value.array->refcount == 0) {
+            freya_gc_on_array_free(value.array);
             for (i = 0; i < value.array->length; i++) {
                 freya_value_release(value.array->items[i]);
             }
             runtime_free(value.array);
+        } else {
+            freya_gc_on_array_decrement(value.array);
         }
         return;
     }

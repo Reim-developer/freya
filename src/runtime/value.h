@@ -23,9 +23,11 @@
  *   its field array exclusively.
  * - Scalars (int, float, bool, void) own nothing; retain and release
  *   are no-ops for them.
- * - Reference cycles are not collected. A cycle reachable only from
- *   itself keeps its counts above zero and leaks until process exit.
- *   There is no cycle collector and no weak reference in this version.
+ * - Reference cycles are collected automatically by the cycle
+ *   collector in runtime/gc.h (Bacon-Rajan trial deletion) on top of
+ *   the counts: acyclic objects still free deterministically at
+ *   zero, unreachable cycles are reclaimed without user action, and
+ *   no weak references are needed for correctness.
  * - Counting is single-threaded and non-atomic. Concurrent execution
  *   would require atomic counts or a tracing collector; neither is
  *   implied by this implementation.
@@ -54,9 +56,20 @@ struct FreyaString {
     char data[]; /* length bytes plus a NUL terminator */
 };
 
+/* Cycle-collector colors; see runtime/gc.h. */
+typedef enum FreyaGcColor {
+    FREYA_GC_BLACK = 0, /* live or not a possible root */
+    FREYA_GC_GRAY,      /* in the trial-deletion subgraph */
+    FREYA_GC_WHITE,     /* proven garbage, being collected */
+    FREYA_GC_PURPLE     /* possible root, buffered for collection */
+} FreyaGcColor;
+
 struct FreyaArray {
     size_t refcount;
     size_t length;
+    size_t gc_trial;  /* trial count during collection */
+    int gc_color;     /* FreyaGcColor */
+    int gc_buffered;  /* present in the possible-roots buffer */
     FreyaValue items[];
 };
 
@@ -86,5 +99,10 @@ void freya_value_release(FreyaValue value);
    and total heap objects allocated since process start. */
 size_t freya_runtime_live_objects(void);
 size_t freya_runtime_total_allocations(void);
+
+/* Frees one runtime heap object and updates the live counter. Used
+   by the cycle collector, which frees garbage directly instead of
+   through reference counts. */
+void freya_runtime_free_object(void *ptr);
 
 #endif
