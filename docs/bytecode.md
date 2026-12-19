@@ -65,6 +65,25 @@ on the right.
 | INDEX_LOAD | | `array int -> value` | Bounds-checked element load, retained. |
 | FIELD_LOAD | u16 field | `struct -> value` | Field load, retained (structs copy). |
 | STORE_PATH | u16 root slot, u16 step count, steps | `value index... ->` | Store value through a field/index path from a root local. Each step is a kind byte (0 field, 1 index) plus a u16 field index; index values are consumed from the stack in path order. Bounds are checked during traversal. |
+| BIT_AND_INT, BIT_OR_INT, BIT_XOR_INT | | `int int -> int` | Bitwise operations on the 64-bit pattern. |
+| BIT_NOT_INT | | `int -> int` | Bitwise negation. |
+| SHL_INT, SHR_INT | | `int int -> int` | Shift; count outside 0..63 is a runtime error. Right shift is arithmetic. |
+| POW_INT | | `int int -> int` | Checked int power; overflow and negative exponent are runtime errors. |
+| POW_FLOAT | | `float float -> float` | C `pow`. |
+| FLOOR_DIV_INT, FLOOR_DIV_FLOAT | | `number number -> number` | Floor division; zero divisor is a runtime error. |
+| REPEAT_STRING | | `string int -> string` or `int string -> string` | String repeat; negative count or a result over 64 MiB is a runtime error. |
+| CONTAINS_INT, CONTAINS_FLOAT, CONTAINS_BOOL, CONTAINS_STRING, CONTAINS_ENUM, CONTAINS_RANGE | | `element array -> bool` | Array membership by scalar, enum, or range equality. |
+| SUBSTRING | | `string string -> bool` | Byte-wise substring test. |
+| IN_RANGE | | `int range -> bool` | Range membership. |
+| SLICE_ARRAY, SLICE_STRING | u8 flags | `value int int -> value` | Copy a slice; flags mark omitted bounds. Out-of-range bounds are a runtime error, never clamped. |
+| BUILD_RANGE | u8 inclusive | `int int -> range` | Build a range value. |
+| RANGE_START, RANGE_END, RANGE_INCLUSIVE | | `range -> int/int/bool` | Range parts, for loop compilation. |
+| BUILD_ENUM | u16 enum, u16 variant | `payload -> enum` | Build an enum value; unit variants consume a void payload. |
+| ENUM_TAG | | `enum -> int` | Variant index, for match dispatch. |
+| ENUM_PAYLOAD | | `enum -> payload` | Retained payload copy, for match binding. |
+| EQ_ENUM, NE_ENUM | | `enum enum -> bool` | Variant and scalar payload equality. |
+| EQ_RANGE, NE_RANGE | | `range range -> bool` | Range equality. |
+| CALL_METHOD | u16 function, u16 argc, u16 writeback slot | `arg... -> value` | Call an impl method; on return, local 0 (`self`) is copied back into the caller's writeback slot, or discarded when the slot is 0xFFFF. |
 
 ## Compilation notes
 
@@ -77,6 +96,17 @@ on the right.
 - Arithmetic and comparison opcodes are typed: the compiler selects
   them from the checked operand types, so the VM never branches on
   value kind for operators.
+- Compound assignment compiles index expressions once into hidden
+  locals, evaluates the right-hand side, loads the current target,
+  applies the typed operator, and stores through the saved path.
+- Match evaluates the scrutinee once into a hidden local and
+  dispatches on ENUM_TAG; the payload binding is an ordinary local
+  released at arm exit. Exhaustiveness is checked before codegen,
+  so the fallthrough path is unreachable.
+- A half-open range literal loop compiles to scalar locals and a
+  plain comparison, keeping it JIT-eligible. Other iterables hold
+  the iterable and length in hidden locals; a user iterator calls
+  `next` through CALL_METHOD each iteration and ends on `None`.
 
 ## Baseline JIT
 

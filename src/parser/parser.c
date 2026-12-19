@@ -14,6 +14,7 @@ typedef struct {
     int depth;
     int pending_gt; /* second '>' of a '>>' split in type arguments */
     int no_struct_literal; /* match scrutinee: { opens the arms */
+    int no_range; /* slice bounds: .. separates the bounds */
 } Parser;
 
 static const FreyaToken *peek(const Parser *parser) {
@@ -781,23 +782,24 @@ typedef struct {
 } BinaryOp;
 
 /* Loosest to tightest: or, and, equality, comparison/membership,
-   bitwise or, bitwise xor, bitwise and, shift, additive,
-   multiplicative. Exponent and unary are handled above; range and
-   ternary are looser than all of these. */
+   range, bitwise or, bitwise xor, bitwise and, shift, additive,
+   multiplicative. Exponent and unary are handled above; ternary is
+   looser than all of these. Range binds tighter than membership so
+   3 in 1..4 and r == 2..5 group the range first. */
 static const BinaryOp BINARY_OPS[] = {
     {FREYA_TOK_OR, FREYA_OP_OR, 1},     {FREYA_TOK_AND, FREYA_OP_AND, 2},
     {FREYA_TOK_EQ, FREYA_OP_EQ, 3},     {FREYA_TOK_NE, FREYA_OP_NE, 3},
     {FREYA_TOK_LT, FREYA_OP_LT, 4},     {FREYA_TOK_LE, FREYA_OP_LE, 4},
     {FREYA_TOK_GT, FREYA_OP_GT, 4},     {FREYA_TOK_GE, FREYA_OP_GE, 4},
     {FREYA_TOK_IN, FREYA_OP_IN, 4},
-    {FREYA_TOK_PIPE, FREYA_OP_BIT_OR, 5},
-    {FREYA_TOK_CARET, FREYA_OP_BIT_XOR, 6},
-    {FREYA_TOK_AMP, FREYA_OP_BIT_AND, 7},
-    {FREYA_TOK_SHL, FREYA_OP_SHL, 8},   {FREYA_TOK_SHR, FREYA_OP_SHR, 8},
-    {FREYA_TOK_PLUS, FREYA_OP_ADD, 9},  {FREYA_TOK_MINUS, FREYA_OP_SUB, 9},
-    {FREYA_TOK_STAR, FREYA_OP_MUL, 10}, {FREYA_TOK_SLASH, FREYA_OP_DIV, 10},
-    {FREYA_TOK_PERCENT, FREYA_OP_MOD, 10},
-    {FREYA_TOK_SLASHSLASH, FREYA_OP_FLOOR_DIV, 10},
+    {FREYA_TOK_PIPE, FREYA_OP_BIT_OR, 6},
+    {FREYA_TOK_CARET, FREYA_OP_BIT_XOR, 7},
+    {FREYA_TOK_AMP, FREYA_OP_BIT_AND, 8},
+    {FREYA_TOK_SHL, FREYA_OP_SHL, 9},   {FREYA_TOK_SHR, FREYA_OP_SHR, 9},
+    {FREYA_TOK_PLUS, FREYA_OP_ADD, 10}, {FREYA_TOK_MINUS, FREYA_OP_SUB, 10},
+    {FREYA_TOK_STAR, FREYA_OP_MUL, 11}, {FREYA_TOK_SLASH, FREYA_OP_DIV, 11},
+    {FREYA_TOK_PERCENT, FREYA_OP_MOD, 11},
+    {FREYA_TOK_SLASHSLASH, FREYA_OP_FLOOR_DIV, 11},
 };
 
 static const BinaryOp *find_binary_op(FreyaTokenKind kind) {
@@ -819,6 +821,26 @@ static FreyaExpr *parse_binary(Parser *parser, int min_precedence) {
         FreyaSpan span;
         FreyaExpr *right;
         FreyaExpr *binary;
+        if (op == NULL && !parser->no_range &&
+            (check(parser, FREYA_TOK_DOTDOT) ||
+             check(parser, FREYA_TOK_DOTDOTEQ))) {
+            int inclusive = check(parser, FREYA_TOK_DOTDOTEQ);
+            FreyaExpr *range;
+            if (5 < min_precedence) {
+                break;
+            }
+            span = advance(parser)->span;
+            skip_newlines(parser);
+            parser->depth++;
+            right = parse_binary(parser, 6);
+            parser->depth--;
+            range = new_expr(parser, FREYA_EXPR_RANGE, span);
+            range->inclusive = inclusive;
+            range->left = left;
+            range->right = right;
+            left = range;
+            continue;
+        }
         if (op == NULL && check(parser, FREYA_TOK_NOT) &&
             peek_at(parser, 1)->kind == FREYA_TOK_IN) {
             actual_op = FREYA_OP_NOT_IN;
@@ -850,25 +872,14 @@ static FreyaExpr *parse_binary(Parser *parser, int min_precedence) {
 }
 
 static FreyaExpr *parse_range(Parser *parser) {
-    FreyaExpr *left = parse_binary(parser, 1);
-    if (check(parser, FREYA_TOK_DOTDOT) ||
-        check(parser, FREYA_TOK_DOTDOTEQ)) {
-        FreyaSpan span = peek(parser)->span;
-        FreyaExpr *range = new_expr(parser, FREYA_EXPR_RANGE, span);
-        range->inclusive = check(parser, FREYA_TOK_DOTDOTEQ);
-        advance(parser);
-        skip_newlines(parser);
-        range->left = left;
-        parser->depth++;
-        range->right = parse_binary(parser, 1);
-        parser->depth--;
-        return range;
-    }
-    return left;
+    return parse_binary(parser, 1);
 }
 
 static FreyaExpr *parse_conditional_no_range(Parser *parser) {
-    FreyaExpr *left = parse_binary(parser, 1);
+    FreyaExpr *left;
+    parser->no_range++;
+    left = parse_binary(parser, 1);
+    parser->no_range--;
     if (match(parser, FREYA_TOK_QUESTION)) {
         FreyaExpr *expr = new_expr(parser, FREYA_EXPR_TERNARY, left->span);
         expr->left = left;
@@ -1384,6 +1395,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     parser.depth = 0;
     parser.pending_gt = 0;
     parser.no_struct_literal = 0;
+    parser.no_range = 0;
     freya_vec_init(&result.program.imports, sizeof(FreyaImport));
     freya_vec_init(&result.program.functions, sizeof(FreyaFunction));
     freya_vec_init(&result.program.structs, sizeof(FreyaStructDecl));

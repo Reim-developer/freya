@@ -36,7 +36,13 @@ def program(source, command="run"):
 # Examples run with exact output.
 for name, expected in [("hello.frey", "hello, freya\n"),
                        ("fib.frey", "6765\n"),
-                       ("structs.frey", "10\n")]:
+                       ("structs.frey", "10\n"),
+                       ("operators.frey",
+                        "2\n1024\n-4\n1024\n-4\n-4\nababab\n61\n"
+                        "big\ntrue\ntrue\n2\nell\n4\ntrue\n"),
+                       ("iterators.frey",
+                        "4\n42\n10\n20\n30\na\nb\n0\n1\n2\n"
+                        "0\n1\n2\n3\n")]:
     result = run(["run", str(EXAMPLES / name)])
     check(f"example {name}", result.returncode == 0
           and result.stdout == expected,
@@ -167,6 +173,31 @@ result = module_program({
 check("private access rejected", result.returncode == 1
       and result.stdout == "" and "is private" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
+
+# Public enums and iterators cross module boundaries; private enums
+# do not.
+result = module_program({
+    "shapes.frey": "pub enum Shape:\n\tCircle(float)\n\tPoint\nend\n"
+                   "pub struct Counter:\n\tcurrent: int\n\tlimit: int\nend\n"
+                   "impl Counter:\n"
+                   "\tfunction next(var self: Counter) -> Option<int>:\n"
+                   "\t\tif self.current >= self.limit:\n"
+                   "\t\t\treturn None\n\t\tend\n"
+                   "\t\tlet value: int = self.current\n"
+                   "\t\tself.current += 1\n"
+                   "\t\treturn Some(value)\n\tend\nend\n",
+    "main.frey": "import \"shapes.frey\" as shapes\n"
+                 "function main() -> void:\n"
+                 "\tlet shape: shapes.Shape = shapes.Shape::Circle(3.0)\n"
+                 "\tprint(match shape { shapes.Shape::Circle(r) => r, "
+                 "shapes.Shape::Point => 0.0 })\n"
+                 "\tvar counter: shapes.Counter = shapes.Counter { "
+                 "current: 0, limit: 2 }\n"
+                 "\tfor n: int in counter:\n\t\tprint(n)\n\tend\nend\n",
+})
+check("module enum and iterator", result.returncode == 0
+      and result.stdout == "3\n0\n1\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
 # Import cycles name the cycle path.
 result = module_program({

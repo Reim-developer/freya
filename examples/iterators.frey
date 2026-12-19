@@ -1,0 +1,52 @@
+# Enums, match, Option, and the iterator protocol: for-in over
+# arrays, strings, ranges, and a user-defined iterator.
+# Run with: freya run examples/iterators.frey
+
+enum Shape:
+	Circle(float)
+	Point
+end
+
+struct Counter:
+	current: int
+	limit: int
+end
+
+impl Counter:
+	function next(var self: Counter) -> Option<int>:
+		if self.current >= self.limit:
+			return None
+		end
+		let value: int = self.current
+		self.current += 1
+		return Some(value)
+	end
+end
+
+function main() -> void:
+	let shape: Shape = Shape::Circle(2.0)
+	print(match shape { Circle(radius) => radius * radius, Point => 0.0 })
+	let maybe: Option<int> = Some(41)
+	match maybe:
+		Some(value):
+			print(value + 1)
+		end
+		None:
+			print(0)
+		end
+	end
+	for x: int in [10, 20, 30]:
+		print(x)
+	end
+	for c: string in "ab":
+		print(c)
+	end
+	for i: int in 0..3:
+		print(i)
+	end
+	var counter: Counter = Counter { current: 0, limit: 3 }
+	for n: int in counter:
+		print(n)
+	end
+	print(counter.current)
+end

@@ -514,6 +514,51 @@ static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
         rewrite_stmt(mono, *(FreyaStmt **)freya_vec_get(&stmt->body, i),
                      file);
     }
+    for (i = 0; i < stmt->arms.count; i++) {
+        FreyaMatchArm *arm =
+            (FreyaMatchArm *)freya_vec_get(&stmt->arms, i);
+        for (j = 0; j < arm->body.count; j++) {
+            rewrite_stmt(mono,
+                         *(FreyaStmt **)freya_vec_get(&arm->body, j),
+                         file);
+        }
+    }
+    if (stmt->resolved_name != NULL &&
+        stmt->type_args.count > 0) {
+        /* Generic iterator: the resolved name carries the receiver
+           instantiation (Repeat<string>.next) while the declaration
+           is Repeat<T>.next; instantiate it from the type args. */
+        const char *lt = strchr(stmt->resolved_name, '<');
+        const char *dot = strrchr(stmt->resolved_name, '.');
+        if (lt != NULL && dot != NULL && dot > lt) {
+            size_t k;
+            for (k = 0; k < mono->program->functions.count; k++) {
+                const FreyaFunction *decl =
+                    (const FreyaFunction *)freya_vec_get(
+                        &mono->program->functions, k);
+                const char *decl_lt = strchr(decl->name, '<');
+                const char *decl_dot = strrchr(decl->name, '.');
+                if (decl_lt == NULL || decl_dot == NULL ||
+                    decl->type_params.count !=
+                        stmt->type_args.count) {
+                    continue;
+                }
+                if ((size_t)(decl_lt - decl->name) !=
+                        (size_t)(lt - stmt->resolved_name) ||
+                    strncmp(decl->name, stmt->resolved_name,
+                            (size_t)(lt - stmt->resolved_name)) !=
+                        0 ||
+                    strcmp(decl_dot, dot) != 0) {
+                    continue;
+                }
+                stmt->resolved_name = request_instantiation(
+                    mono, 0, k, decl->name, &stmt->type_args,
+                    stmt->span, file);
+                stmt->type_args.count = 0;
+                break;
+            }
+        }
+    }
 }
 
 static void rewrite_function(Mono *mono, FreyaFunction *function) {
@@ -706,6 +751,7 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
             clone.span = decl->span;
             clone.is_pub = 1;
             clone.file = decl->file;
+            clone.is_method = decl->is_method;
             freya_vec_init(&clone.type_params, sizeof(FreyaTypeParam));
             freya_vec_init(&clone.params, sizeof(FreyaParam));
             freya_vec_init(&clone.body, sizeof(FreyaStmt *));

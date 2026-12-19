@@ -9,6 +9,9 @@ void test_regression_003_huge_int_literal(void);
 void test_regression_004_two_node_cycle_collect(void);
 void test_regression_005_recursive_generic_expansion(void);
 void test_regression_006_diamond_import_rename_order(void);
+void test_regression_007_nested_generic_shift_token(void);
+void test_regression_008_generic_iterator_writeback(void);
+void test_regression_009_range_membership_grouping(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -18,5 +21,8 @@ int main(void) {
     RUN_TEST(test_regression_004_two_node_cycle_collect);
     RUN_TEST(test_regression_005_recursive_generic_expansion);
     RUN_TEST(test_regression_006_diamond_import_rename_order);
+    RUN_TEST(test_regression_007_nested_generic_shift_token);
+    RUN_TEST(test_regression_008_generic_iterator_writeback);
+    RUN_TEST(test_regression_009_range_membership_grouping);
     return UNITY_END();
 }

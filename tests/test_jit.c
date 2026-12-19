@@ -259,6 +259,41 @@ static void test_eligibility_boundaries(void) {
     freya_arena_free(arena);
 }
 
+static void test_bitwise_shift_differential(void) {
+    const char *source =
+        "function mix(n: int) -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..n:\n"
+        "\t\ttotal = total + ((i << 2) & 60) + (i >> 1) + (~i & 3)\n"
+        "\t\ttotal = total | (i ^ 5)\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(mix(50))\n"
+        "end\n";
+    RunResult jit = run_source_options(source, 1, 1);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
+#if defined(__x86_64__) && defined(__linux__)
+    TEST_ASSERT_TRUE(jit.stats.jit_compiled >= 1);
+#endif
+    expect_differential(source);
+    expect_differential(
+        "function bad(n: int) -> int:\n"
+        "\treturn 1 << n\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(bad(64))\n"
+        "end\n");
+    expect_differential(
+        "function power(n: int) -> int:\n"
+        "\treturn n ** 3 // 2\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(power(10))\n"
+        "end\n");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_fib_differential_and_compiled);
@@ -272,5 +307,6 @@ int main(void) {
     RUN_TEST(test_jit_calls_vm_callee);
     RUN_TEST(test_generic_instantiation_jit);
     RUN_TEST(test_eligibility_boundaries);
+    RUN_TEST(test_bitwise_shift_differential);
     return UNITY_END();
 }

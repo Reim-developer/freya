@@ -16,14 +16,16 @@ all of the following hold:
   (parameters are never `void`).
 - Constants are `int`, `float`, or `bool` literals.
 - The body uses only scalar bytecode: local load/store/release,
-  increment, pop, duplicate, typed int/float arithmetic, negation,
-  logical not, typed int/float/bool comparison, jumps including
-  short-circuit forms, calls, and return.
+  increment, pop, duplicate, typed int/float arithmetic, bitwise
+  and shift operations, negation, logical not, typed int/float/bool
+  comparison, jumps including short-circuit forms, calls, and
+  return. A half-open range literal loop is scalar bytecode.
 - Every call targets a function with a scalar signature, including
   monomorphized generic instantiations.
 
-Functions using strings, arrays, structs, or builtins stay on the
-VM entirely. There is no partial native execution and no
+Functions using strings, arrays, structs, enums, ranges as values,
+slicing, membership, exponent, floor division, method calls, or
+builtins stay on the VM entirely. There is no partial native execution and no
 deoptimization. Calls cross the boundary in both directions: native
 code calls VM functions through a helper, and VM code calls native
 functions directly, under one shared limit of 256 nested calls.
@@ -32,8 +34,8 @@ functions directly, under one shared limit of 256 nested calls.
 
 JIT execution is observably identical to VM execution: same output,
 exit status, and runtime diagnostics with `file:line:column`,
-including integer overflow, division and modulo by zero, and the
-recursion limit. Eligible frames hold only scalars, so native
+including integer overflow, division and modulo by zero, an
+out-of-range shift count, and the recursion limit. Eligible frames hold only scalars, so native
 frames contain no heap references and need no garbage-collection
 roots; reference counting and cycle collection behave exactly as
 on the VM.
