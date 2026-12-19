@@ -82,7 +82,7 @@ typedef struct FreyaValue {
 struct FreyaString {
     size_t refcount;
     size_t length;
-    char data[]; /* length bytes plus a NUL terminator */
+    char data[1]; /* length bytes plus a NUL terminator follow */
 };
 
 /* Cycle-collector colors; see freya/gc.h. */
@@ -99,7 +99,7 @@ struct FreyaArray {
     size_t gc_trial;  /* trial count during collection */
     int gc_color;     /* FreyaGcColor */
     int gc_buffered;  /* present in the possible-roots buffer */
-    FreyaValue items[];
+    FreyaValue items[1]; /* length values follow the header */
 };
 
 /* Scalar constructors are inline: they run per bytecode

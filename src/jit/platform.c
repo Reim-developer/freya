@@ -1,3 +1,7 @@
+/* MAP_ANONYMOUS is a BSD/glibc extension: strict C11 hides it
+   on older glibc headers unless a feature-test macro asks. */
+#define _DEFAULT_SOURCE 1
+
 #include "jit/internal.h"
 
 #include <stdlib.h>

@@ -14,7 +14,7 @@
    is assumed comparable); the runtime comparison is depth-capped
    so cyclic values terminate. */
 static int assertable_type(FreyaChecker *checker, const FreyaType *type,
-                           const char **seen, size_t seen_count) {
+                           const char *const *seen, size_t seen_count) {
     size_t i;
     if (type->kind == FREYA_TYPE_ERROR ||
         freya_kind_is_numeric(type->kind) ||
@@ -62,8 +62,8 @@ static int assertable_type(FreyaChecker *checker, const FreyaType *type,
         if (type->struct_name == NULL || seen_count >= 32) {
             return 0;
         }
-        if (seen_count > 0) {
-            memcpy(seen_next, seen, seen_count * sizeof *seen_next);
+        for (i = 0; i < seen_count; i++) {
+            seen_next[i] = seen[i];
         }
         for (i = 0; i < seen_count; i++) {
             if (strcmp(seen[i], type->struct_name) == 0) {
@@ -761,7 +761,7 @@ int freya_checker_check_block(FreyaChecker *checker, FreyaVec *body);
    already being expanded is not zeroable by recursion alone,
    except through Option, which is None without expanding. */
 static int type_has_zero(FreyaChecker *checker, const FreyaType *type,
-                         const char **seen, size_t seen_count) {
+                         const char *const *seen, size_t seen_count) {
     size_t i;
     if (type == NULL) {
         return 0;
@@ -803,8 +803,8 @@ static int type_has_zero(FreyaChecker *checker, const FreyaType *type,
                 return 0;
             }
         }
-        if (seen_count > 0) {
-            memcpy(seen_next, seen, seen_count * sizeof *seen_next);
+        for (i = 0; i < seen_count; i++) {
+            seen_next[i] = seen[i];
         }
         seen_next[seen_count] = decl->name;
         for (i = 0; i < decl->fields.count; i++) {
@@ -844,8 +844,8 @@ static int type_has_zero(FreyaChecker *checker, const FreyaType *type,
                 return 0;
             }
         }
-        if (seen_count > 0) {
-            memcpy(seen_next, seen, seen_count * sizeof *seen_next);
+        for (i = 0; i < seen_count; i++) {
+            seen_next[i] = seen[i];
         }
         seen_next[seen_count] = decl->name;
         variant = (const FreyaEnumVariant *)freya_vec_get(

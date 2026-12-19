@@ -8,7 +8,7 @@ struct FreyaArenaBlock {
     struct FreyaArenaBlock *next;
     size_t capacity;
     size_t used;
-    unsigned char data[];
+    unsigned char data[1]; /* capacity bytes follow the header */
 };
 
 struct FreyaArena {
