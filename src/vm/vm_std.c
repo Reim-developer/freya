@@ -80,14 +80,20 @@ static size_t normalize_newlines(char *buffer, size_t length) {
     size_t read = 0;
     size_t written = 0;
     while (read < length) {
-        char c = buffer[read++];
-        if (c == '\r') {
-            if (read < length && buffer[read] == '\n') {
-                read++;
-            }
-            buffer[written++] = '\n';
-        } else {
-            buffer[written++] = c;
+        const char *hit =
+            (const char *)memchr(buffer + read, '\r', length - read);
+        size_t run = hit == NULL ? length - read
+                                 : (size_t)(hit - (buffer + read));
+        memmove(buffer + written, buffer + read, run);
+        written += run;
+        read += run;
+        if (hit == NULL) {
+            break;
+        }
+        buffer[written++] = '\n';
+        read++; /* CR */
+        if (read < length && buffer[read] == '\n') {
+            read++; /* CRLF is one line ending */
         }
     }
     return written;
@@ -98,24 +104,45 @@ static size_t normalize_newlines(char *buffer, size_t length) {
    buffer, or NULL on allocation failure. */
 static char *expand_newlines(const char *data, size_t length,
                              size_t *length_out) {
-    size_t i;
+    size_t pos = 0;
     size_t written = 0;
     size_t capacity = length;
     char *buffer;
-    for (i = 0; i < length; i++) {
-        if (data[i] == '\n' && (i == 0 || data[i - 1] != '\r')) {
+    if (length > SIZE_MAX / 2) {
+        return NULL;
+    }
+    while (pos < length) {
+        const char *hit =
+            (const char *)memchr(data + pos, '\n', length - pos);
+        if (hit == NULL) {
+            break;
+        }
+        if (hit == data || hit[-1] != '\r') {
             capacity++;
         }
+        pos = (size_t)(hit - data) + 1;
     }
     buffer = (char *)malloc(capacity == 0 ? 1 : capacity);
     if (buffer == NULL) {
         return NULL;
     }
-    for (i = 0; i < length; i++) {
-        if (data[i] == '\n' && (i == 0 || data[i - 1] != '\r')) {
+    pos = 0;
+    while (pos < length) {
+        const char *hit =
+            (const char *)memchr(data + pos, '\n', length - pos);
+        size_t run = hit == NULL ? length - pos
+                                 : (size_t)(hit - (data + pos));
+        memcpy(buffer + written, data + pos, run);
+        written += run;
+        pos += run;
+        if (hit == NULL) {
+            break;
+        }
+        if (pos == 0 || data[pos - 1] != '\r') {
             buffer[written++] = '\r';
         }
-        buffer[written++] = data[i];
+        buffer[written++] = '\n';
+        pos++; /* LF */
     }
     *length_out = written;
     return buffer;
