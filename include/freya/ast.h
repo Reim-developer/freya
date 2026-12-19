@@ -464,6 +464,11 @@ typedef struct {
     int is_builtin; /* synthetic Add/Eq/Iterator/... declaration */
     const char *file;
     FreyaVec type_params; /* FreyaTypeParam */
+    /* Supertraits as written: trait Named: Show + Eq. A bound on
+       this trait implies each supertrait, and an impl of this
+       trait requires an impl of each supertrait for the same
+       receiver. */
+    FreyaVec supertraits; /* FreyaBound */
     FreyaVec methods;     /* FreyaFunction; has_body = default method */
 } FreyaTraitDecl;
 

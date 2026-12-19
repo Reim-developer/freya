@@ -1566,6 +1566,18 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
             rewrite.type_params = &decl->type_params;
             rewrite.extra_type_params = NULL;
             rewrite_bounds(&rewrite, &decl->type_params);
+            for (k = 0; k < decl->supertraits.count; k++) {
+                FreyaBound *bound = (FreyaBound *)freya_vec_get(
+                    &decl->supertraits, k);
+                size_t a;
+                rewrite_trait_ref(&rewrite, &bound->trait_name,
+                                  &bound->module_alias);
+                for (a = 0; a < bound->type_args.count; a++) {
+                    rewrite_type(&rewrite,
+                                 *(FreyaType **)freya_vec_get(
+                                     &bound->type_args, a));
+                }
+            }
             for (k = 0; k < decl->methods.count; k++) {
                 FreyaFunction *method = (FreyaFunction *)freya_vec_get(
                     &decl->methods, k);

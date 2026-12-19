@@ -63,11 +63,65 @@ Bounds are checked at every instantiation site. Instantiating with
 a type that does not implement the trait is a bound-violation error
 naming the type and the bound.
 
-Dispatch is static. A method call on a bounded `T` resolves at
-monomorphization to the concrete impl; there are no trait objects,
-so a trait name is not a type and `let x: Show` is a type error.
-There are no supertraits: a trait cannot require another trait, and
-bounds list each trait explicitly.
+Dispatch on a bounded `T` is static: a method call resolves at
+monomorphization to the concrete impl. A trait name alone is not a
+type (`let x: Show` is a type error); dynamic dispatch uses an
+explicit trait object type, `dyn Show`, covered in
+[Classes and trait objects](classes.md).
+
+## Supertraits
+
+`trait Named: Show + Eq:` declares supertraits. A bound on `Named`
+implies each supertrait: `T: Named` may call `Show` and `Eq`
+methods and satisfies a `Show` bound, with supertrait type
+arguments substituted (`trait Convert<T>: Iterator<T>:`). An impl
+of `Named` requires an impl of every supertrait for the same
+receiver; a missing supertrait impl is an error at the impl.
+Default methods of `Named` may call supertrait methods on `self`.
+Supertrait declarations must not cycle, and a method name provided
+by two different traits in the supertrait closure (or by the trait
+itself and a supertrait) is an error, because an unqualified call
+could not choose; a diamond reaching the same trait with the same
+arguments is one provider, not a collision.
+
+```freya run
+trait Show:
+    function show(self: Self) -> string
+end
+
+trait Named: Show:
+    function name(self: Self) -> string
+    function describe(self: Self) -> string:
+        return self.name() + "=" + self.show()
+    end
+end
+
+struct Tag:
+    text: string
+end
+
+impl Show for Tag:
+    function show(self: Tag) -> string:
+        return self.text
+    end
+end
+
+impl Named for Tag:
+    function name(self: Tag) -> string:
+        return "tag"
+    end
+end
+
+function render<T: Named>(value: T) -> string:
+    return value.describe() + " " + value.show()
+end
+
+function main() -> void:
+    print(render<Tag>(Tag { text: "x" }))
+end
+# output:
+# tag=x x
+```
 
 ## Builtin traits
 

@@ -1,10 +1,11 @@
 #include "checker/internal.h"
 
-/* Traits: bound validation and satisfaction, trait method lookup
-   and dispatch annotation. Static dispatch only; there are no
-   trait objects. A trait method call on an abstract receiver
-   records the trait on the expression and leaves resolved_name
-   NULL for the monomorphizer to resolve per instantiation. */
+/* Traits: bound validation and satisfaction, supertrait closure,
+   trait method lookup and dispatch annotation. A trait method
+   call on an abstract receiver records the trait on the
+   expression and leaves resolved_name NULL for the monomorphizer
+   to resolve per instantiation; dyn trait objects live in
+   checker_dyn.c. */
 
 const FreyaTraitDecl *freya_checker_find_trait(
     const FreyaChecker *checker, const char *name) {
@@ -90,6 +91,22 @@ FreyaVec *freya_checker_trait_context(FreyaChecker *checker,
         FREYA_VEC_PUSH(checker->arena, &bound.type_args, FreyaType *, arg);
     }
     FREYA_VEC_PUSH(checker->arena, &self_param.bounds, FreyaBound, bound);
+    /* Self is also bounded by every supertrait, so a default
+       method may call supertrait methods on self. Supertrait
+       arguments are written in terms of the trait parameters and
+       stay as written. The closure helper is defined below. */
+    {
+        FreyaVec closure;
+        size_t j;
+        freya_vec_init(&closure, sizeof(FreyaBound));
+        freya_checker_trait_supertrait_bounds(checker, trait, NULL,
+                                              &closure);
+        for (j = 0; j < closure.count; j++) {
+            FREYA_VEC_PUSH(checker->arena, &self_param.bounds,
+                           FreyaBound,
+                           *(FreyaBound *)freya_vec_get(&closure, j));
+        }
+    }
     FREYA_VEC_PUSH(checker->arena, context, FreyaTypeParam, self_param);
     return context;
 }
@@ -143,6 +160,237 @@ static FreyaBound substitute_bound(FreyaChecker *checker,
     return result;
 }
 
+
+int freya_checker_bound_equal(const FreyaBound *left,
+                              const FreyaBound *right) {
+    size_t i;
+    if (left->trait_name == NULL || right->trait_name == NULL ||
+        strcmp(left->trait_name, right->trait_name) != 0 ||
+        left->type_args.count != right->type_args.count) {
+        return 0;
+    }
+    for (i = 0; i < left->type_args.count; i++) {
+        if (!freya_type_equal(
+                *(FreyaType *const *)freya_vec_get(&left->type_args, i),
+                *(FreyaType *const *)freya_vec_get(&right->type_args,
+                                                   i))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void supertrait_bounds_depth(FreyaChecker *checker,
+                                    const FreyaTraitDecl *trait,
+                                    const FreyaVec *args, FreyaVec *out,
+                                    int depth) {
+    size_t i;
+    if (trait == NULL || depth > 64) {
+        return;
+    }
+    for (i = 0; i < trait->supertraits.count; i++) {
+        const FreyaBound *super = (const FreyaBound *)freya_vec_get(
+            &trait->supertraits, i);
+        FreyaBound bound = *super;
+        const FreyaTraitDecl *super_decl;
+        size_t j;
+        int duplicate = 0;
+        if (args != NULL &&
+            args->count == trait->type_params.count) {
+            bound = substitute_bound(checker, super,
+                                     &trait->type_params, args);
+        }
+        for (j = 0; j < out->count; j++) {
+            if (freya_checker_bound_equal(
+                    &bound,
+                    (const FreyaBound *)freya_vec_get(out, j))) {
+                duplicate = 1;
+            }
+        }
+        if (duplicate) {
+            continue;
+        }
+        FREYA_VEC_PUSH(checker->arena, out, FreyaBound, bound);
+        super_decl =
+            freya_checker_find_trait(checker, bound.trait_name);
+        supertrait_bounds_depth(checker, super_decl, &bound.type_args,
+                                out, depth + 1);
+    }
+}
+
+void freya_checker_trait_supertrait_bounds(FreyaChecker *checker,
+                                           const FreyaTraitDecl *trait,
+                                           const FreyaVec *args,
+                                           FreyaVec *out) {
+    supertrait_bounds_depth(checker, trait, args, out, 0);
+}
+
+/* Validates a supertrait list: each supertrait exists with the
+   right argument count, no duplicates, no cycle back to the
+   trait itself, and no method name provided by two different
+   traits in the closure (a diamond reaching the same trait with
+   the same arguments is one provider, not a collision). The
+   caller sets the trait type parameter context first. */
+void freya_checker_validate_supertraits(FreyaChecker *checker,
+                                        const FreyaTraitDecl *trait) {
+    size_t i;
+    size_t j;
+    FreyaVec closure;
+    for (i = 0; i < trait->supertraits.count; i++) {
+        const FreyaBound *bound = (const FreyaBound *)freya_vec_get(
+            &trait->supertraits, i);
+        const FreyaTraitDecl *super;
+        if (bound->module_alias != NULL) {
+            freya_checker_diag(checker, bound->span,
+                               "unknown module '%s'",
+                               bound->module_alias);
+            continue;
+        }
+        super = freya_checker_find_trait(checker, bound->trait_name);
+        if (super == NULL) {
+            freya_checker_diag(checker, bound->span,
+                               "unknown supertrait '%s' of trait '%s'",
+                               bound->trait_name, trait->name);
+            continue;
+        }
+        for (j = 0; j < i; j++) {
+            const FreyaBound *other =
+                (const FreyaBound *)freya_vec_get(&trait->supertraits,
+                                                  j);
+            if (other->trait_name != NULL &&
+                strcmp(other->trait_name, bound->trait_name) == 0) {
+                freya_checker_diag(
+                    checker, bound->span,
+                    "supertrait '%s' is declared twice on trait '%s'",
+                    bound->trait_name, trait->name);
+            }
+        }
+        if (bound->type_args.count != super->type_params.count) {
+            freya_checker_diag(
+                checker, bound->span,
+                "supertrait '%s' requires %zu type argument(s), "
+                "found %zu",
+                super->name, super->type_params.count,
+                bound->type_args.count);
+        }
+        for (j = 0; j < bound->type_args.count; j++) {
+            freya_checker_validate_type(
+                checker,
+                *(FreyaType **)freya_vec_get(&bound->type_args, j), 0,
+                "a supertrait type argument");
+        }
+        freya_checker_check_bounds(checker, &super->type_params,
+                                   &bound->type_args, bound->span,
+                                   super->name);
+    }
+    freya_vec_init(&closure, sizeof(FreyaBound));
+    freya_checker_trait_supertrait_bounds(checker, trait, NULL,
+                                          &closure);
+    for (i = 0; i < closure.count; i++) {
+        const FreyaBound *bound =
+            (const FreyaBound *)freya_vec_get(&closure, i);
+        if (bound->trait_name != NULL && trait->name != NULL &&
+            strcmp(bound->trait_name, trait->name) == 0) {
+            freya_checker_diag(
+                checker, trait->span,
+                "trait '%s' is its own supertrait; supertrait "
+                "declarations must not cycle",
+                trait->name);
+            return;
+        }
+    }
+    /* Method name collisions across the closure and the trait's
+       own methods: an unqualified call could not choose. */
+    for (i = 0; i < closure.count; i++) {
+        const FreyaBound *bound =
+            (const FreyaBound *)freya_vec_get(&closure, i);
+        const FreyaTraitDecl *super =
+            freya_checker_find_trait(checker, bound->trait_name);
+        size_t m;
+        if (super == NULL) {
+            continue;
+        }
+        for (m = 0; m < super->methods.count; m++) {
+            const FreyaFunction *method =
+                (const FreyaFunction *)freya_vec_get(&super->methods,
+                                                     m);
+            size_t k;
+            for (k = 0; k < trait->methods.count; k++) {
+                const FreyaFunction *own =
+                    (const FreyaFunction *)freya_vec_get(
+                        &trait->methods, k);
+                if (strcmp(own->name, method->name) == 0) {
+                    freya_checker_diag(
+                        checker, own->span,
+                        "method '%s' of trait '%s' collides with "
+                        "the method of the same name in supertrait "
+                        "'%s'",
+                        own->name, trait->name, super->name);
+                }
+            }
+            for (k = 0; k < i; k++) {
+                const FreyaBound *other_bound =
+                    (const FreyaBound *)freya_vec_get(&closure, k);
+                const FreyaTraitDecl *other =
+                    freya_checker_find_trait(
+                        checker, other_bound->trait_name);
+                size_t n;
+                if (other == NULL ||
+                    freya_checker_bound_equal(bound, other_bound)) {
+                    continue;
+                }
+                for (n = 0; n < other->methods.count; n++) {
+                    const FreyaFunction *other_method =
+                        (const FreyaFunction *)freya_vec_get(
+                            &other->methods, n);
+                    if (strcmp(other_method->name, method->name) ==
+                        0) {
+                        freya_checker_diag(
+                            checker, trait->span,
+                            "method '%s' is provided by both "
+                            "supertraits '%s' and '%s' of trait "
+                            "'%s'; rename one of them",
+                            method->name, other->name, super->name,
+                            trait->name);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* An impl of a trait requires the receiver to implement every
+   supertrait, with the supertrait arguments substituted from the
+   impl trait arguments. */
+void freya_checker_check_impl_supertraits(FreyaChecker *checker,
+                                          const FreyaImplDecl *impl,
+                                          const FreyaTraitDecl *trait) {
+    FreyaVec closure;
+    size_t i;
+    freya_vec_init(&closure, sizeof(FreyaBound));
+    freya_checker_trait_supertrait_bounds(checker, trait,
+                                          &impl->trait_args, &closure);
+    for (i = 0; i < closure.count; i++) {
+        const FreyaBound *bound =
+            (const FreyaBound *)freya_vec_get(&closure, i);
+        if (!freya_checker_type_satisfies(checker, impl->receiver,
+                                          bound)) {
+            char type_buffer[160];
+            char bound_buffer[192];
+            freya_checker_diag(
+                checker, impl->span,
+                "impl of trait '%s' for type %s requires %s to "
+                "implement supertrait %s; add that impl or the "
+                "bounds it needs",
+                trait->name,
+                freya_type_name(impl->receiver, type_buffer,
+                                sizeof type_buffer),
+                freya_type_name(impl->receiver, type_buffer,
+                                sizeof type_buffer),
+                bound_name(bound, bound_buffer, sizeof bound_buffer));
+        }
+    }
+}
 
 /* Hashable key and element types: immutable scalars, strings,
    ranges, tuples of hashable types, and enums whose payloads are
@@ -344,23 +592,24 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
         for (i = 0; i < param->bounds.count; i++) {
             const FreyaBound *have =
                 (const FreyaBound *)freya_vec_get(&param->bounds, i);
-            int same = have->trait_name != NULL &&
-                       strcmp(have->trait_name, bound->trait_name) == 0 &&
-                       have->type_args.count == bound->type_args.count;
-            if (!same) {
-                continue;
-            }
-            for (j = 0; j < have->type_args.count; j++) {
-                if (!freya_type_equal(
-                        *(FreyaType *const *)freya_vec_get(
-                            &have->type_args, j),
-                        *(FreyaType *const *)freya_vec_get(
-                            &bound->type_args, j))) {
-                    same = 0;
-                }
-            }
-            if (same) {
+            const FreyaTraitDecl *have_trait;
+            FreyaVec closure;
+            if (freya_checker_bound_equal(have, bound)) {
                 return 1;
+            }
+            /* A bound implies its supertraits: T: Named also
+               satisfies a Show bound when Named: Show. */
+            have_trait =
+                freya_checker_find_trait(checker, have->trait_name);
+            freya_vec_init(&closure, sizeof(FreyaBound));
+            freya_checker_trait_supertrait_bounds(
+                checker, have_trait, &have->type_args, &closure);
+            for (j = 0; j < closure.count; j++) {
+                if (freya_checker_bound_equal(
+                        (const FreyaBound *)freya_vec_get(&closure, j),
+                        bound)) {
+                    return 1;
+                }
             }
         }
         return 0;
@@ -404,6 +653,24 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
                         checker,
                         *(FreyaType *const *)freya_vec_get(&impl_args, i),
                         &needed, depth + 1)) {
+                    return 0;
+                }
+            }
+        }
+        /* Every supertrait must also be implemented, with its
+           arguments substituted from the bound arguments. */
+        {
+            const FreyaTraitDecl *trait = freya_checker_find_trait(
+                checker, bound->trait_name);
+            FreyaVec closure;
+            freya_vec_init(&closure, sizeof(FreyaBound));
+            freya_checker_trait_supertrait_bounds(
+                checker, trait, &bound->type_args, &closure);
+            for (i = 0; i < closure.count; i++) {
+                if (!satisfies_depth(
+                        checker, type,
+                        (const FreyaBound *)freya_vec_get(&closure, i),
+                        depth + 1)) {
                     return 0;
                 }
             }
@@ -564,16 +831,39 @@ int freya_checker_find_trait_method_in(FreyaChecker *checker,
         for (i = 0; i < param->bounds.count; i++) {
             const FreyaBound *bound =
                 (const FreyaBound *)freya_vec_get(&param->bounds, i);
+            const FreyaBound *matched = NULL;
             size_t j;
-            if (bound->trait_name == NULL ||
-                strcmp(bound->trait_name, trait_name) != 0) {
+            if (bound->trait_name != NULL &&
+                strcmp(bound->trait_name, trait_name) == 0) {
+                matched = bound;
+            } else {
+                /* The bound trait may reach the wanted trait
+                   through its supertraits. */
+                FreyaVec closure;
+                freya_vec_init(&closure, sizeof(FreyaBound));
+                freya_checker_trait_supertrait_bounds(
+                    checker,
+                    freya_checker_find_trait(checker,
+                                             bound->trait_name),
+                    &bound->type_args, &closure);
+                for (j = 0; j < closure.count; j++) {
+                    const FreyaBound *super =
+                        (const FreyaBound *)freya_vec_get(&closure, j);
+                    if (super->trait_name != NULL &&
+                        strcmp(super->trait_name, trait_name) == 0) {
+                        matched = super;
+                        break;
+                    }
+                }
+            }
+            if (matched == NULL) {
                 continue;
             }
-            for (j = 0; j < bound->type_args.count; j++) {
+            for (j = 0; j < matched->type_args.count; j++) {
                 FREYA_VEC_PUSH(checker->arena, &out->trait_args,
                                FreyaType *,
                                *(FreyaType **)freya_vec_get(
-                                   &bound->type_args, j));
+                                   &matched->type_args, j));
             }
             return 1;
         }
@@ -621,14 +911,34 @@ int freya_checker_find_trait_method(FreyaChecker *checker,
             const FreyaBound *bound =
                 (const FreyaBound *)freya_vec_get(&param->bounds, i);
             FreyaTraitMethodMatch candidate;
-            if (freya_checker_find_trait_method_in(
-                    checker, receiver, bound->trait_name, method_name,
-                    &candidate)) {
-                if (found) {
-                    *ambiguous_out = 1;
-                } else {
-                    *out = candidate;
-                    found = 1;
+            /* Search the bound trait and each of its supertraits;
+               the same declaring trait reached twice (T: Named +
+               Show where Named: Show) is one provider. */
+            {
+                FreyaVec closure;
+                size_t k;
+                freya_vec_init(&closure, sizeof(FreyaBound));
+                FREYA_VEC_PUSH(checker->arena, &closure, FreyaBound,
+                               *bound);
+                freya_checker_trait_supertrait_bounds(
+                    checker,
+                    freya_checker_find_trait(checker,
+                                             bound->trait_name),
+                    &bound->type_args, &closure);
+                for (k = 0; k < closure.count; k++) {
+                    const FreyaBound *each =
+                        (const FreyaBound *)freya_vec_get(&closure, k);
+                    if (!freya_checker_find_trait_method_in(
+                            checker, receiver, each->trait_name,
+                            method_name, &candidate)) {
+                        continue;
+                    }
+                    if (found && out->trait != candidate.trait) {
+                        *ambiguous_out = 1;
+                    } else if (!found) {
+                        *out = candidate;
+                        found = 1;
+                    }
                 }
             }
         }

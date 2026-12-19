@@ -343,6 +343,44 @@ check("module trait", result.returncode == 0
       and result.stdout == "[vec]\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
+# Supertraits: a bound implies supertrait methods and bounds, a
+# default method calls a supertrait method, and a missing supertrait
+# impl or a supertrait cycle is diagnosed.
+result = program(
+    "trait Show:\n\tfunction show(self: Self) -> string\nend\n"
+    "trait Named: Show:\n\tfunction name(self: Self) -> string\n"
+    "\tfunction describe(self: Self) -> string:\n"
+    "\t\treturn self.name() + \"=\" + self.show()\n\tend\nend\n"
+    "struct Tag:\n\ttext: string\nend\n"
+    "impl Show for Tag:\n\tfunction show(self: Tag) -> string:\n"
+    "\t\treturn self.text\n\tend\nend\n"
+    "impl Named for Tag:\n\tfunction name(self: Tag) -> string:\n"
+    "\t\treturn \"tag\"\n\tend\nend\n"
+    "function render<T: Named>(value: T) -> string:\n"
+    "\treturn value.describe() + \" \" + value.show()\nend\n"
+    "function main() -> void:\n"
+    "\tprint(render<Tag>(Tag { text: \"x\" }))\nend\n")
+check("supertrait bound and default", result.returncode == 0
+      and result.stdout == "tag=x x\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+result = program(
+    "trait Show:\n\tfunction show(self: Self) -> string\nend\n"
+    "trait Named: Show:\n\tfunction name(self: Self) -> string\nend\n"
+    "struct Tag:\n\ttext: string\nend\n"
+    "impl Named for Tag:\n\tfunction name(self: Tag) -> string:\n"
+    "\t\treturn \"tag\"\n\tend\nend\n"
+    "function main() -> void:\n\tprint(\"hi\")\nend\n", "check")
+check("missing supertrait impl diagnosed", result.returncode == 1
+      and "requires Tag to implement supertrait Show" in result.stderr,
+      f"rc={result.returncode} err={result.stderr!r}")
+result = program(
+    "trait A: B:\n\tfunction a(self: Self) -> int\nend\n"
+    "trait B: A:\n\tfunction b(self: Self) -> int\nend\n"
+    "function main() -> void:\n\tprint(\"hi\")\nend\n", "check")
+check("supertrait cycle diagnosed", result.returncode == 1
+      and "is its own supertrait" in result.stderr,
+      f"rc={result.returncode} err={result.stderr!r}")
+
 # Import cycles name the cycle path.
 result = module_program({
     "a.frey": "import \"b.frey\" as b\n"

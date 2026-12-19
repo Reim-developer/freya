@@ -1474,6 +1474,9 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         validate_type_params(&checker, &decl->type_params, decl->name);
         freya_checker_validate_bounds(&checker, &decl->type_params);
         if (!decl->is_builtin) {
+            freya_checker_validate_supertraits(&checker, decl);
+        }
+        if (!decl->is_builtin) {
             for (j = 0; j < i; j++) {
                 FreyaTraitDecl *other = (FreyaTraitDecl *)freya_vec_get(
                     &program->traits, j);
@@ -1640,6 +1643,8 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                                            &trait->type_params,
                                            &impl->trait_args, impl->span,
                                            trait->name);
+                freya_checker_check_impl_supertraits(&checker, impl,
+                                                     trait);
             }
             for (k = 0; k < i; k++) {
                 FreyaImplDecl *other = (FreyaImplDecl *)freya_vec_get(

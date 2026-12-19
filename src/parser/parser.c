@@ -2238,8 +2238,38 @@ static void parse_trait(Parser *parser, FreyaProgram *program,
     decl.span = span;
     decl.is_pub = is_pub;
     parse_type_params(parser, &decl.type_params);
+    freya_vec_init(&decl.supertraits, sizeof(FreyaBound));
     freya_vec_init(&decl.methods, sizeof(FreyaFunction));
     expect(parser, FREYA_TOK_COLON, "':' after the trait name");
+    if (check(parser, FREYA_TOK_IDENT)) {
+        /* Supertraits: trait Named: Show + Eq: -- trait references
+           separated by '+' and closed by a second ':'. Speculative:
+           anything else rolls back to the body, which diagnoses a
+           stray identifier as a non-function member. */
+        size_t saved_pos = parser->pos;
+        size_t saved_diags = parser->diags->items.count;
+        int saved_failed = parser->failed;
+        int saved_pending_gt = parser->pending_gt;
+        FreyaVec supers;
+        freya_vec_init(&supers, sizeof(FreyaBound));
+        for (;;) {
+            FreyaBound bound;
+            parse_trait_ref(parser, &bound);
+            FREYA_VEC_PUSH(parser->arena, &supers, FreyaBound, bound);
+            if (!match(parser, FREYA_TOK_PLUS)) {
+                break;
+            }
+        }
+        if (!parser->failed && check(parser, FREYA_TOK_COLON)) {
+            advance(parser); /* ':' closing the supertrait list */
+            decl.supertraits = supers;
+        } else {
+            parser->pos = saved_pos;
+            parser->diags->items.count = saved_diags;
+            parser->failed = saved_failed;
+            parser->pending_gt = saved_pending_gt;
+        }
+    }
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
         int method_pub = match(parser, FREYA_TOK_PUB);
@@ -2483,6 +2513,7 @@ static void add_builtin_trait(Parser *parser, FreyaProgram *program,
     decl.is_pub = 1;
     decl.is_builtin = 1;
     freya_vec_init(&decl.type_params, sizeof(FreyaTypeParam));
+    freya_vec_init(&decl.supertraits, sizeof(FreyaBound));
     freya_vec_init(&decl.methods, sizeof(FreyaFunction));
     if (param_name != NULL) {
         FreyaTypeParam param;

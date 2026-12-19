@@ -161,6 +161,21 @@ FreyaType *freya_checker_substitute_trait_type(
 FreyaVec freya_checker_trait_signature_params(
     FreyaChecker *checker, const FreyaTraitMethodMatch *match,
     FreyaType *receiver);
+int freya_checker_bound_equal(const FreyaBound *left,
+                              const FreyaBound *right);
+/* Appends the direct and transitive supertraits of trait, with
+   trait parameters substituted by args (identity when args is
+   NULL), deduplicated by trait name and arguments. Cycle-safe:
+   a cyclic declaration terminates through the dedupe. */
+void freya_checker_trait_supertrait_bounds(FreyaChecker *checker,
+                                           const FreyaTraitDecl *trait,
+                                           const FreyaVec *args,
+                                           FreyaVec *out);
+void freya_checker_validate_supertraits(FreyaChecker *checker,
+                                        const FreyaTraitDecl *trait);
+void freya_checker_check_impl_supertraits(FreyaChecker *checker,
+                                          const FreyaImplDecl *impl,
+                                          const FreyaTraitDecl *trait);
 int freya_checker_operator_trait(FreyaOp op, const char **trait_out,
                                  const char **method_out);
 FreyaType *freya_checker_check_trait_method_call(
