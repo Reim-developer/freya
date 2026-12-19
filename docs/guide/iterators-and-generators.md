@@ -1,0 +1,141 @@
+# Iterators and generators
+
+## The iterator protocol
+
+A type is iterable when it implements the builtin trait
+`Iterator<T>`: a `next` method taking `var self` and returning
+`Option<T>`, where `None` ends iteration. An inherent `next` method
+alone does not make a type iterable; the trait impl is the explicit
+opt-in.
+
+```freya run
+struct Countdown:
+    current: int
+end
+
+impl Iterator<int> for Countdown:
+    function next(var self: Countdown) -> Option<int>:
+        if self.current <= 0:
+            return None
+        end
+        let value: int = self.current
+        self.current -= 1
+        return Some(value)
+    end
+end
+
+function main() -> void:
+    var countdown: Countdown = Countdown { current: 3 }
+    for n: int in countdown:
+        print(n)
+    end
+    print(countdown.current)
+end
+# output:
+# 3
+# 2
+# 1
+# 0
+```
+
+A named iterator variable advances in place through `var self`
+write-back, so after the loop it holds its final state. Generic
+code can bound a parameter by the protocol:
+`function drain<I: Iterator<int>>(var it: I) -> int:`.
+
+## Lazy adapters
+
+Adapters are methods on arrays, strings, ranges, maps, sets,
+`Iterator<T>` values, and user iterators. The transforming
+adapters (`map`, `filter`, `take`, `skip`, `enumerate`, `zip`) are
+lazy: they build an `Iterator<T>` and run no user code until a
+terminal operation (`collect`, `count`, `sum`, `any`, `all`,
+`find`, `for_each`, `fold`) or a `for` loop pulls elements.
+
+```freya run
+function main() -> void:
+    let values: int[] = [1, 2, 3, 4, 5, 6]
+    print(values
+        .map(fn(x: int) -> int => x * x)
+        .filter(fn(x: int) -> bool => x % 2 == 0)
+        .sum())
+    print((0..100).take(4).fold(0, fn(acc: int, x: int) -> int => acc + x))
+    for pair: Pair<int, string> in ["a", "b"].enumerate():
+        print(pair.first)
+        print(pair.second)
+    end
+    print(["x", "y"].zip([10, 20]).collect()[1].second)
+end
+# output:
+# 56
+# 6
+# 0
+# a
+# 1
+# b
+# 20
+```
+
+An `Iterator<T>` value is a shared cursor. Aliasing it shares the
+position: consuming through one alias advances the other, and a
+consumed iterator stays consumed. Build a new adapter chain to
+iterate again. Laziness is observable: `take` on an infinite
+iterator terminates because nothing beyond the taken elements is
+ever pulled.
+
+## Generators
+
+A generator is declared explicitly with `generator function` (or a
+`generator fn` block lambda) and suspends at `yield` statements.
+Calling one runs no body code; it returns a lazy `Iterator<T>` that
+composes with `for` and every adapter.
+
+```freya run
+generator function fibonacci() -> Iterator<int>:
+    var a: int = 0
+    var b: int = 1
+    while true:
+        yield a
+        let next: int = a + b
+        a = b
+        b = next
+    end
+end
+
+generator function squares(limit: int) -> Iterator<int>:
+    for i: int in 0..limit:
+        yield i * i
+    end
+end
+
+function main() -> void:
+    print(fibonacci().take(7).sum())
+    for x: int in squares(4):
+        print(x)
+    end
+end
+# output:
+# 20
+# 0
+# 1
+# 4
+# 9
+```
+
+Bare `return` or falling off the end ends iteration; returning a
+value is a type error. Locals, loop state, and match state survive
+suspension exactly. Dropping a suspended generator releases its
+locals deterministically, and cycles through generator locals are
+collected like any other cycle. A runtime error inside a generator
+propagates to the pull that resumed it, with the location inside
+the generator.
+
+Generators are cooperative and single-threaded: there is no async,
+no value sent back into a generator, and no delegation syntax.
+Compose with `for` and adapters instead. The
+[std/iter](../stdlib/iter.md) module builds `take_while`, `scan`,
+`range_step`, `repeat`, and `cycle` as generators.
+
+---
+
+Previous: [Generics and traits](generics-and-traits.md) | Next: [Errors and testing](errors-and-testing.md)

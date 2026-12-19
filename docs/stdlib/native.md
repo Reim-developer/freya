@@ -1,0 +1,123 @@
+# The native std namespace
+
+The `std` namespace needs no import. A local variable named `std`
+or a module imported as `std` shadows it. Only functions exist in
+the namespace; `std` alone is not a value. Named arguments are not
+accepted for std functions.
+
+## Functions
+
+| Function | Type | Semantics |
+| --- | --- | --- |
+| `std.read_file(path)` | `Result<string, string>` | Whole file as text. Failure is `Err("path: os error")`, never a runtime error; invalid UTF-8 content is `Err("path: invalid UTF-8")`. Files over 64 MiB are `Err`. |
+| `std.write_file(path, content)` | `Result<int, string>` | Creates or truncates; `Ok` is bytes written. Failure is `Err` as above. |
+| `std.read_line()` | `Option<string>` | One stdin line without the trailing newline (`\r\n` also stripped). `None` at end of input; a final line without a newline is `Some`. Invalid UTF-8 input is a runtime error. |
+| `std.args()` | `string[]` | Arguments after the script path. An argument that is not valid UTF-8 is a runtime error. |
+| `std.env(name)` | `Option<string>` | Environment value; `Some("")` when set but empty, `None` when unset. A value that is not valid UTF-8 is a runtime error. |
+| `std.time_now()` | `float` | Seconds since the Unix epoch, wall clock. |
+| `std.sleep_ms(ms)` | `void` | Sleeps at least `ms` milliseconds. A negative duration is a runtime error. |
+| `std.random_seed(seed)` | `void` | Reseeds the generator. Seed 0 selects the default state. |
+| `std.random_int(min, max)` | `int` | Uniform in the inclusive range, without modulo bias. `min > max` is a runtime error. |
+| `std.exit(code)` | diverging | Ends the program with `code` as the exit status, unwinding and releasing every live value. It has the expected type where one is known, so `let x: int = std.exit(1)` and `return std.exit(1)` type-check, and a path ending in `std.exit(...)` counts as returning. |
+| `std.string_from_bytes(bytes)` | `Result<string, string>` | Validates byte values 0..255 as UTF-8. Invalid input is `Err("invalid UTF-8")`. |
+| `std.json_parse(text)` | `Result<JsonValue, string>` | Parses JSON (below). Failure is `Err("invalid JSON at byte N: ...")`, never a runtime error. |
+| `std.json_stringify(value)` | `string` | Compact JSON for a `JsonValue`. A non-finite number or nesting deeper than 128 is a runtime error. |
+
+Random is xorshift64* with a fixed default seed: an unseeded
+program draws the same sequence on every run, and
+`std.random_seed` makes a sequence reproducible. It is not
+cryptographic. File contents are text: `std.write_file` writes the
+string bytes, and `std.read_file` validates them as UTF-8.
+
+```freya run
+function main() -> void:
+    std.random_seed(42)
+    print(std.random_int(1, 100))
+    print(std.random_int(1, 100))
+    print(len(std.args()))
+    print(std.env("FREYA_EXAMPLE_UNSET").is_none())
+    print(std.string_from_bytes([104, 105]).unwrap_or("?"))
+end
+# output:
+# 1
+# 99
+# 0
+# true
+# hi
+```
+
+A file round trip through a `Result`, with failure as a value:
+
+```freya check
+function load(path: string) -> Result<string, string>:
+    let text: string = std.read_file(path)?
+    let written: int = std.write_file(path + ".copy", text)?
+    print(written)
+    return Ok(text)
+end
+
+function main() -> void:
+    print(load("notes.txt").is_ok())
+end
+```
+
+## JsonValue and JSON semantics
+
+`JsonValue` is a builtin enum, constructed and matched like any
+enum: `JsonValue::Null`, `JsonValue::Bool(bool)`,
+`JsonValue::Number(float)`, `JsonValue::String(string)`,
+`JsonValue::Array(JsonValue[])`, and
+`JsonValue::Object(Map<string, JsonValue>)`. The name is reserved.
+
+- Numbers are `float`. Integers above 2^53 lose precision
+  (`9007199254740993` parses to the float printed as
+  `9007199254740992`), a number overflowing `float` such as `1e999`
+  is an `Err`, and stringifying a non-finite number is a runtime
+  error, never a fabricated `null`. Integral numbers stringify as
+  integers; other numbers use the `float` print rule.
+- Objects preserve insertion order in the map; a duplicate key
+  takes the last value at the first position, as map literals do.
+  Stringify emits compact JSON in that order, escaping quotes,
+  backslashes, and control characters (`\u00XX` where no short
+  escape exists) and emitting other codepoints as raw UTF-8.
+- Parsing is strict JSON: no trailing commas, no leading zeros, no
+  `+1` or `.5`, no unescaped control characters in strings, no lone
+  surrogates in `\u` escapes (valid surrogate pairs decode), and no
+  trailing characters after the top-level value. Whitespace is
+  space, tab, newline, and carriage return.
+- Nesting deeper than 128 arrays or objects is an `Err` when
+  parsing and a runtime error when stringifying, so hostile input,
+  hand-built deep values, and cyclic objects (a map containing
+  itself through `JsonValue::Object`) fail explicitly instead of
+  overflowing the stack or looping forever.
+
+```freya run
+function main() -> void:
+    let text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+    match std.json_parse(text):
+        Ok(value):
+            print(std.json_stringify(value))
+            match value:
+                JsonValue::Object(fields):
+                    print(std.json_stringify(fields["name"]))
+                end
+                _:
+                    print("not an object")
+                end
+            end
+        end
+        Err(message):
+            print(message)
+        end
+    end
+    print(std.json_parse("[1,").is_err())
+end
+# output:
+# {"name":"freya","tags":[1,2.5,true,null]}
+# "freya"
+# true
+```
+
+---
+
+Previous: [Standard library overview](index.md) | Next: [Core methods](core-methods.md)

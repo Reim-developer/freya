@@ -1,6 +1,6 @@
-# freya bytecode reference
+# Bytecode reference
 
-freya compiles a type-checked program to bytecode, one chunk per
+Freya compiles a type-checked program to bytecode, one chunk per
 function, and executes it on a stack-based virtual machine. There is
 no bytecode file format; bytecode exists only in memory for the
 duration of a run. `freya disasm <file.frey>` prints the compiled
@@ -95,7 +95,7 @@ on the right.
 | CALL_STD | u8 std function, u8 argc, u16 enum index | `args... -> result` | Core stdlib call. The enum index names the Option/Result instantiation to construct, or 65535 when the result is not an enum. |
 | EQ_TUPLE, NE_TUPLE | | `tuple tuple -> bool` | Element-wise equality, recursive over scalar, range, enum, and tuple elements. |
 | CONTAINS_TUPLE | | `tuple array -> bool` | Array membership by tuple equality. |
-| YIELD | | `value ->` | Suspend the running generator, handing the value to the pull that resumed it. Emitted only in generator bodies, where the generator frame is the sole frame at the statement boundary. Generator bodies are the one form the JIT does not compile; see [jit.md](jit.md). |
+| YIELD | | `value ->` | Suspend the running generator, handing the value to the pull that resumed it. Emitted only in generator bodies, where the generator frame is the sole frame at the statement boundary. Generator bodies are the one form the JIT does not compile; see [Baseline JIT](jit.md). |
 | TO_STRING_CHAR | | `char -> string` | Format one codepoint as UTF-8; interpolation concatenates pieces with CONCAT. |
 | FORMAT_VALUE | u16 width, u16 precision+1 | `scalar/string -> string` | Interpolation format spec: left-pad with spaces to width codepoints; precision is decimal places for floats and a codepoint cap for strings and chars. Precision 0 in the operand means no precision. |
 | BUILD_COLLECTION | u8 is-map, u16 count | `key value... / element... -> collection` | Build a Map (count key/value pairs) or Set (count elements) literal, insertion-ordered with duplicate keys taking the last value at the first position. |
@@ -153,4 +153,8 @@ functions compile from this bytecode to
 native code: scalar functions on a scalar-slot path, every other
 function on a general path over `FreyaValue` frame slots, and
 generator bodies not at all. The paths, threshold, eligibility,
-and ownership rules are specified in [jit.md](jit.md).
+and ownership rules are specified in [Baseline JIT](jit.md).
+
+---
+
+Previous: [Native testing](testing.md) | Next: [Baseline JIT](jit.md)

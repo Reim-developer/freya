@@ -1,0 +1,184 @@
+# Statements
+
+## Grammar
+
+```text
+block      = { statement } ;
+statement  = let | var | assign | compound | incdec | expr-stmt
+           | if | while | for | match-stmt
+           | "break" | "continue" | return | yield ;
+yield      = "yield" expr ;
+let        = "let" ident ":" type "=" expr
+           | "let" "(" bindings ")" "=" expr ;
+var        = "var" ident ":" type "=" expr
+           | "var" "(" bindings ")" "=" expr ;
+bindings   = binding { "," binding } [ "," ] ;
+binding    = ident ":" type | "_" ;
+assign     = target "=" expr ;
+compound   = target compound-op expr ;
+compound-op = "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^="
+            | "<<=" | ">>=" | "**=" | "//=" ;
+incdec     = ( "++" | "--" ) target | target ( "++" | "--" ) ;
+target     = ident { "." ident | "[" expr "]" } ;
+if         = "if" expr ":" block
+             { "elif" expr ":" block }
+             [ "else" ":" block ] "end" ;
+while      = "while" expr ":" block "end" ;
+for        = "for" ident ":" type "in" expr ":" block "end" ;
+match-stmt = "match" expr ":"
+             { pattern ":" block "end" } "end" ;
+return     = "return" [ expr ] ;
+```
+
+Statements are terminated by a newline. Indentation carries no
+meaning. There are no top-level statements; a module is imports and
+declarations, plus test blocks.
+
+## Bindings
+
+`let` declares an immutable variable and `var` a mutable one. Loop
+variables, match bindings, and parameters are immutable unless
+declared `var`. A `var` parameter is a mutable local copy.
+Assignment requires the target to start from a `var` variable.
+Strings are immutable: there is no assignment through a string
+index.
+
+Destructuring binds every tuple element at once:
+`let (q: int, r: int) = divmod(17, 5)`. Binding types are required
+and must match the element types; the binding count must equal the
+tuple arity. `_` discards an element and needs no type. `var`
+destructuring makes every named binding mutable. Destructuring is
+not nested: a binding is a name, not a pattern. The initializer
+evaluates once, before any binding is declared, so bindings cannot
+refer to each other.
+
+```freya run
+function divmod(a: int, b: int) -> (int, int):
+    return (a / b, a % b)
+end
+
+function main() -> void:
+    var (q: int, r: int) = divmod(17, 5)
+    q += 1
+    print(q)
+    print(r)
+    let (_, only: int) = divmod(20, 6)
+    print(only)
+end
+# output:
+# 4
+# 2
+# 2
+```
+
+## Assignment
+
+Plain assignment evaluates the value first, then index expressions
+left to right. Compound assignment evaluates target index
+expressions exactly once, left to right, then the right-hand side,
+then loads the current target value, applies the operator, and
+stores through the same path. `++` and `--` are statements only, in
+prefix or postfix form, and step an `int` or `float` target by one;
+they are not expressions and produce no value, so there is no
+pre/post value distinction. Assignment through a struct field or
+tuple index requires a `var` root.
+
+```freya run
+function main() -> void:
+    var total: int = 10
+    total += 5
+    total <<= 2
+    total++
+    ++total
+    print(total)
+    var pair: (int, string) = (1, "a")
+    pair.0 += 41
+    print(pair.0)
+end
+# output:
+# 62
+# 42
+```
+
+Mutating array methods (`push`, `pop`, `insert`, `remove`, `sort`,
+`reverse`) require a mutable variable receiver and write back a
+newly allocated array, so other aliases of the old array do not
+observe the mutation. Map and set mutation is in place and needs no
+`var` receiver. See [Memory and sharing](memory.md).
+
+## Conditionals and loops
+
+`if`/`elif`/`else` conditions must be `bool`. `while` repeats while
+its condition holds. `break` and `continue` apply to the innermost
+loop.
+
+The `for` loop iterates arrays, strings, ranges, maps, sets,
+`Iterator<T>` values (including generators), and user iterators
+implementing `Iterator<T>`. The declared loop variable type must
+equal the element type. `for i: int in 0..10:` binds `i` to 0
+through 9, and `0..=10` includes 10. Range bounds are evaluated
+once, before the first iteration.
+
+Mutation during iteration: the iterable value and its length are
+captured once before the first iteration. Array elements are read
+live, so assigning `xs[1]` during iteration is visible when that
+index is reached; reassigning the original variable does not affect
+the loop, and arrays cannot grow, so the length never changes under
+the loop. Strings are immutable. Map and set iteration runs over a
+snapshot taken at loop start, so mutating the collection during
+iteration does not affect the snapshot. A named user iterator
+advances in place; a temporary iterator is owned by the loop.
+
+```freya run
+function main() -> void:
+    var xs: int[] = [1, 2, 3]
+    for x: int in xs:
+        if x == 1:
+            xs[1] = 20
+        end
+        print(x)
+    end
+end
+# output:
+# 1
+# 20
+# 3
+```
+
+## Match statements
+
+A match statement takes colon/`end` arms. It is exhaustive, with
+the same pattern rules as the match expression. A match statement
+returns on every path only when every arm returns.
+
+```freya run
+function main() -> void:
+    let maybe: Option<int> = Some(41)
+    match maybe:
+        Some(value):
+            print(value + 1)
+        end
+        None:
+            print(0)
+        end
+    end
+end
+# output:
+# 42
+```
+
+## Return and yield
+
+`return` with a value returns from a non-void function; bare
+`return` ends a `void` function, a generator, or a test early. A
+non-void function must return a value of the declared type on every
+path. A path ending in `std.exit(...)` counts as returning.
+
+`yield expr` is a statement, not an expression, and is valid only
+directly in a generator body: a nested ordinary lambda cannot yield
+for its enclosing generator, and methods cannot be generators. See
+[Iterators and generators](../guide/iterators-and-generators.md#generators).
+
+---
+
+Previous: [Expressions](expressions.md) | Next: [Declarations](declarations.md)

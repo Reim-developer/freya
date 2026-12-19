@@ -12,7 +12,7 @@
  *
  * Windows: VirtualAlloc read-write, copy, VirtualProtect to
  * read-execute, FlushInstructionCache. No unwind (.pdata) info is
- * registered for generated code; see docs/jit.md for exactly what
+ * registered for generated code; see docs/advanced/jit.md for exactly what
  * that means for SEH.
  *
  * Linux and macOS x86-64: mmap read-write, copy, mprotect to

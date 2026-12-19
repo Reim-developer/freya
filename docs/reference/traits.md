@@ -1,0 +1,149 @@
+# Traits
+
+## Declaring traits
+
+A trait declares method signatures whose first parameter is
+`self: Self` or `var self: Self`. A signature without a body is a
+required method; a method with a body is a default method that an
+impl may override. Default methods are checked once against `Self`
+bounded by the trait itself, so they may call other methods of the
+same trait on `self` but not inherent methods of any concrete type.
+A trait may declare type parameters (`trait Convert<T>:`) and may
+be empty (a marker trait). Trait methods declare no type parameters
+of their own, and neither trait signatures nor trait impl methods
+take default or variadic parameters.
+
+```freya run
+trait Show:
+    function show(self: Self) -> string
+    function label(self: Self) -> string:
+        return "[" + self.show() + "]"
+    end
+end
+
+struct Vec:
+    x: int
+    y: int
+end
+
+impl Show for Vec:
+    function show(self: Vec) -> string:
+        return "vec"
+    end
+end
+
+function describe<T: Show>(value: T) -> string:
+    return value.label()
+end
+
+function main() -> void:
+    print(describe<Vec>(Vec { x: 1, y: 2 }))
+end
+# output:
+# [vec]
+```
+
+## Implementing traits
+
+`impl Trait for Type:` implements a trait for a struct or enum
+receiver; `impl<T: Show> Show for Box<T>:` implements it
+generically, with the receiver applying the impl parameters in
+order. The impl must provide every required method with exactly the
+trait signature (with `Self` replaced by the receiver and trait
+parameters by the impl trait arguments) and no method the trait
+does not declare. There is at most one impl of a given trait per
+receiver declaration, even with different trait arguments: a second
+impl is a duplicate-impl error, so a type cannot implement
+`Iterator<int>` and `Iterator<string>` at once. There is no orphan
+rule: an impl may live in any module, and the duplicate check is
+program-wide. A trait impl for a primitive type is an error;
+primitives already implement the builtin traits below.
+
+Bounds are checked at every instantiation site. Instantiating with
+a type that does not implement the trait is a bound-violation error
+naming the type and the bound.
+
+Dispatch is static. A method call on a bounded `T` resolves at
+monomorphization to the concrete impl; there are no trait objects,
+so a trait name is not a type and `let x: Show` is a type error.
+There are no supertraits: a trait cannot require another trait, and
+bounds list each trait explicitly.
+
+## Builtin traits
+
+The builtin traits are `Add`, `Sub`, `Mul`, `Div`, `Mod`
+(`add`/`sub`/`mul`/`div`/`mod(self, other) -> Self`), `Neg`
+(`neg(self) -> Self`), `Eq` (`eq(self, other) -> bool`), `Ord`
+(`cmp(self, other) -> int`, returning negative, zero, or positive),
+`Iterator<Item>` (`next(var self) -> Option<Item>`), and `Hash`, a
+marker bound for map keys and set elements whose `hash` method is
+not callable and which cannot be implemented. Their names are
+reserved and cannot be redeclared.
+
+Implementing them overloads the operators `+ - * / %`, unary `-`,
+`==` and `!=` (through `Eq`), `< <= > >=` (through `Ord.cmp`
+compared with zero), and the compound assignments
+`+= -= *= /= %=` for struct and enum receivers, including on a
+bounded abstract receiver. `++` and `--` are not overloaded.
+Builtin scalar, string, and range semantics keep precedence: trait
+operators apply only to struct, enum, and abstract receivers, so an
+`Eq` impl on a scalar-payload enum replaces the builtin enum
+equality.
+
+Primitive types implement the builtin traits as builtin impls:
+`int` and `float` implement `Add`, `Sub`, `Mul`, `Div`, `Neg`,
+`Eq`, and `Ord`, and `int` also `Mod`; `string` implements `Add`,
+`Eq`, and `Ord`; `bool` and `range` implement `Eq`. So
+`total<int>(2, 3)` satisfies a `T: Add` bound, and the trait
+methods are callable directly: `5.add(2)`, `5.cmp(3)`.
+
+```freya run
+struct Vec:
+    x: int
+    y: int
+end
+
+impl Ord for Vec:
+    function cmp(self: Vec, other: Vec) -> int:
+        if self.x != other.x:
+            return self.x < other.x ? -1 : 1
+        end
+        return self.y < other.y ? -1 : (self.y > other.y ? 1 : 0)
+    end
+end
+
+function main() -> void:
+    let a: Vec = Vec { x: 1, y: 2 }
+    let b: Vec = Vec { x: 3, y: 4 }
+    print(a < b)
+    print(a.cmp(b))
+    print(5.add(2))
+    print(5.cmp(3))
+end
+# output:
+# true
+# -1
+# 7
+# 1
+```
+
+## The iterator protocol
+
+`for x: T in iterable:` accepts an array, a string, a range, a map,
+a set, an `Iterator<T>` value, or a user iterator: a struct or enum
+implementing `Iterator<T>`, or a value of abstract type bounded by
+`Iterator<T>`. An inherent `next` method alone does not make a type
+iterable. A generic iterator takes its type arguments from the
+receiver instantiation; `next` must not declare its own type
+parameters.
+
+Adapters are methods on arrays, strings, ranges, maps, sets,
+`Iterator<T>`, and user iterators. Map adapters iterate `(K, V)`
+entry tuples and set adapters iterate elements, both over a
+snapshot taken when the adapter is created. The transforming
+adapters are lazy. Their signatures are in
+[Core methods](../stdlib/core-methods.md#iterator-adapters).
+
+---
+
+Previous: [Generics](generics.md) | Next: [Modules](modules.md)

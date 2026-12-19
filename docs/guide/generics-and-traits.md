@@ -1,0 +1,175 @@
+# Generics and traits
+
+## Generic functions and structs
+
+A function, struct, enum, impl, or trait may declare type
+parameters in angle brackets. Type arguments are always explicit at
+call, construction, and annotation sites; there is no inference to
+guess what was meant.
+
+```freya run
+struct Box<T>:
+    value: T
+end
+
+function identity<T>(value: T) -> T:
+    return value
+end
+
+function wrap<T>(value: T) -> Box<T>:
+    return Box<T> { value: value }
+end
+
+function main() -> void:
+    let boxed: Box<Box<int>> = wrap<Box<int>>(Box<int> { value: 42 })
+    print(identity<int>(boxed.value.value))
+    print(identity<string>("freya"))
+end
+# output:
+# 42
+# freya
+```
+
+Omitting the type arguments of a generic declaration is a type
+error, and so is supplying them to a non-generic one. Compilation
+is by monomorphization: each distinct concrete instantiation
+becomes its own function or struct layout, deduplicated across call
+sites and modules.
+
+A bare type parameter `T` may be assigned, passed, returned, and
+stored. Nothing else is available on it: arithmetic, equality,
+field access, and `print` on a bare `T` are type errors unless a
+trait bound grants the operation.
+
+```freya compile-error
+function show<T>(value: T) -> void:
+    print(value)
+end
+# error: print
+```
+
+## Traits
+
+A trait declares method signatures, required or with a default
+body. An `impl Trait for Type` block provides the required
+methods. Bounds are written `T: Show` and combined with `+`.
+Dispatch is static: a method call on a bounded `T` resolves at
+monomorphization to the concrete impl. There are no trait objects,
+so a trait name is not a type.
+
+```freya run
+trait Show:
+    function show(self: Self) -> string
+    function label(self: Self) -> string:
+        return "[" + self.show() + "]"
+    end
+end
+
+struct Vec:
+    x: int
+    y: int
+end
+
+impl Show for Vec:
+    function show(self: Vec) -> string:
+        return "vec"
+    end
+end
+
+function describe<T: Show>(value: T) -> string:
+    return value.label()
+end
+
+function main() -> void:
+    print(describe<Vec>(Vec { x: 1, y: 2 }))
+end
+# output:
+# [vec]
+```
+
+A bound is checked at every instantiation site. Instantiating with
+a type that does not implement the trait is a bound-violation error
+naming the type and the bound. There are no supertraits: bounds
+list each trait explicitly. There is at most one impl of a given
+trait per receiver type in the whole program, and no orphan rule.
+
+## Operator traits
+
+The builtin traits `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`,
+and `Ord` overload operators for struct and enum receivers.
+`Iterator<Item>` is the iteration protocol and `Hash` bounds map
+keys and set elements. Primitive types already implement the
+builtin traits, so generic code works over `int` and `string` too.
+
+```freya run
+struct Vec:
+    x: int
+    y: int
+end
+
+impl Add for Vec:
+    function add(self: Vec, other: Vec) -> Vec:
+        return Vec { x: self.x + other.x, y: self.y + other.y }
+    end
+end
+
+impl Eq for Vec:
+    function eq(self: Vec, other: Vec) -> bool:
+        return self.x == other.x and self.y == other.y
+    end
+end
+
+function total<T: Add>(a: T, b: T) -> T:
+    return a + b
+end
+
+function main() -> void:
+    let a: Vec = Vec { x: 1, y: 2 }
+    let b: Vec = Vec { x: 3, y: 4 }
+    print(total<Vec>(a, b).x)
+    print(total<int>(2, 3))
+    print(a == Vec { x: 1, y: 2 })
+end
+# output:
+# 4
+# 5
+# true
+```
+
+`Ord` provides `<`, `<=`, `>`, and `>=` through a `cmp` method
+returning negative, zero, or positive. Compound assignments
+`+=`, `-=`, `*=`, `/=`, and `%=` follow the same impls. `++` and
+`--` are not overloaded.
+
+## Generic methods
+
+Methods may declare their own type parameters, written after the
+method name at the call site. Impl parameters come first:
+
+```freya run
+struct Repeat:
+    value: int
+end
+
+impl Repeat:
+    function peek<T>(self: Repeat, fallback: T) -> T:
+        return fallback
+    end
+end
+
+function main() -> void:
+    let repeat: Repeat = Repeat { value: 1 }
+    print(repeat.peek<string>("fallback"))
+    print(repeat.value)
+end
+# output:
+# fallback
+# 1
+```
+
+Standard library containers use this form throughout: a heap is
+pushed with `heap.push<int>(3)`, never `heap.push(3)`.
+
+---
+
+Previous: [Structs, enums, and pattern matching](data-types.md) | Next: [Iterators and generators](iterators-and-generators.md)

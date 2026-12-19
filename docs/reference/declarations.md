@@ -1,0 +1,199 @@
+# Declarations
+
+## Program structure
+
+A program is a sequence of modules. The entry module is the file
+named on the command line; it imports other modules with `import`.
+A module is a sequence of imports and declarations. There are no
+top-level statements. Execution starts at `main` in the entry
+module, which must take no parameters, must not be generic, and
+must return `void` or `int`. An `int` result becomes the process
+exit status. A `main` in an imported module is an ordinary
+function, never an entry point.
+
+```text
+module      = { import | declaration | test-block } ;
+import      = "import" string-literal "as" ident ;
+declaration = [ "pub" ] ( function | generator-function | struct
+            | enum | trait | alias | const )
+            | impl | use ;
+use         = [ "pub" ] "use" ident "." ident [ "as" ident ] ;
+test-block  = "test" string-literal [ "skip" ] ":" block "end"
+            | "setup" ":" block "end"
+            | "teardown" ":" block "end" ;
+generator-function = "generator" function ;
+alias       = "type" ident "=" type ;
+const       = "const" ident ":" type "=" [ "-" ] literal ;
+function    = "function" ident [ type-params ]
+              "(" [ params ] ")" "->" type ":" block "end" ;
+type-params = "<" ident { "," ident } ">" ;
+params      = param { "," param } ;
+param       = [ "var" ] ident ":" type [ "..." ] [ "=" literal ] ;
+struct      = "struct" ident [ type-params ] ":"
+              { ident ":" type newline } "end" ;
+enum        = "enum" ident [ type-params ] ":"
+              { ident [ "(" type ")" ] newline } "end" ;
+impl        = "impl" [ type-params ] type ":"
+              { function } "end" ;
+```
+
+Test blocks are native tests, specified in
+[Native testing](../advanced/testing.md): `freya run`, `check`, and
+`disasm` ignore them entirely, and `freya test` checks and runs the
+entry file's blocks with no `main` required.
+
+Functions, structs, and enums are visible regardless of definition
+order within their module.
+
+## Functions
+
+A parameter may declare a literal default: `name: string =
+"world"`. Defaults are literals only (`int`, `float`, `bool`,
+`string`, with a leading `-` on numbers), matching constants.
+Parameters with defaults must come after every required parameter.
+The last parameter may be variadic: `values: int...` collects the
+trailing positional arguments into an `int[]` local. It may follow
+defaulted parameters, cannot itself have a default, and cannot be
+passed by name. `self` cannot have a default or be variadic. Lambda
+parameters cannot have defaults or be variadic.
+
+A generator function is declared `generator function` (optionally
+`pub`, and generic, with default, named, and variadic parameters
+like any function). It must return `Iterator<T>` and the `yield`
+operand must have type `T`. Calling one runs no body code. A
+generator used as a value has the ordinary function type
+`fn(params) -> Iterator<T>`.
+
+## Structs, enums, aliases, and constants
+
+A struct must declare at least one field and must not contain
+itself by value, directly or through a tuple element; containing
+itself through an array is allowed.
+
+An enum variant carries zero or one payload value. Construction is
+qualified: `Shape::Circle(1.5)`, `Shape::Point`,
+`Outcome<int>::Ok(7)`, and across modules
+`shapes.Shape::Circle(1.5)` for a `pub enum`. Generic type
+arguments are explicit, except for the builtin `Option<T>` below.
+
+`Option<T>` is builtin with variants `Some(T)` and `None`, and
+`Result<T, E>` is builtin with variants `Ok(T)` and `Err(E)`.
+Construction is `Some(value)`, `None`, `Ok(value)`, and
+`Err(error)`; type arguments come from an annotated context
+(annotation, parameter, return, or field) or are written explicitly:
+`Some<int>(1)`, `None<int>()`, `Ok<int, string>(1)`. `Some(value)`
+also infers `T` from the payload with no context. Without a context
+and without explicit type arguments, `None`, `Ok`, and `Err` are
+type errors, because the missing type argument cannot be inferred.
+
+```freya run
+function main() -> void:
+    print(Some<int>(41).unwrap_or(0) + 1)
+    print(None<int>().unwrap_or(7))
+    print(Ok<int, string>(3).unwrap_or(0))
+end
+# output:
+# 42
+# 7
+# 3
+```
+
+A type alias is a non-generic name for another type, expanded
+during checking; recursive aliases are an error. A constant has an
+`int`, `float`, `bool`, or `string` type and a literal value (a
+leading `-` is allowed on numeric literals); it is read like an
+immutable variable and cannot be assigned or captured mutably.
+
+## Impl blocks and methods
+
+An `impl` block declares methods for a struct or enum receiver
+type. A method's first parameter is named `self` and has the
+receiver type. `self` is an immutable copy; `var self` is a mutable
+copy that is written back to the receiver variable when the method
+returns, so a `var self` method must be called on a mutable
+variable, not a temporary or a `let` binding. Method calls are
+`counter.next()`; generic methods take explicit type arguments,
+impl parameters first: `repeat.peek<string, int>(7)`.
+
+Impl blocks are not exported as declarations; methods travel with
+the receiver type, so a `pub struct` iterator can be used by
+importing modules. Method resolution order is inherent impl method,
+then trait method, then core method, then a struct field holding a
+function value, which is called with method-call syntax:
+`holder.callback(1)`. If two traits provide the same method name
+for a receiver, the call is ambiguous and is a type error; an
+inherent method of that name resolves the ambiguity by winning.
+
+Closures capture immutable bindings by value at creation (for heap
+values, a retained reference to the same array or string). A `var`
+binding is captured through a shared cell: assignment inside the
+closure is visible in the enclosing scope and in every other
+closure capturing the same `var`, and assignment outside is visible
+inside. Nested lambdas capture through intermediate lambdas. A
+recursive closure is written through a `var`, whose cell exists
+before the closure is created.
+
+## Patterns
+
+Patterns appear in match expressions and match statements, over a
+scrutinee of any type. Patterns nest:
+
+- Variant patterns `Some(pattern)`, `None`, optionally qualified
+  `Shape::Circle(pattern)` or `shapes.Shape::Circle(pattern)`. A
+  payload variant written without parentheses discards the payload,
+  and `Some(_)` discards it explicitly.
+- Tuple patterns `(pattern, pattern)`, including the one-element
+  form `(pattern,)`; a parenthesized pattern groups.
+- Struct patterns `Point { x: pattern, y }`, where the shorthand
+  `y` binds the field, and `Point { x: pattern, .. }` ignores the
+  remaining fields. Without `..` every field must be listed, and
+  unknown or repeated fields are type errors. Struct patterns take
+  no type arguments; the scrutinee type determines the
+  instantiation, and module structs qualify as
+  `shapes.Point { .. }`.
+- Literal patterns for `int`, `float`, `bool`, and `string`,
+  including negative numbers and suffixed literals for every sized
+  type, matched by equality. `-0.0` matches `0.0`, and no literal
+  matches NaN.
+- Integer range patterns `1..5`, `1..=5`, `..5`, `..=5`, and `5..`,
+  with optionally negative bounds. Range patterns accept `int`,
+  `i32`, and `u32` values with bounds of the same type; `u64` and
+  `f32` have literal patterns only. An empty range is a type error.
+- Binding patterns: a bare name binds the matched value, and
+  `name @ pattern` binds the whole value as well as the subpattern
+  bindings. `_` matches anything and binds nothing. A bare name
+  that is a variant of the scrutinee enum is a variant pattern, not
+  a binding; rename the binding to shadow it. Bindings are
+  immutable, each name binds at most once per pattern, and bindings
+  may be captured by lambdas in the guard and arm. There are no
+  or-patterns, array patterns, or constant patterns.
+
+An arm may carry a guard: `pattern if condition => value` or
+`pattern if condition:` in statement form. The guard is checked
+with the pattern bindings in scope and must be `bool`; it runs only
+after the pattern matches, and a false guard falls through to the
+next arm. A guarded arm contributes no coverage to exhaustiveness.
+
+Matching is exhaustive, checked by pattern-matrix usefulness over
+nested patterns, literals, and ranges: a match that does not cover
+every value is a type error naming a witness pattern, as in "match
+is not exhaustive: pattern `Some(None)` is not covered". An arm
+that can never match because earlier unguarded arms already cover
+it is an unreachable-arm type error, whether or not it has a guard.
+
+```freya run
+function main() -> void:
+    let whole: Option<int> = Some(9)
+    print(match whole { value @ Some(n) => n + value.unwrap_or(0), None => 0 })
+    print(match -3 { ..0 => "negative", 0 => "zero", _ => "positive" })
+    print(match "freya" { "freya" => 1, other => 2 })
+end
+# output:
+# 18
+# negative
+# 1
+```
+
+---
+
+Previous: [Statements](statements.md) | Next: [Generics](generics.md)

@@ -1,0 +1,254 @@
+# Core methods
+
+Core methods are builtin methods on builtin types. They need no
+import. Method resolution order is inherent impl method, then trait
+method, then core method, then a struct field holding a function
+value.
+
+## Option and Result
+
+| Method | Result | Meaning |
+| --- | --- | --- |
+| `is_some()` / `is_none()` | `bool` | Whether an `Option` holds a value. |
+| `is_ok()` / `is_err()` | `bool` | Whether a `Result` holds a value. |
+| `unwrap_or(default)` | `T` | The value, or the default. |
+| `expect(message)` | `T` | The value, or a runtime error carrying the message on `None` or `Err`. |
+| `map(fn(T) -> U)` | `Option<U>` / `Result<U, E>` | Transform the value when present. |
+| `and_then(fn(T) -> Option<U>)` | `Option<U>` | Chain a fallible step. |
+| `and_then(fn(T) -> Result<U, E>)` | `Result<U, E>` | Chain a fallible step. |
+
+```freya run
+function main() -> void:
+    let parsed: Result<int, string> = "42".parse_int()
+    print(parsed.map(fn(n: int) -> int => n + 1).unwrap_or(0))
+    print(parsed.and_then(fn(n: int) -> Result<int, string> =>
+        n > 0 ? Ok(n) : Err("not positive")).is_ok())
+    let maybe: Option<int> = Some(41)
+    print(maybe.expect("present") + 1)
+    print(maybe.is_some())
+end
+# output:
+# 43
+# true
+# 42
+# true
+```
+
+Further combinators are in [std/option](option.md) and
+[std/result](result.md).
+
+## Arrays
+
+| Method | Meaning |
+| --- | --- |
+| `push(value)` | Append. Requires a `var` receiver; writes back a new array. |
+| `pop() -> Option<T>` | Remove and return the last element; `None` when empty. |
+| `insert(index, value)` | Insert at `index`; out of range is a runtime error. |
+| `remove(index) -> Option<T>` | Remove and return the element; `None` out of range. |
+| `contains(value) -> bool` | Membership for scalar elements. |
+| `sort()` | Stable sort for `int`, `float`, or `string` elements. Returns the receiver array for chaining. |
+| `sort(fn(T, T) -> int)` | Stable sort with a comparator returning negative, zero, or positive. |
+| `reverse()` | Reverse in write-back form. Returns the receiver array for chaining. |
+| `join(separator) -> string` | Join a `string[]` with a separator. |
+
+The mutating methods (`push`, `pop`, `insert`, `remove`, `sort`,
+`reverse`) require a mutable variable receiver and write back a
+newly allocated array, so other aliases of the old array do not
+observe the mutation. Sorting is stable: equal elements keep their
+original order.
+
+```freya run
+function main() -> void:
+    var words: string[] = ["pear", "apple", "fig"]
+    print(words.sort().join(", "))
+    words.push("kiwi")
+    print(words.pop().unwrap_or("none"))
+    words.insert(0, "plum")
+    print(words[0])
+    print(words.remove(10).is_none())
+    print(words.contains("fig"))
+    var numbers: int[] = [3, 1, 2]
+    print(numbers.sort(fn(a: int, b: int) -> int => b - a)[0])
+    print(numbers.reverse()[0])
+end
+# output:
+# apple, fig, pear
+# kiwi
+# plum
+# true
+# true
+# 3
+# 1
+```
+
+## Strings
+
+Codepoint semantics throughout.
+
+| Method | Meaning |
+| --- | --- |
+| `split(separator) -> string[]` | Split on a separator. Splitting on an empty separator yields one-codepoint strings, and the empty string split on an empty separator yields an empty array; otherwise empty parts are kept, so `"".split(",")` is one empty string. |
+| `trim() -> string` | Remove Unicode whitespace: ASCII whitespace, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, and U+3000. |
+| `starts_with(prefix)`, `ends_with(suffix)`, `contains(needle)` | `bool` tests. |
+| `replace(old, new) -> string` | Replace occurrences. Replacing an empty needle returns the original string. |
+| `upper()`, `lower()` | Simple one-to-one case mapping for ASCII, Latin-1, Greek, and Cyrillic. This is not full case folding, so mappings that change the codepoint count (such as sharp s to SS) and locale rules are not applied. |
+| `byte_len() -> int`, `bytes() -> int[]`, `byte_at(index) -> int`, `chars() -> char[]` | Explicit byte and codepoint access. |
+| `parse_int() -> Result<int, string>` | Strict whole-string parse. |
+| `parse_i32()`, `parse_u32()`, `parse_u64()` | Sized integer parses returning `Result`. |
+| `parse_float()`, `parse_f32()` | Float parses returning `Result`. |
+
+Parsing is strict and whole-string: surrounding spaces, trailing
+characters, overflow, and non-finite float spellings such as `nan`
+are `Err` values (`"invalid int"` / `"invalid float"`), never
+runtime errors.
+
+```freya run
+function main() -> void:
+    print("a,b,c".split(",")[1])
+    print("  freya  ".trim().upper())
+    print("hello".replace("l", "L"))
+    print("42".parse_int().unwrap_or(0))
+    print(" 42".parse_int().is_err())
+    print("2.5".parse_float().unwrap_or(0.0))
+end
+# output:
+# b
+# FREYA
+# heLLo
+# 42
+# true
+# 2.5
+```
+
+## Maps and sets
+
+Map methods: `get(key) -> Option<V>`, `insert(key, value) ->
+Option<V>` (the previous value), `remove(key) -> Option<V>`,
+`contains(key) -> bool` (also spelled `contains_key`),
+`keys() -> K[]`, `values() -> V[]`, `entries() -> (K, V)[]`,
+`is_empty() -> bool`, and `clear()`. Indexing `m[key]` returns the
+value and is a runtime error when the key is absent.
+
+Set methods: `add(x) -> bool` (whether it was newly inserted),
+`remove(x) -> bool`, `contains(x) -> bool`, `elements() -> T[]`,
+`is_empty()`, and `clear()`. `len` counts entries, and `key in map`
+and `element in set` test membership.
+
+Iteration is in insertion order: `for`, adapters, `keys()`,
+`values()`, `entries()`, and `elements()` all observe the order
+entries were first inserted. Inserting an existing key replaces its
+value without moving it; removing and re-inserting a key appends it
+at the end. Duplicate keys or elements in a literal follow the same
+rule: the last value wins at the first position. Iteration and
+adapters run over a snapshot taken at loop or adapter start.
+
+Collections are shared mutable references: `insert`, `remove`,
+`add`, and `clear` mutate in place, aliases observe the change, and
+no `var` receiver is required. Equality is order-insensitive.
+Collections have no ordering and cannot be printed. The
+implementation is an open-addressing hash table (linear probing,
+growth at load factor 0.7) over an insertion-ordered entry array.
+`get`, `contains`, and `insert` are average O(1), insert amortized;
+`remove` is O(n) because entries shift to preserve order; `keys`,
+`values`, `entries`, and `elements` are O(n) snapshots. Hashing is
+deterministic with a fixed seed, so iteration order never depends
+on hash values; hash-flooding resistance is not claimed.
+
+```freya run
+function main() -> void:
+    let scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
+    print(scores.insert("b", 20).unwrap_or(0))
+    print(scores["b"])
+    print(scores.keys()[0])
+    print(scores.contains_key("a"))
+    let seen: Set<int> = Set<int> { 3, 1, 3 }
+    print(len(seen))
+    print(seen.add(1))
+    print(seen.add(2))
+    print(seen.elements()[0])
+end
+# output:
+# 2
+# 20
+# b
+# true
+# 2
+# false
+# true
+# 3
+```
+
+## Iterator adapters
+
+Adapters are methods on arrays, strings, ranges, maps, sets,
+`Iterator<T>`, and user iterators. Map adapters iterate `(K, V)`
+entry tuples and set adapters iterate elements, both over a
+snapshot taken when the adapter is created. The transforming
+adapters are lazy: they build an `Iterator<T>` value and run no
+user code until a terminal operation or `for` pulls elements.
+Adapter element types are inferred from the receiver and the closure
+types; there are no explicit type arguments on adapters.
+
+| Method | Result | Meaning |
+| --- | --- | --- |
+| `map(fn(T) -> U)` | `Iterator<U>` | Apply the function per element. |
+| `filter(fn(T) -> bool)` | `Iterator<T>` | Keep elements passing the predicate. |
+| `take(int)` | `Iterator<T>` | At most that many elements; a negative count yields none. |
+| `skip(int)` | `Iterator<T>` | Drop that many elements; a negative count drops none. |
+| `enumerate()` | `Iterator<Pair<int, T>>` | Pair each element with its index from 0. |
+| `zip(iterable)` | `Iterator<Pair<T, U>>` | Pair elements; stops at the shorter side. |
+| `collect()` | `T[]` | Consume into a new array. |
+| `count()` | `int` | Consume and count. |
+| `sum()` | `int` or `float` | Consume and add; element type must be numeric. |
+| `any(fn(T) -> bool)` | `bool` | Short-circuits on the first true. |
+| `all(fn(T) -> bool)` | `bool` | Short-circuits on the first false. |
+| `find(fn(T) -> bool)` | `Option<T>` | First matching element, short-circuiting. |
+| `for_each(fn(T) -> void)` | `void` | Call per element. |
+| `fold(init, fn(A, T) -> A)` | `A` | Left fold with an explicit initial value; `reduce` is an alias with the same signature. |
+
+Laziness is observable: the `map` function is not called until
+consumption, and `take` on an infinite user iterator terminates. An
+`Iterator<T>` value is a shared cursor. Source capture follows
+`for`: an array or string source and its length are captured when
+the adapter is built, elements are read live by index, and
+reassigning the source variable does not affect the adapter. A
+user-iterator source is copied into the adapter; advancing the
+adapter does not write back to the original variable, unlike direct
+`for` over a named iterator.
+
+```freya run
+function main() -> void:
+    print([1, 2, 3, 4].filter(fn(x: int) -> bool => x % 2 == 0).collect()[1])
+    print((0..10).skip(8).count())
+    print([5, 6, 7].find(fn(x: int) -> bool => x > 5).unwrap_or(0))
+    print([1, 2, 3].any(fn(x: int) -> bool => x == 2))
+    print([1, 2, 3].all(fn(x: int) -> bool => x > 0))
+end
+# output:
+# 4
+# 2
+# 6
+# true
+# true
+```
+
+## Sized numerics
+
+Integer values have `wrapping_add(other)`, `wrapping_sub(other)`,
+and `wrapping_mul(other)` methods reducing modulo 2^width, the
+explicit alternative to checked arithmetic.
+
+```freya run
+function main() -> void:
+    let biggest: u64 = 18446744073709551615u64
+    print(biggest.wrapping_add(1u64))
+    print("42".parse_u32().unwrap_or(0u32))
+end
+# output:
+# 0
+# 42
+```
+
+---
+
+Previous: [The native std namespace](native.md) | Next: [std/collections](collections.md)

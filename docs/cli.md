@@ -1,0 +1,124 @@
+# Command line reference
+
+```text
+freya run [--no-jit] <file.frey> [args...]
+freya check <file.frey>
+freya disasm <file.frey>
+freya test [--no-jit] [--list] [--nocapture] [--filter <text>]
+           [path ...]
+freya --help
+freya --version
+```
+
+`freya --help` (or `-h`) prints the usage text and exits 0.
+`freya --version` prints the version, for example `freya 0.1.0`, and
+exits 0. Any other command line shape is a usage error: the usage
+text goes to stderr and the exit status is 2.
+
+The entry file extension is not enforced; any readable file is
+accepted. Import paths must end in `.frey`. `run`, `check`, and
+`disasm` all operate on the whole multi-file program. Diagnostics
+have the form `file:line:column: error: message`.
+
+## freya run
+
+```sh
+freya run hello.frey
+freya run --no-jit hello.frey
+freya run hello.frey first second
+```
+
+Type-checks, compiles, and executes `main` in the entry module.
+Arguments after the script path are available to the program as
+`std.args()`; everything after the path is an argument, including
+text starting with `-`. `--no-jit` is recognized only immediately
+after `run` and disables the baseline JIT, running on the bytecode
+VM with identical semantics. See [Baseline JIT](advanced/jit.md).
+
+Exit status is 0 on success, the `int` returned by `main`, or the
+code passed to `std.exit`. It is 1 on a parse, type, or runtime
+error, and 2 on a command-line or file error such as a missing
+entry file.
+
+## freya check
+
+```sh
+freya check hello.frey
+```
+
+Parses and type-checks the whole program, including every imported
+module, and runs nothing. Test blocks are ignored entirely: they
+are not type-checked by `check`. Exit status is 0 when the program
+checks, 1 on a parse or type error, and 2 on a command-line or
+file error.
+
+## freya disasm
+
+```sh
+freya disasm hello.frey
+```
+
+Type-checks and compiles the program, then prints the bytecode
+listing: functions from every module under module-qualified names,
+with generic instantiations named by their concrete type arguments.
+Each function shows its arity and local slot count, then one line
+per instruction with byte offset, opcode, operands, constant
+annotation, and source line. The instruction set is specified in
+[Bytecode reference](advanced/bytecode.md). Exit status follows
+`check`.
+
+## freya test
+
+```sh
+freya test
+freya test tests/
+freya test math_test.frey
+freya test --filter clamp examples/testing.frey
+freya test --list
+freya test --nocapture
+freya test --no-jit
+```
+
+Discovers and runs native `test "...":` blocks. A directory
+argument is searched recursively for files whose name ends in
+`_test.frey`; hidden directories are skipped and symlinked
+directories are not followed. An explicit `.frey` file argument is
+tested whatever its name. With no path arguments the current
+directory is searched. `--` ends option parsing, so later arguments
+are paths even when they start with `-`.
+
+| Flag | Meaning |
+| --- | --- |
+| `--filter <text>` or `--filter=<text>` | Run only tests whose `path::name` contains the text. |
+| `--list` | List selected tests, run nothing. Skipped tests are marked. |
+| `--nocapture` | Stream test stdout live instead of capturing it per test. |
+| `--no-jit` | Run tests on the bytecode VM only. |
+
+Exit status is 0 only when every selected test passes. It is 1 on
+any test failure, any file error, or an empty selection (no tests
+found, or a filter matching nothing), so a misconfigured suite
+cannot pass silently. It is 2 on a usage or discovery error:
+unknown option, a missing `--filter` value, a missing path, or a
+path that is neither a `.frey` file nor a directory. Discovery,
+order, setup and teardown, output capture, and the summary format
+are specified in [Native testing](advanced/testing.md).
+
+## Building and installing
+
+```sh
+cmake --preset release
+cmake --build --preset release
+ctest --preset release
+cmake --install build
+```
+
+The build is C11 with CMake and needs no other dependency; the test
+suite fetches the Unity test framework. `cmake --install build`
+installs `bin/freya` and the Freya standard library under
+`share/freya/std/`, which is one of the locations
+`import "std/<name>.frey"` searches; see
+[Standard library overview](stdlib/index.md#resolution).
+
+---
+
+Previous: [std/testing](stdlib/testing.md) | Next: [Native testing](advanced/testing.md)

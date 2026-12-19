@@ -1,10 +1,10 @@
-# Testing
+# Native testing
 
 Freya has native tests: `test` blocks in `.frey` files, run with
 `freya test`. There is no harness to import and no `main` to write
 for a test file.
 
-```text
+```freya test
 function double(n: int) -> int:
 	return n * 2
 end
@@ -19,6 +19,7 @@ test "strings":
 	assert_true(3 > 2)
 	assert_false(3 < 2)
 end
+# output-contains: 2 passed, 0 failed, 0 skipped
 ```
 
 ```sh
@@ -127,7 +128,7 @@ They run around every test in that file, in the same VM as the
 test, so setup can seed the random generator or prepare files the
 test observes:
 
-```text
+```freya test
 setup:
 	std.random_seed(42)
 end
@@ -135,6 +136,11 @@ end
 teardown:
 	print("done")
 end
+
+test "seeded":
+	assert_true(std.random_int(0, 1000000) >= 0)
+end
+# output-contains: 1 passed, 0 failed, 0 skipped
 ```
 
 A setup failure skips the test body; teardown always runs, and a
@@ -175,5 +181,9 @@ file nor a directory.
 
 The standard library's own tests are the worked example:
 `freya test tests/freya/std_test.frey` runs 82 tests, and
-[examples/testing.frey](../examples/testing.frey) shows tests
+`examples/testing.frey` in the repository shows tests
 colocated with a program.
+
+---
+
+Previous: [Command line reference](../cli.md) | Next: [Bytecode reference](bytecode.md)

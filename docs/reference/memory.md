@@ -1,0 +1,101 @@
+# Memory and sharing
+
+## Copy and share
+
+Structs, enums, and tuples copy by value on assignment, argument
+passing, and return. Scalars are values. Arrays, strings, maps,
+sets, closure environments, iterator adapter and generator state,
+and captured `var` cells are shared references: assigning one binds
+another name to the same heap value.
+
+Mutation rules differ by type, and the difference is explicit:
+
+- Array mutating methods (`push`, `pop`, `insert`, `remove`,
+  `sort`, `reverse`) require a `var` receiver and write back a
+  newly allocated array. Other aliases of the old array do not
+  observe the mutation. Element assignment `xs[i] = value` writes
+  through the shared array and aliases do observe it.
+- Map and set methods (`insert`, `remove`, `add`, `clear`) mutate
+  in place. Aliases observe the change and no `var` receiver is
+  required.
+- A `var self` method mutates a copy and writes it back to the
+  receiver variable on return.
+- A captured `var` is a shared cell; a captured immutable binding
+  is a copy made at closure creation (for heap values, a retained
+  reference to the same array or string).
+
+```freya run
+function main() -> void:
+    var xs: int[] = [1, 2]
+    let alias: int[] = xs
+    xs[0] = 10
+    print(alias[0])
+    xs.push(3)
+    print(len(xs))
+    print(len(alias))
+    let scores: Map<string, int> = Map<string, int> { "a": 1 }
+    let same: Map<string, int> = scores
+    scores.insert("b", 2)
+    print(len(same))
+end
+# output:
+# 10
+# 3
+# 2
+# 2
+```
+
+## Reference counting and cycle collection
+
+Heap values are reference-counted and released deterministically
+when their last reference goes away: at scope exit, on
+reassignment, and when a containing array or struct is released. A
+long-running program that drops its references runs in bounded
+memory.
+
+Reference cycles are collected automatically. A cycle is
+constructible, for example a `struct Node` with an `items: Node[]`
+field stored into its own array; when the last external reference
+to such a cycle goes away, the cycle collector reclaims it without
+user action. A cycle that is still reachable is never collected,
+including cycles reachable from mid-expression temporaries, native
+JIT frames, closure environments, and suspended generator locals.
+Collection runs under allocation pressure (when 256 possible cycle
+roots are pending, or after 4096 heap allocations with roots
+pending) and once at program exit. Acyclic values are still
+released deterministically at their last reference, without waiting
+for collection. There are no weak references; none are needed for
+correctness.
+
+```freya run
+struct Node:
+    items: Node[]
+    value: int
+end
+
+function main() -> void:
+    var total: int = 0
+    for i: int in 0..1000:
+        var nodes: Node[] = [Node { items: [], value: i }]
+        nodes[0].items = nodes
+        total += nodes[0].items[0].value
+    end
+    print(total)
+end
+# output:
+# 499500
+```
+
+Reference counting and cycle collection are single-threaded.
+Execution is single-threaded; no atomic counting is implied.
+Generators suspend and resume cooperatively on the same thread and
+share this model. Dropping a suspended generator releases its
+locals deterministically when the last reference goes away.
+
+The ownership discipline at the bytecode level is specified in
+[Bytecode reference](../advanced/bytecode.md#machine-model), and
+the JIT frame rules in [Baseline JIT](../advanced/jit.md).
+
+---
+
+Previous: [Modules](modules.md) | Next: [Errors and diagnostics](errors.md)

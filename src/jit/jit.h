@@ -66,7 +66,7 @@
  *
  * On unsupported platforms every function is ineligible and
  * execution is exactly the VM path; executable-memory allocation
- * failure also falls back to the VM. See docs/jit.md for the
+ * failure also falls back to the VM. See docs/advanced/jit.md for the
  * platform matrix and the Windows SEH and macOS hardened-runtime
  * limits. */
 

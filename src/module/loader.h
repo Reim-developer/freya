@@ -9,7 +9,7 @@
    and must carry the .frey extension, except "std/<name>.frey"
    paths, which resolve through the standard library directory
    ($FREYA_STD, the executable directory layouts, then ./std; see
-   docs/stdlib.md). Declarations are private by
+   docs/stdlib/index.md). Declarations are private by
    default; only pub declarations are visible through a module
    qualifier. Each file is loaded once, however many import paths
    reach it. Import cycles are an error.

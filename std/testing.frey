@@ -3,7 +3,7 @@
 #
 # Native testing (test "...": blocks, freya test, and the builtin
 # assert_eq/assert_ne/assert_true/assert_false) is the primary
-# mechanism; see docs/testing.md. This module is kept for
+# mechanism; see docs/advanced/testing.md. This module is kept for
 # programs already using the harness.
 
 pub function assert_eq_int(actual: int, expected: int, label: string) -> void:

@@ -1,0 +1,211 @@
+# Structs, enums, and pattern matching
+
+## Structs and methods
+
+A `struct` groups named fields. A struct literal sets every field
+exactly once. Structs copy by value on assignment, argument
+passing, and return; arrays, strings, maps, and sets are shared
+references.
+
+```freya run
+struct Point:
+    x: int
+    y: int
+end
+
+function manhattan(p: Point) -> int:
+    return p.x + p.y
+end
+
+function main() -> void:
+    var points: Point[] = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+    var total: int = 0
+    for p: Point in points:
+        total += manhattan(p)
+    end
+    print(total)
+end
+# output:
+# 10
+```
+
+Methods live in `impl` blocks. The first parameter is `self`; a
+`var self` method writes its mutated copy back to the receiver
+variable when it returns, so it must be called on a mutable
+variable.
+
+```freya run
+struct Counter:
+    current: int
+    limit: int
+end
+
+impl Counter:
+    function advance(var self: Counter) -> int:
+        let value: int = self.current
+        self.current += 1
+        return value
+    end
+    function remaining(self: Counter) -> int:
+        return self.limit - self.current
+    end
+end
+
+function main() -> void:
+    var counter: Counter = Counter { current: 0, limit: 3 }
+    print(counter.advance())
+    print(counter.advance())
+    print(counter.remaining())
+end
+# output:
+# 0
+# 1
+# 1
+```
+
+## Tuples
+
+A tuple type `(int, string)` groups values without naming fields.
+Elements are read by numeric index, and destructuring binds every
+element at once. A one-element tuple is written `(int,)`; there is
+no zero-element tuple, because `void` is that type.
+
+```freya run
+function divmod(a: int, b: int) -> (int, int):
+    return (a / b, a % b)
+end
+
+function main() -> void:
+    let pair: (int, string) = (42, "freya")
+    print(pair.0)
+    print(pair.1)
+    let (q: int, r: int) = divmod(17, 5)
+    print(q)
+    print(r)
+end
+# output:
+# 42
+# freya
+# 3
+# 2
+```
+
+## Enums and Option
+
+An `enum` variant carries zero or one payload value, constructed
+with the qualified name. `Option<T>` and `Result<T, E>` are builtin
+enums for absence and failure; there is no null.
+
+```freya run
+enum Shape:
+    Circle(float)
+    Point
+end
+
+function area(shape: Shape) -> float:
+    return match shape { Circle(radius) => radius * radius, Point => 0.0 }
+end
+
+function main() -> void:
+    print(area(Shape::Circle(2.0)))
+    print(area(Shape::Point))
+    let maybe: Option<int> = Some(41)
+    print(maybe.unwrap_or(0) + 1)
+end
+# output:
+# 4
+# 0
+# 42
+```
+
+## Match
+
+`match` is an expression with `=>` arms and a statement with
+colon/`end` arms. Patterns nest, bind names, test literals and
+ranges, destructure tuples and structs, and take guards. Matching
+is exhaustive: a match that does not cover every value is a type
+error naming a witness pattern, and an arm that can never match is
+an unreachable-arm error.
+
+```freya run
+struct Point:
+    x: int
+    y: int
+end
+
+function classify(value: Option<Option<int>>) -> string:
+    return match value {
+        Some(Some(0)) => "zero",
+        Some(Some(n)) if n > 10 => "big",
+        Some(Some(n)) => "small",
+        Some(None) => "inner none",
+        None => "none"
+    }
+end
+
+function main() -> void:
+    print(classify(Some(Some(0))))
+    print(classify(Some(Some(20))))
+    print(classify(None))
+    let point: Point = Point { x: 0, y: 7 }
+    print(match point { Point { x: 0, y } => y, Point { x, .. } => x })
+    print(match 5 { 0 => "zero", 1..5 => "low", 5..=10 => "mid", _ => "high" })
+end
+# output:
+# zero
+# big
+# none
+# 7
+# mid
+```
+
+A guarded arm contributes no coverage to exhaustiveness, because
+the guard may be false. Bindings are immutable, and `_` matches
+anything without binding.
+
+Forgetting a case is caught before the program runs:
+
+```freya compile-error
+function describe(value: Option<int>) -> string:
+    return match value { Some(n) => "some" }
+end
+# error: not exhaustive
+```
+
+## Maps and sets
+
+`Map<K, V>` and `Set<T>` are builtin hash collections with literal
+syntax and insertion-order iteration. They are shared mutable
+references: `insert` and `add` mutate in place and aliases observe
+the change, unlike array write-back.
+
+```freya run
+function main() -> void:
+    let scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
+    print(len(scores))
+    for entry: (string, int) in scores:
+        print(entry.0)
+    end
+    let seen: Set<int> = Set<int> { 1, 2, 3 }
+    print(2 in seen)
+    print(scores.get("b").unwrap_or(0) + 1)
+    print(scores.get("missing").is_none())
+end
+# output:
+# 2
+# b
+# a
+# true
+# 3
+# true
+```
+
+Indexing a map with an absent key is a runtime error; `get` is the
+explicit optional form. Key types must be hashable: scalars,
+strings, chars, ranges, tuples of hashable types, and enums with
+hashable payloads. `float` keys are a type error, because NaN
+cannot be a key.
+
+---
+
+Previous: [Functions and closures](functions-and-closures.md) | Next: [Generics and traits](generics-and-traits.md)

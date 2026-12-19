@@ -1,0 +1,106 @@
+# Builtins
+
+Builtins need no import and are called like functions. Named
+arguments are not accepted for builtins; pass positionally.
+
+## Output and length
+
+| Builtin | Type | Semantics |
+| --- | --- | --- |
+| `print(value)` | `void` | One numeric, `bool`, `char`, or `string` value, written followed by a newline. `bool` prints as `true` or `false`; `float` prints with 15 significant digits, so `3.0` prints as `3`; `f32` prints with 9. |
+| `len(value)` | `int` | Codepoint count of a string, element count of an array, map, or set, or element count of a range (zero for an empty range, saturating at the maximum `int`). |
+
+```freya run
+function main() -> void:
+    print(3.0)
+    print(true)
+    print(len("freya"))
+    print(len([1, 2, 3]))
+    print(len(0..10))
+end
+# output:
+# 3
+# true
+# 5
+# 3
+# 10
+```
+
+## Conversions
+
+`int(x)`, `i32(x)`, `u32(x)`, `u64(x)`, `float(x)`, and `f32(x)`
+accept any numeric `x`. Integer targets are range-checked at
+runtime; float to integer truncates toward zero. `int(c)` is the
+codepoint of a `char`, and `char(n)` builds a char from an `int`, a
+runtime error when `n` is not a Unicode scalar value. See
+[Types](types.md#numeric-types).
+
+## Math
+
+`abs`, `min`, and `max` take matching numeric values (`abs` takes
+one) and return the same type. `sqrt`, `floor`, and `ceil` take one
+`float` or `f32` and return the same type; `floor` and `ceil`
+return integral floats, not integers. `pow` takes two matching
+float values. `sqrt` of a negative value is a runtime error, and
+`abs` of the minimum integer overflows like other checked
+arithmetic. Integer power remains the `**` operator.
+
+```freya run
+function main() -> void:
+    print(abs(-7))
+    print(min(3, 9))
+    print(max(3.5, 9.5))
+    print(sqrt(16.0))
+    print(floor(2.7))
+    print(ceil(2.1))
+    print(pow(2.0, 10.0))
+end
+# output:
+# 7
+# 3
+# 9.5
+# 4
+# 2
+# 3
+# 1024
+```
+
+## Assertions
+
+Assertions are builtins, usable in any code, not only in tests:
+
+| Assertion | Meaning |
+| --- | --- |
+| `assert(condition)` / `assert(condition, message)` | Fail when the condition is false. |
+| `assert_eq(actual, expected)` / `assert_eq(actual, expected, message)` | Fail when the values differ, reporting both. |
+| `assert_ne(actual, expected)` / `assert_ne(actual, expected, message)` | Fail when the values are equal. |
+| `assert_true(condition)` / `assert_true(condition, message)` | Fail when the condition is false. |
+| `assert_false(condition)` / `assert_false(condition, message)` | Fail when the condition is true. |
+
+`assert_eq` and `assert_ne` compare structurally: scalars,
+strings, chars, ranges, and arrays, tuples, enums, structs, maps,
+and sets built from them. This is wider than `==`, which has no
+array or struct form; the assertion is the explicit structural
+comparison, and map and set comparison is order-insensitive like
+collection `==`. Function values, iterators, `void`, and bare type
+parameters have no structural equality and are type errors.
+Comparison and display are depth-capped, so cyclic values terminate
+instead of recursing forever; values past the cap compare unequal
+and display as `...`.
+
+A failure is a runtime error at the assertion's location, so an
+assertion inside a helper function reports the helper's line.
+Values display as Freya literals: strings quoted and escaped,
+arrays as `[1, 2]`, structs as `Point { x: 1, y: 2 }`, enums as
+`Some(1)`, maps as `{"a": 1}`. Long values are truncated.
+
+```freya runtime-error
+function main() -> void:
+    assert_eq(42, 43)
+end
+# error: assert_eq failed: expected 43, got 42
+```
+
+---
+
+Previous: [Errors and diagnostics](errors.md) | Next: [Standard library overview](../stdlib/index.md)

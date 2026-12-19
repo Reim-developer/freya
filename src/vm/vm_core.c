@@ -9,7 +9,7 @@
 
 /* Builtins, closures, lazy iterator adapters, and core methods.
    Iterator state is a heap array whose first item is the adapter
-   kind; see docs/grammar.md for the layout contract. Because state
+   kind; see docs/advanced/bytecode.md for the layout contract. Because state
    lives in the same heap graph as arrays and closure environments,
    the cycle collector covers cycles through adapters. */
 

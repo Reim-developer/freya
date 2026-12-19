@@ -10,7 +10,7 @@
 
 /* Bytecode instruction set. Operand kinds: none, u16, i32 jump offset
    relative to the next instruction, builtin id byte, and the two
-   variable-length forms documented in docs/bytecode.md. The X-macro
+   variable-length forms documented in docs/advanced/bytecode.md. The X-macro
    list is the single definition shared by compiler, VM, and
    disassembler. */
 #define FREYA_OPCODES(X)                                                      \

@@ -1,0 +1,55 @@
+# Summary
+
+[Introduction](README.md)
+
+# Guide
+
+- [Getting started](guide/getting-started.md)
+- [Values and control flow](guide/values-and-control-flow.md)
+- [Functions and closures](guide/functions-and-closures.md)
+- [Structs, enums, and pattern matching](guide/data-types.md)
+- [Generics and traits](guide/generics-and-traits.md)
+- [Iterators and generators](guide/iterators-and-generators.md)
+- [Errors and testing](guide/errors-and-testing.md)
+- [Modules and the standard library](guide/modules-and-stdlib.md)
+
+# Language reference
+
+- [Lexical structure](reference/lexical.md)
+- [Types](reference/types.md)
+- [Expressions](reference/expressions.md)
+- [Statements](reference/statements.md)
+- [Declarations](reference/declarations.md)
+- [Generics](reference/generics.md)
+- [Traits](reference/traits.md)
+- [Modules](reference/modules.md)
+- [Memory and sharing](reference/memory.md)
+- [Errors and diagnostics](reference/errors.md)
+- [Builtins](reference/builtins.md)
+
+# Standard library
+
+- [Standard library overview](stdlib/index.md)
+- [The native std namespace](stdlib/native.md)
+- [Core methods](stdlib/core-methods.md)
+- [std/collections](stdlib/collections.md)
+- [std/strings](stdlib/strings.md)
+- [std/math](stdlib/math.md)
+- [std/option](stdlib/option.md)
+- [std/result](stdlib/result.md)
+- [std/iter](stdlib/iter.md)
+- [std/json](stdlib/json.md)
+- [std/path](stdlib/path.md)
+- [std/random](stdlib/random.md)
+- [std/time](stdlib/time.md)
+- [std/testing](stdlib/testing.md)
+
+# Command line
+
+- [Command line reference](cli.md)
+
+# Advanced
+
+- [Native testing](advanced/testing.md)
+- [Bytecode reference](advanced/bytecode.md)
+- [Baseline JIT](advanced/jit.md)

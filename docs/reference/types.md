@@ -1,0 +1,152 @@
+# Types
+
+Annotations are required on variables, parameters, fields, loop
+variables, and return types. There is no type inference, including
+no inference of generic type arguments. The whole program is
+type-checked before execution; any type error prevents the program
+from running.
+
+## Type syntax
+
+```text
+type       = base-type { "[" "]" } ;
+tuple-type = "(" type "," [ type { "," type } [ "," ] ] ")" ;
+base-type  = "void" | "int" | "float" | "i32" | "u32" | "u64"
+           | "f32" | "char" | "bool" | "string" | "range"
+           | ident [ type-args ]
+           | ident "." ident [ type-args ]
+           | "fn" "(" [ type { "," type } ] ")" "->" type
+           | "Iterator" "<" type ">"
+           | "Map" "<" type "," type ">"
+           | "Set" "<" type ">"
+           | "(" type ")"
+           | tuple-type ;
+type-args  = "<" type { "," type } ">" ;
+```
+
+An array of functions needs parentheses, `(fn(int) -> int)[]`,
+because `fn(int) -> int[]` is a function returning an array. A
+tuple type `(A, B)` has at least one element; a one-element tuple
+is `(A,)`. There is no zero-element tuple: `void` is that type.
+`void` is a real type, valid only as a function return type.
+
+## Numeric types
+
+Numeric types are `int` (signed 64-bit), `i32`, `u32`, `u64`,
+`float` (IEEE 754 binary64), and `f32` (binary32). There is no
+implicit numeric conversion, between `int` and `float` or between
+sized types: `1 + 2.5`, `1i32 + 1`, and `1f32 + 1.0` are type
+errors.
+
+```freya compile-error
+function main() -> void:
+    print(1 + 2.5)
+end
+# error: no implicit conversion
+```
+
+Conversions are explicit builtin calls: `int(x)`, `i32(x)`,
+`u32(x)`, `u64(x)`, `float(x)`, and `f32(x)` accept any numeric
+`x`. Integer targets are range-checked at runtime: an out-of-range
+value, NaN, or an infinity is a runtime error, never a wrap or a
+saturation. Float to integer truncates toward zero. `f32(x)` rounds
+to the nearest binary32 value.
+
+Integer arithmetic is checked for every integer type, including
+`int`: overflow in `+`, `-`, `*`, `**`, negation, `abs`, and the
+minimum divided by `-1` is a runtime error, as are division or
+modulo by zero. The explicit wrapping forms are the core methods
+`wrapping_add(other)`, `wrapping_sub(other)`, and
+`wrapping_mul(other)`, which reduce modulo 2^width. `f32`
+arithmetic is performed in binary32 and `float` arithmetic in
+binary64; float division by zero remains a runtime error. Unary
+`-` requires a signed integer or a float; negating an unsigned
+value is a type error.
+
+Sized integers print in decimal across their full range; `f32`
+prints with 9 significant digits and `float` with 15, in both
+`print` and interpolation. `3.0` prints as `3`.
+
+## Text types
+
+Strings are always valid UTF-8, and `len` counts codepoints, not
+bytes and not grapheme clusters: a combining sequence counts each
+scalar. A `char` is one scalar value. `int(c)` is the codepoint and
+`char(n)` builds a char from an `int`, a runtime error when `n` is
+not a scalar value. `string + char` and `char + string`
+concatenate. Byte access is explicit: `s.byte_len()` counts bytes,
+`s.bytes()` is the byte values as `int[]`, `s.byte_at(i)` is one
+byte bounds-checked, `s.chars()` is the `char[]` of codepoints, and
+`std.string_from_bytes(bytes)` validates and returns
+`Result<string, string>`.
+
+```freya run
+function main() -> void:
+    let greeting: string = "hello"
+    print(len(greeting))
+    print(greeting.byte_len())
+    print(greeting.chars()[0])
+    print(std.string_from_bytes([104, 105]).unwrap_or("?"))
+    print(std.string_from_bytes([255]).is_err())
+end
+# output:
+# 5
+# 5
+# h
+# hi
+# true
+```
+
+Invalid UTF-8 never enters a string silently. `std.read_file`
+returns an `Err` for invalid file content; `std.read_line`,
+`std.env`, and `std.args` have no `Result` channel, so invalid
+UTF-8 there is a runtime error naming the source.
+
+## Composite types
+
+- Arrays `T[]` are shared references. Array literals take their
+  element type from the annotation context or from the first
+  element; an empty array literal requires an annotation context.
+- Structs and enums copy by value. A struct must declare at least
+  one field and must not contain itself by value, directly or
+  through a tuple element; containing itself through an array is
+  allowed. Struct literals must set every field exactly once, with
+  matching types.
+- Tuples copy by value. Elements are read by compile-time numeric
+  index (`pair.0`); there are no named tuple fields and no dynamic
+  tuple indexing.
+- `Map<K, V>` and `Set<T>` are shared mutable references with
+  insertion-order iteration. Hashable key and element types are
+  `int`, `i32`, `u32`, `u64`, `bool`, `char`, `string`, `range`,
+  tuples of hashable types, enums whose payloads are all hashable,
+  and type parameters bounded by `Hash`. Any other key type,
+  including `float`, arrays, maps, sets, structs, and functions, is
+  a type error wherever the collection type appears.
+- Function types `fn(A) -> B` are values. A variadic function value
+  takes the collected array, and defaults are not applied through a
+  function value.
+- `Iterator<T>` is a lazy shared cursor. Aliasing it shares the
+  position; a consumed iterator stays consumed.
+- `Option<T>`, `Result<T, E>`, `Pair<A, B>`, and `JsonValue` are
+  builtin. `Pair` is a generic struct with fields `first` and
+  `second`.
+
+## Equality and comparison
+
+Equality requires two values of the same type where the type is a
+scalar (`int`, `i32`, `u32`, `u64`, `float`, `f32`, `bool`,
+`string`), a `range`, a tuple whose elements all support equality,
+or an enum whose variant payloads are all scalar. Arrays and
+structs have no equality. Maps and sets compare order-insensitively
+when their values support scalar equality. `assert_eq` is the
+explicit structural comparison and is wider; see
+[Builtins](builtins.md#assertions).
+
+Comparison requires two operands of the same numeric type, or two
+strings, or two chars by codepoint. String comparison is byte-wise
+lexicographic, which orders by codepoint for UTF-8. Struct and enum
+receivers compare through an `Ord` impl; see [Traits](traits.md).
+
+---
+
+Previous: [Lexical structure](lexical.md) | Next: [Expressions](expressions.md)

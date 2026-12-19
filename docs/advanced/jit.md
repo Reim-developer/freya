@@ -1,4 +1,4 @@
-# freya baseline JIT
+# Baseline JIT
 
 `freya run` compiles hot functions to native code with a baseline
 method JIT on x86-64 and ARM64 under Linux, macOS, and Windows.
@@ -225,3 +225,7 @@ the whole call overhead, and inlining would need frame-slot
 remapping and diagnostic relocation in both emitters for a gain
 confined to tiny leaf callees in hot loops. Loop-head alignment
 padding was measured and reverted; it did not help.
+
+---
+
+Previous: [Bytecode reference](bytecode.md)

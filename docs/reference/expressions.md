@@ -1,0 +1,251 @@
+# Expressions
+
+## Grammar
+
+```text
+expr        = conditional ;
+conditional = or-expr [ "?" expr ":" expr ] ;
+or-expr     = and-expr { "or" and-expr } ;
+and-expr    = equality { "and" equality } ;
+equality    = comparison { ( "==" | "!=" ) comparison } ;
+comparison  = range-expr { ( "<" | "<=" | ">" | ">=" | "in"
+              | "not" "in" ) range-expr } ;
+range-expr  = bitwise-or [ ( ".." | "..=" ) bitwise-or ] ;
+bitwise-or  = bitwise-xor { "|" bitwise-xor } ;
+bitwise-xor = bitwise-and { "^" bitwise-and } ;
+bitwise-and = shift { "&" shift } ;
+shift       = additive { ( "<<" | ">>" ) additive } ;
+additive    = multiplicative { ( "+" | "-" ) multiplicative } ;
+multiplicative = power { ( "*" | "/" | "%" | "//" ) power } ;
+power       = unary [ "**" power ] ;
+unary       = ( "-" | "+" | "~" | "not" ) unary | postfix ;
+postfix     = primary { "(" [ args ] ")" | "[" expr "]"
+              | "[" [ expr ] ".." [ expr ] "]" | "." ident
+              | "." int-literal
+              | "." ident [ type-args ] "(" [ args ] ")"
+              | "?" } ;
+primary     = int-literal | float-literal | string-literal
+            | char-literal | "true" | "false" | ident
+            | ident [ type-args ] "{" field-inits "}"
+            | ident "." ident [ type-args ]
+            | ident "." ident [ type-args ] "{" field-inits "}"
+            | ident "::" ident [ "(" expr ")" ]
+            | ident "." ident "::" ident [ "(" expr ")" ]
+            | "Some" [ type-args ] "(" expr ")"
+            | "None" [ type-args ] [ "(" ")" ]
+            | "match" expr "{" pattern "=>" expr
+              { "," pattern "=>" expr } "}"
+            | "[" [ expr { "," expr } ] "]"
+            | lambda
+            | "(" expr ")"
+            | "(" expr "," [ expr { "," expr } [ "," ] ] ")" ;
+lambda      = "fn" "(" [ params ] ")" "->" type
+              ( "=>" expr | ":" block "end" )
+            | "generator" "fn" "(" [ params ] ")" "->" type
+              ":" block "end" ;
+field-inits = ident ":" expr { "," ident ":" expr } ;
+args        = arg { "," arg } ;
+arg         = [ ident ":" ] expr ;
+```
+
+A call or struct literal may carry explicit type arguments between
+the name and the opening parenthesis or brace, as in
+`identity<int>(42)` and `Box<int> { value: 1 }`. The angle brackets
+are recognized as type arguments only when the closing `>` is
+followed by `(` or `{`; otherwise `<` and `>` are comparison
+operators, so `a < b > c` remains a comparison.
+
+## Operator precedence
+
+Loosest to tightest:
+
+| Precedence | Operators | Associativity |
+| --- | --- | --- |
+| 1 | `cond ? a : b` | right |
+| 2 | `or` | left |
+| 3 | `and` | left |
+| 4 | `==` `!=` | left |
+| 5 | `<` `<=` `>` `>=` `in` `not in` | left |
+| 6 | `..` `..=` (range) | non-associative |
+| 7 | `\|` | left |
+| 8 | `^` | left |
+| 9 | `&` | left |
+| 10 | `<<` `>>` | left |
+| 11 | `+` `-` | left |
+| 12 | `*` `/` `%` `//` | left |
+| 13 | `**` | right |
+| 14 | unary `-` `+` `~` `not` | right |
+| 15 | call, index, slice, field, tuple index, method call, `?` propagation | left |
+
+Range binds tighter than membership and equality, so `3 in 1..4`
+and `r == 2..5` group the range first. Exponent binds tighter than
+a leading unary sign: `-2 ** 2` is `-(2 ** 2)` = -4, `(-2) ** 2`
+is 4, `2 ** -2` is allowed for float, and `2 ** 3 ** 2` is
+`2 ** (3 ** 2)`. `and`, `or`, and the conditional short-circuit:
+only the selected branch of `cond ? a : b` evaluates. The
+conditional branches must have the same type and the condition must
+be `bool`. In a context already ending with a colon, the
+conditional colon is consumed first: `if cond ? a : b:` needs both
+colons.
+
+```freya run
+function main() -> void:
+    print(2 + 3 * 4)
+    print(2 ** 3 ** 2)
+    print(true or false and false)
+    print(3 in 1..4)
+    print(false ? 1 / 0 : 42)
+end
+# output:
+# 14
+# 512
+# true
+# true
+# 42
+```
+
+## Operator semantics
+
+- Arithmetic `+ - * / ** //` requires two operands of the same
+  numeric type. `+` also concatenates two strings and a string with
+  a char; `*` repeats a string by an `int`, in either order. A
+  negative repeat count is a runtime error, as is a result over
+  64 MiB. `%` requires two integers of the same type.
+- Bitwise `& | ^ ~` and shifts `<< >>` require integer operands of
+  the same type and operate on the two's-complement bit pattern.
+  The shift count is an `int` or the same type and must satisfy
+  `0 <= count < width`; a negative or oversized count is a runtime
+  error. Left shift discards bits shifted out. Right shift is
+  arithmetic for signed types and logical for unsigned types, so
+  `-16 >> 2` is -4.
+- `**` requires two `int` or two `float` operands. Int power is
+  checked: overflow is a runtime error, a negative exponent is a
+  runtime error (use float power for fractional results), and
+  `0 ** 0` is 1. Float power follows C `pow`, so results may be
+  infinite or NaN.
+- Integer division truncates toward zero; `//` floors, for `int`
+  and `float`: `-7 // 2` is -4. `%` is the truncating remainder:
+  `-7 % 2` is -1. A zero divisor is a runtime error.
+- `and`, `or`, and `not` require `bool` operands. Conditions must
+  be `bool`.
+- `in` tests membership: element in array (the element type must
+  match and support equality), substring or `char` in string (the
+  empty substring is always found), `int` in range, key in map, and
+  element in set. `not in` negates. The result is `bool`.
+- `start..end` is a `range` value (end exclusive) and `start..=end`
+  includes the end. Bounds are `int`. `len(range)` is the element
+  count, zero for an empty range, saturating at the maximum `int`.
+  Ranges support equality and membership and are iterable.
+
+```freya run
+function main() -> void:
+    print(6 & 3)
+    print(1 << 10)
+    print(-16 >> 2)
+    print("ab" * 3)
+    let span: range = 2..=5
+    print(len(span))
+    print(5 in span)
+    print(span == 2..=5)
+end
+# output:
+# 2
+# 1024
+# -4
+# ababab
+# 4
+# true
+# true
+```
+
+## Indexing and slicing
+
+Array indexing is bounds-checked. String indexing `s[i]` returns
+the `char` at codepoint `i`, bounds-checked; indexing scans from
+the start, so it is O(n), while iteration and `chars()` are linear.
+Map indexing `m[key]` returns the value and is a runtime error when
+the key is absent; `get` is the explicit optional form.
+
+Slicing `a[start..end]`, `a[start..]`, `a[..end]`, and `a[..]`
+copies a subarray or substring. Bounds are explicit errors, never
+clamped: `0 <= start <= end <= len` must hold or the slice is a
+runtime error. String slice bounds count codepoints.
+
+```freya run
+function main() -> void:
+    let xs: int[] = [1, 2, 3, 4]
+    print(xs[1..3][0])
+    print(xs[2..].sum())
+    print("hello"[1..4])
+    print("hello"[..2])
+end
+# output:
+# 2
+# 7
+# ell
+# he
+```
+
+## Calls and evaluation order
+
+Arguments evaluate in parameter order, regardless of the order
+named arguments are written in. Assignment evaluates the value
+first, then index expressions left to right. Struct literal fields
+evaluate in source order. Compound assignment evaluates target
+index expressions exactly once, left to right, then the right-hand
+side, then loads the current target value, applies the operator,
+and stores through the same path.
+
+Named arguments require a named function or an impl method, whose
+parameter names are known. Builtins, core methods, enum variants,
+function fields, and function values reject named arguments; pass
+positionally. A parameter may declare a literal default; defaults
+must come after every required parameter. The last parameter may be
+variadic (`values: int...`), collecting trailing positional
+arguments into an array. It cannot itself have a default and cannot
+be passed by name.
+
+## Match expressions
+
+`match` as an expression takes `=>` arms over a scrutinee of any
+type. Patterns nest: variant patterns, tuple patterns, struct
+patterns, literal patterns, integer range patterns, binding
+patterns, at-patterns (`name @ pattern`), and `_`. An arm may carry
+a guard, `pattern if condition => value`, checked with the pattern
+bindings in scope. Matching is exhaustive and unreachable arms are
+type errors. All arms must have the same type. The full pattern
+rules are in [Declarations](declarations.md#patterns).
+
+## Propagation
+
+Postfix `expr?` unwraps `Option<T>` to `T` or `Result<T, E>` to
+`T`. On `None` or `Err(error)` the enclosing function returns
+immediately with `None` or `Err(error)`; the error value is carried
+through unchanged and there is no implicit error conversion. The
+enclosing function or lambda must return `Option<U>` for an
+`Option` operand, or `Result<U, E>` with the same error type `E`
+for a `Result` operand. Any other combination, and `?` on a
+non-`Option`/`Result` value, is a type error. `?` may appear
+anywhere an expression may, including mid-expression. The early
+return releases locals and operand temporaries and performs
+`var self` write-back exactly like an explicit `return`. `?` cannot
+appear in a generator.
+
+## Deliberately absent operators
+
+- Identity `is`: values have no observable identity beyond sharing
+  of arrays and strings, and equality already covers scalars,
+  ranges, and scalar-payload enums.
+- Chained comparisons (`1 < x < 10`): write `1 < x and x < 10`.
+- Elvis and null-coalescing (`?:`, `??`): there is no null;
+  `Option` with `match` is the explicit form.
+- Spaceship comparison (`<=>`): no ordering type exists to return.
+- Unsigned or logical right shift (`>>>`) for `int`: the arithmetic
+  shift is the one shift. Unsigned types shift logically with `>>`.
+- Compound assignment as an expression: assignment is a statement,
+  keeping side effects explicit. Operator overloading exists only
+  through the builtin traits; there are no user-defined operators.
+
+---
+
+Previous: [Types](types.md) | Next: [Statements](statements.md)
