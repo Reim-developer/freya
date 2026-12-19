@@ -71,11 +71,10 @@ static size_t type_depth(const FreyaType *type) {
          type->kind == FREYA_TYPE_ENUM) &&
         type->struct_name != NULL) {
         size_t nested = 0;
-        size_t j;
-        for (j = 0; type->struct_name[j] != '\0'; j++) {
-            if (type->struct_name[j] == '<') {
-                nested++;
-            }
+        const char *at = type->struct_name;
+        while ((at = strchr(at, '<')) != NULL) {
+            nested++;
+            at++;
         }
         if (nested > deepest) {
             deepest = nested;
@@ -85,10 +84,7 @@ static size_t type_depth(const FreyaType *type) {
 }
 
 static void append_text(Mono *mono, FreyaVec *buffer, const char *text) {
-    size_t i;
-    for (i = 0; text[i] != '\0'; i++) {
-        FREYA_VEC_PUSH(mono->arena, buffer, char, text[i]);
-    }
+    freya_vec_append(mono->arena, buffer, text, strlen(text));
 }
 
 static void append_type_name(Mono *mono, FreyaVec *buffer,

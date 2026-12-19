@@ -2,7 +2,6 @@
 
 #include "core/utf8.h"
 
-#include <errno.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -218,6 +217,10 @@ static void lex_number(Lexer *lx) {
             token.float_value = (double)narrowed;
         }
     } else {
+        /* Hand-rolled on purpose: the accepted range depends on
+           the literal kind (INT64_MAX + 1 is lexed for unary
+           minus, u64 spans the full uint64 range), which no
+           single strto* call expresses. */
         uint64_t value = 0;
         size_t i;
         int overflow = 0;
@@ -449,7 +452,6 @@ static void lex_string_chunk(Lexer *lx, int resume) {
             int32_t codepoint;
             char encoded[4];
             size_t encoded_length;
-            size_t i;
             lx->pos++;
             if (lx->pos >= lx->length) {
                 break;
@@ -458,14 +460,28 @@ static void lex_string_chunk(Lexer *lx, int resume) {
             if (codepoint >= 0) {
                 encoded_length =
                     freya_utf8_encode((uint32_t)codepoint, encoded);
-                for (i = 0; i < encoded_length; i++) {
-                    FREYA_VEC_PUSH(lx->arena, &bytes, char, encoded[i]);
-                }
+                freya_vec_append(lx->arena, &bytes, encoded,
+                                 encoded_length);
             }
             continue;
         }
-        FREYA_VEC_PUSH(lx->arena, &bytes, char, c);
-        lx->pos++;
+        {
+            /* Plain run: copy up to the next special character in
+               one append. The scan is bounded by lx->length, not
+               NUL-terminated, so strcspn does not apply. */
+            size_t run_start = lx->pos;
+            while (lx->pos < lx->length) {
+                char next = lx->source[lx->pos];
+                if (next == '"' || next == '{' || next == '\\' ||
+                    is_newline_char(next)) {
+                    break;
+                }
+                lx->pos++;
+            }
+            freya_vec_append(lx->arena, &bytes,
+                             lx->source + run_start,
+                             lx->pos - run_start);
+        }
     }
     if (!closed) {
         freya_diag_add(lx->arena, lx->diags, span_at(lx, start, 1),
