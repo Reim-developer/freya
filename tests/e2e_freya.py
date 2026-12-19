@@ -33,6 +33,31 @@ def program(source, command="run"):
     return run([command, path])
 
 
+def run_with_peak_rss_kib(path):
+    """Run a program file; return (exit code, stdout, peak RSS KiB).
+
+    ru_maxrss is KiB on Linux but bytes on macOS, so convert to KiB
+    for a platform-independent flatness criterion. Windows has no
+    fork/wait4, so no peak-RSS measurement there: RSS is 0 and the
+    caller skips the flatness assertion, while output and exit code
+    are still checked.
+    """
+    if not hasattr(os, "fork"):
+        done = run(["run", path])
+        return done.returncode, done.stdout, 0
+    pid = os.fork()
+    if pid == 0:
+        out = os.open(path + ".out", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+        os.dup2(out, 1)
+        os.execv(FREYA if os.path.isabs(FREYA) else os.path.abspath(FREYA),
+                 [FREYA, "run", path])
+    _, status, usage = os.wait4(pid, 0)
+    output = Path(path + ".out").read_text()
+    rss_kib = usage.ru_maxrss // 1024 if sys.platform == "darwin" \
+        else usage.ru_maxrss
+    return os.waitstatus_to_exitcode(status), output, rss_kib
+
+
 # Examples run with exact output.
 for name, expected in [("hello.frey", "hello, freya\n"),
                        ("fib.frey", "6765\n"),
@@ -145,24 +170,7 @@ def cycle_churn(iterations):
                                      delete=False) as handle:
         handle.write(source)
         path = handle.name
-    if not hasattr(os, "fork"):
-        # Windows: no fork/wait4, so no peak-RSS measurement; the
-        # churn output and exit code are still checked and the
-        # RSS flatness assertion is skipped by the caller.
-        done = run(["run", path])
-        return done.returncode, done.stdout, 0
-    if not hasattr(os, "fork"):
-        done = run(["run", path])
-        return done.returncode, done.stdout, 0
-    pid = os.fork()
-    if pid == 0:
-        out = os.open(path + ".out", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
-        os.dup2(out, 1)
-        os.execv(FREYA if os.path.isabs(FREYA) else os.path.abspath(FREYA),
-                 [FREYA, "run", path])
-    _, status, usage = os.wait4(pid, 0)
-    output = Path(path + ".out").read_text()
-    return os.waitstatus_to_exitcode(status), output, usage.ru_maxrss
+    return run_with_peak_rss_kib(path)
 
 rc_small, out_small, rss_small = cycle_churn(100000)
 rc_large, out_large, rss_large = cycle_churn(1000000)
@@ -170,7 +178,8 @@ check("cycle churn 100k", rc_small == 0 and out_small == "4999950000\n",
       f"rc={rc_small} out={out_small!r}")
 check("cycle churn 1M", rc_large == 0 and out_large == "499999500000\n",
       f"rc={rc_large} out={out_large!r}")
-# ru_maxrss is KiB on Linux. Allow generous slack for allocator noise;
+# Peak RSS is normalized to KiB by run_with_peak_rss_kib. Allow
+# generous slack for allocator noise;
 # an uncollected cycle per iteration would grow by tens of megabytes.
 # AddressSanitizer quarantine inflates RSS in proportion to allocation
 # volume, so the flatness assertion only applies to normal builds.
@@ -302,15 +311,7 @@ def generic_cycle_churn(iterations):
                                      delete=False) as handle:
         handle.write(source)
         path = handle.name
-    pid = os.fork()
-    if pid == 0:
-        out = os.open(path + ".out", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
-        os.dup2(out, 1)
-        os.execv(FREYA if os.path.isabs(FREYA) else os.path.abspath(FREYA),
-                 [FREYA, "run", path])
-    _, status, usage = os.wait4(pid, 0)
-    output = Path(path + ".out").read_text()
-    return os.waitstatus_to_exitcode(status), output, usage.ru_maxrss
+    return run_with_peak_rss_kib(path)
 
 
 rc_small, out_small, rss_small = generic_cycle_churn(100000)
