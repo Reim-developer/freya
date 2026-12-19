@@ -129,6 +129,28 @@ FreyaValue freya_value_struct(const FreyaStructDecl *decl) {
     return value;
 }
 
+FreyaValue freya_value_enum(const FreyaEnumDecl *decl, size_t variant,
+                            FreyaValue payload) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_ENUM;
+    value.enum_decl = decl;
+    value.enum_variant = variant;
+    value.enum_payload =
+        (FreyaValue *)runtime_xmalloc(sizeof *value.enum_payload);
+    *value.enum_payload = payload;
+    freya_gc_on_allocation();
+    return value;
+}
+
+FreyaValue freya_value_range(int64_t start, int64_t end, int inclusive) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_RANGE;
+    value.range_start = start;
+    value.range_end = end;
+    value.range_inclusive = inclusive;
+    return value;
+}
+
 FreyaValue freya_value_retain(FreyaValue value) {
     if (value.kind == FREYA_TYPE_STRING) {
         value.string->refcount++;
@@ -137,6 +159,10 @@ FreyaValue freya_value_retain(FreyaValue value) {
     if (value.kind == FREYA_TYPE_ARRAY) {
         value.array->refcount++;
         return value;
+    }
+    if (value.kind == FREYA_TYPE_ENUM) {
+        return freya_value_enum(value.enum_decl, value.enum_variant,
+                                freya_value_retain(*value.enum_payload));
     }
     if (value.kind == FREYA_TYPE_STRUCT) {
         FreyaValue copy = freya_value_struct(value.struct_decl);
@@ -175,6 +201,11 @@ void freya_value_release(FreyaValue value) {
             freya_value_release(value.struct_fields[i]);
         }
         runtime_free(value.struct_fields);
+        return;
+    }
+    if (value.kind == FREYA_TYPE_ENUM) {
+        freya_value_release(*value.enum_payload);
+        runtime_free(value.enum_payload);
         return;
     }
 }

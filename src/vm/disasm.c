@@ -119,6 +119,29 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 fprintf(out, " %s", builtin_name(chunk->code[offset]));
                 offset += 1;
                 break;
+            case FREYA_OPCODE_SLICE_ARRAY:
+            case FREYA_OPCODE_SLICE_STRING:
+            case FREYA_OPCODE_BUILD_RANGE:
+                fprintf(out, " %u", chunk->code[offset]);
+                offset += 1;
+                break;
+            case FREYA_OPCODE_BUILD_ENUM: {
+                uint16_t index = peek_u16(chunk, offset);
+                uint16_t variant = peek_u16(chunk, offset + 2);
+                offset += 4;
+                fprintf(out, " %s variant=%u",
+                        program->enums[index]->name, variant);
+                break;
+            }
+            case FREYA_OPCODE_CALL_METHOD: {
+                uint16_t index = peek_u16(chunk, offset);
+                uint16_t argc = peek_u16(chunk, offset + 2);
+                uint16_t slot = peek_u16(chunk, offset + 4);
+                offset += 6;
+                fprintf(out, " %s/%u writeback=%u",
+                        program->functions[index].name, argc, slot);
+                break;
+            }
             case FREYA_OPCODE_BUILD_STRUCT: {
                 uint16_t index = peek_u16(chunk, offset);
                 uint16_t count = peek_u16(chunk, offset + 2);

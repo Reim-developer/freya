@@ -1,12 +1,13 @@
 #include "compiler/monomorphize.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #define FREYA_MAX_INSTANTIATIONS 512
 #define FREYA_MAX_TYPE_DEPTH 32
 
 typedef struct {
-    int is_struct;
+    int kind; /* 0 function, 1 struct, 2 enum */
     size_t decl_index;
     const char *mangled;
     FreyaVec args; /* FreyaType* */
@@ -48,7 +49,9 @@ static size_t type_depth(const FreyaType *type) {
     }
     /* A mangled instantiation name such as Box<Box<int>> carries its
        nesting in the name itself. */
-    if (type->kind == FREYA_TYPE_STRUCT && type->struct_name != NULL) {
+    if ((type->kind == FREYA_TYPE_STRUCT ||
+         type->kind == FREYA_TYPE_ENUM) &&
+        type->struct_name != NULL) {
         size_t nested = 0;
         size_t j;
         for (j = 0; type->struct_name[j] != '\0'; j++) {
@@ -79,6 +82,7 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
     case FREYA_TYPE_FLOAT: append_text(mono, buffer, "float"); return;
     case FREYA_TYPE_BOOL: append_text(mono, buffer, "bool"); return;
     case FREYA_TYPE_STRING: append_text(mono, buffer, "string"); return;
+    case FREYA_TYPE_RANGE: append_text(mono, buffer, "range"); return;
     case FREYA_TYPE_ARRAY:
         append_type_name(mono, buffer, type->elem);
         append_text(mono, buffer, "[]");
@@ -154,7 +158,21 @@ static const FreyaStructDecl *find_struct_decl(Mono *mono, const char *name,
     return NULL;
 }
 
-static const char *request_instantiation(Mono *mono, int is_struct,
+static const FreyaEnumDecl *find_enum_decl(Mono *mono, const char *name,
+                                           size_t *index_out) {
+    size_t i;
+    for (i = 0; i < mono->program->enums.count; i++) {
+        const FreyaEnumDecl *decl = (const FreyaEnumDecl *)freya_vec_get(
+            &mono->program->enums, i);
+        if (decl->name != NULL && strcmp(decl->name, name) == 0) {
+            *index_out = i;
+            return decl;
+        }
+    }
+    return NULL;
+}
+
+static const char *request_instantiation(Mono *mono, int kind,
                                          size_t decl_index,
                                          const char *base,
                                          const FreyaVec *args,
@@ -185,7 +203,7 @@ static const char *request_instantiation(Mono *mono, int is_struct,
     }
     {
         Request request;
-        request.is_struct = is_struct;
+        request.kind = kind;
         request.decl_index = decl_index;
         request.mangled = mangled;
         request.args = *args;
@@ -253,6 +271,7 @@ static FreyaExpr *clone_expr(Mono *mono, const FreyaExpr *expr,
     freya_vec_init(&result->args, sizeof(FreyaExpr *));
     freya_vec_init(&result->fields, sizeof(FreyaFieldInit));
     freya_vec_init(&result->type_args, sizeof(FreyaType *));
+    freya_vec_init(&result->arms, sizeof(FreyaMatchArm));
     if (expr->type != NULL) {
         result->type = clone_type(mono, expr->type, params, args);
     }
@@ -277,6 +296,14 @@ static FreyaExpr *clone_expr(Mono *mono, const FreyaExpr *expr,
             args);
         FREYA_VEC_PUSH(mono->arena, &result->type_args, FreyaType *, arg);
     }
+    for (i = 0; i < expr->arms.count; i++) {
+        const FreyaMatchArm *arm =
+            (const FreyaMatchArm *)freya_vec_get(&expr->arms, i);
+        FreyaMatchArm copy = *arm;
+        freya_vec_init(&copy.body, sizeof(FreyaStmt *));
+        copy.value = clone_expr(mono, arm->value, params, args);
+        FREYA_VEC_PUSH(mono->arena, &result->arms, FreyaMatchArm, copy);
+    }
     return result;
 }
 
@@ -289,6 +316,8 @@ static FreyaStmt *clone_stmt(Mono *mono, const FreyaStmt *stmt,
     *result = *stmt;
     freya_vec_init(&result->branches, sizeof(FreyaBranch));
     freya_vec_init(&result->body, sizeof(FreyaStmt *));
+    freya_vec_init(&result->arms, sizeof(FreyaMatchArm));
+    freya_vec_init(&result->type_args, sizeof(FreyaType *));
     if (stmt->declared != NULL) {
         result->declared = clone_type(mono, stmt->declared, params, args);
     }
@@ -315,6 +344,26 @@ static FreyaStmt *clone_stmt(Mono *mono, const FreyaStmt *stmt,
             args);
         FREYA_VEC_PUSH(mono->arena, &result->body, FreyaStmt *, inner);
     }
+    for (i = 0; i < stmt->arms.count; i++) {
+        const FreyaMatchArm *arm =
+            (const FreyaMatchArm *)freya_vec_get(&stmt->arms, i);
+        FreyaMatchArm copy = *arm;
+        freya_vec_init(&copy.body, sizeof(FreyaStmt *));
+        copy.value = clone_expr(mono, arm->value, params, args);
+        for (j = 0; j < arm->body.count; j++) {
+            FreyaStmt *inner = clone_stmt(
+                mono, *(FreyaStmt **)freya_vec_get(&arm->body, j), params,
+                args);
+            FREYA_VEC_PUSH(mono->arena, &copy.body, FreyaStmt *, inner);
+        }
+        FREYA_VEC_PUSH(mono->arena, &result->arms, FreyaMatchArm, copy);
+    }
+    for (i = 0; i < stmt->type_args.count; i++) {
+        FreyaType *arg = clone_type(
+            mono, *(FreyaType **)freya_vec_get(&stmt->type_args, i),
+            params, args);
+        FREYA_VEC_PUSH(mono->arena, &result->type_args, FreyaType *, arg);
+    }
     return result;
 }
 
@@ -332,7 +381,22 @@ static void rewrite_type(Mono *mono, FreyaType *type, const char *file) {
         rewrite_type(mono, *(FreyaType **)freya_vec_get(&type->type_args, i),
                      file);
     }
-    if (type->kind != FREYA_TYPE_STRUCT || type->struct_name == NULL) {
+    if ((type->kind != FREYA_TYPE_STRUCT &&
+         type->kind != FREYA_TYPE_ENUM) ||
+        type->struct_name == NULL) {
+        return;
+    }
+    if (type->kind == FREYA_TYPE_ENUM) {
+        const FreyaEnumDecl *enum_decl =
+            find_enum_decl(mono, type->struct_name, &index);
+        if (enum_decl != NULL && enum_decl->type_params.count > 0 &&
+            type->type_args.count == enum_decl->type_params.count) {
+            type->struct_name = request_instantiation(
+                mono, 2, index, enum_decl->name, &type->type_args,
+                type->span, file);
+            type->type_args.count = 0;
+            type->module_alias = NULL;
+        }
         return;
     }
     decl = find_struct_decl(mono, type->struct_name, &index);
@@ -367,6 +431,38 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
                      ((FreyaFieldInit *)freya_vec_get(&expr->fields, i))
                          ->value,
                      file);
+    }
+    for (i = 0; i < expr->arms.count; i++) {
+        FreyaMatchArm *arm =
+            (FreyaMatchArm *)freya_vec_get(&expr->arms, i);
+        rewrite_expr(mono, arm->value, file);
+    }
+    if (expr->kind == FREYA_EXPR_ENUM_VARIANT &&
+        expr->resolved_name != NULL) {
+        size_t index = 0;
+        const FreyaEnumDecl *decl =
+            find_enum_decl(mono, expr->resolved_name, &index);
+        if (decl != NULL && decl->type_params.count > 0 &&
+            expr->type_args.count == decl->type_params.count) {
+            expr->resolved_name = request_instantiation(
+                mono, 2, index, decl->name, &expr->type_args, expr->span,
+                file);
+            expr->type_args.count = 0;
+            expr->module_alias = NULL;
+        }
+    }
+    if (expr->kind == FREYA_EXPR_METHOD_CALL &&
+        expr->resolved_name != NULL && expr->type_args.count > 0) {
+        size_t index = 0;
+        const FreyaFunction *decl =
+            find_function_decl(mono, expr->resolved_name, &index);
+        if (decl != NULL && decl->type_params.count > 0 &&
+            expr->type_args.count == decl->type_params.count) {
+            expr->resolved_name = request_instantiation(
+                mono, 0, index, decl->name, &expr->type_args, expr->span,
+                file);
+            expr->type_args.count = 0;
+        }
     }
     if (expr->kind == FREYA_EXPR_CALL && expr->left != NULL &&
         expr->left->kind == FREYA_EXPR_NAME) {
@@ -436,6 +532,17 @@ static void rewrite_function(Mono *mono, FreyaFunction *function) {
     }
 }
 
+static void rewrite_enum(Mono *mono, FreyaEnumDecl *decl) {
+    size_t i;
+    for (i = 0; i < decl->variants.count; i++) {
+        rewrite_type(mono,
+                     ((FreyaEnumVariant *)freya_vec_get(&decl->variants,
+                                                        i))
+                         ->payload,
+                     decl->file);
+    }
+}
+
 static void rewrite_struct(Mono *mono, FreyaStructDecl *decl) {
     size_t i;
     for (i = 0; i < decl->fields.count; i++) {
@@ -459,6 +566,49 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
     freya_vec_init(&mono.queue, sizeof(Request));
     freya_vec_init(&mono.requested, sizeof(const char *));
 
+    /* Lower impl methods to ordinary functions named
+       Receiver.method, with impl type parameters prepended to the
+       method type parameters. The checker has already validated
+       self and duplicate methods. */
+    for (i = 0; i < program->impls.count; i++) {
+        FreyaImplDecl *impl =
+            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
+        size_t j;
+        for (j = 0; j < impl->methods.count; j++) {
+            FreyaFunction *method =
+                (FreyaFunction *)freya_vec_get(&impl->methods, j);
+            FreyaFunction lowered = *method;
+            FreyaVec params;
+            char receiver_name[512];
+            char buffer[768];
+            size_t k;
+            freya_vec_init(&params, sizeof(FreyaTypeParam));
+            for (k = 0; k < impl->type_params.count; k++) {
+                FREYA_VEC_PUSH(arena, &params, FreyaTypeParam,
+                               *(FreyaTypeParam *)freya_vec_get(
+                                   &impl->type_params, k));
+            }
+            for (k = 0; k < method->type_params.count; k++) {
+                FREYA_VEC_PUSH(arena, &params, FreyaTypeParam,
+                               *(FreyaTypeParam *)freya_vec_get(
+                                   &method->type_params, k));
+            }
+            lowered.type_params = params;
+            lowered.is_method = 1;
+            freya_type_mangled_name(impl->receiver, receiver_name,
+                                    sizeof receiver_name);
+            snprintf(buffer, sizeof buffer, "%s.%s", receiver_name,
+                     method->name);
+            lowered.name = freya_arena_strdup(arena, buffer);
+            if (lowered.file == NULL) {
+                lowered.file = impl->file;
+            }
+            FREYA_VEC_PUSH(arena, &program->functions, FreyaFunction,
+                           lowered);
+        }
+    }
+    program->impls.count = 0;
+
     /* Rewrite concrete declarations; generic declarations are only
        instantiated through clones. Indices stay valid because
        rewriting only queues requests, it never appends. */
@@ -467,6 +617,13 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
             (FreyaStructDecl *)freya_vec_get(&program->structs, i);
         if (decl->type_params.count == 0) {
             rewrite_struct(&mono, decl);
+        }
+    }
+    for (i = 0; i < program->enums.count; i++) {
+        FreyaEnumDecl *decl =
+            (FreyaEnumDecl *)freya_vec_get(&program->enums, i);
+        if (decl->type_params.count == 0) {
+            rewrite_enum(&mono, decl);
         }
     }
     for (i = 0; i < program->functions.count; i++) {
@@ -480,7 +637,37 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
     while (queue_pos < mono.queue.count && !mono.failed) {
         Request request =
             *(Request *)freya_vec_get(&mono.queue, queue_pos++);
-        if (request.is_struct) {
+        if (request.kind == 2) {
+            const FreyaEnumDecl *decl =
+                (const FreyaEnumDecl *)freya_vec_get(&program->enums,
+                                                     request.decl_index);
+            FreyaEnumDecl clone;
+            size_t clone_index;
+            memset(&clone, 0, sizeof clone);
+            clone.name = request.mangled;
+            clone.span = decl->span;
+            clone.is_pub = 1;
+            clone.file = decl->file;
+            freya_vec_init(&clone.type_params, sizeof(FreyaTypeParam));
+            freya_vec_init(&clone.variants, sizeof(FreyaEnumVariant));
+            for (i = 0; i < decl->variants.count; i++) {
+                const FreyaEnumVariant *variant =
+                    (const FreyaEnumVariant *)freya_vec_get(
+                        &decl->variants, i);
+                FreyaEnumVariant copy = *variant;
+                if (variant->payload != NULL) {
+                    copy.payload = clone_type(&mono, variant->payload,
+                                              &decl->type_params,
+                                              &request.args);
+                }
+                FREYA_VEC_PUSH(arena, &clone.variants, FreyaEnumVariant,
+                               copy);
+            }
+            FREYA_VEC_PUSH(arena, &program->enums, FreyaEnumDecl, clone);
+            clone_index = program->enums.count - 1;
+            rewrite_enum(&mono, (FreyaEnumDecl *)freya_vec_get(
+                                    &program->enums, clone_index));
+        } else if (request.kind == 1) {
             const FreyaStructDecl *decl =
                 (const FreyaStructDecl *)freya_vec_get(&program->structs,
                                                        request.decl_index);
@@ -578,5 +765,18 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
         }
     }
     program->structs.count = write;
+    write = 0;
+    for (i = 0; i < program->enums.count; i++) {
+        FreyaEnumDecl *decl =
+            (FreyaEnumDecl *)freya_vec_get(&program->enums, i);
+        if (decl->type_params.count == 0) {
+            if (write != i) {
+                *(FreyaEnumDecl *)freya_vec_get(&program->enums, write) =
+                    *decl;
+            }
+            write++;
+        }
+    }
+    program->enums.count = write;
     return 1;
 }

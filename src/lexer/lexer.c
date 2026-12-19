@@ -48,6 +48,8 @@ typedef struct {
 
 static const Keyword KEYWORDS[] = {
     {"function", FREYA_TOK_FUNCTION}, {"struct", FREYA_TOK_STRUCT},
+    {"enum", FREYA_TOK_ENUM}, {"match", FREYA_TOK_MATCH},
+    {"impl", FREYA_TOK_IMPL},
     {"pub", FREYA_TOK_PUB},           {"import", FREYA_TOK_IMPORT},
     {"as", FREYA_TOK_AS},
     {"let", FREYA_TOK_LET},           {"var", FREYA_TOK_VAR},
@@ -209,6 +211,17 @@ typedef struct {
 
 /* Longest first so two-character operators win. */
 static const Symbol SYMBOLS[] = {
+    {"**=", FREYA_TOK_POW_ASSIGN}, {"//=", FREYA_TOK_FLOOR_DIV_ASSIGN},
+    {"<<=", FREYA_TOK_SHL_ASSIGN}, {">>=", FREYA_TOK_SHR_ASSIGN},
+    {"..=", FREYA_TOK_DOTDOTEQ}, {"**", FREYA_TOK_STARSTAR},
+    {"//", FREYA_TOK_SLASHSLASH}, {"<<", FREYA_TOK_SHL},
+    {">>", FREYA_TOK_SHR}, {"::", FREYA_TOK_COLONCOLON},
+    {"=>", FREYA_TOK_FAT_ARROW}, {"++", FREYA_TOK_PLUSPLUS},
+    {"--", FREYA_TOK_MINUSMINUS}, {"+=", FREYA_TOK_PLUS_ASSIGN},
+    {"-=", FREYA_TOK_MINUS_ASSIGN}, {"*=", FREYA_TOK_STAR_ASSIGN},
+    {"/=", FREYA_TOK_SLASH_ASSIGN}, {"%=", FREYA_TOK_PERCENT_ASSIGN},
+    {"&=", FREYA_TOK_AMP_ASSIGN}, {"|=", FREYA_TOK_PIPE_ASSIGN},
+    {"^=", FREYA_TOK_CARET_ASSIGN},
     {"->", FREYA_TOK_ARROW}, {"==", FREYA_TOK_EQ},   {"!=", FREYA_TOK_NE},
     {"<=", FREYA_TOK_LE},    {">=", FREYA_TOK_GE},   {"..", FREYA_TOK_DOTDOT},
     {":", FREYA_TOK_COLON},  {",", FREYA_TOK_COMMA}, {".", FREYA_TOK_DOT},
@@ -218,6 +231,9 @@ static const Symbol SYMBOLS[] = {
     {"=", FREYA_TOK_ASSIGN}, {"<", FREYA_TOK_LT},    {">", FREYA_TOK_GT},
     {"+", FREYA_TOK_PLUS},   {"-", FREYA_TOK_MINUS}, {"*", FREYA_TOK_STAR},
     {"/", FREYA_TOK_SLASH},  {"%", FREYA_TOK_PERCENT},
+    {"?", FREYA_TOK_QUESTION}, {"&", FREYA_TOK_AMP},
+    {"|", FREYA_TOK_PIPE}, {"^", FREYA_TOK_CARET},
+    {"~", FREYA_TOK_TILDE},
 };
 
 FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
@@ -319,17 +335,22 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
 
 const char *freya_token_kind_name(FreyaTokenKind kind) {
     static const char *const NAMES[] = {
-        "end of file", "newline",  "identifier", "integer",  "float",
-        "string",      "function", "struct",     "pub",      "import",
-        "as",          "let",      "var",
-        "if",          "elif",     "else",       "while",    "for",
-        "in",          "break",    "continue",   "return",   "end",      "true",
-        "false",       "and",      "or",         "not",      "':'",
-        "','",         "'.'",      "'..'",       "'('",      "')'",
-        "'['",         "']'",      "'{'",        "'}'",      "'->'",
-        "'='",         "'=='",     "'!='",       "'<'",      "'<='",
-        "'>'",         "'>='",     "'+'",        "'-'",      "'*'",
-        "'/'",         "'%'",
+        "end of file", "newline", "identifier", "integer", "float",
+        "string", "function", "struct", "enum", "match",
+        "impl", "pub", "import", "as", "let",
+        "var", "if", "elif", "else", "while",
+        "for", "in", "break", "continue", "return",
+        "end", "true", "false", "and", "or",
+        "not", "':'", "','", "'.'", "'..'",
+        "'('", "')'", "'['", "']'", "'{'",
+        "'}'", "'->'", "'='", "'=='", "'!='",
+        "'<'", "'<='", "'>'", "'>='", "'+'",
+        "'-'", "'*'", "'/'", "'%'", "'?'",
+        "'&'", "'|'", "'^'", "'~'", "'<<'",
+        "'>>'", "'**'", "'//'", "'..='", "'::'",
+        "'=>'", "'++'", "'--'", "'+='", "'-='",
+        "'*='", "'/='", "'%='", "'&='", "'|='",
+        "'^='", "'<<='", "'>>='", "'**='", "'//='",
     };
     if ((size_t)kind < sizeof NAMES / sizeof NAMES[0]) {
         return NAMES[kind];

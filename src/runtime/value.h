@@ -54,6 +54,16 @@ typedef struct FreyaValue {
             const FreyaStructDecl *struct_decl;
             struct FreyaValue *struct_fields; /* owned, struct only */
         };
+        struct {
+            const FreyaEnumDecl *enum_decl;
+            size_t enum_variant;
+            struct FreyaValue *enum_payload; /* owned slot, enum only */
+        };
+        struct {
+            int64_t range_start;
+            int64_t range_end;
+            int range_inclusive;
+        };
     };
 } FreyaValue;
 
@@ -91,6 +101,9 @@ FreyaValue freya_value_string_concat(const FreyaValue *left,
                                      const FreyaValue *right);
 FreyaValue freya_value_array(size_t length); /* elements are void */
 FreyaValue freya_value_struct(const FreyaStructDecl *decl);
+FreyaValue freya_value_enum(const FreyaEnumDecl *decl, size_t variant,
+                            FreyaValue payload); /* takes payload */
+FreyaValue freya_value_range(int64_t start, int64_t end, int inclusive);
 
 /* Returns a new owned reference to the same value: strings and arrays
    share the object, structs copy their fields. The argument is
@@ -102,7 +115,7 @@ FreyaValue freya_value_retain(FreyaValue value);
 void freya_value_release(FreyaValue value);
 
 /* Test/diagnostic counters, never shown in program output: heap
-   objects (strings, arrays, struct field arrays) currently alive,
+   objects (strings, arrays, struct field arrays, enum payload slots) alive,
    and total heap objects allocated since process start. */
 size_t freya_runtime_live_objects(void);
 size_t freya_runtime_total_allocations(void);

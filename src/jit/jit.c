@@ -366,6 +366,38 @@ FreyaJitCode *freya_jit_compile(const FreyaCompiledProgram *program,
             push_rax(&gen);
             break;
         }
+        case FREYA_OPCODE_BIT_AND_INT:
+        case FREYA_OPCODE_BIT_OR_INT:
+        case FREYA_OPCODE_BIT_XOR_INT:
+            pop_rcx(&gen);
+            pop_rax(&gen);
+            if (opcode == FREYA_OPCODE_BIT_AND_INT) {
+                EMIT(&gen, 0x48, 0x21, 0xc8); /* and rax, rcx */
+            } else if (opcode == FREYA_OPCODE_BIT_OR_INT) {
+                EMIT(&gen, 0x48, 0x09, 0xc8); /* or rax, rcx */
+            } else {
+                EMIT(&gen, 0x48, 0x31, 0xc8); /* xor rax, rcx */
+            }
+            push_rax(&gen);
+            break;
+        case FREYA_OPCODE_SHL_INT:
+        case FREYA_OPCODE_SHR_INT:
+            pop_rcx(&gen);
+            pop_rax(&gen);
+            EMIT(&gen, 0x48, 0x83, 0xf9, 0x40); /* cmp rcx, 64 */
+            emit_cond_error(&gen, 0x83, FREYA_JIT_ERROR_SHIFT, offset);
+            if (opcode == FREYA_OPCODE_SHL_INT) {
+                EMIT(&gen, 0x48, 0xd3, 0xe0); /* shl rax, cl */
+            } else {
+                EMIT(&gen, 0x48, 0xd3, 0xf8); /* sar rax, cl */
+            }
+            push_rax(&gen);
+            break;
+        case FREYA_OPCODE_BIT_NOT_INT:
+            pop_rax(&gen);
+            EMIT(&gen, 0x48, 0xf7, 0xd0); /* not rax */
+            push_rax(&gen);
+            break;
         case FREYA_OPCODE_NEG_FLOAT:
             pop_rax(&gen);
             emit_mov_rcx_imm64(&gen, UINT64_C(0x8000000000000000));

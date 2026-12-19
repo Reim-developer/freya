@@ -42,11 +42,16 @@ int freya_jit_operand_length(FreyaOpcode opcode) {
         return 4;
     case FREYA_OPCODE_CALL:
         return 4;
-    case FREYA_OPCODE_CALL_BUILTIN:
-        return 1;
     case FREYA_OPCODE_BUILD_STRUCT:
     case FREYA_OPCODE_STORE_PATH:
+    case FREYA_OPCODE_BUILD_ENUM:
+    case FREYA_OPCODE_CALL_METHOD:
         return -1;
+    case FREYA_OPCODE_SLICE_ARRAY:
+    case FREYA_OPCODE_SLICE_STRING:
+    case FREYA_OPCODE_BUILD_RANGE:
+    case FREYA_OPCODE_CALL_BUILTIN:
+        return 1;
     default:
         return 0;
     }
@@ -169,8 +174,14 @@ int freya_jit_eligible(const FreyaCompiledProgram *program,
         case FREYA_OPCODE_GE_FLOAT:
         case FREYA_OPCODE_EQ_BOOL:
         case FREYA_OPCODE_NE_BOOL:
+        case FREYA_OPCODE_BIT_AND_INT:
+        case FREYA_OPCODE_BIT_OR_INT:
+        case FREYA_OPCODE_BIT_XOR_INT:
+        case FREYA_OPCODE_SHL_INT:
+        case FREYA_OPCODE_SHR_INT:
             depth--;
             break;
+        case FREYA_OPCODE_BIT_NOT_INT:
         case FREYA_OPCODE_NEG_INT:
         case FREYA_OPCODE_NEG_FLOAT:
         case FREYA_OPCODE_NOT:

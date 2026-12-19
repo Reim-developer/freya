@@ -68,7 +68,40 @@
     X(BUILD_STRUCT, STRUCT)                                                   \
     X(INDEX_LOAD, NONE)                                                       \
     X(FIELD_LOAD, U16)                                                        \
-    X(STORE_PATH, PATH)
+    X(STORE_PATH, PATH)                                                       \
+    X(BIT_AND_INT, NONE)                                                      \
+    X(BIT_OR_INT, NONE)                                                       \
+    X(BIT_XOR_INT, NONE)                                                      \
+    X(BIT_NOT_INT, NONE)                                                      \
+    X(SHL_INT, NONE)                                                          \
+    X(SHR_INT, NONE)                                                          \
+    X(POW_INT, NONE)                                                          \
+    X(POW_FLOAT, NONE)                                                        \
+    X(FLOOR_DIV_INT, NONE)                                                    \
+    X(FLOOR_DIV_FLOAT, NONE)                                                  \
+    X(REPEAT_STRING, NONE)                                                    \
+    X(CONTAINS_INT, NONE)                                                     \
+    X(CONTAINS_FLOAT, NONE)                                                   \
+    X(CONTAINS_BOOL, NONE)                                                    \
+    X(CONTAINS_STRING, NONE)                                                  \
+    X(CONTAINS_ENUM, NONE)                                                    \
+    X(CONTAINS_RANGE, NONE)                                                   \
+    X(SUBSTRING, NONE)                                                        \
+    X(IN_RANGE, NONE)                                                         \
+    X(SLICE_ARRAY, U8)                                                        \
+    X(SLICE_STRING, U8)                                                       \
+    X(BUILD_RANGE, U8)                                                        \
+    X(BUILD_ENUM, ENUM)                                                       \
+    X(ENUM_TAG, NONE)                                                         \
+    X(ENUM_PAYLOAD, NONE)                                                     \
+    X(EQ_ENUM, NONE)                                                          \
+    X(NE_ENUM, NONE)                                                          \
+    X(EQ_RANGE, NONE)                                                         \
+    X(NE_RANGE, NONE)                                                         \
+    X(CALL_METHOD, METHOD)                                                    \
+    X(RANGE_START, NONE)                                                      \
+    X(RANGE_END, NONE)                                                        \
+    X(RANGE_INCLUSIVE, NONE)
 
 typedef enum {
 #define FREYA_OPCODE_ENUM(name, operand) FREYA_OPCODE_##name,
@@ -109,6 +142,8 @@ typedef struct {
     size_t function_count;
     const FreyaStructDecl **structs; /* borrowed from the AST */
     size_t struct_count;
+    const FreyaEnumDecl **enums; /* borrowed from the AST */
+    size_t enum_count;
     int main_index; /* -1 when absent */
 } FreyaCompiledProgram;
 
