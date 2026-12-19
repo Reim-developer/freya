@@ -111,17 +111,19 @@ are specified in [Native testing](advanced/testing.md).
 ## Building and installing
 
 ```sh
-cmake --preset release
-cmake --build --preset release
-ctest --preset release
-cmake --install build
+bazel build //:freya
+bazel test //...
+bazel build //:dist
 ```
 
-The build is C11 with CMake and needs no other dependency; the test
-suite fetches the Unity test framework. `cmake --install build`
-installs `bin/freya`, the static libraries under `lib/`, the public
-headers under `include/freya/`, and the Freya standard library
-under `share/freya/std/`, which is one of the locations
+The build is C11 with Bazel; bazelisk reads the pinned Bazel
+version from `.bazelversion`, and the module graph in
+`MODULE.bazel` fetches the test framework (Unity) and the other
+build dependencies. `bazel build //:dist` produces a distribution
+archive (`bazel-bin/dist.tar.gz`) containing `bin/freya`, the
+static libraries under `lib/`, the public headers under
+`include/freya/`, and the Freya standard library under
+`share/freya/std/`, which is one of the locations
 `import "std/<name>.frey"` searches; see
 [Standard library overview](stdlib/index.md#resolution).
 

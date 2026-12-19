@@ -21,6 +21,10 @@
  * restore the frame fields (slots may have moved when the stack
  * grew, sp is the exact owned top) on both paths. */
 
+/* The layout constants below are baked into x86-64 and ARM64
+   native code; on VM-only architectures (armv7, riscv64, ...)
+   pointer-sized fields move and no native code reads them. */
+#if FREYA_JIT_SUPPORTED
 _Static_assert(sizeof(FreyaValue) == 32, "FreyaValue layout");
 _Static_assert(offsetof(FreyaJitFrame, slots) == 0, "frame layout");
 _Static_assert(offsetof(FreyaJitFrame, sp) == 8, "frame layout");
@@ -32,6 +36,7 @@ _Static_assert(offsetof(FreyaJitContext, scalar_entries) == 32,
                "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, jit_calls_ptr) == 40,
                "ctx layout");
+#endif /* FREYA_JIT_SUPPORTED */
 
 void freya_jit_release_slot(FreyaValue *slot) {
     freya_value_release(*slot);

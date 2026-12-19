@@ -16,20 +16,21 @@ so the output shown is the output produced.
 
 ## Building Freya
 
-Freya is implemented in C11 and builds with CMake:
+Freya is implemented in C11 and builds with Bazel:
 
 ```sh
-cmake --preset release
-cmake --build --preset release
-ctest --preset release
-./build/freya --version
+bazel build //:freya
+bazel test //...
+bazel run //:freya -- --version
 ```
 
-`cmake --install build` installs `bin/freya` and the standard
-library modules under `share/freya/std/`. Linux, macOS, and Windows
-are supported on x86-64 and ARM64 with GCC, Clang, or MSVC. The
-commands below write `freya` for the built binary; substitute
-`./build/freya` when running from a build tree.
+`bazel build //:dist` produces a distribution archive
+(`bazel-bin/dist.tar.gz`) with `bin/freya` and the standard
+library modules under `share/freya/std/`. Linux, macOS, and
+Windows are supported on x86-64 and ARM64 with GCC, Clang, or
+MSVC. The commands below write `freya` for the built binary;
+substitute `bazel-bin/freya` when running from a build tree, or
+`bazel run //:freya --` to run through Bazel.
 
 ## Hello, Freya
 

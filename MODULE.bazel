@@ -1,0 +1,75 @@
+"""Freya: a statically typed programming language implemented in C.
+
+Bazel is the only build system. The module graph is deliberately
+small: rules_cc for the C targets, rules_python for the end-to-end
+and documentation test drivers, rules_pkg for the distribution
+archive, platforms for platform constraints, and
+hermetic_cc_toolchain (zig cc) for the cross-compiled tier-2 CI
+targets. The zig toolchains are not registered here, so ordinary
+builds always use the host compiler (GCC, Clang, or MSVC); cross
+builds opt in explicitly with --extra_toolchains and --platforms,
+as documented in CONTRIBUTING.md.
+"""
+
+module(
+    name = "freya",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.31")
+bazel_dep(name = "rules_pkg", version = "1.4.0")
+bazel_dep(name = "rules_python", version = "2.5.2")
+bazel_dep(name = "hermetic_cc_toolchain", version = "4.3.0")
+
+# Hermetic Python for the py_test drivers (tests/e2e_freya.py and
+# tests/docs_check.py), so the test suite does not depend on a
+# system Python being installed or on its version.
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(
+    ignore_root_user_error = True,
+    python_version = "3.13",
+)
+use_repo(python, "python_3_13")
+
+# Cross-compilation toolchains for the tier-2 targets (Linux
+# armv7, riscv64, and musl). Not registered: see the module
+# docstring above.
+zig_toolchains = use_extension(
+    "@hermetic_cc_toolchain//toolchain:ext.bzl",
+    "toolchains",
+)
+use_repo(zig_toolchains, "zig_sdk")
+
+# Unity, the C test framework. Unity is not in the Bazel Central
+# Registry, so it is fetched as a pinned, integrity-checked
+# archive of the v2.6.0 release (MIT licensed; the license ships
+# in the archive as LICENSE.txt). The generated BUILD file exposes
+# one cc_library named "unity" with the same include layout the
+# tests use ("unity.h").
+http_archive = use_repo_rule(
+    "@bazel_tools//tools/build_defs/repo:http.bzl",
+    "http_archive",
+)
+
+http_archive(
+    name = "unity",
+    build_file_content = """
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "unity",
+    srcs = ["src/unity.c"],
+    hdrs = glob(["src/*.h"]),
+    includes = ["src"],
+    linkstatic = True,
+)
+""",
+    integrity = "sha256-qkyfsa5fxSQvkUxl81V+gX5AyzfwSjHl/3bRq4nb9nQ=",
+    strip_prefix = "Unity-2.6.0",
+    urls = [
+        "https://github.com/ThrowTheSwitch/Unity/archive/refs/tags/v2.6.0.tar.gz",
+    ],
+)

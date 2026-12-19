@@ -29,18 +29,21 @@ reading only and carries no meaning.
 ## Quickstart
 
 ```sh
-cmake --preset release
-cmake --build --preset release
-ctest --preset release
-./build/freya run examples/hello.frey
-./build/freya test examples/testing.frey
+bazel build //:freya
+bazel test //...
+./bazel-bin/freya run examples/hello.frey
+./bazel-bin/freya test examples/testing.frey
 ```
 
-The build is C11 with CMake and needs no other dependency; the test
-suite fetches the Unity test framework. Linux, macOS, and Windows
-are supported on x86-64 and ARM64 with GCC, Clang, or MSVC.
-`cmake --install build` installs `bin/freya` and the standard
-library under `share/freya/std/`.
+The build is C11 with Bazel; bazelisk reads the pinned Bazel
+version from `.bazelversion`, and the module graph in
+`MODULE.bazel` fetches the test framework (Unity) and the other
+build dependencies. Linux, macOS, and Windows are supported on
+x86-64 and ARM64 with GCC, Clang, or MSVC. `bazel build //:dist`
+produces a distribution archive (`bazel-bin/dist.tar.gz`) with
+`bin/freya`, the static libraries under `lib/`, the public
+headers under `include/freya/`, and the standard library under
+`share/freya/std/`.
 
 ## Documentation
 

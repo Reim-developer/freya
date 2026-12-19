@@ -1,0 +1,77 @@
+# Freya Bazel configuration. Named configs:
+#   bazel build --config=release //...   optimized build
+#   bazel test  --config=debug //...     debug build
+#   bazel test  --config=asan //...      ASan + UBSan (GCC/Clang)
+#   bazel test  --config=ubsan //...     UBSan only (GCC/Clang)
+#   bazel coverage --config=coverage //...  gcov coverage (GCC/Clang)
+#   bazel build --config=fuzz //:fuzz_frontend
+#                                        libFuzzer build (Clang)
+# Cross-compiled tier-2 targets (see CONTRIBUTING.md):
+#   bazel build --config=linux_armv7 //:freya
+#   bazel build --config=linux_riscv64 //:freya
+#   bazel build --config=linux_amd64_musl //:freya
+#   bazel build --config=linux_arm64_musl //:freya
+
+common --enable_bzlmod
+
+# Platform-specific config sections (build:linux, build:macos,
+# build:windows) are selected automatically by host platform;
+# the zig cross toolchains need their cache directory mounted
+# into the sandbox (hermetic_cc_toolchain's documented setup).
+common --enable_platform_specific_config
+build:linux --sandbox_add_mount_pair=/home
+build:macos --sandbox_add_mount_pair=/Users
+build:windows --sandbox_add_mount_pair=C:\Users
+
+# Tests print their output on failure without extra flags.
+test --test_output=errors
+
+build:release --compilation_mode=opt
+
+build:debug --compilation_mode=dbg
+
+build:asan --compilation_mode=dbg
+build:asan --copt=-fsanitize=address,undefined
+build:asan --copt=-fno-sanitize-recover=all
+build:asan --copt=-fno-omit-frame-pointer
+build:asan --linkopt=-fsanitize=address,undefined
+build:asan --strip=never
+
+build:ubsan --compilation_mode=dbg
+build:ubsan --copt=-fsanitize=undefined
+build:ubsan --copt=-fno-sanitize-recover=all
+build:ubsan --copt=-fno-omit-frame-pointer
+build:ubsan --linkopt=-fsanitize=undefined
+build:ubsan --strip=never
+
+build:coverage --compilation_mode=dbg
+build:coverage --collect_code_coverage
+build:coverage --instrumentation_filter=^//$
+build:coverage --copt=--coverage
+build:coverage --linkopt=--coverage
+
+# The define flips //:fuzz_frontend from the standalone corpus
+# driver to the libFuzzer binary; the copts instrument every
+# library the fuzzer links.
+build:fuzz --compilation_mode=dbg
+build:fuzz --define=freya_fuzz=1
+build:fuzz --copt=-fsanitize=fuzzer-no-link,address,undefined
+build:fuzz --copt=-fno-sanitize-recover=all
+build:fuzz --copt=-g
+build:fuzz --linkopt=-fsanitize=address,undefined
+
+# Tier-2 cross targets: musl via hermetic_cc_toolchain (zig cc),
+# armv7/riscv64 via the system cross GCC (toolchains/cross.bzl).
+# The toolchains are selected only for these configs, so native
+# builds keep using the host compiler.
+build:linux_armv7 --platforms=//toolchains:linux_armv7
+build:linux_armv7 --extra_toolchains=//toolchains:linux_armv7_toolchain
+
+build:linux_riscv64 --platforms=//toolchains:linux_riscv64
+build:linux_riscv64 --extra_toolchains=//toolchains:linux_riscv64_toolchain
+
+build:linux_amd64_musl --platforms=@zig_sdk//platform:linux_amd64
+build:linux_amd64_musl --extra_toolchains=@zig_sdk//toolchain:linux_amd64_musl
+
+build:linux_arm64_musl --platforms=@zig_sdk//platform:linux_arm64
+build:linux_arm64_musl --extra_toolchains=@zig_sdk//toolchain:linux_arm64_musl

@@ -35,14 +35,19 @@ everywhere in Freya: `heap.push<int>(3)`, not `heap.push(3)`.
 `import "std/<name>.frey"` searches, in order:
 
 1. `$FREYA_STD/<name>.frey`
-2. `<exe-dir>/std/<name>.frey` (the build tree: the build copies
-   `std/` next to the binary)
-3. `<exe-dir>/../std/<name>.frey` (a binary in `build/` inside a
+2. The Bazel runfiles tree (`$RUNFILES_DIR` under `bazel run`,
+   `$TEST_SRCDIR/$TEST_WORKSPACE` under `bazel test`), where the
+   `std/` files are declared data of the binary
+3. `<exe-dir>/std/<name>.frey` (a `std/` directory next to the
+   binary)
+4. `<exe-dir>/../std/<name>.frey` (a binary one level below a
    source checkout)
-4. `<exe-dir>/../share/freya/std/<name>.frey` (the installed
+5. `<exe-dir>/../share/freya/std/<name>.frey` (the installed
    layout: `bin/freya` with `share/freya/std/`, which is what
-   `cmake --install` produces)
-5. `./std/<name>.frey` relative to the working directory
+   the `//:dist` distribution archive contains)
+6. `<exe-dir>/freya.runfiles/_main/std/<name>.frey` (the binary
+   in `bazel-bin/`, invoked directly)
+7. `./std/<name>.frey` relative to the working directory
 
 The first candidate that exists wins. The part after `std/` must
 stay inside the std directory: empty, `.`, and `..` components are

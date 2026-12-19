@@ -1,0 +1,545 @@
+"""Freya build graph.
+
+One cc_library per implementation library, in the same acyclic
+dependency order the architecture documents:
+
+    freya_core      arena, diagnostics, type kinds
+    freya_lexer     -> freya_core
+    freya_parser    -> freya_lexer        (AST and parser)
+    freya_checker   -> freya_parser
+    freya_runtime   -> freya_parser       (values and cycle GC;
+                       heap values reference AST declarations)
+    freya_bytecode  -> freya_parser, freya_runtime
+    freya_compiler  -> freya_bytecode
+    freya_loader    -> freya_parser       (module loading)
+    freya_vm        -> freya_bytecode
+    freya_jit       -> freya_vm
+    freya_testing   -> freya_checker, freya_compiler, freya_loader,
+                       freya_vm, freya_jit (private; test runner)
+    freya (CLI)     -> freya_checker, freya_compiler, freya_loader,
+                       freya_vm, freya_jit, freya_testing
+
+Public headers live in include/freya/ and are included as
+"freya/<name>.h" (the "include" entry in each library's includes).
+Internal headers stay under src/ and are included as e.g.
+"vm/internal.h"; the private -Isrc compile option resolves them
+without exporting the src/ include path to dependents. The VM/JIT
+edge runs one way: JIT runtime helpers call VM opcode handlers,
+and the VM reaches native compilation only through the
+FreyaJitInterface table the embedder supplies, so freya_vm does
+not link freya_jit.
+"""
+
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@rules_python//python:defs.bzl", "py_test")
+
+package(default_visibility = ["//visibility:private"])
+
+# C11 with warnings as errors on every target. MSVC needs /utf-8
+# (sources and tests contain UTF-8 literals; without it MSVC reads
+# them in the system code page and string contents change) and
+# _CRT_SECURE_NO_WARNINGS (the fopen/snprintf deprecation warnings
+# would otherwise be fatal under /WX).
+COPTS = ["-Isrc"] + select({
+    "@platforms//os:windows": [
+        "/std:c11",
+        "/W4",
+        "/WX",
+        "/utf-8",
+    ],
+    "//conditions:default": [
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-Werror",
+    ],
+})
+
+DEFINES = select({
+    "@platforms//os:windows": ["_CRT_SECURE_NO_WARNINGS"],
+    "//conditions:default": [],
+})
+
+# Recursive descent, checking, and compilation recurse over the
+# AST; reserve the same 8 MiB main-thread stack Linux gives by
+# default instead of the 1 MiB Windows default.
+STACK_LINKOPTS = select({
+    "@platforms//os:windows": ["/STACK:8388608"],
+    "//conditions:default": [],
+})
+
+# The Freya-written standard library. It travels with the binary
+# as runfiles (bazel run / bazel test) and in the distribution
+# archive under share/freya/std/; the loader searches both layouts
+# (see src/module/loader.c and docs/stdlib/index.md).
+filegroup(
+    name = "std_files",
+    srcs = glob(["std/*.frey"]),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "example_files",
+    srcs = glob(["examples/**/*.frey"]),
+)
+
+cc_library(
+    name = "freya_core",
+    srcs = ["src/core/core.c"],
+    hdrs = [
+        "include/freya/core.h",
+        "src/core/checked.h",
+        "src/core/utf8.h",
+    ],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    linkopts = select({
+        "@platforms//os:windows": [],
+        "//conditions:default": ["-lm"],
+    }),
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "freya_lexer",
+    srcs = ["src/lexer/lexer.c"],
+    hdrs = ["include/freya/lexer.h"],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [":freya_core"],
+)
+
+cc_library(
+    name = "freya_parser",
+    srcs = ["src/parser/parser.c"],
+    hdrs = [
+        "include/freya/ast.h",
+        "include/freya/parser.h",
+    ],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [":freya_lexer"],
+)
+
+cc_library(
+    name = "freya_checker",
+    srcs = [
+        "src/checker/checker.c",
+        "src/checker/checker_args.c",
+        "src/checker/checker_core.c",
+        "src/checker/checker_expr.c",
+        "src/checker/checker_patterns.c",
+        "src/checker/checker_traits.c",
+    ],
+    hdrs = [
+        "include/freya/checker.h",
+        "src/checker/internal.h",
+    ],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [":freya_parser"],
+)
+
+cc_library(
+    name = "freya_runtime",
+    srcs = [
+        "src/runtime/gc.c",
+        "src/runtime/value.c",
+    ],
+    hdrs = [
+        "include/freya/gc.h",
+        "include/freya/value.h",
+    ],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [":freya_parser"],
+)
+
+cc_library(
+    name = "freya_bytecode",
+    srcs = ["src/vm/bytecode.c"],
+    hdrs = ["include/freya/bytecode.h"],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":freya_parser",
+        ":freya_runtime",
+    ],
+)
+
+cc_library(
+    name = "freya_compiler",
+    srcs = [
+        "src/compiler/compiler.c",
+        "src/compiler/monomorphize.c",
+    ],
+    hdrs = [
+        "include/freya/compiler.h",
+        "src/compiler/monomorphize.h",
+    ],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [":freya_bytecode"],
+)
+
+cc_library(
+    name = "freya_loader",
+    srcs = ["src/module/loader.c"],
+    hdrs = ["include/freya/loader.h"],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [":freya_parser"],
+)
+
+cc_library(
+    name = "freya_vm",
+    srcs = [
+        "src/vm/disasm.c",
+        "src/vm/vm.c",
+        "src/vm/vm_collection.c",
+        "src/vm/vm_core.c",
+        "src/vm/vm_generator.c",
+        "src/vm/vm_json.c",
+        "src/vm/vm_ops.c",
+        "src/vm/vm_std.c",
+    ],
+    hdrs = [
+        "include/freya/vm.h",
+        "src/vm/internal.h",
+    ],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [":freya_bytecode"],
+)
+
+cc_library(
+    name = "freya_jit",
+    srcs = [
+        "src/jit/eligibility.c",
+        "src/jit/emit.c",
+        "src/jit/general.c",
+        "src/jit/general_arm64.c",
+        "src/jit/helpers.c",
+        "src/jit/jit.c",
+        "src/jit/platform.c",
+        "src/jit/scalar_arm64.c",
+    ],
+    hdrs = [
+        "include/freya/jit.h",
+        "src/jit/arm64.h",
+        "src/jit/codegen.h",
+        "src/jit/emit.h",
+        "src/jit/internal.h",
+    ],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [":freya_vm"],
+)
+
+# Private: the native test runner behind `freya test`.
+cc_library(
+    name = "freya_testing",
+    srcs = ["src/testing/runner.c"],
+    hdrs = ["src/testing/runner.h"],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    deps = [
+        ":freya_checker",
+        ":freya_compiler",
+        ":freya_jit",
+        ":freya_loader",
+        ":freya_vm",
+    ],
+)
+
+FREYA_LIBRARIES = [
+    ":freya_bytecode",
+    ":freya_checker",
+    ":freya_compiler",
+    ":freya_core",
+    ":freya_jit",
+    ":freya_lexer",
+    ":freya_loader",
+    ":freya_parser",
+    ":freya_runtime",
+    ":freya_testing",
+    ":freya_vm",
+]
+
+cc_binary(
+    name = "freya",
+    srcs = ["src/cli.c"],
+    copts = COPTS,
+    data = [":std_files"],
+    defines = DEFINES,
+    linkopts = STACK_LINKOPTS,
+    # Static-link dependencies into the shipped binary.
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":freya_checker",
+        ":freya_compiler",
+        ":freya_jit",
+        ":freya_loader",
+        ":freya_testing",
+        ":freya_vm",
+    ],
+)
+
+# Distribution archive: the installed layout the loader already
+# understands (bin/freya with share/freya/std/), plus the static
+# libraries and public headers for embedders. Build it with
+# `bazel build //:dist`; the archive lands in bazel-bin/.
+pkg_files(
+    name = "dist_bin",
+    srcs = [":freya"],
+    attributes = pkg_attributes(mode = "0755"),
+    prefix = "bin",
+)
+
+pkg_files(
+    name = "dist_lib",
+    srcs = FREYA_LIBRARIES,
+    prefix = "lib",
+)
+
+pkg_files(
+    name = "dist_include",
+    srcs = glob(["include/freya/*.h"]),
+    prefix = "include/freya",
+    strip_prefix = "include/freya",
+)
+
+pkg_files(
+    name = "dist_std",
+    srcs = [":std_files"],
+    prefix = "share/freya/std",
+    strip_prefix = "std",
+)
+
+pkg_files(
+    name = "dist_docs",
+    srcs = [
+        "LICENSE",
+        "NOTICE",
+        "README.md",
+    ],
+)
+
+pkg_tar(
+    name = "dist",
+    srcs = [
+        ":dist_bin",
+        ":dist_docs",
+        ":dist_include",
+        ":dist_lib",
+        ":dist_std",
+    ],
+    extension = "tar.gz",
+    package_dir = "freya-0.1.0",
+    visibility = ["//visibility:public"],
+)
+
+# Fuzz target. With --config=fuzz (Clang) it links libFuzzer; in
+# every other configuration it is a standalone corpus driver with
+# the same entry point, so `bazel build //...` succeeds on every
+# supported compiler and the corpus can be replayed without
+# libFuzzer: bazel-bin/fuzz_frontend fuzz/corpus/*.frey
+config_setting(
+    name = "fuzz_build",
+    define_values = {"freya_fuzz": "1"},
+)
+
+cc_binary(
+    name = "fuzz_frontend",
+    srcs = ["fuzz/fuzz_frontend.c"] + select({
+        ":fuzz_build": [],
+        "//conditions:default": ["fuzz/fuzz_main.c"],
+    }),
+    copts = COPTS + select({
+        ":fuzz_build": [
+            "-fsanitize=fuzzer,address,undefined",
+            "-fno-sanitize-recover=all",
+            "-g",
+        ],
+        "//conditions:default": [],
+    }),
+    data = glob(["fuzz/corpus/*.frey"]),
+    defines = DEFINES,
+    linkopts = select({
+        ":fuzz_build": ["-fsanitize=fuzzer,address,undefined"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":freya_checker",
+        ":freya_compiler",
+        ":freya_lexer",
+        ":freya_parser",
+    ],
+)
+
+# Unit tests (Unity). Each test links every library, as the test
+# sources exercise the whole pipeline through the public headers.
+UNITY_TESTS = [
+    "test_arguments",
+    "test_checker",
+    "test_closures",
+    "test_collections",
+    "test_core",
+    "test_gc",
+    "test_generators",
+    "test_generics",
+    "test_hostile",
+    "test_interpolation",
+    "test_iterators",
+    "test_jit",
+    "test_json",
+    "test_lexer",
+    "test_modules",
+    "test_numeric",
+    "test_operators",
+    "test_parser",
+    "test_patterns",
+    "test_propagation",
+    "test_stdlib",
+    "test_testing",
+    "test_traits",
+    "test_tuples",
+    "test_unicode",
+    "test_vm",
+]
+
+[
+    cc_test(
+        name = test_name,
+        srcs = [
+            "tests/%s.c" % test_name,
+            "tests/test_util.h",
+        ],
+        copts = COPTS,
+        data = [":std_files"],
+        defines = DEFINES,
+        linkopts = STACK_LINKOPTS,
+        linkstatic = True,
+        deps = FREYA_LIBRARIES + ["@unity"],
+    )
+    for test_name in UNITY_TESTS
+]
+
+cc_test(
+    name = "test_regressions",
+    srcs = [
+        "tests/regressions_main.c",
+        "tests/test_util.h",
+    ] + glob(["tests/regressions/*.c"]),
+    copts = COPTS,
+    data = [":std_files"],
+    defines = DEFINES,
+    linkopts = STACK_LINKOPTS,
+    linkstatic = True,
+    deps = FREYA_LIBRARIES + ["@unity"],
+)
+
+# Forced-JIT differential over the example corpus.
+cc_test(
+    name = "test_jit_examples",
+    srcs = ["tests/test_jit_examples.c"],
+    args = ["examples"],
+    copts = COPTS,
+    data = [
+        ":example_files",
+        ":std_files",
+    ],
+    defines = DEFINES,
+    linkopts = STACK_LINKOPTS,
+    linkstatic = True,
+    deps = FREYA_LIBRARIES,
+)
+
+# End-to-end tests driving the real binary over the examples.
+py_test(
+    name = "e2e_freya",
+    srcs = ["tests/e2e_freya.py"],
+    args = [
+        "$(rootpath :freya)",
+        "examples",
+    ],
+    data = [
+        ":example_files",
+        ":freya",
+        "tests/freya/std_test.frey",
+    ],
+    main = "tests/e2e_freya.py",
+)
+
+# Every Freya example in README.md, CONTRIBUTING.md, and docs/ is
+# extracted and verified with the real binary; internal links and
+# anchors are checked too.
+py_test(
+    name = "docs_examples",
+    srcs = ["tests/docs_check.py"],
+    args = [
+        "$(rootpath :freya)",
+        ".",
+    ],
+    data = [
+        ":example_files",
+        ":freya",
+        "CONTRIBUTING.md",
+        "LICENSE",
+        "NOTICE",
+        "README.md",
+    ] + glob(["docs/**/*.md"]),
+    main = "tests/docs_check.py",
+)
+
+# The standard library's native test program, run from a foreign
+# working directory so std imports must resolve through the
+# binary's runfiles, never the cwd.
+py_test(
+    name = "std_native",
+    srcs = ["tests/std_native.py"],
+    args = [
+        "$(rootpath :freya)",
+        "tests/freya/std_test.frey",
+    ],
+    data = [
+        ":freya",
+        "tests/freya/std_test.frey",
+    ],
+    main = "tests/std_native.py",
+)

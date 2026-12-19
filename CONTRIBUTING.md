@@ -2,24 +2,96 @@
 
 ## Building and testing
 
-```sh
-cmake --preset release
-cmake --build --preset release
-ctest --preset release
-```
-
-The build is C11 with CMake. The test suite fetches the Unity test
-framework. A sanitizer build is available for local checking:
+Bazel is the only build system. Install bazelisk (it reads the
+pinned Bazel version from `.bazelversion`) and a C compiler, then:
 
 ```sh
-cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DFREYA_SANITIZE=ON
-cmake --build build-asan --parallel
-ctest --test-dir build-asan --output-on-failure
+bazel build //...
+bazel test //...
+./bazel-bin/freya run examples/hello.frey
 ```
+
+The same commands work on Linux, macOS, and Windows; on Windows
+they run from a Developer PowerShell or any shell with MSVC on
+the path. The build is C11. Dependencies are declared in
+`MODULE.bazel` (Bzlmod) and fetched by Bazel: rules_cc,
+rules_python (the end-to-end and documentation test drivers run
+on a hermetic Python), rules_pkg (the distribution archive),
+platforms, hermetic_cc_toolchain (cross-compilation, below), and
+Unity, the C test framework, as a pinned archive.
+
+Named configurations live in `.bazelrc`:
+
+```sh
+bazel build --config=release //...   # optimized
+bazel test --config=debug //...      # debug
+bazel test --config=asan //...       # ASan + UBSan (GCC/Clang)
+bazel test --config=ubsan //...      # UBSan only (GCC/Clang)
+bazel coverage --config=coverage //...  # gcov coverage (GCC/Clang)
+bazel build --config=fuzz //:fuzz_frontend  # libFuzzer (Clang)
+```
+
+Without `--config=fuzz`, `//:fuzz_frontend` is a standalone
+corpus driver with the same entry point, so the checked-in
+corpus can be replayed on any compiler:
+`bazel-bin/fuzz_frontend fuzz/corpus/*.frey`.
+
+`bazel build //:dist` produces the distribution archive
+(`bazel-bin/dist.tar.gz`): `bin/freya`, the static libraries
+under `lib/`, the public headers under `include/freya/`, and the
+Freya standard library under `share/freya/std/`, which is one of
+the locations `import "std/<name>.frey"` searches. Under
+`bazel run` and `bazel test` the standard library travels with
+the binary as runfiles, so std imports resolve from any working
+directory.
 
 Every bug fix carries a regression test that fails without the fix
 and passes with it. Examples in `examples/` are small self-contained
 programs, verified to compile and run in the end-to-end suite.
+
+## Supported platforms
+
+Platform support is tiered, in the shape of Rust's target tiers.
+Continuous integration enforces exactly what each tier promises;
+a target moves up a tier only when its CI job does.
+
+Tier 1: built and tested natively on every change. A tier-1
+failure blocks merging.
+
+| Target | Compilers |
+| --- | --- |
+| Linux x86-64 | GCC, Clang |
+| Linux ARM64 | GCC, Clang |
+| macOS ARM64 | Clang |
+| macOS x86-64 | Clang |
+| Windows x86-64 | MSVC |
+| Windows ARM64 | MSVC |
+
+Tier 2: cross-compiled on every change and tested under qemu
+user emulation. The musl toolchains come from
+hermetic_cc_toolchain (zig cc); armv7 and riscv64 use the system
+cross GCC (`gcc-arm-linux-gnueabihf`, `gcc-riscv64-linux-gnu` on
+Ubuntu) through the toolchain definitions in `toolchains/`. The
+configs select them explicitly, so native builds always use the
+host compiler:
+
+```sh
+bazel build --config=linux_armv7 //:freya
+bazel build --config=linux_riscv64 //:freya
+bazel build --config=linux_amd64_musl //:freya
+bazel build --config=linux_arm64_musl //:freya
+```
+
+| Target | Config | Tested |
+| --- | --- | --- |
+| Linux armv7 (glibc) | `linux_armv7` | qemu-arm |
+| Linux riscv64 (glibc) | `linux_riscv64` | qemu-riscv64 |
+| Linux x86-64 (musl) | `linux_amd64_musl` | native |
+| Linux ARM64 (musl) | `linux_arm64_musl` | qemu-aarch64 |
+
+Tier 3: build-only, checked when a clean cross target exists and
+never blocking. There are no tier-3 targets yet; adding one means
+adding its config and CI job in the same change.
 
 ## Architecture
 
@@ -34,7 +106,8 @@ freya_core      arena, diagnostics, type kinds
 freya_lexer     -> freya_core
 freya_parser    -> freya_lexer        (AST and parser)
 freya_checker   -> freya_parser
-freya_runtime   -> freya_core         (values and cycle GC)
+freya_runtime   -> freya_parser       (values and cycle GC;
+                       heap values reference AST declarations)
 freya_bytecode  -> freya_parser, freya_runtime
 freya_compiler  -> freya_bytecode
 freya_loader    -> freya_parser       (module loading)
@@ -51,12 +124,12 @@ the VM/JIT edge runs one way, because JIT runtime helpers call VM
 opcode handlers while the VM reaches native compilation only
 through the `FreyaJitInterface` table the embedder supplies in
 `FreyaVmOptions` (`freya_jit_interface()`, or NULL for VM-only
-execution with identical semantics). Each target is one library
-with its own public header, so the graph maps directly onto
-per-target build rules in any build system. `cmake --install`
-installs the executable, the libraries under `lib/`, the public
-headers under `include/freya/`, and the Freya standard library
-under `share/freya/std/`.
+execution with identical semantics). Each target is one
+`cc_library` in `BUILD.bazel` with its own public header; the
+CLI is the `//:freya` `cc_binary`, the unit tests are `cc_test`
+targets, and the end-to-end, documentation-example, and
+standard-library native tests are `py_test` targets driving the
+real binary.
 
 Commits are atomic and kernel-style: an imperative subject, a body
 of bullets explaining what changed and why, and a `Signed-off-by:`
@@ -107,7 +180,7 @@ code text instead).
 
 Every Freya code block in `README.md`, `CONTRIBUTING.md`, and
 `docs/` declares how it is checked in its fence info string, and
-`tests/docs_check.py` (the `docs_examples` ctest) extracts and
+`tests/docs_check.py` (the `//:docs_examples` test) extracts and
 verifies each one with the real binary:
 
 - `freya run` is a complete program. A `# output:` section at the

@@ -188,12 +188,16 @@ static const char *resolve_import_path(Loader *loader,
 
 /* Standard library modules written in Freya live in a std/
    directory and are imported as "std/<name>.frey". Resolution
-   order: $FREYA_STD, <exe-dir>/std, <exe-dir>/../std (the build
-   tree layout, binary in build/), <exe-dir>/../share/freya/std
-   (the installed layout, binary in bin/), then ./std relative to
-   the working directory. The first candidate that exists wins;
-   when none exists the import is an error naming the searched
-   form, never a silent relative-file fallback. */
+   order: $FREYA_STD, the Bazel runfiles tree ($RUNFILES_DIR under
+   `bazel run`, $TEST_SRCDIR/$TEST_WORKSPACE under `bazel test`,
+   where the std/ files are declared data of the binary),
+   <exe-dir>/std, <exe-dir>/../std (a binary one level below a
+   source checkout), <exe-dir>/../share/freya/std (the installed
+   layout, binary in bin/), <exe-dir>/freya.runfiles/_main/std
+   (the binary in bazel-bin/, invoked directly), then ./std
+   relative to the working directory. The first candidate that
+   exists wins; when none exists the import is an error naming
+   the searched form, never a silent relative-file fallback. */
 static int file_exists(const char *path) {
     FILE *file = fopen(path, "rb");
     if (file == NULL) {
@@ -291,13 +295,48 @@ static const char *resolve_std_path(Loader *loader,
     const char *exe_dir;
     const char *candidate;
     static const char *const exe_suffixes[] = {
-        "std", "../std", "../share/freya/std",
+        "std",
+        "../std",
+        "../share/freya/std",
+        "freya.runfiles/_main/std",
+        "freya.runfiles/freya/std",
+    };
+    /* Bazel runfiles: `bazel run` sets RUNFILES_DIR to the
+       binary's runfiles tree and `bazel test` sets TEST_SRCDIR
+       and TEST_WORKSPACE; the std/ files sit under the main
+       repository directory ("_main" with Bzlmod, the workspace
+       name in older layouts) in both. */
+    static const char *const runfiles_env[] = {
+        "RUNFILES_DIR",
+        "TEST_SRCDIR",
+    };
+    static const char *const runfiles_roots[] = {
+        "_main/std",
+        "freya/std",
     };
     size_t i;
+    size_t j;
     if (env_dir != NULL && env_dir[0] != '\0') {
         candidate = join_path(loader, env_dir, rest);
         if (file_exists(candidate)) {
             return candidate;
+        }
+    }
+    for (i = 0; i < sizeof runfiles_env / sizeof runfiles_env[0];
+         i++) {
+        const char *runfiles_dir = getenv(runfiles_env[i]);
+        if (runfiles_dir == NULL || runfiles_dir[0] == '\0') {
+            continue;
+        }
+        for (j = 0;
+             j < sizeof runfiles_roots / sizeof runfiles_roots[0];
+             j++) {
+            const char *base = join_path(loader, runfiles_dir,
+                                         runfiles_roots[j]);
+            candidate = join_path(loader, base, rest);
+            if (file_exists(candidate)) {
+                return candidate;
+            }
         }
     }
     exe_dir = executable_dir(loader);

@@ -7,8 +7,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-FREYA = sys.argv[1]
-EXAMPLES = Path(sys.argv[2])
+# Resolve both arguments up front: several checks run the binary
+# from a foreign working directory, where a relative binary or
+# examples path (as Bazel runfiles arguments are) would break.
+FREYA = str(Path(sys.argv[1]).resolve())
+EXAMPLES = Path(sys.argv[2]).resolve()
 failures = []
 checks = 0
 

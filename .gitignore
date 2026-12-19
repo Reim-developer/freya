@@ -1,4 +1,3 @@
-build/
-build-*/
+bazel-*/
 book/
 freya-modules-test-*/

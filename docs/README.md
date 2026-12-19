@@ -10,7 +10,7 @@ exact rules, a standard library reference, and advanced chapters on
 testing, bytecode, and the JIT.
 
 Every Freya example in this documentation is extracted and run or
-checked by the test suite (`ctest -R docs_examples`), so the output
+checked by the test suite (`bazel test //:docs_examples`), so the output
 shown is the output produced.
 
 ## Guide

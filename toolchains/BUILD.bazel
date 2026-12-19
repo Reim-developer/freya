@@ -1,0 +1,17 @@
+"""Tier-2 cross platforms and toolchains (see cross.bzl)."""
+
+load(":cross.bzl", "cross_toolchain")
+
+package(default_visibility = ["//visibility:private"])
+
+cross_toolchain(
+    name = "linux_armv7",
+    cpu = "armv7",
+    triple = "arm-linux-gnueabihf",
+)
+
+cross_toolchain(
+    name = "linux_riscv64",
+    cpu = "riscv64",
+    triple = "riscv64-linux-gnu",
+)
