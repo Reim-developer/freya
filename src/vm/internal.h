@@ -49,6 +49,12 @@ typedef struct {
     const FreyaCompiledFunction *debug_last_function;
     size_t debug_last_line;
     size_t debug_last_depth;
+    /* Session chunk run (freya_vm_run_session_chunk): the sole
+       frame's locals are extracted here on return instead of
+       being released, so the caller keeps its bindings. */
+    int session_frame;
+    FreyaValue *session_locals;
+    size_t session_local_count;
 } FreyaVm;
 
 void *freya_vm_xrealloc(void *ptr, size_t size);

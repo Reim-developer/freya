@@ -943,6 +943,24 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
                     freya_value_release(old);
                 }
             }
+            /* A session chunk frame keeps its locals: extract
+               them for the caller instead of releasing them, so
+               session bindings survive the input. The slots are
+               voided, and the release loop below then only
+               releases operand-stack temporaries. */
+            if (vm->session_frame && vm->frame_count == 1 &&
+                vm->session_locals == NULL) {
+                size_t count = frame->function->max_locals;
+                vm->session_locals = (FreyaValue *)freya_vm_xrealloc(
+                    NULL, (count == 0 ? 1 : count) *
+                              sizeof *vm->session_locals);
+                for (i = 0; i < count; i++) {
+                    vm->session_locals[i] =
+                        vm->stack[frame->base + i];
+                    vm->stack[frame->base + i] = freya_value_void();
+                }
+                vm->session_local_count = count;
+            }
             /* Release locals and any operand-stack temporaries the
                frame still holds below the return value. The ? early
                return can fire mid-expression, with earlier operands
@@ -1149,6 +1167,75 @@ static void vm_finish(Vm *vm) {
     /* Final collection: unreachable cycles dropped by the program are
        reclaimed before exit, on success and error paths alike. */
     freya_gc_collect();
+}
+
+int freya_vm_run_session_chunk(FreyaArena *arena,
+                               const FreyaCompiledProgram *program,
+                               size_t function_index,
+                               FreyaDiagList *diags, FILE *out,
+                               FreyaVmOptions options,
+                               FreyaValue **locals,
+                               size_t *local_count) {
+    Vm vm;
+    const FreyaCompiledFunction *function;
+    int status;
+    size_t i;
+    if (function_index >= program->function_count) {
+        freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+                       "no such session chunk function");
+        return 1;
+    }
+    function = &program->functions[function_index];
+    vm_init(&vm, arena, program, diags, out, options, NULL);
+    vm.session_frame = 1;
+    /* The chunk frame's locals are the session locals, padded
+       with void to the function's slot count. The chunk itself
+       runs on the VM; callees follow the JIT options. */
+    freya_vm_ensure_stack(&vm, function->max_locals + 64);
+    for (i = 0; i < function->max_locals; i++) {
+        freya_vm_push(&vm, i < *local_count ? (*locals)[i]
+                                            : freya_value_void());
+    }
+    for (i = function->max_locals; i < *local_count; i++) {
+        freya_value_release((*locals)[i]);
+    }
+    free(*locals);
+    *locals = NULL;
+    *local_count = 0;
+    vm.frames[0].function = function;
+    vm.frames[0].ip = 0;
+    vm.frames[0].base = 0;
+    vm.frames[0].writeback_slot = (size_t)-1;
+    vm.frames[0].writeback_value = NULL;
+    vm.frame_count = 1;
+    vm.call_depth = 1;
+    freya_vm_execute(&vm, 0);
+    if (vm.session_locals == NULL) {
+        /* Failure before the chunk returned: the session locals
+           are still at the bottom of the stack, below any callee
+           frames and temporaries. Extract them, then unwind
+           releases everything else exactly once. */
+        size_t count = function->max_locals;
+        vm.session_locals = (FreyaValue *)freya_vm_xrealloc(
+            NULL, (count == 0 ? 1 : count) *
+                      sizeof *vm.session_locals);
+        for (i = 0; i < count; i++) {
+            vm.session_locals[i] = vm.stack[i];
+            vm.stack[i] = freya_value_void();
+        }
+        vm.session_local_count = count;
+    }
+    if (vm.failed) {
+        unwind(&vm);
+        status = vm.exited ? vm.exit_code : 1;
+    } else {
+        status = 0;
+    }
+    freya_value_release(vm.result);
+    *locals = vm.session_locals;
+    *local_count = vm.session_local_count;
+    vm_finish(&vm);
+    return status;
 }
 
 int freya_vm_run_with_options(FreyaArena *arena,

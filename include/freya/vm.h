@@ -160,6 +160,10 @@ typedef struct {
     /* Debugger hook and its userdata, or NULL. */
     FreyaDebugHook debug_hook;
     void *debug_userdata;
+    /* Source for std.read_line(), or NULL for stdin. The REPL
+       passes its session input, so a read_line in an input
+       consumes the next line of that same stream. */
+    FILE *input;
 } FreyaVmOptions;
 
 typedef struct {
@@ -191,6 +195,26 @@ int freya_vm_run_test(FreyaArena *arena,
                       const FreyaCompiledProgram *program,
                       size_t test_index, FreyaDiagList *diags, FILE *out,
                       FreyaVmOptions options);
+
+/* Runs one session chunk function (the REPL's per-input entry)
+   in a fresh VM whose frame locals are the caller's persistent
+   session locals. *locals holds *local_count owned values on
+   entry, at most the function's max_locals, and ownership of
+   the array transfers to the VM; on return *locals and
+   *local_count hold the function's max_locals owned values
+   after the run, on success and on failure alike, for the
+   caller to keep, roll back, or release. The chunk function
+   itself always runs on the bytecode VM; functions it calls
+   follow the JIT options as usual. Returns 0 on success, 1 on a
+   runtime error (diagnostic appended to diags), or the
+   std.exit code. The function must not be a generator. */
+int freya_vm_run_session_chunk(FreyaArena *arena,
+                               const FreyaCompiledProgram *program,
+                               size_t function_index,
+                               FreyaDiagList *diags, FILE *out,
+                               FreyaVmOptions options,
+                               FreyaValue **locals,
+                               size_t *local_count);
 
 /* Writes a deterministic bytecode listing. */
 void freya_disasm(const FreyaCompiledProgram *program, FILE *out);

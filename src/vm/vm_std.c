@@ -331,6 +331,10 @@ static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index,
     size_t capacity = 128;
     size_t length = 0;
     char *buffer = (char *)malloc(capacity);
+    /* The REPL supplies its session input stream instead of
+       stdin, so read_line consumes the next session line. */
+    FILE *input = vm->options.input != NULL ? vm->options.input
+                                            : stdin;
     int c;
     FreyaValue result;
     if (buffer == NULL) {
@@ -339,14 +343,14 @@ static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index,
     /* LF, CRLF, and CR all terminate the line, as in source text.
        The CLI puts stdin in binary mode on Windows, so no C
        library translation hides the raw terminators. */
-    while ((c = fgetc(stdin)) != EOF) {
+    while ((c = fgetc(input)) != EOF) {
         if (c == '\n') {
             break;
         }
         if (c == '\r') {
-            int next = fgetc(stdin);
+            int next = fgetc(input);
             if (next != '\n' && next != EOF) {
-                ungetc(next, stdin);
+                ungetc(next, input);
             }
             break;
         }
