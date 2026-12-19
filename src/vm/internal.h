@@ -87,8 +87,8 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
 void freya_vm_to_string(FreyaVm *vm, FreyaOpcode opcode);
 void freya_vm_format_value(FreyaVm *vm, unsigned width,
                            unsigned precision_plus_one);
-void freya_vm_build_collection(FreyaVm *vm, FreyaVmFrame *frame,
-                               const FreyaChunk *chunk);
+void freya_vm_build_collection(FreyaVm *vm, uint8_t is_map,
+                               uint16_t count);
 int freya_vm_collection_equal(const FreyaValue *left,
                               const FreyaValue *right);
 int freya_vm_collection_contains(const FreyaValue *collection,
@@ -114,18 +114,49 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
                                FreyaValue text);
 FreyaValue freya_vm_json_stringify(FreyaVm *vm, FreyaValue value,
                                    FreyaSpan span);
-void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
-                       const FreyaChunk *chunk, FreyaSpan span);
-void freya_vm_make_iterator(FreyaVm *vm, FreyaVmFrame *frame,
-                            const FreyaChunk *chunk);
-void freya_vm_iter_next_op(FreyaVm *vm, FreyaVmFrame *frame,
-                           const FreyaChunk *chunk, FreyaSpan span);
+void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
+                       size_t enum_index, FreyaSpan span);
+void freya_vm_make_iterator(FreyaVm *vm, uint8_t kind, uint16_t aux);
+void freya_vm_iter_next_op(FreyaVm *vm, uint16_t enum_index,
+                           FreyaSpan span);
 void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
-                               const FreyaChunk *chunk, FreyaSpan span);
-void freya_vm_make_closure(FreyaVm *vm, FreyaVmFrame *frame,
-                           const FreyaChunk *chunk);
-void freya_vm_call_value(FreyaVm *vm, FreyaVmFrame *frame,
-                         const FreyaChunk *chunk, FreyaSpan span);
+                               FreyaCoreMethod method, size_t argc,
+                               uint16_t writeback, uint16_t aux,
+                               FreyaSpan span);
+void freya_vm_make_closure(FreyaVm *vm, uint16_t index,
+                           uint16_t captures);
+void freya_vm_call_value(FreyaVm *vm, uint16_t argc, FreyaSpan span);
+
+/* Shared opcode handlers with decoded operands (vm_ops.c). The VM
+   dispatch decodes from bytecode; JIT helpers pass baked operands.
+   Each consumes its operands exactly once and pushes its result,
+   void on a recorded error. */
+void freya_vm_op_int_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
+                                FreyaSpan span);
+void freya_vm_op_float_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
+                                  FreyaSpan span);
+void freya_vm_op_comparison(FreyaVm *vm, FreyaOpcode opcode);
+void freya_vm_op_contains(FreyaVm *vm, FreyaOpcode opcode);
+void freya_vm_op_repeat_string(FreyaVm *vm, FreyaSpan span);
+void freya_vm_op_concat(FreyaVm *vm);
+void freya_vm_op_build_array(FreyaVm *vm, uint16_t count);
+void freya_vm_op_build_tuple(FreyaVm *vm, uint16_t count);
+void freya_vm_op_build_struct(FreyaVm *vm, const FreyaChunk *chunk,
+                              size_t fields_offset, uint16_t index,
+                              uint16_t count);
+void freya_vm_op_build_enum(FreyaVm *vm, uint16_t index,
+                            uint16_t variant);
+void freya_vm_op_enum_tag(FreyaVm *vm);
+void freya_vm_op_enum_payload(FreyaVm *vm);
+void freya_vm_op_index_load(FreyaVm *vm, FreyaSpan span);
+void freya_vm_op_field_load(FreyaVm *vm, uint16_t field);
+void freya_vm_op_slice(FreyaVm *vm, uint8_t flags, FreyaSpan span,
+                       int is_string);
+void freya_vm_op_store_path(FreyaVm *vm, size_t base,
+                            const FreyaChunk *chunk,
+                            size_t steps_offset, uint16_t root_slot,
+                            uint16_t step_count, FreyaSpan span);
+void freya_vm_op_collection_compare(FreyaVm *vm, FreyaOpcode opcode);
 /* Generator creation/resume; see vm_generator.c for the state layout.
    Make consumes argc owned args on top of the stack (plus retained
    captures from closure_env) and pushes the Iterator value. Next

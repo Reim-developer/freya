@@ -392,10 +392,8 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
     }
 }
 
-void freya_vm_make_closure(FreyaVm *vm, FreyaVmFrame *frame,
-                           const FreyaChunk *chunk) {
-    uint16_t index = freya_vm_read_u16(chunk, &frame->ip);
-    uint16_t captures = freya_vm_read_u16(chunk, &frame->ip);
+void freya_vm_make_closure(FreyaVm *vm, uint16_t index,
+                           uint16_t captures) {
     FreyaValue closure = freya_value_heap(FREYA_TYPE_FUNCTION, captures + 1);
     size_t i;
     closure.array->items[0] = freya_value_int(index);
@@ -407,9 +405,7 @@ void freya_vm_make_closure(FreyaVm *vm, FreyaVmFrame *frame,
     freya_vm_push(vm, closure);
 }
 
-void freya_vm_call_value(FreyaVm *vm, FreyaVmFrame *frame,
-                         const FreyaChunk *chunk, FreyaSpan span) {
-    uint16_t argc = freya_vm_read_u16(chunk, &frame->ip);
+void freya_vm_call_value(FreyaVm *vm, uint16_t argc, FreyaSpan span) {
     FreyaValue closure = vm->stack[vm->stack_count - argc - 1];
     size_t index = (size_t)closure.array->items[0].int_value;
     size_t i;
@@ -437,10 +433,7 @@ static FreyaValue make_iterator_state(FreyaIteratorKind kind, size_t slots) {
     return state;
 }
 
-void freya_vm_make_iterator(FreyaVm *vm, FreyaVmFrame *frame,
-                            const FreyaChunk *chunk) {
-    uint8_t kind = chunk->code[frame->ip++];
-    uint16_t aux = freya_vm_read_u16(chunk, &frame->ip);
+void freya_vm_make_iterator(FreyaVm *vm, uint8_t kind, uint16_t aux) {
     FreyaValue source = freya_vm_pop(vm);
     FreyaValue state = make_iterator_state((FreyaIteratorKind)kind, 4);
     state.array->items[1] = source;
@@ -613,9 +606,8 @@ static int iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
     return 0;
 }
 
-void freya_vm_iter_next_op(FreyaVm *vm, FreyaVmFrame *frame,
-                           const FreyaChunk *chunk, FreyaSpan span) {
-    uint16_t enum_index = freya_vm_read_u16(chunk, &frame->ip);
+void freya_vm_iter_next_op(FreyaVm *vm, uint16_t enum_index,
+                           FreyaSpan span) {
     FreyaValue iterator = freya_vm_pop(vm);
     FreyaValue element;
     if (iter_next_raw(vm, iterator, span, &element)) {
@@ -710,13 +702,11 @@ static int find_substring(const char *haystack, size_t haystack_length,
 }
 
 void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
-                               const FreyaChunk *chunk, FreyaSpan span) {
-    uint16_t method_id = freya_vm_read_u16(chunk, &frame->ip);
-    uint16_t argc = freya_vm_read_u16(chunk, &frame->ip);
-    uint16_t writeback = freya_vm_read_u16(chunk, &frame->ip);
-    uint16_t aux = freya_vm_read_u16(chunk, &frame->ip);
-    FreyaCoreMethod method = (FreyaCoreMethod)method_id;
-    FreyaValue args[3];
+                               FreyaCoreMethod method, size_t argc,
+                               uint16_t writeback, uint16_t aux,
+                               FreyaSpan span) {
+    FreyaValue args[3] = {freya_value_void(), freya_value_void(),
+                          freya_value_void()};
     FreyaValue receiver;
     FreyaValue result = freya_value_void();
     size_t i;

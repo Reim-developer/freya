@@ -277,11 +277,8 @@ static uint64_t random_next(FreyaVm *vm) {
     return x * UINT64_C(2685821657736338717);
 }
 
-void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
-                       const FreyaChunk *chunk, FreyaSpan span) {
-    FreyaStdFn id = (FreyaStdFn)chunk->code[frame->ip++];
-    size_t argc = chunk->code[frame->ip++];
-    size_t enum_index = freya_vm_read_u16(chunk, &frame->ip);
+void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
+                       size_t enum_index, FreyaSpan span) {
     FreyaValue args[2];
     size_t i;
     for (i = argc; i > 0; i--) {

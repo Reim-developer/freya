@@ -1,5 +1,7 @@
 #include "vm/vm.h"
 
+#include "vm/bytecode.h"
+
 #include <string.h>
 
 static uint16_t peek_u16(const FreyaChunk *chunk, size_t offset) {
@@ -90,12 +92,13 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 function->arity, function->max_locals);
         while (offset < chunk->count) {
             size_t start = offset;
+            size_t length =
+                freya_bytecode_instruction_length(chunk, offset);
             FreyaOpcode opcode = (FreyaOpcode)chunk->code[offset++];
             fprintf(out, "  %04zu %-20s", start, freya_opcode_name(opcode));
             switch (opcode) {
             case FREYA_OPCODE_CONST: {
                 uint16_t index = peek_u16(chunk, offset);
-                offset += 2;
                 fprintf(out, " %u ; ", index);
                 print_constant(&chunk->constants[index], out);
                 break;
@@ -111,34 +114,29 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
             case FREYA_OPCODE_CALL_VALUE:
             case FREYA_OPCODE_ITER_NEXT:
                 fprintf(out, " %u", peek_u16(chunk, offset));
-                offset += 2;
                 break;
             case FREYA_OPCODE_JUMP:
             case FREYA_OPCODE_JUMP_IF_FALSE:
             case FREYA_OPCODE_JUMP_IF_FALSE_KEEP:
             case FREYA_OPCODE_JUMP_IF_TRUE_KEEP: {
                 int32_t jump = peek_i32(chunk, offset);
-                offset += 4;
                 fprintf(out, " %04zu",
-                        (size_t)((int64_t)offset + jump));
+                        (size_t)((int64_t)offset + 4 + jump));
                 break;
             }
             case FREYA_OPCODE_CALL: {
                 uint16_t index = peek_u16(chunk, offset);
                 uint16_t argc = peek_u16(chunk, offset + 2);
-                offset += 4;
                 fprintf(out, " %s/%u", program->functions[index].name, argc);
                 break;
             }
             case FREYA_OPCODE_CALL_BUILTIN:
                 fprintf(out, " %s/%u", builtin_name(chunk->code[offset]),
                         chunk->code[offset + 1]);
-                offset += 2;
                 break;
             case FREYA_OPCODE_MAKE_CLOSURE: {
                 uint16_t index = peek_u16(chunk, offset);
                 uint16_t captures = peek_u16(chunk, offset + 2);
-                offset += 4;
                 fprintf(out, " %s captures=%u",
                         program->functions[index].name, captures);
                 break;
@@ -146,7 +144,6 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
             case FREYA_OPCODE_MAKE_ITERATOR:
                 fprintf(out, " kind=%u aux=%u", chunk->code[offset],
                         peek_u16(chunk, offset + 1));
-                offset += 3;
                 break;
             case FREYA_OPCODE_CALL_STD: {
                 static const char *const std_names[] = {
@@ -161,7 +158,6 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                             : "?",
                         chunk->code[offset + 1],
                         peek_u16(chunk, offset + 2));
-                offset += 4;
                 break;
             }
             case FREYA_OPCODE_CALL_CORE_METHOD:
@@ -169,30 +165,25 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                         peek_u16(chunk, offset), peek_u16(chunk, offset + 2),
                         peek_u16(chunk, offset + 4),
                         peek_u16(chunk, offset + 6));
-                offset += 8;
                 break;
             case FREYA_OPCODE_BUILD_COLLECTION:
                 fprintf(out, " %s count=%u",
                         chunk->code[offset] ? "map" : "set",
                         peek_u16(chunk, offset + 1));
-                offset += 3;
                 break;
             case FREYA_OPCODE_FORMAT_VALUE:
                 fprintf(out, " width=%u precision=%u",
                         peek_u16(chunk, offset),
                         peek_u16(chunk, offset + 2));
-                offset += 4;
                 break;
             case FREYA_OPCODE_SLICE_ARRAY:
             case FREYA_OPCODE_SLICE_STRING:
             case FREYA_OPCODE_BUILD_RANGE:
                 fprintf(out, " %u", chunk->code[offset]);
-                offset += 1;
                 break;
             case FREYA_OPCODE_BUILD_ENUM: {
                 uint16_t index = peek_u16(chunk, offset);
                 uint16_t variant = peek_u16(chunk, offset + 2);
-                offset += 4;
                 fprintf(out, " %s variant=%u",
                         program->enums[index]->name, variant);
                 break;
@@ -201,7 +192,6 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 uint16_t index = peek_u16(chunk, offset);
                 uint16_t argc = peek_u16(chunk, offset + 2);
                 uint16_t slot = peek_u16(chunk, offset + 4);
-                offset += 6;
                 fprintf(out, " %s/%u writeback=%u",
                         program->functions[index].name, argc, slot);
                 break;
@@ -210,12 +200,10 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 uint16_t index = peek_u16(chunk, offset);
                 uint16_t count = peek_u16(chunk, offset + 2);
                 size_t i;
-                offset += 4;
                 fprintf(out, " %s fields=[", program->structs[index]->name);
                 for (i = 0; i < count; i++) {
                     fprintf(out, "%s%u", i == 0 ? "" : " ",
-                            peek_u16(chunk, offset));
-                    offset += 2;
+                            peek_u16(chunk, offset + 4 + i * 2));
                 }
                 fputc(']', out);
                 break;
@@ -224,12 +212,11 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 uint16_t root = peek_u16(chunk, offset);
                 uint16_t count = peek_u16(chunk, offset + 2);
                 size_t i;
-                offset += 4;
                 fprintf(out, " local=%u steps=[", root);
                 for (i = 0; i < count; i++) {
-                    uint8_t is_index = chunk->code[offset];
-                    uint16_t field = peek_u16(chunk, offset + 1);
-                    offset += 3;
+                    uint8_t is_index = chunk->code[offset + 4 + i * 3];
+                    uint16_t field =
+                        peek_u16(chunk, offset + 4 + i * 3 + 1);
                     if (is_index) {
                         fprintf(out, "%sindex", i == 0 ? "" : " ");
                     } else {
@@ -243,6 +230,7 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 break;
             }
             fprintf(out, " ; line %zu\n", chunk->spans[start].line);
+            offset = start + (length == 0 ? 1 : length);
         }
     }
 }

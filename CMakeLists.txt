@@ -28,6 +28,8 @@ add_library(freya_core STATIC
   src/compiler/monomorphize.c
   src/module/loader.c
   src/vm/vm.c
+  src/vm/vm_ops.c
+  src/vm/bytecode.c
   src/vm/vm_core.c
   src/vm/vm_std.c
   src/vm/vm_collection.c

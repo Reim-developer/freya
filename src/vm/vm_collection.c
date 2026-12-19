@@ -263,10 +263,8 @@ static FreyaValue collection_remove(FreyaValue *collection,
     return previous;
 }
 
-void freya_vm_build_collection(FreyaVm *vm, FreyaVmFrame *frame,
-                               const FreyaChunk *chunk) {
-    uint8_t is_map = chunk->code[frame->ip++];
-    uint16_t count = freya_vm_read_u16(chunk, &frame->ip);
+void freya_vm_build_collection(FreyaVm *vm, uint8_t is_map,
+                               uint16_t count) {
     FreyaValue collection =
         collection_new(is_map ? FREYA_TYPE_MAP : FREYA_TYPE_SET);
     size_t stride = is_map ? 2 : 1;
