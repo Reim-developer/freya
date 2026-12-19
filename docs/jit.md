@@ -24,8 +24,11 @@ all of the following hold:
   monomorphized generic instantiations.
 
 Functions using strings, arrays, structs, enums, ranges as values,
-slicing, membership, exponent, floor division, method calls, or
-builtins stay on the VM entirely. There is no partial native execution and no
+slicing, membership, exponent, floor division, method calls,
+builtins, closures or function values, captured `var` cells,
+iterator adapters, or core methods stay on the VM entirely. A
+scalar function called from a closure still compiles on its own;
+only the closure-containing function falls back, whole. There is no partial native execution and no
 deoptimization. Calls cross the boundary in both directions: native
 code calls VM functions through a helper, and VM code calls native
 functions directly, under one shared limit of 256 nested calls.

@@ -13,8 +13,10 @@ function, never an entry point.
 ```text
 module      = { import | declaration } ;
 import      = "import" string-literal "as" ident ;
-declaration = [ "pub" ] ( function | struct | enum )
+declaration = [ "pub" ] ( function | struct | enum | alias | const )
             | impl ;
+alias       = "type" ident "=" type ;
+const       = "const" ident ":" type "=" [ "-" ] literal ;
 function    = "function" ident [ type-params ]
               "(" [ params ] ")" "->" type ":" block "end" ;
 type-params = "<" ident { "," ident } ">" ;
@@ -29,7 +31,10 @@ impl        = "impl" [ type-params ] type ":"
 type        = base-type { "[" "]" } ;
 base-type   = "void" | "int" | "float" | "bool" | "string" | "range"
             | ident [ type-args ]
-            | ident "." ident [ type-args ] ;
+            | ident "." ident [ type-args ]
+            | "fn" "(" [ type { "," type } ] ")" "->" type
+            | "Iterator" "<" type ">"
+            | "(" type ")" ;
 type-args   = "<" type { "," type } ">" ;
 ```
 
@@ -37,6 +42,16 @@ Functions and structs are visible regardless of definition order
 within their module. A struct must declare at least one field and must
 not contain itself by value; containing itself through an array is
 allowed.
+
+A type alias is a non-generic name for another type, expanded during
+checking; recursive aliases are an error. A constant has an `int`,
+`float`, `bool`, or `string` type and a literal value (a leading `-`
+is allowed on numeric literals); it is read like an immutable
+variable and cannot be assigned or captured mutably. The names
+`Option`, `Result`, `Pair`, `Iterator`, `Some`, `None`, `Ok`, and
+`Err` are reserved for the builtin types and variants below. An
+array of functions needs parentheses, `(fn(int) -> int)[]`, because
+`fn(int) -> int[]` is a function returning an array.
 
 ## Modules
 
@@ -52,11 +67,13 @@ end
   and must end in `.frey`. Absolute paths are rejected. There are no
   search paths and no package manager.
 - Declarations are private to their module by default. `pub function`,
-  `pub struct`, and `pub enum` export a declaration. Impl blocks are
+  `pub struct`, `pub enum`, `pub type`, and `pub const` export a
+  declaration. Impl blocks are
   not exported as declarations; methods travel with the receiver type,
   so a `pub struct` iterator can be used by importing modules.
 - Imported declarations are reached only through the module alias:
-  `math.add(1, 2)`, `math.Box<int>`, `math.Box<int> { value: 1 }`.
+  `math.add(1, 2)`, `math.Box<int>`, `math.Box<int> { value: 1 }`,
+  `math.LIMIT`, `let f: math.IntFn = math.double`.
   Unqualified imported names do not leak into the importing module.
   There is no re-export: a module cannot forward another module's
   declarations.
@@ -90,7 +107,7 @@ end
 
 - A function or struct may declare type parameters in angle brackets
   after its name. Multiple type parameters are supported, as in
-  `struct Pair<A, B>:`. Type arguments may nest:
+  `struct Duo<A, B>:`. Type arguments may nest:
   `Box<Box<int>>`, `identity<int[]>`, `Box<T>[]`.
 - Type arguments are always explicit at call, construction, and
   annotation sites. There is no type argument inference: omitting the
@@ -110,7 +127,7 @@ end
 - A type parameter must not be declared twice, and must not shadow a
   builtin type, a struct type, or an enum type. `main` must not be
   generic. Generic enums and generic impl blocks follow the same
-  rules: `enum Result<T>:`, `impl<T> Repeat<T>:`.
+  rules: `enum Outcome<T>:`, `impl<T> Repeat<T>:`.
 - Generic functions and structs are compiled by monomorphization:
   each distinct concrete instantiation becomes its own function or
   struct layout, named for example `identity<int>` or
@@ -154,8 +171,9 @@ return    = "return" [ expr ] ;
 ```
 
 Statements are terminated by a newline. An expression may continue on
-the next line after a binary operator, `=`, or inside `()`, `[]`, and
-`{}`. Indentation carries no meaning. Comments start with `#` and run
+the next line after a binary operator, `=`, inside `()`, `[]`, and
+`{}`, or before a `.method` in a chain. Indentation carries no
+meaning. Comments start with `#` and run
 to the end of the line.
 
 The `for` loop iterates arrays, strings, ranges, and user-defined
@@ -207,7 +225,10 @@ primary     = int-literal | float-literal | string-literal
             | "match" expr "{" pattern "=>" expr
               { "," pattern "=>" expr } "}"
             | "[" [ expr { "," expr } ] "]"
+            | lambda
             | "(" expr ")" ;
+lambda      = "fn" "(" [ params ] ")" "->" type
+              ( "=>" expr | ":" block "end" ) ;
 field-inits = ident ":" expr { "," ident ":" expr } ;
 ```
 
@@ -323,7 +344,15 @@ bytes.
 - Builtins: `print` takes one `int`, `float`, `bool`, or `string` and
   returns `void`; `len` takes a string, array, or range and returns
   `int`; `int` converts `float` to `int` by truncation; `float`
-  converts `int` to `float`.
+  converts `int` to `float`. `assert(condition)` and
+  `assert(condition, message)` return `void` and raise a runtime
+  error carrying the message when the condition is false. `abs`,
+  `min`, and `max` take two matching `int` or two matching `float`
+  values (`abs` takes one); `sqrt`, `floor`, and `ceil` take one
+  `float` and return `float` (`floor` and `ceil` return integral
+  floats, not `int`); `pow` takes two `float` values. `sqrt` of a
+  negative value is a runtime error. Int power remains the `**`
+  operator.
 
 ## Enums, Option, and match
 
@@ -333,7 +362,7 @@ enum Shape:
 	Point
 end
 
-enum Result<T>:
+enum Outcome<T>:
 	Ok(T)
 	Err(string)
 end
@@ -341,16 +370,21 @@ end
 
 - A variant carries zero or one payload value. Construction is
   qualified: `Shape::Circle(1.5)`, `Shape::Point`,
-  `Result<int>::Ok(7)`, and across modules `shapes.Shape::Circle(1.5)`
+  `Outcome<int>::Ok(7)`, and across modules `shapes.Shape::Circle(1.5)`
   for a `pub enum`. Generic type arguments are explicit, as with
   structs, except for the builtin `Option<T>` below.
-- `Option<T>` is builtin with variants `Some(T)` and `None`. The
-  names `Option`, `Some`, and `None` are reserved. Construction is
-  `Some(value)` and `None`; the type argument is inferred from an
-  annotated `Option<T>` context (annotation, parameter, return, or
-  field), or written explicitly: `Some<int>(1)`, `None<int>()`.
-  Without a context and without explicit type arguments, `None` is a
-  type error.
+- `Option<T>` is builtin with variants `Some(T)` and `None`, and
+  `Result<T, E>` is builtin with variants `Ok(T)` and `Err(E)`.
+  Construction is `Some(value)`, `None`, `Ok(value)`, and
+  `Err(error)`; type arguments come from an annotated context
+  (annotation, parameter, return, or field) or are written
+  explicitly: `Some<int>(1)`, `None<int>()`,
+  `Ok<int, string>(1)`. `Some(value)` also infers `T` from the
+  payload with no context. Without a context and without explicit
+  type arguments, `None`, `Ok`, and `Err` are type errors, because
+  the missing type argument cannot be inferred.
+- `Pair<A, B>` is a builtin generic struct with fields `first` and
+  `second`. It is the element type of `enumerate` and `zip`.
 - `match` is an expression with `=>` arms and a statement with
   colon/`end` arms. Patterns name a variant, optionally qualified,
   and bind the payload to a new immutable variable, or discard it
@@ -412,9 +446,138 @@ end
   affect the loop, and arrays cannot grow, so the length never
   changes under the loop. Strings are immutable. A user iterator's
   state is whatever its `next` method does.
-- Iterator adapters such as `map` and `filter` require closures or
-  function values, which freya does not have yet; they are future
-  work and are not faked with special syntax.
+- A user-defined impl method takes precedence over a core method of
+  the same name on the same receiver type. Calling a struct field
+  that holds a function value uses method-call syntax:
+  `holder.callback(1)`.
+
+## Closures and function values
+
+```text
+function make_counter(start: int) -> fn() -> int:
+	var count: int = start
+	return fn() -> int:
+		count += 1
+		return count
+	end
+end
+```
+
+- A function type is `fn(param-types) -> return-type`. A lambda is
+  `fn(params) -> type => expr` or `fn(params) -> type:` block `end`;
+  parameter and return annotations are required, as everywhere.
+  Lambda parameters may be `var` (a mutable local copy).
+- A named function is a value of its function type:
+  `let f: fn(int) -> int = double`. A generic function used as a
+  value requires explicit type arguments: `identity<int>`. Calling
+  a function value checks arity and argument types exactly like a
+  named call. Function values can be stored in arrays, struct
+  fields, and enum payloads, passed, and returned.
+- Capture semantics are explicit. An immutable binding (`let`,
+  parameter, loop variable, match binding) is captured by value:
+  the closure holds a copy made at creation (for heap values, a
+  retained reference to the same array or string). A `var` binding
+  is captured through a shared cell: assignment inside the closure
+  is visible in the enclosing scope and in every other closure
+  capturing the same `var`, and assignment outside is visible
+  inside. Nested lambdas capture through intermediate lambdas.
+- A recursive closure is written through a `var`:
+  `var fact: fn(int) -> int = fn(n: int) -> int => ... fact(n - 1)`.
+  The cell exists before the closure is created.
+- Closure environments are heap values under the same reference
+  counting and cycle collection as arrays: a closure capturing an
+  array that contains the closure forms a collectable cycle.
+
+## Iterator adapters
+
+Adapters are methods on arrays, strings, ranges, `Iterator<T>`, and
+user iterators. The transforming adapters are lazy: they build an
+`Iterator<T>` value and run no user code until a terminal operation
+or `for` pulls elements.
+
+| Method | Result | Meaning |
+| --- | --- | --- |
+| `map(fn(T) -> U)` | `Iterator<U>` | Apply the function per element. |
+| `filter(fn(T) -> bool)` | `Iterator<T>` | Keep elements passing the predicate. |
+| `take(int)` | `Iterator<T>` | At most that many elements; a negative count yields none. |
+| `skip(int)` | `Iterator<T>` | Drop that many elements; a negative count drops none. |
+| `enumerate()` | `Iterator<Pair<int, T>>` | Pair each element with its index from 0. |
+| `zip(iterable)` | `Iterator<Pair<T, U>>` | Pair elements; stops at the shorter side. |
+| `collect()` | `T[]` | Consume into a new array. |
+| `count()` | `int` | Consume and count. |
+| `sum()` | `int` or `float` | Consume and add; element type must be numeric. |
+| `any(fn(T) -> bool)` | `bool` | Short-circuits on the first true. |
+| `all(fn(T) -> bool)` | `bool` | Short-circuits on the first false. |
+| `find(fn(T) -> bool)` | `Option<T>` | First matching element, short-circuiting. |
+| `for_each(fn(T) -> void)` | `void` | Call per element. |
+| `fold(init, fn(A, T) -> A)` | `A` | Left fold with an explicit initial value; `reduce` is an alias with the same signature. |
+
+- Laziness is observable: the `map` function is not called until
+  consumption, and `take` on an infinite user iterator terminates.
+- An `Iterator<T>` value is a shared cursor. Aliasing it shares the
+  position: consuming through one alias advances the other. A
+  consumed iterator stays consumed; build a new adapter chain to
+  iterate again.
+- Source capture follows `for`: an array or string source and its
+  length are captured when the adapter is built, elements are read
+  live by index, and reassigning the source variable does not
+  affect the adapter. A user-iterator source is copied into the
+  adapter; advancing the adapter does not write back to the
+  original variable, unlike direct `for` over a named iterator.
+- `for x: T in iterator:` consumes an `Iterator<T>` directly.
+  Adapter element types are inferred from the receiver and the
+  closure types; there are no explicit type arguments on adapters.
+
+## Core methods
+
+- `Option<T>`: `is_some()`, `is_none()`, `unwrap_or(default)`,
+  `expect(message)` (runtime error carrying the message on `None`),
+  `map(fn(T) -> U) -> Option<U>`, and
+  `and_then(fn(T) -> Option<U>) -> Option<U>`.
+- `Result<T, E>`: `is_ok()`, `is_err()`, `unwrap_or(default)`,
+  `expect(message)`, `map(fn(T) -> U) -> Result<U, E>`, and
+  `and_then(fn(T) -> Result<U, E>) -> Result<U, E>`.
+- Arrays: `push(value)`, `pop() -> Option<T>`,
+  `insert(index, value)`, `remove(index) -> Option<T>`,
+  `contains(value)` (scalar elements), `sort()` for `int`, `float`,
+  or `string` elements, `sort(fn(T, T) -> int)` with a comparator
+  returning negative/zero/positive, `reverse()`, and
+  `join(separator)` on `string[]`. Sorting is stable: equal
+  elements keep their original order. `pop` on an empty array and
+  `remove` out of range return `None`; `insert` out of range is a
+  runtime error. The mutating methods (`push`, `pop`, `insert`,
+  `remove`, `sort`, `reverse`) require a mutable variable receiver
+  and write back a newly allocated array, so other aliases of the
+  old array do not observe the mutation. `sort` and `reverse` also
+  return the receiver array, so `words.sort().join(", ")` chains.
+- Strings (byte semantics throughout): `split(separator) -> string[]`,
+  `trim()`, `starts_with(prefix)`, `ends_with(suffix)`,
+  `contains(needle)`, `replace(old, new)`, ASCII `upper()` and
+  `lower()`, `parse_int() -> Result<int, string>`, and
+  `parse_float() -> Result<float, string>`. Splitting on an empty
+  separator yields one-byte strings, and the empty string split on
+  an empty separator yields an empty array; otherwise empty parts
+  are kept, so `"".split(",")` is one empty string. Replacing an
+  empty needle returns the original string. Parsing is strict and
+  whole-string: surrounding spaces, trailing characters, overflow,
+  and non-finite float spellings such as `nan` are `Err` values
+  (`"invalid int"` / `"invalid float"`), never runtime errors.
+
+## Deliberately absent
+
+- String interpolation: concatenation with `+` and explicit
+  conversion is the one form; interpolation would need a formatting
+  language inside literals.
+- Tuples and destructuring: `Pair<A, B>` covers the two-value case
+  with named fields; general tuples would need a second aggregate
+  type beside structs.
+- Default, named, and variadic arguments: every call passes every
+  argument explicitly, matching the explicit-semantics rule.
+- Traits and constraints beyond the structural iterator protocol,
+  and operator overloading: generic code passes behavior as closure
+  arguments instead.
+- Async, FFI, a package manager, and multithreading are out of
+  scope for this version.
 
 ## Deliberately absent operators
 
@@ -445,7 +608,9 @@ end
 - `print` writes the value followed by a newline. `bool` prints as
   `true` or `false`. `float` prints with the equivalent of C `%.15g`,
   so `3.0` prints as `3`.
-- Heap values (strings, arrays, and struct field storage) are
+- Heap values (strings, arrays, struct field storage, closure
+  environments, iterator adapter state, and captured `var` cells)
+  are
   reference-counted and released deterministically when their last
   reference goes away: at scope exit, on reassignment, and when a
   containing array or struct is released. Scalars are not heap

@@ -58,7 +58,7 @@ on the right.
 | JUMP_IF_FALSE_KEEP | i32 offset | `bool -> bool` | Jump when false, keeping the value (short-circuit `and`). |
 | JUMP_IF_TRUE_KEEP | i32 offset | `bool -> bool` | Jump when true, keeping the value (short-circuit `or`). |
 | CALL | u16 function, u16 argc | `arg... -> value` | Call a function; arguments become its first locals. |
-| CALL_BUILTIN | u8 builtin | `value -> value` | Call `print`, `len`, `int`, or `float`. |
+| CALL_BUILTIN | u8 builtin, u8 argc | `arg... -> value` | Call a builtin: `print`, `len`, `int`, `float`, `assert`, or a math builtin. |
 | RETURN | | `value ->` | Release frame locals and return value to the caller. |
 | BUILD_ARRAY | u16 count | `value... -> array` | Build an array from count values, in order. |
 | BUILD_STRUCT | u16 struct, u16 count, count u16 field indexes | `value... -> struct` | Build a struct; values are in source order and each field index says where it lands. |
@@ -84,6 +84,13 @@ on the right.
 | EQ_ENUM, NE_ENUM | | `enum enum -> bool` | Variant and scalar payload equality. |
 | EQ_RANGE, NE_RANGE | | `range range -> bool` | Range equality. |
 | CALL_METHOD | u16 function, u16 argc, u16 writeback slot | `arg... -> value` | Call an impl method; on return, local 0 (`self`) is copied back into the caller's writeback slot, or discarded when the slot is 0xFFFF. |
+| MAKE_CELL | | `value -> cell` | Box a captured `var` value in a shared cell. Only `var` bindings captured by a lambda are boxed. |
+| LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `var` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
+| MAKE_CLOSURE | u16 function, u16 capture count | `capture... -> closure` | Build a closure value: function index plus captured values (cells for `var` captures, copies otherwise). A named function value is a closure with zero captures. |
+| CALL_VALUE | u16 argc | `closure arg... -> value` | Call a closure; captures become locals after the parameters. |
+| MAKE_ITERATOR | u8 source kind, u16 aux | `source -> iterator` | Wrap an array, string, range, or user iterator (aux is the `next` function index) as lazy adapter state. |
+| ITER_NEXT | u16 enum | `iterator -> Option<T>` | Pull one element from adapter state; the operand is the concrete `Option<T>` enum index. |
+| CALL_CORE_METHOD | u16 method, u16 argc, u16 writeback slot, u16 aux | `receiver arg... -> value` | Call a builtin iterator, Option/Result, array, or string method. The writeback slot receives the mutated array for mutating array methods (0xFFFF when none); aux is the concrete enum or `Pair` struct index the result needs. |
 
 ## Compilation notes
 
@@ -107,6 +114,17 @@ on the right.
   plain comparison, keeping it JIT-eligible. Other iterables hold
   the iterable and length in hidden locals; a user iterator calls
   `next` through CALL_METHOD each iteration and ends on `None`.
+- Lambdas compile to ordinary functions whose captures are extra
+  locals after the parameters. Only a `var` that a lambda captures
+  is boxed in a cell (MAKE_CELL at declaration, or at function
+  entry for a captured `var` parameter); uncaptured `var` locals
+  stay plain slots, so scalar loops remain JIT-eligible.
+- Adapter state is a heap value with the same ownership rules as an
+  array: source, position, and any closure or nested iterator are
+  owned slots, so reference counting and cycle collection cover
+  adapter chains. Terminal adapter operations and core methods run
+  in the VM core-method handler, which calls closures and user
+  `next` methods synchronously under the shared frame limit.
 
 ## Baseline JIT
 

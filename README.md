@@ -29,6 +29,9 @@ freya disasm examples/fib.frey
 freya run examples/generics/main.frey
 freya run examples/operators.frey
 freya run examples/iterators.frey
+freya run examples/closures.frey
+freya run examples/adapters.frey
+freya run examples/core.frey
 ```
 
 `run` type-checks, compiles, and executes `main`;
@@ -49,18 +52,44 @@ ctest --test-dir build
 ## Language summary
 
 - Types: `int` (64-bit), `float` (double), `bool`, `string`, `void`,
-  `range`, arrays `T[]`, user `struct` types, and user `enum` types
-  with payload variants. `Option<T>` with `Some`/`None` is builtin.
-  `void` is an ordinary type, valid as a function return type.
-- Generics: `struct Box<T>:`, `enum Result<T>:`, `impl<T> Repeat<T>:`,
+  `range`, arrays `T[]`, function types `fn(int) -> int`, lazy
+  `Iterator<T>`, user `struct` types, and user `enum` types with
+  payload variants. `Option<T>`, `Result<T, E>`, and
+  `Pair<A, B>` are builtin. An array of functions is written
+  `(fn(int) -> int)[]`. `void` is an ordinary type, valid as a
+  function return type.
+- Generics: `struct Box<T>:`, `enum Shape<T>:`, `impl<T> Repeat<T>:`,
   and `function identity<T>(value: T) -> T:`,
   instantiated with explicit type arguments (`Box<int>`,
   `identity<int>(42)`); there is no type argument inference and no
   constraint or trait system. Compilation is by monomorphization.
 - Modules: `import "math.frey" as math`, declarations private by
-  default, `pub` exports, qualified access `math.add(1, 2)`. Import
-  paths are relative to the importing file; import cycles are an
-  error. See [examples/generics/](examples/generics/).
+  default, `pub` exports, qualified access `math.add(1, 2)`.
+  Functions, constants, and type aliases cross modules the same way.
+  Import paths are relative to the importing file; import cycles are
+  an error. See [examples/generics/](examples/generics/).
+- Closures: `fn(x: int) -> int => x + 1` or a block lambda ending in
+  `end`. Named functions are values (`let f: fn(int) -> int = double`;
+  generic functions need explicit type arguments, `identity<int>`).
+  Immutable captures copy at creation; `var` captures share one cell,
+  so mutation is visible outside and across closures. Closures escape,
+  and cycles through closure environments are collected.
+- Iterator adapters are lazy methods on arrays, strings, ranges,
+  `Iterator<T>`, and user iterators: `map`, `filter`, `take`, `skip`,
+  `enumerate`, and `zip` build an `Iterator<T>`; `collect`, `count`,
+  `sum`, `any`, `all`, `find`, `for_each`, and `fold`/`reduce` consume it.
+  `for` also iterates an `Iterator<T>` directly.
+- Core methods cover `Option`/`Result` (`is_some`, `is_none`,
+  `is_ok`, `is_err`, `unwrap_or`, `expect`, `map`, `and_then`),
+  arrays (`push`, `pop`, `insert`, `remove`, `contains`, stable
+  `sort`, `reverse`, `join`), and strings (`split`, `trim`,
+  `starts_with`, `ends_with`, `contains`, `replace`, ASCII
+  `upper`/`lower`, `parse_int`, `parse_float`). Mutating array
+  methods require a `var` receiver and write back a new array;
+  aliases do not observe the mutation. `sort` and `reverse` also
+  return the receiver array for chaining.
+- Constants (`const LIMIT: int = 100`, literal values only) and
+  non-generic type aliases (`type Scores = int[]`) are declarations.
 - `let` declares an immutable variable, `var` a mutable one; a `var`
   parameter is a mutable local copy, and `var self` in a method
   writes back to the receiver. Type annotations are required; there
@@ -83,9 +112,12 @@ ctest --test-dir build
   goes away, and unreachable reference cycles are reclaimed without
   user action. No weak references are needed for correctness.
 - Builtins: `print(value)`, `len(array_string_or_range)`, `int(float)`,
-  and `float(int)`.
+  `float(int)`, `assert(bool)` and `assert(bool, string)`, and math
+  `abs`, `min`, `max` (int or float), `sqrt`, `floor`, `ceil`, and
+  `pow` (float).
 - Comments start with `#`. Statements end at a newline; an expression
-  may continue on the next line after an operator or inside brackets.
+  may continue on the next line after an operator, inside brackets,
+  or before a `.method` in a chain.
 
 The full grammar and typing rules are in
 [docs/grammar.md](docs/grammar.md), and the bytecode instruction set
