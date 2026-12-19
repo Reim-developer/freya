@@ -29,8 +29,10 @@ Functions using strings (including interpolation), arrays, structs,
 tuples, enums (including `?` propagation), ranges as values,
 slicing, membership, exponent, floor division, method calls,
 builtins, std calls, variadic parameters, closures or function
-values, captured `var` cells, iterator adapters, or core methods
-stay on the VM entirely. Default and named arguments compile to
+values, captured `var` cells, iterator adapters, core methods,
+or generators (`YIELD` and any function returning `Iterator<T>`)
+stay on the VM entirely. A scalar function called from a
+generator body still compiles on its own. Default and named arguments compile to
 ordinary positional scalar calls and do not affect eligibility. A
 scalar function called from a closure still compiles on its own;
 only the closure-containing function falls back, whole. There is no partial native execution and no

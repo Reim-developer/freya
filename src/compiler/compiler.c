@@ -2179,6 +2179,10 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
         }
         break;
     }
+    case FREYA_STMT_YIELD:
+        compile_expr(compiler, stmt->expr);
+        emit_op(compiler, FREYA_OPCODE_YIELD, stmt->span);
+        break;
     case FREYA_STMT_RETURN:
         if (stmt->expr != NULL) {
             compile_expr(compiler, stmt->expr);
@@ -2212,6 +2216,7 @@ static void compile_function(Compiler *compiler,
     out->arity = function->params.count;
     out->capture_count = function->captures.count;
     out->return_kind = function->return_type->kind;
+    out->is_generator = function->is_generator;
     out->param_kinds = (FreyaTypeKind *)xrealloc(
         NULL, (out->arity == 0 ? 1 : out->arity) * sizeof *out->param_kinds);
     for (i = 0; i < function->params.count; i++) {

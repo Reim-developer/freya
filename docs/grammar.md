@@ -13,8 +13,10 @@ function, never an entry point.
 ```text
 module      = { import | declaration } ;
 import      = "import" string-literal "as" ident ;
-declaration = [ "pub" ] ( function | struct | enum | alias | const )
+declaration = [ "pub" ] ( function | generator-function | struct
+            | enum | alias | const )
             | impl ;
+generator-function = "generator" function ;
 alias       = "type" ident "=" type ;
 const       = "const" ident ":" type "=" [ "-" ] literal ;
 function    = "function" ident [ type-params ]
@@ -162,7 +164,8 @@ end
 block     = { statement } ;
 statement = let | var | assign | compound | incdec | expr-stmt
           | if | while | for | match-stmt
-          | "break" | "continue" | return ;
+          | "break" | "continue" | return | yield ;
+yield     = "yield" expr ;
 let       = "let" ident ":" type "=" expr
           | "let" "(" bindings ")" "=" expr ;
 var       = "var" ident ":" type "=" expr
@@ -249,7 +252,9 @@ primary     = int-literal | float-literal | string-literal
             | "(" expr ")"
             | "(" expr "," [ expr { "," expr } [ "," ] ] ")" ;
 lambda      = "fn" "(" [ params ] ")" "->" type
-              ( "=>" expr | ":" block "end" ) ;
+              ( "=>" expr | ":" block "end" )
+            | "generator" "fn" "(" [ params ] ")" "->" type
+              ":" block "end" ;
 field-inits = ident ":" expr { "," ident ":" expr } ;
 args        = arg { "," arg } ;
 arg         = [ ident ":" ] expr ;
@@ -866,6 +871,73 @@ or `for` pulls elements.
 - `for x: T in iterator:` consumes an `Iterator<T>` directly.
   Adapter element types are inferred from the receiver and the
   closure types; there are no explicit type arguments on adapters.
+
+## Generators
+
+```text
+generator function fibonacci() -> Iterator<int>:
+	var a: int = 0
+	var b: int = 1
+	while true:
+		yield a
+		let next: int = a + b
+		a = b
+		b = next
+	end
+end
+
+function main() -> void:
+	print(fibonacci().take(7).sum())
+end
+```
+
+- A generator is declared explicitly: `generator function` at the
+  top level (optionally `pub`, and generic, with default, named, and
+  variadic parameters like any function) or `generator fn` for a
+  block lambda. It must return `Iterator<T>`; the `yield` operand
+  must have type `T`. `yield` is a statement, not an expression,
+  and is valid only directly in a generator body: a nested ordinary
+  lambda cannot yield for its enclosing generator, and methods
+  (inherent, trait, and default) cannot be generators. The words
+  `generator` and `yield` are reserved.
+- Calling a generator runs no body code. It packages the arguments
+  (and, for a lambda, its captures, under the ordinary capture
+  rules) into a lazy `Iterator<T>` value with the shared-cursor
+  aliasing of every iterator. The body starts on the first pull and
+  suspends at each `yield`, resuming after it on the next pull.
+  Locals, loop state, and match state survive suspension exactly.
+  Functions, closures, adapters, and other generators may be used
+  freely inside the body; nested generators compose through `for`
+  and the adapter terminals.
+- Bare `return` or falling off the end ends iteration; returning a
+  value is a type error. An exhausted generator stays exhausted:
+  further pulls produce no elements. `?` cannot appear in a
+  generator, because there is no `Option`/`Result` return to
+  propagate through; match on the value instead.
+- Dropping a suspended generator (scope exit, reassignment, early
+  `break`, or a `take` adapter that stops pulling) releases its
+  suspended locals deterministically when the last reference goes
+  away. Suspended locals are ordinary heap-graph edges, so a cycle
+  through generator locals (for example a local array holding the
+  generator itself) is collected after the drop, exactly like any
+  other cycle. While a generator is running its locals are VM
+  stack roots and are never collected.
+- A runtime error inside a generator propagates to the pull that
+  resumed it, with the location inside the generator; elements
+  already yielded stay yielded, and the generator is done.
+  `std.exit` inside a generator exits the program, unwinding and
+  releasing every live value. Pulling a generator from inside its
+  own body (through an alias) is a runtime error, never a reentrant
+  resume. Generator nesting counts toward the 256 nested-call
+  limit. Generators are single-threaded and cooperative: there is
+  no async, no `yield` value sent back in, and no delegation
+  syntax; compose with `for` and adapters.
+- A generator used as a value has the ordinary function type
+  `fn(params) -> Iterator<T>` (defaults not applied, variadic
+  parameters taking the collected array, as for every function
+  value); calling the value creates a fresh generator. Generator
+  bodies never run as JIT native code (see docs/jit.md); scalar
+  functions they call still compile on their own.
 
 ## Collections
 

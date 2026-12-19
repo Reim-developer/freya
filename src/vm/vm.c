@@ -817,6 +817,13 @@ int freya_vm_enter_function(Vm *vm, size_t index, size_t argc,
         return 0;
     }
     vm->call_counts[index]++;
+    if (callee->is_generator) {
+        /* Calling a generator never runs its body and never enters
+           native code: it packages the arguments (and captures) as a
+           suspended Iterator value. */
+        freya_vm_make_generator(vm, index, argc, closure_env);
+        return 1;
+    }
     if (closure_env == NULL) {
         freya_vm_maybe_compile(vm, index);
         if (vm->jit_codes[index] != NULL) {
@@ -1149,7 +1156,8 @@ static inline void exec_build_enum(Vm *vm, Frame *frame,
 }
 
 void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
-    while (vm->frame_count > stop_frame_count && !vm->failed) {
+    while (vm->frame_count > stop_frame_count && !vm->failed &&
+           !vm->suspended) {
         Frame *frame = &vm->frames[vm->frame_count - 1];
         const FreyaChunk *chunk = &frame->function->chunk;
         size_t offset = frame->ip;
@@ -1503,6 +1511,21 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_STORE_PATH:
             store_path(vm, frame, chunk, &frame->ip, span);
             break;
+        case FREYA_OPCODE_YIELD:
+            if (vm->frame_count != 1 ||
+                !frame->function->is_generator) {
+                /* The checker only emits YIELD in a generator body,
+                   where the generator frame is the sole frame at a
+                   statement boundary. Anything else is corrupt
+                   bytecode, never a user program. */
+                freya_value_release(freya_vm_pop(vm));
+                freya_vm_runtime_error(vm, span,
+                                       "yield outside a generator");
+            } else {
+                vm->yield_value = freya_vm_pop(vm);
+                vm->suspended = 1;
+            }
+            break;
         case FREYA_OPCODE_COUNT:
         default:
             freya_vm_runtime_error(vm, span, "invalid bytecode instruction");
@@ -1528,6 +1551,7 @@ int freya_vm_run_with_options(FreyaArena *arena,
     vm.options = options;
     vm.stats = stats;
     vm.result = freya_value_void();
+    vm.yield_value = freya_value_void();
     vm.rng_state = UINT64_C(0x9E3779B97F4A7C15);
     vm.jit_ctx.vm = &vm;
     if (stats != NULL) {

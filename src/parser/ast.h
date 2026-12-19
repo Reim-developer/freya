@@ -290,7 +290,8 @@ typedef enum {
     FREYA_STMT_BREAK,
     FREYA_STMT_CONTINUE,
     FREYA_STMT_RETURN,
-    FREYA_STMT_MATCH
+    FREYA_STMT_MATCH,
+    FREYA_STMT_YIELD
 } FreyaStmtKind;
 
 typedef struct {
@@ -357,6 +358,7 @@ struct FreyaFunction {
     FreyaVec body; /* FreyaStmt* */
     int is_method; /* lowered impl method: self writes back */
     int is_lambda;
+    int is_generator; /* generator function/lambda: yield, Iterator<T> */
     int has_body; /* 0 for a trait method signature without a default */
 };
 

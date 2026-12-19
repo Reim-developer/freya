@@ -121,7 +121,8 @@
     X(BUILD_COLLECTION, COLLECTION)                                           \
     X(EQ_COLLECTION, NONE)                                                    \
     X(CONTAINS_COLLECTION, NONE)                                              \
-    X(CALL_STD, STD)
+    X(CALL_STD, STD)                                                          \
+    X(YIELD, NONE)
 
 typedef enum {
 #define FREYA_OPCODE_ENUM(name, operand) FREYA_OPCODE_##name,
@@ -163,7 +164,8 @@ typedef enum {
     FREYA_ITER_TAKE,
     FREYA_ITER_SKIP,
     FREYA_ITER_ENUMERATE,
-    FREYA_ITER_ZIP
+    FREYA_ITER_ZIP,
+    FREYA_ITER_GENERATOR
 } FreyaIteratorKind;
 
 typedef enum {
@@ -255,6 +257,7 @@ typedef struct {
     size_t capture_count;
     FreyaTypeKind *param_kinds; /* arity entries, owned */
     FreyaTypeKind return_kind;
+    int is_generator; /* calling creates a generator, body deferred */
     size_t max_locals;
     FreyaChunk chunk;
 } FreyaCompiledFunction;

@@ -1,0 +1,24 @@
+# Generators: lazy Iterator<T> values produced with yield.
+generator function fibonacci() -> Iterator<int>:
+	var a: int = 0
+	var b: int = 1
+	while true:
+		yield a
+		let next: int = a + b
+		a = b
+		b = next
+	end
+end
+
+generator function squares(limit: int) -> Iterator<int>:
+	for i: int in 0..limit:
+		yield i * i
+	end
+end
+
+function main() -> void:
+	print(fibonacci().take(7).sum())
+	for x: int in squares(4):
+		print(x)
+	end
+end

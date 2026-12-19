@@ -531,6 +531,8 @@ static int iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
         freya_value_release(result);
         return 1;
     }
+    case FREYA_ITER_GENERATOR:
+        return freya_vm_generator_next(vm, iterator, span, out);
     case FREYA_ITER_MAP: {
         FreyaValue element;
         FreyaValue closure = state->items[2];

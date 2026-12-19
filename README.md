@@ -38,6 +38,7 @@ freya run examples/arguments.frey
 freya run examples/interpolation.frey
 freya run examples/stdlib.frey
 freya run examples/reexport/main.frey
+freya run examples/generators.frey
 ```
 
 `run` type-checks, compiles, and executes `main`;
@@ -107,6 +108,14 @@ ctest --test-dir build
   `enumerate`, and `zip` build an `Iterator<T>`; `collect`, `count`,
   `sum`, `any`, `all`, `find`, `for_each`, and `fold`/`reduce` consume it.
   `for` also iterates an `Iterator<T>` directly.
+- Generators are explicit: `generator function f(...) ->
+  Iterator<T>:` (or a `generator fn` block lambda) suspends at
+  `yield value` statements. Calling one runs no body code; it
+  returns a lazy shared-cursor `Iterator<T>` that composes with
+  `for` and every adapter, so `fibonacci().take(7).sum()`
+  terminates on an infinite generator. Bare `return` ends
+  iteration, dropping a suspended generator releases its locals,
+  and cycles through generator locals are collected.
 - Postfix `expr?` propagates `None`/`Err` from the enclosing
   function, which must return a matching `Option`/`Result` type.
   It is written adjacent to its operand (`f()?`); the conditional

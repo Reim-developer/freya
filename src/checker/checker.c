@@ -880,7 +880,36 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             freya_checker_diag(checker, stmt->span, "continue outside a loop");
         }
         return 0;
+    case FREYA_STMT_YIELD:
+        if (checker->yield_type == NULL) {
+            freya_checker_diag(
+                checker, stmt->span,
+                "yield outside a generator function or generator "
+                "lambda; declare it with 'generator function' (or "
+                "'generator fn') returning Iterator<T>");
+            freya_checker_check_expr(checker, stmt->expr, NULL);
+        } else {
+            FreyaType *actual = freya_checker_check_expr(
+                checker, stmt->expr, checker->yield_type);
+            freya_checker_expect_type(checker, stmt->expr->span,
+                                      checker->yield_type, actual,
+                                      "yield type mismatch");
+        }
+        return 0;
     case FREYA_STMT_RETURN:
+        if (checker->yield_type != NULL) {
+            /* Generator: bare return ends iteration; a value is
+               produced with yield, never returned. */
+            if (stmt->expr != NULL) {
+                freya_checker_diag(
+                    checker, stmt->span,
+                    "a generator cannot return a value; use 'yield "
+                    "value' to produce elements and bare 'return' to "
+                    "end iteration");
+                freya_checker_check_expr(checker, stmt->expr, NULL);
+            }
+            return 1;
+        }
         if (checker->return_type->kind == FREYA_TYPE_VOID) {
             if (stmt->expr != NULL) {
                 freya_checker_diag(checker, stmt->span,
@@ -1045,6 +1074,16 @@ static void validate_function_signature(FreyaChecker *checker,
              function->name);
     }
     freya_checker_validate_type(checker, function->return_type, 1, "a return type");
+    if (function->is_generator &&
+        function->return_type->kind != FREYA_TYPE_ITERATOR) {
+        char name_buffer[160];
+        freya_checker_diag(
+            checker, function->span,
+            "generator function '%s' must return Iterator<T>, found %s",
+            function->name,
+            freya_type_name(function->return_type, name_buffer,
+                            sizeof name_buffer));
+    }
     {
         int seen_default = 0;
         for (j = 0; j < function->params.count; j++) {
@@ -1136,6 +1175,11 @@ static void check_function_body(FreyaChecker *checker,
     size_t mark;
     int definitely_returns;
     checker->return_type = function->return_type;
+    checker->yield_type =
+        function->is_generator &&
+                function->return_type->kind == FREYA_TYPE_ITERATOR
+            ? function->return_type->elem
+            : NULL;
     checker->function_name = function->name;
     checker->type_params = &function->type_params;
     checker->diags->current_file = function->file;
@@ -1160,7 +1204,8 @@ static void check_function_body(FreyaChecker *checker,
     mark = freya_checker_scope_enter(checker);
     definitely_returns = freya_checker_check_block(checker, &function->body);
     freya_checker_scope_leave(checker, mark);
-    if (function->return_type->kind != FREYA_TYPE_VOID &&
+    if (!function->is_generator &&
+        function->return_type->kind != FREYA_TYPE_VOID &&
         !definitely_returns) {
         char name_buffer[160];
         freya_checker_diag(checker, function->span,
@@ -1183,6 +1228,7 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
     checker.scope_depth = 0;
     checker.loop_depth = 0;
     checker.return_type = NULL;
+    checker.yield_type = NULL;
     checker.function_name = NULL;
     checker.type_params = NULL;
     checker.extra_type_params = NULL;
@@ -1810,6 +1856,10 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
         if (main_function->params.count != 0) {
             freya_checker_diag(&checker, main_function->span,
                  "main must take no parameters");
+        }
+        if (main_function->is_generator) {
+            freya_checker_diag(&checker, main_function->span,
+                 "main cannot be a generator function");
         }
         if (main_function->return_type->kind != FREYA_TYPE_VOID &&
             main_function->return_type->kind != FREYA_TYPE_INT) {

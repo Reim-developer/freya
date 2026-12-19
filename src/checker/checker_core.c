@@ -120,6 +120,7 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
 FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr) {
     FreyaFunction *function = expr->lambda;
     FreyaType *saved_return = checker->return_type;
+    FreyaType *saved_yield = checker->yield_type;
     const char *saved_name = checker->function_name;
     int saved_loop = checker->loop_depth;
     size_t mark;
@@ -142,6 +143,15 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr) {
     }
     freya_checker_validate_type(checker, function->return_type, 1,
                                 "a return type");
+    if (function->is_generator &&
+        function->return_type->kind != FREYA_TYPE_ITERATOR) {
+        char name_buffer[160];
+        freya_checker_diag(
+            checker, expr->span,
+            "a generator lambda must return Iterator<T>, found %s",
+            freya_type_name(function->return_type, name_buffer,
+                            sizeof name_buffer));
+    }
     FREYA_VEC_PUSH(checker->arena, &checker->lambdas, FreyaExpr *, expr);
     mark = freya_checker_scope_enter(checker);
     for (i = 0; i < function->params.count; i++) {
@@ -152,15 +162,22 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr) {
                                           &param->is_captured);
     }
     checker->return_type = function->return_type;
+    checker->yield_type =
+        function->is_generator &&
+                function->return_type->kind == FREYA_TYPE_ITERATOR
+            ? function->return_type->elem
+            : NULL;
     checker->function_name = "<lambda>";
     checker->loop_depth = 0;
     returns = freya_checker_check_block(checker, &function->body);
     checker->return_type = saved_return;
+    checker->yield_type = saved_yield;
     checker->function_name = saved_name;
     checker->loop_depth = saved_loop;
     freya_checker_scope_leave(checker, mark);
     checker->lambdas.count--;
-    if (function->return_type->kind != FREYA_TYPE_VOID && !returns) {
+    if (!function->is_generator &&
+        function->return_type->kind != FREYA_TYPE_VOID && !returns) {
         char name_buffer[160];
         freya_checker_diag(checker, expr->span,
                            "lambda may finish without returning %s",

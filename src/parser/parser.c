@@ -992,7 +992,8 @@ static FreyaExpr *parse_match_expr(Parser *parser, FreyaSpan span) {
     return expr;
 }
 
-static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span) {
+static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
+                               int is_generator) {
     FreyaExpr *expr = new_expr(parser, FREYA_EXPR_LAMBDA, span);
     FreyaFunction *function =
         (FreyaFunction *)freya_arena_alloc(parser->arena, sizeof *function);
@@ -1000,6 +1001,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span) {
     function->name = "<lambda>";
     function->span = span;
     function->is_lambda = 1;
+    function->is_generator = is_generator;
     function->has_body = 1;
     freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
     freya_vec_init(&function->params, sizeof(FreyaParam));
@@ -1044,6 +1046,12 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span) {
     function->return_type = parse_type(parser);
     if (match(parser, FREYA_TOK_FAT_ARROW)) {
         FreyaStmt *stmt = new_stmt(parser, FREYA_STMT_RETURN, span);
+        if (is_generator) {
+            error_at(parser, span,
+                     "a generator lambda must use a block body "
+                     "('generator fn(...) -> Iterator<T>:' ... 'end') "
+                     "with yield statements");
+        }
         skip_newlines(parser);
         parser->depth++;
         stmt->expr = parse_expr(parser);
@@ -1067,7 +1075,12 @@ static FreyaExpr *parse_primary(Parser *parser) {
     switch (token->kind) {
     case FREYA_TOK_FN:
         advance(parser);
-        return parse_lambda(parser, token->span);
+        return parse_lambda(parser, token->span, 0);
+    case FREYA_TOK_GENERATOR:
+        advance(parser);
+        expect(parser, FREYA_TOK_FN,
+               "'fn' after 'generator' in a generator lambda");
+        return parse_lambda(parser, token->span, 1);
     case FREYA_TOK_MATCH:
         advance(parser);
         return parse_match_expr(parser, token->span);
@@ -1886,6 +1899,12 @@ static FreyaStmt *parse_stmt(Parser *parser) {
         stmt = new_stmt(parser, FREYA_STMT_CONTINUE, token->span);
         expect_statement_end(parser);
         return stmt;
+    case FREYA_TOK_YIELD:
+        advance(parser);
+        stmt = new_stmt(parser, FREYA_STMT_YIELD, token->span);
+        stmt->expr = parse_expr(parser);
+        expect_statement_end(parser);
+        return stmt;
     case FREYA_TOK_RETURN:
         advance(parser);
         stmt = new_stmt(parser, FREYA_STMT_RETURN, token->span);
@@ -2022,7 +2041,8 @@ static void parse_block(Parser *parser, FreyaVec *body) {
 }
 
 static void parse_function_into(Parser *parser, FreyaVec *out,
-                                int is_pub, int allow_signature_only) {
+                                int is_pub, int allow_signature_only,
+                                int is_generator) {
     FreyaSpan span = advance(parser)->span; /* function */
     const FreyaToken *name =
         expect(parser, FREYA_TOK_IDENT, "a function name");
@@ -2031,6 +2051,7 @@ static void parse_function_into(Parser *parser, FreyaVec *out,
     function.name = name->text;
     function.span = span;
     function.is_pub = is_pub;
+    function.is_generator = is_generator;
     function.has_body = 1;
     parse_type_params(parser, &function.type_params);
     freya_vec_init(&function.params, sizeof(FreyaParam));
@@ -2183,7 +2204,7 @@ static void parse_trait(Parser *parser, FreyaProgram *program,
                      "a trait block may contain only function declarations");
             break;
         }
-        parse_function_into(parser, &decl.methods, method_pub, 1);
+        parse_function_into(parser, &decl.methods, method_pub, 1, 0);
         skip_newlines(parser);
         if (parser->failed) {
             break;
@@ -2235,7 +2256,7 @@ static void parse_impl(Parser *parser, FreyaProgram *program) {
                      "an impl block may contain only function declarations");
             break;
         }
-        parse_function_into(parser, &decl.methods, is_pub, 0);
+        parse_function_into(parser, &decl.methods, is_pub, 0, 0);
         skip_newlines(parser);
         if (parser->failed) {
             break;
@@ -2511,8 +2532,20 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     skip_newlines(&parser);
     while (!check(&parser, FREYA_TOK_EOF)) {
         int is_pub = match(&parser, FREYA_TOK_PUB);
-        if (check(&parser, FREYA_TOK_FUNCTION)) {
-            parse_function_into(&parser, &result.program.functions, is_pub, 0);
+        if (check(&parser, FREYA_TOK_GENERATOR)) {
+            advance(&parser);
+            if (!check(&parser, FREYA_TOK_FUNCTION)) {
+                error_at(&parser, peek(&parser)->span,
+                         "'function' after 'generator' in a generator "
+                         "function declaration");
+                parser.failed = 1;
+                break;
+            }
+            parse_function_into(&parser, &result.program.functions,
+                                is_pub, 0, 1);
+        } else if (check(&parser, FREYA_TOK_FUNCTION)) {
+            parse_function_into(&parser, &result.program.functions,
+                                is_pub, 0, 0);
         } else if (check(&parser, FREYA_TOK_STRUCT)) {
             parse_struct(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_ENUM)) {

@@ -34,6 +34,8 @@ typedef struct {
     uint8_t *jit_state;
     FreyaJitContext jit_ctx;
     FreyaValue result;
+    int suspended; /* a YIELD stopped the current generator resume */
+    FreyaValue yield_value; /* owned, valid while suspended */
     int failed;
     uint64_t rng_state;
     int exited;
@@ -99,5 +101,13 @@ void freya_vm_make_closure(FreyaVm *vm, FreyaVmFrame *frame,
                            const FreyaChunk *chunk);
 void freya_vm_call_value(FreyaVm *vm, FreyaVmFrame *frame,
                          const FreyaChunk *chunk, FreyaSpan span);
+/* Generator creation/resume; see vm_generator.c for the state layout.
+   Make consumes argc owned args on top of the stack (plus retained
+   captures from closure_env) and pushes the Iterator value. Next
+   returns 1 with an owned element, 0 when exhausted or failed. */
+void freya_vm_make_generator(FreyaVm *vm, size_t index, size_t argc,
+                             FreyaValue *closure_env);
+int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
+                            FreyaSpan span, FreyaValue *out);
 
 #endif

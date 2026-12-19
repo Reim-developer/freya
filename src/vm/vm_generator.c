@@ -1,0 +1,201 @@
+#include "vm/internal.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* Generators: a generator function call packages its arguments (and
+   closure captures) into a suspended Iterator value without running
+   the body. Each pull swaps the generator's saved stack and sole
+   frame into the VM, runs the ordinary bytecode loop until YIELD,
+   return, or failure, then swaps the caller's state back. No fibers
+   or extra C stacks: the VM frame stack is heap state, so suspension
+   is a state swap, and sanitizer fiber annotations do not apply.
+
+   State layout (heap array, like every iterator state):
+     [0] FREYA_ITER_GENERATOR
+     [1] suspended stack as a heap array value, or void while the
+         generator is running or done. Storing the stack inside the
+         heap graph makes suspended locals ordinary GC edges: cycles
+         through generator locals are collected after the generator
+         is dropped, and dropping a suspended generator releases its
+         locals deterministically through the array.
+     [2] suspended stack count
+     [3] compiled function index
+     [4] instruction pointer to resume at
+     [5] state: 0 suspended, 1 running, 2 done
+
+   At a yield the generator frame is the only frame: yield is a
+   statement in the generator body, so every call it made has
+   returned. Calls, closures, and adapters inside the body run as
+   ordinary frames above it between yields. Nested generators swap
+   state recursively; the shared call-depth limit bounds nesting,
+   and pulling a running generator is a runtime error. */
+
+enum {
+    GEN_STACK = 1,
+    GEN_STACK_COUNT = 2,
+    GEN_FUNCTION = 3,
+    GEN_IP = 4,
+    GEN_STATE = 5,
+    GEN_SLOTS = 6
+};
+
+enum { GEN_SUSPENDED = 0, GEN_RUNNING = 1, GEN_DONE = 2 };
+
+void freya_vm_make_generator(FreyaVm *vm, size_t index, size_t argc,
+                             FreyaValue *closure_env) {
+    const FreyaCompiledFunction *function = &vm->program->functions[index];
+    FreyaValue state = freya_value_heap(FREYA_TYPE_ITERATOR, GEN_SLOTS);
+    FreyaValue stack = freya_value_array(function->max_locals);
+    size_t i;
+    for (i = 0; i < argc; i++) {
+        stack.array->items[i] =
+            vm->stack[vm->stack_count - argc + i];
+    }
+    vm->stack_count -= argc;
+    if (closure_env != NULL) {
+        for (i = 0; i < function->capture_count; i++) {
+            stack.array->items[argc + i] = freya_value_retain(
+                closure_env->array->items[i + 1]);
+        }
+    }
+    state.array->items[0] = freya_value_int(FREYA_ITER_GENERATOR);
+    state.array->items[GEN_STACK] = stack;
+    state.array->items[GEN_STACK_COUNT] =
+        freya_value_int((int64_t)function->max_locals);
+    state.array->items[GEN_FUNCTION] = freya_value_int((int64_t)index);
+    state.array->items[GEN_IP] = freya_value_int(0);
+    state.array->items[GEN_STATE] = freya_value_int(GEN_SUSPENDED);
+    freya_vm_push(vm, state);
+}
+
+int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
+                            FreyaSpan span, FreyaValue *out) {
+    FreyaArray *state = iterator.array;
+    FreyaValue *saved_stack;
+    size_t saved_count;
+    size_t saved_capacity;
+    FreyaVmFrame *saved_frames;
+    size_t saved_frame_count;
+    size_t saved_depth;
+    FreyaValue saved_result;
+    int saved_suspended;
+    FreyaValue stack_array;
+    size_t count;
+    size_t capacity;
+    FreyaValue *buffer;
+    size_t i;
+    int produced = 0;
+
+    if (vm->failed) {
+        return 0;
+    }
+    if (state->items[GEN_STATE].int_value == GEN_DONE) {
+        return 0;
+    }
+    if (state->items[GEN_STATE].int_value == GEN_RUNNING) {
+        freya_vm_runtime_error(
+            vm, span,
+            "generator is already running; a generator cannot pull "
+            "elements from itself");
+        return 0;
+    }
+    if (vm->call_depth >= FREYA_MAX_CALL_DEPTH) {
+        freya_vm_runtime_error(
+            vm, span, "recursion limit exceeded (256 nested calls)");
+        return 0;
+    }
+
+    /* Save the caller's execution state. */
+    saved_stack = vm->stack;
+    saved_count = vm->stack_count;
+    saved_capacity = vm->stack_capacity;
+    saved_frame_count = vm->frame_count;
+    saved_frames = (FreyaVmFrame *)freya_vm_xrealloc(
+        NULL, (saved_frame_count == 0 ? 1 : saved_frame_count) *
+                  sizeof *saved_frames);
+    memcpy(saved_frames, vm->frames,
+           saved_frame_count * sizeof *saved_frames);
+    saved_depth = vm->call_depth;
+    saved_result = vm->result;
+    saved_suspended = vm->suspended;
+
+    /* Move the suspended stack into a VM-owned buffer. The heap
+       array shell is released with its items cleared, so ownership
+       of every value transfers exactly once. */
+    stack_array = state->items[GEN_STACK];
+    count = (size_t)state->items[GEN_STACK_COUNT].int_value;
+    capacity = count < 256 ? 256 : count;
+    buffer = (FreyaValue *)freya_vm_xrealloc(
+        NULL, capacity * sizeof *buffer);
+    for (i = 0; i < count; i++) {
+        buffer[i] = stack_array.array->items[i];
+        stack_array.array->items[i] = freya_value_void();
+    }
+    freya_value_release(stack_array);
+    state->items[GEN_STACK] = freya_value_void();
+    state->items[GEN_STATE] = freya_value_int(GEN_RUNNING);
+
+    vm->stack = buffer;
+    vm->stack_count = count;
+    vm->stack_capacity = capacity;
+    vm->frames[0].function =
+        &vm->program
+             ->functions[(size_t)state->items[GEN_FUNCTION].int_value];
+    vm->frames[0].ip = (size_t)state->items[GEN_IP].int_value;
+    vm->frames[0].base = 0;
+    vm->frames[0].writeback_slot = (size_t)-1;
+    vm->frames[0].writeback_value = NULL;
+    vm->frame_count = 1;
+    vm->call_depth = saved_depth + 1;
+    vm->suspended = 0;
+    vm->yield_value = freya_value_void();
+
+    freya_vm_execute(vm, 0);
+
+    if (vm->suspended) {
+        /* Suspend again: copy the stack back into the heap graph. */
+        FreyaValue suspended_stack =
+            freya_value_array(vm->stack_count);
+        for (i = 0; i < vm->stack_count; i++) {
+            suspended_stack.array->items[i] = vm->stack[i];
+        }
+        state->items[GEN_STACK] = suspended_stack;
+        state->items[GEN_STACK_COUNT] =
+            freya_value_int((int64_t)vm->stack_count);
+        state->items[GEN_IP] =
+            freya_value_int((int64_t)vm->frames[0].ip);
+        state->items[GEN_STATE] = freya_value_int(GEN_SUSPENDED);
+        *out = vm->yield_value;
+        vm->yield_value = freya_value_void();
+        produced = 1;
+    } else {
+        /* Returned, failed, or exited: release whatever the frame
+           still holds (on failure the stack holds locals and
+           temporaries; on return it is empty and the void result
+           is released). The generator is done either way, so a
+           later pull is None, never a resume of dead state. */
+        for (i = 0; i < vm->stack_count; i++) {
+            freya_value_release(vm->stack[i]);
+        }
+        if (!vm->failed) {
+            freya_value_release(vm->result);
+        }
+        state->items[GEN_STACK] = freya_value_void();
+        state->items[GEN_STACK_COUNT] = freya_value_int(0);
+        state->items[GEN_STATE] = freya_value_int(GEN_DONE);
+    }
+
+    free(vm->stack);
+    vm->stack = saved_stack;
+    vm->stack_count = saved_count;
+    vm->stack_capacity = saved_capacity;
+    memcpy(vm->frames, saved_frames,
+           saved_frame_count * sizeof *saved_frames);
+    free(saved_frames);
+    vm->frame_count = saved_frame_count;
+    vm->call_depth = saved_depth;
+    vm->result = saved_result;
+    vm->suspended = saved_suspended;
+    return produced;
+}

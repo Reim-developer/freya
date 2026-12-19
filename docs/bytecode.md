@@ -95,6 +95,7 @@ on the right.
 | CALL_STD | u8 std function, u8 argc, u16 enum index | `args... -> result` | Core stdlib call. The enum index names the Option/Result instantiation to construct, or 65535 when the result is not an enum. Containing functions are never JIT-compiled. |
 | EQ_TUPLE, NE_TUPLE | | `tuple tuple -> bool` | Element-wise equality, recursive over scalar, range, enum, and tuple elements. |
 | CONTAINS_TUPLE | | `tuple array -> bool` | Array membership by tuple equality. |
+| YIELD | | `value ->` | Suspend the running generator, handing the value to the pull that resumed it. Emitted only in generator bodies, where the generator frame is the sole frame at the statement boundary. Never JIT-compiled. |
 | CALL_CORE_METHOD | u16 method, u16 argc, u16 writeback slot, u16 aux | `receiver arg... -> value` | Call a builtin iterator, Option/Result, array, or string method. The writeback slot receives the mutated array for mutating array methods (0xFFFF when none); aux is the concrete enum or `Pair` struct index the result needs. |
 
 ## Compilation notes
@@ -124,6 +125,15 @@ on the right.
   is boxed in a cell (MAKE_CELL at declaration, or at function
   entry for a captured `var` parameter); uncaptured `var` locals
   stay plain slots, so scalar loops remain JIT-eligible.
+- A generator call (CALL or CALL_VALUE to a function marked as a
+  generator) does not enter a frame: it packages the arguments and
+  captures as the suspended stack of a generator iterator state.
+  Pulling it swaps that stack and its sole frame into the VM and
+  runs the ordinary dispatch loop until YIELD, return, or failure,
+  then swaps the caller's stack and frames back. The suspended
+  stack is stored as a heap array inside the iterator state, so
+  reference counting and cycle collection treat suspended locals
+  as ordinary heap edges; there are no fibers or extra C stacks.
 - Adapter state is a heap value with the same ownership rules as an
   array: source, position, and any closure or nested iterator are
   owned slots, so reference counting and cycle collection cover

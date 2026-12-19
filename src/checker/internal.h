@@ -24,6 +24,7 @@ typedef struct {
     int scope_depth;
     int loop_depth;
     FreyaType *return_type;
+    FreyaType *yield_type; /* non-NULL inside a generator body */
     const char *function_name;
     const FreyaVec *type_params;
     const FreyaVec *extra_type_params;
