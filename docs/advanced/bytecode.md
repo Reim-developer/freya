@@ -110,6 +110,11 @@ on the right.
 - Scopes resolve to local slots at compile time. Leaving a scope
   emits RELEASE_LOCAL for its locals on normal, break, continue,
   and return paths. Slots are reused by later sibling scopes.
+  Each compiled function also retains a named-local table for the
+  debugger: every named binding (parameters and captures from
+  offset 0) records its slot and the half-open instruction range
+  in which the name is in scope, closing at scope exit, match-arm
+  exit, or the end of the function. Hidden slots have no entry.
 - Assignment evaluates the value first, then index expressions left
   to right, matching the language evaluation order. Struct literal
   fields also evaluate in source order.

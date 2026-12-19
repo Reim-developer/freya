@@ -390,43 +390,197 @@ static void test_repl_errors_do_not_commit(void) {
 }
 
 
-static void test_debug_breakpoint_step_locals(void) {
+/* Runs the debugger over a fixture program with scripted commands
+   and returns its captured output in buffer. */
+static void run_debug(const char *source, const char *commands,
+                      char *buffer, size_t capacity) {
     const char *path = "test_debug_fixture.frey";
     FILE *fixture = fopen(path, "wb");
     FILE *in = tmpfile();
     FILE *out = tmpfile();
     FILE *err = tmpfile();
-    char buffer[4096];
     size_t got;
     TEST_ASSERT_NOT_NULL(fixture);
-    fputs("function add(a: int, b: int) -> int:\n"
-          "\tvar sum: int = a + b\n"
-          "\treturn sum\n"
-          "end\n"
-          "function main() -> void:\n"
-          "\tvar total: int = add(20, 22)\n"
-          "\tprint(total)\n"
-          "end\n",
-          fixture);
+    fputs(source, fixture);
     fclose(fixture);
     TEST_ASSERT_NOT_NULL(in);
     TEST_ASSERT_NOT_NULL(out);
     TEST_ASSERT_NOT_NULL(err);
-    fputs("break 3\ncontinue\nlocals\nprint 2\ncontinue\n", in);
+    fputs(commands, in);
     rewind(in);
     TEST_ASSERT_EQUAL_INT(0, freya_debug_command(path, in, out, err));
     fflush(out);
     rewind(out);
-    got = fread(buffer, 1, sizeof buffer - 1, out);
+    got = fread(buffer, 1, capacity - 1, out);
     buffer[got] = '\0';
-    TEST_ASSERT_NOT_NULL(strstr(buffer, "breakpoint at line 3"));
-    TEST_ASSERT_NOT_NULL(strstr(buffer, ":3 in add"));
-    TEST_ASSERT_NOT_NULL(strstr(buffer, "$2 = 42"));
-    TEST_ASSERT_NOT_NULL(strstr(buffer, "42\n"));
     fclose(in);
     fclose(out);
     fclose(err);
     remove(path);
+}
+
+static size_t count_occurrences(const char *text, const char *needle) {
+    size_t count = 0;
+    const char *at = text;
+    while ((at = strstr(at, needle)) != NULL) {
+        count++;
+        at += strlen(needle);
+    }
+    return count;
+}
+
+static void test_debug_breakpoint_step_locals(void) {
+    char buffer[8192];
+    run_debug("function add(a: int, b: int) -> int:\n"
+              "\tvar sum: int = a + b\n"
+              "\treturn sum\n"
+              "end\n"
+              "function main() -> void:\n"
+              "\tvar total: int = add(20, 22)\n"
+              "\tprint(total)\n"
+              "end\n",
+              "break 3\n"
+              "continue\n"
+              "locals\n"
+              "print sum\n"
+              "print a\n"
+              "print 2\n"
+              "print $2\n"
+              "print $0\n"
+              "continue\n",
+              buffer, sizeof buffer);
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "breakpoint at line 3"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, ":3 in add"));
+    /* Parameters and the local are listed by name, in scope. */
+    TEST_ASSERT_NOT_NULL(
+        strstr(buffer, "  a = 20\n  b = 22\n  sum = 42\n"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "sum = 42"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "a = 20"));
+    /* The raw slot forms keep working. */
+    TEST_ASSERT_EQUAL_UINT(2, count_occurrences(buffer, "$2 = 42"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "$0 = 20"));
+    /* locals itself lists no numbered slots. */
+    TEST_ASSERT_NULL(strstr(buffer, "$1 ="));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "42\n"));
+}
+
+static void test_debug_shadowing_innermost_wins(void) {
+    char buffer[8192];
+    run_debug("function main() -> void:\n"
+              "\tvar x: int = 1\n"
+              "\tif x == 1:\n"
+              "\t\tvar x: int = 2\n"
+              "\t\tprint(x)\n"
+              "\tend\n"
+              "\tprint(x)\n"
+              "end\n",
+              "break 5\n"
+              "break 7\n"
+              "continue\n"
+              "locals\n"
+              "print x\n"
+              "continue\n"
+              "locals\n"
+              "print x\n"
+              "continue\n",
+              buffer, sizeof buffer);
+    /* Inside the block only the inner x is listed and resolved
+       (locals once, print once); after the block the outer x is
+       back. A shadowed outer listing would add a third x = 1. */
+    TEST_ASSERT_EQUAL_UINT(2, count_occurrences(buffer, "x = 2"));
+    TEST_ASSERT_EQUAL_UINT(2, count_occurrences(buffer, "x = 1"));
+}
+
+static void test_debug_out_of_scope_locals_absent(void) {
+    char buffer[8192];
+    run_debug("function main() -> void:\n"
+              "\tvar total: int = 0\n"
+              "\tif total == 0:\n"
+              "\t\tvar inner: int = 5\n"
+              "\t\ttotal = inner\n"
+              "\tend\n"
+              "\tprint(total)\n"
+              "end\n",
+              /* Paused at the declaration line: total is not
+                 bound yet. */
+              "print total\n"
+              "break 7\n"
+              "continue\n"
+              "locals\n"
+              "print inner\n"
+              "print total\n"
+              "continue\n",
+              buffer, sizeof buffer);
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "no local named 'total'"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "  total = 5\n"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "no local named 'inner'"));
+    TEST_ASSERT_NULL(strstr(buffer, "inner ="));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "total = 5"));
+}
+
+static void test_debug_for_variable_named_hidden_absent(void) {
+    char buffer[8192];
+    run_debug("function main() -> void:\n"
+              "\tvar total: int = 0\n"
+              "\tfor i: int in [10, 20, 30]:\n"
+              "\t\ttotal += i\n"
+              "\tend\n"
+              "\tprint(total)\n"
+              "end\n",
+              "break 4\n"
+              "continue\n"
+              "locals\n"
+              "print i\n"
+              "quit\n",
+              buffer, sizeof buffer);
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "  total = 0\n  i = 10\n"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "i = 10"));
+    /* The iterable, index, and length live in hidden slots and
+       never appear in the named listing. */
+    TEST_ASSERT_NULL(strchr(buffer, '$'));
+    /* After the loop the loop variable is out of scope. */
+    run_debug("function main() -> void:\n"
+              "\tvar total: int = 0\n"
+              "\tfor i: int in [10, 20, 30]:\n"
+              "\t\ttotal += i\n"
+              "\tend\n"
+              "\tprint(total)\n"
+              "end\n",
+              "break 6\n"
+              "continue\n"
+              "locals\n"
+              "print i\n"
+              "continue\n",
+              buffer, sizeof buffer);
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "  total = 60\n"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "no local named 'i'"));
+    TEST_ASSERT_NULL(strstr(buffer, "i ="));
+}
+
+static void test_debug_captured_local_named(void) {
+    char buffer[8192];
+    run_debug("function main() -> void:\n"
+              "\tvar base: int = 40\n"
+              "\tlet add_base: fn(int) -> int = "
+              "fn(step: int) -> int:\n"
+              "\t\treturn base + step\n"
+              "\tend\n"
+              "\tprint(add_base(2))\n"
+              "end\n",
+              "break 4\n"
+              "continue\n"
+              "locals\n"
+              "print base\n"
+              "print step\n"
+              "continue\n",
+              buffer, sizeof buffer);
+    /* The capture and the lambda parameter are both named. */
+    TEST_ASSERT_NOT_NULL(
+        strstr(buffer, "  step = 2\n  base = 40\n"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "base = 40"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "step = 2"));
+    TEST_ASSERT_NULL(strchr(buffer, '$'));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "42\n"));
 }
 
 int main(void) {
@@ -447,5 +601,9 @@ int main(void) {
     RUN_TEST(test_repl_persistent_bindings_and_multiline);
     RUN_TEST(test_repl_errors_do_not_commit);
     RUN_TEST(test_debug_breakpoint_step_locals);
+    RUN_TEST(test_debug_shadowing_innermost_wins);
+    RUN_TEST(test_debug_out_of_scope_locals_absent);
+    RUN_TEST(test_debug_for_variable_named_hidden_absent);
+    RUN_TEST(test_debug_captured_local_named);
     return UNITY_END();
 }

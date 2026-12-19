@@ -196,9 +196,11 @@ breakpoint at line 3
 (freya-db) continue
 main.frey:3 in add
 (freya-db) locals
-  $0 = 20
-  $1 = 22
-  $2 = 42
+  a = 20
+  b = 22
+  sum = 42
+(freya-db) print sum
+sum = 42
 (freya-db) continue
 42
 ```
@@ -208,12 +210,17 @@ loop. The JIT is disabled while debugging, so every source line
 is observable; semantics are otherwise identical. Execution
 pauses at the first line of `main`. Commands are `break <line>`,
 `step` (into calls), `next` (over calls), `continue`, `locals`,
-`print <slot>`, and `quit`, with the one-letter forms `b`, `s`,
-`n`, `c`, `l`, `p`, `q`. Local slots are numbered rather than
-named: compiled functions do not retain local names. End of input
-quits, as in pdb. The underlying mechanism is a VM hook invoked
-at every source-line change, exposed to embedders as
-`FreyaVmOptions.debug_hook` in `freya/vm.h`.
+`print <name>`, `print <slot>` (or `print $<slot>`), and `quit`,
+with the one-letter forms `b`, `s`, `n`, `c`, `l`, `p`, `q`.
+`locals` lists the named locals in scope at the paused line --
+parameters, captures, and bindings, with the innermost binding
+winning under shadowing -- and `print <name>` resolves the same
+way. Hidden compiler slots have no name and are reachable only
+by slot number. End of input quits, as in pdb. The underlying
+mechanism is a VM hook invoked at every source-line change,
+exposed to embedders as `FreyaVmOptions.debug_hook` in
+`freya/vm.h`; the event carries the frame's named-local ranges
+and the paused instruction offset.
 
 Exit status follows `freya run`: 0 on success, the `int` returned
 by `main`, or the code passed to `std.exit`; 1 on a parse, type, or
