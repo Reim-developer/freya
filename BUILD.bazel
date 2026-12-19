@@ -134,21 +134,16 @@ config_setting(
     ],
 )
 
-config_setting(
-    name = "windows_arm64",
-    constraint_values = [
-        "@platforms//cpu:aarch64",
-        "@platforms//os:windows",
-    ],
-)
-
 UTF8_COUNT_ASM = select({
     ":linux_x86_64": ["src/core/asm/utf8_count_x86_64.S"],
     ":macos_x86_64": ["src/core/asm/utf8_count_x86_64.S"],
     ":linux_arm64": ["src/core/asm/utf8_count_arm64.S"],
     ":macos_arm64": ["src/core/asm/utf8_count_arm64.S"],
     ":windows_x86_64": ["src/core/asm/utf8_count_x86_64_masm.asm"],
-    ":windows_arm64": ["src/core/asm/utf8_count_arm64_masm.asm"],
+    # Windows ARM64 takes the portable fallback: the Bazel MSVC
+    # ARM toolchain has no assembler rule for .asm sources
+    # (msvc_arm_toolchain_does_not_support_ml), and shipping an
+    # armasm64 file nothing assembles would be dead code.
     "//conditions:default": [],
 })
 
@@ -176,7 +171,6 @@ cc_library(
         ":linux_arm64": ["FREYA_UTF8_COUNT_ASM"],
         ":macos_arm64": ["FREYA_UTF8_COUNT_ASM"],
         ":windows_x86_64": ["FREYA_UTF8_COUNT_ASM"],
-        ":windows_arm64": ["FREYA_UTF8_COUNT_ASM"],
         "//conditions:default": [],
     }),
     includes = ["include"],
