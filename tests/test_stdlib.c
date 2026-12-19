@@ -10,7 +10,11 @@ void tearDown(void) {}
 
 static void test_env_and_args(void) {
     RunResult result;
+#if defined(_WIN32)
+    _putenv_s("FREYA_TEST_ENV", "yes");
+#else
     setenv("FREYA_TEST_ENV", "yes", 1);
+#endif
     result = run_source(
         "function main() -> void:\n"
         "\tmatch std.env(\"FREYA_TEST_ENV\"):\n"

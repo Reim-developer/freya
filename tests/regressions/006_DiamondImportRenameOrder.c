@@ -3,6 +3,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <direct.h>
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include "unity.h"
 #include "checker/checker.h"
@@ -14,14 +24,28 @@
    original name, so diamond imports failed with "has no function".
    References must all be rewritten before any declaration is renamed. */
 void test_regression_006_diamond_import_rename_order(void) {
-    char pattern[] = "/tmp/freya-regression-006-XXXXXX";
+    /* Unique-enough directory under the working directory, as in
+       test_modules: mkdtemp is not declared under strict C11 on
+       macOS and does not exist on Windows. */
+    char pattern[256];
     char path[512];
     FILE *file;
     FreyaArena *arena;
     FreyaDiagList diags;
     FreyaProgram program;
     int status;
-    TEST_ASSERT_NOT_NULL(mkdtemp(pattern));
+#if defined(_WIN32)
+    long pid = (long)GetCurrentProcessId();
+#else
+    long pid = (long)getpid();
+#endif
+    snprintf(pattern, sizeof pattern,
+             "freya-regression-006-%ld-%ld", pid, (long)time(NULL));
+#if defined(_WIN32)
+    TEST_ASSERT_EQUAL_INT(0, _mkdir(pattern));
+#else
+    TEST_ASSERT_EQUAL_INT(0, mkdir(pattern, 0700));
+#endif
 
     snprintf(path, sizeof path, "%s/math.frey", pattern);
     file = fopen(path, "w");
