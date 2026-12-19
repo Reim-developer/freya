@@ -121,10 +121,28 @@ freya fmt --check main.frey lib.frey
 Formats each file into the canonical layout, in the shape of
 `rustfmt`: tab indentation by block depth, canonical spacing
 between tokens, comments preserved in place, blank lines collapsed
-to one, and a final newline. Logical lines are preserved as
-written; the formatter never joins or splits a line, so formatting
-cannot change what a program does, and it is idempotent: formatting
-formatted source returns it unchanged. Without `--check`, files
+to one, and a final newline.
+
+The formatter reflows each logical statement. A statement split
+across physical lines -- inside brackets it opened, after a
+trailing binary operator or assignment, or before a leading
+`.method` -- is joined when it fits within 100 columns, counting
+a tab as four columns. A statement past that width wraps, filling
+each line before breaking at the shallowest available point.
+Wrapping breaks only where the parser skips newlines: after a
+binary operator or assignment, after a comma inside brackets, or
+before a method or field dot. It never breaks inside a string or
+an interpolation, inside a generic argument list, or after a
+match colon, and a statement with no legal break point stays
+long. Continuation lines indent one tab past their statement. A
+comment or a blank line inside a statement forces a break and
+stays attached to the segment it followed, so nothing joins
+across it.
+
+The formatted token stream is the original modulo newlines, so
+formatting cannot change what a program does, and it is
+idempotent: formatting formatted source returns it unchanged.
+Without `--check`, files
 whose formatting differs are rewritten in place. With `--check`,
 nothing is written, each unformatted file is named on stdout, and
 the exit status is 1 when any file is not formatted, which makes it
