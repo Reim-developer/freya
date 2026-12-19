@@ -1067,6 +1067,37 @@ accepted for std functions.
 | `std.exit(code)` | diverging | Ends the program with `code` as the exit status, unwinding and releasing every live value. It has the expected type where one is known, so `let x: int = std.exit(1)` and `return std.exit(1)` type-check, and a path ending in `std.exit(...)` counts as returning. |
 
 | `std.string_from_bytes(bytes)` | `Result<string, string>` | Validates byte values 0..255 as UTF-8. Invalid input is `Err("invalid UTF-8")`. |
+| `std.json_parse(text)` | `Result<JsonValue, string>` | Parses JSON (below). Failure is `Err("invalid JSON at byte N: ...")`, never a runtime error. |
+| `std.json_stringify(value)` | `string` | Compact JSON for a `JsonValue`. A non-finite number or nesting deeper than 128 is a runtime error. |
+
+`JsonValue` is a builtin enum, constructed and matched like any
+enum: `JsonValue::Null`, `JsonValue::Bool(bool)`,
+`JsonValue::Number(float)`, `JsonValue::String(string)`,
+`JsonValue::Array(JsonValue[])`, and
+`JsonValue::Object(Map<string, JsonValue>)`. The name is reserved.
+JSON semantics are explicit:
+
+- Numbers are `float`. Integers above 2^53 lose precision
+  (`9007199254740993` parses to the float printed as
+  `9007199254740992`), a number overflowing `float` such as
+  `1e999` is an `Err`, and stringifying a non-finite number is a
+  runtime error, never a fabricated `null`. Integral numbers
+  stringify as integers; other numbers use the `float` print rule.
+- Objects preserve insertion order in the map; a duplicate key
+  takes the last value at the first position, as map literals do.
+  Stringify emits compact JSON in that order, escaping quotes,
+  backslashes, and control characters (`\u00XX` where no short
+  escape exists) and emitting other codepoints as raw UTF-8.
+- Parsing is strict JSON: no trailing commas, no leading zeros,
+  no `+1` or `.5`, no unescaped control characters in strings, no
+  lone surrogates in `\u` escapes (valid surrogate pairs decode),
+  and no trailing characters after the top-level value. Whitespace
+  is space, tab, newline, and carriage return.
+- Nesting deeper than 128 arrays or objects is an `Err` when
+  parsing and a runtime error when stringifying, so hostile input,
+  hand-built deep values, and cyclic objects (a map containing
+  itself through `JsonValue::Object`) fail explicitly instead of
+  overflowing the stack or looping forever.
 
 Random is xorshift64* with a fixed default seed: an unseeded
 program draws the same sequence on every run, and

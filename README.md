@@ -39,6 +39,7 @@ freya run examples/interpolation.frey
 freya run examples/stdlib.frey
 freya run examples/reexport/main.frey
 freya run examples/generators.frey
+freya run examples/json.frey
 ```
 
 `run` type-checks, compiles, and executes `main`;
@@ -92,7 +93,12 @@ ctest --test-dir build
   literal brace.
 - Core stdlib in the `std` namespace, no import needed: file text
   read/write as `Result`, stdin line, argv, env, wall time, sleep,
-  seeded random, and `std.exit(code)`.
+  seeded random, `std.exit(code)`, and JSON:
+  `std.json_parse(text) -> Result<JsonValue, string>` and
+  `std.json_stringify(value) -> string` over the builtin
+  `JsonValue` enum (`Null`, `Bool`, `Number(float)`, `String`,
+  `Array`, `Object(Map<string, JsonValue>)`), with a 128 nesting
+  cap in both directions.
 - `use math.add` binds an imported declaration locally (with
   optional `as` rename); `pub use math.add` re-exports it so
   importers reach it through this module. Private declarations

@@ -426,6 +426,13 @@ void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
         freya_value_release(bytes);
         break;
     }
+    case FREYA_STD_JSON_PARSE:
+        freya_vm_push(vm, freya_vm_json_parse(vm, enum_index, args[0]));
+        break;
+    case FREYA_STD_JSON_STRINGIFY:
+        freya_vm_push(vm,
+                      freya_vm_json_stringify(vm, args[0], span));
+        break;
     case FREYA_STD_EXIT:
         vm->exited = 1;
         vm->exit_code = (int)args[0].int_value;

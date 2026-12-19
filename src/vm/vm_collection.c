@@ -326,6 +326,25 @@ FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
     return result;
 }
 
+FreyaValue freya_vm_map_new(void) {
+    return collection_new(FREYA_TYPE_MAP);
+}
+
+void freya_vm_map_insert_owned(FreyaValue *map, FreyaValue key,
+                               FreyaValue value) {
+    int existed = 0;
+    FreyaValue previous = collection_insert(map, key, value, &existed);
+    freya_value_release(previous);
+}
+
+size_t freya_vm_map_count(const FreyaValue *map) {
+    return collection_count(map);
+}
+
+const FreyaValue *freya_vm_map_entries(const FreyaValue *map) {
+    return collection_entries(map);
+}
+
 static FreyaValue option_result(FreyaVm *vm, size_t aux, int some,
                                 FreyaValue payload) {
     return freya_value_enum(vm->program->enums[aux], some ? 0 : 1,

@@ -1,0 +1,28 @@
+# JSON through std.json_parse and std.json_stringify over JsonValue.
+function main() -> void:
+	let text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+	match std.json_parse(text):
+		Ok(value):
+			print(std.json_stringify(value))
+			match value:
+				JsonValue::Object(fields):
+					print(std.json_stringify(fields["name"]))
+				end
+				_:
+					print("not an object")
+				end
+			end
+		end
+		Err(message):
+			print(message)
+		end
+	end
+	match std.json_parse("[1,"):
+		Ok(value):
+			print(std.json_stringify(value))
+		end
+		Err(message):
+			print(message)
+		end
+	end
+end

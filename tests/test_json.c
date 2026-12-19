@@ -1,0 +1,311 @@
+#include "runtime/value.h"
+#include "test_util.h"
+#include "unity.h"
+
+void setUp(void) {}
+void tearDown(void) {}
+
+static void expect_output(const char *source, const char *expected) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(expected, result.output);
+}
+
+static void expect_error(const char *source, const char *needle) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_EQUAL_STRING("", result.output);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.diagnostics, needle),
+                                 result.diagnostics);
+}
+
+static void expect_no_leak(const char *source, const char *expected) {
+    size_t baseline = freya_runtime_live_objects();
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(expected, result.output);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline, freya_runtime_live_objects(),
+                                   "heap objects leaked");
+}
+
+static const char *SHOW =
+    "function show(text: string) -> void:\n"
+    "\tmatch std.json_parse(text):\n"
+    "\t\tOk(value):\n"
+    "\t\t\tprint(std.json_stringify(value))\n"
+    "\t\tend\n"
+    "\t\tErr(message):\n"
+    "\t\t\tprint(message)\n"
+    "\t\tend\n"
+    "\tend\n"
+    "end\n";
+
+static void test_roundtrip(void) {
+    char source[8192];
+    snprintf(source, sizeof source,
+             "%s"
+             "function main() -> void:\n"
+             "\tshow(\"{{\\\"name\\\": \\\"freya\\\", \\\"tags\\\": "
+             "[1, 2.5, true, null]}\")\n"
+             "\tshow(\"[[] , {{}, \\\"\\\", 0, -0, 1e3, "
+             "-0.5E-2]\")\n"
+             /* Duplicate keys: last value, first position. */
+             "\tshow(\"{{\\\"b\\\": 1, \\\"a\\\": 2, \\\"b\\\": 3}\")\n"
+             "\tshow(\"  true  \")\n"
+             "end\n",
+             SHOW);
+    expect_no_leak(source,
+                   "{\"name\":\"freya\",\"tags\":[1,2.5,true,null]}\n"
+                   "[[],{},\"\",0,-0,1000,-0.005]\n"
+                   "{\"b\":3,\"a\":2}\n"
+                   "true\n");
+}
+
+static void test_string_escapes_and_unicode(void) {
+    char source[8192];
+    snprintf(source, sizeof source,
+             "%s"
+             "function main() -> void:\n"
+             /* JSON escapes: quote, slash, controls, \\u00e9, and a
+                surrogate pair for U+1F600. Stringify emits the
+                decoded UTF-8 raw and re-escapes controls. */
+             "\tshow(\"\\\"a\\\\\\\"b\\\\/c\\\\n\\\\t"
+             "\\\\u00e9\\\\ud83d\\\\ude00\\\"\")\n"
+             "\tshow(\"\\\"\\\\u0001\\\\u001f\\\"\")\n"
+             "\tshow(\"\\\"lone \\\\ud800\\\"\")\n"
+             "\tshow(\"\\\"lone \\\\udc00\\\"\")\n"
+             "\tshow(\"\\\"bad \\\\x\\\"\")\n"
+             "\tshow(\"\\\"unterminated\")\n"
+             "end\n",
+             SHOW);
+    expect_no_leak(source,
+                   "\"a\\\"b/c\\n\\t\xc3\xa9\xf0\x9f\x98\x80\"\n"
+                   "\"\\u0001\\u001f\"\n"
+                   "invalid JSON at byte 12: lone high surrogate "
+                   "in \\u escape\n"
+                   "invalid JSON at byte 12: lone low surrogate "
+                   "in \\u escape\n"
+                   "invalid JSON at byte 6: invalid escape in "
+                   "string\n"
+                   "invalid JSON at byte 13: unterminated string\n");
+}
+
+static void test_invalid_inputs(void) {
+    char source[8192];
+    snprintf(source, sizeof source,
+             "%s"
+             "function main() -> void:\n"
+             "\tshow(\"\")\n"
+             "\tshow(\"[1, 2,]\")\n"
+             "\tshow(\"{{\\\"a\\\": 1,}\")\n"
+             "\tshow(\"{{\\\"a\\\" 1}\")\n"
+             "\tshow(\"{{\\\"a\\\": }\")\n"
+             "\tshow(\"[1] extra\")\n"
+             "\tshow(\"01\")\n"
+             "\tshow(\"1.\")\n"
+             "\tshow(\".5\")\n"
+             "\tshow(\"+1\")\n"
+             "\tshow(\"1e\")\n"
+             "\tshow(\"1e999\")\n"
+             "\tshow(\"tru\")\n"
+             "\tshow(\"nulL\")\n"
+             /* A literal tab inside a JSON string is a control
+                character and must be escaped. */
+             "\tshow(\"\\\"a\\tb\\\"\")\n"
+             "end\n",
+             SHOW);
+    expect_no_leak(source,
+                   "invalid JSON at byte 0: unexpected end of JSON "
+                   "input\n"
+                   "invalid JSON at byte 6: unexpected character "
+                   "in JSON input\n"
+                   "invalid JSON at byte 8: expected a string key "
+                   "in object\n"
+                   "invalid JSON at byte 5: expected ':' in object\n"
+                   "invalid JSON at byte 6: unexpected character "
+                   "in JSON input\n"
+                   "invalid JSON at byte 4: trailing characters "
+                   "after the JSON value\n"
+                   "invalid JSON at byte 1: trailing characters "
+                   "after the JSON value\n"
+                   "invalid JSON at byte 2: invalid number: digit "
+                   "required after decimal point\n"
+                   "invalid JSON at byte 0: unexpected character "
+                   "in JSON input\n"
+                   "invalid JSON at byte 0: unexpected character "
+                   "in JSON input\n"
+                   "invalid JSON at byte 2: invalid number: digit "
+                   "required in exponent\n"
+                   "invalid JSON at byte 0: number is out of "
+                   "float range\n"
+                   "invalid JSON at byte 0: invalid literal\n"
+                   "invalid JSON at byte 0: invalid literal\n"
+                   "invalid JSON at byte 2: unescaped control "
+                   "character in string\n");
+}
+
+static void test_depth_cap(void) {
+    char source[8192];
+    snprintf(source, sizeof source,
+             "%s"
+             "function main() -> void:\n"
+             "\tlet ok: string = \"[\" * 128 + \"]\" * 128\n"
+             "\tmatch std.json_parse(ok):\n"
+             "\t\tOk(value):\n"
+             "\t\t\tprint(len(std.json_stringify(value)))\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "\tshow(\"[\" * 129 + \"]\" * 129)\n"
+             "\tshow(\"[\" * 10000)\n"
+             "end\n",
+             SHOW);
+    expect_no_leak(source,
+                   "256\n"
+                   "invalid JSON at byte 128: JSON nesting is "
+                   "deeper than 128\n"
+                   "invalid JSON at byte 128: JSON nesting is "
+                   "deeper than 128\n");
+}
+
+static void test_construct_match_and_propagate(void) {
+    expect_no_leak(
+        "function load(text: string) -> Result<JsonValue, string>:\n"
+        "\tlet value: JsonValue = std.json_parse(text)?\n"
+        "\treturn Ok(value)\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tlet value: JsonValue = JsonValue::Object("
+        "Map<string, JsonValue> { \"x\": JsonValue::Array("
+        "[JsonValue::Number(1.5), JsonValue::Null, "
+        "JsonValue::Bool(true), JsonValue::String(\"s\")]) })\n"
+        "\tprint(std.json_stringify(value))\n"
+        "\tmatch value:\n"
+        "\t\tJsonValue::Object(fields):\n"
+        "\t\t\tprint(len(fields))\n"
+        "\t\t\tprint(std.json_stringify(fields[\"x\"]))\n"
+        "\t\tend\n"
+        "\t\t_:\n"
+        "\t\t\tprint(\"other\")\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tmatch load(\"[3]\"):\n"
+        "\t\tOk(parsed):\n"
+        "\t\t\tprint(std.json_stringify(parsed))\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tmatch load(\"no\"):\n"
+        "\t\tOk(parsed):\n"
+        "\t\t\tprint(std.json_stringify(parsed))\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "{\"x\":[1.5,null,true,\"s\"]}\n"
+        "1\n"
+        "[1.5,null,true,\"s\"]\n"
+        "[3]\n"
+        "invalid JSON at byte 0: invalid literal\n");
+}
+
+static void test_stringify_hostile_values(void) {
+    /* Non-finite numbers are a runtime error, not a fake null. */
+    expect_error("function main() -> void:\n"
+                 "\tprint(std.json_stringify("
+                 "JsonValue::Number(pow(10.0, 400.0))))\n"
+                 "end\n",
+                 "non-finite JSON number");
+    /* Hand-built nesting past the cap is a runtime error. */
+    expect_error("function main() -> void:\n"
+                 "\tvar value: JsonValue = JsonValue::Null\n"
+                 "\tvar i: int = 0\n"
+                 "\twhile i < 200:\n"
+                 "\t\tvalue = JsonValue::Array([value])\n"
+                 "\t\ti += 1\n"
+                 "\tend\n"
+                 "\tprint(std.json_stringify(value))\n"
+                 "end\n",
+                 "nested deeper than 128");
+    /* A cyclic object hits the same cap instead of looping. */
+    {
+        size_t baseline = freya_runtime_live_objects();
+        RunResult result = run_source(
+            "function main() -> void:\n"
+            "\tvar fields: Map<string, JsonValue> = "
+            "Map<string, JsonValue> {}\n"
+            "\tfields.insert(\"self\", JsonValue::Object(fields))\n"
+            "\tprint(std.json_stringify("
+            "JsonValue::Object(fields)))\n"
+            "end\n");
+        TEST_ASSERT_EQUAL_INT(1, result.status);
+        TEST_ASSERT_NOT_NULL_MESSAGE(
+            strstr(result.diagnostics, "nested deeper than 128"),
+            result.diagnostics);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(
+            baseline, freya_runtime_live_objects(),
+            "cyclic JSON value leaked");
+    }
+}
+
+static void test_number_precision_is_float(void) {
+    char source[8192];
+    snprintf(source, sizeof source,
+             "%s"
+             "function main() -> void:\n"
+             /* Numbers are float: above 2^53 precision is lost,
+                explicitly. */
+             "\tshow(\"9007199254740993\")\n"
+             "\tshow(\"0.1\")\n"
+             "end\n",
+             SHOW);
+    expect_output(source, "9007199254740992\n0.1\n");
+}
+
+static void test_type_errors(void) {
+    expect_error("function main() -> void:\n"
+                 "\tprint(std.json_parse(1))\n"
+                 "end\n",
+                 "argument type mismatch");
+    expect_error("function main() -> void:\n"
+                 "\tprint(std.json_stringify(\"x\"))\n"
+                 "end\n",
+                 "argument type mismatch");
+    expect_error("function main() -> void:\n"
+                 "\tlet value: JsonValue = "
+                 "JsonValue::Number(\"x\")\n"
+                 "\tprint(std.json_stringify(value))\n"
+                 "end\n",
+                 "expected float, found string");
+    expect_error("enum JsonValue:\n"
+                 "\tMine\n"
+                 "end\n"
+                 "function main() -> void:\n"
+                 "\tprint(1)\n"
+                 "end\n",
+                 "reserved");
+    expect_error("function main() -> void:\n"
+                 "\tlet value: JsonValue<int> = JsonValue::Null\n"
+                 "\tprint(std.json_stringify(value))\n"
+                 "end\n",
+                 "is not generic");
+}
+
+int main(void) {
+    UNITY_BEGIN();
+    RUN_TEST(test_roundtrip);
+    RUN_TEST(test_string_escapes_and_unicode);
+    RUN_TEST(test_invalid_inputs);
+    RUN_TEST(test_depth_cap);
+    RUN_TEST(test_construct_match_and_propagate);
+    RUN_TEST(test_stringify_hostile_values);
+    RUN_TEST(test_number_precision_is_float);
+    RUN_TEST(test_type_errors);
+    return UNITY_END();
+}

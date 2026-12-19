@@ -89,6 +89,21 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
                                FreyaValue *result_out);
 FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
                                      FreyaValue index, FreyaSpan span);
+/* Map construction/iteration for JSON objects. Insert takes
+   ownership of key and value; a duplicate key keeps its first
+   position and takes the last value, as map literals do. Entries
+   are borrowed interleaved key/value pairs in insertion order. */
+FreyaValue freya_vm_map_new(void);
+void freya_vm_map_insert_owned(FreyaValue *map, FreyaValue key,
+                               FreyaValue value);
+size_t freya_vm_map_count(const FreyaValue *map);
+const FreyaValue *freya_vm_map_entries(const FreyaValue *map);
+/* std.json_parse / std.json_stringify; see vm_json.c. Both take
+   ownership of the argument and return an owned result. */
+FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
+                               FreyaValue text);
+FreyaValue freya_vm_json_stringify(FreyaVm *vm, FreyaValue value,
+                                   FreyaSpan span);
 void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
                        const FreyaChunk *chunk, FreyaSpan span);
 void freya_vm_make_iterator(FreyaVm *vm, FreyaVmFrame *frame,

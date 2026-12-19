@@ -63,6 +63,11 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "6\n10\n\u00e9\n\U0001f600\n   42|3.14\n"),
                        ("collections.frey", "2\nb\na\ntrue\n3\n"),
                        ("generators.frey", "20\n0\n1\n4\n9\n"),
+                       ("json.frey",
+                        "{\"name\":\"freya\",\"tags\":"
+                        "[1,2.5,true,null]}\n\"freya\"\n"
+                        "invalid JSON at byte 3: unexpected end "
+                        "of JSON input\n"),
                        ("patterns.frey",
                         "zero\nbig\nsmall\ninner none\nnone\n"
                         "named\n7\nmid\nnegative\n1\nyes\n18\n"

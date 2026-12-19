@@ -231,6 +231,9 @@ static const StdSignature STD_SIGNATURES[] = {
     {"exit", FREYA_STD_EXIT, 1, {FREYA_TYPE_INT, 0}},
     {"string_from_bytes", FREYA_STD_STRING_FROM_BYTES, 1,
      {FREYA_TYPE_ARRAY, 0}},
+    {"json_parse", FREYA_STD_JSON_PARSE, 1, {FREYA_TYPE_STRING, 0}},
+    {"json_stringify", FREYA_STD_JSON_STRINGIFY, 1,
+     {FREYA_TYPE_ENUM, 0}},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -293,6 +296,9 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 param->elem = freya_checker_make_type(
                     checker, FREYA_TYPE_INT, expr->span);
             }
+            if (signature->id == FREYA_STD_JSON_STRINGIFY) {
+                param->struct_name = "JsonValue";
+            }
         }
         actual = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, i), param);
@@ -322,6 +328,24 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             freya_checker_make_type(checker, FREYA_TYPE_STRING, expr->span);
         return type;
     }
+    case FREYA_STD_JSON_PARSE: {
+        FreyaType *type =
+            freya_checker_make_type(checker, FREYA_TYPE_ENUM, expr->span);
+        FreyaType *json =
+            freya_checker_make_type(checker, FREYA_TYPE_ENUM, expr->span);
+        type->struct_name = "Result";
+        json->struct_name = "JsonValue";
+        FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                       json);
+        FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                       freya_checker_make_type(checker,
+                                               FREYA_TYPE_STRING,
+                                               expr->span));
+        return type;
+    }
+    case FREYA_STD_JSON_STRINGIFY:
+        return freya_checker_make_type(checker, FREYA_TYPE_STRING,
+                                       expr->span);
     case FREYA_STD_TIME_NOW:
         return freya_checker_make_type(checker, FREYA_TYPE_FLOAT,
                                        expr->span);

@@ -2528,6 +2528,57 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         }
         FREYA_VEC_PUSH(arena, &result.program.structs, FreyaStructDecl, pair);
     }
+    {
+        /* Builtin JsonValue for std.json_parse/json_stringify:
+           Null | Bool(bool) | Number(float) | String(string) |
+           Array(JsonValue[]) | Object(Map<string, JsonValue>).
+           Non-generic and recursive through heap payloads. */
+        FreyaEnumDecl json;
+        static const char *const names[6] = {
+            "Null", "Bool", "Number", "String", "Array", "Object"};
+        size_t i;
+        memset(&json, 0, sizeof json);
+        json.name = "JsonValue"; json.is_pub = 1; json.is_builtin = 1;
+        freya_vec_init(&json.type_params, sizeof(FreyaTypeParam));
+        freya_vec_init(&json.variants, sizeof(FreyaEnumVariant));
+        for (i = 0; i < 6; i++) {
+            FreyaEnumVariant variant;
+            memset(&variant, 0, sizeof variant);
+            variant.name = names[i];
+            variant.span = freya_span_make(0, 0, 1, 1);
+            if (i == 1) {
+                variant.payload = new_type(&parser, FREYA_TYPE_BOOL,
+                                           variant.span);
+            } else if (i == 2) {
+                variant.payload = new_type(&parser, FREYA_TYPE_FLOAT,
+                                           variant.span);
+            } else if (i == 3) {
+                variant.payload = new_type(&parser, FREYA_TYPE_STRING,
+                                           variant.span);
+            } else if (i == 4) {
+                FreyaType *elem = builtin_named_type(&parser,
+                                                     "JsonValue");
+                variant.payload = new_type(&parser, FREYA_TYPE_ARRAY,
+                                           variant.span);
+                variant.payload->elem = elem;
+            } else if (i == 5) {
+                FreyaType *map = new_type(&parser, FREYA_TYPE_MAP,
+                                          variant.span);
+                map->struct_name = "Map";
+                FREYA_VEC_PUSH(arena, &map->type_args, FreyaType *,
+                               new_type(&parser, FREYA_TYPE_STRING,
+                                        variant.span));
+                FREYA_VEC_PUSH(arena, &map->type_args, FreyaType *,
+                               builtin_named_type(&parser,
+                                                  "JsonValue"));
+                variant.payload = map;
+            }
+            FREYA_VEC_PUSH(arena, &json.variants, FreyaEnumVariant,
+                           variant);
+        }
+        FREYA_VEC_PUSH(arena, &result.program.enums, FreyaEnumDecl,
+                       json);
+    }
     add_builtin_traits(&parser, &result.program);
     skip_newlines(&parser);
     while (!check(&parser, FREYA_TOK_EOF)) {

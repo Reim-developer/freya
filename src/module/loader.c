@@ -678,6 +678,7 @@ static void rewrite_type(Rewrite *rewrite, FreyaType *type) {
         }
     }
     if (strcmp(type->struct_name, "Option") == 0 ||
+               strcmp(type->struct_name, "JsonValue") == 0 ||
                strcmp(type->struct_name, "Result") == 0) {
         type->kind = FREYA_TYPE_ENUM;
     }

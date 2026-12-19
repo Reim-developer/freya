@@ -1067,6 +1067,7 @@ static void validate_function_signature(FreyaChecker *checker,
          strcmp(function->name, "Set") == 0 ||
          strcmp(function->name, "Result") == 0 ||
          strcmp(function->name, "Pair") == 0 ||
+         strcmp(function->name, "JsonValue") == 0 ||
          strcmp(function->name, "Iterator") == 0 ||
          freya_checker_is_builtin_trait_name(function->name))) {
         freya_checker_diag(checker, function->span,
@@ -1261,6 +1262,7 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
              strcmp(decl->name, "Set") == 0 ||
              strcmp(decl->name, "Result") == 0 ||
              strcmp(decl->name, "Pair") == 0 ||
+             strcmp(decl->name, "JsonValue") == 0 ||
              strcmp(decl->name, "Iterator") == 0 ||
              strcmp(decl->name, "Some") == 0 ||
              strcmp(decl->name, "None") == 0 ||
@@ -1330,6 +1332,7 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
                  strcmp(decl->name, "Set") == 0 ||
              strcmp(decl->name, "Result") == 0 ||
              strcmp(decl->name, "Pair") == 0 ||
+             strcmp(decl->name, "JsonValue") == 0 ||
              freya_checker_is_builtin_trait_name(decl->name) ||
              freya_checker_find_trait(&checker, decl->name) != NULL ||
              strcmp(decl->name, "Iterator") == 0)) {
@@ -1468,6 +1471,7 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
                  strcmp(decl->name, "Set") == 0 ||
                  strcmp(decl->name, "Result") == 0 ||
                  strcmp(decl->name, "Pair") == 0 ||
+             strcmp(decl->name, "JsonValue") == 0 ||
                  strcmp(decl->name, "Some") == 0 ||
                  strcmp(decl->name, "None") == 0 ||
                  strcmp(decl->name, "Ok") == 0 ||
