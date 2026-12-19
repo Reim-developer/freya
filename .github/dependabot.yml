@@ -1,0 +1,41 @@
+# Weekly grouped dependency updates. Both ecosystems open pull
+# requests that go through the same review and CI gate as any
+# other change; see CONTRIBUTING.md ("Dependencies").
+version: 2
+updates:
+  # Bazel module graph: MODULE.bazel and MODULE.bazel.lock
+  # (Bzlmod). Requires Bazel 7, 8, or 9, which .bazelversion pins.
+  - package-ecosystem: "bazel"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "bazel"
+    commit-message:
+      prefix: "deps"
+      include: "scope"
+    groups:
+      bazel-dependencies:
+        patterns:
+          - "*"
+
+  # GitHub Actions versions pinned in .github/workflows/.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "github-actions"
+    commit-message:
+      prefix: "deps"
+      include: "scope"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
