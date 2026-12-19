@@ -115,7 +115,7 @@ bytes.
 - Integer division truncates toward zero. Division or modulo by zero,
   integer overflow, out-of-bounds indexing, and exceeding 256 nested
   calls are runtime errors reported with a source location; they never
-  crash the interpreter.
+  crash the virtual machine.
 - `print` writes the value followed by a newline. `bool` prints as
   `true` or `false`. `float` prints with the equivalent of C `%.15g`,
   so `3.0` prints as `3`.
@@ -145,6 +145,7 @@ bytes.
 ```text
 freya run <file.frey>
 freya check <file.frey>
+freya disasm <file.frey>
 freya --help
 freya --version
 ```

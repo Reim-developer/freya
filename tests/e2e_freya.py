@@ -140,6 +140,14 @@ print(f"cycle churn peak RSS: 100k={rss_small} KiB 1M={rss_large} KiB")
 result = program("function main() -> int:\n\treturn 7\nend\n")
 check("main int exit", result.returncode == 7, f"rc={result.returncode}")
 
+# Disassembly is deterministic and names the compiled functions.
+result = run(["disasm", str(EXAMPLES / "fib.frey")])
+check("disasm fib", result.returncode == 0
+      and "function fib/1" in result.stdout
+      and "CALL" in result.stdout
+      and "function main/0" in result.stdout,
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+
 # CLI contract.
 result = run(["--version"])
 check("version", result.returncode == 0

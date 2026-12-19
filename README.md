@@ -1,7 +1,8 @@
 # freya
 
-freya is a statically typed programming language with a tree-walking
-interpreter written in C. Source files use the `.frey` extension. A
+freya is a statically typed programming language implemented in C.
+Programs compile to bytecode and run on a stack-based virtual
+machine. Source files use the `.frey` extension. A
 program is type-checked before it runs: a type error means nothing
 executes.
 
@@ -23,10 +24,11 @@ reading only and carries no meaning.
 ```sh
 freya run examples/hello.frey
 freya check examples/hello.frey
+freya disasm examples/fib.frey
 ```
 
-`run` type-checks and executes `main`. `check` parses and type-checks
-only. Exit status is 0 on success (or the `int` returned by `main`),
+`run` type-checks, compiles, and executes `main`. `check` parses and
+type-checks only. `disasm` prints the compiled bytecode listing. Exit status is 0 on success (or the `int` returned by `main`),
 1 on a parse, type, or runtime error, and 2 on a command-line or file
 error. Diagnostics have the form `file:line:column: error: message`.
 
@@ -61,7 +63,8 @@ ctest --test-dir build
   may continue on the next line after an operator or inside brackets.
 
 The full grammar and typing rules are in
-[docs/grammar.md](docs/grammar.md). Runnable examples are in
+[docs/grammar.md](docs/grammar.md), and the bytecode instruction set
+is in [docs/bytecode.md](docs/bytecode.md). Runnable examples are in
 [examples/](examples/).
 
 ## License
