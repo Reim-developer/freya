@@ -1,0 +1,77 @@
+name: Bug report
+description: Report incorrect behavior in the Freya language, compiler, VM, JIT, standard library, or CLI.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security vulnerabilities are never filed as public issues.
+        See `SECURITY.md` for private reporting.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happens, in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: >-
+        The smallest complete Freya program (or exact CLI
+        invocation) that shows the bug. Reduce it until removing
+        anything makes the bug disappear.
+      render: freya
+      placeholder: |
+        fn main() -> void:
+            print("hello")
+        end
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran.
+      placeholder: "freya run repro.frey"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should happen, and why you believe so (a documentation page, another language, or the specification).
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happens instead. Paste the full output, including any diagnostic with its source span.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Freya version or commit
+      description: Output of `freya --version`, or the commit hash you built from.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Operating system, architecture, and compiler used to build Freya, if built from source.
+      placeholder: "Linux x86-64, GCC 13"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional notes
+      description: Anything else that helps - workarounds, when it regressed, related issues.
+    validations:
+      required: false

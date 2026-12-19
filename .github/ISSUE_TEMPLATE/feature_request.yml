@@ -1,0 +1,59 @@
+name: Feature request
+description: Propose a language, standard library, tooling, or documentation improvement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: >-
+        What are you trying to do that Freya makes impossible,
+        awkward, or error-prone today? Start from the problem,
+        not from a preferred solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: >-
+        The change you propose, with a small Freya example showing
+        the new surface as a user would write it.
+      render: freya
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: >-
+        Other designs you considered, including how other
+        languages solve this and what the current workaround is.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Language syntax or semantics
+        - Type checker
+        - Standard library
+        - VM or JIT
+        - CLI or tooling
+        - Documentation
+        - Build or CI
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility and cost
+      description: >-
+        Does this break existing programs, complicate the type
+        system or runtime, or add a maintenance burden? Say so
+        plainly; an honest cost does not disqualify a proposal.
+    validations:
+      required: false
