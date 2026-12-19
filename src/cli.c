@@ -16,6 +16,14 @@
 #include "freya/tools.h"
 #include "testing/runner.h"
 
+/* Defined by BUILD.bazel from the MODULE.bazel module version;
+   see FREYA_VERSION there. */
+#ifndef FREYA_VERSION
+#error "FREYA_VERSION must be defined by the build (see BUILD.bazel)"
+#endif
+#define FREYA_STRINGIFY_(value) #value
+#define FREYA_STRINGIFY(value) FREYA_STRINGIFY_(value)
+
 static void print_usage(FILE *out) {
     fputs("usage: freya run [--no-jit] <file.frey> [args...]\n"
           "       freya check <file.frey>\n"
@@ -218,7 +226,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
-        puts("freya 0.1.0");
+        puts("freya " FREYA_STRINGIFY(FREYA_VERSION));
         return 0;
     }
     if (argc >= 4 && strcmp(argv[1], "run") == 0 &&
