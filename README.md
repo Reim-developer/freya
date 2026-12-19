@@ -25,6 +25,7 @@ reading only and carries no meaning.
 
 ```sh
 freya run examples/hello.frey
+freya test examples/testing.frey
 freya check examples/hello.frey
 freya disasm examples/fib.frey
 freya run examples/generics/main.frey
@@ -54,7 +55,9 @@ freya run examples/collections.frey
 `freya run --no-jit <file.frey> [args...]` disables the JIT, and
 arguments after the script path are available as `std.args()`.
 `check` parses and type-checks only. `disasm` prints the compiled
-bytecode listing. Exit status is 0 on success (or the `int` returned
+bytecode listing. `test` runs native `test "...":` blocks (see
+[docs/testing.md](docs/testing.md)); test blocks are ignored by
+`run`, `check`, and `disasm`, and a test file needs no `main`. Exit status is 0 on success (or the `int` returned
 by `main`, or the code passed to `std.exit`), 1 on a parse, type, or
 runtime error, and 2 on a command-line or file error. Diagnostics have the form `file:line:column: error: message`.
 
@@ -204,7 +207,10 @@ standard library under `share/freya/std/`.
 - Builtins: `print(value)`, `len(string_array_range_map_or_set)`,
   explicit checked conversions `int(x)`, `i32(x)`, `u32(x)`,
   `u64(x)`, `float(x)`, `f32(x)`, and `char(n)`, `assert(bool)`
-  and `assert(bool, string)`, and math `abs`, `min`, `max`
+  and `assert(bool, string)`, structural
+  `assert_eq(actual, expected)` / `assert_ne` and
+  `assert_true` / `assert_false` with expected/actual failure
+  messages, and math `abs`, `min`, `max`
   (matching numeric types), `sqrt`, `floor`, `ceil`, and `pow`
   (float types).
 - Comments start with `#`. Statements end at a newline; an expression

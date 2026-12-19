@@ -11,11 +11,14 @@ the process exit status. A `main` in an imported module is an ordinary
 function, never an entry point.
 
 ```text
-module      = { import | declaration } ;
+module      = { import | declaration | test-block } ;
 import      = "import" string-literal "as" ident ;
 declaration = [ "pub" ] ( function | generator-function | struct
             | enum | trait | alias | const )
             | impl ;
+test-block  = "test" string-literal [ "skip" ] ":" block "end"
+            | "setup" ":" block "end"
+            | "teardown" ":" block "end" ;
 generator-function = "generator" function ;
 alias       = "type" ident "=" type ;
 const       = "const" ident ":" type "=" [ "-" ] literal ;
@@ -44,6 +47,13 @@ base-type   = "void" | "int" | "float" | "i32" | "u32" | "u64"
             | tuple-type ;
 type-args   = "<" type { "," type } ">" ;
 ```
+
+Test blocks are native tests, specified in
+[testing.md](testing.md): `freya run`, `check`, and `disasm`
+ignore them entirely, and `freya test` checks and runs the entry
+file's blocks with no `main` required. The words `test`, `setup`,
+`teardown`, and `skip` are recognized only in test-block position
+and remain ordinary identifiers elsewhere.
 
 Functions and structs are visible regardless of definition order
 within their module. A struct must declare at least one field and must
@@ -438,7 +448,14 @@ Width and precision are at most 1000.
   value and returns `void`; `len` takes a string, array, range,
   map, or set and returns `int`. `assert(condition)` and
   `assert(condition, message)` return `void` and raise a runtime error carrying the message when
-  the condition is false. `abs`, `min`, and `max` take matching
+  the condition is false. `assert_eq(actual, expected)` and
+  `assert_ne(actual, expected)`, each with an optional message,
+  compare structurally (scalars, strings, ranges, and arrays,
+  tuples, enums, structs, maps, and sets built from them) and
+  report expected and actual values on failure;
+  `assert_true(condition)` and `assert_false(condition)`, also
+  with an optional message, name the expected truth value. See
+  [testing.md](testing.md). `abs`, `min`, and `max` take matching
   numeric values (`abs` takes one) and return the same type;
   `sqrt`, `floor`, and `ceil` take one `float` or `f32` and return
   the same type (`floor` and `ceil` return integral floats, not
@@ -1184,6 +1201,8 @@ string bytes, and `std.read_file` validates them as UTF-8.
 freya run [--no-jit] <file.frey> [args...]
 freya check <file.frey>
 freya disasm <file.frey>
+freya test [--no-jit] [--list] [--nocapture] [--filter <text>]
+           [path ...]
 freya --help
 freya --version
 ```
@@ -1196,4 +1215,7 @@ instantiations named by their concrete type arguments.
 Arguments after the script path are available to the program as
 `std.args()`. Exit status: 0 on success or the `int` returned by
 `main`, the code passed to `std.exit`, 1 on a parse, type, or
-runtime error, 2 on a command-line or file error.
+runtime error, 2 on a command-line or file error. `freya test`
+discovers `*_test.frey` files under directory paths (the current
+directory by default) or tests explicit `.frey` files; its exit
+status and output are specified in [testing.md](testing.md).

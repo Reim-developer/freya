@@ -1,0 +1,420 @@
+# Standard library tests, written in Freya and run with the
+# native test runner: freya test tests/freya/std_test.frey
+# Imports resolve through the std directory next to the build
+# tree, from any working directory. Each former harness check is
+# one test block, so a failure is isolated and located.
+import "std/collections.frey" as collections
+import "std/strings.frey" as strings
+import "std/math.frey" as math
+import "std/option.frey" as option
+import "std/result.frey" as result
+import "std/iter.frey" as iter
+import "std/json.frey" as json
+import "std/path.frey" as path
+import "std/random.frey" as random
+import "std/time.frey" as time
+
+setup:
+	std.random_seed(42)
+end
+
+function sorted_ints() -> int[]:
+	return [1, 3, 3, 7, 9]
+end
+
+function filled_heap() -> collections.Heap<int>:
+	var heap: collections.Heap<int> = collections.heap_new<int>()
+	for n: int in [5, 1, 9, 3, 9]:
+		heap.push<int>(n)
+	end
+	return heap
+end
+
+function filled_deque() -> collections.Deque<string>:
+	var deque: collections.Deque<string> = collections.deque_new<string>()
+	deque.push_back<string>("b")
+	deque.push_front<string>("a")
+	deque.push_back<string>("c")
+	return deque
+end
+
+function parsed_json() -> JsonValue:
+	return std.json_parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}").expect("json parses")
+end
+
+
+# collections
+
+test "lower_bound":
+	assert_eq(collections.lower_bound<int>(sorted_ints(), 3), 1)
+end
+
+test "upper_bound":
+	assert_eq(collections.upper_bound<int>(sorted_ints(), 3), 3)
+end
+
+test "binary_search hit":
+	assert_eq(collections.binary_search<int>(sorted_ints(), 7).unwrap_or(-1), 3)
+end
+
+test "binary_search miss":
+	assert_true(collections.binary_search<int>(sorted_ints(), 4).is_none())
+end
+
+test "binary_search empty":
+	assert_true(collections.binary_search<int>([], 1).is_none())
+end
+
+test "heap peek":
+	var heap: collections.Heap<int> = filled_heap()
+	assert_eq(heap.peek<int>().unwrap_or(0), 9)
+end
+
+test "heap order":
+	var heap: collections.Heap<int> = filled_heap()
+	var drained: int[] = []
+	while heap.is_empty<int>() == false:
+		drained.push(heap.pop<int>().expect("heap element"))
+	end
+	assert_eq(drained, [9, 9, 5, 3, 1])
+end
+
+test "heap empty pop":
+	var heap: collections.Heap<int> = filled_heap()
+	while heap.is_empty<int>() == false:
+		heap.pop<int>()
+	end
+	assert_true(heap.pop<int>().is_none())
+end
+
+test "deque front":
+	var deque: collections.Deque<string> = filled_deque()
+	assert_eq(deque.pop_front<string>().unwrap_or("?"), "a")
+end
+
+test "deque back":
+	var deque: collections.Deque<string> = filled_deque()
+	assert_eq(deque.pop_back<string>().unwrap_or("?"), "c")
+end
+
+test "deque size":
+	var deque: collections.Deque<string> = filled_deque()
+	deque.pop_front<string>()
+	deque.pop_back<string>()
+	assert_eq(deque.size<string>(), 1)
+end
+
+test "frequencies":
+	let counts: Map<string, int> = collections.frequencies<string>(["a", "b", "a"])
+	assert_eq(counts.get("a").unwrap_or(0), 2)
+end
+
+test "group_by":
+	let groups: Map<int, int[]> = collections.group_by<int, int>([1, 2, 3, 4], fn(n: int) -> int => n % 2)
+	assert_eq(len(groups.get(0).unwrap_or([])), 2)
+end
+
+
+# strings
+
+test "pad_left":
+	assert_eq(strings.pad_left("42", 5, "0"), "00042")
+end
+
+test "pad_right":
+	assert_eq(strings.pad_right("ab", 5, "xy"), "abxyx")
+end
+
+test "center":
+	assert_eq(strings.center("ab", 6, "-"), "--ab--")
+end
+
+test "lines":
+	assert_eq(len(strings.lines("a\r\nb\n")), 2)
+end
+
+test "lines empty":
+	assert_eq(len(strings.lines("")), 0)
+end
+
+test "words":
+	assert_eq(strings.words("  a  b\tc ").join(","), "a,b,c")
+end
+
+test "capitalize":
+	assert_eq(strings.capitalize("freya"), "Freya")
+end
+
+test "reverse unicode":
+	assert_eq(strings.reverse("a\u{e9}b"), "b\u{e9}a")
+end
+
+test "count_occurrences":
+	assert_eq(strings.count_occurrences("aaaa", "aa"), 2)
+end
+
+test "count empty needle":
+	assert_eq(strings.count_occurrences("aaaa", ""), 0)
+end
+
+test "strip_prefix":
+	assert_eq(strings.strip_prefix("std/math", "std/").unwrap_or("?"), "math")
+end
+
+test "strip_suffix miss":
+	assert_true(strings.strip_suffix("abc", "x").is_none())
+end
+
+test "is_blank":
+	assert_true(strings.is_blank("  \t "))
+end
+
+test "truncate":
+	assert_eq(strings.truncate("hello world", 8), "hello...")
+end
+
+test "truncate short":
+	assert_eq(strings.truncate("hi", 8), "hi")
+end
+
+
+# math
+
+test "clamp":
+	assert_eq(math.clamp<int>(10, 0, 5), 5)
+end
+
+test "gcd":
+	assert_eq(math.gcd(48, 36), 12)
+end
+
+test "lcm":
+	assert_eq(math.lcm(4, 6), 12)
+end
+
+test "pow_int":
+	assert_eq(math.pow_int(2, 10), 1024)
+end
+
+test "factorial":
+	assert_eq(math.factorial(5), 120)
+end
+
+test "is_prime":
+	assert_true(math.is_prime(97) and not math.is_prime(91) and not math.is_prime(1))
+end
+
+test "sum_to":
+	assert_eq(math.sum_to(100), 5050)
+end
+
+test "average":
+	assert_eq(math.average([1, 2, 3, 4]).unwrap_or(0.0), 2.5)
+end
+
+test "median even":
+	assert_eq(math.median([4, 1, 3, 2]).unwrap_or(0.0), 2.5)
+end
+
+test "median empty":
+	assert_true(math.median([]).is_none())
+end
+
+
+# option and result
+
+test "option zip":
+	assert_eq(option.zip<int, int>(Some(2), Some(3)).map(fn(pair: (int, int)) -> int => pair.0 * pair.1).unwrap_or(0), 6)
+end
+
+test "option flatten":
+	assert_eq(option.flatten<int>(Some(Some(7))).unwrap_or(0), 7)
+end
+
+test "option filter":
+	assert_true(option.filter<int>(Some(3), fn(n: int) -> bool => n > 5).is_none())
+end
+
+test "option or_else":
+	assert_eq(option.or_else<int>(None, fn() -> Option<int> => Some(9)).unwrap_or(0), 9)
+end
+
+test "option transpose err":
+	assert_true(option.transpose<int, string>(Some(Err("bad"))).is_err())
+end
+
+test "result map_err":
+	assert_eq(result.unwrap_or_else<int, string>(result.map_err<int, string, string>(Err("bad"), fn(e: string) -> string => e + "!"), fn(e: string) -> int => len(e)), 4)
+end
+
+test "result collect":
+	assert_eq(result.collect<int, string>([Ok(1), Ok(2)]).unwrap_or([]).sum(), 3)
+end
+
+test "result collect err":
+	assert_true(result.collect<int, string>([Ok(1), Err("x")]).is_err())
+end
+
+test "result transpose":
+	assert_true(result.transpose<int, string>(Err("x")).is_some())
+end
+
+
+# iter
+
+test "take_while":
+	assert_eq(iter.take_while<int>((0..100).map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 4).sum(), 6)
+end
+
+test "drop_while":
+	assert_eq(iter.drop_while<int>([1, 2, 9, 1].map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 5).sum(), 10)
+end
+
+test "scan":
+	assert_eq(iter.scan<int, int>([1, 2, 3].map(fn(x: int) -> int => x), 0, fn(acc: int, x: int) -> int => acc + x).collect()[2], 6)
+end
+
+test "range_step":
+	assert_eq(iter.range_step(10, 0, -3).sum(), 22)
+end
+
+test "range_step zero":
+	assert_eq(iter.range_step(0, 10, 0).count(), 0)
+end
+
+test "repeat take":
+	assert_eq(iter.repeat<int>(7).take(3).sum(), 21)
+end
+
+test "cycle take":
+	assert_eq(iter.cycle<int>([1, 2]).take(5).sum(), 7)
+end
+
+test "chunks":
+	assert_eq(len(iter.chunks<int>([1, 2, 3, 4, 5], 2)), 3)
+end
+
+test "windows":
+	assert_eq(len(iter.windows<int>([1, 2, 3, 4], 3)), 2)
+end
+
+test "unique":
+	assert_eq(len(iter.unique<int>([1, 1, 2, 3, 2])), 3)
+end
+
+test "partition":
+	let parts: (int[], int[]) = iter.partition<int>([1, 2, 3, 4], fn(x: int) -> bool => x % 2 == 0)
+	assert_eq(len(parts.0) * 10 + len(parts.1), 22)
+end
+
+
+# json
+
+test "json string_field":
+	assert_eq(json.string_field(parsed_json(), "name").unwrap_or("?"), "freya")
+end
+
+test "json number_field":
+	assert_eq(json.number_field(parsed_json(), "n").unwrap_or(0.0), 42.0)
+end
+
+test "json missing field":
+	assert_true(json.get(parsed_json(), "nope").is_none())
+end
+
+test "json from_strings":
+	assert_eq(std.json_stringify(json.from_strings(["a", "b"])), "[\"a\",\"b\"]")
+end
+
+test "json from_pairs":
+	assert_eq(std.json_stringify(json.from_pairs(["k"], [JsonValue::Bool(true)])), "{{\"k\":true}")
+end
+
+test "json is_null":
+	assert_true(json.is_null(JsonValue::Null))
+end
+
+
+# path
+
+test "basename":
+	assert_eq(path.basename("a/b/c.txt"), "c.txt")
+end
+
+test "basename trailing":
+	assert_eq(path.basename("a/b/"), "b")
+end
+
+test "dirname":
+	assert_eq(path.dirname("a/b/c.txt"), "a/b")
+end
+
+test "dirname bare":
+	assert_eq(path.dirname("c.txt"), ".")
+end
+
+test "extension":
+	assert_eq(path.extension("a/b.tar.gz"), "gz")
+end
+
+test "extension dotfile":
+	assert_eq(path.extension(".gitignore"), "")
+end
+
+test "stem":
+	assert_eq(path.stem("a/b.txt"), "b")
+end
+
+test "is_absolute":
+	assert_true(path.is_absolute("/x") and path.is_absolute("C:/x") and not path.is_absolute("a/b"))
+end
+
+test "join":
+	assert_eq(path.join("a/b", "c.txt"), "a/b/c.txt")
+end
+
+test "join absolute":
+	assert_eq(path.join("a/b", "/c.txt"), "/c.txt")
+end
+
+test "normalize":
+	assert_eq(path.normalize("a/./b/../c//d"), "a/c/d")
+end
+
+test "normalize escape":
+	assert_eq(path.normalize("../a"), "../a")
+end
+
+test "normalize root":
+	assert_eq(path.normalize("/../a"), "/a")
+end
+
+
+# random, seeded in setup for determinism
+
+test "shuffle is permutation":
+	var deck: int[] = [1, 2, 3, 4, 5]
+	random.shuffle<int>(deck)
+	var deck_sorted: int[] = deck
+	let deck_ordered: int[] = deck_sorted.sort()
+	assert_eq(deck_ordered, [1, 2, 3, 4, 5])
+end
+
+test "sample size":
+	assert_eq(len(random.sample<int>([1, 2, 3], 10)), 3)
+end
+
+test "choice empty":
+	assert_true(random.choice<int>([]).is_none())
+end
+
+
+# time
+
+test "format_duration":
+	assert_eq(time.format_duration_ms(3723000), "1h 02m 03s")
+end
+
+test "format_duration short":
+	assert_eq(time.format_duration_ms(7000), "7s")
+end

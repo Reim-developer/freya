@@ -581,11 +581,12 @@ check("example stdlib_modules", result.returncode == 0
       f"rc={result.returncode} out={result.stdout!r} "
       f"err={result.stderr!r}")
 with tempfile.TemporaryDirectory() as directory:
-    result = run(["run", str(EXAMPLES.parent / "tests" / "freya"
-                             / "std_tests.frey")], cwd=directory)
+    result = run(["test", str(EXAMPLES.parent / "tests" / "freya"
+                              / "std_test.frey")], cwd=directory)
     check("std tests from foreign cwd", result.returncode == 0
-          and result.stdout.endswith("0 failed\n")
-          and "FAIL" not in result.stdout,
+          and result.stdout.endswith(
+              "82 passed, 0 failed, 0 skipped\n")
+          and "FAILED" not in result.stdout,
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
 result = program(
@@ -727,6 +728,15 @@ check("broken test does not affect run",
       result.returncode == 0 and result.stdout == "main\n",
       f"rc={result.returncode} out={result.stdout!r} "
       f"err={result.stderr!r}")
+
+result = run(["run", str(EXAMPLES / "testing.frey")])
+check("example testing run", result.returncode == 0
+      and result.stdout == "10\n",
+      f"rc={result.returncode} out={result.stdout!r}")
+result = run(["test", str(EXAMPLES / "testing.frey")])
+check("example testing test", result.returncode == 0
+      and result.stdout.endswith("4 passed, 0 failed, 1 skipped\n"),
+      f"rc={result.returncode} out={result.stdout!r}")
 
 # CLI contract.
 result = run(["--version"])

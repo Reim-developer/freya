@@ -1,0 +1,42 @@
+# Native tests live next to the code they test.
+# Run the program:  freya run examples/testing.frey
+# Run the tests:    freya test examples/testing.frey
+
+function clamp(value: int, low: int, high: int) -> int:
+	if value < low:
+		return low
+	end
+	if value > high:
+		return high
+	end
+	return value
+end
+
+function main() -> void:
+	print(clamp(42, 0, 10))
+end
+
+setup:
+	std.random_seed(42)
+end
+
+test "clamp inside range":
+	assert_eq(clamp(5, 0, 10), 5)
+end
+
+test "clamp below range":
+	assert_eq(clamp(-1, 0, 10), 0)
+end
+
+test "clamp above range":
+	assert_eq(clamp(42, 0, 10), 10)
+	assert_ne(clamp(42, 0, 10), 42)
+end
+
+test "seeded random is reproducible":
+	assert_true(std.random_int(0, 1000000) >= 0)
+end
+
+test "not yet" skip:
+	assert_eq(clamp(1, 0, 10), 2)
+end

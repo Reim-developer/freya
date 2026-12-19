@@ -57,7 +57,7 @@ Ordinary imports stay relative to the importing file.
 | `std/iter.frey` | Generators `take_while`, `drop_while`, `scan`, `range_step`, `repeat`, `cycle`; `chunks`, `windows`, `unique`, `partition` |
 | `std/json.frey` | `JsonValue` accessors `as_string`, `as_number`, `as_bool`, `as_array`, `as_object`, `is_null`, `get`, `string_field`, `number_field`; builders `from_strings`, `from_pairs` |
 | `std/path.frey` | Lexical `basename`, `dirname`, `extension`, `stem`, `is_absolute`, `join`, `normalize`; both `/` and `\` separate on input, output uses `/`, and no function touches the filesystem |
-| `std/testing.frey` | `assert_eq_int`, `assert_eq_string`, `assert_eq_bool`, `assert_true`, `assert_false`; `Harness` with `check`, `check_eq_int`, `check_eq_string`, and `summary` returning the exit code |
+| `std/testing.frey` | Legacy harness helpers kept for compatibility: `assert_eq_int`, `assert_eq_string`, `assert_eq_bool`, `assert_true`, `assert_false`; `Harness` with `check`, `check_eq_int`, `check_eq_string`, and `summary`. New tests use native `test` blocks and the builtin assertions; see [testing.md](testing.md) |
 | `std/random.frey` | `shuffle` in place, `choice`, `sample`, `boolean`, over the native seeded generator |
 | `std/time.frey` | `format_duration_ms`, `elapsed_ms` |
 
@@ -75,6 +75,7 @@ Semantics that matter:
   error, like all checked `int` arithmetic.
 
 The modules are type-checked and tested by
-`tests/freya/std_tests.frey`, a Freya program run through the
-real binary in the end-to-end suite, and
-`examples/stdlib_modules.frey` is a runnable tour.
+`tests/freya/std_test.frey`, 82 native tests run through the real
+binary in the end-to-end suite (`freya test
+tests/freya/std_test.frey`), and `examples/stdlib_modules.frey`
+is a runnable tour.
