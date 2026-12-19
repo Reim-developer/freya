@@ -664,17 +664,17 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
                         FREYA_OPCODE_JUMP_IF_FALSE)) {
                 int64_t target = (int64_t)ip + 5 +
                                  freya_jit_read_i32(chunk, ip + 1);
-                int cond = FREYA_A64_GE;
+                int jump_cond = FREYA_A64_GE;
                 consume_next(&gen, chunk, &ip);
                 switch (opcode) {
-                case FREYA_OPCODE_EQ_FLOAT: cond = FREYA_A64_EQ; break;
-                case FREYA_OPCODE_NE_FLOAT: cond = FREYA_A64_NE; break;
-                case FREYA_OPCODE_LT_FLOAT: cond = FREYA_A64_LO; break;
-                case FREYA_OPCODE_LE_FLOAT: cond = FREYA_A64_LS; break;
-                case FREYA_OPCODE_GT_FLOAT: cond = FREYA_A64_GT; break;
-                default: cond = FREYA_A64_GE; break;
+                case FREYA_OPCODE_EQ_FLOAT: jump_cond = FREYA_A64_EQ; break;
+                case FREYA_OPCODE_NE_FLOAT: jump_cond = FREYA_A64_NE; break;
+                case FREYA_OPCODE_LT_FLOAT: jump_cond = FREYA_A64_LO; break;
+                case FREYA_OPCODE_LE_FLOAT: jump_cond = FREYA_A64_LS; break;
+                case FREYA_OPCODE_GT_FLOAT: jump_cond = FREYA_A64_GT; break;
+                default: jump_cond = FREYA_A64_GE; break;
                 }
-                emit_branch_if_false(&gen, cond, (size_t)target);
+                emit_branch_if_false(&gen, jump_cond, (size_t)target);
                 break;
             }
             switch (opcode) {
