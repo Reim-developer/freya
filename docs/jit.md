@@ -159,3 +159,69 @@ output, exit status, and runtime diagnostics with
 modulo by zero, an out-of-range shift count, index and slice
 bounds, assertion failures, `std.exit`, and the recursion limit.
 
+
+## Optimization
+
+Both emitters apply the same optimizations on x86-64 and ARM64;
+there is no architecture asymmetry in what is optimized, only in
+the instruction encodings.
+
+Scalar path:
+
+- A call to an already compiled scalar callee is a direct native
+  call through a per-function entry table. The caller checks and
+  accounts the shared 256-call depth limit and propagates a
+  recorded error exactly as the call helper does, so recursion
+  diagnostics are identical. Uncompiled, general-path, and VM
+  callees still go through the helper, which counts calls toward
+  the compilation threshold; once a callee is compiled, direct
+  calls no longer increment its call count.
+- The three hottest locals, by load/store/increment instruction
+  count, live in callee-saved registers for the whole frame and
+  never touch their memory slots.
+- Peephole fusions: constant-operand integer arithmetic,
+  division, shifts, and comparisons use immediates; comparisons
+  followed by a conditional jump branch directly, including
+  float NaN semantics; results store directly to a following
+  local store or return; and a load-constant-update-store
+  sequence on a hot local updates its register in place. A
+  fusion consumes following instructions only when none of them
+  is a jump target, and diagnostics keep the offset of the
+  operation instruction.
+
+General path:
+
+- The same peephole fusions apply where the operand is a plain
+  `int`: constant-operand operations and comparisons operate on
+  the stack-top payload, comparisons branch directly, and a
+  load-constant-update-store sequence updates a plain `int`
+  local in place. Each fused sequence checks the operand kind
+  at runtime and jumps to the unfused instruction when the check
+  fails, so sized numerics and every other kind keep the shared
+  helper semantics and diagnostics.
+- Array indexing has a native fast path for an in-bounds `int`
+  index whose element is not a struct, tuple, or enum, when
+  releasing the base array cannot free it and the array is
+  already a buffered purple cycle-collector root. In that state
+  the collector decrement hook would only possibly trigger a
+  collection, so skipping it delays that trigger to a later
+  decrement, allocation, or exit; it cannot change which objects
+  are collected. Maps, strings, out-of-bounds indexes, and
+  struct/tuple/enum elements take the shared helper.
+- Infallible operations that never grow the stack -- field
+  load, enum tag and payload, array, tuple, struct, and enum
+  construction, cell creation, and concatenation -- call
+  specialized helpers with the operand-stack top pointer
+  directly, without stack-count synchronization, span lookup,
+  dispatch, or frame reload.
+- Local loads copy before classifying the value kind, so scalar
+  loads need one comparison, and scalar constants push
+  directly. General frame buffers are recycled between calls,
+  and scalar entries from the VM use a fixed argument buffer
+  for up to 16 arguments.
+
+Small scalar callees are not inlined: a direct call is already
+the whole call overhead, and inlining would need frame-slot
+remapping and diagnostic relocation in both emitters for a gain
+confined to tiny leaf callees in hot loops. Loop-head alignment
+padding was measured and reverted; it did not help.
