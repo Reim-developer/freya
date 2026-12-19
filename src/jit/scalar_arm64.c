@@ -664,7 +664,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
                         FREYA_OPCODE_JUMP_IF_FALSE)) {
                 int64_t target = (int64_t)ip + 5 +
                                  freya_jit_read_i32(chunk, ip + 1);
-                int cond;
+                int cond = FREYA_A64_GE;
                 consume_next(&gen, chunk, &ip);
                 switch (opcode) {
                 case FREYA_OPCODE_EQ_FLOAT: cond = FREYA_A64_EQ; break;
