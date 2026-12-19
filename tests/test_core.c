@@ -1,3 +1,4 @@
+#include "core/utf8.h"
 #include "freya/value.h"
 #include "test_util.h"
 #include "unity.h"
@@ -245,9 +246,39 @@ static void test_vec_append(void) {
     freya_arena_free(arena);
 }
 
+
+/* The assembly UTF-8 count kernel and the portable fallback must
+   agree on every length and alignment, including the 16-byte
+   block boundaries. On platforms without a kernel both names are
+   the fallback, which still pins the semantics. */
+static void test_utf8_count_kernel_differential(void) {
+    static const char pattern[] =
+        "a\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80z\xc3\x9f";
+    char buffer[512];
+    size_t length;
+    size_t offset;
+    size_t i;
+    for (i = 0; i < sizeof buffer; i++) {
+        buffer[i] = pattern[i % (sizeof pattern - 1)];
+    }
+    for (offset = 0; offset < 8; offset++) {
+        for (length = 0; length < 300; length++) {
+            size_t expected = freya_utf8_count_fallback(
+                buffer + offset, length);
+            size_t actual =
+                freya_utf8_count(buffer + offset, length);
+            TEST_ASSERT_EQUAL_UINT(expected, actual);
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT(0, freya_utf8_count("", 0));
+    TEST_ASSERT_EQUAL_UINT(6, freya_utf8_count(pattern,
+                                               sizeof pattern - 1));
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_vec_append);
+    RUN_TEST(test_utf8_count_kernel_differential);
     RUN_TEST(test_adapter_chains);
     RUN_TEST(test_adapter_laziness_and_infinite);
     RUN_TEST(test_option_result_methods);

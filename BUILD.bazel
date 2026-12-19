@@ -88,16 +88,97 @@ filegroup(
     srcs = glob(["examples/**/*.frey"]),
 )
 
+# Hand-written assembly kernels (src/core/asm/), selected per
+# platform with the portable C fallback in src/core/utf8.c on
+# every other target. GNU assembler syntax covers Linux and macOS
+# on both architectures; Windows takes MASM on x86-64 and
+# armasm64 on ARM64. The kernel library carries no COPTS: C
+# compiler flags are not assembler flags.
+config_setting(
+    name = "linux_x86_64",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
+config_setting(
+    name = "macos_x86_64",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:macos",
+    ],
+)
+
+config_setting(
+    name = "linux_arm64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+    ],
+)
+
+config_setting(
+    name = "macos_arm64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:macos",
+    ],
+)
+
+config_setting(
+    name = "windows_x86_64",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+)
+
+config_setting(
+    name = "windows_arm64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:windows",
+    ],
+)
+
+UTF8_COUNT_ASM = select({
+    ":linux_x86_64": ["src/core/asm/utf8_count_x86_64.S"],
+    ":macos_x86_64": ["src/core/asm/utf8_count_x86_64.S"],
+    ":linux_arm64": ["src/core/asm/utf8_count_arm64.S"],
+    ":macos_arm64": ["src/core/asm/utf8_count_arm64.S"],
+    ":windows_x86_64": ["src/core/asm/utf8_count_x86_64_masm.asm"],
+    ":windows_arm64": ["src/core/asm/utf8_count_arm64_masm.asm"],
+    "//conditions:default": [],
+})
+
+cc_library(
+    name = "freya_core_asm",
+    srcs = UTF8_COUNT_ASM,
+    linkstatic = True,
+)
+
 cc_library(
     name = "freya_core",
-    srcs = ["src/core/core.c"],
+    srcs = [
+        "src/core/core.c",
+        "src/core/utf8.c",
+    ],
     hdrs = [
         "include/freya/core.h",
         "src/core/checked.h",
         "src/core/utf8.h",
     ],
     copts = COPTS,
-    defines = DEFINES,
+    defines = DEFINES + select({
+        ":linux_x86_64": ["FREYA_UTF8_COUNT_ASM"],
+        ":macos_x86_64": ["FREYA_UTF8_COUNT_ASM"],
+        ":linux_arm64": ["FREYA_UTF8_COUNT_ASM"],
+        ":macos_arm64": ["FREYA_UTF8_COUNT_ASM"],
+        ":windows_x86_64": ["FREYA_UTF8_COUNT_ASM"],
+        ":windows_arm64": ["FREYA_UTF8_COUNT_ASM"],
+        "//conditions:default": [],
+    }),
     includes = ["include"],
     linkstatic = True,
     linkopts = select({
@@ -105,6 +186,7 @@ cc_library(
         "//conditions:default": ["-lm"],
     }),
     visibility = ["//visibility:public"],
+    deps = [":freya_core_asm"],
 )
 
 cc_library(
