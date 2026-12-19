@@ -1,0 +1,98 @@
+cmake_minimum_required(VERSION 3.20)
+project(freya C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+option(FREYA_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(FREYA_BUILD_FUZZER "Build the libFuzzer target (requires clang)" OFF)
+
+add_library(freya_core STATIC
+  src/core/core.c
+  src/lexer/lexer.c
+  src/parser/parser.c
+  src/checker/checker.c
+  src/interp/interp.c
+)
+target_include_directories(freya_core PUBLIC src)
+if(NOT MSVC)
+  target_link_libraries(freya_core PUBLIC m)
+endif()
+
+if(MSVC)
+  target_compile_options(freya_core PRIVATE /W4 /WX)
+else()
+  target_compile_options(freya_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+if(FREYA_SANITIZE)
+  target_compile_options(freya_core PUBLIC
+    -fsanitize=address,undefined -fno-sanitize-recover=all)
+  target_link_options(freya_core PUBLIC -fsanitize=address,undefined)
+endif()
+
+add_executable(freya src/cli.c)
+target_link_libraries(freya PRIVATE freya_core)
+if(NOT MSVC)
+  target_compile_options(freya PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+enable_testing()
+
+include(FetchContent)
+FetchContent_Declare(unity
+  GIT_REPOSITORY https://github.com/ThrowTheSwitch/Unity.git
+  GIT_TAG v2.6.0
+)
+FetchContent_MakeAvailable(unity)
+
+foreach(test_name test_lexer test_parser test_checker test_interp test_hostile)
+  add_executable(${test_name} tests/${test_name}.c)
+  target_link_libraries(${test_name} PRIVATE freya_core unity)
+  if(NOT MSVC)
+    target_compile_options(${test_name} PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  add_test(NAME ${test_name} COMMAND ${test_name})
+endforeach()
+
+file(GLOB regression_sources tests/regressions/*.c)
+if(regression_sources)
+  add_executable(test_regressions
+    tests/regressions_main.c
+    ${regression_sources}
+  )
+  target_link_libraries(test_regressions PRIVATE freya_core unity)
+  if(NOT MSVC)
+    target_compile_options(test_regressions PRIVATE
+      -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  add_test(NAME test_regressions COMMAND test_regressions)
+endif()
+
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME e2e_freya
+    COMMAND Python3::Interpreter
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_freya.py
+      $<TARGET_FILE:freya>
+      ${CMAKE_CURRENT_SOURCE_DIR}/examples)
+endif()
+
+if(FREYA_BUILD_FUZZER)
+  target_compile_options(freya_core PRIVATE
+    -fsanitize=fuzzer-no-link,address,undefined
+    -fno-sanitize-recover=all -g)
+  target_link_options(freya_core PUBLIC -fsanitize=address,undefined)
+  add_executable(fuzz_frontend fuzz/fuzz_frontend.c)
+  target_link_libraries(fuzz_frontend PRIVATE freya_core)
+  target_compile_options(fuzz_frontend PRIVATE
+    -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -g)
+  target_link_options(fuzz_frontend PRIVATE
+    -fsanitize=fuzzer,address,undefined)
+endif()

@@ -1,0 +1,17 @@
+struct Point:
+	x: int
+	y: int
+end
+
+function manhattan(p: Point) -> int:
+	return p.x + p.y
+end
+
+function main() -> void:
+	var points: Point[] = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+	var total: int = 0
+	for i: int in 0..len(points):
+		total = total + manhattan(points[i])
+	end
+	print(total)
+end

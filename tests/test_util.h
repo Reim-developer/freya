@@ -1,0 +1,86 @@
+#ifndef FREYA_TEST_UTIL_H
+#define FREYA_TEST_UTIL_H
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "checker/checker.h"
+#include "core/core.h"
+#include "interp/interp.h"
+#include "lexer/lexer.h"
+#include "parser/parser.h"
+
+typedef struct {
+    int status; /* 0 ok, 1 program error */
+    char output[4096];
+    char diagnostics[4096];
+} RunResult;
+
+static inline RunResult run_source(const char *source) {
+    RunResult result;
+    FreyaArena *arena = freya_arena_new();
+    FreyaDiagList diags;
+    FreyaLexResult lexed;
+    FreyaParseResult parsed;
+    FILE *capture;
+    long size;
+    memset(&result, 0, sizeof result);
+    freya_diag_init(&diags);
+    lexed = freya_lex(arena, source, strlen(source), &diags);
+    parsed = freya_parse(arena, &lexed, &diags);
+    if (!freya_diag_has_errors(&diags)) {
+        freya_check(arena, &parsed.program, &diags);
+    }
+    if (freya_diag_has_errors(&diags)) {
+        capture = tmpfile();
+        freya_diag_print(&diags, "test.frey", capture);
+        fflush(capture);
+        size = ftell(capture);
+        rewind(capture);
+        if (size > 0) {
+            size_t want = (size_t)size < sizeof result.diagnostics - 1
+                              ? (size_t)size
+                              : sizeof result.diagnostics - 1;
+            size_t got = fread(result.diagnostics, 1, want, capture);
+            result.diagnostics[got] = '\0';
+        }
+        fclose(capture);
+        result.status = 1;
+        freya_arena_free(arena);
+        return result;
+    }
+    capture = tmpfile();
+    result.status = freya_run(arena, &parsed.program, &diags, capture);
+    fflush(capture);
+    size = ftell(capture);
+    rewind(capture);
+    if (size > 0) {
+        size_t want = (size_t)size < sizeof result.output - 1
+                          ? (size_t)size
+                          : sizeof result.output - 1;
+        size_t got = fread(result.output, 1, want, capture);
+        result.output[got] = '\0';
+    }
+    fclose(capture);
+    if (freya_diag_has_errors(&diags)) {
+        capture = tmpfile();
+        freya_diag_print(&diags, "test.frey", capture);
+        fflush(capture);
+        size = ftell(capture);
+        rewind(capture);
+        if (size > 0) {
+            size_t want = (size_t)size < sizeof result.diagnostics - 1
+                              ? (size_t)size
+                              : sizeof result.diagnostics - 1;
+            size_t got = fread(result.diagnostics, 1, want, capture);
+            result.diagnostics[got] = '\0';
+        }
+        fclose(capture);
+        result.status = 1;
+    }
+    freya_arena_free(arena);
+    return result;
+}
+
+#endif
