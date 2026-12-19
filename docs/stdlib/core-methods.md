@@ -145,10 +145,8 @@ adapters run over a snapshot taken at loop or adapter start.
 Collections are shared mutable references: `insert`, `remove`,
 `add`, and `clear` mutate in place, aliases observe the change, and
 no `var` receiver is required. Equality is order-insensitive.
-Collections have no ordering and cannot be printed. The
-implementation is an open-addressing hash table (linear probing,
-growth at load factor 0.7) over an insertion-ordered entry array.
-`get`, `contains`, and `insert` are average O(1), insert amortized;
+Collections have no ordering and cannot be printed. `get`,
+`contains`, and `insert` are average O(1), insert amortized;
 `remove` is O(n) because entries shift to preserve order; `keys`,
 `values`, `entries`, and `elements` are O(n) snapshots. Hashing is
 deterministic with a fixed seed, so iteration order never depends

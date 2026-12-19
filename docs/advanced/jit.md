@@ -262,8 +262,7 @@ runs at the call site, and an error inside an inlined body is
 reported in the callee at the callee's own span. The one visible
 difference is accounting: an inlined call does not increment the
 JIT call counter, because no call happens. Heap (general-path)
-callees are not inlined. Loop-head alignment padding was measured
-and reverted; it did not help.
+callees are not inlined.
 
 ---
 

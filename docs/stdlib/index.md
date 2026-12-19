@@ -34,20 +34,11 @@ everywhere in Freya: `heap.push<int>(3)`, not `heap.push(3)`.
 
 `import "std/<name>.frey"` searches, in order:
 
-1. `$FREYA_STD/<name>.frey`
-2. The Bazel runfiles tree (`$RUNFILES_DIR` under `bazel run`,
-   `$TEST_SRCDIR/$TEST_WORKSPACE` under `bazel test`), where the
-   `std/` files are declared data of the binary
-3. `<exe-dir>/std/<name>.frey` (a `std/` directory next to the
-   binary)
-4. `<exe-dir>/../std/<name>.frey` (a binary one level below a
-   source checkout)
-5. `<exe-dir>/../share/freya/std/<name>.frey` (the installed
+1. `$FREYA_STD/<name>.frey`, when `FREYA_STD` is set
+2. `<exe-dir>/../share/freya/std/<name>.frey` (the installed
    layout: `bin/freya` with `share/freya/std/`, which is what
    the `//:dist` distribution archive contains)
-6. `<exe-dir>/freya.runfiles/_main/std/<name>.frey` (the binary
-   in `bazel-bin/`, invoked directly)
-7. `./std/<name>.frey` relative to the working directory
+3. `./std/<name>.frey` relative to the working directory
 
 The first candidate that exists wins. The part after `std/` must
 stay inside the std directory: empty, `.`, and `..` components are

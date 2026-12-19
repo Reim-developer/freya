@@ -1,3 +1,7 @@
+# Multi-file example: reaching re-exported declarations
+# through the mid module, and binding one with use.
+# Run with: freya run examples/reexport/main.frey
+
 import "mid.frey" as mid
 
 use mid.add as sum

@@ -1,3 +1,6 @@
+# Recursion: the Fibonacci numbers by naive recursion.
+# Run with: freya run examples/fib.frey
+
 function fib(n: int) -> int:
 	if n < 2:
 		return n

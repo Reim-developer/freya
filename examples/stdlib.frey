@@ -1,3 +1,7 @@
+# The native std namespace: seeded random, program arguments,
+# and environment lookup as an Option.
+# Run with: freya run examples/stdlib.frey
+
 function main() -> void:
 	std.random_seed(42)
 	print(std.random_int(1, 100))

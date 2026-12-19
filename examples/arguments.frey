@@ -1,3 +1,6 @@
+# Default, named, and variadic arguments.
+# Run with: freya run examples/arguments.frey
+
 function greet(name: string = "world", punct: string = "!") -> string:
 	return "hello, " + name + punct
 end
