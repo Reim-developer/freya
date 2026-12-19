@@ -1,0 +1,36 @@
+# Typed surface for the native reflection hot path.
+#
+# The standard library follows the Python hybrid model: the
+# introspection API lives in Freya (std/reflect.frey), while the
+# registry lookup and value conversion run natively behind the
+# std.reflect_* primitives. This module is the user-facing typed
+# declaration of that native surface.
+# Import with: import "std/reflect.typed.freya" as reflect_native
+
+pub function type_names() -> string[]:
+	return std.reflect_type_names()
+end
+
+pub function type_info(name: string) -> JsonValue:
+	return std.reflect_type_info(name)
+end
+
+pub function type_name<T>(value: T) -> string:
+	return std.reflect_type_name(value)
+end
+
+pub function get_field<T>(value: T, name: string) -> Result<JsonValue, string>:
+	return std.reflect_get_field(value, name)
+end
+
+pub function call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>:
+	return std.reflect_call_dyn(value, name, args)
+end
+
+pub function to_json<T>(value: T) -> Result<JsonValue, string>:
+	return std.reflect_to_json(value)
+end
+
+pub function from_json<T>(value: JsonValue) -> Result<T, string>:
+	return std.reflect_from_json<T>(value)
+end

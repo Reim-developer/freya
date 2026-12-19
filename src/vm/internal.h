@@ -117,6 +117,8 @@ FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
 FreyaValue freya_vm_map_new(void);
 void freya_vm_map_insert_owned(FreyaValue *map, FreyaValue key,
                                FreyaValue value);
+FreyaValue freya_vm_set_new(void);
+void freya_vm_set_insert_owned(FreyaValue *set, FreyaValue element);
 size_t freya_vm_map_count(const FreyaValue *map);
 const FreyaValue *freya_vm_map_entries(const FreyaValue *map);
 /* std.json_parse / std.json_stringify; see vm_json.c. Both take
@@ -127,6 +129,12 @@ FreyaValue freya_vm_json_stringify(FreyaVm *vm, FreyaValue value,
                                    FreyaSpan span);
 void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                        size_t enum_index, FreyaSpan span);
+/* Controlled reflection primitives; see vm_reflect.c. Args are
+   owned, result owned. enum_index is the Result enum index, except
+   reflect_from_json where it is the descriptor index. */
+FreyaValue freya_vm_reflect_call(FreyaVm *vm, FreyaStdFn id,
+                                FreyaValue *args, size_t argc,
+                                size_t enum_index, FreyaSpan span);
 void freya_vm_make_iterator(FreyaVm *vm, uint8_t kind, uint16_t aux);
 /* Trait objects. Layout of a dyn heap value:
      [0] concrete value (owned)

@@ -122,6 +122,7 @@ void freya_compiled_program_free(FreyaCompiledProgram *program) {
     free(program->tests);
     free(program->structs);
     free(program->enums);
+    free(program->reflect_descriptors);
     free(program);
 }
 

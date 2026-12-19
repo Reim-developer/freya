@@ -99,6 +99,14 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                        ("structs.frey", "10\n"),
                        ("classes.frey",
                         "10\n20\n25\n3\nmain\n7\n25\n1\n"),
+                       ("reflection.frey",
+                        "class\n2\nfalse\nTagged\ntrue\nItem\n"
+                        "field 'secret' of class Item is private; "
+                        "reflection does not bypass visibility\n"
+                        "\"tag=item\"\n"
+                        "{\"host\":\"localhost\",\"port\":8080,"
+                        "\"tags\":[\"a\",\"b\"]}\n"
+                        "localhost\n8080\n"),
                        ("operators.frey",
                         "2\n1024\n-4\n1024\n-4\n-4\nababab\n61\n"
                         "big\ntrue\ntrue\n2\nell\n4\ntrue\n"),
@@ -516,6 +524,147 @@ for label, source, needle in [
     check(label, result.returncode == 1 and needle in result.stderr,
           f"rc={result.returncode} err={result.stderr!r}")
 
+# Controlled reflection: registry lookup, generic declaration and
+# instantiation, cyclic types, dyn concrete name and call by name
+# (with argument conversion and var self write-back), private
+# field denial and serialization exclusion, and hostile unknown
+# names and shape mismatches as Err/None values.
+REFLECT_SOURCE = (
+    'import "std/reflect.frey" as reflect\n'
+    'trait Bump:\n'
+    '\tfunction bump(var self: Self, by: int) -> int\n'
+    'end\n'
+    'class Counter:\n'
+    '\tpub n: int\n'
+    '\tsecret: int\n'
+    '\tpub init(n: int, secret: int)\n'
+    'end\n'
+    'impl Bump for Counter:\n'
+    '\tfunction bump(var self: Counter, by: int) -> int:\n'
+    '\t\tself.n += by\n'
+    '\t\treturn self.n\n'
+    '\tend\n'
+    'end\n'
+    'struct Box<T>:\n'
+    '\tvalue: T\n'
+    'end\n'
+    'struct Node:\n'
+    '\tvalue: int\n'
+    '\tnext: Option<Node[]>\n'
+    'end\n'
+    'function main() -> void:\n'
+    '\tprint(reflect.type_info("Nope").is_none())\n'
+    '\tmatch reflect.type_info("Box"):\n'
+    '\t\tSome(info):\n'
+    '\t\t\tprint(reflect.field(info, "value").map(fn(f: reflect.FieldInfo) -> string => f.type_name).unwrap_or("?"))\n'
+    '\t\tend\n'
+    '\t\tNone:\n'
+    '\t\t\tprint("missing")\n'
+    '\t\tend\n'
+    '\tend\n'
+    '\tlet boxed: Box<int> = Box<int> { value: 7 }\n'
+    '\tprint(reflect.type_name<Box<int>>(boxed))\n'
+    '\tmatch reflect.type_info("Box<int>"):\n'
+    '\t\tSome(info):\n'
+    '\t\t\tprint(reflect.field(info, "value").map(fn(f: reflect.FieldInfo) -> string => f.type_name).unwrap_or("?"))\n'
+    '\t\tend\n'
+    '\t\tNone:\n'
+    '\t\t\tprint("missing")\n'
+    '\t\tend\n'
+    '\tend\n'
+    '\tmatch reflect.type_info("Node"):\n'
+    '\t\tSome(info):\n'
+    '\t\t\tprint(len(info.fields))\n'
+    '\t\tend\n'
+    '\t\tNone:\n'
+    '\t\t\tprint("missing")\n'
+    '\t\tend\n'
+    '\tend\n'
+    '\tvar counter: Counter = Counter::new(1, 9)\n'
+    '\tmatch reflect.get_field<Counter>(counter, "secret"):\n'
+    '\t\tOk(v):\n'
+    '\t\t\tprint(std.json_stringify(v))\n'
+    '\t\tend\n'
+    '\t\tErr(m):\n'
+    '\t\t\tprint(m)\n'
+    '\t\tend\n'
+    '\tend\n'
+    '\tmatch reflect.get_field<Counter>(counter, "nope"):\n'
+    '\t\tOk(v):\n'
+    '\t\t\tprint(std.json_stringify(v))\n'
+    '\t\tend\n'
+    '\t\tErr(m):\n'
+    '\t\t\tprint(m)\n'
+    '\t\tend\n'
+    '\tend\n'
+    '\tmatch reflect.to_json<Counter>(counter):\n'
+    '\t\tOk(v):\n'
+    '\t\t\tprint(std.json_stringify(v))\n'
+    '\t\tend\n'
+    '\t\tErr(m):\n'
+    '\t\t\tprint(m)\n'
+    '\t\tend\n'
+    '\tend\n'
+    '\tvar dyn_counter: dyn Bump = counter\n'
+    '\tprint(reflect.type_name<dyn Bump>(dyn_counter))\n'
+    '\tmatch reflect.call_dyn<dyn Bump>(dyn_counter, "bump", [JsonValue::Number(5.0)]):\n'
+    '\t\tOk(v):\n'
+    '\t\t\tprint(std.json_stringify(v))\n'
+    '\t\tend\n'
+    '\t\tErr(m):\n'
+    '\t\t\tprint(m)\n'
+    '\t\tend\n'
+    '\tend\n'
+    '\tmatch reflect.call_dyn<dyn Bump>(dyn_counter, "bump", [JsonValue::Number(1.0)]):\n'
+    '\t\tOk(v):\n'
+    '\t\t\tprint(std.json_stringify(v))\n'
+    '\t\tend\n'
+    '\t\tErr(m):\n'
+    '\t\t\tprint(m)\n'
+    '\t\tend\n'
+    '\tend\n'
+    '\tmatch reflect.call_dyn<dyn Bump>(dyn_counter, "nope", []):\n'
+    '\t\tOk(v):\n'
+    '\t\t\tprint(std.json_stringify(v))\n'
+    '\t\tend\n'
+    '\t\tErr(m):\n'
+    '\t\t\tprint(m)\n'
+    '\t\tend\n'
+    '\tend\n'
+    '\tmatch reflect.from_json<Box<int>>(JsonValue::Number(1.0)):\n'
+    '\t\tOk(v):\n'
+    '\t\t\tprint(v.value)\n'
+    '\t\tend\n'
+    '\t\tErr(m):\n'
+    '\t\t\tprint(m)\n'
+    '\t\tend\n'
+    '\tend\n'
+    '\tmatch reflect.from_json<Counter>(JsonValue::Null):\n'
+    '\t\tOk(v):\n'
+    '\t\t\tprint(v.n)\n'
+    '\t\tend\n'
+    '\t\tErr(m):\n'
+    '\t\t\tprint(m)\n'
+    '\t\tend\n'
+    '\tend\n'
+    'end\n'
+)
+result = program(REFLECT_SOURCE)
+check("reflection registry dyn private hostile",
+      result.returncode == 0
+      and result.stdout == (
+          "true\nT\nBox<int>\nint\n2\n"
+          "field 'secret' of class Counter is private; reflection "
+          "does not bypass visibility\n"
+          "type Counter has no field 'nope'\n"
+          "{\"n\":1}\nCounter\n6\n7\n"
+          "trait Bump has no method 'nope' to call by name\n"
+          "JSON value does not match the reflected type: expected "
+          "object\n"
+          "JSON value does not match the reflected type: expected "
+          "object\n"),
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+
 # Import cycles name the cycle path.
 result = module_program({
     "a.frey": "import \"b.frey\" as b\n"
@@ -594,6 +743,7 @@ def differential(name, source):
 differential("fib", Path(EXAMPLES / "fib.frey").read_text(encoding="utf-8"))
 differential("dyn trait objects", DYN_SOURCE)
 differential("classes", CLASS_SOURCE)
+differential("reflection", REFLECT_SOURCE)
 # Hot dyn dispatch: the loop body crosses the JIT threshold, so the
 # general path compiles MAKE_DYN and CALL_DYN through helpers.
 differential("dyn hot loop",

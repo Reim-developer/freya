@@ -330,6 +330,17 @@ void freya_vm_map_insert_owned(FreyaValue *map, FreyaValue key,
     freya_value_release(previous);
 }
 
+FreyaValue freya_vm_set_new(void) {
+    return collection_new(FREYA_TYPE_SET);
+}
+
+void freya_vm_set_insert_owned(FreyaValue *set, FreyaValue element) {
+    int existed = 0;
+    FreyaValue previous =
+        collection_insert(set, element, freya_value_void(), &existed);
+    freya_value_release(previous);
+}
+
 size_t freya_vm_map_count(const FreyaValue *map) {
     return collection_count(map);
 }

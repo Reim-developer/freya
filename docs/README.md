@@ -75,6 +75,7 @@ The exact rules, chapter by chapter.
   [std/strings](stdlib/strings.md), [std/math](stdlib/math.md),
   [std/option](stdlib/option.md), [std/result](stdlib/result.md),
   [std/iter](stdlib/iter.md), [std/json](stdlib/json.md),
+  [std/reflect](stdlib/reflect.md),
   [std/path](stdlib/path.md), [std/random](stdlib/random.md),
   [std/time](stdlib/time.md), and
   [std/testing](stdlib/testing.md) - one page per module, with

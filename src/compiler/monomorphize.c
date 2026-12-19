@@ -435,6 +435,10 @@ static FreyaExpr *clone_expr(Mono *mono, const FreyaExpr *expr,
         result->try_return =
             clone_type(mono, expr->try_return, params, args);
     }
+    if (expr->reflect_type != NULL) {
+        result->reflect_type =
+            clone_type(mono, expr->reflect_type, params, args);
+    }
     for (i = 0; i < expr->captures.count; i++) {
         FreyaCapture capture =
             *(FreyaCapture *)freya_vec_get(&expr->captures, i);
@@ -1057,6 +1061,7 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
        source type names) are requested. */
     rewrite_type(mono, expr->type, file);
     rewrite_type(mono, expr->try_return, file);
+    rewrite_type(mono, expr->reflect_type, file);
     for (i = 0; i < expr->captures.count; i++) {
         rewrite_type(mono,
                      ((FreyaCapture *)freya_vec_get(&expr->captures, i))->type,

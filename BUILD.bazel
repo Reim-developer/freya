@@ -231,6 +231,7 @@ cc_library(
         "src/vm/vm_generator.c",
         "src/vm/vm_json.c",
         "src/vm/vm_ops.c",
+        "src/vm/vm_reflect.c",
         "src/vm/vm_std.c",
     ],
     hdrs = [

@@ -24,6 +24,13 @@ accepted for std functions.
 | `std.string_from_bytes(bytes)` | `Result<string, string>` | Validates byte values 0..255 as UTF-8. Invalid input is `Err("invalid UTF-8")`. |
 | `std.json_parse(text)` | `Result<JsonValue, string>` | Parses JSON (below). Failure is `Err("invalid JSON at byte N: ...")`, never a runtime error. |
 | `std.json_stringify(value)` | `string` | Compact JSON for a `JsonValue`. A non-finite number or nesting deeper than 128 is a runtime error. |
+| `std.reflect_type_names()` | `string[]` | Registry names of the declared struct, class, enum, and trait types, in declaration order. See [std/reflect](reflect.md). |
+| `std.reflect_type_info(name)` | `JsonValue` | Registry entry as a JSON object, or null for an unknown or ambiguous name. |
+| `std.reflect_type_name(value)` | `string` | Declared type name of a value; a `dyn` value reports its concrete type. |
+| `std.reflect_get_field(value, name)` | `Result<JsonValue, string>` | Public field by name. Private class fields are `Err`; reflection does not bypass visibility. |
+| `std.reflect_call_dyn(value, name, args)` | `Result<JsonValue, string>` | Trait method of a `dyn` value by name, with `JsonValue` arguments. |
+| `std.reflect_to_json(value)` | `Result<JsonValue, string>` | Serialize a value by reflection. |
+| `std.reflect_from_json<T>(value)` | `Result<T, string>` | Deserialize a `JsonValue` into `T` by reflection. The one generic std function. |
 
 Random is xorshift64* with a fixed default seed: an unseeded
 program draws the same sequence on every run, and

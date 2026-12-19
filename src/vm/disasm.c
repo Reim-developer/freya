@@ -160,7 +160,11 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                     "args",       "env",       "time_now",   "sleep_ms",
                     "random_seed", "random_int", "exit",
                     "string_from_bytes", "json_parse", "json_stringify",
-                    "read_text_file", "write_text_file"};
+                    "read_text_file", "write_text_file",
+                    "reflect_type_names", "reflect_type_info",
+                    "reflect_type_name", "reflect_get_field",
+                    "reflect_call_dyn", "reflect_to_json",
+                    "reflect_from_json"};
                 unsigned id = chunk->code[offset];
                 fprintf(out, " std.%s/%u enum=%u",
                         id < sizeof std_names / sizeof std_names[0]

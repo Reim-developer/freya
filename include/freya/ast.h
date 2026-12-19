@@ -103,7 +103,15 @@ typedef enum {
     /* Appended after the original ids so existing bytecode keeps
        its meaning. */
     FREYA_STD_READ_TEXT_FILE,
-    FREYA_STD_WRITE_TEXT_FILE
+    FREYA_STD_WRITE_TEXT_FILE,
+    /* Controlled reflection primitives; see std/reflect.frey. */
+    FREYA_STD_REFLECT_TYPE_NAMES,
+    FREYA_STD_REFLECT_TYPE_INFO,
+    FREYA_STD_REFLECT_TYPE_NAME,
+    FREYA_STD_REFLECT_GET_FIELD,
+    FREYA_STD_REFLECT_CALL_DYN,
+    FREYA_STD_REFLECT_TO_JSON,
+    FREYA_STD_REFLECT_FROM_JSON
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of
@@ -339,6 +347,7 @@ struct FreyaExpr {
     int dyn_mode;        /* FREYA_DYN_* for DYN_COERCE */
     int is_constructor_literal; /* class init desugaring: omitted
                                    fields take their zero value */
+    FreyaType *reflect_type; /* std.reflect_from_json<T>: the T */
 };
 
 typedef enum {

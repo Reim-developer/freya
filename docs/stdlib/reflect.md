@@ -1,0 +1,158 @@
+# std/reflect
+
+Controlled reflection over the declared types of the program,
+written in Freya over the native `std.reflect_*` primitives. The
+typed declaration of the native surface is
+`std/reflect.typed.freya`.
+
+```text
+import "std/reflect.frey" as reflect
+```
+
+## The registry
+
+At compile time the program's struct, class, enum, and trait
+declarations are snapshotted into a registry. Ordering is
+deterministic: declaration order within each kind (structs and
+classes, then enums, then traits), with generic instantiations
+such as `Box<int>` appended in monomorphization order. Registry
+names are the declared name for entry-module types, the qualified
+`module.Name` for imported types, and the instantiation name for
+generic instantiations. Lookup accepts an exact registry name or
+a unique unqualified name; unknown or ambiguous names return
+`None`.
+
+Reflection is controlled. Only declared types are in the
+registry; there is no arbitrary memory access and no way to name
+a type the program does not declare. Private class fields appear
+in field metadata with `is_pub` false, but their values are never
+read by `get_field` and never serialized by `to_json`: reflection
+does not bypass visibility. The language has no attribute
+syntax, so there is no attribute metadata; field, method, and
+variant lookup by name is the attribute surface.
+
+## Types
+
+`TypeInfo` carries `name`, `kind` (`"struct"`, `"class"`,
+`"enum"`, or `"trait"`), `is_pub`, `type_params`, `fields`,
+`methods`, `variants`, `supertraits`, and `implemented_traits`.
+A generic declaration reflects its parameter types (`Box` has a
+field of type `T`); an instantiation reflects concrete types
+(`Box<int>` has a field of type `int`). Cyclic types are flat
+registry entries that name each other; lookup never expands
+recursively.
+
+`FieldInfo` carries `name`, `type_name`, and `is_pub`.
+`VariantInfo` carries `name` and `payload_type_name` (`None` for
+a unit variant). `MethodInfo` carries `name`, `signature`
+(rendered `name(param: Type, ...) -> Return`, prefixed with
+`var self` for a mutating receiver), `declaring_trait` (`None`
+for inherent and class-body methods), `param_type_names`,
+`return_type_name`, and the flags `is_pub`, `is_static`,
+`is_property`, `is_property_setter`, `is_constructor`,
+`var_self`, and `has_default`. A property getter keeps the
+property name; a setter is named `$set$<property>`, which source
+code cannot spell. For a struct or class, trait implementation
+methods, including default methods the impl does not override,
+are part of its method list. For a trait, only its own methods
+are listed; `method` walks supertraits.
+
+## Functions
+
+Generic functions take explicit type arguments, as everywhere in
+Freya: `reflect.to_json<Config>(config)`.
+
+| Function | Semantics |
+| --- | --- |
+| `type_names() -> string[]` | Every registry name, in registry order. |
+| `type_info(name: string) -> Option<TypeInfo>` | Registry entry by exact or unique unqualified name; `None` when unknown or ambiguous. |
+| `field(info: TypeInfo, name: string) -> Option<FieldInfo>` | Field by name, or `None`. |
+| `variant(info: TypeInfo, name: string) -> Option<VariantInfo>` | Enum variant by name, or `None`. |
+| `method(info: TypeInfo, name: string) -> Option<MethodInfo>` | Method by name, walking supertraits for trait types, or `None`. |
+| `type_name<T>(value: T) -> string` | Declared type name of a value. A `dyn` value reports its concrete type; a generic instantiation reports `Box<int>`; scalars report `int`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
+| `get_field<T>(value: T, name: string) -> Result<JsonValue, string>` | Public field of a struct or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dyn` values, and non-struct values are `Err`. |
+| `call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>` | Trait or supertrait method of a `dyn` value by name. Arguments convert from `JsonValue` by the registry signature; a `var self` method writes back into the `dyn` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Err`. |
+| `to_json<T>(value: T) -> Result<JsonValue, string>` | Serialize by reflection (below). |
+| `from_json<T>(value: JsonValue) -> Result<T, string>` | Deserialize by reflection (below). |
+
+## Serialization
+
+`to_json` converts a value to `JsonValue`:
+
+- `int`, `i32`, `u32`, `u64`, `float`, and `f32` become numbers
+  (JSON numbers are `float`, so integers above 2^53 lose
+  precision); a non-finite float is `Err`.
+- `bool` becomes a boolean; `char` and `string` become strings;
+  `void` becomes null; a range becomes
+  `{"start": n, "end": n, "inclusive": bool}`.
+- Arrays, tuples, and sets become arrays, in order.
+- A `Map<string, V>` becomes an object in insertion order; any
+  other map is `Err`.
+- A struct or class becomes an object of its public fields, in
+  declaration order. Private class fields are excluded.
+- An enum becomes `{"variant": name, "payload": value}`, with
+  `payload` omitted for a unit variant. `Option` is the
+  exception: `None` is null and `Some` is its payload.
+- A `dyn` value serializes its concrete value.
+- Function, iterator, and cell values are `Err`. Nesting deeper
+  than 128, which includes cyclic values, is `Err`.
+
+`from_json<T>` is the inverse, checked against `T`: numbers must
+be integral and in range for integer types, a `char` is a
+one-character string, tuples require exact length, struct and
+class objects require exactly the declared public fields, enum
+objects require a declared variant, and `Option` accepts null
+or a payload. A class with private fields cannot be
+deserialized, because reflection will not invent private state;
+neither can `dyn`, function, iterator, or type-parameter types,
+whose concrete form JSON alone does not name. Every mismatch is
+an `Err` naming the expected form.
+
+```freya run
+import "std/reflect.frey" as reflect
+
+struct Config:
+    host: string
+    port: int
+end
+
+function main() -> void:
+    match reflect.type_info("Config"):
+        Some(info):
+            print(info.kind)
+            print(len(info.fields))
+        end
+        None:
+            print("missing")
+        end
+    end
+    print(reflect.type_info("Nope").is_none())
+    let config: Config = Config { host: "localhost", port: 8080 }
+    match reflect.to_json<Config>(config):
+        Ok(value):
+            print(std.json_stringify(value))
+            match reflect.from_json<Config>(value):
+                Ok(back):
+                    print(back.port)
+                end
+                Err(message):
+                    print(message)
+                end
+            end
+        end
+        Err(message):
+            print(message)
+        end
+    end
+end
+# output:
+# struct
+# 2
+# true
+# {"host":"localhost","port":8080}
+# 8080
+```
+
+---
+
+Previous: [std/json](json.md) | Next: [std/path](path.md)

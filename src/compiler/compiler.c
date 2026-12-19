@@ -58,6 +58,9 @@ typedef struct {
     int failed;
 } Compiler;
 
+static size_t reflect_descriptor_index(Compiler *compiler,
+                                       FreyaExpr *expr);
+
 static void compile_error(Compiler *compiler, FreyaSpan span,
                           const char *message) {
     if (!compiler->failed) {
@@ -988,7 +991,10 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
     }
     if (expr->std_id != FREYA_STD_NONE) {
         size_t enum_index = 0xFFFFu;
-        if (expr->type != NULL && expr->type->kind == FREYA_TYPE_ENUM) {
+        if (expr->std_id == FREYA_STD_REFLECT_FROM_JSON) {
+            enum_index = reflect_descriptor_index(compiler, expr);
+        } else if (expr->type != NULL &&
+                   expr->type->kind == FREYA_TYPE_ENUM) {
             int found = find_enum_index(compiler, expr->type->struct_name);
             if (found >= 0) {
                 enum_index = (size_t)found;
@@ -2548,6 +2554,506 @@ static void compile_function(Compiler *compiler,
     out->max_locals = compiler->max_locals;
 }
 
+
+/* Controlled reflection registry snapshot. Taken before
+   monomorphization clears trait/impl declarations; generic
+   instantiations are appended after monomorphization from the
+   cloned struct/enum declarations. All strings and arrays are
+   arena-owned and outlive the compiled program. */
+typedef struct {
+    FreyaReflectType *types;
+    size_t count;
+    size_t capacity;
+} ReflectRegistry;
+
+static const char *reflect_strdup(FreyaArena *arena, const char *text) {
+    return freya_arena_strdup(arena, text == NULL ? "" : text);
+}
+
+static const char *reflect_type_name(FreyaArena *arena,
+                                     const FreyaType *type) {
+    char buffer[512];
+    if (type == NULL) return reflect_strdup(arena, "void");
+    freya_type_name(type, buffer, sizeof buffer);
+    return reflect_strdup(arena, buffer);
+}
+
+static FreyaReflectType *reflect_add_type(FreyaArena *arena,
+                                          ReflectRegistry *registry,
+                                          const char *name,
+                                          const char *kind, int is_pub) {
+    FreyaReflectType *type;
+    if (registry->count == registry->capacity) {
+        size_t capacity = registry->capacity == 0 ? 16
+                                                  : registry->capacity * 2;
+        FreyaReflectType *grown = (FreyaReflectType *)freya_arena_alloc(
+            arena, capacity * sizeof *grown);
+        if (registry->types != NULL) {
+            memcpy(grown, registry->types,
+                   registry->count * sizeof *grown);
+        }
+        registry->types = grown;
+        registry->capacity = capacity;
+    }
+    type = &registry->types[registry->count++];
+    memset(type, 0, sizeof *type);
+    type->name = reflect_strdup(arena, name);
+    type->kind = kind;
+    type->is_pub = is_pub;
+    return type;
+}
+
+static const char **reflect_string_array(FreyaArena *arena, size_t count) {
+    const char **items;
+    if (count == 0) return NULL;
+    items = (const char **)freya_arena_alloc(arena,
+                                             count * sizeof *items);
+    memset(items, 0, count * sizeof *items);
+    return items;
+}
+
+static void reflect_type_params(FreyaArena *arena, FreyaReflectType *type,
+                                const FreyaVec *params) {
+    size_t i;
+    type->type_param_count = params->count;
+    type->type_params = reflect_string_array(arena, params->count);
+    for (i = 0; i < params->count; i++) {
+        const FreyaTypeParam *param =
+            (const FreyaTypeParam *)freya_vec_get(params, i);
+        type->type_params[i] = reflect_strdup(arena, param->name);
+    }
+}
+
+static FreyaReflectMethod reflect_method(FreyaArena *arena,
+                                         const FreyaFunction *function,
+                                         const char *declaring_trait,
+                                         int is_pub) {
+    FreyaReflectMethod method;
+    char signature[1024];
+    size_t used;
+    size_t i;
+    size_t first = 0;
+    memset(&method, 0, sizeof method);
+    method.name = reflect_strdup(arena, function->name);
+    method.declaring_trait =
+        declaring_trait == NULL ? NULL
+                                : reflect_strdup(arena, declaring_trait);
+    method.is_pub = is_pub;
+    method.is_static = function->is_static;
+    method.is_property = function->is_property;
+    method.is_property_setter = function->is_property_setter;
+    method.is_constructor = function->is_constructor;
+    method.has_default = function->has_body;
+    if (function->params.count > 0) {
+        const FreyaParam *param =
+            (const FreyaParam *)freya_vec_get(&function->params, 0);
+        if (param->name != NULL && strcmp(param->name, "self") == 0) {
+            first = 1;
+            method.var_self = param->is_var;
+        }
+    }
+    method.param_count = function->params.count - first;
+    method.param_type_names =
+        reflect_string_array(arena, method.param_count);
+    for (i = first; i < function->params.count; i++) {
+        const FreyaParam *param =
+            (const FreyaParam *)freya_vec_get(&function->params, i);
+        method.param_type_names[i - first] =
+            reflect_type_name(arena, param->type);
+    }
+    method.return_type_name =
+        reflect_type_name(arena, function->return_type);
+    snprintf(signature, sizeof signature, "%s%s(",
+             method.var_self ? "var self " : "", function->name);
+    for (i = first; i < function->params.count; i++) {
+        const FreyaParam *param =
+            (const FreyaParam *)freya_vec_get(&function->params, i);
+        char inner[256];
+        freya_type_name(param->type, inner, sizeof inner);
+        used = strlen(signature);
+        if (used + 1 < sizeof signature) {
+            snprintf(signature + used, sizeof signature - used,
+                     "%s%s: %s%s", i == first ? "" : ", ", param->name,
+                     inner, param->is_variadic ? "..." : "");
+        }
+    }
+    used = strlen(signature);
+    if (used + 1 < sizeof signature) {
+        snprintf(signature + used, sizeof signature - used, ") -> %s",
+                 method.return_type_name);
+    }
+    method.signature = reflect_strdup(arena, signature);
+    return method;
+}
+
+static void reflect_push_method(FreyaArena *arena, FreyaReflectType *type,
+                                FreyaReflectMethod method) {
+    FreyaReflectMethod *grown = (FreyaReflectMethod *)freya_arena_alloc(
+        arena, (type->method_count + 1) * sizeof *grown);
+    if (type->methods != NULL) {
+        memcpy(grown, type->methods,
+               type->method_count * sizeof *grown);
+    }
+    grown[type->method_count++] = method;
+    type->methods = grown;
+}
+
+static void reflect_push_string(FreyaArena *arena, const char ***items,
+                                size_t *count, const char *text) {
+    const char **grown = reflect_string_array(arena, *count + 1);
+    size_t i;
+    for (i = 0; i < *count; i++) grown[i] = (*items)[i];
+    grown[*count] = reflect_strdup(arena, text);
+    *items = grown;
+    (*count)++;
+}
+
+static const char *reflect_bound_name(FreyaArena *arena,
+                                      const FreyaBound *bound) {
+    char buffer[512];
+    size_t used;
+    size_t i;
+    snprintf(buffer, sizeof buffer, "%s", bound->trait_name);
+    if (bound->type_args.count > 0) {
+        used = strlen(buffer);
+        snprintf(buffer + used, sizeof buffer - used, "<");
+        for (i = 0; i < bound->type_args.count; i++) {
+            char inner[128];
+            freya_type_name(
+                *(FreyaType *const *)freya_vec_get(&bound->type_args, i),
+                inner, sizeof inner);
+            used = strlen(buffer);
+            if (used + 1 < sizeof buffer) {
+                snprintf(buffer + used, sizeof buffer - used, "%s%s",
+                         i == 0 ? "" : ", ", inner);
+            }
+        }
+        used = strlen(buffer);
+        if (used + 1 < sizeof buffer) {
+            snprintf(buffer + used, sizeof buffer - used, ">");
+        }
+    }
+    return reflect_strdup(arena, buffer);
+}
+
+static const char *reflect_impl_trait_name(FreyaArena *arena,
+                                           const FreyaImplDecl *impl) {
+    char buffer[512];
+    size_t used;
+    size_t i;
+    snprintf(buffer, sizeof buffer, "%s", impl->trait_name);
+    if (impl->trait_args.count > 0) {
+        used = strlen(buffer);
+        snprintf(buffer + used, sizeof buffer - used, "<");
+        for (i = 0; i < impl->trait_args.count; i++) {
+            char inner[128];
+            freya_type_name(
+                *(FreyaType *const *)freya_vec_get(&impl->trait_args, i),
+                inner, sizeof inner);
+            used = strlen(buffer);
+            if (used + 1 < sizeof buffer) {
+                snprintf(buffer + used, sizeof buffer - used, "%s%s",
+                         i == 0 ? "" : ", ", inner);
+            }
+        }
+        used = strlen(buffer);
+        if (used + 1 < sizeof buffer) {
+            snprintf(buffer + used, sizeof buffer - used, ">");
+        }
+    }
+    return reflect_strdup(arena, buffer);
+}
+
+static FreyaReflectType *reflect_find(ReflectRegistry *registry,
+                                      const char *name) {
+    size_t i;
+    for (i = 0; i < registry->count; i++) {
+        if (strcmp(registry->types[i].name, name) == 0) {
+            return &registry->types[i];
+        }
+    }
+    return NULL;
+}
+
+static void reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
+                             ReflectRegistry *registry) {
+    size_t i;
+    size_t j;
+    size_t k;
+    memset(registry, 0, sizeof *registry);
+    for (i = 0; i < program->structs.count; i++) {
+        const FreyaStructDecl *decl =
+            (const FreyaStructDecl *)freya_vec_get(&program->structs, i);
+        FreyaReflectType *type = reflect_add_type(
+            arena, registry, decl->name,
+            decl->is_class ? "class" : "struct", decl->is_pub);
+        reflect_type_params(arena, type, &decl->type_params);
+        type->field_count = decl->fields.count;
+        if (type->field_count > 0) {
+            type->fields = (FreyaReflectField *)freya_arena_alloc(
+                arena, type->field_count * sizeof *type->fields);
+            for (j = 0; j < decl->fields.count; j++) {
+                const FreyaStructField *field =
+                    (const FreyaStructField *)freya_vec_get(
+                        &decl->fields, j);
+                type->fields[j].name = reflect_strdup(arena, field->name);
+                type->fields[j].type_name =
+                    reflect_type_name(arena, field->type);
+                type->fields[j].is_pub = field->is_pub;
+            }
+        }
+    }
+    for (i = 0; i < program->enums.count; i++) {
+        const FreyaEnumDecl *decl =
+            (const FreyaEnumDecl *)freya_vec_get(&program->enums, i);
+        FreyaReflectType *type =
+            reflect_add_type(arena, registry, decl->name, "enum",
+                             decl->is_pub);
+        reflect_type_params(arena, type, &decl->type_params);
+        type->variant_count = decl->variants.count;
+        if (type->variant_count > 0) {
+            type->variants = (FreyaReflectVariant *)freya_arena_alloc(
+                arena, type->variant_count * sizeof *type->variants);
+            for (j = 0; j < decl->variants.count; j++) {
+                const FreyaEnumVariant *variant =
+                    (const FreyaEnumVariant *)freya_vec_get(
+                        &decl->variants, j);
+                type->variants[j].name =
+                    reflect_strdup(arena, variant->name);
+                type->variants[j].payload_type_name =
+                    variant->payload == NULL
+                        ? NULL
+                        : reflect_type_name(arena, variant->payload);
+            }
+        }
+    }
+    for (i = 0; i < program->traits.count; i++) {
+        const FreyaTraitDecl *decl =
+            (const FreyaTraitDecl *)freya_vec_get(&program->traits, i);
+        FreyaReflectType *type =
+            reflect_add_type(arena, registry, decl->name, "trait",
+                             decl->is_pub);
+        reflect_type_params(arena, type, &decl->type_params);
+        for (j = 0; j < decl->supertraits.count; j++) {
+            const FreyaBound *bound =
+                (const FreyaBound *)freya_vec_get(&decl->supertraits, j);
+            reflect_push_string(arena, &type->supertraits,
+                                &type->supertrait_count,
+                                reflect_bound_name(arena, bound));
+        }
+        for (j = 0; j < decl->methods.count; j++) {
+            const FreyaFunction *method =
+                (const FreyaFunction *)freya_vec_get(&decl->methods, j);
+            reflect_push_method(arena, type,
+                                reflect_method(arena, method, decl->name,
+                                               1));
+        }
+    }
+    /* Methods and implemented traits from impl blocks, in impl
+       declaration order. Default trait methods an impl does not
+       override are included with the trait as declaring trait. */
+    for (i = 0; i < program->impls.count; i++) {
+        const FreyaImplDecl *impl =
+            (const FreyaImplDecl *)freya_vec_get(&program->impls, i);
+        const char *receiver = impl->receiver == NULL
+                                   ? NULL
+                                   : impl->receiver->struct_name;
+        FreyaReflectType *type;
+        if (receiver == NULL) continue;
+        type = reflect_find(registry, receiver);
+        if (type == NULL) continue;
+        if (impl->trait_name != NULL) {
+            reflect_push_string(arena, &type->implemented_traits,
+                                &type->implemented_trait_count,
+                                reflect_impl_trait_name(arena, impl));
+        }
+        for (j = 0; j < impl->methods.count; j++) {
+            const FreyaFunction *method =
+                (const FreyaFunction *)freya_vec_get(&impl->methods, j);
+            int is_pub = method->is_class_member ? method->is_pub : 1;
+            reflect_push_method(
+                arena, type,
+                reflect_method(arena, method, impl->trait_name, is_pub));
+        }
+        if (impl->trait_name != NULL) {
+            const FreyaTraitDecl *trait = NULL;
+            for (j = 0; j < program->traits.count; j++) {
+                const FreyaTraitDecl *candidate =
+                    (const FreyaTraitDecl *)freya_vec_get(
+                        &program->traits, j);
+                if (strcmp(candidate->name, impl->trait_name) == 0) {
+                    trait = candidate;
+                    break;
+                }
+            }
+            if (trait != NULL) {
+                for (j = 0; j < trait->methods.count; j++) {
+                    const FreyaFunction *method =
+                        (const FreyaFunction *)freya_vec_get(
+                            &trait->methods, j);
+                    int overridden = 0;
+                    if (!method->has_body) continue;
+                    for (k = 0; k < impl->methods.count; k++) {
+                        const FreyaFunction *own =
+                            (const FreyaFunction *)freya_vec_get(
+                                &impl->methods, k);
+                        if (strcmp(own->name, method->name) == 0) {
+                            overridden = 1;
+                            break;
+                        }
+                    }
+                    if (!overridden) {
+                        reflect_push_method(
+                            arena, type,
+                            reflect_method(arena, method, trait->name,
+                                           1));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* After monomorphization, append generic instantiations that the
+   snapshot does not already name (Box<int>, Option<string>, ...),
+   with concrete field and variant payload types. Methods of an
+   instantiation are the declaration's methods; type_info on the
+   generic declaration carries them with parameter types. */
+static void reflect_append_instantiations(FreyaArena *arena,
+                                          FreyaProgram *program,
+                                          ReflectRegistry *registry) {
+    size_t i;
+    size_t j;
+    for (i = 0; i < program->structs.count; i++) {
+        const FreyaStructDecl *decl =
+            (const FreyaStructDecl *)freya_vec_get(&program->structs, i);
+        FreyaReflectType *type;
+        if (reflect_find(registry, decl->name) != NULL) continue;
+        type = reflect_add_type(arena, registry, decl->name,
+                                decl->is_class ? "class" : "struct",
+                                decl->is_pub);
+        type->field_count = decl->fields.count;
+        if (type->field_count > 0) {
+            type->fields = (FreyaReflectField *)freya_arena_alloc(
+                arena, type->field_count * sizeof *type->fields);
+            for (j = 0; j < decl->fields.count; j++) {
+                const FreyaStructField *field =
+                    (const FreyaStructField *)freya_vec_get(
+                        &decl->fields, j);
+                type->fields[j].name = reflect_strdup(arena, field->name);
+                type->fields[j].type_name =
+                    reflect_type_name(arena, field->type);
+                type->fields[j].is_pub = field->is_pub;
+            }
+        }
+    }
+    for (i = 0; i < program->enums.count; i++) {
+        const FreyaEnumDecl *decl =
+            (const FreyaEnumDecl *)freya_vec_get(&program->enums, i);
+        FreyaReflectType *type;
+        if (reflect_find(registry, decl->name) != NULL) continue;
+        type = reflect_add_type(arena, registry, decl->name, "enum",
+                                decl->is_pub);
+        type->variant_count = decl->variants.count;
+        if (type->variant_count > 0) {
+            type->variants = (FreyaReflectVariant *)freya_arena_alloc(
+                arena, type->variant_count * sizeof *type->variants);
+            for (j = 0; j < decl->variants.count; j++) {
+                const FreyaEnumVariant *variant =
+                    (const FreyaEnumVariant *)freya_vec_get(
+                        &decl->variants, j);
+                type->variants[j].name =
+                    reflect_strdup(arena, variant->name);
+                type->variants[j].payload_type_name =
+                    variant->payload == NULL
+                        ? NULL
+                        : reflect_type_name(arena, variant->payload);
+            }
+        }
+    }
+}
+
+/* Descriptor for one std.reflect_from_json<T> call, built from the
+   post-monomorphization T. The CALL_STD enum-index operand carries
+   the descriptor index for this one primitive; the descriptor
+   itself records the Result<T, string> enum index. */
+static FreyaReflectDescriptor *reflect_descriptor(FreyaArena *arena,
+                                                  const FreyaType *type,
+                                                  int depth) {
+    FreyaReflectDescriptor *descriptor =
+        (FreyaReflectDescriptor *)freya_arena_alloc(
+            arena, sizeof *descriptor);
+    size_t i;
+    memset(descriptor, 0, sizeof *descriptor);
+    if (type == NULL || depth > 64) {
+        descriptor->kind = FREYA_TYPE_ERROR;
+        return descriptor;
+    }
+    descriptor->kind = type->kind;
+    descriptor->name =
+        type->struct_name == NULL
+            ? NULL
+            : reflect_strdup(arena, type->struct_name);
+    if (type->elem != NULL) {
+        descriptor->elem =
+            reflect_descriptor(arena, type->elem, depth + 1);
+    }
+    if (type->type_args.count > 0) {
+        descriptor->arg_count = type->type_args.count;
+        descriptor->args = (FreyaReflectDescriptor **)freya_arena_alloc(
+            arena, descriptor->arg_count * sizeof *descriptor->args);
+        for (i = 0; i < type->type_args.count; i++) {
+            descriptor->args[i] = reflect_descriptor(
+                arena,
+                *(FreyaType *const *)freya_vec_get(&type->type_args, i),
+                depth + 1);
+        }
+    } else if (type->params.count > 0) {
+        descriptor->arg_count = type->params.count;
+        descriptor->args = (FreyaReflectDescriptor **)freya_arena_alloc(
+            arena, descriptor->arg_count * sizeof *descriptor->args);
+        for (i = 0; i < type->params.count; i++) {
+            descriptor->args[i] = reflect_descriptor(
+                arena,
+                *(FreyaType *const *)freya_vec_get(&type->params, i),
+                depth + 1);
+        }
+    }
+    if (type->return_type != NULL) {
+        descriptor->return_type =
+            reflect_descriptor(arena, type->return_type, depth + 1);
+    }
+    return descriptor;
+}
+
+static size_t reflect_descriptor_index(Compiler *compiler,
+                                       FreyaExpr *expr) {
+    FreyaCompiledProgram *compiled = compiler->compiled;
+    FreyaReflectDescriptor *descriptor =
+        reflect_descriptor(compiler->arena, expr->reflect_type, 0);
+    int found = -1;
+    if (expr->type != NULL && expr->type->kind == FREYA_TYPE_ENUM) {
+        found = find_enum_index(compiler, expr->type->struct_name);
+    }
+    descriptor->result_enum_index =
+        found >= 0 ? (size_t)found : 0xFFFFu;
+    if (compiled->reflect_descriptor_count ==
+        compiled->reflect_descriptor_capacity) {
+        compiled->reflect_descriptor_capacity =
+            compiled->reflect_descriptor_capacity == 0
+                ? 8
+                : compiled->reflect_descriptor_capacity * 2;
+        compiled->reflect_descriptors =
+            (FreyaReflectDescriptor **)xrealloc(
+                compiled->reflect_descriptors,
+                compiled->reflect_descriptor_capacity *
+                    sizeof *compiled->reflect_descriptors);
+    }
+    compiled->reflect_descriptors[compiled->reflect_descriptor_count] =
+        descriptor;
+    return compiled->reflect_descriptor_count++;
+}
+
 static int test_block_compiled(FreyaCompileOptions options,
                                const FreyaFunction *function) {
     if (!function->is_test && !function->is_setup &&
@@ -2565,6 +3071,7 @@ FreyaCompiledProgram *freya_compile_with_options(
     FreyaCompileOptions options) {
     Compiler compiler;
     FreyaCompiledProgram *compiled;
+    ReflectRegistry registry;
     size_t i;
     /* Remove test blocks this compilation does not include before
        monomorphization rewrites bodies: unchecked test code must
@@ -2584,9 +3091,11 @@ FreyaCompiledProgram *freya_compile_with_options(
         }
         program->functions.count = write;
     }
+    reflect_snapshot(arena, program, &registry);
     if (!freya_monomorphize(arena, program, diags)) {
         return NULL;
     }
+    reflect_append_instantiations(arena, program, &registry);
     memset(&compiler, 0, sizeof compiler);
     compiled = (FreyaCompiledProgram *)xrealloc(NULL, sizeof *compiled);
     memset(compiled, 0, sizeof *compiled);
@@ -2610,6 +3119,8 @@ FreyaCompiledProgram *freya_compile_with_options(
         compiled->structs[i] =
             (const FreyaStructDecl *)freya_vec_get(&program->structs, i);
     }
+    compiled->reflect_types = registry.types;
+    compiled->reflect_type_count = registry.count;
     compiled->main_index = -1;
     compiler.arena = arena;
     compiler.program = program;

@@ -40,6 +40,7 @@
 - [std/result](stdlib/result.md)
 - [std/iter](stdlib/iter.md)
 - [std/json](stdlib/json.md)
+- [std/reflect](stdlib/reflect.md)
 - [std/path](stdlib/path.md)
 - [std/random](stdlib/random.md)
 - [std/time](stdlib/time.md)

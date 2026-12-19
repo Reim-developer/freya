@@ -94,7 +94,12 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_READ_LINE:
     case FREYA_STD_ARGS:
     case FREYA_STD_TIME_NOW:
+    case FREYA_STD_REFLECT_TYPE_NAMES:
         return argc == 0;
+    case FREYA_STD_REFLECT_CALL_DYN:
+        return argc == 3;
+    case FREYA_STD_REFLECT_GET_FIELD:
+        return argc == 2;
     case FREYA_STD_WRITE_FILE:
     case FREYA_STD_WRITE_TEXT_FILE:
     case FREYA_STD_RANDOM_INT:
@@ -108,6 +113,10 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_STRING_FROM_BYTES:
     case FREYA_STD_JSON_PARSE:
     case FREYA_STD_JSON_STRINGIFY:
+    case FREYA_STD_REFLECT_TYPE_INFO:
+    case FREYA_STD_REFLECT_TYPE_NAME:
+    case FREYA_STD_REFLECT_TO_JSON:
+    case FREYA_STD_REFLECT_FROM_JSON:
         return argc == 1;
     case FREYA_STD_NONE:
         return 0;
@@ -527,8 +536,10 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         uint8_t argc = chunk->code[offset + 2];
         uint16_t enum_index = freya_jit_read_u16(chunk, offset + 3);
         if (!std_argc_ok(id, argc) ||
-            (enum_index != 0xFFFFu &&
-             enum_index >= program->enum_count)) {
+            (id == FREYA_STD_REFLECT_FROM_JSON
+                 ? enum_index >= program->reflect_descriptor_count
+                 : (enum_index != 0xFFFFu &&
+                    enum_index >= program->enum_count))) {
             return 0;
         }
         need = argc;

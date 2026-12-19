@@ -391,12 +391,22 @@ static uint64_t random_next(FreyaVm *vm) {
 
 void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                        size_t enum_index, FreyaSpan span) {
-    FreyaValue args[2];
+    FreyaValue args[3];
     size_t i;
     for (i = argc; i > 0; i--) {
         args[i - 1] = freya_vm_pop(vm);
     }
     switch (id) {
+    case FREYA_STD_REFLECT_TYPE_NAMES:
+    case FREYA_STD_REFLECT_TYPE_INFO:
+    case FREYA_STD_REFLECT_TYPE_NAME:
+    case FREYA_STD_REFLECT_GET_FIELD:
+    case FREYA_STD_REFLECT_CALL_DYN:
+    case FREYA_STD_REFLECT_TO_JSON:
+    case FREYA_STD_REFLECT_FROM_JSON:
+        freya_vm_push(vm, freya_vm_reflect_call(vm, id, args, argc,
+                                               enum_index, span));
+        break;
     case FREYA_STD_READ_FILE:
         freya_vm_push(vm, std_read_file(vm, enum_index, args[0], 0));
         break;

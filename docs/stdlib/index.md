@@ -66,6 +66,7 @@ imports stay relative to the importing file.
 | [std/result](result.md) | `Result` combinators beyond the core methods |
 | [std/iter](iter.md) | Generator helpers and array chunking, windows, uniqueness, partition |
 | [std/json](json.md) | `JsonValue` accessors and builders over the native JSON primitives |
+| [std/reflect](reflect.md) | Controlled reflection: type registry, lookup by name, dyn calls, JSON serialization |
 | [std/path](path.md) | Lexical path utilities; no function touches the filesystem |
 | [std/random](random.md) | Shuffle, choice, sample, and boolean over the seeded generator |
 | [std/time](time.md) | Duration formatting and elapsed time |

@@ -1,0 +1,268 @@
+# Controlled reflection over the declared types of the program,
+# written in Freya over the native std.reflect_* primitives.
+# Import with: import "std/reflect.frey" as reflect
+#
+# Reflection is controlled: only struct, class, enum, and trait
+# declarations of the compiled program are in the registry, in
+# declaration order (generic instantiations follow in
+# monomorphization order). There is no arbitrary memory access,
+# and private class fields are never read or serialized: their
+# metadata is visible, their values are not.
+
+pub struct FieldInfo:
+	name: string
+	type_name: string
+	is_pub: bool
+end
+
+pub struct MethodInfo:
+	name: string
+	signature: string
+	declaring_trait: Option<string>
+	param_type_names: string[]
+	return_type_name: string
+	is_pub: bool
+	is_static: bool
+	is_property: bool
+	is_property_setter: bool
+	is_constructor: bool
+	var_self: bool
+	has_default: bool
+end
+
+pub struct VariantInfo:
+	name: string
+	payload_type_name: Option<string>
+end
+
+pub struct TypeInfo:
+	name: string
+	kind: string
+	is_pub: bool
+	type_params: string[]
+	fields: FieldInfo[]
+	methods: MethodInfo[]
+	variants: VariantInfo[]
+	supertraits: string[]
+	implemented_traits: string[]
+end
+
+function as_object(value: JsonValue) -> Map<string, JsonValue>:
+	match value:
+		JsonValue::Object(fields):
+			return fields
+		end
+		_:
+			return Map<string, JsonValue> {}
+		end
+	end
+end
+
+function as_array(value: JsonValue) -> JsonValue[]:
+	match value:
+		JsonValue::Array(items):
+			return items
+		end
+		_:
+			return []
+		end
+	end
+end
+
+function as_string(value: JsonValue) -> string:
+	match value:
+		JsonValue::String(text):
+			return text
+		end
+		_:
+			return ""
+		end
+	end
+end
+
+function as_bool(value: JsonValue) -> bool:
+	match value:
+		JsonValue::Bool(flag):
+			return flag
+		end
+		_:
+			return false
+		end
+	end
+end
+
+function as_option_string(value: JsonValue) -> Option<string>:
+	match value:
+		JsonValue::String(text):
+			return Some(text)
+		end
+		_:
+			return None
+		end
+	end
+end
+
+function member(fields: Map<string, JsonValue>, name: string) -> JsonValue:
+	return fields.get(name).unwrap_or(JsonValue::Null)
+end
+
+function string_list(value: JsonValue) -> string[]:
+	var result: string[] = []
+	for item: JsonValue in as_array(value):
+		result.push(as_string(item))
+	end
+	return result
+end
+
+# Every registry name, in deterministic declaration order.
+pub function type_names() -> string[]:
+	return std.reflect_type_names()
+end
+
+# Registry entry for a declared type, by exact registry name
+# ("Point", "mod.Box", "Box<int>") or by a unique unqualified
+# name. Unknown or ambiguous names return None.
+pub function type_info(name: string) -> Option<TypeInfo>:
+	let raw: JsonValue = std.reflect_type_info(name)
+	match raw:
+		JsonValue::Null:
+			return None
+		end
+		_:
+			let fields: Map<string, JsonValue> = as_object(raw)
+			var field_infos: FieldInfo[] = []
+			for item: JsonValue in as_array(member(fields, "fields")):
+				let entry: Map<string, JsonValue> = as_object(item)
+				field_infos.push(FieldInfo {
+					name: as_string(member(entry, "name")),
+					type_name: as_string(member(entry, "type_name")),
+					is_pub: as_bool(member(entry, "is_pub"))
+				})
+			end
+			var method_infos: MethodInfo[] = []
+			for item: JsonValue in as_array(member(fields, "methods")):
+				let entry: Map<string, JsonValue> = as_object(item)
+				method_infos.push(MethodInfo {
+					name: as_string(member(entry, "name")),
+					signature: as_string(member(entry, "signature")),
+					declaring_trait: as_option_string(member(entry, "declaring_trait")),
+					param_type_names: string_list(member(entry, "param_type_names")),
+					return_type_name: as_string(member(entry, "return_type_name")),
+					is_pub: as_bool(member(entry, "is_pub")),
+					is_static: as_bool(member(entry, "is_static")),
+					is_property: as_bool(member(entry, "is_property")),
+					is_property_setter: as_bool(member(entry, "is_property_setter")),
+					is_constructor: as_bool(member(entry, "is_constructor")),
+					var_self: as_bool(member(entry, "var_self")),
+					has_default: as_bool(member(entry, "has_default"))
+				})
+			end
+			var variant_infos: VariantInfo[] = []
+			for item: JsonValue in as_array(member(fields, "variants")):
+				let entry: Map<string, JsonValue> = as_object(item)
+				variant_infos.push(VariantInfo {
+					name: as_string(member(entry, "name")),
+					payload_type_name: as_option_string(member(entry, "payload_type_name"))
+				})
+			end
+			return Some(TypeInfo {
+				name: as_string(member(fields, "name")),
+				kind: as_string(member(fields, "kind")),
+				is_pub: as_bool(member(fields, "is_pub")),
+				type_params: string_list(member(fields, "type_params")),
+				fields: field_infos,
+				methods: method_infos,
+				variants: variant_infos,
+				supertraits: string_list(member(fields, "supertraits")),
+				implemented_traits: string_list(member(fields, "implemented_traits"))
+			})
+		end
+	end
+end
+
+# Field of a type by name, or None. Private class fields are
+# listed; reading their values is denied by get_field.
+pub function field(info: TypeInfo, name: string) -> Option<FieldInfo>:
+	for entry: FieldInfo in info.fields:
+		if entry.name == name:
+			return Some(entry)
+		end
+	end
+	return None
+end
+
+# Variant of an enum type by name, or None.
+pub function variant(info: TypeInfo, name: string) -> Option<VariantInfo>:
+	for entry: VariantInfo in info.variants:
+		if entry.name == name:
+			return Some(entry)
+		end
+	end
+	return None
+end
+
+# Method of a type by name, walking supertraits for trait types.
+# For a struct or class, trait implementation methods are part of
+# its own method list, with declaring_trait set.
+pub function method(info: TypeInfo, name: string) -> Option<MethodInfo>:
+	for entry: MethodInfo in info.methods:
+		if entry.name == name:
+			return Some(entry)
+		end
+	end
+	for super_name: string in info.supertraits:
+		match type_info(super_name):
+			Some(super_info):
+				match method(super_info, name):
+					Some(found):
+						return Some(found)
+					end
+					None:
+					end
+				end
+			end
+			None:
+			end
+		end
+	end
+	return None
+end
+
+# Declared type name of a value. A dyn value reports its concrete
+# type; a generic instantiation reports "Box<int>".
+pub function type_name<T>(value: T) -> string:
+	return std.reflect_type_name(value)
+end
+
+# Public field of a struct or class value by name, as JsonValue.
+# Private class fields, unknown fields, dyn values, and
+# non-struct values are Err values, never crashes.
+pub function get_field<T>(value: T, name: string) -> Result<JsonValue, string>:
+	return std.reflect_get_field(value, name)
+end
+
+# Trait method of a dyn value by name, with JsonValue arguments
+# converted by the registry signature. A var self method writes
+# back into the dyn value. Unknown methods and argument shape
+# mismatches are Err values.
+pub function call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>:
+	return std.reflect_call_dyn(value, name, args)
+end
+
+# Serialize a value to JsonValue by reflection. Struct and class
+# values become objects of their public fields; enums become
+# {"variant": name, "payload": value} (Option is null or its
+# payload); arrays, tuples, and sets become arrays; a
+# Map<string, V> becomes an object. Function, iterator, and
+# cyclic values are Err values.
+pub function to_json<T>(value: T) -> Result<JsonValue, string>:
+	return std.reflect_to_json(value)
+end
+
+# Deserialize a JsonValue into T by reflection, the inverse of
+# to_json. A class with private fields cannot be deserialized,
+# and neither can dyn, function, or iterator types; shape
+# mismatches are Err values naming the expected form.
+pub function from_json<T>(value: JsonValue) -> Result<T, string>:
+	return std.reflect_from_json<T>(value)
+end

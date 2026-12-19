@@ -67,4 +67,4 @@ end
 
 ---
 
-Previous: [std/iter](iter.md) | Next: [std/path](path.md)
+Previous: [std/iter](iter.md) | Next: [std/reflect](reflect.md)

@@ -210,6 +210,72 @@ typedef struct {
     int skip;
 } FreyaCompiledTest;
 
+/* Controlled reflection registry: a compile-time snapshot of the
+   declared struct/class/enum/trait types, in declaration order
+   (generic instantiations appended in monomorphization order).
+   Strings and arrays are arena-owned. Method signatures are
+   rendered "name(param: Type, ...) -> Return"; a property getter
+   keeps its property name, a setter is named "$set$<property>".
+   declaring_trait is NULL for inherent and class-body methods. */
+typedef struct {
+    const char *name;
+    const char *type_name;
+    int is_pub;
+} FreyaReflectField;
+
+typedef struct {
+    const char *name;
+    const char *signature;
+    const char *declaring_trait; /* NULL when inherent */
+    const char **param_type_names; /* excluding self */
+    size_t param_count;
+    const char *return_type_name;
+    int is_pub;
+    int is_static;
+    int is_property;
+    int is_property_setter;
+    int is_constructor;
+    int var_self;
+    int has_default;
+} FreyaReflectMethod;
+
+typedef struct {
+    const char *name;
+    const char *payload_type_name; /* NULL for a unit variant */
+} FreyaReflectVariant;
+
+typedef struct {
+    const char *name; /* registry name, e.g. "Point", "mod.Box<int>" */
+    const char *kind; /* "struct", "class", "enum", or "trait" */
+    int is_pub;
+    const char **type_params;
+    size_t type_param_count;
+    FreyaReflectField *fields;
+    size_t field_count;
+    FreyaReflectMethod *methods;
+    size_t method_count;
+    FreyaReflectVariant *variants;
+    size_t variant_count;
+    const char **supertraits;
+    size_t supertrait_count;
+    const char **implemented_traits;
+    size_t implemented_trait_count;
+} FreyaReflectType;
+
+/* Type descriptor for std.reflect_from_json<T>, built by the
+   compiler from the checked T after monomorphization. Arena-owned;
+   name carries the declaration name for struct/enum/dyn/param. */
+typedef struct FreyaReflectDescriptor FreyaReflectDescriptor;
+struct FreyaReflectDescriptor {
+    FreyaTypeKind kind;
+    const char *name;
+    FreyaReflectDescriptor *elem;
+    FreyaReflectDescriptor **args; /* type args, tuple/function params */
+    size_t arg_count;
+    FreyaReflectDescriptor *return_type;
+    size_t result_enum_index; /* root only: Result<T, string> */
+};
+
 typedef struct {
     FreyaCompiledFunction *functions;
     size_t function_count;
@@ -219,6 +285,12 @@ typedef struct {
     size_t struct_count;
     const FreyaEnumDecl **enums; /* borrowed from the AST */
     size_t enum_count;
+    FreyaReflectType *reflect_types; /* arena-owned registry */
+    size_t reflect_type_count;
+    FreyaReflectDescriptor **reflect_descriptors; /* malloc-owned
+        array of arena-owned descriptors, one per from_json call */
+    size_t reflect_descriptor_count;
+    size_t reflect_descriptor_capacity;
     int main_index; /* -1 when absent */
 } FreyaCompiledProgram;
 
