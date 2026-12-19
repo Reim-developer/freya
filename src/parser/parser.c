@@ -523,45 +523,331 @@ static FreyaExpr *parse_enum_variant_tail(Parser *parser,
     return expr;
 }
 
+static FreyaPattern *new_pattern(Parser *parser, FreyaPatternKind kind,
+                                 FreyaSpan span) {
+    FreyaPattern *pattern =
+        (FreyaPattern *)freya_arena_alloc(parser->arena, sizeof *pattern);
+    memset(pattern, 0, sizeof *pattern);
+    pattern->kind = kind;
+    pattern->span = span;
+    pattern->variant_index = (size_t)-1;
+    freya_vec_init(&pattern->fields, sizeof(FreyaPatternField));
+    freya_vec_init(&pattern->elems, sizeof(FreyaPattern *));
+    return pattern;
+}
+
+static FreyaPattern *parse_pattern(Parser *parser);
+
+/* Parses an optionally negative integer literal for a range bound.
+   Returns 0 when the next tokens are not an integer literal. */
+static int parse_pattern_int(Parser *parser, int64_t *out) {
+    int negative = 0;
+    if (check(parser, FREYA_TOK_MINUS) &&
+        peek_at(parser, 1)->kind == FREYA_TOK_INT) {
+        advance(parser);
+        negative = 1;
+    }
+    if (!check(parser, FREYA_TOK_INT)) {
+        return 0;
+    }
+    *out = advance(parser)->int_value;
+    if (negative) {
+        *out = -*out;
+    }
+    return 1;
+}
+
+static FreyaPattern *parse_struct_pattern_fields(Parser *parser,
+                                                 FreyaPattern *pattern) {
+    expect(parser, FREYA_TOK_LBRACE, "'{' after the struct pattern name");
+    skip_newlines(parser);
+    while (!check(parser, FREYA_TOK_RBRACE) &&
+           !check(parser, FREYA_TOK_EOF)) {
+        if (match(parser, FREYA_TOK_DOTDOT)) {
+            pattern->has_rest = 1;
+            skip_newlines(parser);
+            break;
+        }
+        {
+            FreyaPatternField field;
+            const FreyaToken *field_name =
+                expect(parser, FREYA_TOK_IDENT, "a field name");
+            memset(&field, 0, sizeof field);
+            field.name = field_name->text;
+            field.span = field_name->span;
+            if (match(parser, FREYA_TOK_COLON)) {
+                skip_newlines(parser);
+                field.pattern = parse_pattern(parser);
+            } else {
+                /* Shorthand binds the field value. */
+                field.pattern = new_pattern(parser, FREYA_PATTERN_BINDING,
+                                            field_name->span);
+                field.pattern->name = field_name->text;
+            }
+            FREYA_VEC_PUSH(parser->arena, &pattern->fields,
+                           FreyaPatternField, field);
+        }
+        skip_newlines(parser);
+        if (!match(parser, FREYA_TOK_COMMA)) {
+            break;
+        }
+        skip_newlines(parser);
+    }
+    skip_newlines(parser);
+    expect(parser, FREYA_TOK_RBRACE, "'}' to close the struct pattern");
+    return pattern;
+}
+
+static FreyaPattern *parse_pattern(Parser *parser) {
+    const FreyaToken *token = peek(parser);
+    FreyaPattern *pattern;
+    if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
+        error_at(parser, token->span, "pattern is nested too deeply");
+        advance(parser);
+        return new_pattern(parser, FREYA_PATTERN_WILDCARD, token->span);
+    }
+    parser->depth++;
+    switch (token->kind) {
+    case FREYA_TOK_INT: {
+        int64_t value = advance(parser)->int_value;
+        if (check(parser, FREYA_TOK_DOTDOT) ||
+            check(parser, FREYA_TOK_DOTDOTEQ)) {
+            pattern = new_pattern(parser, FREYA_PATTERN_RANGE,
+                                  token->span);
+            pattern->has_lo = 1;
+            pattern->lo = value;
+            pattern->inclusive =
+                advance(parser)->kind == FREYA_TOK_DOTDOTEQ;
+            pattern->has_hi = parse_pattern_int(parser, &pattern->hi);
+            if (!pattern->has_hi && pattern->inclusive) {
+                error_at(parser, peek(parser)->span,
+                         "inclusive range pattern needs an upper bound");
+            }
+            break;
+        }
+        pattern = new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
+        pattern->literal_kind = FREYA_TYPE_INT;
+        pattern->int_value = value;
+        break;
+    }
+    case FREYA_TOK_FLOAT:
+        advance(parser);
+        pattern = new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
+        pattern->literal_kind = FREYA_TYPE_FLOAT;
+        pattern->float_value = token->float_value;
+        break;
+    case FREYA_TOK_TRUE:
+    case FREYA_TOK_FALSE:
+        advance(parser);
+        pattern = new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
+        pattern->literal_kind = FREYA_TYPE_BOOL;
+        pattern->bool_value = token->kind == FREYA_TOK_TRUE;
+        break;
+    case FREYA_TOK_STRING:
+        advance(parser);
+        pattern = new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
+        pattern->literal_kind = FREYA_TYPE_STRING;
+        pattern->text = token->text;
+        pattern->text_length = token->text_length;
+        break;
+    case FREYA_TOK_MINUS: {
+        const FreyaToken *next = peek_at(parser, 1);
+        if (next->kind == FREYA_TOK_INT) {
+            int64_t value = 0;
+            parse_pattern_int(parser, &value);
+            if (check(parser, FREYA_TOK_DOTDOT) ||
+                check(parser, FREYA_TOK_DOTDOTEQ)) {
+                pattern = new_pattern(parser, FREYA_PATTERN_RANGE,
+                                      token->span);
+                pattern->has_lo = 1;
+                pattern->lo = value;
+                pattern->inclusive =
+                    advance(parser)->kind == FREYA_TOK_DOTDOTEQ;
+                pattern->has_hi =
+                    parse_pattern_int(parser, &pattern->hi);
+                if (!pattern->has_hi && pattern->inclusive) {
+                    error_at(parser, peek(parser)->span,
+                             "inclusive range pattern needs an upper "
+                             "bound");
+                }
+                break;
+            }
+            pattern = new_pattern(parser, FREYA_PATTERN_LITERAL,
+                                  token->span);
+            pattern->literal_kind = FREYA_TYPE_INT;
+            pattern->int_value = value;
+            break;
+        }
+        if (next->kind == FREYA_TOK_FLOAT) {
+            advance(parser);
+            advance(parser);
+            pattern = new_pattern(parser, FREYA_PATTERN_LITERAL,
+                                  token->span);
+            pattern->literal_kind = FREYA_TYPE_FLOAT;
+            pattern->float_value = -next->float_value;
+            break;
+        }
+        error_at(parser, token->span,
+                 "expected a match pattern after '-'");
+        advance(parser);
+        pattern = new_pattern(parser, FREYA_PATTERN_WILDCARD,
+                              token->span);
+        break;
+    }
+    case FREYA_TOK_DOTDOT:
+    case FREYA_TOK_DOTDOTEQ:
+        pattern = new_pattern(parser, FREYA_PATTERN_RANGE, token->span);
+        pattern->inclusive = advance(parser)->kind == FREYA_TOK_DOTDOTEQ;
+        pattern->has_hi = parse_pattern_int(parser, &pattern->hi);
+        if (!pattern->has_hi) {
+            error_at(parser, peek(parser)->span,
+                     "range pattern needs an upper bound");
+        }
+        break;
+    case FREYA_TOK_LPAREN: {
+        FreyaPattern *first;
+        advance(parser);
+        skip_newlines(parser);
+        first = parse_pattern(parser);
+        skip_newlines(parser);
+        if (match(parser, FREYA_TOK_COMMA)) {
+            pattern = new_pattern(parser, FREYA_PATTERN_TUPLE,
+                                  token->span);
+            FREYA_VEC_PUSH(parser->arena, &pattern->elems,
+                           FreyaPattern *, first);
+            skip_newlines(parser);
+            while (!check(parser, FREYA_TOK_RPAREN) &&
+                   !check(parser, FREYA_TOK_EOF)) {
+                FreyaPattern *elem = parse_pattern(parser);
+                FREYA_VEC_PUSH(parser->arena, &pattern->elems,
+                               FreyaPattern *, elem);
+                skip_newlines(parser);
+                if (!match(parser, FREYA_TOK_COMMA)) {
+                    break;
+                }
+                skip_newlines(parser);
+            }
+            skip_newlines(parser);
+            expect(parser, FREYA_TOK_RPAREN,
+                   "')' to close the tuple pattern");
+            break;
+        }
+        expect(parser, FREYA_TOK_RPAREN, "')' after the pattern");
+        pattern = first;
+        break;
+    }
+    case FREYA_TOK_IDENT: {
+        const FreyaToken *name = advance(parser);
+        if (name->text != NULL && strcmp(name->text, "_") == 0) {
+            pattern = new_pattern(parser, FREYA_PATTERN_WILDCARD,
+                                  name->span);
+            break;
+        }
+        if (match(parser, FREYA_TOK_AT)) {
+            pattern = new_pattern(parser, FREYA_PATTERN_AT, name->span);
+            pattern->name = name->text;
+            skip_newlines(parser);
+            pattern->sub = parse_pattern(parser);
+            break;
+        }
+        if (check(parser, FREYA_TOK_COLONCOLON)) {
+            const FreyaToken *variant;
+            advance(parser);
+            variant = expect(parser, FREYA_TOK_IDENT, "a variant name");
+            pattern = new_pattern(parser, FREYA_PATTERN_VARIANT,
+                                  name->span);
+            pattern->qualifier = name->text;
+            pattern->name = variant->text;
+            if (match(parser, FREYA_TOK_LPAREN)) {
+                skip_newlines(parser);
+                pattern->sub = parse_pattern(parser);
+                skip_newlines(parser);
+                expect(parser, FREYA_TOK_RPAREN,
+                       "')' after the payload pattern");
+            }
+            break;
+        }
+        if (check(parser, FREYA_TOK_DOT) &&
+            peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
+            peek_at(parser, 2)->kind == FREYA_TOK_COLONCOLON) {
+            const FreyaToken *enum_name;
+            const FreyaToken *variant;
+            advance(parser); /* . */
+            enum_name = advance(parser);
+            advance(parser); /* :: */
+            variant = expect(parser, FREYA_TOK_IDENT, "a variant name");
+            pattern = new_pattern(parser, FREYA_PATTERN_VARIANT,
+                                  name->span);
+            pattern->module_alias = name->text;
+            pattern->qualifier = enum_name->text;
+            pattern->name = variant->text;
+            if (match(parser, FREYA_TOK_LPAREN)) {
+                skip_newlines(parser);
+                pattern->sub = parse_pattern(parser);
+                skip_newlines(parser);
+                expect(parser, FREYA_TOK_RPAREN,
+                       "')' after the payload pattern");
+            }
+            break;
+        }
+        if (check(parser, FREYA_TOK_DOT) &&
+            peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
+            peek_at(parser, 2)->kind == FREYA_TOK_LBRACE) {
+            const FreyaToken *struct_name;
+            advance(parser); /* . */
+            struct_name = advance(parser);
+            pattern = new_pattern(parser, FREYA_PATTERN_STRUCT,
+                                  name->span);
+            pattern->module_alias = name->text;
+            pattern->qualifier = struct_name->text;
+            pattern->name = struct_name->text;
+            parse_struct_pattern_fields(parser, pattern);
+            break;
+        }
+        if (check(parser, FREYA_TOK_LBRACE)) {
+            pattern = new_pattern(parser, FREYA_PATTERN_STRUCT,
+                                  name->span);
+            pattern->qualifier = name->text;
+            pattern->name = name->text;
+            parse_struct_pattern_fields(parser, pattern);
+            break;
+        }
+        if (match(parser, FREYA_TOK_LPAREN)) {
+            pattern = new_pattern(parser, FREYA_PATTERN_VARIANT,
+                                  name->span);
+            pattern->name = name->text;
+            skip_newlines(parser);
+            pattern->sub = parse_pattern(parser);
+            skip_newlines(parser);
+            expect(parser, FREYA_TOK_RPAREN,
+                   "')' after the payload pattern");
+            break;
+        }
+        pattern = new_pattern(parser, FREYA_PATTERN_NAME, name->span);
+        pattern->name = name->text;
+        break;
+    }
+    default:
+        error_at(parser, token->span, "expected a match pattern");
+        advance(parser);
+        pattern = new_pattern(parser, FREYA_PATTERN_WILDCARD,
+                              token->span);
+        break;
+    }
+    parser->depth--;
+    return pattern;
+}
+
 static FreyaMatchArm parse_match_arm(Parser *parser, int is_expr) {
     FreyaMatchArm arm;
-    const FreyaToken *name;
     memset(&arm, 0, sizeof arm);
-    arm.variant_index = (size_t)-1;
     freya_vec_init(&arm.body, sizeof(FreyaStmt *));
     skip_newlines(parser);
-    name = expect(parser, FREYA_TOK_IDENT, "a match pattern");
-    arm.span = name->span;
-    if (name->text != NULL && strcmp(name->text, "_") == 0) {
-        arm.variant = NULL;
-    } else if (check(parser, FREYA_TOK_COLONCOLON)) {
-        const FreyaToken *variant;
-        advance(parser);
-        variant = expect(parser, FREYA_TOK_IDENT, "a variant name");
-        arm.enum_name = name->text;
-        arm.variant = variant->text;
-    } else if (check(parser, FREYA_TOK_DOT) &&
-               peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
-               peek_at(parser, 2)->kind == FREYA_TOK_COLONCOLON) {
-        const FreyaToken *enum_name;
-        const FreyaToken *variant;
-        advance(parser); /* . */
-        enum_name = advance(parser);
-        advance(parser); /* :: */
-        variant = expect(parser, FREYA_TOK_IDENT, "a variant name");
-        arm.module_alias = name->text;
-        arm.enum_name = enum_name->text;
-        arm.variant = variant->text;
-    } else {
-        arm.variant = name->text;
-    }
-    if (match(parser, FREYA_TOK_LPAREN)) {
-        const FreyaToken *binding =
-            expect(parser, FREYA_TOK_IDENT, "a payload binding name");
-        if (binding->text != NULL && strcmp(binding->text, "_") != 0) {
-            arm.binding = binding->text;
-        }
-        expect(parser, FREYA_TOK_RPAREN, "')' after the payload binding");
+    arm.pattern = parse_pattern(parser);
+    arm.span = arm.pattern->span;
+    if (match(parser, FREYA_TOK_IF)) {
+        skip_newlines(parser);
+        arm.guard = parse_expr(parser);
     }
     if (is_expr) {
         expect(parser, FREYA_TOK_FAT_ARROW, "'=>' after the match pattern");

@@ -92,7 +92,7 @@ static void test_enum_and_match(void) {
                  "_ => 3 }\n"
                  "\tprint(x)\n"
                  "end\n",
-                 "matched twice");
+                 "unreachable");
 }
 
 static void test_option_and_generic_enum(void) {

@@ -131,15 +131,59 @@ typedef struct {
     int mutable;
 } FreyaCapture;
 
+typedef enum {
+    FREYA_PATTERN_WILDCARD,
+    FREYA_PATTERN_BINDING, /* binds the matched value */
+    FREYA_PATTERN_NAME, /* unresolved: variant or binding, by type */
+    FREYA_PATTERN_LITERAL, /* int, float, bool, or string literal */
+    FREYA_PATTERN_RANGE, /* integer range, either end optional */
+    FREYA_PATTERN_VARIANT, /* enum variant, optional payload pattern */
+    FREYA_PATTERN_STRUCT, /* struct field patterns, optional rest */
+    FREYA_PATTERN_TUPLE,
+    FREYA_PATTERN_AT /* name @ subpattern */
+} FreyaPatternKind;
+
+typedef struct FreyaPattern FreyaPattern;
+
 typedef struct {
-    const char *variant; /* NULL for wildcard */
-    const char *enum_name; /* qualifier as written, or NULL */
+    const char *name; /* field name */
+    FreyaSpan span;
+    FreyaPattern *pattern;
+    size_t field_index; /* filled by checker */
+} FreyaPatternField;
+
+struct FreyaPattern {
+    FreyaPatternKind kind;
+    FreyaSpan span;
+    const char *name; /* binding, variant, struct, or at name */
+    const char *qualifier; /* enum/struct qualifier as written, then
+                              the internal qualified name after loading */
     const char *module_alias;
-    const char *binding; /* payload binding name, or NULL */
+    FreyaTypeKind literal_kind; /* LITERAL */
+    int64_t int_value; /* LITERAL int */
+    double float_value; /* LITERAL float */
+    int bool_value; /* LITERAL bool */
+    const char *text; /* LITERAL string bytes, may contain NUL */
+    size_t text_length;
+    int has_lo; /* RANGE */
+    int has_hi;
+    int inclusive; /* RANGE upper bound */
+    int64_t lo;
+    int64_t hi;
+    FreyaPattern *sub; /* VARIANT payload or AT subpattern, or NULL */
+    FreyaVec fields; /* FreyaPatternField for STRUCT */
+    FreyaVec elems; /* FreyaPattern* for TUPLE */
+    int has_rest; /* STRUCT: .. allows unlisted fields */
+    size_t variant_index; /* VARIANT, filled by checker */
+    FreyaType *type; /* matched type, filled by checker */
+};
+
+typedef struct {
+    FreyaPattern *pattern;
+    FreyaExpr *guard; /* optional if guard */
     FreyaSpan span;
     FreyaExpr *value; /* match expression arm */
     FreyaVec body; /* FreyaStmt* for match statement arm */
-    size_t variant_index; /* filled by checker, SIZE_MAX wildcard */
 } FreyaMatchArm;
 
 typedef struct {

@@ -313,6 +313,41 @@ static FreyaExpr *clone_expr(Mono *mono, const FreyaExpr *expr,
 static FreyaStmt *clone_stmt(Mono *mono, const FreyaStmt *stmt,
                              const FreyaVec *params, const FreyaVec *args);
 
+
+/* Deep-clones a pattern, substituting the matched type. Variant and
+   field indices were resolved by the checker and carry over. */
+static FreyaPattern *clone_pattern(Mono *mono, const FreyaPattern *pattern,
+                                   const FreyaVec *params,
+                                   const FreyaVec *args) {
+    FreyaPattern *result;
+    size_t i;
+    if (pattern == NULL) {
+        return NULL;
+    }
+    result = (FreyaPattern *)freya_arena_alloc(mono->arena, sizeof *result);
+    *result = *pattern;
+    freya_vec_init(&result->fields, sizeof(FreyaPatternField));
+    freya_vec_init(&result->elems, sizeof(FreyaPattern *));
+    if (pattern->type != NULL) {
+        result->type = clone_type(mono, pattern->type, params, args);
+    }
+    result->sub = clone_pattern(mono, pattern->sub, params, args);
+    for (i = 0; i < pattern->fields.count; i++) {
+        FreyaPatternField field =
+            *(const FreyaPatternField *)freya_vec_get(&pattern->fields, i);
+        field.pattern = clone_pattern(mono, field.pattern, params, args);
+        FREYA_VEC_PUSH(mono->arena, &result->fields, FreyaPatternField,
+                       field);
+    }
+    for (i = 0; i < pattern->elems.count; i++) {
+        FreyaPattern *elem = clone_pattern(
+            mono, *(FreyaPattern *const *)freya_vec_get(&pattern->elems, i),
+            params, args);
+        FREYA_VEC_PUSH(mono->arena, &result->elems, FreyaPattern *, elem);
+    }
+    return result;
+}
+
 static FreyaExpr *clone_expr(Mono *mono, const FreyaExpr *expr,
                              const FreyaVec *params, const FreyaVec *args) {
     FreyaExpr *result;
@@ -407,6 +442,8 @@ static FreyaExpr *clone_expr(Mono *mono, const FreyaExpr *expr,
             (const FreyaMatchArm *)freya_vec_get(&expr->arms, i);
         FreyaMatchArm copy = *arm;
         freya_vec_init(&copy.body, sizeof(FreyaStmt *));
+        copy.pattern = clone_pattern(mono, arm->pattern, params, args);
+        copy.guard = clone_expr(mono, arm->guard, params, args);
         copy.value = clone_expr(mono, arm->value, params, args);
         FREYA_VEC_PUSH(mono->arena, &result->arms, FreyaMatchArm, copy);
     }
@@ -465,6 +502,8 @@ static FreyaStmt *clone_stmt(Mono *mono, const FreyaStmt *stmt,
             (const FreyaMatchArm *)freya_vec_get(&stmt->arms, i);
         FreyaMatchArm copy = *arm;
         freya_vec_init(&copy.body, sizeof(FreyaStmt *));
+        copy.pattern = clone_pattern(mono, arm->pattern, params, args);
+        copy.guard = clone_expr(mono, arm->guard, params, args);
         copy.value = clone_expr(mono, arm->value, params, args);
         for (j = 0; j < arm->body.count; j++) {
             FreyaStmt *inner = clone_stmt(
@@ -806,6 +845,7 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
     for (i = 0; i < expr->arms.count; i++) {
         FreyaMatchArm *arm =
             (FreyaMatchArm *)freya_vec_get(&expr->arms, i);
+        rewrite_expr(mono, arm->guard, file);
         rewrite_expr(mono, arm->value, file);
     }
     if (expr->kind == FREYA_EXPR_ENUM_VARIANT &&
@@ -988,6 +1028,7 @@ static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
     for (i = 0; i < stmt->arms.count; i++) {
         FreyaMatchArm *arm =
             (FreyaMatchArm *)freya_vec_get(&stmt->arms, i);
+        rewrite_expr(mono, arm->guard, file);
         for (j = 0; j < arm->body.count; j++) {
             rewrite_stmt(mono,
                          *(FreyaStmt **)freya_vec_get(&arm->body, j),

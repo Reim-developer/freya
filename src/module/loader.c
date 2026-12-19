@@ -739,6 +739,87 @@ static void rewrite_bounds(Rewrite *rewrite, FreyaVec *params) {
     }
 }
 
+
+/* Qualifies enum/struct pattern names and recurses into nested
+   patterns. */
+static void rewrite_pattern(Rewrite *rewrite, FreyaPattern *pattern) {
+    size_t i;
+    if (pattern == NULL) {
+        return;
+    }
+    if ((pattern->kind == FREYA_PATTERN_VARIANT ||
+         pattern->kind == FREYA_PATTERN_STRUCT) &&
+        pattern->qualifier != NULL) {
+        DeclKind wanted = pattern->kind == FREYA_PATTERN_VARIANT
+                              ? DECL_ENUM
+                              : DECL_STRUCT;
+        if (pattern->module_alias != NULL) {
+            const Module *target =
+                find_import(rewrite, pattern->module_alias);
+            if (target != NULL) {
+                ResolvedDecl resolved = resolve_decl(
+                    rewrite->loader, target, pattern->qualifier, 1, 0);
+                if (resolved.kind == wanted && resolved.is_pub) {
+                    pattern->qualifier = qualified_name(
+                        rewrite->loader, resolved.module, resolved.name);
+                    pattern->module_alias = NULL;
+                }
+            }
+        } else {
+            ResolvedDecl resolved = resolve_decl(
+                rewrite->loader, rewrite->module, pattern->qualifier, 0,
+                0);
+            if (resolved.kind == wanted) {
+                pattern->qualifier = qualified_name(
+                    rewrite->loader, resolved.module, resolved.name);
+            }
+        }
+    }
+    rewrite_pattern(rewrite, pattern->sub);
+    for (i = 0; i < pattern->fields.count; i++) {
+        rewrite_pattern(
+            rewrite,
+            ((FreyaPatternField *)freya_vec_get(&pattern->fields, i))
+                ->pattern);
+    }
+    for (i = 0; i < pattern->elems.count; i++) {
+        rewrite_pattern(rewrite,
+                        *(FreyaPattern **)freya_vec_get(&pattern->elems,
+                                                        i));
+    }
+}
+
+/* Pushes every name a pattern binds as a local, so guard and arm
+   rewriting does not misresolve bindings as module declarations.
+   A bare name may still resolve to an enum variant in the checker;
+   pushing it is harmless because variant patterns are not rewritten
+   as value names. */
+static void rewrite_push_pattern_bindings(Rewrite *rewrite,
+                                          const FreyaPattern *pattern) {
+    size_t i;
+    if (pattern == NULL) {
+        return;
+    }
+    if (pattern->kind == FREYA_PATTERN_BINDING ||
+        pattern->kind == FREYA_PATTERN_NAME ||
+        pattern->kind == FREYA_PATTERN_AT) {
+        rewrite_push_local(rewrite, pattern->name);
+    }
+    rewrite_push_pattern_bindings(rewrite, pattern->sub);
+    for (i = 0; i < pattern->fields.count; i++) {
+        rewrite_push_pattern_bindings(
+            rewrite,
+            ((const FreyaPatternField *)freya_vec_get(&pattern->fields,
+                                                      i))
+                ->pattern);
+    }
+    for (i = 0; i < pattern->elems.count; i++) {
+        rewrite_push_pattern_bindings(
+            rewrite,
+            *(FreyaPattern *const *)freya_vec_get(&pattern->elems, i));
+    }
+}
+
 static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt);
 static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr);
 static void rewrite_block(Rewrite *rewrite, FreyaVec *body) {
@@ -795,29 +876,11 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
     for (i = 0; i < expr->arms.count; i++) {
         FreyaMatchArm *arm = (FreyaMatchArm *)freya_vec_get(&expr->arms, i);
         size_t mark = rewrite->locals.count;
-        rewrite_push_local(rewrite, arm->binding);
+        rewrite_pattern(rewrite, arm->pattern);
+        rewrite_push_pattern_bindings(rewrite, arm->pattern);
+        rewrite_expr(rewrite, arm->guard);
         rewrite_expr(rewrite, arm->value);
         rewrite->locals.count = mark;
-        if (arm->module_alias != NULL && arm->enum_name != NULL) {
-            const Module *target = find_import(rewrite, arm->module_alias);
-            if (target != NULL) {
-                ResolvedDecl resolved = resolve_decl(
-                    rewrite->loader, target, arm->enum_name, 1, 0);
-                if (resolved.kind == DECL_ENUM && resolved.is_pub) {
-                    arm->enum_name = qualified_name(
-                        rewrite->loader, resolved.module, resolved.name);
-                    arm->module_alias = NULL;
-                }
-            }
-        } else if (arm->enum_name != NULL) {
-            ResolvedDecl resolved = resolve_decl(
-                rewrite->loader, rewrite->module, arm->enum_name, 0, 0);
-            if (resolved.kind == DECL_ENUM) {
-                arm->enum_name = qualified_name(rewrite->loader,
-                                                resolved.module,
-                                                resolved.name);
-            }
-        }
     }
     if (expr->kind == FREYA_EXPR_METHOD_CALL && expr->left != NULL &&
         expr->left->kind == FREYA_EXPR_NAME &&
@@ -1029,29 +1092,10 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
     rewrite_expr(rewrite, stmt->range_end);
     for (i = 0; i < stmt->arms.count; i++) {
         FreyaMatchArm *arm = (FreyaMatchArm *)freya_vec_get(&stmt->arms, i);
-        size_t mark;
-        if (arm->module_alias != NULL && arm->enum_name != NULL) {
-            const Module *target = find_import(rewrite, arm->module_alias);
-            if (target != NULL) {
-                ResolvedDecl resolved = resolve_decl(
-                    rewrite->loader, target, arm->enum_name, 1, 0);
-                if (resolved.kind == DECL_ENUM && resolved.is_pub) {
-                    arm->enum_name = qualified_name(
-                        rewrite->loader, resolved.module, resolved.name);
-                    arm->module_alias = NULL;
-                }
-            }
-        } else if (arm->enum_name != NULL) {
-            ResolvedDecl resolved = resolve_decl(
-                rewrite->loader, rewrite->module, arm->enum_name, 0, 0);
-            if (resolved.kind == DECL_ENUM) {
-                arm->enum_name = qualified_name(rewrite->loader,
-                                                resolved.module,
-                                                resolved.name);
-            }
-        }
-        mark = rewrite->locals.count;
-        rewrite_push_local(rewrite, arm->binding);
+        size_t mark = rewrite->locals.count;
+        rewrite_pattern(rewrite, arm->pattern);
+        rewrite_push_pattern_bindings(rewrite, arm->pattern);
+        rewrite_expr(rewrite, arm->guard);
         rewrite_block(rewrite, &arm->body);
         rewrite->locals.count = mark;
     }

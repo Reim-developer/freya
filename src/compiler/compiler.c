@@ -278,13 +278,246 @@ static void emit_store_local(Compiler *compiler, size_t slot,
    runs its body or value expression. Exhaustiveness is proven by
    the checker, so the fallthrough is unreachable; a void is still
    pushed for a match expression to keep the stack balanced. */
+/* One extraction step from the scrutinee to a nested pattern
+   value: an enum payload load, or a field load (struct fields and
+   tuple elements share the field layout). */
+typedef struct {
+    int is_payload;
+    size_t field;
+} PatternStep;
+
+#define FREYA_MAX_PATTERN_DEPTH 256
+
+static void emit_pattern_load(Compiler *compiler, size_t scrutinee_slot,
+                              const PatternStep *steps, size_t step_count,
+                              FreyaSpan span) {
+    size_t i;
+    emit_load_local(compiler, scrutinee_slot, span);
+    for (i = 0; i < step_count; i++) {
+        if (steps[i].is_payload) {
+            emit_op(compiler, FREYA_OPCODE_ENUM_PAYLOAD, span);
+        } else {
+            emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, span);
+            emit_u16(compiler, steps[i].field, span);
+        }
+    }
+}
+
+typedef struct {
+    size_t *offsets;
+    size_t count;
+    size_t capacity;
+} JumpList;
+
+static void jump_list_push(JumpList *list, size_t offset) {
+    if (list->count == list->capacity) {
+        list->capacity = list->capacity == 0 ? 8 : list->capacity * 2;
+        list->offsets = (size_t *)xrealloc(list->offsets,
+                                           list->capacity *
+                                               sizeof *list->offsets);
+    }
+    list->offsets[list->count++] = offset;
+}
+
+static void jump_list_patch_all(Compiler *compiler, JumpList *list) {
+    size_t i;
+    for (i = 0; i < list->count; i++) {
+        patch_jump(compiler, list->offsets[i]);
+    }
+    free(list->offsets);
+    list->offsets = NULL;
+    list->count = 0;
+    list->capacity = 0;
+}
+
+/* Emits the pure tests for one pattern: no binding stores, so a
+   failed test leaks nothing. Every failed test jumps to the next
+   arm through the fail list. */
+static void compile_pattern_test(Compiler *compiler,
+                                 const FreyaPattern *pattern,
+                                 size_t scrutinee_slot,
+                                 PatternStep *steps, size_t step_count,
+                                 JumpList *fail_jumps, FreyaSpan span) {
+    size_t i;
+    if (step_count >= FREYA_MAX_PATTERN_DEPTH) {
+        compile_error(compiler, span, "pattern is nested too deeply");
+        return;
+    }
+    switch (pattern->kind) {
+    case FREYA_PATTERN_WILDCARD:
+    case FREYA_PATTERN_BINDING:
+    case FREYA_PATTERN_NAME:
+        break;
+    case FREYA_PATTERN_AT:
+        compile_pattern_test(compiler, pattern->sub, scrutinee_slot,
+                             steps, step_count, fail_jumps, span);
+        break;
+    case FREYA_PATTERN_VARIANT:
+        emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
+                          span);
+        emit_op(compiler, FREYA_OPCODE_ENUM_TAG, span);
+        emit_constant(compiler,
+                      freya_value_int((int64_t)pattern->variant_index),
+                      span);
+        emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
+        jump_list_push(fail_jumps,
+                       emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
+                                 span));
+        if (pattern->sub != NULL) {
+            steps[step_count].is_payload = 1;
+            steps[step_count].field = 0;
+            compile_pattern_test(compiler, pattern->sub, scrutinee_slot,
+                                 steps, step_count + 1, fail_jumps, span);
+        }
+        break;
+    case FREYA_PATTERN_LITERAL:
+        emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
+                          span);
+        switch (pattern->literal_kind) {
+        case FREYA_TYPE_FLOAT:
+            emit_constant(compiler,
+                          freya_value_float(pattern->float_value), span);
+            emit_op(compiler, FREYA_OPCODE_EQ_FLOAT, span);
+            break;
+        case FREYA_TYPE_BOOL:
+            emit_constant(compiler, freya_value_bool(pattern->bool_value),
+                          span);
+            emit_op(compiler, FREYA_OPCODE_EQ_BOOL, span);
+            break;
+        case FREYA_TYPE_STRING:
+            emit_constant(
+                compiler,
+                freya_value_string(pattern->text, pattern->text_length),
+                span);
+            emit_op(compiler, FREYA_OPCODE_EQ_STRING, span);
+            break;
+        default:
+            emit_constant(compiler, freya_value_int(pattern->int_value),
+                          span);
+            emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
+            break;
+        }
+        jump_list_push(fail_jumps,
+                       emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
+                                 span));
+        break;
+    case FREYA_PATTERN_RANGE:
+        if (pattern->has_lo) {
+            emit_pattern_load(compiler, scrutinee_slot, steps,
+                              step_count, span);
+            emit_constant(compiler, freya_value_int(pattern->lo), span);
+            emit_op(compiler, FREYA_OPCODE_GE_INT, span);
+            jump_list_push(fail_jumps,
+                           emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
+                                     span));
+        }
+        if (pattern->has_hi) {
+            emit_pattern_load(compiler, scrutinee_slot, steps,
+                              step_count, span);
+            emit_constant(compiler, freya_value_int(pattern->hi), span);
+            emit_op(compiler,
+                    pattern->inclusive ? FREYA_OPCODE_LE_INT
+                                       : FREYA_OPCODE_LT_INT,
+                    span);
+            jump_list_push(fail_jumps,
+                           emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
+                                     span));
+        }
+        break;
+    case FREYA_PATTERN_STRUCT:
+        for (i = 0; i < pattern->fields.count; i++) {
+            const FreyaPatternField *field =
+                (const FreyaPatternField *)freya_vec_get(&pattern->fields,
+                                                         i);
+            steps[step_count].is_payload = 0;
+            steps[step_count].field = field->field_index;
+            compile_pattern_test(compiler, field->pattern, scrutinee_slot,
+                                 steps, step_count + 1, fail_jumps, span);
+        }
+        break;
+    case FREYA_PATTERN_TUPLE:
+        for (i = 0; i < pattern->elems.count; i++) {
+            steps[step_count].is_payload = 0;
+            steps[step_count].field = i;
+            compile_pattern_test(
+                compiler,
+                *(FreyaPattern *const *)freya_vec_get(&pattern->elems, i),
+                scrutinee_slot, steps, step_count + 1, fail_jumps, span);
+        }
+        break;
+    }
+}
+
+/* Stores every binding of a pattern whose tests have passed. */
+static void compile_pattern_bindings(Compiler *compiler,
+                                     const FreyaPattern *pattern,
+                                     size_t scrutinee_slot,
+                                     PatternStep *steps, size_t step_count,
+                                     FreyaSpan span) {
+    size_t i;
+    if (step_count >= FREYA_MAX_PATTERN_DEPTH) {
+        compile_error(compiler, span, "pattern is nested too deeply");
+        return;
+    }
+    switch (pattern->kind) {
+    case FREYA_PATTERN_BINDING:
+    case FREYA_PATTERN_NAME: {
+        size_t slot = declare_local(compiler, pattern->name);
+        emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
+                          span);
+        emit_store_local(compiler, slot, span);
+        break;
+    }
+    case FREYA_PATTERN_AT: {
+        size_t slot = declare_local(compiler, pattern->name);
+        emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
+                          span);
+        emit_store_local(compiler, slot, span);
+        compile_pattern_bindings(compiler, pattern->sub, scrutinee_slot,
+                                 steps, step_count, span);
+        break;
+    }
+    case FREYA_PATTERN_VARIANT:
+        if (pattern->sub != NULL) {
+            steps[step_count].is_payload = 1;
+            steps[step_count].field = 0;
+            compile_pattern_bindings(compiler, pattern->sub,
+                                     scrutinee_slot, steps,
+                                     step_count + 1, span);
+        }
+        break;
+    case FREYA_PATTERN_STRUCT:
+        for (i = 0; i < pattern->fields.count; i++) {
+            const FreyaPatternField *field =
+                (const FreyaPatternField *)freya_vec_get(&pattern->fields,
+                                                         i);
+            steps[step_count].is_payload = 0;
+            steps[step_count].field = field->field_index;
+            compile_pattern_bindings(compiler, field->pattern,
+                                     scrutinee_slot, steps,
+                                     step_count + 1, span);
+        }
+        break;
+    case FREYA_PATTERN_TUPLE:
+        for (i = 0; i < pattern->elems.count; i++) {
+            steps[step_count].is_payload = 0;
+            steps[step_count].field = i;
+            compile_pattern_bindings(
+                compiler,
+                *(FreyaPattern *const *)freya_vec_get(&pattern->elems, i),
+                scrutinee_slot, steps, step_count + 1, span);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 static void compile_match(Compiler *compiler, FreyaExpr *scrutinee,
                           FreyaVec *arms, int is_expr, FreyaSpan span) {
     size_t mark = compiler->local_count;
     size_t scrutinee_slot;
-    size_t *end_jumps = NULL;
-    size_t end_count = 0;
-    size_t end_capacity = 0;
+    JumpList end_jumps = {NULL, 0, 0};
     size_t i;
     scope_enter(compiler);
     compile_expr(compiler, scrutinee);
@@ -292,52 +525,53 @@ static void compile_match(Compiler *compiler, FreyaExpr *scrutinee,
     emit_store_local(compiler, scrutinee_slot, span);
     for (i = 0; i < arms->count; i++) {
         FreyaMatchArm *arm = (FreyaMatchArm *)freya_vec_get(arms, i);
-        size_t next_jump = (size_t)-1;
+        JumpList fail_jumps = {NULL, 0, 0};
+        PatternStep steps[FREYA_MAX_PATTERN_DEPTH];
         size_t arm_mark;
-        if (arm->variant != NULL) {
-            emit_load_local(compiler, scrutinee_slot, span);
-            emit_op(compiler, FREYA_OPCODE_ENUM_TAG, span);
-            emit_constant(compiler,
-                          freya_value_int((int64_t)arm->variant_index),
-                          span);
-            emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
-            next_jump =
-                emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE, span);
-        }
+        size_t guard_fail = (size_t)-1;
+        compile_pattern_test(compiler, arm->pattern, scrutinee_slot,
+                             steps, 0, &fail_jumps, span);
         arm_mark = compiler->local_count;
         scope_enter(compiler);
-        if (arm->binding != NULL) {
-            size_t binding_slot = declare_local(compiler, arm->binding);
-            emit_load_local(compiler, scrutinee_slot, span);
-            emit_op(compiler, FREYA_OPCODE_ENUM_PAYLOAD, span);
-            emit_store_local(compiler, binding_slot, span);
+        compile_pattern_bindings(compiler, arm->pattern, scrutinee_slot,
+                                 steps, 0, span);
+        if (arm->guard != NULL) {
+            compile_expr(compiler, arm->guard);
+            guard_fail =
+                emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE, span);
         }
         if (is_expr) {
             compile_expr(compiler, arm->value);
         } else {
             compile_block(compiler, &arm->body);
         }
-        scope_leave(compiler, arm_mark, span);
+        emit_releases_from(compiler, arm_mark, span);
         if (is_expr || i + 1 < arms->count) {
-            size_t offset = emit_jump(compiler, FREYA_OPCODE_JUMP, span);
-            if (end_count == end_capacity) {
-                end_capacity = end_capacity == 0 ? 8 : end_capacity * 2;
-                end_jumps = (size_t *)xrealloc(
-                    end_jumps, end_capacity * sizeof *end_jumps);
+            jump_list_push(&end_jumps,
+                           emit_jump(compiler, FREYA_OPCODE_JUMP, span));
+        }
+        if (guard_fail != (size_t)-1) {
+            /* Guard failure releases the arm bindings, then falls
+               through to the next arm. */
+            patch_jump(compiler, guard_fail);
+            emit_releases_from(compiler, arm_mark, span);
+        }
+        {
+            size_t j;
+            for (j = arm_mark; j < compiler->local_count; j++) {
+                compiler->locals[j].active = 0;
             }
-            end_jumps[end_count++] = offset;
+            compiler->local_count = arm_mark;
+            compiler->scope_depth--;
+            compiler->next_slot =
+                arm_mark == 0 ? 0 : compiler->locals[arm_mark - 1].slot + 1;
         }
-        if (next_jump != (size_t)-1) {
-            patch_jump(compiler, next_jump);
-        }
+        jump_list_patch_all(compiler, &fail_jumps);
     }
     if (is_expr) {
         emit_op(compiler, FREYA_OPCODE_VOID, span);
     }
-    for (i = 0; i < end_count; i++) {
-        patch_jump(compiler, end_jumps[i]);
-    }
-    free(end_jumps);
+    jump_list_patch_all(compiler, &end_jumps);
     scope_leave(compiler, mark, span);
 }
 

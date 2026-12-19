@@ -55,7 +55,11 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "hello, freya! n=43\n{literal}} brace\n"),
                        ("stdlib.frey", "1\n0\nunset\n"),
                        ("traits.frey",
-                        "[vec]\n4\n5\ntrue\ntrue\n4\n6\n")]:
+                        "[vec]\n4\n5\ntrue\ntrue\n4\n6\n"),
+                       ("patterns.frey",
+                        "zero\nbig\nsmall\ninner none\nnone\n"
+                        "named\n7\nmid\nnegative\n1\nyes\n18\n"
+                        "guarded\n")]:
     result = run(["run", str(EXAMPLES / name)])
     check(f"example {name}", result.returncode == 0
           and result.stdout == expected,

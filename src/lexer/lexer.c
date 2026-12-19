@@ -282,7 +282,7 @@ static const Symbol SYMBOLS[] = {
     {"/", FREYA_TOK_SLASH},  {"%", FREYA_TOK_PERCENT},
     {"?", FREYA_TOK_QUESTION}, {"&", FREYA_TOK_AMP},
     {"|", FREYA_TOK_PIPE}, {"^", FREYA_TOK_CARET},
-    {"~", FREYA_TOK_TILDE},
+    {"~", FREYA_TOK_TILDE}, {"@", FREYA_TOK_AT},
 };
 
 FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
@@ -419,7 +419,7 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "'=>'", "'++'", "'--'", "'+='", "'-='",
         "'*='", "'/='", "'%='", "'&='", "'|='",
         "'^='", "'<<='", "'>>='", "'**='", "'//='",
-        "'...'", "'use'", "string interpolation", "string interpolation",
+        "'...'", "'@'", "'use'", "string interpolation", "string interpolation",
         "string interpolation",
     };
     if ((size_t)kind < sizeof NAMES / sizeof NAMES[0]) {

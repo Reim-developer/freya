@@ -130,7 +130,9 @@ ctest --test-dir build
   must return on every path.
 - Control flow: `if`/`elif`/`else`, `while`, `for x: T in iterable:`
   over arrays, strings, ranges, and user iterators, exhaustive
-  `match` as expression and statement, `break`, `continue`.
+  `match` as expression and statement with nested variant, tuple,
+  and struct patterns, guards, literal and range patterns, and
+  binding and at-patterns, `break`, `continue`.
 - Operators: arithmetic including `**` and floor division `//`,
   bitwise and shift, comparison, `and`/`or`/`not`, ternary
   `cond ? a : b`, membership `in`/`not in`, slicing `a[start..end]`,

@@ -409,13 +409,50 @@ end
 - `Pair<A, B>` is a builtin generic struct with fields `first` and
   `second`. It is the element type of `enumerate` and `zip`.
 - `match` is an expression with `=>` arms and a statement with
-  colon/`end` arms. Patterns name a variant, optionally qualified,
-  and bind the payload to a new immutable variable, or discard it
-  with `Some(_)`. `_` matches anything. Matching is exhaustive: a
-  missing variant without a wildcard is a type error naming the
-  variant, and matching a variant twice is a type error. Match
-  expression arms must all have the same type. A match statement
-  returns on every path only when every arm returns.
+  colon/`end` arms, over a scrutinee of any type. Patterns nest:
+  - variant patterns `Some(pattern)`, `None`, optionally qualified
+    `Shape::Circle(pattern)` or `shapes.Shape::Circle(pattern)`;
+    a payload variant written without parentheses discards the
+    payload, and `Some(_)` discards it explicitly;
+  - tuple patterns `(pattern, pattern)`, including the one-element
+    form `(pattern,)`; a parenthesized pattern groups;
+  - struct patterns `Point { x: pattern, y }`, where the shorthand
+    `y` binds the field, and `Point { x: pattern, .. }` ignores
+    the remaining fields; without `..` every field must be listed,
+    and unknown or repeated fields are type errors; struct
+    patterns take no type arguments, the scrutinee type determines
+    the instantiation, and module structs qualify as
+    `shapes.Point { .. }`;
+  - literal patterns for `int`, `float`, `bool`, and `string`,
+    including negative numbers, matched by equality (so `-0.0`
+    matches `0.0`, and no literal matches NaN);
+  - integer range patterns `1..5`, `1..=5`, `..5`, `..=5`, and
+    `5..`, with optionally negative bounds; an empty range is a
+    type error;
+  - binding patterns: a bare name binds the matched value, and
+    `name @ pattern` binds the whole value as well as the
+    subpattern bindings; `_` matches anything and binds nothing.
+    A bare name that is a variant of the scrutinee enum is a
+    variant pattern, not a binding; rename the binding to shadow
+    it. Bindings are immutable, each name binds at most once per
+    pattern, and bindings may be captured by lambdas in the guard
+    and arm. There are no or-patterns, array patterns, or
+    constant patterns.
+- An arm may carry a guard: `pattern if condition => value` or
+  `pattern if condition:` in statement form. The guard is checked
+  with the pattern bindings in scope and must be `bool`; it runs
+  only after the pattern matches, and a false guard falls through
+  to the next arm. A guarded arm contributes no coverage to
+  exhaustiveness.
+- Matching is exhaustive, checked by pattern-matrix usefulness
+  over nested patterns, literals, and ranges: a match that does
+  not cover every value is a type error naming a witness pattern,
+  as in "match is not exhaustive: pattern `Some(None)` is not
+  covered". An arm that can never match because earlier unguarded
+  arms already cover it is an unreachable-arm type error, whether
+  or not it has a guard. Match expression arms must all have the
+  same type. A match statement returns on every path only when
+  every arm returns.
 - Enum values copy by value like structs; the payload is retained
   and released with the enum value. Cycles through an enum payload
   inside an array are collected like any other cycle.
