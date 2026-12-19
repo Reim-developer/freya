@@ -1,6 +1,6 @@
-#include "vm/vm.h"
+#include "freya/vm.h"
 
-#include "vm/bytecode.h"
+#include "freya/bytecode.h"
 
 #include <string.h>
 

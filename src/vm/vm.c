@@ -5,8 +5,8 @@
 #include <string.h>
 
 #include "core/utf8.h"
-#include "runtime/gc.h"
-#include "runtime/value.h"
+#include "freya/gc.h"
+#include "freya/value.h"
 
 
 /* Stack VM. Operand-stack values and frame locals are owned

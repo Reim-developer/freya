@@ -66,7 +66,7 @@ static inline FreyaSpan freya_span_make(size_t offset, size_t length,
 /* Bump allocator: every allocation is released at once by freya_arena_free.
    The arena holds compile-time data only (AST, types, diagnostics) and
    is bounded by source size. Runtime heap values are reference-counted
-   instead; see runtime/value.h. */
+   instead; see freya/value.h. */
 typedef struct FreyaArena FreyaArena;
 
 FreyaArena *freya_arena_new(void);

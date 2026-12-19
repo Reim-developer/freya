@@ -2,13 +2,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "checker/checker.h"
-#include "compiler/compiler.h"
-#include "core/core.h"
-#include "jit/jit.h"
-#include "module/loader.h"
-#include "runtime/value.h"
-#include "vm/vm.h"
+#include "freya/checker.h"
+#include "freya/compiler.h"
+#include "freya/core.h"
+#include "freya/jit.h"
+#include "freya/loader.h"
+#include "freya/value.h"
+#include "freya/vm.h"
 
 /* Forced-JIT differential over the example corpus: every example
    runs at threshold 1 (every eligible function compiles, including

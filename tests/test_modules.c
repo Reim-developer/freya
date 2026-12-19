@@ -15,11 +15,11 @@
 #endif
 
 #include "unity.h"
-#include "checker/checker.h"
-#include "compiler/compiler.h"
-#include "core/core.h"
-#include "module/loader.h"
-#include "vm/vm.h"
+#include "freya/checker.h"
+#include "freya/compiler.h"
+#include "freya/core.h"
+#include "freya/loader.h"
+#include "freya/vm.h"
 
 void setUp(void) {}
 void tearDown(void) {}

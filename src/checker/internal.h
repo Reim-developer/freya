@@ -1,7 +1,7 @@
 #ifndef FREYA_CHECKER_INTERNAL_H
 #define FREYA_CHECKER_INTERNAL_H
 
-#include "checker/checker.h"
+#include "freya/checker.h"
 
 #include <stdarg.h>
 #include <stdio.h>

@@ -1,7 +1,7 @@
-#include "runtime/value.h"
-#include "parser/ast.h"
+#include "freya/value.h"
+#include "freya/ast.h"
 
-#include "runtime/gc.h"
+#include "freya/gc.h"
 
 #include <stdlib.h>
 #include <string.h>

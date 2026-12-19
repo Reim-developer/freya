@@ -1,4 +1,4 @@
-#include "lexer/lexer.h"
+#include "freya/lexer.h"
 
 #include "core/utf8.h"
 

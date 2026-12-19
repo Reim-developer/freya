@@ -1,10 +1,10 @@
 #ifndef FREYA_VM_INTERNAL_H
 #define FREYA_VM_INTERNAL_H
 
-#include "vm/vm.h"
+#include "freya/vm.h"
 
 #include "core/checked.h"
-#include "runtime/value.h"
+#include "freya/value.h"
 
 #define FREYA_MAX_CALL_DEPTH 256
 

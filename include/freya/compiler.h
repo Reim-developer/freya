@@ -1,9 +1,9 @@
 #ifndef FREYA_COMPILER_H
 #define FREYA_COMPILER_H
 
-#include "core/core.h"
-#include "parser/ast.h"
-#include "vm/bytecode.h"
+#include "freya/core.h"
+#include "freya/ast.h"
+#include "freya/bytecode.h"
 
 typedef struct {
     /* Compile test/setup/teardown blocks and record them in the

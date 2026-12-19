@@ -1,4 +1,4 @@
-#include "jit/jit.h"
+#include "freya/jit.h"
 
 #include <stdlib.h>
 #include <string.h>

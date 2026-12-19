@@ -14,12 +14,12 @@
 #include <sys/stat.h>
 #endif
 
-#include "checker/checker.h"
-#include "compiler/compiler.h"
-#include "core/core.h"
-#include "module/loader.h"
-#include "jit/jit.h"
-#include "vm/vm.h"
+#include "freya/checker.h"
+#include "freya/compiler.h"
+#include "freya/core.h"
+#include "freya/loader.h"
+#include "freya/jit.h"
+#include "freya/vm.h"
 
 /* The freya test runner: discovery, per-file loading, and
    per-test execution with captured stdout. Test semantics live in

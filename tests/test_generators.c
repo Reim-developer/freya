@@ -1,5 +1,5 @@
-#include "jit/jit.h"
-#include "runtime/value.h"
+#include "freya/jit.h"
+#include "freya/value.h"
 #include "test_util.h"
 #include "unity.h"
 

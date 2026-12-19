@@ -1,11 +1,11 @@
-#include "checker/checker.h"
-#include "compiler/compiler.h"
-#include "jit/jit.h"
-#include "lexer/lexer.h"
-#include "parser/parser.h"
+#include "freya/checker.h"
+#include "freya/compiler.h"
+#include "freya/jit.h"
+#include "freya/lexer.h"
+#include "freya/parser.h"
 #include "test_util.h"
 #include "unity.h"
-#include "vm/vm.h"
+#include "freya/vm.h"
 
 void setUp(void) {}
 void tearDown(void) {}

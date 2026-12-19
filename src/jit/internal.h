@@ -5,8 +5,8 @@
 #include <stdint.h>
 
 #include "jit/emit.h"
-#include "jit/jit.h"
-#include "vm/bytecode.h"
+#include "freya/jit.h"
+#include "freya/bytecode.h"
 
 #define FREYA_JIT_X86_64 (FREYA_JIT_SUPPORTED && FREYA_JIT_ARCH_X86_64)
 #define FREYA_JIT_ARM64 (FREYA_JIT_SUPPORTED && FREYA_JIT_ARCH_ARM64)

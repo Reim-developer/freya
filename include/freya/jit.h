@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "vm/vm.h"
+#include "freya/vm.h"
 
 /* Supported JIT targets: x86-64 and ARM64 on Linux, macOS, and
    Windows. Every other architecture or operating system runs the

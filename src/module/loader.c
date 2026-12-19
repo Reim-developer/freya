@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
-#include "module/loader.h"
+#include "freya/loader.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,8 +17,8 @@
 #include <unistd.h>
 #endif
 
-#include "lexer/lexer.h"
-#include "parser/parser.h"
+#include "freya/lexer.h"
+#include "freya/parser.h"
 
 typedef struct {
     const char *alias;

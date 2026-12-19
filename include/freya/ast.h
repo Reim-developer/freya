@@ -1,7 +1,7 @@
 #ifndef FREYA_AST_H
 #define FREYA_AST_H
 
-#include "core/core.h"
+#include "freya/core.h"
 
 #include <stddef.h>
 

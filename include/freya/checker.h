@@ -1,8 +1,8 @@
 #ifndef FREYA_CHECKER_H
 #define FREYA_CHECKER_H
 
-#include "core/core.h"
-#include "parser/ast.h"
+#include "freya/core.h"
+#include "freya/ast.h"
 
 typedef struct {
     /* Check test/setup/teardown bodies. When 0 they are ignored

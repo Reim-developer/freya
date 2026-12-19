@@ -7,12 +7,12 @@
 #include <io.h>
 #endif
 
-#include "checker/checker.h"
-#include "core/core.h"
-#include "compiler/compiler.h"
-#include "jit/jit.h"
-#include "vm/vm.h"
-#include "module/loader.h"
+#include "freya/checker.h"
+#include "freya/core.h"
+#include "freya/compiler.h"
+#include "freya/jit.h"
+#include "freya/vm.h"
+#include "freya/loader.h"
 #include "testing/runner.h"
 
 static void print_usage(FILE *out) {

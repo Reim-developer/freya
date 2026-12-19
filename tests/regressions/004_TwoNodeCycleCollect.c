@@ -1,5 +1,5 @@
-#include "runtime/gc.h"
-#include "runtime/value.h"
+#include "freya/gc.h"
+#include "freya/value.h"
 #include "unity.h"
 #include "../test_util.h"
 

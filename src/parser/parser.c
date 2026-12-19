@@ -1,4 +1,4 @@
-#include "parser/parser.h"
+#include "freya/parser.h"
 
 #include <stdlib.h>
 #include <string.h>

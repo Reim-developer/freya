@@ -15,9 +15,9 @@
 #endif
 
 #include "unity.h"
-#include "checker/checker.h"
-#include "core/core.h"
-#include "module/loader.h"
+#include "freya/checker.h"
+#include "freya/core.h"
+#include "freya/loader.h"
 
 /* Regression: module declarations were renamed to qualified names one
    module at a time while later modules still resolved references by

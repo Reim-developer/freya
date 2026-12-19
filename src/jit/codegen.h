@@ -8,7 +8,7 @@
 
 #include "jit/emit.h"
 #include "jit/internal.h"
-#include "jit/jit.h"
+#include "freya/jit.h"
 
 /* Shared template-codegen state for the scalar and general
    paths: an emit buffer, rel32 patches to bytecode targets (or the

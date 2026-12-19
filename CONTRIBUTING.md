@@ -21,6 +21,43 @@ Every bug fix carries a regression test that fails without the fix
 and passes with it. Examples in `examples/` are small self-contained
 programs, verified to compile and run in the end-to-end suite.
 
+## Architecture
+
+The implementation is a set of static library targets with an
+acyclic dependency graph. Public headers live in `include/freya/`
+and are included as `"freya/<name>.h"`; internal headers stay
+private under `src/`. The `freya` executable is a thin command
+dispatch over the libraries.
+
+```text
+freya_core      arena, diagnostics, type kinds
+freya_lexer     -> freya_core
+freya_parser    -> freya_lexer        (AST and parser)
+freya_checker   -> freya_parser
+freya_runtime   -> freya_core         (values and cycle GC)
+freya_bytecode  -> freya_parser, freya_runtime
+freya_compiler  -> freya_bytecode
+freya_loader    -> freya_parser       (module loading)
+freya_vm        -> freya_bytecode
+freya_jit       -> freya_vm
+freya_testing   -> freya_checker, freya_compiler, freya_loader,
+                   freya_vm, freya_jit (private; the test runner)
+freya (CLI)     -> freya_checker, freya_compiler, freya_loader,
+                   freya_vm, freya_jit, freya_testing
+```
+
+An arrow points from a target to the targets it links. No cycles:
+the VM/JIT edge runs one way, because JIT runtime helpers call VM
+opcode handlers while the VM reaches native compilation only
+through the `FreyaJitInterface` table the embedder supplies in
+`FreyaVmOptions` (`freya_jit_interface()`, or NULL for VM-only
+execution with identical semantics). Each target is one library
+with its own public header, so the graph maps directly onto
+per-target build rules in any build system. `cmake --install`
+installs the executable, the libraries under `lib/`, the public
+headers under `include/freya/`, and the Freya standard library
+under `share/freya/std/`.
+
 Commits are atomic and kernel-style: an imperative subject, a body
 of bullets explaining what changed and why, and a `Signed-off-by:`
 trailer. Stage explicit paths and read the staged list before

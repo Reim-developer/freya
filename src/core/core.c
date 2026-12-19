@@ -1,4 +1,4 @@
-#include "core/core.h"
+#include "freya/core.h"
 
 #include <stdarg.h>
 #include <stdlib.h>

@@ -1,11 +1,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "checker/checker.h"
-#include "compiler/compiler.h"
-#include "core/core.h"
-#include "lexer/lexer.h"
-#include "parser/parser.h"
+#include "freya/checker.h"
+#include "freya/compiler.h"
+#include "freya/core.h"
+#include "freya/lexer.h"
+#include "freya/parser.h"
 
 /* Front end plus compiler: lex, parse, type-check, and compile to
    bytecode, once as an ordinary program (test blocks ignored) and

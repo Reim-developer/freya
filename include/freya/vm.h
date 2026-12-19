@@ -4,8 +4,8 @@
 #include <stddef.h>
 #include <stdio.h>
 
-#include "core/core.h"
-#include "vm/bytecode.h"
+#include "freya/core.h"
+#include "freya/bytecode.h"
 
 /* Baseline JIT: a function compiles to native code once its call
    count reaches the threshold. Cold programs pay no JIT cost. */
@@ -15,7 +15,7 @@
 /* JIT interface: the shared types generated code and the VM agree
    on, plus the function table the VM calls through. The VM
    library does not link the JIT library; the embedder supplies
-   freya_jit_interface() (declared in jit/jit.h) in FreyaVmOptions
+   freya_jit_interface() (declared in freya/jit.h) in FreyaVmOptions
    to enable native compilation, or NULL to run the bytecode VM
    only. Semantics are identical either way. */
 typedef enum {

@@ -4,9 +4,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "core/core.h"
-#include "parser/ast.h"
-#include "runtime/value.h"
+#include "freya/core.h"
+#include "freya/ast.h"
+#include "freya/value.h"
 
 /* Bytecode instruction set. Operand kinds: none, u16, i32 jump offset
    relative to the next instruction, builtin id byte, and the two

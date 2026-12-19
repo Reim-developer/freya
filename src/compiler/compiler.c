@@ -1,4 +1,4 @@
-#include "compiler/compiler.h"
+#include "freya/compiler.h"
 
 #include "compiler/monomorphize.h"
 
@@ -9,7 +9,7 @@
    slots at compile time; leaving a scope emits RELEASE_LOCAL for
    every local declared in it, on normal, break, continue, and
    return paths alike, matching the ownership discipline in
-   runtime/value.h. */
+   freya/value.h. */
 
 static void *xrealloc(void *ptr, size_t size) {
     void *grown = realloc(ptr, size == 0 ? 1 : size);

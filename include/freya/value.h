@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "core/core.h"
+#include "freya/core.h"
 
 /* Declaration types are defined by the parser AST; runtime values
    only borrow pointers to them, so forward declarations keep the
@@ -31,7 +31,7 @@ typedef struct FreyaEnumDecl FreyaEnumDecl;
  * - Scalars (int, float, bool, void) own nothing; retain and release
  *   are no-ops for them.
  * - Reference cycles are collected automatically by the cycle
- *   collector in runtime/gc.h (Bacon-Rajan trial deletion) on top of
+ *   collector in freya/gc.h (Bacon-Rajan trial deletion) on top of
  *   the counts: acyclic objects still free deterministically at
  *   zero, unreachable cycles are reclaimed without user action, and
  *   no weak references are needed for correctness.
@@ -85,7 +85,7 @@ struct FreyaString {
     char data[]; /* length bytes plus a NUL terminator */
 };
 
-/* Cycle-collector colors; see runtime/gc.h. */
+/* Cycle-collector colors; see freya/gc.h. */
 typedef enum FreyaGcColor {
     FREYA_GC_BLACK = 0, /* live or not a possible root */
     FREYA_GC_GRAY,      /* in the trial-deletion subgraph */

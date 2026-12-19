@@ -1,8 +1,8 @@
 #ifndef FREYA_MONOMORPHIZE_H
 #define FREYA_MONOMORPHIZE_H
 
-#include "core/core.h"
-#include "parser/ast.h"
+#include "freya/core.h"
+#include "freya/ast.h"
 
 /* Expands generic instantiations in a type-checked program by
    monomorphization: each concrete instantiation of a generic

@@ -1,8 +1,8 @@
 #ifndef FREYA_LOADER_H
 #define FREYA_LOADER_H
 
-#include "core/core.h"
-#include "parser/ast.h"
+#include "freya/core.h"
+#include "freya/ast.h"
 
 /* Loads an entry .frey file and its transitive imports into one
    merged program. Import paths are relative to the importing file

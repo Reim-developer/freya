@@ -1,5 +1,5 @@
-#include "runtime/gc.h"
-#include "parser/ast.h"
+#include "freya/gc.h"
+#include "freya/ast.h"
 
 #include <stdlib.h>
 

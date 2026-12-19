@@ -1,7 +1,7 @@
 #ifndef FREYA_LEXER_H
 #define FREYA_LEXER_H
 
-#include "core/core.h"
+#include "freya/core.h"
 
 typedef enum {
     FREYA_TOK_EOF,

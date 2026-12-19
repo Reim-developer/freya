@@ -119,8 +119,9 @@ cmake --install build
 
 The build is C11 with CMake and needs no other dependency; the test
 suite fetches the Unity test framework. `cmake --install build`
-installs `bin/freya` and the Freya standard library under
-`share/freya/std/`, which is one of the locations
+installs `bin/freya`, the static libraries under `lib/`, the public
+headers under `include/freya/`, and the Freya standard library
+under `share/freya/std/`, which is one of the locations
 `import "std/<name>.frey"` searches; see
 [Standard library overview](stdlib/index.md#resolution).
 

@@ -1,4 +1,4 @@
-#include "vm/bytecode.h"
+#include "freya/bytecode.h"
 
 #include <stdlib.h>
 
