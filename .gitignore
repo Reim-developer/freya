@@ -1,3 +1,6 @@
-bazel-*/
+# Bazel convenience symlinks (bazel-bin, bazel-out, bazel-freya,
+# bazel-testlogs). No trailing slash: they are symlinks, not
+# directories, so a directory-only pattern does not match them.
+bazel-*
 book/
 freya-modules-test-*/
