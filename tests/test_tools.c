@@ -389,6 +389,178 @@ static void test_repl_errors_do_not_commit(void) {
                 "5\n", "error");
 }
 
+/* Appends one x to a file and prints the new length, so a
+   replayed input is visible in both the file and the output. */
+static const char *repl_append_x_decl =
+    "function append_x(path: string) -> void:\n"
+    "\tlet old: string = std.read_file(path).unwrap_or(\"\")\n"
+    "\tlet written: Result<int, string> = "
+    "std.write_file(path, old + \"x\")\n"
+    "\tmatch written:\n"
+    "\t\tOk(count):\n"
+    "\t\t\tprint(count)\n"
+    "\t\tend\n"
+    "\t\tErr(message):\n"
+    "\t\t\tprint(message)\n"
+    "\t\tend\n"
+    "\tend\n"
+    "end\n";
+
+static void run_repl_capture(const char *input, char *out_buffer,
+                             size_t out_capacity, char *err_buffer,
+                             size_t err_capacity) {
+    FILE *in = tmpfile();
+    FILE *out = tmpfile();
+    FILE *err = tmpfile();
+    size_t got;
+    TEST_ASSERT_NOT_NULL(in);
+    TEST_ASSERT_NOT_NULL(out);
+    TEST_ASSERT_NOT_NULL(err);
+    fputs(input, in);
+    rewind(in);
+    TEST_ASSERT_EQUAL_INT(0, freya_repl_command(in, out, err));
+    fflush(out);
+    rewind(out);
+    got = fread(out_buffer, 1, out_capacity - 1, out);
+    out_buffer[got] = '\0';
+    fflush(err);
+    rewind(err);
+    got = fread(err_buffer, 1, err_capacity - 1, err);
+    err_buffer[got] = '\0';
+    fclose(in);
+    fclose(out);
+    fclose(err);
+}
+
+static void test_repl_side_effect_runs_once(void) {
+    const char *path = "test_repl_write_once.txt";
+    char input[2048];
+    char out[4096];
+    char err[4096];
+    char content[64];
+    FILE *file;
+    size_t got;
+    remove(path);
+    strcpy(input, repl_append_x_decl);
+    strcat(input, "append_x(\"test_repl_write_once.txt\")\n"
+                  "1\n"
+                  "2\n"
+                  "3\n");
+    run_repl_capture(input, out, sizeof out, err, sizeof err);
+    TEST_ASSERT_EQUAL_STRING("1\n1\n2\n3\n", out);
+    TEST_ASSERT_EQUAL_STRING("", err);
+    file = fopen(path, "rb");
+    TEST_ASSERT_NOT_NULL(file);
+    got = fread(content, 1, sizeof content - 1, file);
+    content[got] = '\0';
+    fclose(file);
+    TEST_ASSERT_EQUAL_STRING("x", content);
+    remove(path);
+}
+
+static void test_repl_read_line_runs_once(void) {
+    expect_repl("let s: Option<string> = std.read_line()\n"
+                "hello from stdin\n"
+                "match s:\n"
+                "\tSome(value):\n"
+                "\t\tprint(value)\n"
+                "\tend\n"
+                "\tNone:\n"
+                "\t\tprint(\"none\")\n"
+                "\tend\n"
+                "end\n"
+                "1\n"
+                "2\n",
+                "hello from stdin\n1\n2\n", NULL);
+}
+
+static void test_repl_error_rolls_back_bindings_once(void) {
+    const char *path = "test_repl_error_once.txt";
+    char input[4096];
+    char out[4096];
+    char err[4096];
+    char content[64];
+    FILE *file;
+    size_t got;
+    remove(path);
+    strcpy(input, repl_append_x_decl);
+    strcat(input, "var x: int = 1\n"
+                  "if true:\n"
+                  "\tappend_x(\"test_repl_error_once.txt\")\n"
+                  "\tx = 99\n"
+                  "\tlet y: int = 1 / 0\n"
+                  "end\n"
+                  "x\n"
+                  "let y: int = 1 / 0\n"
+                  "let y: int = 7\n"
+                  "y\n");
+    run_repl_capture(input, out, sizeof out, err, sizeof err);
+    /* The append ran once, x kept its pre-input value, and the
+       failed let y did not commit, so y can be declared after. */
+    TEST_ASSERT_EQUAL_STRING("1\n1\n7\n", out);
+    TEST_ASSERT_NOT_NULL(strstr(err, "error"));
+    file = fopen(path, "rb");
+    TEST_ASSERT_NOT_NULL(file);
+    got = fread(content, 1, sizeof content - 1, file);
+    content[got] = '\0';
+    fclose(file);
+    TEST_ASSERT_EQUAL_STRING("x", content);
+    remove(path);
+}
+
+static void test_repl_closure_over_session_var(void) {
+    expect_repl("var x: int = 1\n"
+                "let f: fn() -> int = fn() -> int => x\n"
+                "x = 2\n"
+                "f()\n"
+                "let g: fn() -> int = fn() -> int:\n"
+                "\tx += 10\n"
+                "\treturn x\n"
+                "end\n"
+                "g()\n"
+                "x\n",
+                "2\n12\n12\n", NULL);
+}
+
+static void test_repl_lambda_identity_across_declaration(void) {
+    /* The declaration's lambda renumbers the session lambda in
+       the fresh compilation; each must keep its own body. */
+    expect_repl("var x: int = 5\n"
+                "let f: fn() -> int = fn() -> int => x\n"
+                "function g() -> int:\n"
+                "\tlet h: fn() -> int = fn() -> int => 100\n"
+                "\treturn h()\n"
+                "end\n"
+                "g()\n"
+                "f()\n"
+                "x = 6\n"
+                "f()\n",
+                "100\n5\n6\n", NULL);
+}
+
+static void test_repl_generic_instantiated_later(void) {
+    expect_repl("function id<T>(v: T) -> T:\n"
+                "\treturn v\n"
+                "end\n"
+                "id<int>(41) + 1\n"
+                "id<string>(\"hi\")\n",
+                "42\nhi\n", NULL);
+}
+
+static void test_repl_redeclaration_is_error(void) {
+    expect_repl("let x: int = 40\n"
+                "let x: int = 1\n"
+                "x + 2\n"
+                "function double(n: int) -> int:\n"
+                "\treturn n * 2\n"
+                "end\n"
+                "function double(n: int) -> int:\n"
+                "\treturn n + n\n"
+                "end\n"
+                "double(x)\n",
+                "42\n80\n", "already declared");
+}
+
 
 /* Runs the debugger over a fixture program with scripted commands
    and returns its captured output in buffer. */
@@ -600,6 +772,13 @@ int main(void) {
     RUN_TEST(test_format_reflow_preserves_behavior);
     RUN_TEST(test_repl_persistent_bindings_and_multiline);
     RUN_TEST(test_repl_errors_do_not_commit);
+    RUN_TEST(test_repl_side_effect_runs_once);
+    RUN_TEST(test_repl_read_line_runs_once);
+    RUN_TEST(test_repl_error_rolls_back_bindings_once);
+    RUN_TEST(test_repl_closure_over_session_var);
+    RUN_TEST(test_repl_lambda_identity_across_declaration);
+    RUN_TEST(test_repl_generic_instantiated_later);
+    RUN_TEST(test_repl_redeclaration_is_error);
     RUN_TEST(test_debug_breakpoint_step_locals);
     RUN_TEST(test_debug_shadowing_innermost_wins);
     RUN_TEST(test_debug_out_of_scope_locals_absent);

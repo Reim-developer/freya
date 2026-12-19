@@ -172,14 +172,21 @@ An interactive session in the shape of the Python REPL.
 Declarations (functions, structs, imports, and the rest) and
 bindings persist across inputs, a bare expression prints its
 value, and a multiline block continues with the `...` prompt
-until its `end`. An input that fails to check or run is reported
-and not committed, so the session continues from the last good
-state. Prompts appear only on a terminal; piped input runs
-without them. The session is kept as source and re-executed as a
-whole for each input, showing only the new output, so bindings
-have exactly the language's own semantics. The cost of that model
-is honest: side effects outside stdout, such as writing a file,
-repeat on later inputs.
+until its `end`. Prompts appear only on a terminal; piped input
+runs without them.
+
+Each input is checked against everything committed so far, so
+redeclaration is an error and a generic declaration can be
+instantiated by a later input, and then executed exactly once
+against the persistent session bindings. Side effects therefore
+happen once: writing a file appends once, and `std.read_line()`
+consumes one line from the session input. Closures capture
+session variables by reference, as in an ordinary program. An
+input that fails to check is reported and not committed. An
+input that fails while running is reported, its bindings do not
+commit, and assignments it made to session bindings are rolled
+back; side effects it already performed outside the session,
+such as a file write, are not undone.
 
 Exit status is 0 when the session ends at end of input or with
 `exit` or `quit`; an input that fails to check or run is reported

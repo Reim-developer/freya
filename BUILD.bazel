@@ -403,6 +403,7 @@ cc_library(
         ":freya_jit",
         ":freya_lexer",
         ":freya_loader",
+        ":freya_runtime",
         ":freya_vm",
     ],
 )
