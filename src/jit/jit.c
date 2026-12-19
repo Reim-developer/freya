@@ -12,7 +12,8 @@
    emitter is scalar_arm64.c). The operand stack lives in native
    frame slots addressed by r12; rbx holds the JIT context. Every
    bytecode instruction maps to a fixed native sequence, so the
-   emitter stays small and auditable. Locals and stack slots are
+   emitter stays small and auditable. The three hottest locals
+ * live in r13/r14/r15 for the whole frame. Locals and stack slots are
    8-byte scalar bit patterns (int, double bits, bool).
  *
  * Calling conventions: System V (Linux, macOS) passes the context
@@ -72,7 +73,7 @@ static void pop_rcx(FreyaJitCodegen *gen) {
 }
 
 static int32_t local_disp(size_t slot) {
-    return -(int32_t)(24 + slot * 8);
+    return -(int32_t)(48 + slot * 8);
 }
 
 static void emit_error_stub(FreyaJitCodegen *gen, FreyaJitError error,
@@ -103,6 +104,26 @@ static void emit_cond_error(FreyaJitCodegen *gen, uint8_t cc,
     freya_emit_patch_rel32(&gen->code, cond_pos, gen->code.count);
     emit_error_stub(gen, error, bc_offset);
     freya_emit_patch_rel32(&gen->code, over_pos, gen->code.count);
+}
+
+/* Hot locals live in r13/r14/r15 for the whole frame (see
+   freya_jit_hot_locals); all three are callee-saved on System V
+   and Windows alike. */
+static void emit_mov_rax_hot(FreyaJitCodegen *gen, int reg) {
+    static const uint8_t modrm[3] = {0xe8, 0xf0, 0xf8};
+    FREYA_JIT_EMIT(gen, 0x4c, 0x89, modrm[reg]); /* mov rax, r13+r */
+}
+static void emit_mov_hot_rax(FreyaJitCodegen *gen, int reg) {
+    static const uint8_t modrm[3] = {0xc5, 0xc6, 0xc7};
+    FREYA_JIT_EMIT(gen, 0x49, 0x89, modrm[reg]); /* mov r13+r, rax */
+}
+static void emit_inc_hot(FreyaJitCodegen *gen, int reg) {
+    static const uint8_t modrm[3] = {0xc5, 0xc6, 0xc7};
+    FREYA_JIT_EMIT(gen, 0x49, 0xff, modrm[reg]); /* inc r13+r */
+}
+static void emit_xor_hot(FreyaJitCodegen *gen, int reg) {
+    static const uint8_t modrm[3] = {0xed, 0xf6, 0xff};
+    FREYA_JIT_EMIT(gen, 0x45, 0x31, modrm[reg]); /* xor r13d+r, r13d+r */
 }
 
 /* First two scalar-entry arguments: context and the argument
@@ -138,7 +159,15 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
     size_t ip = 0;
     size_t i;
     FreyaJitCode *code;
+    int16_t *slot_reg = (int16_t *)malloc(
+        (function->max_locals == 0 ? 1 : function->max_locals) *
+        sizeof *slot_reg);
+    if (slot_reg == NULL) {
+        return NULL;
+    }
+    freya_jit_hot_locals(chunk, function->max_locals, slot_reg);
     if (!freya_jit_codegen_init(&gen, chunk->count, function_index)) {
+        free(slot_reg);
         return NULL;
     }
     frame_bytes = (function->max_locals + max_stack + 2) * 8;
@@ -151,11 +180,18 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
        where the callee may spill its register arguments. */
     frame_bytes += 32 + max_stack * 8;
 #endif
+    /* Six saved registers below rbp leave rsp at 8 mod 16, so the
+       frame size is 8 mod 16 to keep rsp 16-byte aligned at every
+       call. */
+    frame_bytes = ((frame_bytes + 15) & ~(size_t)15) + 8;
     /* Prologue. */
     FREYA_JIT_EMIT(&gen, 0x55);                        /* push rbp */
     FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0xe5);            /* mov rbp, rsp */
     FREYA_JIT_EMIT(&gen, 0x53);                        /* push rbx */
     FREYA_JIT_EMIT(&gen, 0x41, 0x54);                  /* push r12 */
+    FREYA_JIT_EMIT(&gen, 0x41, 0x55);                  /* push r13 */
+    FREYA_JIT_EMIT(&gen, 0x41, 0x56);                  /* push r14 */
+    FREYA_JIT_EMIT(&gen, 0x41, 0x57);                  /* push r15 */
     FREYA_JIT_EMIT(&gen, 0x48, 0x81, 0xec);            /* sub rsp, frame */
     freya_emit_u32(&gen.code, (uint32_t)frame_bytes);
 #if FREYA_JIT_WINDOWS
@@ -170,19 +206,30 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
         FREYA_JIT_EMIT(&gen, 0x48, 0x8b, 0x86);        /* mov rax, [rsi+i*8] */
 #endif
         freya_emit_u32(&gen.code, (uint32_t)(i * 8));
-        FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0x85);        /* mov [rbp-disp], rax */
-        freya_emit_u32(&gen.code, (uint32_t)local_disp(i));
+        if (slot_reg[i] >= 0) {
+            emit_mov_hot_rax(&gen, slot_reg[i]);
+        } else {
+            FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0x85);    /* mov [rbp-disp], rax */
+            freya_emit_u32(&gen.code, (uint32_t)local_disp(i));
+        }
+    }
+    for (i = function->arity; i < function->max_locals; i++) {
+        if (slot_reg[i] >= 0) {
+            emit_xor_hot(&gen, slot_reg[i]);
+        }
     }
     if (function->max_locals > function->arity) {
         FREYA_JIT_EMIT(&gen, 0x31, 0xc0);              /* xor eax, eax */
         for (i = function->arity; i < function->max_locals; i++) {
-            FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0x85);
-            freya_emit_u32(&gen.code, (uint32_t)local_disp(i));
+            if (slot_reg[i] < 0) {
+                FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0x85);
+                freya_emit_u32(&gen.code, (uint32_t)local_disp(i));
+            }
         }
     }
     FREYA_JIT_EMIT(&gen, 0x4c, 0x8d, 0xa5);            /* lea r12, [rbp-disp] */
     freya_emit_u32(&gen.code,
-                   (uint32_t)(-(int32_t)(24 +
+                   (uint32_t)(-(int32_t)(48 +
                        (function->max_locals + max_stack) * 8)));
 
     while (ip < chunk->count) {
@@ -208,25 +255,43 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
             FREYA_JIT_EMIT(&gen, 0xb8, 0x01, 0x00, 0x00, 0x00);
             push_rax(&gen);
             break;
-        case FREYA_OPCODE_LOAD_LOCAL:
-            FREYA_JIT_EMIT(&gen, 0x48, 0x8b, 0x85);
-            freya_emit_u32(&gen.code, (uint32_t)local_disp(
-                freya_jit_read_u16(chunk, offset + 1)));
+        case FREYA_OPCODE_LOAD_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            if (slot_reg[slot] >= 0) {
+                emit_mov_rax_hot(&gen, slot_reg[slot]);
+            } else {
+                FREYA_JIT_EMIT(&gen, 0x48, 0x8b, 0x85);
+                freya_emit_u32(&gen.code,
+                               (uint32_t)local_disp(slot));
+            }
             push_rax(&gen);
             break;
-        case FREYA_OPCODE_STORE_LOCAL:
+        }
+        case FREYA_OPCODE_STORE_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
             pop_rax(&gen);
-            FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0x85);
-            freya_emit_u32(&gen.code, (uint32_t)local_disp(
-                freya_jit_read_u16(chunk, offset + 1)));
+            if (slot_reg[slot] >= 0) {
+                emit_mov_hot_rax(&gen, slot_reg[slot]);
+            } else {
+                FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0x85);
+                freya_emit_u32(&gen.code,
+                               (uint32_t)local_disp(slot));
+            }
             break;
+        }
         case FREYA_OPCODE_RELEASE_LOCAL:
             break; /* scalar locals own nothing */
-        case FREYA_OPCODE_INC_LOCAL:
-            FREYA_JIT_EMIT(&gen, 0x48, 0xff, 0x85);    /* inc qword [rbp-disp] */
-            freya_emit_u32(&gen.code, (uint32_t)local_disp(
-                freya_jit_read_u16(chunk, offset + 1)));
+        case FREYA_OPCODE_INC_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            if (slot_reg[slot] >= 0) {
+                emit_inc_hot(&gen, slot_reg[slot]);
+            } else {
+                FREYA_JIT_EMIT(&gen, 0x48, 0xff, 0x85); /* inc qword [rbp-disp] */
+                freya_emit_u32(&gen.code,
+                               (uint32_t)local_disp(slot));
+            }
             break;
+        }
         case FREYA_OPCODE_POP:
             FREYA_JIT_EMIT(&gen, 0x49, 0x83, 0xec, 0x08);
             break;
@@ -560,7 +625,10 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
     /* Epilogue. */
     {
         size_t epilogue = gen.code.count;
-        FREYA_JIT_EMIT(&gen, 0x48, 0x8d, 0x65, 0xf0);   /* lea rsp, [rbp-16] */
+        FREYA_JIT_EMIT(&gen, 0x48, 0x8d, 0x65, 0xd8);   /* lea rsp, [rbp-40] */
+        FREYA_JIT_EMIT(&gen, 0x41, 0x5f);               /* pop r15 */
+        FREYA_JIT_EMIT(&gen, 0x41, 0x5e);               /* pop r14 */
+        FREYA_JIT_EMIT(&gen, 0x41, 0x5d);               /* pop r13 */
         FREYA_JIT_EMIT(&gen, 0x41, 0x5c);               /* pop r12 */
         FREYA_JIT_EMIT(&gen, 0x5b);                     /* pop rbx */
         FREYA_JIT_EMIT(&gen, 0x5d);                     /* pop rbp */
@@ -570,6 +638,7 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
     code = freya_jit_code_from_buffer(&gen.code, FREYA_JIT_SCALAR,
                                       max_stack);
     freya_jit_codegen_free(&gen);
+    free(slot_reg);
     return code;
 }
 

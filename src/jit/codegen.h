@@ -138,6 +138,59 @@ static inline void freya_jit_codegen_patch(FreyaJitCodegen *gen,
     }
 }
 
+/* Picks up to three scalar locals to hold in callee-saved
+   registers for the whole native frame: the slots with the most
+   load/store/increment instructions (ties go to the lower slot).
+   Fills slot_reg[slot] with a register number 0..2 or -1 and
+   returns how many registers are used. A register local never
+   touches its memory slot, which is safe because scalar frames
+   hold no heap references and nothing outside the frame can
+   observe its locals. */
+static inline size_t freya_jit_hot_locals(const FreyaChunk *chunk,
+                                          size_t max_locals,
+                                          int16_t *slot_reg) {
+    size_t counts[4096];
+    size_t used = 0;
+    size_t ip = 0;
+    size_t i;
+    for (i = 0; i < max_locals; i++) {
+        slot_reg[i] = -1;
+    }
+    if (max_locals > 4096) {
+        return 0; /* eligibility already bounds frames below this */
+    }
+    for (i = 0; i < max_locals; i++) {
+        counts[i] = 0;
+    }
+    while (ip < chunk->count) {
+        FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
+        if (opcode == FREYA_OPCODE_LOAD_LOCAL ||
+            opcode == FREYA_OPCODE_STORE_LOCAL ||
+            opcode == FREYA_OPCODE_INC_LOCAL) {
+            uint16_t slot = freya_jit_read_u16(chunk, ip + 1);
+            if (slot < max_locals) {
+                counts[slot]++;
+            }
+        }
+        ip += freya_bytecode_instruction_length(chunk, ip);
+    }
+    while (used < 3) {
+        size_t best = max_locals;
+        for (i = 0; i < max_locals; i++) {
+            if (slot_reg[i] < 0 && counts[i] > 0 &&
+                (best == max_locals || counts[i] > counts[best])) {
+                best = i;
+            }
+        }
+        if (best == max_locals) {
+            break;
+        }
+        slot_reg[best] = (int16_t)used;
+        used++;
+    }
+    return used;
+}
+
 static inline void freya_jit_codegen_free(FreyaJitCodegen *gen) {
     freya_emit_free(&gen->code);
     free(gen->patches);

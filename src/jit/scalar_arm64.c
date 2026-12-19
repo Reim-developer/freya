@@ -10,9 +10,10 @@
 /* Baseline scalar template codegen for ARM64, mirroring the
    x86-64 scalar emitter in jit.c instruction for instruction.
    Registers: x19 = JIT context, x20 = operand-stack top pointer,
-   x21 = locals base; x9/x10/x11 and d0/d1 are scratch. Locals
-   and operand slots are 8-byte scalar bit patterns in the native
-   frame below the saved x29/x30/x19/x20/x21 registers. The entry
+   x21 = locals base, x22/x23/x24 = the three hottest locals for
+   the whole frame (see freya_jit_hot_locals); x9/x10/x11 and
+   d0/d1 are scratch. Locals and operand slots are 8-byte scalar
+   bit patterns in the native frame below the saved registers. The entry
    signature (context, argument array) arrives in x0/x1 and the
    result returns in x0 on AAPCS64 (Linux, macOS) and the Windows
    ARM64 ABI alike; helper calls pass five arguments in x0-x4. */
@@ -68,25 +69,42 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
     size_t ip = 0;
     size_t i;
     FreyaJitCode *code;
-    if (!freya_jit_codegen_init(&gen, chunk->count, function_index)) {
+    int16_t *slot_reg = (int16_t *)malloc(
+        (function->max_locals == 0 ? 1 : function->max_locals) *
+        sizeof *slot_reg);
+    if (slot_reg == NULL) {
         return NULL;
     }
-    /* Saved registers (48 bytes), then locals, then operand
+    freya_jit_hot_locals(chunk, function->max_locals, slot_reg);
+    if (!freya_jit_codegen_init(&gen, chunk->count, function_index)) {
+        free(slot_reg);
+        return NULL;
+    }
+    /* Saved registers (64 bytes), then locals, then operand
        slots; the whole frame keeps sp 16-byte aligned. */
-    frame_bytes = 48 + (function->max_locals + max_stack) * 8;
+    frame_bytes = 64 + (function->max_locals + max_stack) * 8;
     frame_bytes = (frame_bytes + 15) & ~(size_t)15;
     freya_a64_sub_imm(&gen, SP, SP, frame_bytes, 9);
     freya_a64_stp(&gen, 29, 30, SP, 0);
     freya_a64_stp(&gen, 19, 20, SP, 16);
     freya_a64_stp(&gen, 21, 22, SP, 32);
+    freya_a64_stp(&gen, 23, 24, SP, 48);
     freya_a64_mov_reg(&gen, CTX, 0);
-    freya_a64_add_imm(&gen, LOCALS, SP, 48, 9);
+    freya_a64_add_imm(&gen, LOCALS, SP, 64, 9);
     for (i = 0; i < function->arity; i++) {
         freya_a64_ldr(&gen, 9, 1, (uint32_t)(i * 8));
-        freya_a64_str(&gen, 9, LOCALS, (uint32_t)(i * 8));
+        if (slot_reg[i] >= 0) {
+            freya_a64_mov_reg(&gen, 22 + slot_reg[i], 9);
+        } else {
+            freya_a64_str(&gen, 9, LOCALS, (uint32_t)(i * 8));
+        }
     }
     for (i = function->arity; i < function->max_locals; i++) {
-        freya_a64_str(&gen, 31, LOCALS, (uint32_t)(i * 8));
+        if (slot_reg[i] >= 0) {
+            freya_a64_mov_reg(&gen, 22 + slot_reg[i], 31);
+        } else {
+            freya_a64_str(&gen, 31, LOCALS, (uint32_t)(i * 8));
+        }
     }
     freya_a64_add_imm(&gen, TOP, LOCALS, function->max_locals * 8, 9);
 
@@ -112,29 +130,39 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
             freya_a64_mov_imm64(&gen, 9, 1);
             push_reg(&gen, 9);
             break;
-        case FREYA_OPCODE_LOAD_LOCAL:
-            freya_a64_ldr(&gen, 9, LOCALS,
-                          (uint32_t)(freya_jit_read_u16(chunk,
-                                                         offset + 1) *
-                                     8));
-            push_reg(&gen, 9);
+        case FREYA_OPCODE_LOAD_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            if (slot_reg[slot] >= 0) {
+                push_reg(&gen, 22 + slot_reg[slot]);
+            } else {
+                freya_a64_ldr(&gen, 9, LOCALS, (uint32_t)slot * 8);
+                push_reg(&gen, 9);
+            }
             break;
-        case FREYA_OPCODE_STORE_LOCAL:
-            pop_reg(&gen, 9);
-            freya_a64_str(&gen, 9, LOCALS,
-                          (uint32_t)(freya_jit_read_u16(chunk,
-                                                         offset + 1) *
-                                     8));
+        }
+        case FREYA_OPCODE_STORE_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            if (slot_reg[slot] >= 0) {
+                pop_reg(&gen, 22 + slot_reg[slot]);
+            } else {
+                pop_reg(&gen, 9);
+                freya_a64_str(&gen, 9, LOCALS, (uint32_t)slot * 8);
+            }
             break;
+        }
         case FREYA_OPCODE_RELEASE_LOCAL:
             break; /* scalar locals own nothing */
         case FREYA_OPCODE_INC_LOCAL: {
-            uint32_t disp = (uint32_t)(freya_jit_read_u16(
-                                            chunk, offset + 1) *
-                                        8);
-            freya_a64_ldr(&gen, 9, LOCALS, disp);
-            freya_a64_add_imm(&gen, 9, 9, 1, 11);
-            freya_a64_str(&gen, 9, LOCALS, disp);
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            if (slot_reg[slot] >= 0) {
+                int reg = 22 + slot_reg[slot];
+                freya_a64_add_imm(&gen, reg, reg, 1, 11);
+            } else {
+                uint32_t disp = (uint32_t)slot * 8;
+                freya_a64_ldr(&gen, 9, LOCALS, disp);
+                freya_a64_add_imm(&gen, 9, 9, 1, 11);
+                freya_a64_str(&gen, 9, LOCALS, disp);
+            }
             break;
         }
         case FREYA_OPCODE_POP:
@@ -447,6 +475,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
         freya_a64_ldp(&gen, 29, 30, SP, 0);
         freya_a64_ldp(&gen, 19, 20, SP, 16);
         freya_a64_ldp(&gen, 21, 22, SP, 32);
+        freya_a64_ldp(&gen, 23, 24, SP, 48);
         freya_a64_add_imm(&gen, SP, SP, frame_bytes, 9);
         freya_a64_ret(&gen);
         freya_jit_codegen_patch(&gen, epilogue);
@@ -454,6 +483,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
     code = freya_jit_code_from_buffer(&gen.code, FREYA_JIT_SCALAR,
                                       max_stack);
     freya_jit_codegen_free(&gen);
+    free(slot_reg);
     return code;
 }
 
