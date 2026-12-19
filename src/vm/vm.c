@@ -157,10 +157,11 @@ static FreyaJitKind jit_code_kind(const Vm *vm,
     return vm->options.jit->code_kind(code);
 }
 
-void freya_vm_maybe_compile(Vm *vm, size_t index) {
-    if (!vm->options.jit_enabled || vm->options.jit == NULL ||
-        vm->jit_state[index] != 0 ||
-        vm->call_counts[index] < vm->options.jit_threshold) {
+/* Compiles one function to native code, recording the outcome so
+   a declined function is never retried. The caller has checked
+   that the JIT is enabled and an interface was supplied. */
+static void jit_compile(Vm *vm, size_t index) {
+    if (vm->jit_state[index] != 0) {
         return;
     }
     vm->jit_codes[index] = vm->options.jit->compile(vm->program, index);
@@ -172,6 +173,59 @@ void freya_vm_maybe_compile(Vm *vm, size_t index) {
     if (vm->jit_codes[index] != NULL && vm->stats != NULL) {
         vm->stats->jit_compiled++;
     }
+}
+
+void freya_vm_maybe_compile(Vm *vm, size_t index) {
+    if (!vm->options.jit_enabled || vm->options.jit == NULL ||
+        vm->call_counts[index] < vm->options.jit_threshold) {
+        return;
+    }
+    jit_compile(vm, index);
+}
+
+/* Whether the chunk contains a backward jump: a loop back edge.
+   The scan decodes with the shared instruction-length table, so
+   operand bytes are never mistaken for opcodes. Jump offsets are
+   relative to the next instruction; a negative offset targets an
+   earlier instruction. */
+static int chunk_has_backward_jump(const FreyaChunk *chunk) {
+    size_t offset = 0;
+    while (offset < chunk->count) {
+        size_t length = freya_bytecode_instruction_length(chunk, offset);
+        FreyaOpcode opcode;
+        if (length == 0) {
+            return 0;
+        }
+        opcode = (FreyaOpcode)chunk->code[offset];
+        if ((opcode == FREYA_OPCODE_JUMP ||
+             opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
+             opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
+             opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) &&
+            freya_bytecode_read_i32(chunk, offset + 1) < 0) {
+            return 1;
+        }
+        offset += length;
+    }
+    return 0;
+}
+
+/* Eager compilation for main: main is entered once, so its call
+   count never reaches the hotness threshold and a hot loop in
+   main would run on the VM for the whole program. A backward
+   jump is the static evidence that main may loop, so compile it
+   on entry regardless of the threshold. A main with no loop
+   stays on the VM and cold programs pay no JIT cost. --no-jit
+   (jit_enabled clear, or no interface) and a debugger hook keep
+   main on the VM exactly as before. */
+static void jit_compile_main_eagerly(Vm *vm, size_t index) {
+    const FreyaCompiledFunction *function =
+        &vm->program->functions[index];
+    if (!vm->options.jit_enabled || vm->options.jit == NULL ||
+        vm->options.debug_hook != NULL || function->is_generator ||
+        !chunk_has_backward_jump(&function->chunk)) {
+        return;
+    }
+    jit_compile(vm, index);
 }
 
 static const char *jit_error_message(int code) {
@@ -1092,8 +1146,10 @@ static void vm_init(Vm *vm, FreyaArena *arena,
    code, or 1 on a runtime error (diagnostic appended). Failure
    state is cleared before returning, so a following entry in the
    same VM (teardown after a failing test) runs and reports its
-   own diagnostics. */
-static int vm_run_entry(Vm *vm, size_t index) {
+   own diagnostics. Main (is_main) compiles eagerly when it
+   contains a loop; test phases keep the call-count threshold, so
+   a suite of many small tests pays no per-test compile cost. */
+static int vm_run_entry(Vm *vm, size_t index, int is_main) {
     const FreyaCompiledFunction *function =
         &vm->program->functions[index];
     int status;
@@ -1104,6 +1160,9 @@ static int vm_run_entry(Vm *vm, size_t index) {
     vm->jit_ctx.error_code = FREYA_JIT_OK;
     vm->result = freya_value_void();
     vm->call_counts[index]++;
+    if (is_main) {
+        jit_compile_main_eagerly(vm, index);
+    }
     freya_vm_maybe_compile(vm, index);
     if (jit_code_kind(vm, vm->jit_codes[index]) == FREYA_JIT_GENERAL) {
         vm->result = invoke_general(vm, index, 0, NULL, (size_t)-1,
@@ -1252,7 +1311,7 @@ int freya_vm_run_with_options(FreyaArena *arena,
         return 1;
     }
     vm_init(&vm, arena, program, diags, out, options, stats);
-    status = vm_run_entry(&vm, (size_t)program->main_index);
+    status = vm_run_entry(&vm, (size_t)program->main_index, 1);
     vm_finish(&vm);
     return status;
 }
@@ -1296,7 +1355,7 @@ int freya_vm_run_test(FreyaArena *arena,
             }
             diags_before = diags->items.count;
             phase_status =
-                vm_run_entry(&vm, (size_t)phases[phase].index);
+                vm_run_entry(&vm, (size_t)phases[phase].index, 0);
             if (phase_status != 0) {
                 status = 1;
                 if (diags->items.count == diags_before) {

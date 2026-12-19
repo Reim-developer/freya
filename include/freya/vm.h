@@ -20,8 +20,12 @@
    return-convention table in freya/core.h. */
 
 /* Baseline JIT: a function compiles to native code once its call
-   count reaches the threshold. Cold programs pay no JIT cost. */
-#define FREYA_JIT_DEFAULT_THRESHOLD 100
+   count reaches the threshold. Main is the exception: it is
+   entered once, so its count never reaches the threshold, and a
+   main containing a loop (a backward jump) compiles eagerly on
+   entry instead. A main with no loop, and every cold function,
+   stays on the VM and pays no JIT cost. */
+#define FREYA_JIT_DEFAULT_THRESHOLD 32
 
 
 /* JIT interface: the shared types generated code and the VM agree
