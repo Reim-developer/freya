@@ -26,7 +26,9 @@
 #else
 #define FREYA_JIT_OS_SUPPORTED 0
 #endif
-#define FREYA_JIT_SUPPORTED (FREYA_JIT_ARCH_X86_64 && FREYA_JIT_OS_SUPPORTED)
+#define FREYA_JIT_SUPPORTED                                                   \
+    ((FREYA_JIT_ARCH_X86_64 || FREYA_JIT_ARCH_ARM64) &&                       \
+     FREYA_JIT_OS_SUPPORTED)
 
 /* Baseline method JIT for x86-64 and ARM64 on Linux, macOS,
  * and Windows, two paths.
