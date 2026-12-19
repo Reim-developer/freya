@@ -247,7 +247,7 @@ static FreyaValue collection_remove(FreyaValue *collection,
        this collection would make trial deletion subtract the edge
        twice. The previous value is returned owned, not released. */
     {
-        FreyaValue key =
+        FreyaValue removed_key =
             collection_entries(collection)[position * stride];
         if (collection->kind == FREYA_TYPE_MAP) {
             previous =
@@ -262,7 +262,7 @@ static FreyaValue collection_remove(FreyaValue *collection,
                0, stride * sizeof *collection_entries(collection));
         collection->array->items[COLLECTION_COUNT].int_value =
             (int64_t)count - 1;
-        freya_value_release(key);
+        freya_value_release(removed_key);
     }
     collection_rehash(
         collection,
