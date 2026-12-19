@@ -89,19 +89,62 @@ static Run run_example(const char *path, int jit_enabled) {
     return run;
 }
 
+/* Bazel runfiles: on POSIX the test cwd is the runfiles root of
+   the main repository, so the examples directory resolves
+   relative to it; on Windows runfiles are manifest-only and the
+   files live under TEST_SRCDIR. Probe both layouts and fail
+   loudly when neither holds the corpus, instead of comparing
+   two load failures. */
+static int resolve_examples_dir(const char *arg, char *out,
+                                size_t size) {
+    const char *srcdir = getenv("TEST_SRCDIR");
+    char probe[2048];
+    FILE *file;
+    snprintf(probe, sizeof probe, "%s/hello.frey", arg);
+    file = fopen(probe, "rb");
+    if (file != NULL) {
+        fclose(file);
+        snprintf(out, size, "%s", arg);
+        return 1;
+    }
+    if (srcdir != NULL) {
+        snprintf(out, size, "%s/_main/%s", srcdir, arg);
+        snprintf(probe, sizeof probe, "%s/hello.frey", out);
+        file = fopen(probe, "rb");
+        if (file != NULL) {
+            fclose(file);
+            return 1;
+        }
+        snprintf(out, size, "%s/%s", srcdir, arg);
+        snprintf(probe, sizeof probe, "%s/hello.frey", out);
+        file = fopen(probe, "rb");
+        if (file != NULL) {
+            fclose(file);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     size_t i;
     int failures = 0;
+    char examples_dir[1024];
     if (argc != 2) {
         fprintf(stderr, "usage: test_jit_examples <examples dir>\n");
         return 2;
     }
+    if (!resolve_examples_dir(argv[1], examples_dir,
+                              sizeof examples_dir)) {
+        fprintf(stderr, "examples corpus not found at %s\n", argv[1]);
+        return 2;
+    }
     for (i = 0; i < sizeof EXAMPLES / sizeof EXAMPLES[0]; i++) {
-        char path[1024];
+        char path[2048];
         size_t baseline = freya_runtime_live_objects();
         Run jit;
         Run vm;
-        snprintf(path, sizeof path, "%s/%s", argv[1], EXAMPLES[i]);
+        snprintf(path, sizeof path, "%s/%s", examples_dir, EXAMPLES[i]);
         jit = run_example(path, 1);
         if (freya_runtime_live_objects() != baseline) {
             fprintf(stderr, "%s: heap objects leaked under JIT\n",
@@ -111,6 +154,11 @@ int main(int argc, char **argv) {
         vm = run_example(path, 0);
         if (freya_runtime_live_objects() != baseline) {
             fprintf(stderr, "%s: heap objects leaked under VM\n",
+                    EXAMPLES[i]);
+            failures++;
+        }
+        if (jit.status == 2 || vm.status == 2) {
+            fprintf(stderr, "%s: example failed to load\n",
                     EXAMPLES[i]);
             failures++;
         }
