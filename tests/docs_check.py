@@ -38,8 +38,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-FREYA = sys.argv[1]
-ROOT = Path(sys.argv[2])
+FREYA = str(Path(sys.argv[1]).resolve())
+ROOT = Path(sys.argv[2]).resolve()
 
 MODES = {"run", "check", "compile-error", "runtime-error", "test", "file"}
 FORBIDDEN = {
