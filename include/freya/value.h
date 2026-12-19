@@ -99,7 +99,7 @@ struct FreyaArray {
     size_t gc_trial;  /* trial count during collection */
     int gc_color;     /* FreyaGcColor */
     int gc_buffered;  /* present in the possible-roots buffer */
-    FreyaValue items[];
+    FreyaValue items[1]; /* length values follow the header */
 };
 
 /* Scalar constructors are inline: they run per bytecode

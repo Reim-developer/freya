@@ -62,8 +62,8 @@ static int assertable_type(FreyaChecker *checker, const FreyaType *type,
         if (type->struct_name == NULL || seen_count >= 32) {
             return 0;
         }
-        if (seen_count > 0) {
-            memcpy(seen_next, seen, seen_count * sizeof *seen_next);
+        for (i = 0; i < seen_count; i++) {
+            seen_next[i] = seen[i];
         }
         for (i = 0; i < seen_count; i++) {
             if (strcmp(seen[i], type->struct_name) == 0) {
@@ -803,8 +803,8 @@ static int type_has_zero(FreyaChecker *checker, const FreyaType *type,
                 return 0;
             }
         }
-        if (seen_count > 0) {
-            memcpy(seen_next, seen, seen_count * sizeof *seen_next);
+        for (i = 0; i < seen_count; i++) {
+            seen_next[i] = seen[i];
         }
         seen_next[seen_count] = decl->name;
         for (i = 0; i < decl->fields.count; i++) {
@@ -844,8 +844,8 @@ static int type_has_zero(FreyaChecker *checker, const FreyaType *type,
                 return 0;
             }
         }
-        if (seen_count > 0) {
-            memcpy(seen_next, seen, seen_count * sizeof *seen_next);
+        for (i = 0; i < seen_count; i++) {
+            seen_next[i] = seen[i];
         }
         seen_next[seen_count] = decl->name;
         variant = (const FreyaEnumVariant *)freya_vec_get(
