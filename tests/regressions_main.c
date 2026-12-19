@@ -15,6 +15,7 @@ void test_regression_009_range_membership_grouping(void);
 void test_regression_010_user_iterator_adapter(void);
 void test_regression_011_function_field_call(void);
 void test_regression_012_core_method_arity(void);
+void test_regression_013_map_entries_grow(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -30,5 +31,6 @@ int main(void) {
     RUN_TEST(test_regression_010_user_iterator_adapter);
     RUN_TEST(test_regression_011_function_field_call);
     RUN_TEST(test_regression_012_core_method_arity);
+    RUN_TEST(test_regression_013_map_entries_grow);
     return UNITY_END();
 }

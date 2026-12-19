@@ -203,6 +203,10 @@ static FreyaValue collection_insert(FreyaValue *collection,
         size_t i;
         for (i = 0; i < count * stride; i++) {
             grown.array->items[i] = collection_entries(collection)[i];
+            /* Ownership moved to grown; void the old slot so
+               releasing the old entries array does not release the
+               transferred keys and values a second time. */
+            collection_entries(collection)[i] = freya_value_void();
         }
         freya_value_release(
             collection->array->items[COLLECTION_ENTRIES]);
