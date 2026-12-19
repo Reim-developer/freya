@@ -153,8 +153,8 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     /* Void the heap slots (all zero bytes) so releasing the shell
        does not release the transferred values a second time. */
     memset(stack_array.array->items, 0, count * sizeof *buffer);
-    freya_value_release(stack_array);
     state->items[GEN_STACK] = freya_value_void();
+    freya_value_release(stack_array);
     state->items[GEN_STATE] = freya_value_int(GEN_RUNNING);
 
     vm->stack = buffer;

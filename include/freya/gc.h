@@ -31,6 +31,14 @@
  * survive collection. Acyclic objects are still freed immediately
  * when their count reaches zero, without waiting for collection.
  *
+ * That accounting holds only while the heap graph matches the
+ * counts: every heap slot must hold exactly the owned reference it
+ * contributes. Collection can run synchronously inside a release,
+ * so overwriting a heap slot must store the new value (or void)
+ * before releasing the old one. Releasing first leaves a stale
+ * edge that trial deletion subtracts a second time, collecting a
+ * cycle that is still live through another reference.
+ *
  * Collection runs automatically when the possible-roots buffer
  * reaches the root threshold (default 256), or after an
  * allocation interval while roots are pending (4096 allocations,
@@ -44,7 +52,9 @@ void freya_gc_on_array_free(FreyaArray *array);
 void freya_gc_on_allocation(void);
 
 /* Collect unreachable cycles now. Safe to call at any point where
-   owned references are counted, including mid-expression. */
+   owned references are counted and every heap slot holds exactly
+   the reference it contributes, including mid-expression; see the
+   stale-edge invariant above. */
 void freya_gc_collect(void);
 
 /* Test/diagnostic counters and controls, never shown in program

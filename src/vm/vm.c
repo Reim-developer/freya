@@ -616,20 +616,27 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
             FreyaValue value = freya_vm_pop(vm);
             FreyaValue *target = &vm->stack[frame->base + slot];
+            /* Store before releasing the old value: release can
+               collect synchronously, and a stale heap slot (a cell)
+               still holding the old value would make trial
+               deletion subtract that edge twice. */
             if (target->kind == FREYA_TYPE_CELL &&
                 value.kind != FREYA_TYPE_CELL) {
-                freya_value_release(target->array->items[0]);
+                FreyaValue old = target->array->items[0];
                 target->array->items[0] = value;
+                freya_value_release(old);
             } else {
-                freya_value_release(*target);
+                FreyaValue old = *target;
                 *target = value;
+                freya_value_release(old);
             }
             break;
         }
         case FREYA_OPCODE_RELEASE_LOCAL: {
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
-            freya_value_release(vm->stack[frame->base + slot]);
+            FreyaValue old = vm->stack[frame->base + slot];
             vm->stack[frame->base + slot] = freya_value_void();
+            freya_value_release(old);
             break;
         }
         case FREYA_OPCODE_INC_LOCAL: {
@@ -879,10 +886,14 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
             if (self_value.kind == FREYA_TYPE_CELL) {
                 self_value = self_value.array->items[0];
             }
+            /* The writeback target can be a heap slot (iterator or
+               dyn state, a cell): store the copy before releasing
+               the old value, which can collect synchronously. */
             if (frame->writeback_value != NULL) {
                 FreyaValue self_copy = freya_value_retain(self_value);
-                freya_value_release(*frame->writeback_value);
+                FreyaValue old = *frame->writeback_value;
                 *frame->writeback_value = self_copy;
+                freya_value_release(old);
             } else if (frame->writeback_slot != (size_t)-1 &&
                        vm->frame_count > 1) {
                 Frame *caller = &vm->frames[vm->frame_count - 2];
@@ -890,11 +901,13 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
                 FreyaValue *target =
                     &vm->stack[caller->base + frame->writeback_slot];
                 if (target->kind == FREYA_TYPE_CELL) {
-                    freya_value_release(target->array->items[0]);
+                    FreyaValue old = target->array->items[0];
                     target->array->items[0] = self_copy;
+                    freya_value_release(old);
                 } else {
-                    freya_value_release(*target);
+                    FreyaValue old = *target;
                     *target = self_copy;
+                    freya_value_release(old);
                 }
             }
             /* Release locals and any operand-stack temporaries the
@@ -902,8 +915,9 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
                return can fire mid-expression, with earlier operands
                still on the stack; they are owned by this frame. */
             for (i = frame->base; i < vm->stack_count; i++) {
-                freya_value_release(vm->stack[i]);
+                FreyaValue old = vm->stack[i];
                 vm->stack[i] = freya_value_void();
+                freya_value_release(old);
             }
             vm->stack_count = frame->base;
             vm->frame_count--;

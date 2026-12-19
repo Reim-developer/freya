@@ -1889,12 +1889,16 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             updated = result;
             result = freya_value_void();
         }
+        /* Store before releasing the old value: a cell target is a
+           heap slot, and release can collect synchronously. */
         if (target->kind == FREYA_TYPE_CELL) {
-            freya_value_release(target->array->items[0]);
+            FreyaValue old = target->array->items[0];
             target->array->items[0] = updated;
+            freya_value_release(old);
         } else {
-            freya_value_release(*target);
+            FreyaValue old = *target;
             *target = updated;
+            freya_value_release(old);
         }
     }
     for (i = 0; i < argc; i++) {

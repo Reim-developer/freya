@@ -20,6 +20,8 @@ void test_regression_014_huge_format_spec(void);
 void test_regression_015_long_witness(void);
 void test_regression_016_jit_entry_under_ubsan(void);
 void test_regression_017_class_init_unnamed_param(void);
+void test_regression_018_generator_cycle_threshold(void);
+void test_regression_019_overwrite_cycle_edge(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -40,5 +42,7 @@ int main(void) {
     RUN_TEST(test_regression_015_long_witness);
     RUN_TEST(test_regression_016_jit_entry_under_ubsan);
     RUN_TEST(test_regression_017_class_init_unnamed_param);
+    RUN_TEST(test_regression_018_generator_cycle_threshold);
+    RUN_TEST(test_regression_019_overwrite_cycle_edge);
     return UNITY_END();
 }

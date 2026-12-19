@@ -45,9 +45,14 @@ _Static_assert(offsetof(FreyaJitContext, jit_calls_ptr) == 40,
                "ctx layout");
 #endif /* FREYA_JIT_SUPPORTED */
 
+/* Slot stores void or store the new value before releasing the old
+   one: the target can be a heap slot (a cell), and release can
+   collect synchronously, so a stale slot would make trial deletion
+   subtract the old edge twice. */
 void freya_jit_release_slot(FreyaValue *slot) {
-    freya_value_release(*slot);
+    FreyaValue old = *slot;
     *slot = freya_value_void();
+    freya_value_release(old);
 }
 
 void freya_jit_retain_into(FreyaValue *destination,
@@ -56,9 +61,10 @@ void freya_jit_retain_into(FreyaValue *destination,
 }
 
 void freya_jit_store_slot(FreyaValue *target, FreyaValue *value) {
-    freya_value_release(*target);
+    FreyaValue old = *target;
     *target = *value;
     *value = freya_value_void();
+    freya_value_release(old);
 }
 
 static FreyaVm *helper_vm(FreyaJitContext *context) {
@@ -338,12 +344,16 @@ int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
             self_value = self_value.array->items[0];
         }
         self_copy = freya_value_retain(self_value);
-        freya_value_release(*frame->writeback_value);
-        *frame->writeback_value = self_copy;
+        {
+            FreyaValue old = *frame->writeback_value;
+            *frame->writeback_value = self_copy;
+            freya_value_release(old);
+        }
     }
     for (i = 0; i < vm->stack_count; i++) {
-        freya_value_release(vm->stack[i]);
+        FreyaValue old = vm->stack[i];
         vm->stack[i] = freya_value_void();
+        freya_value_release(old);
     }
     vm->stack_count = 0;
     frame->result = value;
