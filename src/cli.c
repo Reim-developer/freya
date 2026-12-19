@@ -6,40 +6,7 @@
 #include "core/core.h"
 #include "compiler/compiler.h"
 #include "vm/vm.h"
-#include "lexer/lexer.h"
-#include "parser/parser.h"
-
-static char *read_file(const char *path, size_t *length) {
-    FILE *file = fopen(path, "rb");
-    long size;
-    char *buffer;
-    if (file == NULL) {
-        return NULL;
-    }
-    if (fseek(file, 0, SEEK_END) != 0) {
-        fclose(file);
-        return NULL;
-    }
-    size = ftell(file);
-    if (size < 0 || fseek(file, 0, SEEK_SET) != 0) {
-        fclose(file);
-        return NULL;
-    }
-    buffer = (char *)malloc((size_t)size + 1);
-    if (buffer == NULL) {
-        fclose(file);
-        return NULL;
-    }
-    if (size > 0 && fread(buffer, 1, (size_t)size, file) != (size_t)size) {
-        free(buffer);
-        fclose(file);
-        return NULL;
-    }
-    fclose(file);
-    buffer[size] = '\0';
-    *length = (size_t)size;
-    return buffer;
-}
+#include "module/loader.h"
 
 static void print_usage(FILE *out) {
     fputs("usage: freya run <file.frey>\n"
@@ -67,34 +34,29 @@ static const Command COMMANDS[] = {
     {"disasm", disasm_command},
 };
 
-/* Parses and type-checks; returns 0 and fills program/arena on success. */
+/* Loads the entry module and its imports, then type-checks.
+   Returns 0 and fills program/arena on success. */
 static int load_program(const char *path, FreyaArena **arena_out,
                         FreyaProgram *program_out) {
-    size_t length = 0;
-    char *source = read_file(path, &length);
-    FreyaArena *arena;
+    FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
-    FreyaLexResult lexed;
-    FreyaParseResult parsed;
-    if (source == NULL) {
+    int status;
+    freya_diag_init(&diags);
+    status = freya_load_program(arena, path, program_out, &diags);
+    if (status == 2) {
         fprintf(stderr, "freya: cannot read '%s'\n", path);
+        freya_arena_free(arena);
         return 2;
     }
-    arena = freya_arena_new();
-    freya_diag_init(&diags);
-    lexed = freya_lex(arena, source, length, &diags);
-    parsed = freya_parse(arena, &lexed, &diags);
-    if (!freya_diag_has_errors(&diags)) {
-        freya_check(arena, &parsed.program, &diags);
+    if (status == 0) {
+        freya_check(arena, program_out, &diags);
     }
-    free(source);
     if (freya_diag_has_errors(&diags)) {
         freya_diag_print(&diags, path, stderr);
         freya_arena_free(arena);
         return 1;
     }
     *arena_out = arena;
-    *program_out = parsed.program;
     return 0;
 }
 
