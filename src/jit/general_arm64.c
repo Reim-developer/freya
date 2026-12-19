@@ -421,6 +421,46 @@ static int try_local_update(Gen *gen, const FreyaChunk *chunk,
     return 1;
 }
 
+
+/* Specialized stack-top helper calls, mirroring the x86-64
+   general emitter. */
+static void emit_sp_call_imm(Gen *gen, uintptr_t helper,
+                             uint32_t operand) {
+    freya_a64_mov_reg(gen, 0, TOP);
+    freya_a64_mov_imm32(gen, 1, operand);
+    emit_call(gen, helper);
+}
+
+static void emit_sp_call_none(Gen *gen, uintptr_t helper) {
+    freya_a64_mov_reg(gen, 0, TOP);
+    emit_call(gen, helper);
+}
+
+static void emit_sp_call_ptr_imm(Gen *gen, uintptr_t helper,
+                                 uintptr_t pointer, uint32_t operand) {
+    freya_a64_mov_reg(gen, 0, TOP);
+    freya_a64_mov_imm64(gen, 1, (uint64_t)pointer);
+    freya_a64_mov_imm32(gen, 2, operand);
+    emit_call(gen, helper);
+}
+
+static void emit_sp_call_struct(Gen *gen, uintptr_t decl,
+                                uintptr_t fields, uint32_t count) {
+    freya_a64_mov_reg(gen, 0, TOP);
+    freya_a64_mov_imm64(gen, 1, (uint64_t)decl);
+    freya_a64_mov_imm64(gen, 2, (uint64_t)fields);
+    freya_a64_mov_imm32(gen, 3, count);
+    emit_call(gen, (uintptr_t)&freya_jit_build_struct);
+}
+
+static void emit_top_adjust(Gen *gen, long slots) {
+    if (slots > 0) {
+        freya_a64_sub_imm(gen, TOP, TOP, (uint64_t)slots * 32, 17);
+    } else if (slots < 0) {
+        freya_a64_add_imm(gen, TOP, TOP, (uint64_t)-slots * 32, 17);
+    }
+}
+
 FreyaJitCode *freya_jit_compile_general(
     const FreyaCompiledProgram *program, size_t function_index,
     size_t max_stack, const int32_t *depths) {
@@ -937,14 +977,26 @@ FreyaJitCode *freya_jit_compile_general(
                 offset, locals, depth);
             break;
         case FREYA_OPCODE_BUILD_ARRAY:
-        case FREYA_OPCODE_BUILD_TUPLE:
-            emit_helper_call(
-                &gen, (uintptr_t)&freya_jit_op_build,
-                pack_op(opcode, freya_jit_read_u16(chunk, offset + 1),
-                        0, 0),
-                offset, locals, depth);
+        case FREYA_OPCODE_BUILD_TUPLE: {
+            uint16_t count = freya_jit_read_u16(chunk, offset + 1);
+            emit_sp_call_imm(
+                &gen,
+                (uintptr_t)(opcode == FREYA_OPCODE_BUILD_ARRAY
+                                ? &freya_jit_build_array
+                                : &freya_jit_build_tuple),
+                count);
+            emit_top_adjust(&gen, (long)count - 1);
             break;
-        case FREYA_OPCODE_BUILD_STRUCT:
+        }
+        case FREYA_OPCODE_BUILD_STRUCT: {
+            uint16_t index = freya_jit_read_u16(chunk, offset + 1);
+            uint16_t count = freya_jit_read_u16(chunk, offset + 3);
+            emit_sp_call_struct(
+                &gen, (uintptr_t)program->structs[index],
+                (uintptr_t)(chunk->code + offset + 5), count);
+            emit_top_adjust(&gen, (long)count - 1);
+            break;
+        }
         case FREYA_OPCODE_STORE_PATH:
             emit_helper_call(
                 &gen, (uintptr_t)&freya_jit_op_build,
@@ -959,8 +1011,15 @@ FreyaJitCode *freya_jit_compile_general(
                         freya_jit_read_u16(chunk, offset + 2), 0),
                 offset, locals, depth);
             break;
+        case FREYA_OPCODE_BUILD_ENUM: {
+            uint16_t index = freya_jit_read_u16(chunk, offset + 1);
+            uint16_t variant = freya_jit_read_u16(chunk, offset + 3);
+            emit_sp_call_ptr_imm(
+                &gen, (uintptr_t)&freya_jit_build_enum,
+                (uintptr_t)program->enums[index], variant);
+            break;
+        }
         case FREYA_OPCODE_FORMAT_VALUE:
-        case FREYA_OPCODE_BUILD_ENUM:
         case FREYA_OPCODE_MAKE_CLOSURE:
             emit_helper_call(
                 &gen, (uintptr_t)&freya_jit_op_unary,
@@ -969,6 +1028,23 @@ FreyaJitCode *freya_jit_compile_general(
                 offset, locals, depth);
             break;
         case FREYA_OPCODE_FIELD_LOAD:
+            emit_sp_call_imm(&gen, (uintptr_t)&freya_jit_field_load,
+                             freya_jit_read_u16(chunk, offset + 1));
+            break;
+        case FREYA_OPCODE_ENUM_TAG:
+            emit_sp_call_none(&gen, (uintptr_t)&freya_jit_enum_tag);
+            break;
+        case FREYA_OPCODE_ENUM_PAYLOAD:
+            emit_sp_call_none(&gen,
+                              (uintptr_t)&freya_jit_enum_payload);
+            break;
+        case FREYA_OPCODE_MAKE_CELL:
+            emit_sp_call_none(&gen, (uintptr_t)&freya_jit_make_cell);
+            break;
+        case FREYA_OPCODE_CONCAT:
+            emit_sp_call_none(&gen, (uintptr_t)&freya_jit_concat);
+            emit_top_adjust(&gen, 1);
+            break;
         case FREYA_OPCODE_ITER_NEXT:
             emit_helper_call(
                 &gen, (uintptr_t)&freya_jit_op_unary,
@@ -1077,10 +1153,7 @@ FreyaJitCode *freya_jit_compile_general(
             /* Remaining binary and unary opcodes: sized arithmetic
                fallbacks are handled above; everything else here is
                a binary handler operation or a unary one. */
-            if (opcode == FREYA_OPCODE_ENUM_TAG ||
-                opcode == FREYA_OPCODE_ENUM_PAYLOAD ||
-                opcode == FREYA_OPCODE_MAKE_CELL ||
-                opcode == FREYA_OPCODE_TO_STRING_INT ||
+            if (opcode == FREYA_OPCODE_TO_STRING_INT ||
                 opcode == FREYA_OPCODE_TO_STRING_FLOAT ||
                 opcode == FREYA_OPCODE_TO_STRING_BOOL ||
                 opcode == FREYA_OPCODE_TO_STRING_CHAR) {

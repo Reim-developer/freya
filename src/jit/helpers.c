@@ -331,3 +331,79 @@ int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
     frame->returned = 1;
     return helper_finish(vm, frame);
 }
+
+/* Specialized stack-top helpers; see jit.h. These mirror the
+   shared VM handlers for the same opcodes without the dispatch,
+   span, and stack synchronization the general helpers need. */
+
+void freya_jit_field_load(FreyaValue *sp, uint16_t field) {
+    FreyaValue base = sp[-1];
+    FreyaValue value = freya_value_retain(
+        base.kind == FREYA_TYPE_TUPLE ? base.tuple_fields[field]
+                                      : base.struct_fields[field]);
+    freya_value_release(base);
+    sp[-1] = value;
+}
+
+void freya_jit_enum_tag(FreyaValue *sp) {
+    FreyaValue value = sp[-1];
+    int64_t tag = (int64_t)value.enum_variant;
+    freya_value_release(value);
+    sp[-1] = freya_value_int(tag);
+}
+
+void freya_jit_enum_payload(FreyaValue *sp) {
+    FreyaValue value = sp[-1];
+    FreyaValue payload = freya_value_retain(*value.enum_payload);
+    freya_value_release(value);
+    sp[-1] = payload;
+}
+
+void freya_jit_build_array(FreyaValue *sp, uint16_t count) {
+    FreyaValue array = freya_value_array(count);
+    uint16_t i;
+    for (i = 0; i < count; i++) {
+        array.array->items[i] = sp[i - (int)count];
+    }
+    sp[-(int)count] = array;
+}
+
+void freya_jit_build_tuple(FreyaValue *sp, uint16_t count) {
+    FreyaValue tuple = freya_value_tuple(count);
+    uint16_t i;
+    for (i = 0; i < count; i++) {
+        tuple.tuple_fields[i] = sp[i - (int)count];
+    }
+    sp[-(int)count] = tuple;
+}
+
+void freya_jit_build_enum(FreyaValue *sp, const FreyaEnumDecl *decl,
+                          uint16_t variant) {
+    sp[-1] = freya_value_enum(decl, variant, sp[-1]);
+}
+
+void freya_jit_build_struct(FreyaValue *sp,
+                            const FreyaStructDecl *decl,
+                            const uint8_t *fields, uint16_t count) {
+    FreyaValue value = freya_value_struct(decl);
+    uint16_t i;
+    for (i = 0; i < count; i++) {
+        uint16_t field =
+            (uint16_t)(fields[i * 2] | ((uint16_t)fields[i * 2 + 1] << 8));
+        value.struct_fields[field] = sp[i - (int)count];
+    }
+    sp[-(int)count] = value;
+}
+
+void freya_jit_make_cell(FreyaValue *sp) {
+    FreyaValue cell = freya_value_heap(FREYA_TYPE_CELL, 1);
+    cell.array->items[0] = sp[-1];
+    sp[-1] = cell;
+}
+
+void freya_jit_concat(FreyaValue *sp) {
+    FreyaValue joined = freya_value_string_concat(&sp[-2], &sp[-1]);
+    freya_value_release(sp[-2]);
+    freya_value_release(sp[-1]);
+    sp[-2] = joined;
+}

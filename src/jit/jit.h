@@ -186,6 +186,24 @@ int freya_jit_op_core_method(FreyaJitContext *context,
                              int offset);
 int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
                         uint64_t packed, int offset);
+/* Specialized helpers for operations that cannot fail and never
+   grow the stack: generated code passes its operand-stack top
+   pointer directly, with no stack-count synchronization, span
+   lookup, or frame reload, and adjusts the top itself. Each
+   consumes its operands exactly once and writes the result into
+   the leftmost operand slot. */
+void freya_jit_field_load(FreyaValue *sp, uint16_t field);
+void freya_jit_enum_tag(FreyaValue *sp);
+void freya_jit_enum_payload(FreyaValue *sp);
+void freya_jit_build_array(FreyaValue *sp, uint16_t count);
+void freya_jit_build_tuple(FreyaValue *sp, uint16_t count);
+void freya_jit_build_enum(FreyaValue *sp, const FreyaEnumDecl *decl,
+                          uint16_t variant);
+void freya_jit_build_struct(FreyaValue *sp,
+                            const FreyaStructDecl *decl,
+                            const uint8_t *fields, uint16_t count);
+void freya_jit_make_cell(FreyaValue *sp);
+void freya_jit_concat(FreyaValue *sp);
 void freya_jit_release_slot(FreyaValue *slot);
 void freya_jit_retain_into(FreyaValue *destination,
                            const FreyaValue *source);
