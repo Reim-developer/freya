@@ -17,6 +17,7 @@ void test_regression_011_function_field_call(void);
 void test_regression_012_core_method_arity(void);
 void test_regression_013_map_entries_grow(void);
 void test_regression_014_huge_format_spec(void);
+void test_regression_015_long_witness(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -34,5 +35,6 @@ int main(void) {
     RUN_TEST(test_regression_012_core_method_arity);
     RUN_TEST(test_regression_013_map_entries_grow);
     RUN_TEST(test_regression_014_huge_format_spec);
+    RUN_TEST(test_regression_015_long_witness);
     return UNITY_END();
 }

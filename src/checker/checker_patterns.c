@@ -676,6 +676,29 @@ static size_t int_representatives(Usefulness *ctx, FreyaPattern **rows,
     return count;
 }
 
+/* Appends formatted text to a fixed buffer, clamping used to the
+   buffer size. snprintf returns the would-be length, so adding
+   it unchecked lets used pass the end and the next call write
+   out of bounds; a truncated witness is fine, it only feeds a
+   diagnostic. */
+static void append_format(char *buffer, size_t size, size_t *used,
+                          const char *format, ...) {
+    va_list args;
+    int written;
+    if (*used >= size) {
+        return;
+    }
+    va_start(args, format);
+    written = vsnprintf(buffer + *used, size - *used, format, args);
+    va_end(args);
+    if (written < 0) {
+        return;
+    }
+    *used += (size_t)written < size - *used
+                 ? (size_t)written
+                 : size - *used - 1;
+}
+
 static char *witness_string(Usefulness *ctx, const char *text) {
     return freya_arena_strdup(ctx->checker->arena, text);
 }
@@ -694,12 +717,11 @@ static char *ctor_witness(Usefulness *ctx, FreyaType *type, size_t ctor,
             decl == NULL ? NULL
                          : (const FreyaEnumVariant *)freya_vec_get(
                                &decl->variants, ctor);
-        used += (size_t)snprintf(buffer + used, sizeof buffer - used,
-                                 "%s", variant == NULL ? "_"
-                                                       : variant->name);
+        append_format(buffer, sizeof buffer, &used, "%s",
+                      variant == NULL ? "_" : variant->name);
         if (arity == 1) {
-            used += (size_t)snprintf(buffer + used, sizeof buffer - used,
-                                     "(%s)", sub_witnesses[0]);
+            append_format(buffer, sizeof buffer, &used, "(%s)",
+                          sub_witnesses[0]);
         }
         break;
     }
@@ -707,30 +729,27 @@ static char *ctor_witness(Usefulness *ctx, FreyaType *type, size_t ctor,
         snprintf(buffer, sizeof buffer, "%s", ctor ? "true" : "false");
         break;
     case FREYA_TYPE_TUPLE:
-        used += (size_t)snprintf(buffer + used, sizeof buffer - used, "(");
+        append_format(buffer, sizeof buffer, &used, "(");
         for (i = 0; i < arity; i++) {
-            used += (size_t)snprintf(buffer + used, sizeof buffer - used,
-                                     "%s%s", i == 0 ? "" : ", ",
-                                     sub_witnesses[i]);
+            append_format(buffer, sizeof buffer, &used, "%s%s",
+                          i == 0 ? "" : ", ", sub_witnesses[i]);
         }
-        snprintf(buffer + used, sizeof buffer - used, "%s)",
-                 arity == 1 ? "," : "");
+        append_format(buffer, sizeof buffer, &used, "%s)",
+                      arity == 1 ? "," : "");
         break;
     case FREYA_TYPE_STRUCT: {
         const FreyaStructDecl *decl =
             freya_checker_find_struct(ctx->checker, type->struct_name);
-        used += (size_t)snprintf(buffer + used, sizeof buffer - used,
-                                 "%s { ",
-                                 decl == NULL ? "_"
-                                              : short_name(decl->name));
+        append_format(buffer, sizeof buffer, &used, "%s { ",
+                      decl == NULL ? "_" : short_name(decl->name));
         for (i = 0; i < arity && decl != NULL; i++) {
             const FreyaStructField *field =
                 (const FreyaStructField *)freya_vec_get(&decl->fields, i);
-            used += (size_t)snprintf(buffer + used, sizeof buffer - used,
-                                     "%s%s: %s", i == 0 ? "" : ", ",
-                                     field->name, sub_witnesses[i]);
+            append_format(buffer, sizeof buffer, &used, "%s%s: %s",
+                          i == 0 ? "" : ", ", field->name,
+                          sub_witnesses[i]);
         }
-        snprintf(buffer + used, sizeof buffer - used, " }");
+        append_format(buffer, sizeof buffer, &used, " }");
         break;
     }
     default:
@@ -746,21 +765,19 @@ static char *literal_witness(Usefulness *ctx,
     if (pattern->literal_kind == FREYA_TYPE_STRING) {
         size_t used = 0;
         size_t i;
-        used += (size_t)snprintf(buffer + used, sizeof buffer - used,
-                                 "\"");
+        append_format(buffer, sizeof buffer, &used, "\"");
         for (i = 0; i < pattern->text_length && used + 4 < sizeof buffer;
              i++) {
             char c = pattern->text[i];
             if (c == '"' || c == '\\' || c == '\n') {
-                used += (size_t)snprintf(buffer + used,
-                                         sizeof buffer - used, "\\%c",
-                                         c == '\n' ? 'n' : c);
+                append_format(buffer, sizeof buffer, &used, "\\%c",
+                              c == '\n' ? 'n' : c);
             } else {
                 buffer[used++] = c;
                 buffer[used] = '\0';
             }
         }
-        snprintf(buffer + used, sizeof buffer - used, "\"");
+        append_format(buffer, sizeof buffer, &used, "\"");
     } else if (pattern->literal_kind == FREYA_TYPE_FLOAT ||
                pattern->literal_kind == FREYA_TYPE_F32) {
         snprintf(buffer, sizeof buffer, "%g", pattern->float_value);
