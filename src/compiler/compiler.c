@@ -867,7 +867,7 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
         return;
     }
     {
-        FreyaBuiltin builtin;
+        FreyaBuiltin builtin = FREYA_BUILTIN_PRINT;
         int is_builtin = 1;
         if (strcmp(name, "print") == 0) builtin = FREYA_BUILTIN_PRINT;
         else if (strcmp(name, "len") == 0) builtin = FREYA_BUILTIN_LEN;

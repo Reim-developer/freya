@@ -45,18 +45,19 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
                  callee->params.count, expr->args.count);
         }
         for (i = 0; i < expr->args.count; i++) {
-            FreyaType *expected = NULL;
+            FreyaType *param_type = NULL;
             FreyaType *actual;
             if (i < callee->params.count) {
-                expected = *(FreyaType **)freya_vec_get(&callee->params, i);
+                param_type =
+                    *(FreyaType **)freya_vec_get(&callee->params, i);
             }
             actual = freya_checker_check_expr(
                 checker, *(FreyaExpr **)freya_vec_get(&expr->args, i),
-                expected);
-            if (expected != NULL) {
+                param_type);
+            if (param_type != NULL) {
                 freya_checker_expect_type(checker,
                             (*(FreyaExpr **)freya_vec_get(&expr->args, i))->span,
-                            expected, actual, "argument type mismatch");
+                            param_type, actual, "argument type mismatch");
             }
         }
         return callee->return_type;

@@ -370,9 +370,9 @@ void freya_vm_call_std(FreyaVm *vm, FreyaVmFrame *frame,
         }
 #if defined(_WIN32)
         while (ms > 0) {
-            DWORD chunk = ms > 3600000 ? 3600000 : (DWORD)ms;
-            Sleep(chunk);
-            ms -= chunk;
+            DWORD sleep_chunk = ms > 3600000 ? 3600000 : (DWORD)ms;
+            Sleep(sleep_chunk);
+            ms -= sleep_chunk;
         }
 #else
         {

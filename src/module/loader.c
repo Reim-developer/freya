@@ -833,7 +833,7 @@ static void rewrite_type(Rewrite *rewrite, FreyaType *type) {
     }
     if (type->module_alias != NULL) {
         const Module *target = find_import(rewrite, type->module_alias);
-        ResolvedDecl resolved;
+        ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
         if (target == NULL) {
             loader_diag(rewrite->loader, rewrite->module->path, type->span,
                         "unknown module");
@@ -909,7 +909,7 @@ static void rewrite_trait_ref(Rewrite *rewrite, const char **name,
     }
     if (*module_alias != NULL) {
         const Module *target = find_import(rewrite, *module_alias);
-        ResolvedDecl resolved;
+        ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
         if (target == NULL) {
             return;
         }
@@ -1135,9 +1135,7 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
     if (expr->kind == FREYA_EXPR_FUNCTION_REF) {
         if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
-            ResolvedDecl resolved;
-            resolved.kind = DECL_NONE;
-            resolved.is_pub = 0;
+            ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
             if (target != NULL) {
                 resolved = resolve_decl(rewrite->loader, target,
                                         expr->text, 1, 0);
@@ -1164,9 +1162,7 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
     if (expr->kind == FREYA_EXPR_ENUM_VARIANT) {
         if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
-            ResolvedDecl resolved;
-            resolved.kind = DECL_NONE;
-            resolved.is_pub = 0;
+            ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
             if (target != NULL) {
                 resolved = resolve_decl(rewrite->loader, target,
                                         expr->resolved_name, 1, 0);
@@ -1195,9 +1191,7 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
         !rewrite_is_local(rewrite, expr->left->text)) {
         if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
-            ResolvedDecl resolved;
-            resolved.kind = DECL_NONE;
-            resolved.is_pub = 0;
+            ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
             if (target != NULL) {
                 resolved = resolve_decl(rewrite->loader, target,
                                         expr->left->text, 1, 0);
@@ -1224,9 +1218,7 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
     if (expr->kind == FREYA_EXPR_STRUCT_LITERAL) {
         if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
-            ResolvedDecl resolved;
-            resolved.kind = DECL_NONE;
-            resolved.is_pub = 0;
+            ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
             if (target != NULL) {
                 resolved = resolve_decl(rewrite->loader, target,
                                         expr->text, 1, 0);
