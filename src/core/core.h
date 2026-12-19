@@ -1,0 +1,77 @@
+#ifndef FREYA_CORE_H
+#define FREYA_CORE_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+/* Source span: byte offset/length plus 1-based line and column. */
+typedef struct {
+    size_t offset;
+    size_t length;
+    size_t line;
+    size_t column;
+} FreyaSpan;
+
+static inline FreyaSpan freya_span_make(size_t offset, size_t length,
+                                        size_t line, size_t column) {
+    FreyaSpan span;
+    span.offset = offset;
+    span.length = length;
+    span.line = line;
+    span.column = column;
+    return span;
+}
+
+/* Bump allocator: every allocation is released at once by freya_arena_free.
+   A whole run (AST, types, values) lives in one arena; there is no GC. */
+typedef struct FreyaArena FreyaArena;
+
+FreyaArena *freya_arena_new(void);
+void freya_arena_free(FreyaArena *arena);
+void *freya_arena_alloc(FreyaArena *arena, size_t size);
+char *freya_arena_strndup(FreyaArena *arena, const char *data, size_t length);
+char *freya_arena_strdup(FreyaArena *arena, const char *text);
+
+/* Growable vector backed by the arena. Growth allocates a fresh buffer and
+   abandons the old one to the arena, which keeps ownership trivial. */
+typedef struct {
+    void *items;
+    size_t count;
+    size_t capacity;
+    size_t elem_size;
+} FreyaVec;
+
+void freya_vec_init(FreyaVec *vec, size_t elem_size);
+void *freya_vec_push(FreyaArena *arena, FreyaVec *vec);
+void *freya_vec_get(const FreyaVec *vec, size_t index);
+
+#define FREYA_VEC_PUSH(arena, vec, type, value)                                \
+    do {                                                                       \
+        type *slot_ = (type *)freya_vec_push((arena), (vec));                  \
+        *slot_ = (value);                                                      \
+    } while (0)
+
+/* Diagnostics: user-facing errors with source locations. */
+typedef struct {
+    FreyaSpan span;
+    char *message;
+} FreyaDiag;
+
+typedef struct {
+    FreyaVec items; /* FreyaDiag */
+} FreyaDiagList;
+
+void freya_diag_init(FreyaDiagList *list);
+void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
+                    const char *format, ...);
+int freya_diag_has_errors(const FreyaDiagList *list);
+void freya_diag_print(const FreyaDiagList *list, const char *file_name,
+                      FILE *out);
+
+/* Returns 1 when the byte range is valid UTF-8 with no NUL bytes.
+   On failure, *bad_offset receives the first offending byte offset. */
+int freya_source_is_clean(const char *source, size_t length,
+                          size_t *bad_offset);
+
+#endif

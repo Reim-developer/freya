@@ -1,0 +1,335 @@
+#include "lexer/lexer.h"
+
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    FreyaArena *arena;
+    const char *source;
+    size_t length;
+    size_t pos;
+    size_t line;
+    size_t line_start;
+    FreyaDiagList *diags;
+    FreyaVec tokens;
+} Lexer;
+
+static FreyaSpan span_at(const Lexer *lx, size_t offset, size_t length) {
+    return freya_span_make(offset, length, lx->line,
+                           offset - lx->line_start + 1);
+}
+
+static void push_token(Lexer *lx, FreyaTokenKind kind, size_t offset,
+                       size_t length) {
+    FreyaToken token;
+    memset(&token, 0, sizeof token);
+    token.kind = kind;
+    token.span = span_at(lx, offset, length);
+    FREYA_VEC_PUSH(lx->arena, &lx->tokens, FreyaToken, token);
+}
+
+static int is_ident_start(unsigned char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+
+static int is_ident_part(unsigned char c) {
+    return is_ident_start(c) || (c >= '0' && c <= '9');
+}
+
+static int is_digit(unsigned char c) {
+    return c >= '0' && c <= '9';
+}
+
+typedef struct {
+    const char *word;
+    FreyaTokenKind kind;
+} Keyword;
+
+static const Keyword KEYWORDS[] = {
+    {"function", FREYA_TOK_FUNCTION}, {"struct", FREYA_TOK_STRUCT},
+    {"let", FREYA_TOK_LET},           {"var", FREYA_TOK_VAR},
+    {"if", FREYA_TOK_IF},             {"elif", FREYA_TOK_ELIF},
+    {"else", FREYA_TOK_ELSE},         {"while", FREYA_TOK_WHILE},
+    {"for", FREYA_TOK_FOR},           {"in", FREYA_TOK_IN},
+    {"break", FREYA_TOK_BREAK},       {"continue", FREYA_TOK_CONTINUE},
+    {"return", FREYA_TOK_RETURN}, {"end", FREYA_TOK_END},     {"true", FREYA_TOK_TRUE},
+    {"false", FREYA_TOK_FALSE},       {"and", FREYA_TOK_AND},
+    {"or", FREYA_TOK_OR},             {"not", FREYA_TOK_NOT},
+};
+
+static void lex_ident(Lexer *lx) {
+    size_t start = lx->pos;
+    size_t length;
+    size_t i;
+    FreyaToken token;
+    while (lx->pos < lx->length &&
+           is_ident_part((unsigned char)lx->source[lx->pos])) {
+        lx->pos++;
+    }
+    length = lx->pos - start;
+    memset(&token, 0, sizeof token);
+    token.kind = FREYA_TOK_IDENT;
+    token.span = span_at(lx, start, length);
+    token.text = freya_arena_strndup(lx->arena, lx->source + start, length);
+    for (i = 0; i < sizeof KEYWORDS / sizeof KEYWORDS[0]; i++) {
+        if (strlen(KEYWORDS[i].word) == length &&
+            memcmp(KEYWORDS[i].word, lx->source + start, length) == 0) {
+            token.kind = KEYWORDS[i].kind;
+            break;
+        }
+    }
+    FREYA_VEC_PUSH(lx->arena, &lx->tokens, FreyaToken, token);
+}
+
+static void lex_number(Lexer *lx) {
+    size_t start = lx->pos;
+    int is_float = 0;
+    FreyaToken token;
+    while (lx->pos < lx->length &&
+           is_digit((unsigned char)lx->source[lx->pos])) {
+        lx->pos++;
+    }
+    /* A dot starts a fraction only when a digit follows, so that the
+       range 0..10 lexes as int, DOTDOT, int. */
+    if (lx->pos + 1 < lx->length && lx->source[lx->pos] == '.' &&
+        is_digit((unsigned char)lx->source[lx->pos + 1])) {
+        is_float = 1;
+        lx->pos++;
+        while (lx->pos < lx->length &&
+               is_digit((unsigned char)lx->source[lx->pos])) {
+            lx->pos++;
+        }
+    }
+    if (lx->pos < lx->length &&
+        (lx->source[lx->pos] == 'e' || lx->source[lx->pos] == 'E')) {
+        size_t look = lx->pos + 1;
+        if (look < lx->length &&
+            (lx->source[look] == '+' || lx->source[look] == '-')) {
+            look++;
+        }
+        if (look < lx->length && is_digit((unsigned char)lx->source[look])) {
+            is_float = 1;
+            lx->pos = look;
+            while (lx->pos < lx->length &&
+                   is_digit((unsigned char)lx->source[lx->pos])) {
+                lx->pos++;
+            }
+        }
+    }
+    memset(&token, 0, sizeof token);
+    token.span = span_at(lx, start, lx->pos - start);
+    token.text =
+        freya_arena_strndup(lx->arena, lx->source + start, lx->pos - start);
+    if (is_float) {
+        token.kind = FREYA_TOK_FLOAT;
+        token.float_value = strtod(token.text, NULL);
+    } else {
+        char *end = NULL;
+        long long value;
+        token.kind = FREYA_TOK_INT;
+        errno = 0;
+        value = strtoll(token.text, &end, 10);
+        if (errno == ERANGE || end == token.text || *end != '\0') {
+            freya_diag_add(lx->arena, lx->diags, token.span,
+                           "integer literal is too large");
+            value = 0;
+        }
+        token.int_value = (int64_t)value;
+    }
+    FREYA_VEC_PUSH(lx->arena, &lx->tokens, FreyaToken, token);
+}
+
+static void lex_string(Lexer *lx) {
+    size_t start = lx->pos;
+    FreyaVec bytes;
+    FreyaToken token;
+    int closed = 0;
+    freya_vec_init(&bytes, sizeof(char));
+    lx->pos++; /* opening quote */
+    while (lx->pos < lx->length) {
+        char c = lx->source[lx->pos];
+        if (c == '"') {
+            lx->pos++;
+            closed = 1;
+            break;
+        }
+        if (c == '\n') {
+            break;
+        }
+        if (c == '\\') {
+            size_t escape_offset = lx->pos;
+            char decoded;
+            lx->pos++;
+            if (lx->pos >= lx->length) {
+                break;
+            }
+            switch (lx->source[lx->pos]) {
+            case 'n': decoded = '\n'; break;
+            case 't': decoded = '\t'; break;
+            case 'r': decoded = '\r'; break;
+            case '\\': decoded = '\\'; break;
+            case '"': decoded = '"'; break;
+            case '0': decoded = '\0'; break;
+            default:
+                freya_diag_add(lx->arena, lx->diags,
+                               span_at(lx, escape_offset, 2),
+                               "invalid escape sequence '\\%c'",
+                               lx->source[lx->pos]);
+                decoded = lx->source[lx->pos];
+                break;
+            }
+            FREYA_VEC_PUSH(lx->arena, &bytes, char, decoded);
+            lx->pos++;
+            continue;
+        }
+        FREYA_VEC_PUSH(lx->arena, &bytes, char, c);
+        lx->pos++;
+    }
+    if (!closed) {
+        freya_diag_add(lx->arena, lx->diags, span_at(lx, start, 1),
+                       "unterminated string literal");
+    }
+    memset(&token, 0, sizeof token);
+    token.kind = FREYA_TOK_STRING;
+    token.span = span_at(lx, start, lx->pos - start);
+    token.text = freya_arena_strndup(
+        lx->arena, bytes.items == NULL ? "" : (const char *)bytes.items,
+        bytes.count);
+    token.text_length = bytes.count;
+    FREYA_VEC_PUSH(lx->arena, &lx->tokens, FreyaToken, token);
+}
+
+typedef struct {
+    const char *text;
+    FreyaTokenKind kind;
+} Symbol;
+
+/* Longest first so two-character operators win. */
+static const Symbol SYMBOLS[] = {
+    {"->", FREYA_TOK_ARROW}, {"==", FREYA_TOK_EQ},   {"!=", FREYA_TOK_NE},
+    {"<=", FREYA_TOK_LE},    {">=", FREYA_TOK_GE},   {"..", FREYA_TOK_DOTDOT},
+    {":", FREYA_TOK_COLON},  {",", FREYA_TOK_COMMA}, {".", FREYA_TOK_DOT},
+    {"(", FREYA_TOK_LPAREN}, {")", FREYA_TOK_RPAREN},
+    {"[", FREYA_TOK_LBRACKET}, {"]", FREYA_TOK_RBRACKET},
+    {"{", FREYA_TOK_LBRACE}, {"}", FREYA_TOK_RBRACE},
+    {"=", FREYA_TOK_ASSIGN}, {"<", FREYA_TOK_LT},    {">", FREYA_TOK_GT},
+    {"+", FREYA_TOK_PLUS},   {"-", FREYA_TOK_MINUS}, {"*", FREYA_TOK_STAR},
+    {"/", FREYA_TOK_SLASH},  {"%", FREYA_TOK_PERCENT},
+};
+
+FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
+                         FreyaDiagList *diags) {
+    Lexer lx;
+    FreyaLexResult result;
+    size_t bad_offset = 0;
+    lx.arena = arena;
+    lx.source = source;
+    lx.length = length;
+    lx.pos = 0;
+    lx.line = 1;
+    lx.line_start = 0;
+    lx.diags = diags;
+    freya_vec_init(&lx.tokens, sizeof(FreyaToken));
+
+    if (!freya_source_is_clean(source, length, &bad_offset)) {
+        size_t line = 1;
+        size_t line_start = 0;
+        size_t i;
+        for (i = 0; i < bad_offset; i++) {
+            if (source[i] == '\n') {
+                line++;
+                line_start = i + 1;
+            }
+        }
+        freya_diag_add(arena, diags,
+                       freya_span_make(bad_offset, 1, line,
+                                       bad_offset - line_start + 1),
+                       source[bad_offset] == '\0'
+                           ? "NUL byte in source"
+                           : "invalid UTF-8 in source");
+    }
+
+    while (lx.pos < lx.length) {
+        unsigned char c = (unsigned char)lx.source[lx.pos];
+        size_t i;
+        int matched = 0;
+        if (c == ' ' || c == '\t' || c == '\r') {
+            lx.pos++;
+            continue;
+        }
+        if (c == '#') {
+            while (lx.pos < lx.length && lx.source[lx.pos] != '\n') {
+                lx.pos++;
+            }
+            continue;
+        }
+        if (c == '\n') {
+            push_token(&lx, FREYA_TOK_NEWLINE, lx.pos, 1);
+            lx.pos++;
+            lx.line++;
+            lx.line_start = lx.pos;
+            continue;
+        }
+        if (is_ident_start(c)) {
+            lex_ident(&lx);
+            continue;
+        }
+        if (is_digit(c)) {
+            lex_number(&lx);
+            continue;
+        }
+        if (c == '"') {
+            lex_string(&lx);
+            continue;
+        }
+        for (i = 0; i < sizeof SYMBOLS / sizeof SYMBOLS[0]; i++) {
+            size_t symbol_length = strlen(SYMBOLS[i].text);
+            if (lx.pos + symbol_length <= lx.length &&
+                memcmp(lx.source + lx.pos, SYMBOLS[i].text, symbol_length) ==
+                    0) {
+                push_token(&lx, SYMBOLS[i].kind, lx.pos, symbol_length);
+                lx.pos += symbol_length;
+                matched = 1;
+                break;
+            }
+        }
+        if (matched) {
+            continue;
+        }
+        if (c == 0) {
+            lx.pos++;
+            continue;
+        }
+        if (c >= 0x20 && c < 0x7F) {
+            freya_diag_add(arena, diags, span_at(&lx, lx.pos, 1),
+                           "unexpected character '%c'", c);
+        } else {
+            freya_diag_add(arena, diags, span_at(&lx, lx.pos, 1),
+                           "unexpected byte 0x%02x", c);
+        }
+        lx.pos++;
+    }
+    push_token(&lx, FREYA_TOK_EOF, lx.pos, 0);
+    result.tokens = lx.tokens;
+    return result;
+}
+
+const char *freya_token_kind_name(FreyaTokenKind kind) {
+    static const char *const NAMES[] = {
+        "end of file", "newline",  "identifier", "integer",  "float",
+        "string",      "function", "struct",     "let",      "var",
+        "if",          "elif",     "else",       "while",    "for",
+        "in",          "break",    "continue",   "return",   "end",      "true",
+        "false",       "and",      "or",         "not",      "':'",
+        "','",         "'.'",      "'..'",       "'('",      "')'",
+        "'['",         "']'",      "'{'",        "'}'",      "'->'",
+        "'='",         "'=='",     "'!='",       "'<'",      "'<='",
+        "'>'",         "'>='",     "'+'",        "'-'",      "'*'",
+        "'/'",         "'%'",
+    };
+    if ((size_t)kind < sizeof NAMES / sizeof NAMES[0]) {
+        return NAMES[kind];
+    }
+    return "unknown token";
+}
