@@ -362,6 +362,16 @@ struct FreyaFunction {
     int is_lambda;
     int is_generator; /* generator function/lambda: yield, Iterator<T> */
     int has_body; /* 0 for a trait method signature without a default */
+    /* Native testing: a test block, or the per-file setup/teardown
+       block, lowered to a void function with an internal name that
+       no source identifier can spell. test_name is the display name
+       from test "...":; test_skip marks test "..." skip:. */
+    int is_test;
+    int test_skip;
+    const char *test_name;
+    int is_setup;
+    int is_teardown;
+    int in_entry_module; /* stamped by the loader on merged functions */
 };
 
 typedef struct {

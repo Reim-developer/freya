@@ -21,6 +21,7 @@ typedef struct {
     int pending_gt; /* second '>' of a '>>' split in type arguments */
     int no_struct_literal; /* match scrutinee: { opens the arms */
     int no_range; /* slice bounds: .. separates the bounds */
+    size_t test_count; /* internal names for test/setup/teardown */
 } Parser;
 
 static const FreyaToken *peek(const Parser *parser) {
@@ -2331,6 +2332,84 @@ static void parse_use(Parser *parser, FreyaProgram *program, int is_pub) {
     }
 }
 
+/* Native testing declarations, recognized contextually at the top
+   level so test, setup, teardown, and skip stay ordinary
+   identifiers everywhere else:
+       test "name": ... end
+       test "name" skip: ... end
+       setup: ... end
+       teardown: ... end
+   Each lowers to a void function with an internal name no source
+   identifier can spell, so test code is unreachable from ordinary
+   code. The checker decides whether bodies are checked at all:
+   freya run/check/disasm ignore them, freya test checks and runs
+   the entry file's blocks. */
+static void parse_test_block(Parser *parser, FreyaProgram *program,
+                             int kind) {
+    /* kind: 0 test, 1 setup, 2 teardown */
+    FreyaSpan span = advance(parser)->span; /* test/setup/teardown */
+    FreyaFunction function;
+    char internal[32];
+    memset(&function, 0, sizeof function);
+    function.span = span;
+    function.has_body = 1;
+    function.is_test = kind == 0;
+    function.is_setup = kind == 1;
+    function.is_teardown = kind == 2;
+    snprintf(internal, sizeof internal, "$%s$%zu",
+             kind == 0 ? "test" : kind == 1 ? "setup" : "teardown",
+             parser->test_count++);
+    function.name = freya_arena_strdup(parser->arena, internal);
+    freya_vec_init(&function.type_params, sizeof(FreyaTypeParam));
+    freya_vec_init(&function.params, sizeof(FreyaParam));
+    freya_vec_init(&function.captures, sizeof(FreyaCapture));
+    freya_vec_init(&function.body, sizeof(FreyaStmt *));
+    function.return_type = new_type(parser, FREYA_TYPE_VOID, span);
+    if (kind == 0) {
+        const FreyaToken *name =
+            expect(parser, FREYA_TOK_STRING, "a test name string");
+        function.test_name = name->text;
+        if (check(parser, FREYA_TOK_IDENT) &&
+            strcmp(peek(parser)->text, "skip") == 0) {
+            advance(parser);
+            function.test_skip = 1;
+        }
+    }
+    expect(parser, FREYA_TOK_COLON,
+           kind == 0 ? "':' after the test name"
+                     : "':' after the setup/teardown block header");
+    parse_block(parser, &function.body);
+    expect(parser, FREYA_TOK_END, "'end' to close the test block");
+    FREYA_VEC_PUSH(parser->arena, &program->functions, FreyaFunction,
+                   function);
+}
+
+static int at_test_block(const Parser *parser, int *kind) {
+    const FreyaToken *first;
+    const FreyaToken *second;
+    if (!check(parser, FREYA_TOK_IDENT)) {
+        return 0;
+    }
+    first = peek(parser);
+    second = peek_at(parser, 1);
+    if (strcmp(first->text, "test") == 0 &&
+        second->kind == FREYA_TOK_STRING) {
+        *kind = 0;
+        return 1;
+    }
+    if (second->kind == FREYA_TOK_COLON &&
+        strcmp(first->text, "setup") == 0) {
+        *kind = 1;
+        return 1;
+    }
+    if (second->kind == FREYA_TOK_COLON &&
+        strcmp(first->text, "teardown") == 0) {
+        *kind = 2;
+        return 1;
+    }
+    return 0;
+}
+
 static void parse_alias(Parser *parser, FreyaProgram *program, int is_pub) {
     FreyaSpan span = advance(parser)->span;
     const FreyaToken *name = expect(parser, FREYA_TOK_IDENT, "a type alias name");
@@ -2463,6 +2542,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     parser.pending_gt = 0;
     parser.no_struct_literal = 0;
     parser.no_range = 0;
+    parser.test_count = 0;
     freya_vec_init(&result.program.imports, sizeof(FreyaImport));
     freya_vec_init(&result.program.uses, sizeof(FreyaUse));
     freya_vec_init(&result.program.functions, sizeof(FreyaFunction));
@@ -2600,6 +2680,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     skip_newlines(&parser);
     while (!check(&parser, FREYA_TOK_EOF)) {
         int is_pub = match(&parser, FREYA_TOK_PUB);
+        int test_kind = 0;
         if (check(&parser, FREYA_TOK_GENERATOR)) {
             advance(&parser);
             if (!check(&parser, FREYA_TOK_FUNCTION)) {
@@ -2628,13 +2709,15 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             parse_const(&parser, &result.program, is_pub);
         } else if (!is_pub && check(&parser, FREYA_TOK_IMPORT)) {
             parse_import(&parser, &result.program);
+        } else if (!is_pub && at_test_block(&parser, &test_kind)) {
+            parse_test_block(&parser, &result.program, test_kind);
         } else if (check(&parser, FREYA_TOK_USE)) {
             parse_use(&parser, &result.program, is_pub);
         } else {
             if (!parser.failed) {
                 freya_diag_add(
                     arena, diags, peek(&parser)->span,
-                    "expected an import, use, function, struct, enum, trait, type, const, or "
+                    "expected an import, use, function, struct, enum, trait, type, const, test, setup, teardown, or "
                     "impl declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }

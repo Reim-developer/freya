@@ -38,6 +38,15 @@ int freya_vm_run_with_options(FreyaArena *arena,
 int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
                  FreyaDiagList *diags, FILE *out);
 
+/* Runs one native test (setup, test body, teardown) in a fresh VM.
+   Returns 0 when every phase passes, 1 on any failure; runtime
+   diagnostics are appended to diags with file and line. Output
+   goes to out, which the caller may capture per test. */
+int freya_vm_run_test(FreyaArena *arena,
+                      const FreyaCompiledProgram *program,
+                      size_t test_index, FreyaDiagList *diags, FILE *out,
+                      FreyaVmOptions options);
+
 /* Writes a deterministic bytecode listing. */
 void freya_disasm(const FreyaCompiledProgram *program, FILE *out);
 

@@ -876,106 +876,211 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
     }
 }
 
+/* One VM instance runs one entry function for an ordinary program,
+   or setup + test + teardown for a native test. Each test gets a
+   fresh VM, so no state (stack, RNG, JIT call counts, failure
+   flags) leaks between tests. */
+static void vm_init(Vm *vm, FreyaArena *arena,
+                    const FreyaCompiledProgram *program,
+                    FreyaDiagList *diags, FILE *out,
+                    FreyaVmOptions options, FreyaVmStats *stats) {
+    size_t i;
+    memset(vm, 0, sizeof *vm);
+    vm->arena = arena;
+    vm->program = program;
+    vm->diags = diags;
+    vm->out = out;
+    vm->options = options;
+    vm->stats = stats;
+    vm->result = freya_value_void();
+    vm->yield_value = freya_value_void();
+    vm->rng_state = UINT64_C(0x9E3779B97F4A7C15);
+    vm->jit_ctx.vm = vm;
+    if (stats != NULL) {
+        memset(stats, 0, sizeof *stats);
+    }
+    vm->call_counts = (size_t *)freya_vm_xrealloc(
+        NULL, (program->function_count == 0 ? 1
+                                            : program->function_count) *
+                  sizeof *vm->call_counts);
+    vm->jit_codes = (FreyaJitCode **)freya_vm_xrealloc(
+        NULL, (program->function_count == 0 ? 1
+                                            : program->function_count) *
+                  sizeof *vm->jit_codes);
+    vm->jit_scalar_entries = (void **)freya_vm_xrealloc(
+        NULL, (program->function_count == 0 ? 1
+                                            : program->function_count) *
+                  sizeof *vm->jit_scalar_entries);
+    vm->jit_state = (uint8_t *)freya_vm_xrealloc(
+        NULL, (program->function_count == 0 ? 1
+                                            : program->function_count) *
+                  sizeof *vm->jit_state);
+    for (i = 0; i < program->function_count; i++) {
+        vm->call_counts[i] = 0;
+        vm->jit_codes[i] = NULL;
+        vm->jit_scalar_entries[i] = NULL;
+        vm->jit_state[i] = 0;
+    }
+    vm->jit_ctx.depth_ptr = &vm->call_depth;
+    vm->jit_ctx.scalar_entries = vm->jit_scalar_entries;
+    vm->jit_ctx.jit_calls_ptr =
+        stats != NULL ? &stats->jit_calls : NULL;
+}
+
+/* Runs one zero-argument entry function (main, a test, setup, or
+   teardown). Returns its int result (0 for void), the std.exit
+   code, or 1 on a runtime error (diagnostic appended). Failure
+   state is cleared before returning, so a following entry in the
+   same VM (teardown after a failing test) runs and reports its
+   own diagnostics. */
+static int vm_run_entry(Vm *vm, size_t index) {
+    const FreyaCompiledFunction *function =
+        &vm->program->functions[index];
+    int status;
+    size_t i;
+    vm->failed = 0;
+    vm->exited = 0;
+    vm->exit_code = 0;
+    vm->jit_ctx.error_code = FREYA_JIT_OK;
+    vm->result = freya_value_void();
+    vm->call_counts[index]++;
+    freya_vm_maybe_compile(vm, index);
+    if (freya_jit_code_kind(vm->jit_codes[index]) == FREYA_JIT_GENERAL) {
+        vm->result = invoke_general(vm, index, 0, NULL, (size_t)-1,
+                                    NULL);
+    } else if (vm->jit_codes[index] != NULL) {
+        int64_t bits = freya_vm_invoke_native(vm, index, NULL);
+        if (!vm->failed) {
+            vm->result =
+                freya_jit_bits_value(function->return_kind, bits);
+        }
+    } else {
+        freya_vm_ensure_stack(vm, function->max_locals + 64);
+        for (i = 0; i < function->max_locals; i++) {
+            freya_vm_push(vm, freya_value_void());
+        }
+        vm->frames[0].function = function;
+        vm->frames[0].ip = 0;
+        vm->frames[0].base = 0;
+        vm->frames[0].writeback_slot = (size_t)-1;
+        vm->frames[0].writeback_value = NULL;
+        vm->frame_count = 1;
+        vm->call_depth = 1;
+        freya_vm_execute(vm, 0);
+    }
+    if (vm->failed) {
+        unwind(vm);
+        freya_value_release(vm->result);
+        status = vm->exited ? vm->exit_code : 1;
+    } else {
+        status = vm->result.kind == FREYA_TYPE_INT
+                     ? (int)vm->result.int_value
+                     : 0;
+        freya_value_release(vm->result);
+    }
+    vm->result = freya_value_void();
+    vm->failed = 0;
+    vm->exited = 0;
+    vm->exit_code = 0;
+    vm->frame_count = 0;
+    vm->call_depth = 0;
+    vm->stack_count = 0;
+    vm->jit_ctx.error_code = FREYA_JIT_OK;
+    return status;
+}
+
+static void vm_finish(Vm *vm) {
+    size_t i;
+    for (i = 0; i < vm->program->function_count; i++) {
+        freya_jit_code_free(vm->jit_codes[i]);
+    }
+    for (i = 0; i < vm->jit_frame_pool_count; i++) {
+        free(vm->jit_frame_pool[i]);
+    }
+    free(vm->jit_codes);
+    free(vm->jit_scalar_entries);
+    free(vm->jit_state);
+    free(vm->call_counts);
+    free(vm->stack);
+    /* Final collection: unreachable cycles dropped by the program are
+       reclaimed before exit, on success and error paths alike. */
+    freya_gc_collect();
+}
+
 int freya_vm_run_with_options(FreyaArena *arena,
                               const FreyaCompiledProgram *program,
                               FreyaDiagList *diags, FILE *out,
                               FreyaVmOptions options,
                               FreyaVmStats *stats) {
     Vm vm;
-    const FreyaCompiledFunction *main_function;
     int status;
-    size_t i;
-    memset(&vm, 0, sizeof vm);
-    vm.arena = arena;
-    vm.program = program;
-    vm.diags = diags;
-    vm.out = out;
-    vm.options = options;
-    vm.stats = stats;
-    vm.result = freya_value_void();
-    vm.yield_value = freya_value_void();
-    vm.rng_state = UINT64_C(0x9E3779B97F4A7C15);
-    vm.jit_ctx.vm = &vm;
-    if (stats != NULL) {
-        memset(stats, 0, sizeof *stats);
-    }
     if (program->main_index < 0) {
         freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
                        "program has no main function");
         freya_gc_collect();
         return 1;
     }
-    vm.call_counts = (size_t *)freya_vm_xrealloc(
-        NULL, program->function_count * sizeof *vm.call_counts);
-    vm.jit_codes = (FreyaJitCode **)freya_vm_xrealloc(
-        NULL, program->function_count * sizeof *vm.jit_codes);
-    vm.jit_scalar_entries = (void **)freya_vm_xrealloc(
-        NULL, program->function_count * sizeof *vm.jit_scalar_entries);
-    vm.jit_state = (uint8_t *)freya_vm_xrealloc(
-        NULL, program->function_count * sizeof *vm.jit_state);
-    memset(vm.call_counts, 0,
-           program->function_count * sizeof *vm.call_counts);
-    memset(vm.jit_codes, 0,
-           program->function_count * sizeof *vm.jit_codes);
-    memset(vm.jit_scalar_entries, 0,
-           program->function_count * sizeof *vm.jit_scalar_entries);
-    memset(vm.jit_state, 0,
-           program->function_count * sizeof *vm.jit_state);
-    vm.jit_ctx.depth_ptr = &vm.call_depth;
-    vm.jit_ctx.scalar_entries = vm.jit_scalar_entries;
-    vm.jit_ctx.jit_calls_ptr =
-        stats != NULL ? &stats->jit_calls : NULL;
-    main_function = &program->functions[program->main_index];
-    vm.call_counts[program->main_index] = 1;
-    freya_vm_maybe_compile(&vm, (size_t)program->main_index);
-    if (freya_jit_code_kind(vm.jit_codes[program->main_index]) ==
-        FREYA_JIT_GENERAL) {
-        vm.result = invoke_general(&vm, (size_t)program->main_index, 0,
-                                   NULL, (size_t)-1, NULL);
-    } else if (vm.jit_codes[program->main_index] != NULL) {
-        int64_t bits = freya_vm_invoke_native(&vm, (size_t)program->main_index,
-                                     NULL);
-        if (!vm.failed) {
-            vm.result =
-                freya_jit_bits_value(main_function->return_kind, bits);
+    vm_init(&vm, arena, program, diags, out, options, stats);
+    status = vm_run_entry(&vm, (size_t)program->main_index);
+    vm_finish(&vm);
+    return status;
+}
+
+int freya_vm_run_test(FreyaArena *arena,
+                      const FreyaCompiledProgram *program,
+                      size_t test_index, FreyaDiagList *diags, FILE *out,
+                      FreyaVmOptions options) {
+    Vm vm;
+    const FreyaCompiledTest *test;
+    int status = 0;
+    if (test_index >= program->test_count) {
+        freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+                       "no such test");
+        return 1;
+    }
+    test = &program->tests[test_index];
+    vm_init(&vm, arena, program, diags, out, options, NULL);
+    /* Setup, test, and teardown share one VM so setup can seed the
+       RNG or prepare files the test observes. A setup failure
+       skips the test body; teardown always runs, and its failure
+       fails the test even when the body passed. std.exit in any
+       phase ends that phase only: the runner owns the process. */
+    {
+        const struct {
+            int index;
+            const char *phase;
+            int only_if_passing;
+        } phases[3] = {
+            {test->setup_index, "setup", 0},
+            {(int)test->function_index, "test", 1},
+            {test->teardown_index, "teardown", 0},
+        };
+        size_t phase;
+        for (phase = 0; phase < 3; phase++) {
+            size_t diags_before;
+            int phase_status;
+            if (phases[phase].index < 0 ||
+                (phases[phase].only_if_passing && status != 0)) {
+                continue;
+            }
+            diags_before = diags->items.count;
+            phase_status =
+                vm_run_entry(&vm, (size_t)phases[phase].index);
+            if (phase_status != 0) {
+                status = 1;
+                if (diags->items.count == diags_before) {
+                    /* std.exit(nonzero) carries no diagnostic. */
+                    diags->current_file = test->file;
+                    freya_diag_add(
+                        arena, diags, freya_span_make(0, 0, 1, 1),
+                        "%s exited with code %d", phases[phase].phase,
+                        phase_status);
+                    diags->current_file = NULL;
+                }
+            }
         }
-    } else {
-        freya_vm_ensure_stack(&vm, main_function->max_locals + 64);
-        for (i = 0; i < main_function->max_locals; i++) {
-            freya_vm_push(&vm, freya_value_void());
-        }
-        vm.frames[0].function = main_function;
-        vm.frames[0].ip = 0;
-        vm.frames[0].base = 0;
-        vm.frames[0].writeback_slot = (size_t)-1;
-        vm.frames[0].writeback_value = NULL;
-        vm.frame_count = 1;
-        vm.call_depth = 1;
-        freya_vm_execute(&vm, 0);
     }
-    if (vm.failed) {
-        unwind(&vm);
-        freya_value_release(vm.result);
-        status = vm.exited ? vm.exit_code : 1;
-    } else {
-        status =
-            vm.result.kind == FREYA_TYPE_INT ? (int)vm.result.int_value : 0;
-        freya_value_release(vm.result);
-    }
-    for (i = 0; i < program->function_count; i++) {
-        freya_jit_code_free(vm.jit_codes[i]);
-    }
-    for (i = 0; i < vm.jit_frame_pool_count; i++) {
-        free(vm.jit_frame_pool[i]);
-    }
-    free(vm.jit_codes);
-    free(vm.jit_scalar_entries);
-    free(vm.jit_state);
-    free(vm.call_counts);
-    free(vm.stack);
-    /* Final collection: unreachable cycles dropped by the program are
-       reclaimed before exit, on success and error paths alike. */
-    freya_gc_collect();
+    vm_finish(&vm);
     return status;
 }
 

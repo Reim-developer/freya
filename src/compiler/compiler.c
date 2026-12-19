@@ -879,6 +879,10 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
         else if (strcmp(name, "f32") == 0) builtin = FREYA_BUILTIN_F32;
         else if (strcmp(name, "char") == 0) builtin = FREYA_BUILTIN_CHAR;
         else if (strcmp(name, "assert") == 0) builtin = FREYA_BUILTIN_ASSERT;
+        else if (strcmp(name, "assert_eq") == 0) builtin = FREYA_BUILTIN_ASSERT_EQ;
+        else if (strcmp(name, "assert_ne") == 0) builtin = FREYA_BUILTIN_ASSERT_NE;
+        else if (strcmp(name, "assert_true") == 0) builtin = FREYA_BUILTIN_ASSERT_TRUE;
+        else if (strcmp(name, "assert_false") == 0) builtin = FREYA_BUILTIN_ASSERT_FALSE;
         else if (strcmp(name, "abs") == 0) {
             builtin = freya_kind_is_float(expr->type->kind)
                           ? FREYA_BUILTIN_ABS_FLOAT : FREYA_BUILTIN_ABS_INT;
@@ -2265,11 +2269,42 @@ static void compile_function(Compiler *compiler,
     out->max_locals = compiler->max_locals;
 }
 
-FreyaCompiledProgram *freya_compile(FreyaArena *arena, FreyaProgram *program,
-                                    FreyaDiagList *diags) {
+static int test_block_compiled(FreyaCompileOptions options,
+                               const FreyaFunction *function) {
+    if (!function->is_test && !function->is_setup &&
+        !function->is_teardown) {
+        return 1;
+    }
+    if (!options.include_tests) {
+        return 0;
+    }
+    return !options.entry_tests_only || function->in_entry_module;
+}
+
+FreyaCompiledProgram *freya_compile_with_options(
+    FreyaArena *arena, FreyaProgram *program, FreyaDiagList *diags,
+    FreyaCompileOptions options) {
     Compiler compiler;
     FreyaCompiledProgram *compiled;
     size_t i;
+    /* Remove test blocks this compilation does not include before
+       monomorphization rewrites bodies: unchecked test code must
+       never reach the compiler in an ordinary program. */
+    {
+        size_t write = 0;
+        for (i = 0; i < program->functions.count; i++) {
+            FreyaFunction *function = (FreyaFunction *)freya_vec_get(
+                &program->functions, i);
+            if (test_block_compiled(options, function)) {
+                if (write != i) {
+                    *(FreyaFunction *)freya_vec_get(
+                        &program->functions, write) = *function;
+                }
+                write++;
+            }
+        }
+        program->functions.count = write;
+    }
     if (!freya_monomorphize(arena, program, diags)) {
         return NULL;
     }
@@ -2309,6 +2344,56 @@ FreyaCompiledProgram *freya_compile(FreyaArena *arena, FreyaProgram *program,
         }
         compile_function(&compiler, function, &compiled->functions[i]);
     }
+    /* Record native tests in declaration order, each with the
+       setup/teardown of its own file. */
+    for (i = 0; i < program->functions.count; i++) {
+        const FreyaFunction *function =
+            (const FreyaFunction *)freya_vec_get(&program->functions, i);
+        if (function->is_test) {
+            compiled->test_count++;
+        }
+    }
+    compiled->tests = (FreyaCompiledTest *)xrealloc(
+        NULL, (compiled->test_count == 0 ? 1 : compiled->test_count) *
+                  sizeof *compiled->tests);
+    {
+        size_t test_index = 0;
+        for (i = 0; i < program->functions.count; i++) {
+            const FreyaFunction *function =
+                (const FreyaFunction *)freya_vec_get(
+                    &program->functions, i);
+            FreyaCompiledTest *test;
+            size_t j;
+            if (!function->is_test) {
+                continue;
+            }
+            test = &compiled->tests[test_index++];
+            test->name = function->test_name;
+            test->file = function->file;
+            test->function_index = i;
+            test->setup_index = -1;
+            test->teardown_index = -1;
+            test->skip = function->test_skip;
+            for (j = 0; j < program->functions.count; j++) {
+                const FreyaFunction *other =
+                    (const FreyaFunction *)freya_vec_get(
+                        &program->functions, j);
+                int same_file =
+                    (function->file == NULL && other->file == NULL) ||
+                    (function->file != NULL && other->file != NULL &&
+                     strcmp(function->file, other->file) == 0);
+                if (!same_file) {
+                    continue;
+                }
+                if (other->is_setup) {
+                    test->setup_index = (int)j;
+                }
+                if (other->is_teardown) {
+                    test->teardown_index = (int)j;
+                }
+            }
+        }
+    }
     free(compiler.locals);
     free(compiler.loops);
     if (compiler.failed) {
@@ -2335,6 +2420,7 @@ void freya_compiled_program_free(FreyaCompiledProgram *program) {
         free(chunk->spans);
     }
     free(program->functions);
+    free(program->tests);
     free(program->structs);
     free(program->enums);
     free(program);
@@ -2350,4 +2436,12 @@ const char *freya_opcode_name(FreyaOpcode opcode) {
         return "?";
     }
     return names[opcode];
+}
+
+FreyaCompiledProgram *freya_compile(FreyaArena *arena, FreyaProgram *program,
+                                    FreyaDiagList *diags) {
+    FreyaCompileOptions options;
+    options.include_tests = 0;
+    options.entry_tests_only = 0;
+    return freya_compile_with_options(arena, program, diags, options);
 }

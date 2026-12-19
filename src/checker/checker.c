@@ -73,7 +73,12 @@ const FreyaEnumDecl *freya_checker_find_enum(const FreyaChecker *checker,
 int freya_checker_is_builtin_name(const char *name) {
     return strcmp(name, "print") == 0 || strcmp(name, "len") == 0 ||
            strcmp(name, "int") == 0 || strcmp(name, "float") == 0 ||
-           strcmp(name, "assert") == 0 || strcmp(name, "abs") == 0 ||
+           strcmp(name, "assert") == 0 ||
+           strcmp(name, "assert_eq") == 0 ||
+           strcmp(name, "assert_ne") == 0 ||
+           strcmp(name, "assert_true") == 0 ||
+           strcmp(name, "assert_false") == 0 ||
+           strcmp(name, "abs") == 0 ||
            strcmp(name, "min") == 0 || strcmp(name, "max") == 0 ||
            strcmp(name, "sqrt") == 0 || strcmp(name, "floor") == 0 ||
            strcmp(name, "ceil") == 0 || strcmp(name, "pow") == 0 || strcmp(name, "i32") == 0 ||
@@ -1217,8 +1222,22 @@ static void check_function_body(FreyaChecker *checker,
     }
 }
 
-int freya_check(FreyaArena *arena, FreyaProgram *program,
-                FreyaDiagList *diags) {
+static int test_block_included(const FreyaChecker *checker,
+                               const FreyaFunction *function) {
+    if (!function->is_test && !function->is_setup &&
+        !function->is_teardown) {
+        return 1;
+    }
+    if (!checker->options.include_tests) {
+        return 0;
+    }
+    return !checker->options.entry_tests_only ||
+           function->in_entry_module;
+}
+
+int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
+                             FreyaDiagList *diags,
+                             FreyaCheckOptions options) {
     FreyaChecker checker;
     size_t i;
     size_t j;
@@ -1233,6 +1252,7 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
     checker.function_name = NULL;
     checker.type_params = NULL;
     checker.extra_type_params = NULL;
+    checker.options = options;
     freya_vec_init(&checker.symbols, sizeof(FreyaCheckerSymbol));
     freya_vec_init(&checker.lambdas, sizeof(FreyaExpr *));
     freya_vec_init(&checker.alias_stack, sizeof(const char *));
@@ -1833,10 +1853,43 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
         diags->current_file = function->file;
         checker.type_params = &function->type_params;
         checker.extra_type_params = NULL;
+        if (!test_block_included(&checker, function)) {
+            continue;
+        }
         validate_function_signature(&checker, function);
+        if (function->is_test &&
+            (function->test_name == NULL ||
+             function->test_name[0] == '\0' ||
+             strchr(function->test_name, '\n') != NULL ||
+             strchr(function->test_name, '\r') != NULL)) {
+            freya_checker_diag(&checker, function->span,
+                 "test name must be non-empty and contain no newline");
+        }
         for (j = 0; j < i; j++) {
             FreyaFunction *other =
                 (FreyaFunction *)freya_vec_get(&program->functions, j);
+            int same_file =
+                (function->file == NULL && other->file == NULL) ||
+                (function->file != NULL && other->file != NULL &&
+                 strcmp(function->file, other->file) == 0);
+            if (!test_block_included(&checker, other)) {
+                continue;
+            }
+            if (same_file && function->is_test && other->is_test &&
+                function->test_name != NULL &&
+                other->test_name != NULL &&
+                strcmp(function->test_name, other->test_name) == 0) {
+                freya_checker_diag(&checker, function->span,
+                     "test '%s' is already declared in this file",
+                     function->test_name);
+            }
+            if (same_file &&
+                ((function->is_setup && other->is_setup) ||
+                 (function->is_teardown && other->is_teardown))) {
+                freya_checker_diag(&checker, function->span,
+                     "only one %s block is allowed per file",
+                     function->is_setup ? "setup" : "teardown");
+            }
             if (function->name != NULL && other->name != NULL &&
                 strcmp(function->name, other->name) == 0) {
                 freya_checker_diag(&checker, function->span,
@@ -1847,7 +1900,9 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
 
     checker.type_params = NULL;
     main_function = freya_checker_find_function(&checker, "main");
-    if (main_function == NULL) {
+    if (main_function == NULL && !options.require_main) {
+        /* freya test: no main required, and none is run. */
+    } else if (main_function == NULL) {
         freya_checker_diag(&checker, freya_span_make(0, 0, 1, 1),
              "program has no main function; declare "
              "function main() -> void: or function main() -> int:");
@@ -1875,6 +1930,9 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
     for (i = 0; i < program->functions.count; i++) {
         FreyaFunction *function =
             (FreyaFunction *)freya_vec_get(&program->functions, i);
+        if (!test_block_included(&checker, function)) {
+            continue;
+        }
         checker.extra_type_params = NULL;
         check_function_body(&checker, function);
     }
@@ -1917,4 +1975,13 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
     checker.type_params = NULL;
     diags->current_file = NULL;
     return !freya_diag_has_errors(diags);
+}
+
+int freya_check(FreyaArena *arena, FreyaProgram *program,
+                FreyaDiagList *diags) {
+    FreyaCheckOptions options;
+    options.include_tests = 0;
+    options.entry_tests_only = 0;
+    options.require_main = 1;
+    return freya_check_with_options(arena, program, diags, options);
 }

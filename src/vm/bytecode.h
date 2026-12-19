@@ -151,7 +151,11 @@ typedef enum {
     FREYA_BUILTIN_U32,
     FREYA_BUILTIN_U64,
     FREYA_BUILTIN_F32,
-    FREYA_BUILTIN_CHAR
+    FREYA_BUILTIN_CHAR,
+    FREYA_BUILTIN_ASSERT_EQ,
+    FREYA_BUILTIN_ASSERT_NE,
+    FREYA_BUILTIN_ASSERT_TRUE,
+    FREYA_BUILTIN_ASSERT_FALSE
 } FreyaBuiltin;
 
 typedef enum {
@@ -262,9 +266,23 @@ typedef struct {
     FreyaChunk chunk;
 } FreyaCompiledFunction;
 
+/* One native test: a test block compiled to a void function, with
+   the setup/teardown function indices of its file (-1 when the
+   file declares none). Declaration order within the entry file. */
+typedef struct {
+    const char *name; /* display name from test "...": */
+    const char *file; /* defining module path, or NULL */
+    size_t function_index;
+    int setup_index;
+    int teardown_index;
+    int skip;
+} FreyaCompiledTest;
+
 typedef struct {
     FreyaCompiledFunction *functions;
     size_t function_count;
+    FreyaCompiledTest *tests; /* owned, test_count entries */
+    size_t test_count;
     const FreyaStructDecl **structs; /* borrowed from the AST */
     size_t struct_count;
     const FreyaEnumDecl **enums; /* borrowed from the AST */

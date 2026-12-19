@@ -58,7 +58,12 @@ static int valid_kind(FreyaTypeKind kind, int allow_void) {
 static int builtin_argc_ok(uint8_t builtin, uint8_t argc) {
     switch ((FreyaBuiltin)builtin) {
     case FREYA_BUILTIN_ASSERT:
+    case FREYA_BUILTIN_ASSERT_TRUE:
+    case FREYA_BUILTIN_ASSERT_FALSE:
         return argc == 1 || argc == 2;
+    case FREYA_BUILTIN_ASSERT_EQ:
+    case FREYA_BUILTIN_ASSERT_NE:
+        return argc == 2 || argc == 3;
     case FREYA_BUILTIN_MIN_INT:
     case FREYA_BUILTIN_MIN_FLOAT:
     case FREYA_BUILTIN_MAX_INT:

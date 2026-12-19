@@ -116,9 +116,282 @@ void freya_vm_format_value(FreyaVm *vm, unsigned width,
     free(buffer);
 }
 
+/* Structural equality and display for assert_eq/assert_ne. The
+   checker restricts operands to comparable data types; depth is
+   capped so cyclic values (an array reaching itself through a
+   struct field) terminate instead of recursing forever. Values
+   deeper than the cap compare unequal and display as "...". */
+#define FREYA_ASSERT_MAX_DEPTH 64
+
+static int assert_values_equal(const FreyaValue *left,
+                               const FreyaValue *right, size_t depth) {
+    size_t i;
+    if (depth > FREYA_ASSERT_MAX_DEPTH || left->kind != right->kind) {
+        return 0;
+    }
+    switch (left->kind) {
+    case FREYA_TYPE_ARRAY:
+        if (left->array->length != right->array->length) return 0;
+        for (i = 0; i < left->array->length; i++) {
+            if (!assert_values_equal(&left->array->items[i],
+                                     &right->array->items[i],
+                                     depth + 1)) {
+                return 0;
+            }
+        }
+        return 1;
+    case FREYA_TYPE_STRUCT: {
+        size_t fields = left->struct_decl->fields.count;
+        if (left->struct_decl != right->struct_decl) return 0;
+        for (i = 0; i < fields; i++) {
+            if (!assert_values_equal(&left->struct_fields[i],
+                                     &right->struct_fields[i],
+                                     depth + 1)) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    case FREYA_TYPE_ENUM:
+        return left->enum_decl == right->enum_decl &&
+               left->enum_variant == right->enum_variant &&
+               assert_values_equal(left->enum_payload,
+                                   right->enum_payload, depth + 1);
+    case FREYA_TYPE_TUPLE:
+        if (left->tuple_length != right->tuple_length) return 0;
+        for (i = 0; i < left->tuple_length; i++) {
+            if (!assert_values_equal(&left->tuple_fields[i],
+                                     &right->tuple_fields[i],
+                                     depth + 1)) {
+                return 0;
+            }
+        }
+        return 1;
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET: {
+        /* Order-insensitive, like collection ==. Layout is the
+           collection contract in vm_collection.c: entries array,
+           buckets, live count. */
+        size_t stride = left->kind == FREYA_TYPE_MAP ? 2 : 1;
+        size_t count =
+            (size_t)left->array->items[2].int_value;
+        const FreyaValue *left_entries =
+            left->array->items[0].array->items;
+        const FreyaValue *right_entries =
+            right->array->items[0].array->items;
+        if (count != (size_t)right->array->items[2].int_value) {
+            return 0;
+        }
+        for (i = 0; i < count; i++) {
+            size_t j;
+            int found = 0;
+            for (j = 0; j < count; j++) {
+                if (assert_values_equal(
+                        &left_entries[i * stride],
+                        &right_entries[j * stride], depth + 1) &&
+                    (stride == 1 ||
+                     assert_values_equal(
+                         &left_entries[i * stride + 1],
+                         &right_entries[j * stride + 1],
+                         depth + 1))) {
+                    found = 1;
+                    break;
+                }
+            }
+            if (!found) return 0;
+        }
+        return 1;
+    }
+    default:
+        return freya_vm_scalar_equal(left, right);
+    }
+}
+
+typedef struct {
+    char buffer[192];
+    size_t length;
+    int truncated;
+} AssertDisplay;
+
+static void display_append(AssertDisplay *display, const char *text,
+                           size_t length) {
+    size_t room;
+    if (display->truncated) return;
+    room = sizeof display->buffer - 1 - display->length;
+    if (length > room) {
+        /* Keep room for the ellipsis marker. */
+        size_t keep = room > 3 ? room - 3 : 0;
+        memcpy(display->buffer + display->length, text, keep);
+        display->length += keep;
+        memcpy(display->buffer + display->length, "...", 3);
+        display->length += 3;
+        display->buffer[display->length] = '\0';
+        display->truncated = 1;
+        return;
+    }
+    memcpy(display->buffer + display->length, text, length);
+    display->length += length;
+    display->buffer[display->length] = '\0';
+}
+
+static void display_text(AssertDisplay *display, const char *text) {
+    display_append(display, text, strlen(text));
+}
+
+static void display_value(AssertDisplay *display,
+                          const FreyaValue *value, size_t depth) {
+    size_t i;
+    char scalar[64];
+    if (display->truncated) return;
+    if (depth > 16) {
+        display_text(display, "...");
+        return;
+    }
+    switch (value->kind) {
+    case FREYA_TYPE_STRING: {
+        display_text(display, "\"");
+        for (i = 0; i < value->string->length; i++) {
+            unsigned char c =
+                (unsigned char)value->string->data[i];
+            if (c == '"' || c == '\\') {
+                char escaped[2] = {'\\', (char)c};
+                display_append(display, escaped, 2);
+            } else if (c == '\n') {
+                display_text(display, "\\n");
+            } else if (c == '\t') {
+                display_text(display, "\\t");
+            } else if (c == '\r') {
+                display_text(display, "\\r");
+            } else if (c < 0x20 || c == 0x7F) {
+                snprintf(scalar, sizeof scalar, "\\x%02x", c);
+                display_text(display, scalar);
+            } else {
+                display_append(display, value->string->data + i, 1);
+            }
+            if (display->truncated) return;
+        }
+        display_text(display, "\"");
+        return;
+    }
+    case FREYA_TYPE_CHAR:
+        display_text(display, "'");
+        format_scalar(value, scalar, sizeof scalar);
+        display_text(display, scalar);
+        display_text(display, "'");
+        return;
+    case FREYA_TYPE_RANGE:
+        snprintf(scalar, sizeof scalar, "%lld..%s%lld",
+                 (long long)value->range_start,
+                 value->range_inclusive ? "=" : "",
+                 (long long)value->range_end);
+        display_text(display, scalar);
+        return;
+    case FREYA_TYPE_ARRAY:
+        display_text(display, "[");
+        for (i = 0; i < value->array->length; i++) {
+            if (i > 0) display_text(display, ", ");
+            display_value(display, &value->array->items[i],
+                          depth + 1);
+            if (display->truncated) return;
+        }
+        display_text(display, "]");
+        return;
+    case FREYA_TYPE_TUPLE:
+        display_text(display, "(");
+        for (i = 0; i < value->tuple_length; i++) {
+            if (i > 0) display_text(display, ", ");
+            display_value(display, &value->tuple_fields[i],
+                          depth + 1);
+            if (display->truncated) return;
+        }
+        if (value->tuple_length == 1) display_text(display, ",");
+        display_text(display, ")");
+        return;
+    case FREYA_TYPE_STRUCT: {
+        const char *name = value->struct_decl->name;
+        const char *dot = strrchr(name, '.');
+        display_text(display, dot != NULL ? dot + 1 : name);
+        display_text(display, " { ");
+        for (i = 0; i < value->struct_decl->fields.count; i++) {
+            const FreyaStructField *field =
+                (const FreyaStructField *)freya_vec_get(
+                    &value->struct_decl->fields, i);
+            if (i > 0) display_text(display, ", ");
+            display_text(display, field->name);
+            display_text(display, ": ");
+            display_value(display, &value->struct_fields[i],
+                          depth + 1);
+            if (display->truncated) return;
+        }
+        display_text(display, " }");
+        return;
+    }
+    case FREYA_TYPE_ENUM: {
+        const FreyaEnumVariant *variant =
+            (const FreyaEnumVariant *)freya_vec_get(
+                &value->enum_decl->variants, value->enum_variant);
+        display_text(display, variant->name);
+        if (variant->payload != NULL) {
+            display_text(display, "(");
+            display_value(display, value->enum_payload, depth + 1);
+            display_text(display, ")");
+        }
+        return;
+    }
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET: {
+        size_t stride = value->kind == FREYA_TYPE_MAP ? 2 : 1;
+        size_t count = (size_t)value->array->items[2].int_value;
+        const FreyaValue *entries =
+            value->array->items[0].array->items;
+        display_text(display, "{");
+        for (i = 0; i < count; i++) {
+            if (i > 0) display_text(display, ", ");
+            display_value(display, &entries[i * stride], depth + 1);
+            if (stride == 2) {
+                display_text(display, ": ");
+                display_value(display, &entries[i * stride + 1],
+                              depth + 1);
+            }
+            if (display->truncated) return;
+        }
+        display_text(display, "}");
+        return;
+    }
+    default:
+        format_scalar(value, scalar, sizeof scalar);
+        display_text(display, scalar);
+        return;
+    }
+}
+
+static void assert_failure(FreyaVm *vm, FreyaSpan span,
+                           const char *headline,
+                           const FreyaValue *message) {
+    char buffer[512];
+    if (message != NULL) {
+        char text[96];
+        size_t length = message->string->length;
+        size_t i;
+        if (length >= sizeof text) length = sizeof text - 1;
+        memcpy(text, message->string->data, length);
+        text[length] = '\0';
+        for (i = 0; i < length; i++) {
+            if (text[i] == '\n' || text[i] == '\r' ||
+                text[i] == '\0') {
+                text[i] = ' ';
+            }
+        }
+        snprintf(buffer, sizeof buffer, "%s: %s", headline, text);
+    } else {
+        snprintf(buffer, sizeof buffer, "%s", headline);
+    }
+    freya_vm_runtime_error(vm, span, buffer);
+}
+
 void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
                            FreyaSpan span) {
-    FreyaValue args[2];
+    FreyaValue args[3];
     size_t i;
     for (i = argc; i > 0; i--) {
         args[i - 1] = freya_vm_pop(vm);
@@ -311,6 +584,52 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
         for (i = 0; i < argc; i++) freya_value_release(args[i]);
         freya_vm_push(vm, freya_value_void());
         break;
+    case FREYA_BUILTIN_ASSERT_EQ:
+    case FREYA_BUILTIN_ASSERT_NE: {
+        int equal = assert_values_equal(&args[0], &args[1], 0);
+        int failed = builtin == FREYA_BUILTIN_ASSERT_EQ ? !equal
+                                                        : equal;
+        if (failed) {
+            AssertDisplay actual;
+            AssertDisplay expected;
+            char headline[448];
+            memset(&actual, 0, sizeof actual);
+            memset(&expected, 0, sizeof expected);
+            display_value(&actual, &args[0], 0);
+            display_value(&expected, &args[1], 0);
+            if (builtin == FREYA_BUILTIN_ASSERT_EQ) {
+                snprintf(headline, sizeof headline,
+                         "assert_eq failed: expected %s, got %s",
+                         expected.buffer, actual.buffer);
+            } else {
+                snprintf(headline, sizeof headline,
+                         "assert_ne failed: both values are %s",
+                         actual.buffer);
+            }
+            assert_failure(vm, span, headline,
+                           argc == 3 ? &args[2] : NULL);
+        }
+        for (i = 0; i < argc; i++) freya_value_release(args[i]);
+        freya_vm_push(vm, freya_value_void());
+        break;
+    }
+    case FREYA_BUILTIN_ASSERT_TRUE:
+    case FREYA_BUILTIN_ASSERT_FALSE: {
+        int failed = builtin == FREYA_BUILTIN_ASSERT_TRUE
+                         ? !args[0].bool_value
+                         : args[0].bool_value;
+        if (failed) {
+            assert_failure(
+                vm, span,
+                builtin == FREYA_BUILTIN_ASSERT_TRUE
+                    ? "assert_true failed"
+                    : "assert_false failed",
+                argc == 2 ? &args[1] : NULL);
+        }
+        for (i = 0; i < argc; i++) freya_value_release(args[i]);
+        freya_vm_push(vm, freya_value_void());
+        break;
+    }
     case FREYA_BUILTIN_ABS_INT:
         if (args[0].kind == FREYA_TYPE_U64) {
             freya_vm_push(vm, args[0]);

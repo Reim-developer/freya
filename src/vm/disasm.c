@@ -77,6 +77,15 @@ static const char *builtin_name(uint8_t builtin) {
     case FREYA_BUILTIN_FLOOR: return "floor";
     case FREYA_BUILTIN_CEIL: return "ceil";
     case FREYA_BUILTIN_POW_FLOAT: return "pow";
+    case FREYA_BUILTIN_I32: return "i32";
+    case FREYA_BUILTIN_U32: return "u32";
+    case FREYA_BUILTIN_U64: return "u64";
+    case FREYA_BUILTIN_F32: return "f32";
+    case FREYA_BUILTIN_CHAR: return "char";
+    case FREYA_BUILTIN_ASSERT_EQ: return "assert_eq";
+    case FREYA_BUILTIN_ASSERT_NE: return "assert_ne";
+    case FREYA_BUILTIN_ASSERT_TRUE: return "assert_true";
+    case FREYA_BUILTIN_ASSERT_FALSE: return "assert_false";
     default:
         return "?";
     }

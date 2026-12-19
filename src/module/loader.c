@@ -1644,6 +1644,7 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
             function->name =
                 qualified_name(&loader, module, function->name);
             function->file = module->path;
+            function->in_entry_module = i == 0;
             FREYA_VEC_PUSH(arena, &program_out->functions, FreyaFunction,
                            *function);
         }

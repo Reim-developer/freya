@@ -4,6 +4,128 @@
    match, and method calls. Statement and declaration checking
    lives in checker.c. */
 
+/* Types assert_eq/assert_ne compare structurally: scalars,
+   strings, chars, ranges, and arrays, tuples, enums, structs,
+   maps, and sets built from them. This is wider than ==, which
+   has no array or struct form; the assertion is the explicit
+   structural comparison. Function, iterator, void, and bare type
+   parameter values have no structural equality. Recursive types
+   are accepted coinductively (a declaration already being checked
+   is assumed comparable); the runtime comparison is depth-capped
+   so cyclic values terminate. */
+static int assertable_type(FreyaChecker *checker, const FreyaType *type,
+                           const char **seen, size_t seen_count) {
+    size_t i;
+    if (type->kind == FREYA_TYPE_ERROR ||
+        freya_kind_is_numeric(type->kind) ||
+        type->kind == FREYA_TYPE_BOOL ||
+        type->kind == FREYA_TYPE_STRING ||
+        type->kind == FREYA_TYPE_CHAR ||
+        type->kind == FREYA_TYPE_RANGE) {
+        return 1;
+    }
+    if (type->kind == FREYA_TYPE_ARRAY) {
+        return assertable_type(checker, type->elem, seen, seen_count);
+    }
+    if (type->kind == FREYA_TYPE_TUPLE) {
+        for (i = 0; i < type->params.count; i++) {
+            if (!assertable_type(
+                    checker,
+                    *(FreyaType *const *)freya_vec_get(&type->params, i),
+                    seen, seen_count)) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    if (type->kind == FREYA_TYPE_MAP) {
+        return type->type_args.count == 2 &&
+               assertable_type(
+                   checker,
+                   *(FreyaType *const *)freya_vec_get(&type->type_args, 0),
+                   seen, seen_count) &&
+               assertable_type(
+                   checker,
+                   *(FreyaType *const *)freya_vec_get(&type->type_args, 1),
+                   seen, seen_count);
+    }
+    if (type->kind == FREYA_TYPE_SET) {
+        return type->type_args.count == 1 &&
+               assertable_type(
+                   checker,
+                   *(FreyaType *const *)freya_vec_get(&type->type_args, 0),
+                   seen, seen_count);
+    }
+    if (type->kind == FREYA_TYPE_STRUCT ||
+        type->kind == FREYA_TYPE_ENUM) {
+        const char *seen_next[32];
+        if (type->struct_name == NULL || seen_count >= 32) {
+            return 0;
+        }
+        for (i = 0; i < seen_count; i++) {
+            if (strcmp(seen[i], type->struct_name) == 0) {
+                return 1;
+            }
+            seen_next[i] = seen[i];
+        }
+        seen_next[seen_count] = type->struct_name;
+        if (type->kind == FREYA_TYPE_STRUCT) {
+            const FreyaStructDecl *decl =
+                freya_checker_find_struct(checker, type->struct_name);
+            if (decl == NULL) {
+                return 0;
+            }
+            for (i = 0; i < decl->fields.count; i++) {
+                const FreyaStructField *field =
+                    (const FreyaStructField *)freya_vec_get(
+                        &decl->fields, i);
+                FreyaType *field_type = field->type;
+                if (decl->type_params.count > 0 &&
+                    type->type_args.count ==
+                        decl->type_params.count) {
+                    field_type = freya_checker_substitute_type(
+                        checker, field_type, &decl->type_params,
+                        &type->type_args);
+                }
+                if (!assertable_type(checker, field_type, seen_next,
+                                     seen_count + 1)) {
+                    return 0;
+                }
+            }
+            return 1;
+        }
+        {
+            const FreyaEnumDecl *decl =
+                freya_checker_find_enum(checker, type->struct_name);
+            if (decl == NULL) {
+                return 0;
+            }
+            for (i = 0; i < decl->variants.count; i++) {
+                const FreyaEnumVariant *variant =
+                    (const FreyaEnumVariant *)freya_vec_get(
+                        &decl->variants, i);
+                FreyaType *payload = variant->payload;
+                if (payload == NULL) {
+                    continue;
+                }
+                if (decl->type_params.count > 0 &&
+                    type->type_args.count ==
+                        decl->type_params.count) {
+                    payload = freya_checker_substitute_type(
+                        checker, payload, &decl->type_params,
+                        &type->type_args);
+                }
+                if (!assertable_type(checker, payload, seen_next,
+                                     seen_count + 1)) {
+                    return 0;
+                }
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
                              FreyaType *expected) {
     const char *name = expr->left->text;
@@ -181,6 +303,83 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
             }
         }
         return freya_checker_make_type(checker, FREYA_TYPE_VOID, expr->span);
+    }
+    if (strcmp(name, "assert_eq") == 0 ||
+        strcmp(name, "assert_ne") == 0) {
+        FreyaType *actual;
+        FreyaType *expected_type;
+        if (expr->args.count < 2 || expr->args.count > 3) {
+            freya_checker_diag(checker, expr->span,
+                 "%s expects 2 or 3 argument(s), found %zu", name,
+                 expr->args.count);
+            return freya_checker_make_type(checker, FREYA_TYPE_VOID,
+                                           expr->span);
+        }
+        actual = freya_checker_check_expr(
+            checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
+        expected_type = freya_checker_check_expr(
+            checker, *(FreyaExpr **)freya_vec_get(&expr->args, 1),
+            actual);
+        if (actual->kind != FREYA_TYPE_ERROR &&
+            expected_type->kind != FREYA_TYPE_ERROR &&
+            (!freya_type_equal(actual, expected_type) ||
+             !assertable_type(checker, actual, NULL, 0))) {
+            char actual_name[160];
+            char expected_name[160];
+            freya_checker_diag(
+                checker, expr->span,
+                "%s requires two values of the same comparable type "
+                "(scalar, string, range, or arrays, tuples, enums, "
+                "structs, maps, and sets built from them), found %s "
+                "and %s",
+                name,
+                freya_type_name(actual, actual_name,
+                                sizeof actual_name),
+                freya_type_name(expected_type, expected_name,
+                                sizeof expected_name));
+        }
+        if (expr->args.count == 3) {
+            FreyaType *message = freya_checker_check_expr(
+                checker, *(FreyaExpr **)freya_vec_get(&expr->args, 2),
+                NULL);
+            if (message->kind != FREYA_TYPE_STRING &&
+                message->kind != FREYA_TYPE_ERROR) {
+                freya_checker_diag(checker, expr->span,
+                     "%s message must be string", name);
+            }
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_VOID,
+                                       expr->span);
+    }
+    if (strcmp(name, "assert_true") == 0 ||
+        strcmp(name, "assert_false") == 0) {
+        FreyaType *condition;
+        if (expr->args.count < 1 || expr->args.count > 2) {
+            freya_checker_diag(checker, expr->span,
+                 "%s expects 1 or 2 argument(s), found %zu", name,
+                 expr->args.count);
+            return freya_checker_make_type(checker, FREYA_TYPE_VOID,
+                                           expr->span);
+        }
+        condition = freya_checker_check_expr(
+            checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
+        if (condition->kind != FREYA_TYPE_BOOL &&
+            condition->kind != FREYA_TYPE_ERROR) {
+            freya_checker_diag(checker, expr->span,
+                 "%s condition must be bool", name);
+        }
+        if (expr->args.count == 2) {
+            FreyaType *message = freya_checker_check_expr(
+                checker, *(FreyaExpr **)freya_vec_get(&expr->args, 1),
+                NULL);
+            if (message->kind != FREYA_TYPE_STRING &&
+                message->kind != FREYA_TYPE_ERROR) {
+                freya_checker_diag(checker, expr->span,
+                     "%s message must be string", name);
+            }
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_VOID,
+                                       expr->span);
     }
     if (strcmp(name, "abs") == 0 || strcmp(name, "sqrt") == 0 ||
         strcmp(name, "floor") == 0 || strcmp(name, "ceil") == 0) {

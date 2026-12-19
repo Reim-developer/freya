@@ -30,6 +30,7 @@ typedef struct {
     const FreyaVec *extra_type_params;
     FreyaVec lambdas; /* FreyaExpr* currently being checked */
     FreyaVec alias_stack; /* const char* */
+    FreyaCheckOptions options;
 } FreyaChecker;
 
 FreyaType *freya_checker_make_type(FreyaChecker *checker, FreyaTypeKind kind,
