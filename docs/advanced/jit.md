@@ -83,8 +83,8 @@ comparison, jumps including short-circuit forms, calls to
 scalar-signature functions, and return). Native frames hold 8-byte
 scalar slots and no heap references.
 
-The general path compiles every other function, whatever its
-signature and body: strings and interpolation, arrays, structs,
+The general path compiles every other function, including
+generator bodies, whatever its signature and body: strings and interpolation, arrays, structs,
 tuples, enums including `Option`, `Result`, and `?` propagation,
 maps and sets, closures and captured `var` cells, method calls
 with `var self` writeback, iterator adapters, core methods,
@@ -95,13 +95,23 @@ variadic arguments compile to ordinary positional calls and do not
 affect eligibility. Monomorphized generic instantiations compile
 like any other function.
 
-The one ineligible form is a generator body. `YIELD` suspends a
-frame and a later pull resumes it, which a native frame cannot
-do, so generator functions stay on the VM. Scalar and heap
-functions a generator calls still compile on their own, and
-pulling a generator from native code (directly or through an
-adapter) keeps the shared call-depth limit and ownership rules.
-Eligibility also rejects corrupt bytecode (bad operands, jump
+Generator bodies compile on the general path as native state
+machines. Pulls count toward the compilation threshold, so a
+generator that becomes hot mid-life resumes natively from exactly
+the state the VM suspended. The resume entry dispatches on the
+saved bytecode offset after the suspending `YIELD`; `YIELD`
+itself calls a helper that records the yielded value and the
+resume offset and exits through the native epilogue, leaving the
+locals and operand stack owned in the heap frame buffer. While
+suspended, those slots are the generator's saved stack in the
+heap graph, so they are ordinary owned references and cycle
+collector roots: dropping a suspended generator releases its
+locals deterministically, and a cycle through its locals is
+collected after the drop, exactly as on the VM. Pulling a
+generator that is already running is the same runtime error in
+both modes, and errors, `std.exit`, and the shared 256-call
+depth limit behave identically.
+Eligibility rejects corrupt bytecode (bad operands, jump
 targets that are not instruction boundaries, inconsistent operand
 stack depths, paths that fall off the chunk) and frames beyond
 the size limits (1024 parameters or captures, 4096 locals, 8192

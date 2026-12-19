@@ -490,6 +490,26 @@ FreyaJitCode *freya_jit_compile_general(
     freya_a64_mov_reg(&gen, FRAME, 1);
     freya_a64_ldr(&gen, SLOTS, FRAME, 0);
     freya_a64_ldr(&gen, TOP, FRAME, 8);
+    if (function->is_generator) {
+        /* Resume dispatch, mirroring general.c: a suspended
+           generator re-enters with resume_offset set to the
+           instruction after the suspending YIELD; the first
+           pull has offset 0 and falls through. */
+        size_t scan = 0;
+        freya_a64_ldr(&gen, 9, FRAME, 96);
+        while (scan < chunk->count) {
+            if ((FreyaOpcode)chunk->code[scan] ==
+                FREYA_OPCODE_YIELD) {
+                size_t over;
+                freya_a64_mov_imm64(&gen, 10, scan + 1);
+                freya_a64_cmp_reg(&gen, 9, 10);
+                over = freya_a64_b_cond(&gen, FREYA_A64_NE);
+                freya_a64_b_to(&gen, scan + 1);
+                freya_a64_patch_here(&gen, over);
+            }
+            scan += freya_bytecode_instruction_length(chunk, scan);
+        }
+    }
 
     while (ip < chunk->count) {
         FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
@@ -941,6 +961,13 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_RETURN:
             emit_helper_call(&gen, (uintptr_t)&freya_jit_op_return, 0,
                              offset, locals, depth);
+            freya_a64_b_to(&gen, SIZE_MAX);
+            break;
+        case FREYA_OPCODE_YIELD:
+            /* Suspend, mirroring general.c. */
+            emit_helper_call(&gen, (uintptr_t)&freya_jit_op_yield,
+                             (uint64_t)(offset + 1), offset, locals,
+                             depth);
             freya_a64_b_to(&gen, SIZE_MAX);
             break;
         case FREYA_OPCODE_CALL:

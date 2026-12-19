@@ -7,10 +7,11 @@
 
 /* Eligibility and validation for both JIT paths.
  *
- * The scalar path accepts only the scalar subset (see jit.h). The
- * general path accepts every opcode except YIELD: a generator body
- * must suspend and resume, which native code cannot do, so generator
- * functions stay on the VM and functions they call still compile.
+ * The scalar path accepts only the scalar subset (see jit.h) and
+ * never a generator. The general path accepts every opcode,
+ * including YIELD: a generator body compiles as a native state
+ * machine whose resume entry dispatches on the saved bytecode
+ * offset after the suspending YIELD (see jit.h).
  *
  * Validation is a dataflow over instruction boundaries: every
  * reachable instruction gets one operand-stack depth, jump targets
@@ -583,6 +584,12 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         break;
     }
     case FREYA_OPCODE_YIELD:
+        if (analyze->scalar_only || !function->is_generator) {
+            return 0;
+        }
+        need = 1;
+        delta = -1;
+        break;
     default:
         return 0;
     }
@@ -605,7 +612,8 @@ static int analyze_path(const FreyaCompiledProgram *program,
     size_t max_depth = 0;
     size_t ip;
     int ok = 0;
-    if (function->is_generator || function->arity > 1024 ||
+    if ((scalar_only && function->is_generator) ||
+        function->arity > 1024 ||
         function->capture_count > 1024 ||
         function->arity + function->capture_count >
             function->max_locals ||

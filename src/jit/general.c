@@ -555,6 +555,26 @@ FreyaJitCode *freya_jit_compile_general(
 #endif
     EMIT(&gen, 0x4d, 0x8b, 0x75, 0x00); /* mov r14, [r13] */
     EMIT(&gen, 0x4d, 0x8b, 0x65, 0x08); /* mov r12, [r13+8] */
+    if (function->is_generator) {
+        /* Resume dispatch: a suspended generator re-enters here
+           with resume_offset set to the instruction after the
+           YIELD that suspended it; the first pull has offset 0
+           and falls through. The heap slots already hold the
+           locals and operand stack exactly as the suspending
+           pull left them. */
+        size_t scan = 0;
+        while (scan < chunk->count) {
+            if ((FreyaOpcode)chunk->code[scan] ==
+                FREYA_OPCODE_YIELD) {
+                EMIT(&gen, 0x49, 0x81, 0x7d, 0x60);
+                /* cmp qword [r13+96], resume */
+                freya_emit_u32(&gen.code, (uint32_t)(scan + 1));
+                EMIT(&gen, 0x0f, 0x84); /* je resume */
+                freya_jit_emit_jump_to(&gen, scan + 1);
+            }
+            scan += freya_bytecode_instruction_length(chunk, scan);
+        }
+    }
 
     while (ip < chunk->count) {
         FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
@@ -1078,6 +1098,17 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_RETURN:
             emit_helper_call(&gen, (uintptr_t)&freya_jit_op_return,
                              0, offset, locals, depth);
+            EMIT(&gen, 0xe9);
+            freya_jit_emit_jump_to(&gen, SIZE_MAX);
+            break;
+        case FREYA_OPCODE_YIELD:
+            /* Suspend: the helper moves the yielded value into
+               the frame and records the resume offset; exit
+               through the epilogue, leaving locals and operand
+               slots owned in the heap buffer for the next pull. */
+            emit_helper_call(&gen, (uintptr_t)&freya_jit_op_yield,
+                             (uint64_t)(offset + 1), offset, locals,
+                             depth);
             EMIT(&gen, 0xe9);
             freya_jit_emit_jump_to(&gen, SIZE_MAX);
             break;

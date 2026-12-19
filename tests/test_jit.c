@@ -510,14 +510,15 @@ static void test_eligibility_boundaries(void) {
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_SCALAR, scalar_kind);
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_GENERAL, heap_kind);
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_GENERAL, text_kind);
+    /* Generator bodies compile on the general path as native
+       state machines; YIELD is never scalar. */
+    TEST_ASSERT_EQUAL_INT(FREYA_JIT_GENERAL, gen_kind);
 #else
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_NONE, scalar_kind);
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_NONE, heap_kind);
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_NONE, text_kind);
-#endif
-    /* Generator bodies are the one ineligible form on every
-       platform: YIELD suspends a frame native code cannot resume. */
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_NONE, gen_kind);
+#endif
     freya_compiled_program_free(compiled);
     freya_arena_free(arena);
 }
@@ -767,9 +768,9 @@ static void test_heap_sized_char_range_slice(void) {
 }
 
 static void test_heap_generator_callee(void) {
-    /* The generator body stays on the VM; the heap function it
-       calls compiles, and pulling through adapters from native
-       code keeps one depth limit and ownership discipline. */
+    /* The generator body and the heap function it calls both
+       compile; pulling through adapters from native code keeps
+       one depth limit and ownership discipline. */
     expect_heap_differential(
         "function label(n: int) -> string:\n"
         "\treturn \"v{n}\"\n"

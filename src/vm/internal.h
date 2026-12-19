@@ -73,6 +73,10 @@ int freya_vm_find_substring(const char *haystack,
 int freya_vm_scalar_equal(const FreyaValue *left, const FreyaValue *right);
 void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count);
 void freya_vm_maybe_compile(FreyaVm *vm, size_t index);
+/* Translates a recorded JIT error (overflow, division by zero,
+   recursion limit) into a diagnostic exactly once; a no-op for
+   FREYA_JIT_OK and for failures the VM already recorded. */
+void freya_vm_translate_jit_error(FreyaVm *vm);
 int64_t freya_vm_invoke_native(FreyaVm *vm, size_t index,
                                const int64_t *args);
 

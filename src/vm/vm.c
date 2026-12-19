@@ -193,6 +193,19 @@ static const char *jit_error_message(int code) {
     }
 }
 
+void freya_vm_translate_jit_error(Vm *vm) {
+    if (vm->jit_ctx.error_code != FREYA_JIT_OK &&
+        vm->jit_ctx.error_code != FREYA_JIT_ERROR_VM_FAILED &&
+        !vm->failed) {
+        const FreyaCompiledFunction *function =
+            &vm->program->functions[vm->jit_ctx.error_function];
+        runtime_error_at(
+            vm, function,
+            function->chunk.spans[vm->jit_ctx.error_offset],
+            jit_error_message(vm->jit_ctx.error_code));
+    }
+}
+
 /* Enters native code. Caller has checked the depth limit; this
    accounts the native frame and translates a recorded JIT error
    into a diagnostic exactly once. */
@@ -206,16 +219,7 @@ int64_t freya_vm_invoke_native(Vm *vm, size_t index, const int64_t *args) {
     }
     result = entry(&vm->jit_ctx, args);
     vm->call_depth--;
-    if (vm->jit_ctx.error_code != FREYA_JIT_OK &&
-        vm->jit_ctx.error_code != FREYA_JIT_ERROR_VM_FAILED &&
-        !vm->failed) {
-        const FreyaCompiledFunction *function =
-            &vm->program->functions[vm->jit_ctx.error_function];
-        runtime_error_at(
-            vm, function,
-            function->chunk.spans[vm->jit_ctx.error_offset],
-            jit_error_message(vm->jit_ctx.error_code));
-    }
+    freya_vm_translate_jit_error(vm);
     return result;
 }
 
@@ -335,16 +339,7 @@ static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
     vm->stack_capacity = saved_capacity;
     vm->frame_count = saved_frames;
     vm->call_depth = saved_depth;
-    if (vm->jit_ctx.error_code != FREYA_JIT_OK &&
-        vm->jit_ctx.error_code != FREYA_JIT_ERROR_VM_FAILED &&
-        !vm->failed) {
-        const FreyaCompiledFunction *function =
-            &vm->program->functions[vm->jit_ctx.error_function];
-        runtime_error_at(
-            vm, function,
-            function->chunk.spans[vm->jit_ctx.error_offset],
-            jit_error_message(vm->jit_ctx.error_code));
-    }
+    freya_vm_translate_jit_error(vm);
     return result;
 }
 
@@ -437,9 +432,10 @@ int freya_vm_enter_function(Vm *vm, size_t index, size_t argc,
     }
     vm->call_counts[index]++;
     if (callee->is_generator) {
-        /* Calling a generator never runs its body and never enters
-           native code: it packages the arguments (and captures) as a
-           suspended Iterator value. */
+        /* Calling a generator never runs its body: it packages
+           the arguments (and captures) as a suspended Iterator
+           value. The body compiles on the general path once
+           pulls make it hot; see vm_generator.c. */
         freya_vm_make_generator(vm, index, argc, closure_env);
         return 1;
     }

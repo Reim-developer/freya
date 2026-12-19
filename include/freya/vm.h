@@ -76,6 +76,18 @@ typedef struct {
     FreyaValue result;
     int returned;
     size_t *count_ptr;
+    /* Generator state-machine fields (general path only).
+       resume_offset is the bytecode offset native code dispatches
+       to on entry: 0 for an ordinary call or a generator's first
+       pull, otherwise the offset just after the YIELD that
+       suspended it. suspended and yield_value are set by the
+       YIELD helper when a pull returns a value; the locals and
+       operand slots below sp stay in the heap buffer and become
+       the suspended generator's owned stack. Field offsets:
+       resume_offset 96, suspended 104, yield_value 112. */
+    size_t resume_offset;
+    int suspended;
+    FreyaValue yield_value;
 } FreyaJitFrame;
 
 typedef int (*FreyaJitGeneralEntry)(FreyaJitContext *context,

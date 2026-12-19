@@ -210,6 +210,14 @@ static inline void freya_jit_jump_targets(const FreyaChunk *chunk,
                 is_target[target] = 1;
             }
         }
+        if ((FreyaOpcode)chunk->code[ip] == FREYA_OPCODE_YIELD &&
+            ip + 1 < chunk->count) {
+            /* A generator resume enters at the instruction after
+               YIELD, so it is an entry target exactly like a jump
+               target: peephole fusions must not consume it as a
+               non-first instruction. */
+            is_target[ip + 1] = 1;
+        }
         ip += freya_bytecode_instruction_length(chunk, ip);
     }
 }
