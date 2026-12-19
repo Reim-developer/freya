@@ -108,6 +108,82 @@ path that is neither a `.frey` file nor a directory. Discovery,
 order, setup and teardown, output capture, and the summary format
 are specified in [Native testing](advanced/testing.md).
 
+## freya fmt
+
+```sh
+freya fmt main.frey
+freya fmt --check main.frey lib.frey
+```
+
+Formats each file into the canonical layout, in the shape of
+`rustfmt`: tab indentation by block depth, canonical spacing
+between tokens, comments preserved in place, blank lines collapsed
+to one, and a final newline. Logical lines are preserved as
+written; the formatter never joins or splits a line, so formatting
+cannot change what a program does, and it is idempotent: formatting
+formatted source returns it unchanged. Without `--check`, files
+whose formatting differs are rewritten in place. With `--check`,
+nothing is written, each unformatted file is named on stdout, and
+the exit status is 1 when any file is not formatted, which makes it
+usable as a CI gate. A file that does not lex is reported with its
+diagnostic and left untouched.
+
+## freya repl
+
+```text
+$ freya repl
+>>> let x: int = 40
+>>> x + 2
+42
+>>> function double(n: int) -> int:
+...     return n * 2
+... end
+>>> double(x)
+80
+```
+
+An interactive session in the shape of the Python REPL.
+Declarations (functions, structs, imports, and the rest) and
+bindings persist across inputs, a bare expression prints its
+value, and a multiline block continues with the `...` prompt
+until its `end`. An input that fails to check or run is reported
+and not committed, so the session continues from the last good
+state. Prompts appear only on a terminal; piped input runs
+without them. The session is kept as source and re-executed as a
+whole for each input, showing only the new output, so bindings
+have exactly the language's own semantics. The cost of that model
+is honest: side effects outside stdout, such as writing a file,
+repeat on later inputs.
+
+## freya debug
+
+```text
+$ freya debug main.frey
+main.frey:6 in main
+(freya-db) break 3
+breakpoint at line 3
+(freya-db) continue
+main.frey:3 in add
+(freya-db) locals
+  $0 = 20
+  $1 = 22
+  $2 = 42
+(freya-db) continue
+42
+```
+
+Runs the program on the bytecode VM under a pdb-style command
+loop. The JIT is disabled while debugging, so every source line
+is observable; semantics are otherwise identical. Execution
+pauses at the first line of `main`. Commands are `break <line>`,
+`step` (into calls), `next` (over calls), `continue`, `locals`,
+`print <slot>`, and `quit`, with the one-letter forms `b`, `s`,
+`n`, `c`, `l`, `p`, `q`. Local slots are numbered rather than
+named: compiled functions do not retain local names. End of input
+quits, as in pdb. The underlying mechanism is a VM hook invoked
+at every source-line change, exposed to embedders as
+`FreyaVmOptions.debug_hook` in `freya/vm.h`.
+
 ## Building and installing
 
 ```sh
@@ -130,3 +206,4 @@ static libraries under `lib/`, the public headers under
 ---
 
 Previous: [std/testing](stdlib/testing.md) | Next: [Native testing](advanced/testing.md)
+

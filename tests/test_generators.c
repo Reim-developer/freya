@@ -1,3 +1,4 @@
+#include "freya/gc.h"
 #include "freya/jit.h"
 #include "freya/value.h"
 #include "test_util.h"
@@ -366,9 +367,201 @@ static void test_bare_return_and_match_yield(void) {
         "21\n");
 }
 
+/* Forced-JIT (threshold 1) versus no-JIT must agree on status,
+   stdout, and diagnostics, and the generator body itself must
+   compile on supported platforms. */
+static void expect_jit_differential(const char *source) {
+    RunResult jit = run_source_options(source, 1, 1);
+    RunResult vm = run_source_options(source, 0, 1);
+    TEST_ASSERT_EQUAL_INT(vm.status, jit.status);
+    TEST_ASSERT_EQUAL_STRING(vm.output, jit.output);
+    TEST_ASSERT_EQUAL_STRING(vm.diagnostics, jit.diagnostics);
+#if FREYA_JIT_SUPPORTED
+    TEST_ASSERT_TRUE_MESSAGE(jit.stats.jit_compiled >= 1,
+                             "generator body did not compile");
+    TEST_ASSERT_TRUE(jit.stats.jit_calls >= 1);
+#endif
+}
+
+static void test_jit_generator_state_machine(void) {
+    /* Heap locals, operand temporaries, nested generators,
+       closures, adapters, and an infinite generator with take,
+       all resumed natively after every yield. */
+    expect_jit_differential(
+        "generator function inner(n: int) -> Iterator<string>:\n"
+        "\tlet held: string[] = [\"a\" + \"b\", \"c\"]\n"
+        "\tvar i: int = 0\n"
+        "\twhile true:\n"
+        "\t\tyield held[0] + \"{i}\"\n"
+        "\t\ti += 1\n"
+        "\t\tif i >= n:\n"
+        "\t\t\treturn\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n"
+        "generator function outer() -> Iterator<int>:\n"
+        "\tvar total: int = 0\n"
+        "\tfor s: string in inner(100):\n"
+        "\t\ttotal += len(s)\n"
+        "\t\tyield total\n"
+        "\tend\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(outer().take(4).sum())\n"
+        "\tprint(inner(3).collect().join(\",\"))\n"
+        "end\n");
+    expect_jit_differential(
+        "function main() -> void:\n"
+        "\tvar base: int = 10\n"
+        "\tlet g: fn(int) -> Iterator<int> = generator fn(n: int) "
+        "-> Iterator<int>:\n"
+        "\t\tfor i: int in 0..n:\n"
+        "\t\t\tbase += 1\n"
+        "\t\t\tyield base * 100 + i\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tprint(g(3).sum())\n"
+        "\tprint(base)\n"
+        "end\n");
+}
+
+static void test_jit_generator_errors_and_reentrancy(void) {
+    /* A native arithmetic error after a yield, a helper error
+       after a yield, and a reentrant pull of a running native
+       generator all match the VM exactly. */
+    expect_jit_differential(
+        "generator function bad() -> Iterator<int>:\n"
+        "\tyield 1\n"
+        "\tvar big: int = 9223372036854775807\n"
+        "\tyield big + 1\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tfor x: int in bad():\n"
+        "\t\tprint(x)\n"
+        "\tend\n"
+        "end\n");
+    expect_jit_differential(
+        "generator function bad() -> Iterator<int>:\n"
+        "\tyield 1\n"
+        "\tlet xs: int[] = [1]\n"
+        "\tyield xs[9]\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(bad().sum())\n"
+        "end\n");
+    expect_jit_differential(
+        "function main() -> void:\n"
+        "\tvar holder: Iterator<int> = "
+        "[0].map(fn(x: int) -> int => x)\n"
+        "\tlet selfish: fn() -> Iterator<int> = generator fn() "
+        "-> Iterator<int>:\n"
+        "\t\tyield 1\n"
+        "\t\tprint(holder.sum())\n"
+        "\t\tyield 2\n"
+        "\tend\n"
+        "\tholder = selfish()\n"
+        "\tfor x: int in holder:\n"
+        "\t\tprint(x)\n"
+        "\tend\n"
+        "end\n");
+}
+
+static void test_jit_generator_gc_drop_and_cycle(void) {
+    /* Aggressive collection while a native generator is
+       suspended: its heap locals are owned roots, and dropping
+       it after take() releases them deterministically. */
+    const char *words =
+        "generator function words() -> Iterator<string>:\n"
+        "\tlet held: string[] = [\"x\" + \"y\"]\n"
+        "\twhile true:\n"
+        "\t\tyield held[0]\n"
+        "\tend\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(words().take(3).collect().join(\",\"))\n"
+        "\tvar i: int = 0\n"
+        "\twhile i < 5000:\n"
+        "\t\tlet s: string = \"churn\" + \"x\"\n"
+        "\t\ti += len(s)\n"
+        "\tend\n"
+        "\tprint(i)\n"
+        "end\n";
+    /* A cycle through a suspended native generator's locals is
+       collected after the last external reference drops. */
+    const char *cycle =
+        "function main() -> void:\n"
+        "\tvar holder: Iterator<int> = "
+        "[0].map(fn(x: int) -> int => x)\n"
+        "\tlet make: fn() -> Iterator<int> = generator fn() "
+        "-> Iterator<int>:\n"
+        "\t\tlet cycle: Iterator<int>[] = [holder]\n"
+        "\t\tyield len(cycle)\n"
+        "\t\tyield 99\n"
+        "\tend\n"
+        "\tholder = make()\n"
+        "\tprint(holder.take(1).sum())\n"
+        "\tholder = [0].map(fn(x: int) -> int => x)\n"
+        "\tvar i: int = 0\n"
+        "\twhile i < 20000:\n"
+        "\t\tlet s: string = \"churn\" + \"x\"\n"
+        "\t\ti += len(s)\n"
+        "\tend\n"
+        "\tprint(i)\n"
+        "end\n";
+    size_t baseline = freya_runtime_live_objects();
+    size_t previous = freya_gc_set_root_threshold(1);
+    RunResult jit = run_source_options(words, 1, 1);
+    freya_gc_set_root_threshold(previous);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("xy,xy,xy\n5004\n", jit.output);
+#if FREYA_JIT_SUPPORTED
+    TEST_ASSERT_TRUE(jit.stats.jit_compiled >= 2);
+#endif
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline,
+                                   freya_runtime_live_objects(),
+                                   "heap objects leaked under JIT GC");
+    baseline = freya_runtime_live_objects();
+    jit = run_source_options(cycle, 1, 1);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("1\n20004\n", jit.output);
+#if FREYA_JIT_SUPPORTED
+    TEST_ASSERT_TRUE(jit.stats.jit_compiled >= 1);
+#endif
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline,
+                                   freya_runtime_live_objects(),
+                                   "cycle through native generator "
+                                   "locals leaked");
+    expect_jit_differential(words);
+    expect_jit_differential(cycle);
+}
+
+static void test_jit_generator_compiles_mid_life(void) {
+    /* Pulls count toward the threshold: the first pulls run on
+       the VM, then the suspended state resumes natively. */
+    const char *source =
+        "generator function count_up(limit: int) "
+        "-> Iterator<int>:\n"
+        "\tvar i: int = 0\n"
+        "\twhile i < limit:\n"
+        "\t\tyield i * i\n"
+        "\t\ti += 1\n"
+        "\tend\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(count_up(20).sum())\n"
+        "end\n";
+    RunResult jit = run_source_options(source, 1, 5);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("2470\n", jit.output);
+#if FREYA_JIT_SUPPORTED
+    TEST_ASSERT_TRUE(jit.stats.jit_compiled >= 1);
+    TEST_ASSERT_TRUE(jit.stats.jit_calls >= 1);
+#endif
+}
+
 static void test_jit_differential(void) {
-    /* Generators and YIELD never compile natively; a hot scalar
-       callee still does, with identical observable behavior. */
+    /* The generator body and a hot scalar callee both compile
+       natively, with identical observable behavior. */
     const char *source =
         "function hot(n: int) -> int:\n"
         "\tvar total: int = 0\n"
@@ -389,7 +582,7 @@ static void test_jit_differential(void) {
         "\tend\n"
         "\tprint(mixed().sum())\n"
         "end\n";
-    RunResult jitted = run_source_options(source, 1, 100);
+    RunResult jitted = run_source_options(source, 1, 1);
     RunResult plain = run_source_options(source, 0, 100);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jitted.status,
                                   jitted.diagnostics);
@@ -397,7 +590,8 @@ static void test_jit_differential(void) {
     TEST_ASSERT_EQUAL_STRING("4995\n", jitted.output);
     TEST_ASSERT_EQUAL_STRING(plain.output, jitted.output);
 #if FREYA_JIT_SUPPORTED
-    TEST_ASSERT_TRUE(jitted.stats.jit_compiled >= 1);
+    /* hot, mixed, and main all compile at threshold 1. */
+    TEST_ASSERT_TRUE(jitted.stats.jit_compiled >= 2);
 #else
     /* Unsupported platform: the differential still holds and
        nothing compiles natively. */
@@ -421,6 +615,10 @@ int main(void) {
     RUN_TEST(test_exit_inside_generator);
     RUN_TEST(test_hostile_declarations);
     RUN_TEST(test_bare_return_and_match_yield);
+    RUN_TEST(test_jit_generator_state_machine);
+    RUN_TEST(test_jit_generator_errors_and_reentrancy);
+    RUN_TEST(test_jit_generator_gc_drop_and_cycle);
+    RUN_TEST(test_jit_generator_compiles_mid_life);
     RUN_TEST(test_jit_differential);
     return UNITY_END();
 }

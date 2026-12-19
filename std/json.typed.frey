@@ -6,7 +6,7 @@
 # this one. Parsing and stringifying run in yyjson behind the
 # std.json_parse and std.json_stringify primitives; this module
 # is the user-facing typed declaration of that native surface.
-# Import with: import "std/json.typed.freya" as json_native
+# Import with: import "std/json.typed.frey" as json_native
 
 pub function parse(text: string) -> Result<JsonValue, string>:
 	return std.json_parse(text)

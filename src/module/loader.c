@@ -39,6 +39,11 @@ typedef struct {
     FreyaVec modules; /* Module */
     FreyaVec stack;   /* size_t module indices on the import path */
     int failed;
+    /* Entry source supplied in memory (the REPL), or NULL to read
+       the entry file. Imports still resolve from disk, relative
+       to the entry name's directory. */
+    const char *entry_source;
+    size_t entry_source_length;
 } Loader;
 
 static char *read_file(const char *path, size_t *length) {
@@ -511,12 +516,9 @@ static const char *unique_qualifier(Loader *loader, const char *hint) {
 
 static int has_frey_suffix(const char *path) {
     size_t length = strlen(path);
-    if (length > 5 && strcmp(path + length - 5, ".frey") == 0) {
-        return 1;
-    }
-    /* Typed stubs for native std hot paths: std/json.typed.freya. */
-    return length > 12 &&
-           strcmp(path + length - 12, ".typed.freya") == 0;
+    /* Typed stubs for native std hot paths (std/json.typed.frey)
+       end in .frey like every other source file. */
+    return length > 5 && strcmp(path + length - 5, ".frey") == 0;
 }
 
 static int load_module(Loader *loader, const char *path,
@@ -566,7 +568,16 @@ static int load_module(Loader *loader, const char *path,
         }
     }
 
-    source = read_file(path, &length);
+    if (importer_path == NULL && loader->entry_source != NULL) {
+        length = loader->entry_source_length;
+        source = (char *)malloc(length + 1);
+        if (source != NULL) {
+            memcpy(source, loader->entry_source, length);
+            source[length] = '\0';
+        }
+    } else {
+        source = read_file(path, &length);
+    }
     if (source == NULL) {
         if (importer_path == NULL) {
             return -1; /* entry file: caller reports exit 2 */
@@ -624,7 +635,7 @@ static int load_module(Loader *loader, const char *path,
         if (!has_frey_suffix(import->path)) {
             loader->diags->current_file = path;
             freya_diag_add(loader->arena, loader->diags, import->span,
-                           "import path '%s' must end in .frey or .typed.freya",
+                           "import path '%s' must end in .frey",
                            import->path);
             loader->diags->current_file = NULL;
             loader->failed = 1;
@@ -1462,8 +1473,12 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
     }
 }
 
-int freya_load_program(FreyaArena *arena, const char *entry_path,
-                       FreyaProgram *program_out, FreyaDiagList *diags) {
+static int load_program_common(FreyaArena *arena,
+                               const char *entry_path,
+                               const char *entry_source,
+                               size_t entry_source_length,
+                               FreyaProgram *program_out,
+                               FreyaDiagList *diags) {
     Loader loader;
     size_t entry_index = 0;
     size_t i;
@@ -1472,6 +1487,8 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
     loader.arena = arena;
     loader.diags = diags;
     loader.failed = 0;
+    loader.entry_source = entry_source;
+    loader.entry_source_length = entry_source_length;
     freya_vec_init(&loader.modules, sizeof(Module));
     freya_vec_init(&loader.stack, sizeof(size_t));
     freya_vec_init(&program_out->imports, sizeof(FreyaImport));
@@ -1821,4 +1838,18 @@ int freya_load_program(FreyaArena *arena, const char *entry_path,
         return 1;
     }
     return 0;
+}
+
+int freya_load_program(FreyaArena *arena, const char *entry_path,
+                       FreyaProgram *program_out, FreyaDiagList *diags) {
+    return load_program_common(arena, entry_path, NULL, 0, program_out,
+                               diags);
+}
+
+int freya_load_program_source(FreyaArena *arena, const char *name,
+                              const char *source, size_t length,
+                              FreyaProgram *program_out,
+                              FreyaDiagList *diags) {
+    return load_program_common(arena, name, source, length,
+                               program_out, diags);
 }

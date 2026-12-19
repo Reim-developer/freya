@@ -16,6 +16,27 @@
 #define FREYA_JIT_WINDOWS 0
 #endif
 
+int freya_jit_analyze(const FreyaCompiledProgram *program,
+                      size_t function_index, FreyaJitKind *kind_out,
+                      size_t *max_stack_out, int32_t *depths);
+
+/* A scalar caller chunk with small leaf callees spliced in; see
+   inline.c for the rules and the diagnostic mapping. */
+typedef struct {
+    FreyaChunk chunk;
+    FreyaCompiledFunction function;
+    uint32_t *error_function;
+    uint32_t *error_offset;
+    uint8_t *inline_check;
+    size_t max_stack;
+} FreyaJitInlined;
+
+int freya_jit_inline_small_callees(const FreyaCompiledProgram *program,
+                                   size_t function_index,
+                                   size_t caller_max_stack,
+                                   FreyaJitInlined *out);
+void freya_jit_inlined_free(FreyaJitInlined *inlined);
+
 int freya_jit_scalar_signature(const FreyaCompiledFunction *function);
 uint16_t freya_jit_read_u16(const FreyaChunk *chunk, size_t offset);
 int32_t freya_jit_read_i32(const FreyaChunk *chunk, size_t offset);
@@ -28,14 +49,40 @@ struct FreyaJitCode {
     size_t max_stack;
     FreyaJitEntry entry;
     FreyaJitGeneralEntry general_entry;
+    /* Windows only: the RUNTIME_FUNCTION table registered with
+       RtlAddFunctionTable, inside the code mapping after the
+       code bytes, or NULL when no table is registered. */
+    void *unwind_table;
 };
+
+/* Which prologue shape generated code used, so platform.c can
+   build exact Windows unwind (.pdata/.xdata) information for it.
+   frame_bytes is the stack allocation in the prologue (scalar
+   paths and ARM64 general); epilog_offset is the native offset
+   of the epilogue's first register restore (ARM64 only). The
+   prologue instruction sequences themselves are documented at
+   each emitter and mirrored in platform.c. */
+typedef enum {
+    FREYA_JIT_UNWIND_NONE = 0,
+    FREYA_JIT_UNWIND_X64_SCALAR,
+    FREYA_JIT_UNWIND_X64_GENERAL,
+    FREYA_JIT_UNWIND_ARM64_SCALAR,
+    FREYA_JIT_UNWIND_ARM64_GENERAL
+} FreyaJitUnwindKind;
+
+typedef struct {
+    FreyaJitUnwindKind kind;
+    size_t frame_bytes;
+    size_t epilog_offset;
+} FreyaJitUnwind;
 
 /* Maps an emitted code buffer into W^X executable memory and wraps
    it as a code object, or returns NULL on allocation failure.
    Implemented in platform.c for each operating system. */
 FreyaJitCode *freya_jit_code_from_buffer(FreyaEmitBuffer *buffer,
                                          FreyaJitKind kind,
-                                         size_t max_stack);
+                                         size_t max_stack,
+                                         FreyaJitUnwind unwind);
 /* Releases the executable mapping; implemented in platform.c. */
 void freya_jit_code_release_mapping(FreyaJitCode *code);
 
@@ -50,7 +97,7 @@ FreyaJitCode *freya_jit_compile_general(
 /* Scalar-path ARM64 codegen; the caller proved eligibility. */
 FreyaJitCode *freya_jit_compile_scalar_arm64(
     const FreyaCompiledProgram *program, size_t function_index,
-    size_t max_stack);
+    size_t max_stack, const FreyaJitInlined *inlined);
 #endif
 
 #endif

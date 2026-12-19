@@ -76,6 +76,18 @@ typedef struct {
     FreyaValue result;
     int returned;
     size_t *count_ptr;
+    /* Generator state-machine fields (general path only).
+       resume_offset is the bytecode offset native code dispatches
+       to on entry: 0 for an ordinary call or a generator's first
+       pull, otherwise the offset just after the YIELD that
+       suspended it. suspended and yield_value are set by the
+       YIELD helper when a pull returns a value; the locals and
+       operand slots below sp stay in the heap buffer and become
+       the suspended generator's owned stack. Field offsets:
+       resume_offset 96, suspended 104, yield_value 112. */
+    size_t resume_offset;
+    int suspended;
+    FreyaValue yield_value;
 } FreyaJitFrame;
 
 typedef int (*FreyaJitGeneralEntry)(FreyaJitContext *context,
@@ -96,6 +108,27 @@ typedef struct {
     FreyaValue (*bits_value)(FreyaTypeKind kind, int64_t bits);
 } FreyaJitInterface;
 
+/* Debugger hook: invoked on the bytecode VM at every source-line
+   change in the innermost frame (entering a function counts).
+   locals borrows the frame's local slots, valid only during the
+   call. Return 0 to continue execution, 1 to stop the program
+   (the run then returns 0 with no diagnostic). The hook only
+   fires for VM frames, so a debugger disables the JIT; with no
+   hook set, execution pays one predictable branch per line
+   change check. */
+typedef struct {
+    const char *function_name;
+    const char *file;
+    size_t line;
+    size_t column;
+    size_t depth; /* call depth, 1 for main */
+    const FreyaValue *locals;
+    size_t local_count;
+} FreyaDebugEvent;
+
+typedef int (*FreyaDebugHook)(void *userdata,
+                              const FreyaDebugEvent *event);
+
 typedef struct {
     int jit_enabled;
     size_t jit_threshold;
@@ -106,6 +139,9 @@ typedef struct {
     /* Native compilation interface, or NULL for VM-only execution.
        jit_enabled has no effect without it. */
     const FreyaJitInterface *jit;
+    /* Debugger hook and its userdata, or NULL. */
+    FreyaDebugHook debug_hook;
+    void *debug_userdata;
 } FreyaVmOptions;
 
 typedef struct {

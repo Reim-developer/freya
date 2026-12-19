@@ -193,6 +193,19 @@ static const char *jit_error_message(int code) {
     }
 }
 
+void freya_vm_translate_jit_error(Vm *vm) {
+    if (vm->jit_ctx.error_code != FREYA_JIT_OK &&
+        vm->jit_ctx.error_code != FREYA_JIT_ERROR_VM_FAILED &&
+        !vm->failed) {
+        const FreyaCompiledFunction *function =
+            &vm->program->functions[vm->jit_ctx.error_function];
+        runtime_error_at(
+            vm, function,
+            function->chunk.spans[vm->jit_ctx.error_offset],
+            jit_error_message(vm->jit_ctx.error_code));
+    }
+}
+
 /* Enters native code. Caller has checked the depth limit; this
    accounts the native frame and translates a recorded JIT error
    into a diagnostic exactly once. */
@@ -206,16 +219,7 @@ int64_t freya_vm_invoke_native(Vm *vm, size_t index, const int64_t *args) {
     }
     result = entry(&vm->jit_ctx, args);
     vm->call_depth--;
-    if (vm->jit_ctx.error_code != FREYA_JIT_OK &&
-        vm->jit_ctx.error_code != FREYA_JIT_ERROR_VM_FAILED &&
-        !vm->failed) {
-        const FreyaCompiledFunction *function =
-            &vm->program->functions[vm->jit_ctx.error_function];
-        runtime_error_at(
-            vm, function,
-            function->chunk.spans[vm->jit_ctx.error_offset],
-            jit_error_message(vm->jit_ctx.error_code));
-    }
+    freya_vm_translate_jit_error(vm);
     return result;
 }
 
@@ -335,16 +339,7 @@ static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
     vm->stack_capacity = saved_capacity;
     vm->frame_count = saved_frames;
     vm->call_depth = saved_depth;
-    if (vm->jit_ctx.error_code != FREYA_JIT_OK &&
-        vm->jit_ctx.error_code != FREYA_JIT_ERROR_VM_FAILED &&
-        !vm->failed) {
-        const FreyaCompiledFunction *function =
-            &vm->program->functions[vm->jit_ctx.error_function];
-        runtime_error_at(
-            vm, function,
-            function->chunk.spans[vm->jit_ctx.error_offset],
-            jit_error_message(vm->jit_ctx.error_code));
-    }
+    freya_vm_translate_jit_error(vm);
     return result;
 }
 
@@ -437,9 +432,10 @@ int freya_vm_enter_function(Vm *vm, size_t index, size_t argc,
     }
     vm->call_counts[index]++;
     if (callee->is_generator) {
-        /* Calling a generator never runs its body and never enters
-           native code: it packages the arguments (and captures) as a
-           suspended Iterator value. */
+        /* Calling a generator never runs its body: it packages
+           the arguments (and captures) as a suspended Iterator
+           value. The body compiles on the general path once
+           pulls make it hot; see vm_generator.c. */
         freya_vm_make_generator(vm, index, argc, closure_env);
         return 1;
     }
@@ -549,7 +545,37 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
         const FreyaChunk *chunk = &frame->function->chunk;
         size_t offset = frame->ip;
         FreyaSpan span = chunk->spans[offset];
-        FreyaOpcode opcode = (FreyaOpcode)chunk->code[frame->ip++];
+        FreyaOpcode opcode;
+        if (vm->options.debug_hook != NULL &&
+            (frame->function != vm->debug_last_function ||
+             span.line != vm->debug_last_line ||
+             vm->frame_count != vm->debug_last_depth)) {
+            FreyaDebugEvent event;
+            vm->debug_last_function = frame->function;
+            vm->debug_last_line = span.line;
+            vm->debug_last_depth = vm->frame_count;
+            event.function_name = frame->function->name;
+            event.file = frame->function->file;
+            event.line = span.line;
+            event.column = span.column;
+            event.depth = vm->frame_count;
+            event.locals = vm->stack + frame->base;
+            event.local_count = frame->function->max_locals;
+            if (vm->options.debug_hook(vm->options.debug_userdata,
+                                       &event)) {
+                vm->exited = 1;
+                vm->exit_code = 0;
+                vm->failed = 1;
+                return;
+            }
+            /* The hook may have run Freya code of its own in a
+               future extension; re-read the frame. */
+            frame = &vm->frames[vm->frame_count - 1];
+            chunk = &frame->function->chunk;
+            offset = frame->ip;
+            span = chunk->spans[offset];
+        }
+        opcode = (FreyaOpcode)chunk->code[frame->ip++];
         switch (opcode) {
         case FREYA_OPCODE_CONST: {
             uint16_t index = freya_vm_read_u16(chunk, &frame->ip);
@@ -1158,6 +1184,8 @@ int freya_vm_run_test(FreyaArena *arena,
 int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
                  FreyaDiagList *diags, FILE *out) {
     FreyaVmOptions options;
+
+    memset(&options, 0, sizeof options);
     options.jit_enabled = 1;
     options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
     options.program_args = NULL;

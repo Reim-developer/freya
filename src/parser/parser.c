@@ -2519,7 +2519,8 @@ static void finish_constructor(Parser *parser, FreyaFunction *function,
         for (j = 0; j < function->params.count; j++) {
             const FreyaParam *param =
                 (const FreyaParam *)freya_vec_get(&function->params, j);
-            if (strcmp(param->name, field->name) == 0) {
+            if (param->name != NULL && field->name != NULL &&
+                strcmp(param->name, field->name) == 0) {
                 FreyaFieldInit init;
                 FreyaExpr *value =
                     new_expr(parser, FREYA_EXPR_NAME, param->span);

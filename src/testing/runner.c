@@ -282,6 +282,7 @@ static void run_file(const char *path, const FreyaTestOptions *options,
         {
             FreyaDiagList test_diags;
             FreyaVmOptions vm_options;
+            memset(&vm_options, 0, sizeof vm_options);
             FILE *capture = options->nocapture ? stdout : tmpfile();
             int result;
             if (capture == NULL) {

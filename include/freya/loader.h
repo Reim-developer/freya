@@ -18,4 +18,13 @@
 int freya_load_program(FreyaArena *arena, const char *entry_path,
                        FreyaProgram *program_out, FreyaDiagList *diags);
 
+/* The same load with the entry module's source supplied in memory
+   under a display name (the REPL session). Imports resolve from
+   disk exactly as for a file entry, relative to the name's
+   directory. Returns 0 or 1; there is no unreadable entry file. */
+int freya_load_program_source(FreyaArena *arena, const char *name,
+                              const char *source, size_t length,
+                              FreyaProgram *program_out,
+                              FreyaDiagList *diags);
+
 #endif

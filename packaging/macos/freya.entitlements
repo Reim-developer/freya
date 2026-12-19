@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime entitlements for the freya binary, whose JIT
+  allocates executable memory at runtime:
+
+  - com.apple.security.cs.allow-jit: permits MAP_JIT mappings,
+    the mechanism the ARM64 JIT uses on Apple Silicon.
+  - com.apple.security.cs.allow-unsigned-executable-memory:
+    permits the plain mmap/mprotect executable mapping the
+    x86-64 JIT uses, and the ARM64 fallback when MAP_JIT is
+    unavailable.
+
+  The release workflow signs bin/freya with these entitlements
+  under the hardened runtime (codesign, options runtime).
+
+  An ad-hoc identity ("-") produces a hardened-runtime binary
+  that runs locally; distribution outside the App Store also
+  requires a Developer ID identity and notarization, which need
+  an Apple Developer account. Without these entitlements a
+  hardened-runtime binary still runs: executable-memory
+  allocation fails and every function falls back to the VM.
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+	<true/>
+</dict>
+</plist>

@@ -78,10 +78,14 @@ static int32_t local_disp(size_t slot) {
 
 static void emit_error_stub(FreyaJitCodegen *gen, FreyaJitError error,
                             size_t bc_offset) {
+    uint32_t error_function;
+    uint32_t error_offset;
+    freya_jit_error_site(gen, bc_offset, &error_function,
+                         &error_offset);
     FREYA_JIT_EMIT(gen, 0xc7, 0x43, 0x0c);             /* mov [rbx+12], func */
-    freya_emit_u32(&gen->code, (uint32_t)gen->function_index);
+    freya_emit_u32(&gen->code, error_function);
     FREYA_JIT_EMIT(gen, 0xc7, 0x43, 0x10);             /* mov [rbx+16], offset */
-    freya_emit_u32(&gen->code, (uint32_t)bc_offset);
+    freya_emit_u32(&gen->code, error_offset);
     FREYA_JIT_EMIT(gen, 0xc7, 0x43, 0x08);             /* mov [rbx+8], code */
     freya_emit_u32(&gen->code, (uint32_t)error);
     FREYA_JIT_EMIT(gen, 0x31, 0xc0);                   /* xor eax, eax */
@@ -387,9 +391,11 @@ static int try_hot_update(FreyaJitCodegen *gen,
 
 static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
                                     size_t function_index,
-                                    size_t max_stack) {
+                                    size_t max_stack,
+                                    const FreyaJitInlined *inlined) {
     const FreyaCompiledFunction *function =
-        &program->functions[function_index];
+        inlined != NULL ? &inlined->function
+                        : &program->functions[function_index];
     const FreyaChunk *chunk = &function->chunk;
     FreyaJitCodegen gen;
     size_t frame_bytes;
@@ -414,6 +420,11 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
         free(slot_reg);
         free(is_target);
         return NULL;
+    }
+    if (inlined != NULL) {
+        gen.error_function = inlined->error_function;
+        gen.error_offset = inlined->error_offset;
+        max_stack = inlined->max_stack;
     }
     frame_bytes = (function->max_locals + max_stack + 2) * 8;
     frame_bytes = (frame_bytes + 15) & ~(size_t)15;
@@ -847,6 +858,11 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
             freya_emit_u32(&gen.code, 256);
             emit_cond_error(&gen, 0x83,
                             FREYA_JIT_ERROR_RECURSION_LIMIT, offset);
+            if (inlined != NULL && inlined->inline_check[offset]) {
+                /* Inlined leaf callee: the depth check above is
+                   the whole call; the body follows inline. */
+                break;
+            }
             FREYA_JIT_EMIT(&gen, 0x48, 0x8b, 0x43, 0x20); /* mov rax, [rbx+32] */
             FREYA_JIT_EMIT(&gen, 0x48, 0x8b, 0x80);       /* mov rax, [rax+callee*8] */
             freya_emit_u32(&gen.code, (uint32_t)callee * 8);
@@ -877,14 +893,18 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
             FREYA_JIT_EMIT(&gen, 0x41, 0xb9);           /* mov r9d, caller */
             freya_emit_u32(&gen.code, (uint32_t)function_index);
             FREYA_JIT_EMIT(&gen, 0xc7, 0x44, 0x24, 0x20); /* mov [rsp+32], offset */
-            freya_emit_u32(&gen.code, (uint32_t)offset);
+            freya_emit_u32(&gen.code, gen.error_offset != NULL
+                                          ? gen.error_offset[offset]
+                                          : (uint32_t)offset);
 #else
             FREYA_JIT_EMIT(&gen, 0xba);                 /* mov edx, callee */
             freya_emit_u32(&gen.code, callee);
             FREYA_JIT_EMIT(&gen, 0xb9);                 /* mov ecx, caller */
             freya_emit_u32(&gen.code, (uint32_t)function_index);
             FREYA_JIT_EMIT(&gen, 0x41, 0xb8);           /* mov r8d, offset */
-            freya_emit_u32(&gen.code, (uint32_t)offset);
+            freya_emit_u32(&gen.code, gen.error_offset != NULL
+                                          ? gen.error_offset[offset]
+                                          : (uint32_t)offset);
 #endif
             freya_jit_emit_mov_rax_imm64(
                 &gen, (uint64_t)(uintptr_t)&freya_jit_call_helper);
@@ -936,8 +956,13 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
         FREYA_JIT_EMIT(&gen, 0xc3);                     /* ret */
         freya_jit_codegen_patch(&gen, epilogue);
     }
-    code = freya_jit_code_from_buffer(&gen.code, FREYA_JIT_SCALAR,
-                                      max_stack);
+    {
+        FreyaJitUnwind unwind = {FREYA_JIT_UNWIND_X64_SCALAR,
+                                 frame_bytes, 0};
+        code = freya_jit_code_from_buffer(&gen.code,
+                                          FREYA_JIT_SCALAR,
+                                          max_stack, unwind);
+    }
     freya_jit_codegen_free(&gen);
     free(slot_reg);
     free(is_target);
@@ -965,12 +990,22 @@ FreyaJitCode *freya_jit_compile(const FreyaCompiledProgram *program,
         return NULL;
     }
     if (kind == FREYA_JIT_SCALAR) {
+        FreyaJitInlined inlined;
+        const FreyaJitInlined *inlined_ptr = NULL;
+        if (freya_jit_inline_small_callees(program, function_index,
+                                           max_stack, &inlined)) {
+            inlined_ptr = &inlined;
+        }
 #if FREYA_JIT_X86_64
-        code = compile_scalar(program, function_index, max_stack);
+        code = compile_scalar(program, function_index, max_stack,
+                              inlined_ptr);
 #else
         code = freya_jit_compile_scalar_arm64(program, function_index,
-                                              max_stack);
+                                              max_stack, inlined_ptr);
 #endif
+        if (inlined_ptr != NULL) {
+            freya_jit_inlined_free(&inlined);
+        }
     } else {
         code = freya_jit_compile_general(program, function_index,
                                          max_stack, depths);
@@ -999,6 +1034,10 @@ freya_jit_code_general_entry(const FreyaJitCode *code) {
 
 size_t freya_jit_code_max_stack(const FreyaJitCode *code) {
     return code == NULL ? 0 : code->max_stack;
+}
+
+int freya_jit_code_has_unwind(const FreyaJitCode *code) {
+    return code != NULL && code->unwind_table != NULL;
 }
 
 void freya_jit_code_free(FreyaJitCode *code) {

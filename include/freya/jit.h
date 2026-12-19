@@ -57,12 +57,15 @@
  * owned references are the roots, and trial deletion preserves
  * anything they reach.
  *
- * The one ineligible form is a generator body: YIELD suspends and
- * later resumes, which a native frame cannot do, so generator
- * functions stay on the VM. Functions a generator calls still
- * compile on their own. There is no partial native execution and no
- * deoptimization. Calls cross the boundary in both directions under
- * one shared limit of 256 nested calls.
+ * Generator bodies compile on the general path as native state
+ * machines: the resume entry dispatches on the saved bytecode
+ * offset after the suspending YIELD, the YIELD helper records the
+ * yielded value and resume offset and returns to the puller, and
+ * the locals and operand stack stay in the heap FreyaValue slots
+ * as owned references (the GC roots) while suspended. There is
+ * no partial native execution and no deoptimization. Calls cross
+ * the boundary in both directions under one shared limit of 256
+ * nested calls.
  *
  * On unsupported platforms every function is ineligible and
  * execution is exactly the VM path; executable-memory allocation
@@ -96,6 +99,11 @@ FreyaJitGeneralEntry
 freya_jit_code_general_entry(const FreyaJitCode *code);
 size_t freya_jit_code_max_stack(const FreyaJitCode *code);
 void freya_jit_code_free(FreyaJitCode *code);
+/* 1 when Windows unwind information is registered for this code
+   with RtlAddFunctionTable, so RtlLookupFunctionEntry finds it
+   and SEH can unwind through the generated frame. Always 0 on
+   other platforms, where no such registration exists. */
+int freya_jit_code_has_unwind(const FreyaJitCode *code);
 
 /* Scalar bit-pattern conversion shared by VM and JIT paths. */
 int64_t freya_jit_value_bits(FreyaValue value);
@@ -128,6 +136,13 @@ int freya_jit_op_core_method(FreyaJitContext *context,
                              int offset);
 int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
                         uint64_t packed, int offset);
+/* YIELD: packed is the bytecode offset to resume at (the
+   instruction after YIELD). Moves the yielded value into the
+   frame, records the resume offset, and reports suspension; the
+   native code then exits through its epilogue exactly as for a
+   return, leaving locals and operand slots owned in the buffer. */
+int freya_jit_op_yield(FreyaJitContext *context, FreyaJitFrame *frame,
+                       uint64_t packed, int offset);
 /* Specialized helpers for operations that cannot fail and never
    grow the stack: generated code passes its operand-stack top
    pointer directly, with no stack-count synchronization, span

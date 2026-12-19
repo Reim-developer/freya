@@ -46,28 +46,48 @@ per-thread write-protect toggle
 falling back to plain `mmap`/`mprotect` if `MAP_JIT` is
 unavailable.
 
-Two platform limits are exact:
+Two platform notes are exact:
 
-- Windows SEH: no unwind (`.pdata`) information is registered
-  for generated code. Freya errors never unwind through native
-  frames -- helpers return error codes and generated code exits
-  through its epilogue, which the differential tests exercise on
-  Windows -- so ordinary execution, including every runtime
-  diagnostic, is unaffected. What is not supported is a
-  structured exception or C++ exception propagating through a
-  generated frame (for example a fault inside a helper, or a
-  stack-overflow guard-page hit in generated code): the OS
-  cannot unwind that frame, and the process terminates instead
-  of running handlers above it. Generated frames do maintain
-  the frame-pointer chain (rbp on x86-64, x29/x30 on ARM64).
+- Windows SEH: unwind information is registered for every
+  generated function with `RtlAddFunctionTable` and deregistered
+  when the code is freed, on both x86-64 and ARM64, for the
+  scalar, general, and generator state-machine frames. The
+  `.xdata` describes the exact prologue each emitter produces,
+  so a structured exception or a C++ exception propagating
+  through a generated frame (for example a fault inside a
+  helper) unwinds it correctly, restoring the callee-saved
+  registers and the stack pointer; the test suite verifies on
+  Windows that `RtlLookupFunctionEntry` resolves generated code
+  addresses and stops resolving them after the code is freed.
+  Freya's own errors never unwind this way -- helpers return
+  error codes and generated code exits through its epilogue --
+  so this matters only for foreign exceptions and for stack
+  walking by debuggers and profilers. One honest limit remains:
+  a function whose native code exceeds the ARM64 `.xdata`
+  function-length field (about 1 MiB of generated code) cannot
+  be described, so it stays on the VM instead of running
+  without unwind information.
 - macOS hardened runtime: a process signed with the hardened
-  runtime needs the `com.apple.security.cs.allow-jit`
-  entitlement for executable memory on both architectures, and
-  on Apple Silicon for `MAP_JIT` in particular. Without it the
-  mapping fails and every function falls back to the VM with
-  identical semantics. Unsigned binaries, including the CI
-  builds, are not under the hardened runtime and compile and
-  run native code on both macOS cells.
+  runtime needs entitlements for executable memory:
+  `com.apple.security.cs.allow-jit` for the `MAP_JIT` mapping
+  on Apple Silicon, and
+  `com.apple.security.cs.allow-unsigned-executable-memory` for
+  the plain `mmap`/`mprotect` mapping on x86-64 and for the
+  ARM64 fallback when `MAP_JIT` is unavailable. The fallback is
+  explicit and still W^X: `MAP_JIT` first, then plain
+  `mmap`/`mprotect`, then the VM. The entitlements file ships
+  in the repository at `packaging/macos/freya.entitlements`,
+  and the release workflow signs the macOS distribution binary
+  with it under the hardened runtime and verifies the result.
+  Without the entitlements the mappings fail and every function
+  falls back to the VM with identical semantics. Unsigned
+  binaries, including the CI builds, are not under the hardened
+  runtime and compile and run native code on both macOS cells.
+  Signing with an ad-hoc identity produces a hardened-runtime
+  binary that runs locally; distributing it to other machines
+  additionally requires a Developer ID identity and
+  notarization, which need an Apple Developer account and are
+  not automated here.
 
 ## Two paths
 
@@ -83,8 +103,8 @@ comparison, jumps including short-circuit forms, calls to
 scalar-signature functions, and return). Native frames hold 8-byte
 scalar slots and no heap references.
 
-The general path compiles every other function, whatever its
-signature and body: strings and interpolation, arrays, structs,
+The general path compiles every other function, including
+generator bodies, whatever its signature and body: strings and interpolation, arrays, structs,
 tuples, enums including `Option`, `Result`, and `?` propagation,
 maps and sets, closures and captured `var` cells, method calls
 with `var self` writeback, iterator adapters, core methods,
@@ -95,13 +115,23 @@ variadic arguments compile to ordinary positional calls and do not
 affect eligibility. Monomorphized generic instantiations compile
 like any other function.
 
-The one ineligible form is a generator body. `YIELD` suspends a
-frame and a later pull resumes it, which a native frame cannot
-do, so generator functions stay on the VM. Scalar and heap
-functions a generator calls still compile on their own, and
-pulling a generator from native code (directly or through an
-adapter) keeps the shared call-depth limit and ownership rules.
-Eligibility also rejects corrupt bytecode (bad operands, jump
+Generator bodies compile on the general path as native state
+machines. Pulls count toward the compilation threshold, so a
+generator that becomes hot mid-life resumes natively from exactly
+the state the VM suspended. The resume entry dispatches on the
+saved bytecode offset after the suspending `YIELD`; `YIELD`
+itself calls a helper that records the yielded value and the
+resume offset and exits through the native epilogue, leaving the
+locals and operand stack owned in the heap frame buffer. While
+suspended, those slots are the generator's saved stack in the
+heap graph, so they are ordinary owned references and cycle
+collector roots: dropping a suspended generator releases its
+locals deterministically, and a cycle through its locals is
+collected after the drop, exactly as on the VM. Pulling a
+generator that is already running is the same runtime error in
+both modes, and errors, `std.exit`, and the shared 256-call
+depth limit behave identically.
+Eligibility rejects corrupt bytecode (bad operands, jump
 targets that are not instruction boundaries, inconsistent operand
 stack depths, paths that fall off the chunk) and frames beyond
 the size limits (1024 parameters or captures, 4096 locals, 8192
@@ -220,11 +250,20 @@ General path:
   and scalar entries from the VM use a fixed argument buffer
   for up to 16 arguments.
 
-Small scalar callees are not inlined: a direct call is already
-the whole call overhead, and inlining would need frame-slot
-remapping and diagnostic relocation in both emitters for a gain
-confined to tiny leaf callees in hot loops. Loop-head alignment
-padding was measured and reverted; it did not help.
+Small scalar leaf callees are inlined into a scalar caller at
+compile time: the callee body is spliced into the caller chunk
+with its locals remapped into an inline frame area, its constants
+appended, and each return rewritten as a jump past the splice, so
+both emitters share one transform. Only leaf callees inline (no
+calls of their own, so inlining cannot nest or recurse), bounded
+by callee size, local count, and a total spliced-byte budget per
+caller. Semantics are unchanged: the recursion depth check still
+runs at the call site, and an error inside an inlined body is
+reported in the callee at the callee's own span. The one visible
+difference is accounting: an inlined call does not increment the
+JIT call counter, because no call happens. Heap (general-path)
+callees are not inlined. Loop-head alignment padding was measured
+and reverted; it did not help.
 
 ---
 

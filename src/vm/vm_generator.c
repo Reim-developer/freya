@@ -3,13 +3,32 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Generated code carries no UBSan function-type metadata; see
+   the same opt-out in vm.c. */
+#if defined(__clang__)
+#define FREYA_CALLS_GENERATED_CODE \
+    __attribute__((no_sanitize("function")))
+#else
+#define FREYA_CALLS_GENERATED_CODE
+#endif
+
 /* Generators: a generator function call packages its arguments (and
    closure captures) into a suspended Iterator value without running
    the body. Each pull swaps the generator's saved stack and sole
-   frame into the VM, runs the ordinary bytecode loop until YIELD,
-   return, or failure, then swaps the caller's state back. No fibers
-   or extra C stacks: the VM frame stack is heap state, so suspension
-   is a state swap, and sanitizer fiber annotations do not apply.
+   frame into the VM, runs until YIELD, return, or failure, then
+   swaps the caller's state back. No fibers or extra C stacks: the
+   VM frame stack is heap state, so suspension is a state swap, and
+   sanitizer fiber annotations do not apply.
+
+   A hot generator body runs as native code instead: the general
+   JIT path compiles it as a state machine whose resume entry
+   dispatches on the saved instruction pointer, and YIELD exits
+   through the native epilogue with the locals and operand stack
+   still owned in the heap buffer. Pulls count toward the JIT
+   threshold, so a generator compiled mid-life resumes natively
+   from exactly the state the VM suspended, and one whose
+   compilation declines (or whose executable memory allocation
+   fails) keeps running on the VM with identical semantics.
 
    State layout (heap array, like every iterator state):
      [0] FREYA_ITER_GENERATOR
@@ -67,6 +86,7 @@ void freya_vm_make_generator(FreyaVm *vm, size_t index, size_t argc,
     freya_vm_push(vm, state);
 }
 
+FREYA_CALLS_GENERATED_CODE
 int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
                             FreyaSpan span, FreyaValue *out) {
     FreyaArray *state = iterator.array;
@@ -79,6 +99,8 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     FreyaValue saved_result;
     int saved_suspended;
     FreyaValue stack_array;
+    size_t function_index;
+    FreyaJitFrame jit_frame;
     size_t count;
     size_t capacity;
     FreyaValue *buffer;
@@ -150,7 +172,67 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     vm->suspended = 0;
     vm->yield_value = freya_value_void();
 
-    freya_vm_execute(vm, 0);
+    function_index = (size_t)state->items[GEN_FUNCTION].int_value;
+    vm->call_counts[function_index]++;
+    freya_vm_maybe_compile(vm, function_index);
+    if (vm->options.jit != NULL &&
+        vm->jit_codes[function_index] != NULL &&
+        vm->options.jit->code_kind(vm->jit_codes[function_index]) ==
+            FREYA_JIT_GENERAL) {
+        /* Native resume: the heap buffer is the frame, the saved
+           instruction pointer selects the resume state, and the
+           VM frame at base 0 above keeps shared handlers,
+           nested frames, and diagnostics identical to the VM
+           path. */
+        const FreyaCompiledFunction *function =
+            &vm->program->functions[function_index];
+        size_t need = function->max_locals +
+                      vm->options.jit->code_max_stack(
+                          vm->jit_codes[function_index]) +
+                      64;
+        if (capacity < need) {
+            /* Native code writes operand slots up to the proven
+               depth without growing the buffer first. */
+            buffer = (FreyaValue *)freya_vm_xrealloc(
+                buffer, need * sizeof *buffer);
+            capacity = need;
+            vm->stack = buffer;
+            vm->stack_capacity = capacity;
+        }
+        memset(&jit_frame, 0, sizeof jit_frame);
+        jit_frame.slots = buffer;
+        jit_frame.sp = buffer + count;
+        jit_frame.capacity = capacity;
+        jit_frame.locals = function->max_locals;
+        jit_frame.function_index = function_index;
+        jit_frame.result = freya_value_void();
+        jit_frame.yield_value = freya_value_void();
+        jit_frame.count_ptr = &vm->stack_count;
+        jit_frame.resume_offset =
+            (size_t)state->items[GEN_IP].int_value;
+        if (vm->stats != NULL) {
+            vm->stats->jit_calls++;
+        }
+        vm->options.jit->code_general_entry(
+            vm->jit_codes[function_index])(&vm->jit_ctx, &jit_frame);
+        /* The buffer may have moved when a helper grew the stack;
+           frame.sp is the exact owned top on every exit. */
+        vm->stack = jit_frame.slots;
+        vm->stack_capacity = jit_frame.capacity;
+        vm->stack_count = (size_t)(jit_frame.sp - jit_frame.slots);
+        if (jit_frame.suspended) {
+            vm->suspended = 1;
+            vm->yield_value = jit_frame.yield_value;
+            vm->frames[0].ip = jit_frame.resume_offset;
+        } else {
+            freya_vm_translate_jit_error(vm);
+            if (jit_frame.returned) {
+                vm->result = jit_frame.result;
+            }
+        }
+    } else {
+        freya_vm_execute(vm, 0);
+    }
 
     if (vm->suspended) {
         /* Suspend again: copy the stack back into the heap graph. */

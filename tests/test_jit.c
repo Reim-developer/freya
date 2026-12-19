@@ -1,4 +1,8 @@
 #include "freya/jit.h"
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #include "freya/gc.h"
 #include "freya/value.h"
 #include "unity.h"
@@ -510,14 +514,99 @@ static void test_eligibility_boundaries(void) {
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_SCALAR, scalar_kind);
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_GENERAL, heap_kind);
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_GENERAL, text_kind);
+    /* Generator bodies compile on the general path as native
+       state machines; YIELD is never scalar. */
+    TEST_ASSERT_EQUAL_INT(FREYA_JIT_GENERAL, gen_kind);
 #else
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_NONE, scalar_kind);
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_NONE, heap_kind);
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_NONE, text_kind);
-#endif
-    /* Generator bodies are the one ineligible form on every
-       platform: YIELD suspends a frame native code cannot resume. */
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_NONE, gen_kind);
+#endif
+    freya_compiled_program_free(compiled);
+    freya_arena_free(arena);
+}
+
+static void test_windows_unwind_registered(void) {
+    /* On Windows every compiled function (scalar, general, and
+       generator) registers unwind information the OS can find
+       with RtlLookupFunctionEntry, and freeing the code
+       deregisters it. Elsewhere there is no registration. */
+    const char *source =
+        "function scalar(n: int) -> int:\n"
+        "\treturn n + 1\n"
+        "end\n"
+        "function heap(n: int) -> string:\n"
+        "\treturn \"v{n}\"\n"
+        "end\n"
+        "generator function gen(n: int) -> Iterator<int>:\n"
+        "\tyield n\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(scalar(1))\n"
+        "\tprint(heap(2))\n"
+        "\tprint(gen(3).sum())\n"
+        "end\n";
+    FreyaArena *arena = freya_arena_new();
+    FreyaDiagList diags;
+    FreyaLexResult lexed;
+    FreyaParseResult parsed;
+    FreyaCompiledProgram *compiled;
+    size_t i;
+    size_t checked = 0;
+    freya_diag_init(&diags);
+    lexed = freya_lex(arena, source, strlen(source), &diags);
+    parsed = freya_parse(arena, &lexed, &diags);
+    TEST_ASSERT_TRUE(freya_check(arena, &parsed.program, &diags));
+    compiled = freya_compile(arena, &parsed.program, &diags);
+    TEST_ASSERT_NOT_NULL(compiled);
+    for (i = 0; i < compiled->function_count; i++) {
+        FreyaJitCode *code = freya_jit_compile(compiled, i);
+#if FREYA_JIT_SUPPORTED
+        TEST_ASSERT_NOT_NULL(code);
+#else
+        TEST_ASSERT_NULL(code);
+        continue;
+#endif
+#if defined(_WIN32)
+        {
+            void *entry = NULL;
+            DWORD64 base = 0;
+            PRUNTIME_FUNCTION found;
+            TEST_ASSERT_TRUE(freya_jit_code_has_unwind(code));
+            if (freya_jit_code_kind(code) == FREYA_JIT_SCALAR) {
+                FreyaJitEntry fn = freya_jit_code_entry(code);
+                memcpy(&entry, &fn, sizeof entry);
+            } else {
+                FreyaJitGeneralEntry fn =
+                    freya_jit_code_general_entry(code);
+                memcpy(&entry, &fn, sizeof entry);
+            }
+            found = RtlLookupFunctionEntry((DWORD64)(uintptr_t)entry,
+                                           &base, NULL);
+            TEST_ASSERT_NOT_NULL(found);
+            TEST_ASSERT_EQUAL_UINT64((DWORD64)(uintptr_t)entry, base);
+            TEST_ASSERT_EQUAL_UINT(0, found->BeginAddress);
+#if defined(_M_X64)
+            TEST_ASSERT_TRUE(found->EndAddress > 0);
+            TEST_ASSERT_TRUE(found->UnwindInfoAddress >
+                             found->EndAddress);
+#endif
+            checked++;
+            freya_jit_code_free(code);
+            /* Deregistered: the address no longer resolves. */
+            TEST_ASSERT_NULL(RtlLookupFunctionEntry(
+                (DWORD64)(uintptr_t)entry, &base, NULL));
+        }
+#else
+        TEST_ASSERT_FALSE(freya_jit_code_has_unwind(code));
+        checked++;
+        freya_jit_code_free(code);
+#endif
+    }
+#if FREYA_JIT_SUPPORTED
+    TEST_ASSERT_TRUE(checked >= 3);
+#endif
     freya_compiled_program_free(compiled);
     freya_arena_free(arena);
 }
@@ -767,9 +856,9 @@ static void test_heap_sized_char_range_slice(void) {
 }
 
 static void test_heap_generator_callee(void) {
-    /* The generator body stays on the VM; the heap function it
-       calls compiles, and pulling through adapters from native
-       code keeps one depth limit and ownership discipline. */
+    /* The generator body and the heap function it calls both
+       compile; pulling through adapters from native code keeps
+       one depth limit and ownership discipline. */
     expect_heap_differential(
         "function label(n: int) -> string:\n"
         "\treturn \"v{n}\"\n"
@@ -1053,6 +1142,67 @@ static void test_hostile_bytecode_rejected(void) {
     }
 }
 
+
+/* Small scalar leaf callees are inlined into a scalar caller at
+   compile time. The differential covers branchy bodies with early
+   returns and extra locals, an overflow reported inside the
+   inlined callee at its own span, and the recursion depth limit
+   still firing at an inlined call site. */
+static void test_small_callee_inlining_differential(void) {
+    expect_differential(
+        "function clamp_step(n: int) -> int:\n"
+        "\tvar adjusted: int = n\n"
+        "\tif adjusted > 10:\n"
+        "\t\treturn 10\n"
+        "\telif adjusted < 0:\n"
+        "\t\treturn 0\n"
+        "\tend\n"
+        "\tadjusted += 1\n"
+        "\treturn adjusted\n"
+        "end\n"
+        "function work(n: int) -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tvar i: int = 0\n"
+        "\twhile i < n:\n"
+        "\t\ttotal += clamp_step(i - 5)\n"
+        "\t\ti += 1\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(work(100))\n"
+        "end\n");
+    expect_differential(
+        "function bump(n: int) -> int:\n"
+        "\treturn n + 1\n"
+        "end\n"
+        "function work(n: int) -> int:\n"
+        "\tvar total: int = n\n"
+        "\tvar i: int = 0\n"
+        "\twhile i < 3:\n"
+        "\t\ttotal = bump(total)\n"
+        "\t\ti += 1\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(work(9223372036854775806))\n"
+        "end\n");
+    expect_differential(
+        "function leaf(n: int) -> int:\n"
+        "\treturn n + 1\n"
+        "end\n"
+        "function dive(n: int) -> int:\n"
+        "\tif n == 0:\n"
+        "\t\treturn leaf(n)\n"
+        "\tend\n"
+        "\treturn dive(n - 1) + leaf(n)\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(dive(300))\n"
+        "end\n");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_fib_differential_and_compiled);
@@ -1086,6 +1236,8 @@ int main(void) {
     RUN_TEST(test_jit_gc_closure_array_cycle);
     RUN_TEST(test_jit_gc_map_value_cycle);
     RUN_TEST(test_jit_gc_error_with_live_cycle);
+    RUN_TEST(test_windows_unwind_registered);
+    RUN_TEST(test_small_callee_inlining_differential);
     RUN_TEST(test_hostile_bytecode_rejected);
     return UNITY_END();
 }

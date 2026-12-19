@@ -30,6 +30,12 @@ _Static_assert(sizeof(FreyaValue) == 32, "FreyaValue layout");
 _Static_assert(offsetof(FreyaJitFrame, slots) == 0, "frame layout");
 _Static_assert(offsetof(FreyaJitFrame, sp) == 8, "frame layout");
 _Static_assert(offsetof(FreyaJitFrame, count_ptr) == 88, "frame layout");
+_Static_assert(offsetof(FreyaJitFrame, resume_offset) == 96,
+               "frame layout");
+_Static_assert(offsetof(FreyaJitFrame, suspended) == 104,
+               "frame layout");
+_Static_assert(offsetof(FreyaJitFrame, yield_value) == 112,
+               "frame layout");
 _Static_assert(offsetof(FreyaValue, kind) == 0, "value layout");
 _Static_assert(offsetof(FreyaJitContext, error_code) == 8, "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, depth_ptr) == 24, "ctx layout");
@@ -342,6 +348,22 @@ int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
     vm->stack_count = 0;
     frame->result = value;
     frame->returned = 1;
+    return helper_finish(vm, frame);
+}
+
+/* Yield: move the yielded value out of the operand stack into
+   the frame, record where the next pull resumes, and report
+   suspension. The locals and remaining operand slots stay owned
+   in the heap buffer; the wrapper copies them into the suspended
+   generator state, where they are ordinary GC edges. Mirrors the
+   VM YIELD handler, which pops the value and stops the loop. */
+int freya_jit_op_yield(FreyaJitContext *context, FreyaJitFrame *frame,
+                       uint64_t packed, int offset) {
+    FreyaVm *vm = helper_vm(context);
+    (void)offset;
+    frame->yield_value = freya_vm_pop(vm);
+    frame->resume_offset = (size_t)packed;
+    frame->suspended = 1;
     return helper_finish(vm, frame);
 }
 

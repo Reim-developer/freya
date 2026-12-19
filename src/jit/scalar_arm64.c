@@ -37,9 +37,13 @@ static void pop_reg(Gen *gen, int reg) {
 
 static void emit_error_stub(Gen *gen, FreyaJitError error,
                             size_t bc_offset) {
-    freya_a64_mov_imm32(gen, 10, (uint32_t)gen->function_index);
+    uint32_t error_function;
+    uint32_t error_offset;
+    freya_jit_error_site(gen, bc_offset, &error_function,
+                         &error_offset);
+    freya_a64_mov_imm32(gen, 10, error_function);
     freya_a64_str_w(gen, 10, CTX, 12);
-    freya_a64_mov_imm32(gen, 10, (uint32_t)bc_offset);
+    freya_a64_mov_imm32(gen, 10, error_offset);
     freya_a64_str_w(gen, 10, CTX, 16);
     freya_a64_mov_imm32(gen, 10, (uint32_t)error);
     freya_a64_str_w(gen, 10, CTX, 8);
@@ -342,9 +346,10 @@ static int try_hot_update(Gen *gen, const FreyaChunk *chunk,
 
 FreyaJitCode *freya_jit_compile_scalar_arm64(
     const FreyaCompiledProgram *program, size_t function_index,
-    size_t max_stack) {
+    size_t max_stack, const FreyaJitInlined *inlined) {
     const FreyaCompiledFunction *function =
-        &program->functions[function_index];
+        inlined != NULL ? &inlined->function
+                        : &program->functions[function_index];
     const FreyaChunk *chunk = &function->chunk;
     Gen gen;
     size_t frame_bytes;
@@ -370,15 +375,22 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
         free(is_target);
         return NULL;
     }
+    if (inlined != NULL) {
+        gen.error_function = inlined->error_function;
+        gen.error_offset = inlined->error_offset;
+        max_stack = inlined->max_stack;
+    }
     /* Saved registers (64 bytes), then locals, then operand
        slots; the whole frame keeps sp 16-byte aligned. */
     frame_bytes = 64 + (function->max_locals + max_stack) * 8;
     frame_bytes = (frame_bytes + 15) & ~(size_t)15;
+    /* Saves in reverse epilogue order, as in general_arm64.c,
+       for exact partial-prologue Windows unwind. */
     freya_a64_sub_imm(&gen, SP, SP, frame_bytes, 9);
-    freya_a64_stp(&gen, 29, 30, SP, 0);
-    freya_a64_stp(&gen, 19, 20, SP, 16);
-    freya_a64_stp(&gen, 21, 22, SP, 32);
     freya_a64_stp(&gen, 23, 24, SP, 48);
+    freya_a64_stp(&gen, 21, 22, SP, 32);
+    freya_a64_stp(&gen, 19, 20, SP, 16);
+    freya_a64_stp(&gen, 29, 30, SP, 0);
     freya_a64_mov_reg(&gen, CTX, 0);
     freya_a64_add_imm(&gen, LOCALS, SP, 64, 9);
     for (i = 0; i < function->arity; i++) {
@@ -731,6 +743,11 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
             freya_a64_cmp_imm(&gen, 11, 256);
             emit_cond_error(&gen, FREYA_A64_HS,
                             FREYA_JIT_ERROR_RECURSION_LIMIT, offset);
+            if (inlined != NULL && inlined->inline_check[offset]) {
+                /* Inlined leaf callee: depth check only, body
+                   follows inline (mirrors the x86-64 emitter). */
+                break;
+            }
             freya_a64_ldr(&gen, 9, CTX, 32);       /* scalar_entries */
             freya_a64_add_imm(&gen, 9, 9, (uint64_t)callee * 8, 17);
             freya_a64_ldr(&gen, 9, 9, 0);
@@ -757,7 +774,10 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
             freya_a64_mov_reg(&gen, 0, CTX);
             freya_a64_mov_imm32(&gen, 2, callee);
             freya_a64_mov_imm32(&gen, 3, (uint32_t)function_index);
-            freya_a64_mov_imm32(&gen, 4, (uint32_t)offset);
+            freya_a64_mov_imm32(&gen, 4,
+                                gen.error_offset != NULL
+                                    ? gen.error_offset[offset]
+                                    : (uint32_t)offset);
             freya_a64_mov_imm64(
                 &gen, 9, (uint64_t)(uintptr_t)&freya_jit_call_helper);
             freya_a64_blr(&gen, 9);
@@ -787,6 +807,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
     /* Epilogue. */
     {
         size_t epilogue = gen.code.count;
+        FreyaJitUnwind unwind;
         freya_a64_ldp(&gen, 29, 30, SP, 0);
         freya_a64_ldp(&gen, 19, 20, SP, 16);
         freya_a64_ldp(&gen, 21, 22, SP, 32);
@@ -794,9 +815,13 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
         freya_a64_add_imm(&gen, SP, SP, frame_bytes, 9);
         freya_a64_ret(&gen);
         freya_jit_codegen_patch(&gen, epilogue);
+        unwind.kind = FREYA_JIT_UNWIND_ARM64_SCALAR;
+        unwind.frame_bytes = frame_bytes;
+        unwind.epilog_offset = epilogue;
+        code = freya_jit_code_from_buffer(&gen.code,
+                                          FREYA_JIT_SCALAR,
+                                          max_stack, unwind);
     }
-    code = freya_jit_code_from_buffer(&gen.code, FREYA_JIT_SCALAR,
-                                      max_stack);
     freya_jit_codegen_free(&gen);
     free(slot_reg);
     free(is_target);

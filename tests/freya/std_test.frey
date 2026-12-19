@@ -10,9 +10,9 @@ import "std/option.frey" as option
 import "std/result.frey" as result
 import "std/iter.frey" as iter
 import "std/json.frey" as json
-import "std/json.typed.freya" as json_native
+import "std/json.typed.frey" as json_native
 import "std/reflect.frey" as reflect
-import "std/reflect.typed.freya" as reflect_native
+import "std/reflect.typed.frey" as reflect_native
 import "std/path.frey" as path
 import "std/random.frey" as random
 import "std/time.frey" as time
@@ -44,7 +44,6 @@ end
 function parsed_json() -> JsonValue:
 	return std.json_parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}").expect("json parses")
 end
-
 
 # collections
 
@@ -117,7 +116,6 @@ test "group_by":
 	assert_eq(len(groups.get(0).unwrap_or([])), 2)
 end
 
-
 # strings
 
 test "pad_left":
@@ -180,7 +178,6 @@ test "truncate short":
 	assert_eq(strings.truncate("hi", 8), "hi")
 end
 
-
 # math
 
 test "clamp":
@@ -223,7 +220,6 @@ test "median empty":
 	assert_true(math.median([]).is_none())
 end
 
-
 # option and result
 
 test "option zip":
@@ -261,7 +257,6 @@ end
 test "result transpose":
 	assert_true(result.transpose<int, string>(Err("x")).is_some())
 end
-
 
 # iter
 
@@ -309,7 +304,6 @@ test "partition":
 	let parts: (int[], int[]) = iter.partition<int>([1, 2, 3, 4], fn(x: int) -> bool => x % 2 == 0)
 	assert_eq(len(parts.0) * 10 + len(parts.1), 22)
 end
-
 
 # json
 
@@ -399,7 +393,6 @@ test "normalize root":
 	assert_eq(path.normalize("/../a"), "/a")
 end
 
-
 # random, seeded in setup for determinism
 
 test "shuffle is permutation":
@@ -417,7 +410,6 @@ end
 test "choice empty":
 	assert_true(random.choice<int>([]).is_none())
 end
-
 
 # time
 

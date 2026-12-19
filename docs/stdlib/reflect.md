@@ -3,7 +3,7 @@
 Controlled reflection over the declared types of the program,
 written in Freya over the native `std.reflect_*` primitives. The
 typed declaration of the native surface is
-`std/reflect.typed.freya`.
+`std/reflect.typed.frey`.
 
 ```text
 import "std/reflect.frey" as reflect

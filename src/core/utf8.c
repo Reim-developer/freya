@@ -1,0 +1,45 @@
+#include <stdint.h>
+#include <string.h>
+
+#include "core/utf8.h"
+
+/* Portable UTF-8 codepoint count. A codepoint starts at every
+   byte whose top two bits are not 10, so counting is length minus
+   continuation bytes; the word-at-a-time loop finds continuation
+   bytes with the classic zero-byte test applied to
+   (word & 0xc0..) ^ 0x80... This is the fallback on platforms
+   without an assembly kernel and the differential reference for
+   the kernels in src/core/asm/. */
+size_t freya_utf8_count_fallback(const char *data, size_t length) {
+    size_t at = 0;
+    size_t count = 0;
+    while (at + 8 <= length) {
+        uint64_t word;
+        uint64_t marked;
+        uint64_t zero;
+        memcpy(&word, data + at, 8);
+        marked = (word & UINT64_C(0xC0C0C0C0C0C0C0C0)) ^
+                 UINT64_C(0x8080808080808080);
+        /* 0x80 in each byte lane that was a continuation byte. */
+        zero = (marked - UINT64_C(0x0101010101010101)) & ~marked &
+               UINT64_C(0x8080808080808080);
+        /* Horizontal sum of the lane markers. */
+        zero = (zero >> 7) & UINT64_C(0x0101010101010101);
+        count += 8 - (size_t)((zero * UINT64_C(0x0101010101010101)) >>
+                              56);
+        at += 8;
+    }
+    while (at < length) {
+        if (((unsigned char)data[at] & 0xC0) != 0x80) {
+            count++;
+        }
+        at++;
+    }
+    return count;
+}
+
+#ifndef FREYA_UTF8_COUNT_ASM
+size_t freya_utf8_count(const char *data, size_t length) {
+    return freya_utf8_count_fallback(data, length);
+}
+#endif

@@ -64,6 +64,8 @@ static inline RunResult run_source_options(const char *source,
         } else {
             {
                 FreyaVmOptions options;
+
+                memset(&options, 0, sizeof options);
                 options.jit_enabled = jit_enabled;
                 options.program_args = NULL;
                 options.program_arg_count = 0;

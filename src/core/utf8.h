@@ -93,19 +93,17 @@ static inline size_t freya_utf8_encode(uint32_t codepoint, char *out) {
     return 4;
 }
 
-static inline size_t freya_utf8_count(const char *data, size_t length) {
-    size_t at = 0;
-    size_t count = 0;
-    while (at < length) {
-        uint32_t codepoint;
-        size_t step = freya_utf8_decode(data + at, length - at,
-                                        &codepoint);
-        if (step == 0) break; /* cannot happen for Freya strings */
-        at += step;
-        count++;
-    }
-    return count;
-}
+/* Counts codepoints in valid UTF-8: one per byte whose top two
+   bits are not 10 (a continuation byte). Implemented by a
+   hand-written assembly kernel on x86-64 and ARM64 (src/core/asm/,
+   SSE2 and NEON respectively, both baseline instruction sets)
+   and by the portable fallback elsewhere; the two are
+   differential-tested against each other. The kernel never reads
+   outside data[0..length) and touches only caller-saved
+   registers. freya_utf8_count_fallback is the portable
+   implementation, exposed for that test. */
+size_t freya_utf8_count(const char *data, size_t length);
+size_t freya_utf8_count_fallback(const char *data, size_t length);
 
 /* Byte offset of the index-th codepoint, or length when index is
    the codepoint count. Returns (size_t)-1 when out of range. */
