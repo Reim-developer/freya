@@ -195,8 +195,10 @@ int freya_jit_inline_small_callees(const FreyaCompiledProgram *program,
     if (constants == NULL) {
         return 0;
     }
-    memcpy(constants, chunk->constants,
-           chunk->constant_count * sizeof *constants);
+    if (chunk->constant_count > 0) {
+        memcpy(constants, chunk->constants,
+               chunk->constant_count * sizeof *constants);
+    }
     constant_count = chunk->constant_count;
 
     while (ip < chunk->count) {
@@ -234,10 +236,12 @@ int freya_jit_inline_small_callees(const FreyaCompiledProgram *program,
                     constants = grown;
                     constant_capacity = capacity;
                 }
-                memcpy(constants + constant_count,
-                       callee_chunk->constants,
-                       callee_chunk->constant_count *
-                           sizeof *constants);
+                if (callee_chunk->constant_count > 0) {
+                    memcpy(constants + constant_count,
+                           callee_chunk->constants,
+                           callee_chunk->constant_count *
+                               sizeof *constants);
+                }
                 constant_count += callee_chunk->constant_count;
                 if (const_base + callee_chunk->constant_count >
                     65536) {

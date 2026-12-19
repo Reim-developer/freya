@@ -184,8 +184,10 @@ static size_t build_arm64_xdata(FreyaJitUnwind unwind,
     codes[code_count++] = 0xc8;
     codes[code_count++] = (uint8_t)((2 << 6) | 4);
     if (scalar) {
-        codes[code_count++] = 0xc8;
-        codes[code_count++] = (uint8_t)((4 << 6) | 6);
+        /* X = 4 splits across the byte boundary: 11001001
+           00000110. */
+        codes[code_count++] = 0xc9;
+        codes[code_count++] = 0x06;
     }
     if (frame > 4095) {
         /* The size materialization before sub/add sp,sp,x9. */
