@@ -7,6 +7,18 @@
 #include "freya/core.h"
 #include "freya/bytecode.h"
 
+/* One VM per process at a time. Execution is single-threaded:
+   reference counts are non-atomic and the cycle collector and
+   runtime counters are process-global state (see freya/value.h
+   and freya/gc.h), so a freya_vm_run / freya_vm_run_test call
+   must not run concurrently with, or re-enter from a callback
+   into, another VM run in the same process, on any thread.
+   Sequential runs in one process are fine and are how the
+   test runner executes a suite; embedders that need parallel
+   or isolated execution run one process per VM. Allocation
+   failure inside a run is fatal to the process; see the
+   return-convention table in freya/core.h. */
+
 /* Baseline JIT: a function compiles to native code once its call
    count reaches the threshold. Cold programs pay no JIT cost. */
 #define FREYA_JIT_DEFAULT_THRESHOLD 100
