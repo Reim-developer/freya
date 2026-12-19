@@ -5,10 +5,18 @@
 #include <string.h>
 
 static void ensure(FreyaEmitBuffer *buffer, size_t extra) {
+    if (extra > SIZE_MAX - buffer->count) {
+        fputs("freya: out of memory\n", stderr);
+        exit(2);
+    }
     if (buffer->count + extra > buffer->capacity) {
         size_t capacity = buffer->capacity == 0 ? 256 : buffer->capacity;
         uint8_t *grown;
         while (capacity < buffer->count + extra) {
+            if (capacity > SIZE_MAX / 2) {
+                capacity = buffer->count + extra;
+                break;
+            }
             capacity *= 2;
         }
         grown = (uint8_t *)realloc(buffer->bytes, capacity);
@@ -44,6 +52,8 @@ void freya_emit_bytes(FreyaEmitBuffer *buffer, const uint8_t *bytes,
     buffer->count += count;
 }
 
+/* Little-endian encoding by shifts, not memcpy: the byte order
+   is part of the format and must not follow the host. */
 void freya_emit_u32(FreyaEmitBuffer *buffer, uint32_t value) {
     int i;
     for (i = 0; i < 4; i++) {

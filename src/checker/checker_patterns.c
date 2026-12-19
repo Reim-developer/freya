@@ -1033,9 +1033,10 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
                 (arity + ncols == 0 ? 1 : arity + ncols - 1) *
                     sizeof(char *));
             int result;
+            memcpy(spec_types, arg_types,
+                   arity * sizeof *spec_types);
             for (i = 0; i < arity; i++) {
                 spec_query[i] = wildcard_pattern(ctx, arg_types[i]);
-                spec_types[i] = arg_types[i];
             }
             if (ncols > 1) {
                 memcpy(spec_query + arity, query + 1,

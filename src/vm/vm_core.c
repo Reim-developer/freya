@@ -1636,6 +1636,11 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             : method == FREYA_CORE_STRING_PARSE_I32 ? FREYA_TYPE_I32
             : method == FREYA_CORE_STRING_PARSE_U32 ? FREYA_TYPE_U32
                                                     : FREYA_TYPE_U64;
+        /* Hand-rolled on purpose: the string is length-bounded
+           and may contain NUL bytes, the sign rules differ per
+           target kind (-0 is accepted for unsigned, other
+           negatives are not), and each kind has its own range.
+           No single strto* call expresses that. */
         if (at < length && (data[at] == '+' || data[at] == '-')) {
             negative = data[at] == '-';
             at++;
