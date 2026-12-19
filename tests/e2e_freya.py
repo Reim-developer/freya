@@ -42,7 +42,11 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "big\ntrue\ntrue\n2\nell\n4\ntrue\n"),
                        ("iterators.frey",
                         "4\n42\n10\n20\n30\na\nb\n0\n1\n2\n"
-                        "0\n1\n2\n3\n")]:
+                        "0\n1\n2\n3\n"),
+                       ("closures.frey", "41\n42\n36\n120\n"),
+                       ("adapters.frey", "56\n6\n0\na\n1\nb\n20\n"),
+                       ("core.frey",
+                        "apple, fig, pear\n60\nFREYA\n43\ntrue\n42\n")]:
     result = run(["run", str(EXAMPLES / name)])
     check(f"example {name}", result.returncode == 0
           and result.stdout == expected,
@@ -301,6 +305,28 @@ differential("div zero",
 differential("recursion limit",
              "function f(n: int) -> int:\n\treturn f(n + 1)\nend\n"
              "function main() -> void:\n\tprint(f(0))\nend\n")
+differential("closures and adapters",
+             "function hot(n: int) -> int:\n"
+             "\tvar total: int = 0\n"
+             "\tfor i: int in 0..n:\n\t\ttotal += i\n\tend\n"
+             "\treturn total\nend\n"
+             "function main() -> void:\n"
+             "\tlet add: fn(int) -> int = "
+             "fn(x: int) -> int => x + hot(10)\n"
+             "\tprint((0..200).map(add).sum())\nend\n")
+result = module_program({
+    "lib.frey": "pub const LIMIT: int = 40\n"
+                "pub type IntFn = fn(int) -> int\n"
+                "pub function double(n: int) -> int:\n"
+                "\treturn n * 2\nend\n",
+    "main.frey": "import \"lib.frey\" as lib\n"
+                 "function main() -> void:\n"
+                 "\tlet f: lib.IntFn = lib.double\n"
+                 "\tprint(f(1) + lib.LIMIT)\nend\n",
+})
+check("module const alias function value", result.returncode == 0
+      and result.stdout == "42\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 result = run(["run", "--no-jit", str(EXAMPLES / "hello.frey")])
 check("no-jit hello", result.returncode == 0
       and result.stdout == "hello, freya\n", repr(result.stdout))

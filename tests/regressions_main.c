@@ -12,6 +12,9 @@ void test_regression_006_diamond_import_rename_order(void);
 void test_regression_007_nested_generic_shift_token(void);
 void test_regression_008_generic_iterator_writeback(void);
 void test_regression_009_range_membership_grouping(void);
+void test_regression_010_user_iterator_adapter(void);
+void test_regression_011_function_field_call(void);
+void test_regression_012_core_method_arity(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -24,5 +27,8 @@ int main(void) {
     RUN_TEST(test_regression_007_nested_generic_shift_token);
     RUN_TEST(test_regression_008_generic_iterator_writeback);
     RUN_TEST(test_regression_009_range_membership_grouping);
+    RUN_TEST(test_regression_010_user_iterator_adapter);
+    RUN_TEST(test_regression_011_function_field_call);
+    RUN_TEST(test_regression_012_core_method_arity);
     return UNITY_END();
 }

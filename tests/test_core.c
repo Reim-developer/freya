@@ -1,0 +1,233 @@
+#include "runtime/value.h"
+#include "test_util.h"
+#include "unity.h"
+
+void setUp(void) {}
+void tearDown(void) {}
+
+static void expect_output(const char *source, const char *expected) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(expected, result.output);
+}
+
+static void expect_error(const char *source, const char *needle) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_EQUAL_STRING("", result.output);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.diagnostics, needle),
+                                 result.diagnostics);
+}
+
+static void expect_no_leak(const char *source, const char *expected) {
+    size_t baseline = freya_runtime_live_objects();
+    expect_output(source, expected);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline, freya_runtime_live_objects(),
+                                   "heap objects leaked");
+}
+
+static const char *NATURALS =
+    "struct Naturals:\n"
+    "\tcurrent: int\n"
+    "end\n"
+    "impl Naturals:\n"
+    "\tfunction next(var self: Naturals) -> Option<int>:\n"
+    "\t\tlet value: int = self.current\n"
+    "\t\tself.current += 1\n"
+    "\t\treturn Some(value)\n"
+    "\tend\n"
+    "end\n";
+
+static void test_adapter_chains(void) {
+    expect_no_leak(
+        "function main() -> void:\n"
+        "\tlet values: int[] = [1, 2, 3, 4, 5, 6]\n"
+        "\tprint(values.map(fn(x: int) -> int => x * x)\n"
+        "\t\t.filter(fn(x: int) -> bool => x % 2 == 0)\n"
+        "\t\t.take(2).sum())\n"
+        "\tprint(values.skip(4).collect()[0])\n"
+        "\tprint((0..100).take(3).count())\n"
+        "\tprint(\"abc\".map(fn(c: string) -> string => c + c).collect()[1])\n"
+        "\tlet pairs: Pair<int, string>[] =\n"
+        "\t\t[\"a\", \"b\"].enumerate().collect()\n"
+        "\tprint(pairs[1].first)\n"
+        "\tprint(pairs[1].second)\n"
+        "\tlet zipped: Pair<int, string>[] = [1, 2, 3].zip([\"x\"]).collect()\n"
+        "\tprint(len(zipped))\n"
+        "\tprint([1, 2, 3].fold(10, fn(acc: int, x: int) -> int => acc + x))\n"
+        "\tprint([1, 2, 3].find(fn(x: int) -> bool => x > 1).unwrap_or(-1))\n"
+        "\tprint([1, 2, 3].any(fn(x: int) -> bool => x == 3))\n"
+        "\tprint([1, 2, 3].all(fn(x: int) -> bool => x > 0))\n"
+        "\tvar seen: int = 0\n"
+        "\t[1, 2, 3].for_each(fn(x: int) -> void:\n"
+        "\t\tseen += x\n"
+        "\tend)\n"
+        "\tprint(seen)\n"
+        "\tfor pair: Pair<int, int> in [10, 20].enumerate():\n"
+        "\t\tprint(pair.first + pair.second)\n"
+        "\tend\n"
+        "end\n",
+        "20\n5\n3\nbb\n1\nb\n1\n16\n2\ntrue\ntrue\n6\n10\n21\n");
+}
+
+static void test_adapter_laziness_and_infinite(void) {
+    char source[4096];
+    snprintf(source, sizeof source,
+             "%s"
+             "function main() -> void:\n"
+             "\tvar calls: int = 0\n"
+             "\tlet mapped: Iterator<int> = [1, 2, 3].map(\n"
+             "\t\tfn(x: int) -> int:\n"
+             "\t\t\tcalls += 1\n"
+             "\t\t\treturn x * 2\n"
+             "\t\tend)\n"
+             "\tprint(calls)\n"
+             "\tprint(mapped.take(2).sum())\n"
+             "\tprint(calls)\n"
+             "\tvar naturals: Naturals = Naturals { current: 10 }\n"
+             "\tprint(naturals.take(4).sum())\n"
+             "\tprint(naturals.current)\n"
+             "end\n",
+             NATURALS);
+    /* Adapter over a user iterator consumes a copy: the original
+       variable is not advanced. */
+    expect_output(source, "0\n6\n2\n46\n10\n");
+}
+
+static void test_option_result_methods(void) {
+    expect_no_leak(
+        "function main() -> void:\n"
+        "\tprint(Some(2).map(fn(x: int) -> int => x * 5).unwrap_or(0))\n"
+        "\tlet none: Option<int> = None\n"
+        "\tprint(none.is_none())\n"
+        "\tprint(none.unwrap_or(7))\n"
+        "\tprint(Some(3).and_then(\n"
+        "\t\tfn(x: int) -> Option<int> => Some(x + 1)).expect(\"value\"))\n"
+        "\tlet ok: Result<int, string> = Ok(4)\n"
+        "\tprint(ok.is_ok())\n"
+        "\tprint(ok.map(fn(x: int) -> int => x + 1).unwrap_or(0))\n"
+        "\tlet err: Result<int, string> = Err(\"bad\")\n"
+        "\tprint(err.is_err())\n"
+        "\tprint(err.unwrap_or(-1))\n"
+        "\tprint(match err { Ok(v) => v, Err(message) => len(message) })\n"
+        "end\n",
+        "10\ntrue\n7\n4\ntrue\n5\ntrue\n-1\n3\n");
+    expect_error("function main() -> void:\n"
+                 "\tlet none: Option<int> = None\n"
+                 "\tprint(none.expect(\"missing value\"))\n"
+                 "end\n",
+                 "missing value");
+}
+
+static void test_array_methods(void) {
+    expect_no_leak(
+        "function main() -> void:\n"
+        "\tvar values: int[] = [3, 1, 2]\n"
+        "\tvalues.push(4)\n"
+        "\tprint(values.pop().unwrap_or(-1))\n"
+        "\tvalues.insert(0, 9)\n"
+        "\tprint(values[0])\n"
+        "\tprint(values.remove(0).unwrap_or(-1))\n"
+        "\tprint(values.remove(99).is_none())\n"
+        "\tprint(values.contains(2))\n"
+        "\tprint(values.sort()[0])\n"
+        "\tprint(values.reverse()[0])\n"
+        "\tvar empty: int[] = []\n"
+        "\tprint(empty.pop().is_none())\n"
+        "\tvar words: string[] = [\"b\", \"a\", \"c\"]\n"
+        "\tprint(words.sort().join(\"-\"))\n"
+        "\tvar pairs: Pair<int, string>[] = [\n"
+        "\t\tPair<int, string> { first: 1, second: \"a\" },\n"
+        "\t\tPair<int, string> { first: 0, second: \"b\" },\n"
+        "\t\tPair<int, string> { first: 1, second: \"c\" }]\n"
+        "\tpairs.sort(fn(a: Pair<int, string>, b: Pair<int, string>)"
+        " -> int => a.first - b.first)\n"
+        "\tprint(pairs[1].second)\n"
+        "\tprint(pairs[2].second)\n"
+        "end\n",
+        "4\n9\n9\ntrue\ntrue\n1\n3\ntrue\na-b-c\na\nc\n");
+    expect_error("function main() -> void:\n"
+                 "\tlet values: int[] = [1]\n"
+                 "\tvalues.push(2)\n"
+                 "end\n",
+                 "immutable");
+}
+
+static void test_string_methods_and_parse(void) {
+    expect_no_leak(
+        "function main() -> void:\n"
+        "\tprint(\"a,b,,c\".split(\",\").count())\n"
+        "\tprint(\"\".split(\",\").count())\n"
+        "\tprint(\"abc\".split(\"\").count())\n"
+        "\tprint(\"\".split(\"\").count())\n"
+        "\tprint(\"  hi  \".trim())\n"
+        "\tprint(\"hello\".starts_with(\"he\"))\n"
+        "\tprint(\"hello\".ends_with(\"lo\"))\n"
+        "\tprint(\"hello\".contains(\"ell\"))\n"
+        "\tprint(\"hello\".replace(\"l\", \"L\"))\n"
+        "\tprint(\"hello\".replace(\"\", \"x\"))\n"
+        "\tprint(\"aBc\".upper())\n"
+        "\tprint(\"aBc\".lower())\n"
+        "\tprint(\"42\".parse_int().unwrap_or(-1))\n"
+        "\tprint(\"-7\".parse_int().unwrap_or(0))\n"
+        "\tprint(\"4x\".parse_int().is_err())\n"
+        "\tprint(\" 4\".parse_int().is_err())\n"
+        "\tprint(\"3.5\".parse_float().unwrap_or(0.0))\n"
+        "\tprint(\"nan\".parse_float().is_err())\n"
+        "end\n",
+        "4\n1\n3\n0\nhi\ntrue\ntrue\ntrue\nheLLo\nhello\nABC\nabc\n"
+        "42\n-7\ntrue\ntrue\n3.5\ntrue\n");
+}
+
+static void test_builtins_alias_const(void) {
+    expect_output(
+        "const LIMIT: int = -10\n"
+        "type IntFn = fn(int) -> int\n"
+        "type Scores = int[]\n"
+        "function main() -> void:\n"
+        "\tlet f: IntFn = fn(x: int) -> int => x - LIMIT\n"
+        "\tlet scores: Scores = [1, 2]\n"
+        "\tprint(f(32))\n"
+        "\tprint(scores.sum())\n"
+        "\tprint(abs(-7))\n"
+        "\tprint(abs(-2.5))\n"
+        "\tprint(min(3, 9))\n"
+        "\tprint(max(3.5, 2.5))\n"
+        "\tprint(sqrt(16.0))\n"
+        "\tprint(floor(1.9))\n"
+        "\tprint(ceil(1.1))\n"
+        "\tprint(pow(2.0, 3.0))\n"
+        "\tassert(LIMIT < 0)\n"
+        "\tassert(true, \"ok\")\n"
+        "end\n",
+        "42\n3\n7\n2.5\n3\n3.5\n4\n1\n2\n8\n");
+    expect_error("function main() -> void:\n"
+                 "\tassert(false, \"boom\")\n"
+                 "end\n",
+                 "boom");
+    expect_error("function main() -> void:\n"
+                 "\tprint(sqrt(-1.0))\n"
+                 "end\n",
+                 "sqrt of a negative");
+    expect_error("type A = B\n"
+                 "type B = A\n"
+                 "function main() -> void:\n"
+                 "\tlet x: A = 1\n"
+                 "end\n",
+                 "recursive");
+    expect_error("const X: int = 1 + 2\n"
+                 "function main() -> void:\n"
+                 "end\n",
+                 "literal");
+}
+
+int main(void) {
+    UNITY_BEGIN();
+    RUN_TEST(test_adapter_chains);
+    RUN_TEST(test_adapter_laziness_and_infinite);
+    RUN_TEST(test_option_result_methods);
+    RUN_TEST(test_array_methods);
+    RUN_TEST(test_string_methods_and_parse);
+    RUN_TEST(test_builtins_alias_const);
+    return UNITY_END();
+}
