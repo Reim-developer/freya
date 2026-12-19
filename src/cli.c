@@ -7,11 +7,14 @@
 #include "compiler/compiler.h"
 #include "vm/vm.h"
 #include "module/loader.h"
+#include "testing/runner.h"
 
 static void print_usage(FILE *out) {
     fputs("usage: freya run [--no-jit] <file.frey> [args...]\n"
           "       freya check <file.frey>\n"
           "       freya disasm <file.frey>\n"
+          "       freya test [--no-jit] [--list] [--nocapture]\n"
+          "                  [--filter <text>] [path ...]\n"
           "       freya --help\n"
           "       freya --version\n",
           out);
@@ -131,6 +134,58 @@ static int check_command(const char *path) {
     return status;
 }
 
+static int test_command(int argc, char **argv) {
+    FreyaTestOptions options;
+    const char **paths;
+    size_t path_count = 0;
+    int i;
+    int only_paths = 0;
+    options.filter = NULL;
+    options.list_only = 0;
+    options.nocapture = 0;
+    options.jit_enabled = 1;
+    paths = (const char **)malloc(
+        (size_t)(argc > 2 ? argc - 2 : 1) * sizeof *paths);
+    if (paths == NULL) {
+        fputs("freya: out of memory\n", stderr);
+        return 2;
+    }
+    for (i = 2; i < argc; i++) {
+        const char *arg = argv[i];
+        if (!only_paths && strcmp(arg, "--") == 0) {
+            only_paths = 1;
+        } else if (!only_paths && strcmp(arg, "--no-jit") == 0) {
+            options.jit_enabled = 0;
+        } else if (!only_paths && strcmp(arg, "--list") == 0) {
+            options.list_only = 1;
+        } else if (!only_paths && strcmp(arg, "--nocapture") == 0) {
+            options.nocapture = 1;
+        } else if (!only_paths && strcmp(arg, "--filter") == 0) {
+            if (i + 1 >= argc) {
+                fputs("freya test: --filter expects a value\n",
+                      stderr);
+                print_usage(stderr);
+                free(paths);
+                return 2;
+            }
+            options.filter = argv[++i];
+        } else if (!only_paths &&
+                   strncmp(arg, "--filter=", 9) == 0) {
+            options.filter = arg + 9;
+        } else if (!only_paths && arg[0] == '-' && arg[1] != '\0') {
+            fprintf(stderr, "freya test: unknown option '%s'\n", arg);
+            print_usage(stderr);
+            free(paths);
+            return 2;
+        } else {
+            paths[path_count++] = arg;
+        }
+    }
+    i = freya_test_command(paths, path_count, options);
+    free(paths);
+    return i;
+}
+
 int main(int argc, char **argv) {
     size_t i;
     if (argc == 2 &&
@@ -148,6 +203,9 @@ int main(int argc, char **argv) {
         program_args = (const char *const *)(argv + 4);
         program_arg_count = (size_t)(argc - 4);
         return run_command(argv[3]);
+    }
+    if (argc >= 2 && strcmp(argv[1], "test") == 0) {
+        return test_command(argc, argv);
     }
     if (argc >= 3 && strcmp(argv[1], "run") == 0) {
         program_args = (const char *const *)(argv + 3);

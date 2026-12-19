@@ -601,6 +601,133 @@ check("std import missing diagnosed", result.returncode == 1
       and "cannot find standard library module" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
 
+# Native testing: discovery, isolation, capture, filter, list,
+# skip, setup/teardown, exit codes, and entry-file-only tests.
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    (root / "sub").mkdir()
+    (root / "math_test.frey").write_text(
+        "function double(n: int) -> int:\n"
+        "\treturn n * 2\n"
+        "end\n"
+        "setup:\n"
+        "\tprint(\"setup\")\n"
+        "end\n"
+        "test \"doubles\":\n"
+        "\tprint(\"hidden on pass\")\n"
+        "\tassert_eq(double(21), 42)\n"
+        "end\n"
+        "test \"fails\":\n"
+        "\tprint(\"shown on failure\")\n"
+        "\tassert_eq(double(2), 5, \"math\")\n"
+        "end\n"
+        "test \"later\" skip:\n"
+        "\tassert_eq(1, 2)\n"
+        "end\n", encoding="utf-8")
+    (root / "sub" / "other_test.frey").write_text(
+        "test \"other\":\n\tassert_true(true)\nend\n",
+        encoding="utf-8")
+    (root / "plain.frey").write_text(
+        "test \"not discovered\":\n\tassert_eq(1, 2)\nend\n",
+        encoding="utf-8")
+    result = run(["test", directory])
+    check("freya test discovery and isolation",
+          result.returncode == 1
+          and "::doubles ... ok" in result.stdout
+          and "::fails ... FAILED" in result.stdout
+          and "::later ... skipped" in result.stdout
+          and "::other ... ok" in result.stdout
+          and "not discovered" not in result.stdout
+          and "hidden on pass" not in result.stdout
+          and "shown on failure" in result.stdout
+          and "assert_eq failed: expected 5, got 4: math"
+          in result.stdout
+          and "2 passed, 1 failed, 1 skipped" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = run(["test", "--list", directory])
+    check("freya test list",
+          result.returncode == 0
+          and "::doubles\n" in result.stdout
+          and "::later (skipped)" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r}")
+    result = run(["test", "--filter", "doubles", directory])
+    check("freya test filter",
+          result.returncode == 0
+          and "1 passed, 0 failed, 0 skipped, 3 filtered out"
+          in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r}")
+    result = run(["test", "--filter=nomatch", directory])
+    check("freya test filter matching nothing",
+          result.returncode == 1
+          and "no tests matched the filter" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run(["test", "--nocapture", "--filter", "doubles",
+                  directory])
+    check("freya test nocapture",
+          result.returncode == 0
+          and "setup\nhidden on pass\n" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r}")
+    result = run(["test", "--no-jit", "--filter", "other",
+                  directory])
+    check("freya test no-jit", result.returncode == 0,
+          f"rc={result.returncode} out={result.stdout!r}")
+    # An explicit file is tested whatever its name; a compile
+    # error in one file does not stop the next file.
+    (root / "broken_test.frey").write_text(
+        "test \"broken\":\n\tlet x: int = \"nope\"\nend\n",
+        encoding="utf-8")
+    result = run(["test", str(root / "plain.frey"),
+                  str(root / "broken_test.frey"),
+                  str(root / "sub" / "other_test.frey")])
+    check("freya test explicit files and file errors",
+          result.returncode == 1
+          and "::not discovered ... FAILED" in result.stdout
+          and "expected int, found string" in result.stdout
+          and "::other ... ok" in result.stdout
+          and "1 file error(s)" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r}")
+with tempfile.TemporaryDirectory() as directory:
+    result = run(["test", directory])
+    check("freya test empty discovery",
+          result.returncode == 1
+          and "no tests found" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+result = run(["test", "/nonexistent/freya-test"])
+check("freya test missing path", result.returncode == 2,
+      f"rc={result.returncode}")
+result = run(["test", "--bogus"])
+check("freya test unknown option", result.returncode == 2,
+      f"rc={result.returncode}")
+result = run(["test", "--filter"])
+check("freya test filter without value", result.returncode == 2,
+      f"rc={result.returncode}")
+# Imported modules' tests are not run, main is not run, and a
+# broken test does not affect freya run.
+result = module_program({
+    "lib.frey": "pub function answer() -> int:\n\treturn 42\nend\n"
+                "test \"lib test\":\n\tassert_eq(1, 2)\nend\n",
+    "main_test.frey": "import \"lib.frey\" as lib\n"
+                      "function main() -> void:\n"
+                      "\tprint(\"main\")\nend\n"
+                      "test \"uses lib\":\n"
+                      "\tassert_eq(lib.answer(), 42)\nend\n",
+}, entry="main_test.frey", command="test")
+check("freya test entry file only",
+      result.returncode == 0
+      and "::uses lib ... ok" in result.stdout
+      and "lib test" not in result.stdout
+      and "main\n" not in result.stdout,
+      f"rc={result.returncode} out={result.stdout!r} "
+      f"err={result.stderr!r}")
+result = program(
+    "function main() -> void:\n\tprint(\"main\")\nend\n"
+    "test \"broken\":\n\tlet x: int = \"nope\"\nend\n")
+check("broken test does not affect run",
+      result.returncode == 0 and result.stdout == "main\n",
+      f"rc={result.returncode} out={result.stdout!r} "
+      f"err={result.stderr!r}")
+
 # CLI contract.
 result = run(["--version"])
 check("version", result.returncode == 0

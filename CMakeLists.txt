@@ -68,7 +68,7 @@ if(FREYA_SANITIZE)
   target_link_options(freya_core PUBLIC -fsanitize=address,undefined)
 endif()
 
-add_executable(freya src/cli.c)
+add_executable(freya src/cli.c src/testing/runner.c)
 target_link_libraries(freya PRIVATE freya_core)
 if(MSVC)
   # Recursive descent, checking, and compilation recurse over the
