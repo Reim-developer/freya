@@ -1007,24 +1007,6 @@ static FreyaValue string_slice_value(const char *data, size_t length) {
     return freya_value_string(data, length);
 }
 
-static int find_substring(const char *haystack, size_t haystack_length,
-                          const char *needle, size_t needle_length,
-                          size_t from, size_t *at_out) {
-    size_t i;
-    if (needle_length == 0) {
-        *at_out = from <= haystack_length ? from : haystack_length;
-        return 1;
-    }
-    if (needle_length > haystack_length) return 0;
-    for (i = from; i + needle_length <= haystack_length; i++) {
-        if (memcmp(haystack + i, needle, needle_length) == 0) {
-            *at_out = i;
-            return 1;
-        }
-    }
-    return 0;
-}
-
 void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                                FreyaCoreMethod method, size_t argc,
                                uint16_t writeback, uint16_t aux,
@@ -1481,7 +1463,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                     parts = (FreyaValue *)freya_vm_xrealloc(
                         parts, capacity * sizeof *parts);
                 }
-                if (!find_substring(data, length, sep, sep_length, from, &at)) {
+                if (!freya_vm_find_substring(data, length, sep, sep_length, from, &at)) {
                     parts[count++] =
                         string_slice_value(data + from, length - from);
                     break;
@@ -1536,7 +1518,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     case FREYA_CORE_STRING_CONTAINS: {
         size_t at;
-        result = freya_value_bool(find_substring(
+        result = freya_value_bool(freya_vm_find_substring(
             receiver.string->data, receiver.string->length,
             args[1].string->data, args[1].string->length, 0, &at));
         break;
@@ -1557,14 +1539,14 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             result = freya_value_retain(receiver);
             break;
         }
-        while (find_substring(data, length, needle, needle_length, from, &at)) {
+        while (freya_vm_find_substring(data, length, needle, needle_length, from, &at)) {
             total += (at - from) + replacement_length;
             from = at + needle_length;
         }
         total += length - from;
         buffer = (char *)freya_vm_xrealloc(NULL, total == 0 ? 1 : total);
         from = 0;
-        while (find_substring(data, length, needle, needle_length, from, &at)) {
+        while (freya_vm_find_substring(data, length, needle, needle_length, from, &at)) {
             memcpy(buffer + write, data + from, at - from);
             write += at - from;
             memcpy(buffer + write, replacement, replacement_length);

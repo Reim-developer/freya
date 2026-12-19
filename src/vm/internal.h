@@ -63,6 +63,13 @@ static inline FreyaValue freya_vm_pop(FreyaVm *vm) {
 void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span, const char *message);
 uint16_t freya_vm_read_u16(const FreyaChunk *chunk, size_t *ip);
 int freya_vm_string_compare(const FreyaValue *left, const FreyaValue *right);
+/* Bounded substring search over byte strings that may contain
+   NUL bytes, so strstr does not apply. An empty needle matches at
+   from, clamped to the haystack length. */
+int freya_vm_find_substring(const char *haystack,
+                            size_t haystack_length,
+                            const char *needle, size_t needle_length,
+                            size_t from, size_t *at_out);
 int freya_vm_scalar_equal(const FreyaValue *left, const FreyaValue *right);
 void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count);
 void freya_vm_maybe_compile(FreyaVm *vm, size_t index);

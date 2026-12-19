@@ -719,16 +719,10 @@ void freya_vm_op_contains(FreyaVm *vm, FreyaOpcode opcode) {
     int found = 0;
     size_t i;
     if (opcode == FREYA_OPCODE_SUBSTRING) {
-        size_t haystack = right.string->length;
-        size_t needle = left.string->length;
-        if (needle == 0) {
-            found = 1;
-        } else if (needle <= haystack) {
-            for (i = 0; i + needle <= haystack && !found; i++) {
-                found = memcmp(right.string->data + i, left.string->data,
-                               needle) == 0;
-            }
-        }
+        size_t at;
+        found = freya_vm_find_substring(
+            right.string->data, right.string->length,
+            left.string->data, left.string->length, 0, &at);
     } else if (opcode == FREYA_OPCODE_IN_RANGE) {
         int64_t value = left.int_value;
         found = value >= right.range_start &&

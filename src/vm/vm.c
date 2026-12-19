@@ -99,6 +99,34 @@ int freya_vm_string_compare(const FreyaValue *left, const FreyaValue *right) {
     return 0;
 }
 
+int freya_vm_find_substring(const char *haystack,
+                            size_t haystack_length,
+                            const char *needle, size_t needle_length,
+                            size_t from, size_t *at_out) {
+    size_t last_start;
+    size_t pos;
+    if (needle_length == 0) {
+        *at_out = from <= haystack_length ? from : haystack_length;
+        return 1;
+    }
+    if (needle_length > haystack_length) return 0;
+    last_start = haystack_length - needle_length;
+    if (from > last_start) return 0;
+    pos = from;
+    while (pos <= last_start) {
+        const char *hit =
+            (const char *)memchr(haystack + pos, needle[0],
+                                 last_start - pos + 1);
+        if (hit == NULL) return 0;
+        if (memcmp(hit, needle, needle_length) == 0) {
+            *at_out = (size_t)(hit - haystack);
+            return 1;
+        }
+        pos = (size_t)(hit - haystack) + 1;
+    }
+    return 0;
+}
+
 
 static void unwind(Vm *vm) {
     while (vm->stack_count > 0) {
