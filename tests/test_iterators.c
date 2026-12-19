@@ -97,10 +97,6 @@ static void test_enum_and_match(void) {
 
 static void test_option_and_generic_enum(void) {
     expect_output(
-        "enum Result<T>:\n"
-        "\tOk(T)\n"
-        "\tErr(string)\n"
-        "end\n"
         "function main() -> void:\n"
         "\tlet maybe: Option<int> = Some(41)\n"
         "\tlet none: Option<int> = None\n"
@@ -108,7 +104,7 @@ static void test_option_and_generic_enum(void) {
         "\tprint(match maybe { Some(v) => v + 1, None => 0 })\n"
         "\tprint(match none { Some(v) => v, None => -1 })\n"
         "\tprint(match explicit { Some(v) => v, None => \"\" })\n"
-        "\tlet result: Result<int> = Result<int>::Ok(7)\n"
+        "\tlet result: Result<int, string> = Result<int, string>::Ok(7)\n"
         "\tprint(match result { Ok(v) => v, Err(message) => -1 })\n"
         "end\n",
         "42\n-1\nx\n7\n");

@@ -36,6 +36,9 @@ typedef enum {
     FREYA_TOK_AND,
     FREYA_TOK_OR,
     FREYA_TOK_NOT,
+    FREYA_TOK_FN,
+    FREYA_TOK_TYPE,
+    FREYA_TOK_CONST,
     /* Symbols */
     FREYA_TOK_COLON,
     FREYA_TOK_COMMA,

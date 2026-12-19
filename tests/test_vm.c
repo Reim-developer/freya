@@ -266,7 +266,7 @@ static void test_evaluation_order_preserved(void) {
     /* Assignment evaluates the value before index expressions, and
        struct literal fields in source order. */
     expect_output(
-        "struct Pair:\n"
+        "struct Duo:\n"
         "\ta: int\n"
         "\tb: int\n"
         "end\n"
@@ -277,7 +277,7 @@ static void test_evaluation_order_preserved(void) {
         "function main() -> void:\n"
         "\tvar xs: int[] = [0, 0]\n"
         "\txs[trace(1)] = trace(2)\n"
-        "\tlet pair: Pair = Pair { b: trace(3), a: trace(4) }\n"
+        "\tlet pair: Duo = Duo { b: trace(3), a: trace(4) }\n"
         "\tprint(xs[1] + pair.a + pair.b)\n"
         "end\n",
         "2\n1\n3\n4\n9\n");
@@ -345,10 +345,10 @@ static void test_disasm_golden(void) {
         "  0000 CONST                0 ; 1 ; line 2\n"
         "  0003 CONST                1 ; 2 ; line 2\n"
         "  0006 ADD_INT              ; line 2\n"
-        "  0007 CALL_BUILTIN         print ; line 2\n"
-        "  0009 POP                  ; line 2\n"
-        "  0010 VOID                 ; line 1\n"
-        "  0011 RETURN               ; line 1\n",
+        "  0007 CALL_BUILTIN         print/1 ; line 2\n"
+        "  0010 POP                  ; line 2\n"
+        "  0011 VOID                 ; line 1\n"
+        "  0012 RETURN               ; line 1\n",
         output);
     freya_compiled_program_free(compiled);
     freya_arena_free(arena);

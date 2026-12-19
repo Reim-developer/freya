@@ -101,7 +101,14 @@
     X(CALL_METHOD, METHOD)                                                    \
     X(RANGE_START, NONE)                                                      \
     X(RANGE_END, NONE)                                                        \
-    X(RANGE_INCLUSIVE, NONE)
+    X(RANGE_INCLUSIVE, NONE)                                                  \
+    X(MAKE_CELL, NONE)                                                        \
+    X(LOAD_RAW_LOCAL, U16)                                                    \
+    X(MAKE_CLOSURE, CLOSURE)                                                  \
+    X(CALL_VALUE, U16)                                                        \
+    X(MAKE_ITERATOR, ITERATOR)                                                \
+    X(ITER_NEXT, U16)                                                         \
+    X(CALL_CORE_METHOD, CORE_METHOD)
 
 typedef enum {
 #define FREYA_OPCODE_ENUM(name, operand) FREYA_OPCODE_##name,
@@ -114,8 +121,80 @@ typedef enum {
     FREYA_BUILTIN_PRINT,
     FREYA_BUILTIN_LEN,
     FREYA_BUILTIN_INT,
-    FREYA_BUILTIN_FLOAT
+    FREYA_BUILTIN_FLOAT,
+    FREYA_BUILTIN_ASSERT,
+    FREYA_BUILTIN_ABS_INT,
+    FREYA_BUILTIN_ABS_FLOAT,
+    FREYA_BUILTIN_MIN_INT,
+    FREYA_BUILTIN_MIN_FLOAT,
+    FREYA_BUILTIN_MAX_INT,
+    FREYA_BUILTIN_MAX_FLOAT,
+    FREYA_BUILTIN_SQRT,
+    FREYA_BUILTIN_FLOOR,
+    FREYA_BUILTIN_CEIL,
+    FREYA_BUILTIN_POW_FLOAT
 } FreyaBuiltin;
+
+typedef enum {
+    FREYA_ITER_SOURCE_ARRAY,
+    FREYA_ITER_SOURCE_STRING,
+    FREYA_ITER_SOURCE_RANGE,
+    FREYA_ITER_SOURCE_USER,
+    FREYA_ITER_MAP,
+    FREYA_ITER_FILTER,
+    FREYA_ITER_TAKE,
+    FREYA_ITER_SKIP,
+    FREYA_ITER_ENUMERATE,
+    FREYA_ITER_ZIP
+} FreyaIteratorKind;
+
+typedef enum {
+    FREYA_CORE_ITER_MAP,
+    FREYA_CORE_ITER_FILTER,
+    FREYA_CORE_ITER_TAKE,
+    FREYA_CORE_ITER_SKIP,
+    FREYA_CORE_ITER_ENUMERATE,
+    FREYA_CORE_ITER_ZIP,
+    FREYA_CORE_ITER_COLLECT,
+    FREYA_CORE_ITER_COUNT,
+    FREYA_CORE_ITER_SUM_INT,
+    FREYA_CORE_ITER_SUM_FLOAT,
+    FREYA_CORE_ITER_ANY,
+    FREYA_CORE_ITER_ALL,
+    FREYA_CORE_ITER_FIND,
+    FREYA_CORE_ITER_FOR_EACH,
+    FREYA_CORE_ITER_FOLD,
+    FREYA_CORE_OPTION_IS_SOME,
+    FREYA_CORE_OPTION_IS_NONE,
+    FREYA_CORE_OPTION_UNWRAP_OR,
+    FREYA_CORE_OPTION_EXPECT,
+    FREYA_CORE_OPTION_MAP,
+    FREYA_CORE_OPTION_AND_THEN,
+    FREYA_CORE_RESULT_IS_OK,
+    FREYA_CORE_RESULT_IS_ERR,
+    FREYA_CORE_RESULT_UNWRAP_OR,
+    FREYA_CORE_RESULT_EXPECT,
+    FREYA_CORE_RESULT_MAP,
+    FREYA_CORE_RESULT_AND_THEN,
+    FREYA_CORE_ARRAY_PUSH,
+    FREYA_CORE_ARRAY_POP,
+    FREYA_CORE_ARRAY_INSERT,
+    FREYA_CORE_ARRAY_REMOVE,
+    FREYA_CORE_ARRAY_CONTAINS,
+    FREYA_CORE_ARRAY_SORT,
+    FREYA_CORE_ARRAY_REVERSE,
+    FREYA_CORE_ARRAY_JOIN,
+    FREYA_CORE_STRING_SPLIT,
+    FREYA_CORE_STRING_TRIM,
+    FREYA_CORE_STRING_STARTS_WITH,
+    FREYA_CORE_STRING_ENDS_WITH,
+    FREYA_CORE_STRING_CONTAINS,
+    FREYA_CORE_STRING_REPLACE,
+    FREYA_CORE_STRING_UPPER,
+    FREYA_CORE_STRING_LOWER,
+    FREYA_CORE_STRING_PARSE_INT,
+    FREYA_CORE_STRING_PARSE_FLOAT
+} FreyaCoreMethod;
 
 typedef struct {
     uint8_t *code;
@@ -131,6 +210,7 @@ typedef struct {
     const char *name;
     const char *file; /* defining module path, for diagnostics */
     size_t arity;
+    size_t capture_count;
     FreyaTypeKind *param_kinds; /* arity entries, owned */
     FreyaTypeKind return_kind;
     size_t max_locals;

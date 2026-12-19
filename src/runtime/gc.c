@@ -48,7 +48,10 @@ typedef void (*EdgeVisit)(FreyaArray *child, void *context);
 static void visit_value_edges(const FreyaValue *value, EdgeVisit visit,
                               void *context) {
     size_t i;
-    if (value->kind == FREYA_TYPE_ARRAY) {
+    if (value->kind == FREYA_TYPE_ARRAY ||
+        value->kind == FREYA_TYPE_FUNCTION ||
+        value->kind == FREYA_TYPE_ITERATOR ||
+        value->kind == FREYA_TYPE_CELL) {
         visit(value->array, context);
         return;
     }
@@ -123,7 +126,10 @@ static void collect_value_contents(FreyaValue value) {
         freya_value_release(value);
         return;
     }
-    if (value.kind == FREYA_TYPE_ARRAY) {
+    if (value.kind == FREYA_TYPE_ARRAY ||
+        value.kind == FREYA_TYPE_FUNCTION ||
+        value.kind == FREYA_TYPE_ITERATOR ||
+        value.kind == FREYA_TYPE_CELL) {
         if (value.array->gc_color != FREYA_GC_WHITE) {
             freya_value_release(value);
         }

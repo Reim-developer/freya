@@ -1,0 +1,83 @@
+#ifndef FREYA_VM_INTERNAL_H
+#define FREYA_VM_INTERNAL_H
+
+#include "vm/vm.h"
+
+#include "jit/jit.h"
+#include "runtime/value.h"
+
+#define FREYA_MAX_CALL_DEPTH 256
+
+typedef struct {
+    const FreyaCompiledFunction *function;
+    size_t ip;
+    size_t base;
+    size_t writeback_slot;
+    FreyaValue *writeback_value;
+} FreyaVmFrame;
+
+typedef struct {
+    FreyaArena *arena;
+    const FreyaCompiledProgram *program;
+    FreyaDiagList *diags;
+    FILE *out;
+    FreyaValue *stack;
+    size_t stack_count;
+    size_t stack_capacity;
+    FreyaVmFrame frames[FREYA_MAX_CALL_DEPTH];
+    size_t frame_count;
+    size_t call_depth;
+    FreyaVmOptions options;
+    FreyaVmStats *stats;
+    size_t *call_counts;
+    FreyaJitCode **jit_codes;
+    uint8_t *jit_state;
+    FreyaJitContext jit_ctx;
+    FreyaValue result;
+    int failed;
+} FreyaVm;
+
+void *freya_vm_xrealloc(void *ptr, size_t size);
+void freya_vm_ensure_stack(FreyaVm *vm, size_t extra);
+void freya_vm_push(FreyaVm *vm, FreyaValue value);
+FreyaValue freya_vm_pop(FreyaVm *vm);
+void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span, const char *message);
+uint16_t freya_vm_read_u16(const FreyaChunk *chunk, size_t *ip);
+int freya_vm_string_compare(const FreyaValue *left, const FreyaValue *right);
+int freya_vm_scalar_equal(const FreyaValue *left, const FreyaValue *right);
+void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count);
+void freya_vm_maybe_compile(FreyaVm *vm, size_t index);
+int64_t freya_vm_invoke_native(FreyaVm *vm, size_t index,
+                               const int64_t *args);
+
+/* Enters a function frame with owned args already on the stack.
+   Captures are retained from the closure environment when non-NULL.
+   Returns 0 on depth-limit failure. */
+int freya_vm_enter_function(FreyaVm *vm, size_t index, size_t argc,
+                            FreyaValue *closure_env,
+                            size_t writeback_slot,
+                            FreyaValue *writeback_value, FreyaSpan span);
+
+/* Synchronous call used by core methods and iterator adapters.
+   Takes ownership of args; result is owned. */
+FreyaValue freya_vm_call_sync(FreyaVm *vm, size_t index, FreyaValue *args,
+                              size_t argc, FreyaValue *closure_env,
+                              FreyaValue *writeback_value, FreyaSpan span);
+FreyaValue freya_vm_call_closure_sync(FreyaVm *vm, FreyaValue closure,
+                                      FreyaValue *args, size_t argc,
+                                      FreyaSpan span);
+
+void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
+                           FreyaSpan span);
+void freya_vm_make_iterator(FreyaVm *vm, FreyaVmFrame *frame,
+                            const FreyaChunk *chunk);
+void freya_vm_iter_next_op(FreyaVm *vm, FreyaVmFrame *frame,
+                           const FreyaChunk *chunk, FreyaSpan span);
+void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
+                               const FreyaChunk *chunk, FreyaSpan span);
+void freya_vm_make_closure(FreyaVm *vm, FreyaVmFrame *frame,
+                           const FreyaChunk *chunk);
+void freya_vm_call_value(FreyaVm *vm, FreyaVmFrame *frame,
+                         const FreyaChunk *chunk, FreyaSpan span);
+
+#endif

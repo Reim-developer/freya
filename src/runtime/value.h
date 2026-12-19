@@ -104,6 +104,8 @@ FreyaValue freya_value_struct(const FreyaStructDecl *decl);
 FreyaValue freya_value_enum(const FreyaEnumDecl *decl, size_t variant,
                             FreyaValue payload); /* takes payload */
 FreyaValue freya_value_range(int64_t start, int64_t end, int inclusive);
+/* Heap-array-backed function, iterator, or cell value; items void. */
+FreyaValue freya_value_heap(FreyaTypeKind kind, size_t length);
 
 /* Returns a new owned reference to the same value: strings and arrays
    share the object, structs copy their fields. The argument is

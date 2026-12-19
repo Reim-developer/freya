@@ -4,7 +4,7 @@ pub struct Box<T>:
 	value: T
 end
 
-pub struct Pair<A, B>:
+pub struct Duo<A, B>:
 	first: A
 	second: B
 end

@@ -64,6 +64,17 @@ static const char *builtin_name(uint8_t builtin) {
         return "int";
     case FREYA_BUILTIN_FLOAT:
         return "float";
+    case FREYA_BUILTIN_ASSERT: return "assert";
+    case FREYA_BUILTIN_ABS_INT: return "abs_int";
+    case FREYA_BUILTIN_ABS_FLOAT: return "abs_float";
+    case FREYA_BUILTIN_MIN_INT: return "min_int";
+    case FREYA_BUILTIN_MIN_FLOAT: return "min_float";
+    case FREYA_BUILTIN_MAX_INT: return "max_int";
+    case FREYA_BUILTIN_MAX_FLOAT: return "max_float";
+    case FREYA_BUILTIN_SQRT: return "sqrt";
+    case FREYA_BUILTIN_FLOOR: return "floor";
+    case FREYA_BUILTIN_CEIL: return "ceil";
+    case FREYA_BUILTIN_POW_FLOAT: return "pow";
     default:
         return "?";
     }
@@ -95,6 +106,9 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
             case FREYA_OPCODE_INC_LOCAL:
             case FREYA_OPCODE_BUILD_ARRAY:
             case FREYA_OPCODE_FIELD_LOAD:
+            case FREYA_OPCODE_LOAD_RAW_LOCAL:
+            case FREYA_OPCODE_CALL_VALUE:
+            case FREYA_OPCODE_ITER_NEXT:
                 fprintf(out, " %u", peek_u16(chunk, offset));
                 offset += 2;
                 break;
@@ -116,8 +130,29 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 break;
             }
             case FREYA_OPCODE_CALL_BUILTIN:
-                fprintf(out, " %s", builtin_name(chunk->code[offset]));
-                offset += 1;
+                fprintf(out, " %s/%u", builtin_name(chunk->code[offset]),
+                        chunk->code[offset + 1]);
+                offset += 2;
+                break;
+            case FREYA_OPCODE_MAKE_CLOSURE: {
+                uint16_t index = peek_u16(chunk, offset);
+                uint16_t captures = peek_u16(chunk, offset + 2);
+                offset += 4;
+                fprintf(out, " %s captures=%u",
+                        program->functions[index].name, captures);
+                break;
+            }
+            case FREYA_OPCODE_MAKE_ITERATOR:
+                fprintf(out, " kind=%u aux=%u", chunk->code[offset],
+                        peek_u16(chunk, offset + 1));
+                offset += 3;
+                break;
+            case FREYA_OPCODE_CALL_CORE_METHOD:
+                fprintf(out, " method=%u argc=%u writeback=%u aux=%u",
+                        peek_u16(chunk, offset), peek_u16(chunk, offset + 2),
+                        peek_u16(chunk, offset + 4),
+                        peek_u16(chunk, offset + 6));
+                offset += 8;
                 break;
             case FREYA_OPCODE_SLICE_ARRAY:
             case FREYA_OPCODE_SLICE_STRING:

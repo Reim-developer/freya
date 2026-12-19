@@ -18,12 +18,14 @@ add_library(freya_core STATIC
   src/parser/parser.c
   src/checker/checker.c
   src/checker/checker_expr.c
+  src/checker/checker_core.c
   src/runtime/value.c
   src/runtime/gc.c
   src/compiler/compiler.c
   src/compiler/monomorphize.c
   src/module/loader.c
   src/vm/vm.c
+  src/vm/vm_core.c
   src/jit/emit.c
   src/jit/eligibility.c
   src/jit/jit.c

@@ -8,8 +8,8 @@ function main() -> void:
 		containers.wrap<containers.Box<int>>(
 			containers.Box<int> { value: 42 })
 	print(containers.identity<int>(boxed.value.value))
-	let pair: containers.Pair<string, int> =
-		containers.Pair<string, int> { first: "freya", second: 7 }
+	let pair: containers.Duo<string, int> =
+		containers.Duo<string, int> { first: "freya", second: 7 }
 	print(pair.first)
 	print(pair.second)
 end

@@ -57,7 +57,7 @@ static void test_missing_newline_between_statements(void) {
 static void test_top_level_statement_rejected(void) {
     RunResult result = run_source("print(1)\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "import, function, struct, enum, or impl"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "import, function, struct, enum, type, const, or impl"));
 }
 
 static void test_forward_reference(void) {

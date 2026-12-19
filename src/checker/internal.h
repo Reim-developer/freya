@@ -12,6 +12,8 @@ typedef struct {
     FreyaType *type;
     int mutable;
     int depth;
+    size_t lambda_depth;
+    int *captured_flag;
 } FreyaCheckerSymbol;
 
 typedef struct {
@@ -25,6 +27,8 @@ typedef struct {
     const char *function_name;
     const FreyaVec *type_params;
     const FreyaVec *extra_type_params;
+    FreyaVec lambdas; /* FreyaExpr* currently being checked */
+    FreyaVec alias_stack; /* const char* */
 } FreyaChecker;
 
 FreyaType *freya_checker_make_type(FreyaChecker *checker, FreyaTypeKind kind,
@@ -52,9 +56,26 @@ void freya_checker_expect_type(FreyaChecker *checker, FreyaSpan span,
                                const char *context);
 const FreyaCheckerSymbol *freya_checker_find_symbol(const FreyaChecker *checker,
                                         const char *name);
+const FreyaCheckerSymbol *freya_checker_lookup_symbol(FreyaChecker *checker,
+                                        const char *name);
+FreyaType *freya_checker_clone_type(FreyaChecker *checker, const FreyaType *type);
+FreyaType *freya_checker_function_type(FreyaChecker *checker,
+                                      const FreyaFunction *function,
+                                      const FreyaVec *type_args);
+FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr);
+FreyaType *freya_checker_check_function_ref(FreyaChecker *checker, FreyaExpr *expr);
+int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
+                                    FreyaType *receiver, FreyaType **result_out);
+int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
+                                FreyaType *receiver, FreyaType **elem_out);
+const FreyaConstDecl *freya_checker_find_const(const FreyaChecker *checker,
+                                               const char *name);
 void freya_checker_declare_symbol(FreyaChecker *checker, const char *name,
                                   FreyaType *type, int mutable,
                                   FreyaSpan span);
+void freya_checker_declare_symbol_flag(FreyaChecker *checker, const char *name,
+                                       FreyaType *type, int mutable,
+                                       FreyaSpan span, int *captured_flag);
 size_t freya_checker_scope_enter(FreyaChecker *checker);
 void freya_checker_scope_leave(FreyaChecker *checker, size_t mark);
 FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,

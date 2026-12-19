@@ -21,6 +21,8 @@ typedef struct {
     FreyaDiagList *diags;
     FreyaVec queue;     /* Request */
     FreyaVec requested; /* const char* mangled names */
+    FreyaVec pending_lambdas; /* FreyaFunction */
+    size_t lambda_count;
     int failed;
 } Mono;
 
@@ -37,8 +39,21 @@ static void mono_error(Mono *mono, FreyaSpan span, const char *file,
 static size_t type_depth(const FreyaType *type) {
     size_t deepest = 0;
     size_t i;
-    if (type->kind == FREYA_TYPE_ARRAY) {
+    if (type->kind == FREYA_TYPE_ARRAY ||
+        type->kind == FREYA_TYPE_ITERATOR) {
         return 1 + type_depth(type->elem);
+    }
+    if (type->kind == FREYA_TYPE_FUNCTION) {
+        size_t j;
+        for (j = 0; j < type->params.count; j++) {
+            size_t depth = type_depth(
+                *(FreyaType *const *)freya_vec_get(&type->params, j));
+            if (depth > deepest) deepest = depth;
+        }
+        if (type_depth(type->return_type) > deepest) {
+            deepest = type_depth(type->return_type);
+        }
+        return 1 + deepest;
     }
     for (i = 0; i < type->type_args.count; i++) {
         size_t depth = type_depth(
@@ -86,6 +101,21 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
     case FREYA_TYPE_ARRAY:
         append_type_name(mono, buffer, type->elem);
         append_text(mono, buffer, "[]");
+        return;
+    case FREYA_TYPE_ITERATOR:
+        append_text(mono, buffer, "Iterator<");
+        append_type_name(mono, buffer, type->elem);
+        append_text(mono, buffer, ">");
+        return;
+    case FREYA_TYPE_FUNCTION:
+        append_text(mono, buffer, "fn(");
+        for (i = 0; i < type->params.count; i++) {
+            if (i > 0) append_text(mono, buffer, ",");
+            append_type_name(mono, buffer,
+                *(FreyaType *const *)freya_vec_get(&type->params, i));
+        }
+        append_text(mono, buffer, ")->");
+        append_type_name(mono, buffer, type->return_type);
         return;
     default:
         if (type->module_alias != NULL) {
@@ -242,6 +272,7 @@ static FreyaType *clone_type(Mono *mono, const FreyaType *type,
     result->struct_name = type->struct_name;
     result->module_alias = type->module_alias;
     freya_vec_init(&result->type_args, sizeof(FreyaType *));
+    freya_vec_init(&result->params, sizeof(FreyaType *));
     if (type->elem != NULL) {
         result->elem = clone_type(mono, type->elem, params, args);
     }
@@ -250,6 +281,16 @@ static FreyaType *clone_type(Mono *mono, const FreyaType *type,
             mono, *(FreyaType **)freya_vec_get(&type->type_args, i), params,
             args);
         FREYA_VEC_PUSH(mono->arena, &result->type_args, FreyaType *, arg);
+    }
+    for (i = 0; i < type->params.count; i++) {
+        FreyaType *arg = clone_type(
+            mono, *(FreyaType **)freya_vec_get(&type->params, i), params,
+            args);
+        FREYA_VEC_PUSH(mono->arena, &result->params, FreyaType *, arg);
+    }
+    if (type->return_type != NULL) {
+        result->return_type =
+            clone_type(mono, type->return_type, params, args);
     }
     return result;
 }
@@ -272,6 +313,39 @@ static FreyaExpr *clone_expr(Mono *mono, const FreyaExpr *expr,
     freya_vec_init(&result->fields, sizeof(FreyaFieldInit));
     freya_vec_init(&result->type_args, sizeof(FreyaType *));
     freya_vec_init(&result->arms, sizeof(FreyaMatchArm));
+    freya_vec_init(&result->captures, sizeof(FreyaCapture));
+    for (i = 0; i < expr->captures.count; i++) {
+        FreyaCapture capture =
+            *(FreyaCapture *)freya_vec_get(&expr->captures, i);
+        capture.type = clone_type(mono, capture.type, params, args);
+        FREYA_VEC_PUSH(mono->arena, &result->captures, FreyaCapture, capture);
+    }
+    if (expr->lambda != NULL) {
+        FreyaFunction *function = (FreyaFunction *)freya_arena_alloc(
+            mono->arena, sizeof *function);
+        *function = *expr->lambda;
+        freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
+        freya_vec_init(&function->params, sizeof(FreyaParam));
+        freya_vec_init(&function->captures, sizeof(FreyaCapture));
+        freya_vec_init(&function->body, sizeof(FreyaStmt *));
+        function->return_type =
+            clone_type(mono, expr->lambda->return_type, params, args);
+        for (i = 0; i < expr->lambda->params.count; i++) {
+            FreyaParam param =
+                *(FreyaParam *)freya_vec_get(&expr->lambda->params, i);
+            param.type = clone_type(mono, param.type, params, args);
+            FREYA_VEC_PUSH(mono->arena, &function->params, FreyaParam, param);
+        }
+        function->captures = result->captures;
+        for (i = 0; i < expr->lambda->body.count; i++) {
+            FreyaStmt *stmt = clone_stmt(
+                mono, *(FreyaStmt **)freya_vec_get(&expr->lambda->body, i),
+                params, args);
+            FREYA_VEC_PUSH(mono->arena, &function->body, FreyaStmt *, stmt);
+        }
+        result->lambda = function;
+        result->resolved_name = NULL;
+    }
     if (expr->type != NULL) {
         result->type = clone_type(mono, expr->type, params, args);
     }
@@ -381,6 +455,11 @@ static void rewrite_type(Mono *mono, FreyaType *type, const char *file) {
         rewrite_type(mono, *(FreyaType **)freya_vec_get(&type->type_args, i),
                      file);
     }
+    for (i = 0; i < type->params.count; i++) {
+        rewrite_type(mono, *(FreyaType **)freya_vec_get(&type->params, i),
+                     file);
+    }
+    rewrite_type(mono, type->return_type, file);
     if ((type->kind != FREYA_TYPE_STRUCT &&
          type->kind != FREYA_TYPE_ENUM) ||
         type->struct_name == NULL) {
@@ -416,6 +495,11 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
         return;
     }
     rewrite_type(mono, expr->type, file);
+    for (i = 0; i < expr->captures.count; i++) {
+        rewrite_type(mono,
+                     ((FreyaCapture *)freya_vec_get(&expr->captures, i))->type,
+                     file);
+    }
     for (i = 0; i < expr->type_args.count; i++) {
         rewrite_type(mono, *(FreyaType **)freya_vec_get(&expr->type_args, i),
                      file);
@@ -478,6 +562,61 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
             expr->module_alias = NULL;
         }
     }
+    if (expr->kind == FREYA_EXPR_LAMBDA && expr->resolved_name == NULL) {
+        FreyaFunction function = *expr->lambda;
+        char buffer[64];
+        function.captures = expr->captures;
+        function.file = file;
+        snprintf(buffer, sizeof buffer, "<lambda#%zu>", mono->lambda_count++);
+        function.name = freya_arena_strdup(mono->arena, buffer);
+        expr->resolved_name = function.name;
+        FREYA_VEC_PUSH(mono->arena, &mono->pending_lambdas, FreyaFunction,
+                       function);
+    }
+    if (expr->kind == FREYA_EXPR_FUNCTION_REF && expr->type_args.count > 0) {
+        size_t index = 0;
+        const FreyaFunction *decl =
+            find_function_decl(mono, expr->text, &index);
+        if (decl != NULL && decl->type_params.count > 0 &&
+            expr->type_args.count == decl->type_params.count) {
+            expr->resolved_name = request_instantiation(
+                mono, 0, index, decl->name, &expr->type_args, expr->span,
+                file);
+            expr->type_args.count = 0;
+            expr->module_alias = NULL;
+        }
+    }
+    if (expr->core_method >= 0 && expr->resolved_name != NULL &&
+        expr->type_args.count > 0) {
+        const char *lt = strchr(expr->resolved_name, '<');
+        const char *dot = strrchr(expr->resolved_name, '.');
+        if (lt != NULL && dot != NULL && dot > lt) {
+            size_t k;
+            for (k = 0; k < mono->program->functions.count; k++) {
+                const FreyaFunction *decl =
+                    (const FreyaFunction *)freya_vec_get(
+                        &mono->program->functions, k);
+                const char *decl_lt = strchr(decl->name, '<');
+                const char *decl_dot = strrchr(decl->name, '.');
+                if (decl_lt == NULL || decl_dot == NULL ||
+                    decl->type_params.count != expr->type_args.count) {
+                    continue;
+                }
+                if ((size_t)(decl_lt - decl->name) !=
+                        (size_t)(lt - expr->resolved_name) ||
+                    strncmp(decl->name, expr->resolved_name,
+                            (size_t)(lt - expr->resolved_name)) != 0 ||
+                    strcmp(decl_dot, dot) != 0) {
+                    continue;
+                }
+                expr->resolved_name = request_instantiation(
+                    mono, 0, k, decl->name, &expr->type_args, expr->span,
+                    file);
+                expr->type_args.count = 0;
+                break;
+            }
+        }
+    }
     if (expr->kind == FREYA_EXPR_STRUCT_LITERAL) {
         size_t index = 0;
         const FreyaStructDecl *decl =
@@ -497,6 +636,18 @@ static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
     size_t i;
     size_t j;
     rewrite_type(mono, stmt->declared, file);
+    if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER &&
+        stmt->declared != NULL) {
+        size_t index = 0;
+        const FreyaEnumDecl *decl = find_enum_decl(mono, "Option", &index);
+        if (decl != NULL) {
+            FreyaVec args;
+            freya_vec_init(&args, sizeof(FreyaType *));
+            FREYA_VEC_PUSH(mono->arena, &args, FreyaType *, stmt->declared);
+            request_instantiation(mono, 2, index, decl->name, &args,
+                                  stmt->span, file);
+        }
+    }
     rewrite_expr(mono, stmt->expr, file);
     rewrite_expr(mono, stmt->target, file);
     rewrite_expr(mono, stmt->range_end, file);
@@ -610,6 +761,8 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
     mono.failed = 0;
     freya_vec_init(&mono.queue, sizeof(Request));
     freya_vec_init(&mono.requested, sizeof(const char *));
+    freya_vec_init(&mono.pending_lambdas, sizeof(FreyaFunction));
+    mono.lambda_count = 0;
 
     /* Lower impl methods to ordinary functions named
        Receiver.method, with impl type parameters prepended to the
@@ -679,7 +832,23 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
         }
     }
 
-    while (queue_pos < mono.queue.count && !mono.failed) {
+    {
+    size_t pending_pos = 0;
+    while ((queue_pos < mono.queue.count ||
+            pending_pos < mono.pending_lambdas.count) && !mono.failed) {
+        if (queue_pos >= mono.queue.count) {
+            FreyaFunction function = *(FreyaFunction *)freya_vec_get(
+                &mono.pending_lambdas, pending_pos++);
+            size_t index;
+            FREYA_VEC_PUSH(arena, &program->functions, FreyaFunction,
+                           function);
+            index = program->functions.count - 1;
+            rewrite_function(&mono, &function);
+            *(FreyaFunction *)freya_vec_get(&program->functions, index) =
+                function;
+            continue;
+        }
+        {
         Request request =
             *(Request *)freya_vec_get(&mono.queue, queue_pos++);
         if (request.kind == 2) {
@@ -752,8 +921,17 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
             clone.is_pub = 1;
             clone.file = decl->file;
             clone.is_method = decl->is_method;
+            clone.is_lambda = decl->is_lambda;
             freya_vec_init(&clone.type_params, sizeof(FreyaTypeParam));
             freya_vec_init(&clone.params, sizeof(FreyaParam));
+            freya_vec_init(&clone.captures, sizeof(FreyaCapture));
+            for (i = 0; i < decl->captures.count; i++) {
+                FreyaCapture capture =
+                    *(FreyaCapture *)freya_vec_get(&decl->captures, i);
+                capture.type = clone_type(&mono, capture.type,
+                                          &decl->type_params, &request.args);
+                FREYA_VEC_PUSH(arena, &clone.captures, FreyaCapture, capture);
+            }
             freya_vec_init(&clone.body, sizeof(FreyaStmt *));
             clone.return_type = clone_type(&mono, decl->return_type,
                                            &decl->type_params,
@@ -779,6 +957,8 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
             rewrite_function(&mono, (FreyaFunction *)freya_vec_get(
                                         &program->functions, clone_index));
         }
+        }
+    }
     }
     if (mono.failed) {
         return 0;

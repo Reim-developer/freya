@@ -16,6 +16,9 @@ typedef enum {
     FREYA_TYPE_STRUCT,
     FREYA_TYPE_ENUM,
     FREYA_TYPE_RANGE,
+    FREYA_TYPE_FUNCTION,
+    FREYA_TYPE_ITERATOR,
+    FREYA_TYPE_CELL,
     FREYA_TYPE_PARAM,
     FREYA_TYPE_ERROR
 } FreyaTypeKind;
@@ -26,6 +29,8 @@ typedef struct FreyaType {
     const char *struct_name; /* struct name, or type parameter name */
     const char *module_alias; /* qualifier before module resolution */
     FreyaVec type_args; /* FreyaType* for generic struct types */
+    FreyaVec params; /* FreyaType* for function types */
+    struct FreyaType *return_type; /* function types */
     FreyaSpan span;
 } FreyaType;
 
@@ -55,7 +60,9 @@ typedef enum {
     FREYA_EXPR_RANGE,
     FREYA_EXPR_ENUM_VARIANT,
     FREYA_EXPR_MATCH,
-    FREYA_EXPR_METHOD_CALL
+    FREYA_EXPR_METHOD_CALL,
+    FREYA_EXPR_LAMBDA,
+    FREYA_EXPR_FUNCTION_REF
 } FreyaExprKind;
 
 typedef enum {
@@ -97,6 +104,13 @@ typedef struct {
 
 typedef struct FreyaStmt FreyaStmt;
 
+typedef struct FreyaFunction FreyaFunction;
+typedef struct {
+    const char *name;
+    FreyaType *type;
+    int mutable;
+} FreyaCapture;
+
 typedef struct {
     const char *variant; /* NULL for wildcard */
     const char *enum_name; /* qualifier as written, or NULL */
@@ -130,6 +144,10 @@ struct FreyaExpr {
     int inclusive; /* range/slice upper bound */
     int has_start; /* slice */
     int has_end;   /* slice */
+    FreyaFunction *lambda; /* lambda expression */
+    FreyaVec captures; /* FreyaCapture, filled by checker */
+    int core_method; /* builtin method id, -1 when none */
+    int is_field_call; /* method-call syntax on a function field */
 };
 
 typedef enum {
@@ -137,7 +155,8 @@ typedef enum {
     FREYA_ITERABLE_ARRAY,
     FREYA_ITERABLE_STRING,
     FREYA_ITERABLE_RANGE,
-    FREYA_ITERABLE_USER
+    FREYA_ITERABLE_USER,
+    FREYA_ITERABLE_ADAPTER
 } FreyaIterableKind;
 
 typedef enum {
@@ -174,6 +193,7 @@ struct FreyaStmt {
     FreyaOp op;           /* compound assignment operator */
     int is_compound;
     int iterable_kind;    /* FreyaIterableKind, filled by checker */
+    int is_captured;      /* var captured by a lambda: cell storage */
     const char *resolved_name; /* iterator next function */
 };
 
@@ -182,6 +202,7 @@ typedef struct {
     FreyaSpan span;
     FreyaType *type;
     int is_var;
+    int is_captured;
 } FreyaParam;
 
 typedef struct {
@@ -189,17 +210,19 @@ typedef struct {
     FreyaSpan span;
 } FreyaTypeParam;
 
-typedef struct {
+struct FreyaFunction {
     const char *name;
     FreyaSpan span;
     int is_pub;
     const char *file; /* defining module path, for diagnostics */
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec params; /* FreyaParam */
+    FreyaVec captures; /* FreyaCapture for lambdas */
     FreyaType *return_type;
     FreyaVec body; /* FreyaStmt* */
     int is_method; /* lowered impl method: self writes back */
-} FreyaFunction;
+    int is_lambda;
+};
 
 typedef struct {
     const char *name;
@@ -214,6 +237,7 @@ typedef struct {
     const char *file; /* defining module path, for diagnostics */
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec fields; /* FreyaStructField */
+    int is_builtin; /* synthetic Pair declaration */
 } FreyaStructDecl;
 
 typedef struct {
@@ -247,11 +271,30 @@ typedef struct {
 } FreyaImport;
 
 typedef struct {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    const char *file;
+    FreyaType *type;
+} FreyaAliasDecl;
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    const char *file;
+    FreyaType *type;
+    FreyaExpr *value;
+} FreyaConstDecl;
+
+typedef struct {
     FreyaVec imports;   /* FreyaImport */
     FreyaVec functions; /* FreyaFunction */
     FreyaVec structs;   /* FreyaStructDecl */
     FreyaVec enums;     /* FreyaEnumDecl */
     FreyaVec impls;     /* FreyaImplDecl */
+    FreyaVec aliases;   /* FreyaAliasDecl */
+    FreyaVec constants; /* FreyaConstDecl */
 } FreyaProgram;
 
 #endif

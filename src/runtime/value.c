@@ -151,12 +151,21 @@ FreyaValue freya_value_range(int64_t start, int64_t end, int inclusive) {
     return value;
 }
 
+FreyaValue freya_value_heap(FreyaTypeKind kind, size_t length) {
+    FreyaValue value = freya_value_array(length);
+    value.kind = kind;
+    return value;
+}
+
 FreyaValue freya_value_retain(FreyaValue value) {
     if (value.kind == FREYA_TYPE_STRING) {
         value.string->refcount++;
         return value;
     }
-    if (value.kind == FREYA_TYPE_ARRAY) {
+    if (value.kind == FREYA_TYPE_ARRAY ||
+        value.kind == FREYA_TYPE_FUNCTION ||
+        value.kind == FREYA_TYPE_ITERATOR ||
+        value.kind == FREYA_TYPE_CELL) {
         value.array->refcount++;
         return value;
     }
@@ -184,7 +193,10 @@ void freya_value_release(FreyaValue value) {
         }
         return;
     }
-    if (value.kind == FREYA_TYPE_ARRAY) {
+    if (value.kind == FREYA_TYPE_ARRAY ||
+        value.kind == FREYA_TYPE_FUNCTION ||
+        value.kind == FREYA_TYPE_ITERATOR ||
+        value.kind == FREYA_TYPE_CELL) {
         if (--value.array->refcount == 0) {
             freya_gc_on_array_free(value.array);
             for (i = 0; i < value.array->length; i++) {

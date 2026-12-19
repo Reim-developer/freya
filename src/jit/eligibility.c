@@ -34,6 +34,10 @@ int freya_jit_operand_length(FreyaOpcode opcode) {
     case FREYA_OPCODE_INC_LOCAL:
     case FREYA_OPCODE_BUILD_ARRAY:
     case FREYA_OPCODE_FIELD_LOAD:
+    case FREYA_OPCODE_LOAD_RAW_LOCAL:
+    case FREYA_OPCODE_CALL_VALUE:
+    case FREYA_OPCODE_ITER_NEXT:
+    case FREYA_OPCODE_CALL_BUILTIN:
         return 2;
     case FREYA_OPCODE_JUMP:
     case FREYA_OPCODE_JUMP_IF_FALSE:
@@ -41,7 +45,12 @@ int freya_jit_operand_length(FreyaOpcode opcode) {
     case FREYA_OPCODE_JUMP_IF_TRUE_KEEP:
         return 4;
     case FREYA_OPCODE_CALL:
+    case FREYA_OPCODE_MAKE_CLOSURE:
         return 4;
+    case FREYA_OPCODE_MAKE_ITERATOR:
+        return 3;
+    case FREYA_OPCODE_CALL_CORE_METHOD:
+        return 8;
     case FREYA_OPCODE_BUILD_STRUCT:
     case FREYA_OPCODE_STORE_PATH:
     case FREYA_OPCODE_BUILD_ENUM:
@@ -50,7 +59,6 @@ int freya_jit_operand_length(FreyaOpcode opcode) {
     case FREYA_OPCODE_SLICE_ARRAY:
     case FREYA_OPCODE_SLICE_STRING:
     case FREYA_OPCODE_BUILD_RANGE:
-    case FREYA_OPCODE_CALL_BUILTIN:
         return 1;
     default:
         return 0;

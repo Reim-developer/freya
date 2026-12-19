@@ -34,18 +34,18 @@ static void test_identity_and_box(void) {
 }
 
 static void test_multiple_type_parameters(void) {
-    expect_output("struct Pair<A, B>:\n"
+    expect_output("struct Duo<A, B>:\n"
                   "\tfirst: A\n"
                   "\tsecond: B\n"
                   "end\n"
-                  "function swap<A, B>(pair: Pair<A, B>) -> Pair<B, A>:\n"
-                  "\treturn Pair<B, A> { first: pair.second, "
+                  "function swap<A, B>(pair: Duo<A, B>) -> Duo<B, A>:\n"
+                  "\treturn Duo<B, A> { first: pair.second, "
                   "second: pair.first }\n"
                   "end\n"
                   "function main() -> void:\n"
-                  "\tlet p: Pair<int, string> = "
-                  "Pair<int, string> { first: 7, second: \"x\" }\n"
-                  "\tlet q: Pair<string, int> = swap<int, string>(p)\n"
+                  "\tlet p: Duo<int, string> = "
+                  "Duo<int, string> { first: 7, second: \"x\" }\n"
+                  "\tlet q: Duo<string, int> = swap<int, string>(p)\n"
                   "\tprint(q.first)\n"
                   "\tprint(q.second)\n"
                   "end\n",

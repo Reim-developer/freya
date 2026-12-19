@@ -106,6 +106,8 @@ static FreyaExpr *new_expr(Parser *parser, FreyaExprKind kind,
     freya_vec_init(&expr->fields, sizeof(FreyaFieldInit));
     freya_vec_init(&expr->type_args, sizeof(FreyaType *));
     freya_vec_init(&expr->arms, sizeof(FreyaMatchArm));
+    freya_vec_init(&expr->captures, sizeof(FreyaCapture));
+    expr->core_method = -1;
     expr->variant_index = (size_t)-1;
     return expr;
 }
@@ -128,6 +130,7 @@ static FreyaType *new_type(Parser *parser, FreyaTypeKind kind,
     type->kind = kind;
     type->span = span;
     freya_vec_init(&type->type_args, sizeof(FreyaType *));
+    freya_vec_init(&type->params, sizeof(FreyaType *));
     return type;
 }
 
@@ -143,7 +146,62 @@ static const BuiltinType BUILTIN_TYPES[] = {
 };
 
 static FreyaType *parse_type(Parser *parser) {
-    const FreyaToken *name = expect(parser, FREYA_TOK_IDENT, "a type name");
+    const FreyaToken *name;
+    if (check(parser, FREYA_TOK_LPAREN)) {
+        FreyaType *type;
+        advance(parser);
+        skip_newlines(parser);
+        parser->depth++;
+        type = parse_type(parser);
+        parser->depth--;
+        skip_newlines(parser);
+        expect(parser, FREYA_TOK_RPAREN, "')' after parenthesized type");
+        while (check(parser, FREYA_TOK_LBRACKET)) {
+            FreyaSpan array_span = advance(parser)->span;
+            FreyaType *array;
+            expect(parser, FREYA_TOK_RBRACKET,
+                   "']' after '[' in array type");
+            array = new_type(parser, FREYA_TYPE_ARRAY, array_span);
+            array->elem = type;
+            type = array;
+        }
+        return type;
+    }
+    if (check(parser, FREYA_TOK_FN)) {
+        FreyaSpan span = advance(parser)->span;
+        FreyaType *type = new_type(parser, FREYA_TYPE_FUNCTION, span);
+        expect(parser, FREYA_TOK_LPAREN, "'(' after fn in a function type");
+        skip_newlines(parser);
+        if (!check(parser, FREYA_TOK_RPAREN)) {
+            for (;;) {
+                FreyaType *param;
+                parser->depth++;
+                param = parse_type(parser);
+                parser->depth--;
+                FREYA_VEC_PUSH(parser->arena, &type->params, FreyaType *,
+                               param);
+                skip_newlines(parser);
+                if (!match(parser, FREYA_TOK_COMMA)) break;
+                skip_newlines(parser);
+            }
+        }
+        skip_newlines(parser);
+        expect(parser, FREYA_TOK_RPAREN, "')' after function parameter types");
+        expect(parser, FREYA_TOK_ARROW, "'->' before the function return type");
+        parser->depth++;
+        type->return_type = parse_type(parser);
+        parser->depth--;
+        while (check(parser, FREYA_TOK_LBRACKET)) {
+            FreyaSpan array_span = advance(parser)->span;
+            FreyaType *array;
+            expect(parser, FREYA_TOK_RBRACKET, "']' after '[' in array type");
+            array = new_type(parser, FREYA_TYPE_ARRAY, array_span);
+            array->elem = type;
+            type = array;
+        }
+        return type;
+    }
+    name = expect(parser, FREYA_TOK_IDENT, "a type name");
     FreyaType *type = NULL;
     size_t i;
     if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
@@ -175,7 +233,18 @@ static FreyaType *parse_type(Parser *parser) {
         type = new_type(parser, FREYA_TYPE_STRUCT, name->span);
         type->struct_name = name->text;
     }
-    if (check(parser, FREYA_TOK_LT)) {
+    if (name->text != NULL && strcmp(name->text, "Iterator") == 0 &&
+        type->module_alias == NULL && check(parser, FREYA_TOK_LT)) {
+        FreyaType *iterator = new_type(parser, FREYA_TYPE_ITERATOR, name->span);
+        advance(parser);
+        skip_newlines(parser);
+        parser->depth++;
+        iterator->elem = parse_type(parser);
+        parser->depth--;
+        skip_newlines(parser);
+        expect_gt(parser);
+        type = iterator;
+    } else if (check(parser, FREYA_TOK_LT)) {
         advance(parser);
         skip_newlines(parser);
         for (;;) {
@@ -242,7 +311,14 @@ static int try_parse_type_args(Parser *parser, FreyaVec *out) {
     if (parser->pending_gt ||
         (!check(parser, FREYA_TOK_LPAREN) &&
          !check(parser, FREYA_TOK_LBRACE) &&
-         !check(parser, FREYA_TOK_COLONCOLON))) {
+         !check(parser, FREYA_TOK_COLONCOLON) &&
+         !check(parser, FREYA_TOK_COMMA) &&
+         !check(parser, FREYA_TOK_RPAREN) &&
+         !check(parser, FREYA_TOK_RBRACE) &&
+         !check(parser, FREYA_TOK_RBRACKET) &&
+         !check(parser, FREYA_TOK_NEWLINE) &&
+         !check(parser, FREYA_TOK_END) &&
+         !check(parser, FREYA_TOK_EOF))) {
         parser->pos = saved_pos;
         parser->diags->items.count = saved_diags;
         parser->failed = saved_failed;
@@ -432,6 +508,57 @@ static FreyaExpr *parse_match_expr(Parser *parser, FreyaSpan span) {
     return expr;
 }
 
+static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span) {
+    FreyaExpr *expr = new_expr(parser, FREYA_EXPR_LAMBDA, span);
+    FreyaFunction *function =
+        (FreyaFunction *)freya_arena_alloc(parser->arena, sizeof *function);
+    memset(function, 0, sizeof *function);
+    function->name = "<lambda>";
+    function->span = span;
+    function->is_lambda = 1;
+    freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
+    freya_vec_init(&function->params, sizeof(FreyaParam));
+    freya_vec_init(&function->captures, sizeof(FreyaCapture));
+    freya_vec_init(&function->body, sizeof(FreyaStmt *));
+    expr->lambda = function;
+    expect(parser, FREYA_TOK_LPAREN, "'(' after fn");
+    skip_newlines(parser);
+    if (!check(parser, FREYA_TOK_RPAREN)) {
+        for (;;) {
+            FreyaParam param;
+            const FreyaToken *param_name;
+            memset(&param, 0, sizeof param);
+            param.is_var = match(parser, FREYA_TOK_VAR);
+            param_name = expect(parser, FREYA_TOK_IDENT, "a parameter name");
+            expect(parser, FREYA_TOK_COLON, "':' after the parameter name");
+            param.name = param_name->text;
+            param.span = param_name->span;
+            param.type = parse_type(parser);
+            FREYA_VEC_PUSH(parser->arena, &function->params, FreyaParam, param);
+            skip_newlines(parser);
+            if (!match(parser, FREYA_TOK_COMMA)) break;
+            skip_newlines(parser);
+        }
+    }
+    skip_newlines(parser);
+    expect(parser, FREYA_TOK_RPAREN, "')' after the parameters");
+    expect(parser, FREYA_TOK_ARROW, "'->' before the return type");
+    function->return_type = parse_type(parser);
+    if (match(parser, FREYA_TOK_FAT_ARROW)) {
+        FreyaStmt *stmt = new_stmt(parser, FREYA_STMT_RETURN, span);
+        skip_newlines(parser);
+        parser->depth++;
+        stmt->expr = parse_expr(parser);
+        parser->depth--;
+        FREYA_VEC_PUSH(parser->arena, &function->body, FreyaStmt *, stmt);
+    } else {
+        expect(parser, FREYA_TOK_COLON, "':' or '=>' after the return type");
+        parse_block(parser, &function->body);
+        expect(parser, FREYA_TOK_END, "'end' to close the lambda");
+    }
+    return expr;
+}
+
 static FreyaExpr *parse_primary(Parser *parser) {
     const FreyaToken *token = peek(parser);
     FreyaExpr *expr;
@@ -440,6 +567,9 @@ static FreyaExpr *parse_primary(Parser *parser) {
         return new_expr(parser, FREYA_EXPR_INT, token->span);
     }
     switch (token->kind) {
+    case FREYA_TOK_FN:
+        advance(parser);
+        return parse_lambda(parser, token->span);
     case FREYA_TOK_MATCH:
         advance(parser);
         return parse_match_expr(parser, token->span);
@@ -503,10 +633,16 @@ static FreyaExpr *parse_primary(Parser *parser) {
     case FREYA_TOK_IDENT: {
         advance(parser);
         if (strcmp(token->text, "Some") == 0 ||
-            strcmp(token->text, "None") == 0) {
+            strcmp(token->text, "None") == 0 ||
+            strcmp(token->text, "Ok") == 0 ||
+            strcmp(token->text, "Err") == 0) {
             expr = new_expr(parser, FREYA_EXPR_ENUM_VARIANT, token->span);
             expr->text = token->text;
-            expr->resolved_name = "Option";
+            expr->resolved_name =
+                (strcmp(token->text, "Ok") == 0 ||
+                 strcmp(token->text, "Err") == 0)
+                    ? "Result"
+                    : "Option";
             if (check(parser, FREYA_TOK_LT)) {
                 FreyaVec type_args;
                 if (try_parse_type_args(parser, &type_args)) {
@@ -585,6 +721,13 @@ static FreyaExpr *parse_postfix(Parser *parser) {
                     literal->module_alias = alias;
                     literal->type_args = type_args;
                     expr = parse_struct_literal_body(parser, literal);
+                } else if (!check(parser, FREYA_TOK_LPAREN)) {
+                    FreyaExpr *reference =
+                        new_expr(parser, FREYA_EXPR_FUNCTION_REF, span);
+                    reference->text = callee;
+                    reference->module_alias = alias;
+                    reference->type_args = type_args;
+                    expr = reference;
                 } else if (expr->kind == FREYA_EXPR_FIELD) {
                     FreyaExpr *call =
                         new_expr(parser, FREYA_EXPR_METHOD_CALL, span);
@@ -713,6 +856,15 @@ static FreyaExpr *parse_postfix(Parser *parser) {
             expect(parser, FREYA_TOK_RBRACKET, "']' after index");
             expr = index;
             continue;
+        }
+        if (check(parser, FREYA_TOK_NEWLINE)) {
+            size_t ahead = 0;
+            while (peek_at(parser, ahead)->kind == FREYA_TOK_NEWLINE) {
+                ahead++;
+            }
+            if (peek_at(parser, ahead)->kind == FREYA_TOK_DOT) {
+                skip_newlines(parser);
+            }
         }
         if (check(parser, FREYA_TOK_DOT)) {
             const FreyaToken *field;
@@ -1222,6 +1374,7 @@ static void parse_function_into(Parser *parser, FreyaVec *out,
     function.is_pub = is_pub;
     parse_type_params(parser, &function.type_params);
     freya_vec_init(&function.params, sizeof(FreyaParam));
+    freya_vec_init(&function.captures, sizeof(FreyaCapture));
     freya_vec_init(&function.body, sizeof(FreyaStmt *));
     expect(parser, FREYA_TOK_LPAREN, "'(' after the function name");
     skip_newlines(parser);
@@ -1382,6 +1535,30 @@ static void parse_import(Parser *parser, FreyaProgram *program) {
     }
 }
 
+
+static void parse_alias(Parser *parser, FreyaProgram *program, int is_pub) {
+    FreyaSpan span = advance(parser)->span;
+    const FreyaToken *name = expect(parser, FREYA_TOK_IDENT, "a type alias name");
+    FreyaAliasDecl decl;
+    memset(&decl, 0, sizeof decl);
+    decl.name = name->text; decl.span = span; decl.is_pub = is_pub;
+    expect(parser, FREYA_TOK_ASSIGN, "'=' after the type alias name");
+    decl.type = parse_type(parser);
+    FREYA_VEC_PUSH(parser->arena, &program->aliases, FreyaAliasDecl, decl);
+}
+static void parse_const(Parser *parser, FreyaProgram *program, int is_pub) {
+    FreyaSpan span = advance(parser)->span;
+    const FreyaToken *name = expect(parser, FREYA_TOK_IDENT, "a constant name");
+    FreyaConstDecl decl;
+    memset(&decl, 0, sizeof decl);
+    decl.name = name->text; decl.span = span; decl.is_pub = is_pub;
+    expect(parser, FREYA_TOK_COLON, "':' after the constant name");
+    decl.type = parse_type(parser);
+    expect(parser, FREYA_TOK_ASSIGN, "'=' before the constant value");
+    skip_newlines(parser);
+    decl.value = parse_expr(parser);
+    FREYA_VEC_PUSH(parser->arena, &program->constants, FreyaConstDecl, decl);
+}
 FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                              FreyaDiagList *diags) {
     Parser parser;
@@ -1401,6 +1578,8 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     freya_vec_init(&result.program.structs, sizeof(FreyaStructDecl));
     freya_vec_init(&result.program.enums, sizeof(FreyaEnumDecl));
     freya_vec_init(&result.program.impls, sizeof(FreyaImplDecl));
+    freya_vec_init(&result.program.aliases, sizeof(FreyaAliasDecl));
+    freya_vec_init(&result.program.constants, sizeof(FreyaConstDecl));
     {
         /* Builtin Option<T>: Some(T) | None. Declared here so every
            module sees the same generic enum; the loader keeps one
@@ -1430,6 +1609,47 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         FREYA_VEC_PUSH(arena, &option.variants, FreyaEnumVariant, none);
         FREYA_VEC_PUSH(arena, &result.program.enums, FreyaEnumDecl, option);
     }
+    {
+        FreyaEnumDecl result_decl;
+        FreyaStructDecl pair;
+        const char *names[2] = {"T", "E"};
+        const char *variants[2] = {"Ok", "Err"};
+        size_t i;
+        memset(&result_decl, 0, sizeof result_decl);
+        result_decl.name = "Result"; result_decl.is_pub = 1;
+        result_decl.is_builtin = 1;
+        freya_vec_init(&result_decl.type_params, sizeof(FreyaTypeParam));
+        freya_vec_init(&result_decl.variants, sizeof(FreyaEnumVariant));
+        for (i = 0; i < 2; i++) {
+            FreyaTypeParam param; FreyaEnumVariant variant; FreyaType *payload;
+            param.name = names[i]; param.span = freya_span_make(0,0,1,1);
+            FREYA_VEC_PUSH(arena, &result_decl.type_params, FreyaTypeParam, param);
+            payload = new_type(&parser, FREYA_TYPE_STRUCT, param.span);
+            payload->struct_name = names[i];
+            memset(&variant, 0, sizeof variant);
+            variant.name = variants[i]; variant.payload = payload;
+            FREYA_VEC_PUSH(arena, &result_decl.variants, FreyaEnumVariant, variant);
+        }
+        FREYA_VEC_PUSH(arena, &result.program.enums, FreyaEnumDecl, result_decl);
+        memset(&pair, 0, sizeof pair);
+        pair.name = "Pair"; pair.is_pub = 1; pair.is_builtin = 1;
+        freya_vec_init(&pair.type_params, sizeof(FreyaTypeParam));
+        freya_vec_init(&pair.fields, sizeof(FreyaStructField));
+        {
+            const char *params[2] = {"A", "B"};
+            const char *fields[2] = {"first", "second"};
+            for (i = 0; i < 2; i++) {
+                FreyaTypeParam param; FreyaStructField field; FreyaType *type;
+                param.name = params[i]; param.span = freya_span_make(0,0,1,1);
+                FREYA_VEC_PUSH(arena, &pair.type_params, FreyaTypeParam, param);
+                type = new_type(&parser, FREYA_TYPE_STRUCT, param.span);
+                type->struct_name = params[i];
+                field.name = fields[i]; field.span = param.span; field.type = type;
+                FREYA_VEC_PUSH(arena, &pair.fields, FreyaStructField, field);
+            }
+        }
+        FREYA_VEC_PUSH(arena, &result.program.structs, FreyaStructDecl, pair);
+    }
     skip_newlines(&parser);
     while (!check(&parser, FREYA_TOK_EOF)) {
         int is_pub = match(&parser, FREYA_TOK_PUB);
@@ -1441,13 +1661,17 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             parse_enum(&parser, &result.program, is_pub);
         } else if (!is_pub && check(&parser, FREYA_TOK_IMPL)) {
             parse_impl(&parser, &result.program);
+        } else if (check(&parser, FREYA_TOK_TYPE)) {
+            parse_alias(&parser, &result.program, is_pub);
+        } else if (check(&parser, FREYA_TOK_CONST)) {
+            parse_const(&parser, &result.program, is_pub);
         } else if (!is_pub && check(&parser, FREYA_TOK_IMPORT)) {
             parse_import(&parser, &result.program);
         } else {
             if (!parser.failed) {
                 freya_diag_add(
                     arena, diags, peek(&parser)->span,
-                    "expected an import, function, struct, enum, or "
+                    "expected an import, function, struct, enum, type, const, or "
                     "impl declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }
@@ -1467,8 +1691,18 @@ int freya_type_equal(const FreyaType *a, const FreyaType *b) {
     if (a->kind != b->kind) {
         return 0;
     }
-    if (a->kind == FREYA_TYPE_ARRAY) {
+    if (a->kind == FREYA_TYPE_ARRAY || a->kind == FREYA_TYPE_ITERATOR ||
+        a->kind == FREYA_TYPE_CELL) {
         return freya_type_equal(a->elem, b->elem);
+    }
+    if (a->kind == FREYA_TYPE_FUNCTION) {
+        if (a->params.count != b->params.count ||
+            !freya_type_equal(a->return_type, b->return_type)) return 0;
+        for (i = 0; i < a->params.count; i++) {
+            if (!freya_type_equal(*(FreyaType *const *)freya_vec_get(&a->params,i),
+                                  *(FreyaType *const *)freya_vec_get(&b->params,i))) return 0;
+        }
+        return 1;
     }
     if (a->kind == FREYA_TYPE_PARAM) {
         return a->struct_name != NULL && b->struct_name != NULL &&
@@ -1507,6 +1741,23 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     case FREYA_TYPE_BOOL: snprintf(buffer, size, "bool"); break;
     case FREYA_TYPE_STRING: snprintf(buffer, size, "string"); break;
     case FREYA_TYPE_RANGE: snprintf(buffer, size, "range"); break;
+    case FREYA_TYPE_ITERATOR: {
+        char inner[128]; freya_type_name(type->elem, inner, sizeof inner);
+        snprintf(buffer, size, "Iterator<%s>", inner); break;
+    }
+    case FREYA_TYPE_FUNCTION: {
+        size_t used; size_t i; char inner[128];
+        snprintf(buffer, size, "fn(");
+        for (i = 0; i < type->params.count; i++) {
+            freya_type_name(*(FreyaType *const *)freya_vec_get(&type->params,i), inner, sizeof inner);
+            used = strlen(buffer);
+            if (used + 1 < size) snprintf(buffer+used, size-used, "%s%s", i==0?"":", ", inner);
+        }
+        freya_type_name(type->return_type, inner, sizeof inner);
+        used = strlen(buffer);
+        if (used + 1 < size) snprintf(buffer+used, size-used, ") -> %s", inner);
+        break;
+    }
     case FREYA_TYPE_PARAM:
         snprintf(buffer, size, "%s",
                  type->struct_name == NULL ? "?" : type->struct_name);
@@ -1548,7 +1799,11 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     case FREYA_TYPE_ARRAY: {
         char inner[128];
         freya_type_name(type->elem, inner, sizeof inner);
-        snprintf(buffer, size, "%s[]", inner);
+        if (type->elem->kind == FREYA_TYPE_FUNCTION) {
+            snprintf(buffer, size, "(%s)[]", inner);
+        } else {
+            snprintf(buffer, size, "%s[]", inner);
+        }
         break;
     }
     case FREYA_TYPE_ERROR:
@@ -1572,6 +1827,25 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
         char inner[256];
         freya_type_mangled_name(type->elem, inner, sizeof inner);
         snprintf(buffer, size, "%s[]", inner);
+        break;
+    }
+    case FREYA_TYPE_ITERATOR: {
+        char inner[256];
+        freya_type_mangled_name(type->elem, inner, sizeof inner);
+        snprintf(buffer, size, "Iterator<%s>", inner);
+        break;
+    }
+    case FREYA_TYPE_FUNCTION: {
+        char inner[256]; size_t j;
+        snprintf(buffer, size, "fn(");
+        for (j = 0; j < type->params.count; j++) {
+            freya_type_mangled_name(*(FreyaType *const *)freya_vec_get(&type->params,j), inner, sizeof inner);
+            used = strlen(buffer);
+            if (used + 1 < size) snprintf(buffer+used, size-used, "%s%s", j==0?"":",", inner);
+        }
+        freya_type_mangled_name(type->return_type, inner, sizeof inner);
+        used = strlen(buffer);
+        if (used + 1 < size) snprintf(buffer+used, size-used, ")->%s", inner);
         break;
     }
     default:
