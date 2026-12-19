@@ -1,0 +1,58 @@
+name: Fuzz
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "fuzz/**"
+      - "std/**"
+      - "CMakeLists.txt"
+      - ".github/workflows/fuzz.yml"
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: libFuzzer front end
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Configure
+        env:
+          CC: clang
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+          -DFREYA_BUILD_FUZZER=ON
+      - name: Build
+        run: cmake --build build --target fuzz_frontend --parallel
+      - name: Fuzz smoke (60s)
+        if: github.event_name == 'pull_request'
+        run: >-
+          ./build/fuzz_frontend -max_total_time=60
+          -print_final_stats=1 fuzz/corpus
+      - name: Fuzz nightly (600s)
+        if: github.event_name != 'pull_request'
+        run: >-
+          ./build/fuzz_frontend -max_total_time=600
+          -print_final_stats=1 fuzz/corpus
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crashes
+          path: |
+            crash-*
+            leak-*
+            timeout-*
+            oom-*
+          if-no-files-found: ignore
