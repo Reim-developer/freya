@@ -133,6 +133,208 @@ static void test_format_preserves_behavior(void) {
 }
 
 
+/* Reflow joins a logical statement split across physical lines
+   when the joined line fits the width. */
+static void test_format_reflow_joins_split_lines(void) {
+    expect_format(
+        "function main() -> void:\n"
+        "\tvar total: int = first_value + second_value +\n"
+        "\t\tthird_value\n"
+        "\tprint(values\n"
+        "\t\t.map(fn(x: int) -> int => x * x)\n"
+        "\t\t.filter(fn(x: int) -> bool => x % 2 == 0)\n"
+        "\t\t.sum())\n"
+        "\tvar xs: int[] = [1,\n"
+        "\t\t2, 3]\n"
+        "\tprint(total + xs[0])\n"
+        "end\n",
+        "function main() -> void:\n"
+        "\tvar total: int = first_value + second_value + third_value\n"
+        "\tprint(values.map(fn(x: int) -> int => x * x)"
+        ".filter(fn(x: int) -> bool => x % 2 == 0).sum())\n"
+        "\tvar xs: int[] = [1, 2, 3]\n"
+        "\tprint(total + xs[0])\n"
+        "end\n");
+}
+
+/* A line past the width wraps after a binary operator, filling
+   the first line before breaking. */
+static void test_format_reflow_wraps_long_binary(void) {
+    expect_format(
+        "function main() -> void:\n"
+        "\tvar combined: int = alpha_value + beta_value + "
+        "gamma_value + delta_value + epsilon_value + zeta_value + "
+        "eta_value\n"
+        "\tprint(combined)\n"
+        "end\n",
+        "function main() -> void:\n"
+        "\tvar combined: int = alpha_value + beta_value + "
+        "gamma_value + delta_value + epsilon_value +\n"
+        "\t\tzeta_value + eta_value\n"
+        "\tprint(combined)\n"
+        "end\n");
+}
+
+/* Call arguments wrap after a comma inside the brackets, and a
+   method chain wraps before a method dot. */
+static void test_format_reflow_wraps_call_args_and_chain(void) {
+    expect_format(
+        "function main() -> void:\n"
+        "\tprint(compute_something(first_argument, "
+        "second_argument, third_argument, fourth_argument, "
+        "fifth_argument))\n"
+        "\tprint(source_values.map(fn(x: int) -> int => x * x)"
+        ".filter(fn(x: int) -> bool => x % 2 == 0)"
+        ".fold(0, fn(acc: int, x: int) -> int => acc + x))\n"
+        "end\n",
+        "function main() -> void:\n"
+        "\tprint(compute_something(first_argument, "
+        "second_argument, third_argument, fourth_argument,\n"
+        "\t\tfifth_argument))\n"
+        "\tprint(source_values.map(fn(x: int) -> int => x * x)"
+        ".filter(fn(x: int) -> bool => x % 2 == 0)\n"
+        "\t\t.fold(0, fn(acc: int, x: int) -> int => acc + x))\n"
+        "end\n");
+}
+
+/* A comment inside a statement forces a break and stays attached
+   to the segment it followed; nothing joins across it. */
+static void test_format_reflow_comments_force_breaks(void) {
+    expect_format(
+        "function main() -> void:\n"
+        "\tvar total: int = 1 + # add two\n"
+        "\t\t2\n"
+        "\tvar xs: int[] = [\n"
+        "\t\t# items\n"
+        "\t\t1, 2]\n"
+        "\tprint(total + xs[0])\n"
+        "end\n",
+        "function main() -> void:\n"
+        "\tvar total: int = 1 +  # add two\n"
+        "\t\t2\n"
+        "\tvar xs: int[] = [\n"
+        "\t\t# items\n"
+        "\t\t1, 2]\n"
+        "\tprint(total + xs[0])\n"
+        "end\n");
+}
+
+/* Strings, interpolations, and generic argument lists never
+   split: an unbreakable line stays long, and a generic type
+   wraps after the assignment instead of inside its angles. */
+static void test_format_reflow_never_splits_string_or_generic(void) {
+    expect_format(
+        "function main() -> void:\n"
+        "\tprint(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "aaaaaaaaaaaaaaaaaa\")\n"
+        "\tprint(\"value {first_value + second_value + "
+        "third_value + fourth_value + fifth_value + sixth_value}"
+        " end\")\n"
+        "\tvar table: Map<string, Map<string, Map<string, "
+        "Map<string, Map<string, Map<string, int>>>>>> = "
+        "Map::new()\n"
+        "\tprint(len(table))\n"
+        "end\n",
+        "function main() -> void:\n"
+        "\tprint(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "aaaaaaaaaaaaaaaaaa\")\n"
+        "\tprint(\"value {first_value + second_value + "
+        "third_value + fourth_value + fifth_value + sixth_value}"
+        " end\")\n"
+        "\tvar table: Map<string, Map<string, Map<string, "
+        "Map<string, Map<string, Map<string, int>>>>>> =\n"
+        "\t\tMap::new()\n"
+        "\tprint(len(table))\n"
+        "end\n");
+}
+
+/* A match arm header wraps at the guard's operators, never after
+   the arm colon; the body stays on its own lines. */
+static void test_format_reflow_match_colon(void) {
+    expect_format(
+        "function main() -> void:\n"
+        "\tmatch Some(3):\n"
+        "\t\tSome(value) if value > 1 and value < 10 and "
+        "value != 5 and value != 6 and value != 7 and "
+        "value != 8:\n"
+        "\t\t\tprint(value)\n"
+        "\t\tend\n"
+        "\t\t_:\n"
+        "\t\t\tprint(0)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "function main() -> void:\n"
+        "\tmatch Some(3):\n"
+        "\t\tSome(value) if value > 1 and value < 10 and "
+        "value != 5 and value != 6 and value != 7 and\n"
+        "\t\t\tvalue != 8:\n"
+        "\t\t\tprint(value)\n"
+        "\t\tend\n"
+        "\t\t_:\n"
+        "\t\t\tprint(0)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n");
+}
+
+/* Reflow is idempotent on a messy mix of split and long lines:
+   formatting the formatted output returns it unchanged. Every
+   expect_format case above checks this too. */
+static void test_format_reflow_idempotent(void) {
+    const char *source =
+        "function main( )->void:\n"
+        "var total:int=alpha_value+beta_value+\n"
+        "gamma_value # partial\n"
+        "print(source_values\n"
+        ".map(fn(x: int) -> int => x * x)\n"
+        ".filter(fn(x: int) -> bool => x % 2 == 0).sum())\n"
+        "var combined: int = alpha_value + beta_value + "
+        "gamma_value + delta_value + epsilon_value + zeta_value + "
+        "eta_value\n"
+        "print(combined)\n"
+        "end\n";
+    char *once = format(source);
+    char *twice = format(once);
+    char *thrice = format(twice);
+    TEST_ASSERT_EQUAL_STRING(once, twice);
+    TEST_ASSERT_EQUAL_STRING(twice, thrice);
+    free(thrice);
+    free(twice);
+    free(once);
+}
+
+/* Wrapping a program must not change what it does. */
+static void test_format_reflow_preserves_behavior(void) {
+    const char *source =
+        "function compute(first: int, second: int, third: int, "
+        "fourth: int) -> int:\n"
+        "\treturn first + second + third + fourth\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar values: int[] = [1, 2, 3, 4, 5, 6]\n"
+        "\tvar first_argument_value: int = 1000\n"
+        "\tvar second_argument_value: int = 2000\n"
+        "\tvar third_argument_value: int = 3000\n"
+        "\tvar fourth_argument_value: int = 4000\n"
+        "\tvar total: int = compute(first_argument_value, "
+        "second_argument_value, third_argument_value, "
+        "fourth_argument_value)\n"
+        "\tprint(total + values.map(fn(x: int) -> int => x * x)"
+        ".filter(fn(x: int) -> bool => x % 2 == 0).sum())\n"
+        "end\n";
+    char *formatted = format(source);
+    RunResult before = run_source(source);
+    RunResult after = run_source(formatted);
+    TEST_ASSERT_EQUAL_INT(0, before.status);
+    TEST_ASSERT_EQUAL_INT(before.status, after.status);
+    TEST_ASSERT_EQUAL_STRING("10056\n", before.output);
+    TEST_ASSERT_EQUAL_STRING(before.output, after.output);
+    free(formatted);
+}
+
 static void expect_repl(const char *input, const char *expected_out,
                         const char *expected_err_part) {
     FILE *in = tmpfile();
@@ -234,6 +436,14 @@ int main(void) {
     RUN_TEST(test_format_generics_and_comparisons);
     RUN_TEST(test_format_literals_unchanged);
     RUN_TEST(test_format_preserves_behavior);
+    RUN_TEST(test_format_reflow_joins_split_lines);
+    RUN_TEST(test_format_reflow_wraps_long_binary);
+    RUN_TEST(test_format_reflow_wraps_call_args_and_chain);
+    RUN_TEST(test_format_reflow_comments_force_breaks);
+    RUN_TEST(test_format_reflow_never_splits_string_or_generic);
+    RUN_TEST(test_format_reflow_match_colon);
+    RUN_TEST(test_format_reflow_idempotent);
+    RUN_TEST(test_format_reflow_preserves_behavior);
     RUN_TEST(test_repl_persistent_bindings_and_multiline);
     RUN_TEST(test_repl_errors_do_not_commit);
     RUN_TEST(test_debug_breakpoint_step_locals);
