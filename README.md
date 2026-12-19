@@ -51,6 +51,9 @@ ctest --test-dir build
 - Control flow: `if`/`elif`/`else`, `while`, `for i: int in 0..10:`
   (upper bound exclusive), `break`, `continue`.
 - Structs copy by value; arrays and strings are shared references.
+- Memory is reference-counted: heap values are released
+  deterministically when their last reference goes away. Reference
+  cycles are not collected and leak until the process exits.
 - Builtins: `print(value)`, `len(array_or_string)`, `int(float)`, and
   `float(int)`.
 - Comments start with `#`. Statements end at a newline; an expression

@@ -69,6 +69,25 @@ check("recursion limit",
       result.returncode == 1 and "recursion limit" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
 
+# Long allocation churn stays bounded under reference counting.
+result = program(
+    "struct Bag:\n"
+    "\tname: string\n"
+    "\titems: string[]\n"
+    "end\n"
+    "function main() -> void:\n"
+    "\tvar bag: Bag = Bag { name: \"\", items: [] }\n"
+    "\tfor i: int in 0..1000000:\n"
+    "\t\tlet s: string = \"fre\" + \"ya\"\n"
+    "\t\tbag = Bag { name: s, items: [s, s] }\n"
+    "\tend\n"
+    "\tprint(bag.name)\n"
+    "\tprint(len(bag.items))\n"
+    "end\n")
+check("allocation churn",
+      result.returncode == 0 and result.stdout == "freya\n2\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+
 # main returning int sets the exit status.
 result = program("function main() -> int:\n\treturn 7\nend\n")
 check("main int exit", result.returncode == 7, f"rc={result.returncode}")

@@ -119,9 +119,18 @@ bytes.
 - `print` writes the value followed by a newline. `bool` prints as
   `true` or `false`. `float` prints with the equivalent of C `%.15g`,
   so `3.0` prints as `3`.
-- Memory is arena-allocated per run. There is no garbage collector;
-  long-running programs that allocate without bound will grow memory
-  until exit.
+- Heap values (strings, arrays, and struct field storage) are
+  reference-counted and released deterministically when their last
+  reference goes away: at scope exit, on reassignment, and when a
+  containing array or struct is released. Scalars are not heap
+  allocated. A long-running program that drops its references runs
+  in bounded memory.
+- Reference cycles are not collected. A cycle is constructible, for
+  example a `struct Node` with an `items: Node[]` field stored into
+  its own array; such a cycle leaks until the process exits. There
+  are no weak references in this version.
+- Reference counting is single-threaded. Execution is
+  single-threaded; no atomic counting is implied.
 
 ## Command line
 
