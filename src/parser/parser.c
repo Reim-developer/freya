@@ -367,7 +367,7 @@ static FreyaMatchArm parse_match_arm(Parser *parser, int is_expr) {
     skip_newlines(parser);
     name = expect(parser, FREYA_TOK_IDENT, "a match pattern");
     arm.span = name->span;
-    if (strcmp(name->text, "_") == 0) {
+    if (name->text != NULL && strcmp(name->text, "_") == 0) {
         arm.variant = NULL;
     } else if (check(parser, FREYA_TOK_COLONCOLON)) {
         const FreyaToken *variant;
@@ -393,7 +393,7 @@ static FreyaMatchArm parse_match_arm(Parser *parser, int is_expr) {
     if (match(parser, FREYA_TOK_LPAREN)) {
         const FreyaToken *binding =
             expect(parser, FREYA_TOK_IDENT, "a payload binding name");
-        if (strcmp(binding->text, "_") != 0) {
+        if (binding->text != NULL && strcmp(binding->text, "_") != 0) {
             arm.binding = binding->text;
         }
         expect(parser, FREYA_TOK_RPAREN, "')' after the payload binding");
