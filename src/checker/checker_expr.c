@@ -87,8 +87,7 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
         }
         arg_type = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
-        if (arg_type->kind != FREYA_TYPE_INT &&
-            arg_type->kind != FREYA_TYPE_FLOAT &&
+        if (!freya_kind_is_numeric(arg_type->kind) &&
             arg_type->kind != FREYA_TYPE_BOOL &&
             arg_type->kind != FREYA_TYPE_STRING &&
             arg_type->kind != FREYA_TYPE_ERROR) {
@@ -118,29 +117,32 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
         }
         return freya_checker_make_type(checker, FREYA_TYPE_INT, expr->span);
     }
-    if (strcmp(name, "int") == 0 || strcmp(name, "float") == 0) {
+    if (strcmp(name, "int") == 0 || strcmp(name, "float") == 0 ||
+        strcmp(name, "i32") == 0 || strcmp(name, "u32") == 0 ||
+        strcmp(name, "u64") == 0 || strcmp(name, "f32") == 0) {
         FreyaType *arg_type;
-        int to_int = strcmp(name, "int") == 0;
+        FreyaTypeKind target = strcmp(name, "int") == 0   ? FREYA_TYPE_INT
+                               : strcmp(name, "float") == 0
+                                   ? FREYA_TYPE_FLOAT
+                               : strcmp(name, "i32") == 0 ? FREYA_TYPE_I32
+                               : strcmp(name, "u32") == 0 ? FREYA_TYPE_U32
+                               : strcmp(name, "u64") == 0 ? FREYA_TYPE_U64
+                                                          : FREYA_TYPE_F32;
         if (expr->args.count != 1) {
             freya_checker_diag(checker, expr->span, "%s expects 1 argument, found %zu",
                  name, expr->args.count);
-            return freya_checker_make_type(checker,
-                             to_int ? FREYA_TYPE_INT : FREYA_TYPE_FLOAT,
-                             expr->span);
+            return freya_checker_make_type(checker, target, expr->span);
         }
         arg_type = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
-        if (arg_type->kind != FREYA_TYPE_INT &&
-            arg_type->kind != FREYA_TYPE_FLOAT &&
+        if (!freya_kind_is_numeric(arg_type->kind) &&
             arg_type->kind != FREYA_TYPE_ERROR) {
             char name_buffer[160];
             freya_checker_diag(checker, expr->span, "cannot convert %s to %s",
                  freya_type_name(arg_type, name_buffer, sizeof name_buffer),
                  name);
         }
-        return freya_checker_make_type(checker,
-                         to_int ? FREYA_TYPE_INT : FREYA_TYPE_FLOAT,
-                         expr->span);
+        return freya_checker_make_type(checker, target, expr->span);
     }
     if (strcmp(name, "assert") == 0) {
         FreyaType *condition;
@@ -179,13 +181,12 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
         }
         arg_type = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
-        if ((float_only && arg_type->kind != FREYA_TYPE_FLOAT) ||
-            (!float_only && arg_type->kind != FREYA_TYPE_INT &&
-             arg_type->kind != FREYA_TYPE_FLOAT)) {
+        if ((float_only && !freya_kind_is_float(arg_type->kind)) ||
+            (!float_only && !freya_kind_is_numeric(arg_type->kind))) {
             if (arg_type->kind != FREYA_TYPE_ERROR) {
                 freya_checker_diag(checker, expr->span,
                      "%s expects %s", name,
-                     float_only ? "a float" : "an int or float");
+                     float_only ? "a float or f32" : "a numeric value");
             }
             return freya_checker_make_type(checker, FREYA_TYPE_FLOAT, expr->span);
         }
@@ -206,14 +207,13 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
         right = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, 1), left);
         if (!freya_type_equal(left, right) ||
-            (float_only && left->kind != FREYA_TYPE_FLOAT) ||
-            (!float_only && left->kind != FREYA_TYPE_INT &&
-             left->kind != FREYA_TYPE_FLOAT)) {
+            (float_only && !freya_kind_is_float(left->kind)) ||
+            (!float_only && !freya_kind_is_numeric(left->kind))) {
             if (left->kind != FREYA_TYPE_ERROR &&
                 right->kind != FREYA_TYPE_ERROR) {
                 freya_checker_diag(checker, expr->span,
                      "%s expects two %s operands", name,
-                     float_only ? "float" : "int or two float");
+                     float_only ? "float or two f32" : "numeric operands of the same type");
             }
             return freya_checker_make_type(checker, FREYA_TYPE_FLOAT, expr->span);
         }
@@ -266,7 +266,7 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
 
 static int scalar_equality_type(FreyaChecker *checker, const FreyaType *type) {
     size_t i;
-    if (type->kind == FREYA_TYPE_INT || type->kind == FREYA_TYPE_FLOAT ||
+    if (freya_kind_is_numeric(type->kind) ||
         type->kind == FREYA_TYPE_BOOL || type->kind == FREYA_TYPE_STRING ||
         type->kind == FREYA_TYPE_RANGE) {
         return 1;
@@ -345,12 +345,11 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
     case FREYA_OP_GT:
     case FREYA_OP_GE:
         if (!freya_type_equal(left, right) ||
-            (left->kind != FREYA_TYPE_INT &&
-             left->kind != FREYA_TYPE_FLOAT &&
+            (!freya_kind_is_numeric(left->kind) &&
              left->kind != FREYA_TYPE_STRING)) {
             freya_checker_diag(checker, span,
-                 "comparison requires two int, two float, or two string "
-                 "operands, found %s and %s",
+                 "comparison requires two numeric operands of the "
+                 "same type or two strings, found %s and %s",
                  freya_type_name(left, left_name, sizeof left_name),
                  freya_type_name(right, right_name, sizeof right_name));
         }
@@ -390,13 +389,25 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
     case FREYA_OP_BIT_AND:
     case FREYA_OP_BIT_OR:
     case FREYA_OP_BIT_XOR:
+        if (!freya_kind_is_integer(left->kind) ||
+            !freya_type_equal(left, right)) {
+            freya_checker_diag(checker, span,
+                 "bitwise operators require two integer operands of "
+                 "the same type, found %s and %s",
+                 freya_type_name(left, left_name, sizeof left_name),
+                 freya_type_name(right, right_name, sizeof right_name));
+            return freya_checker_error_type(checker, span);
+        }
+        return left;
     case FREYA_OP_SHL:
     case FREYA_OP_SHR:
-        if (left->kind != FREYA_TYPE_INT ||
-            right->kind != FREYA_TYPE_INT) {
+        /* The shift count is an int or the shifted type itself. */
+        if (!freya_kind_is_integer(left->kind) ||
+            (right->kind != FREYA_TYPE_INT &&
+             !freya_type_equal(left, right))) {
             freya_checker_diag(checker, span,
-                 "bitwise and shift operators require int operands, "
-                 "found %s and %s",
+                 "shift requires an integer value and an int or "
+                 "same-type count, found %s and %s",
                  freya_type_name(left, left_name, sizeof left_name),
                  freya_type_name(right, right_name, sizeof right_name));
             return freya_checker_error_type(checker, span);
@@ -413,11 +424,10 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
     case FREYA_OP_POW:
     case FREYA_OP_FLOOR_DIV:
         if (!freya_type_equal(left, right) ||
-            (left->kind != FREYA_TYPE_INT &&
-             left->kind != FREYA_TYPE_FLOAT)) {
+            !freya_kind_is_numeric(left->kind)) {
             freya_checker_diag(checker, span,
-                 "arithmetic requires two int or two float operands "
-                 "(no implicit conversion), found %s and %s",
+                 "arithmetic requires two numeric operands of the "
+                 "same type (no implicit conversion), found %s and %s",
                  freya_type_name(left, left_name, sizeof left_name),
                  freya_type_name(right, right_name, sizeof right_name));
             return freya_checker_error_type(checker, span);
@@ -431,21 +441,22 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
             return freya_checker_make_type(checker, FREYA_TYPE_STRING, span);
         }
         if (!freya_type_equal(left, right) ||
-            (left->kind != FREYA_TYPE_INT &&
-             left->kind != FREYA_TYPE_FLOAT)) {
+            !freya_kind_is_numeric(left->kind)) {
             freya_checker_diag(checker, span,
-                 "multiplication requires two int, two float, or a "
-                 "string and an int repeat count, found %s and %s",
+                 "multiplication requires two numeric operands of "
+                 "the same type, or a string and an int repeat "
+                 "count, found %s and %s",
                  freya_type_name(left, left_name, sizeof left_name),
                  freya_type_name(right, right_name, sizeof right_name));
             return freya_checker_error_type(checker, span);
         }
         return left;
     case FREYA_OP_MOD:
-        if (left->kind != FREYA_TYPE_INT ||
-            right->kind != FREYA_TYPE_INT) {
+        if (!freya_kind_is_integer(left->kind) ||
+            !freya_type_equal(left, right)) {
             freya_checker_diag(checker, span,
-                 "%% requires int operands, found %s and %s",
+                 "%% requires two integer operands of the same "
+                 "type, found %s and %s",
                  freya_type_name(left, left_name, sizeof left_name),
                  freya_type_name(right, right_name, sizeof right_name));
             return freya_checker_error_type(checker, span);
@@ -875,10 +886,28 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
     size_t i;
     switch (expr->kind) {
     case FREYA_EXPR_INT:
-        result = freya_checker_make_type(checker, FREYA_TYPE_INT, expr->span);
+        if ((expr->literal_kind == FREYA_TYPE_INT &&
+             expr->int_value >= 0 &&
+             expr->uint_value > (uint64_t)INT64_MAX) ||
+            (expr->literal_kind == FREYA_TYPE_I32 &&
+             expr->int_value > INT32_MAX)) {
+            freya_checker_diag(
+                checker, expr->span,
+                "integer literal is too large for its type; the "
+                "minimum value is written with a leading '-'");
+        }
+        result = freya_checker_make_type(
+            checker,
+            expr->literal_kind == FREYA_TYPE_VOID ? FREYA_TYPE_INT
+                                                  : expr->literal_kind,
+            expr->span);
         break;
     case FREYA_EXPR_FLOAT:
-        result = freya_checker_make_type(checker, FREYA_TYPE_FLOAT, expr->span);
+        result = freya_checker_make_type(
+            checker,
+            expr->literal_kind == FREYA_TYPE_VOID ? FREYA_TYPE_FLOAT
+                                                  : expr->literal_kind,
+            expr->span);
         break;
     case FREYA_EXPR_BOOL:
         result = freya_checker_make_type(checker, FREYA_TYPE_BOOL, expr->span);
@@ -920,9 +949,10 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
             }
             result = freya_checker_make_type(checker, FREYA_TYPE_BOOL, expr->span);
         } else if (expr->op == FREYA_OP_BIT_NOT) {
-            if (operand->kind != FREYA_TYPE_INT &&
+            if (!freya_kind_is_integer(operand->kind) &&
                 operand->kind != FREYA_TYPE_ERROR) {
-                freya_checker_diag(checker, expr->span, "~ requires an int operand");
+                freya_checker_diag(checker, expr->span,
+                                   "~ requires an integer operand");
                 result = freya_checker_error_type(checker, expr->span);
             } else {
                 result = operand;
@@ -938,12 +968,21 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
                 freya_checker_annotate_trait_dispatch(
                     checker, expr, &tmatch, operand, "neg");
                 result = operand;
-            } else if (operand->kind != FREYA_TYPE_INT &&
-                operand->kind != FREYA_TYPE_FLOAT &&
-                operand->kind != FREYA_TYPE_ERROR) {
-                freya_checker_diag(checker, expr->span,
-                     "unary - and + require an int or float operand, "
-                     "or a Neg impl for a user type");
+            } else if ((expr->op == FREYA_OP_NEG &&
+                        !freya_kind_is_signed_integer(operand->kind) &&
+                        !freya_kind_is_float(operand->kind)) ||
+                       (expr->op == FREYA_OP_POS &&
+                        !freya_kind_is_numeric(operand->kind))) {
+                if (operand->kind != FREYA_TYPE_ERROR) {
+                    freya_checker_diag(
+                        checker, expr->span,
+                        expr->op == FREYA_OP_NEG
+                            ? "unary - requires a signed numeric operand "
+                              "(int, i32, float, or f32), or a Neg impl "
+                              "for a user type; unsigned values have "
+                              "no negation"
+                            : "unary + requires a numeric operand");
+                }
                 result = freya_checker_error_type(checker, expr->span);
             } else {
                 result = operand;
@@ -1384,8 +1423,7 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
                 *(FreyaExpr **)freya_vec_get(&expr->args, i);
             FreyaType *inner_type =
                 freya_checker_check_expr(checker, inner, NULL);
-            if (inner_type->kind != FREYA_TYPE_INT &&
-                inner_type->kind != FREYA_TYPE_FLOAT &&
+            if (!freya_kind_is_numeric(inner_type->kind) &&
                 inner_type->kind != FREYA_TYPE_BOOL &&
                 inner_type->kind != FREYA_TYPE_STRING &&
                 inner_type->kind != FREYA_TYPE_ERROR) {
@@ -1393,7 +1431,7 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
                 freya_checker_diag(
                     checker, inner->span,
                     "cannot interpolate a value of type %s; only "
-                    "int, float, bool, and string interpolate",
+                    "numeric, bool, and string values interpolate",
                     freya_type_name(inner_type, name_buffer,
                                     sizeof name_buffer));
             }

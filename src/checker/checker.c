@@ -76,7 +76,9 @@ int freya_checker_is_builtin_name(const char *name) {
            strcmp(name, "assert") == 0 || strcmp(name, "abs") == 0 ||
            strcmp(name, "min") == 0 || strcmp(name, "max") == 0 ||
            strcmp(name, "sqrt") == 0 || strcmp(name, "floor") == 0 ||
-           strcmp(name, "ceil") == 0 || strcmp(name, "pow") == 0;
+           strcmp(name, "ceil") == 0 || strcmp(name, "pow") == 0 || strcmp(name, "i32") == 0 ||
+           strcmp(name, "u32") == 0 || strcmp(name, "u64") == 0 ||
+           strcmp(name, "f32") == 0;
 }
 
 const FreyaConstDecl *freya_checker_find_const(const FreyaChecker *checker,
@@ -579,9 +581,14 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             if ((stmt->op == FREYA_OP_ADD || stmt->op == FREYA_OP_SUB) &&
                 stmt->expr->kind == FREYA_EXPR_INT &&
                 stmt->expr->int_value == 1 &&
-                target_type->kind == FREYA_TYPE_FLOAT) {
-                stmt->expr->kind = FREYA_EXPR_FLOAT;
-                stmt->expr->float_value = 1.0;
+                freya_kind_is_numeric(target_type->kind) &&
+                target_type->kind != FREYA_TYPE_INT) {
+                if (freya_kind_is_float(target_type->kind)) {
+                    stmt->expr->kind = FREYA_EXPR_FLOAT;
+                    stmt->expr->float_value = 1.0;
+                }
+                stmt->expr->literal_kind = target_type->kind;
+                stmt->expr->uint_value = 1;
             }
             actual = freya_checker_check_expr(checker, stmt->expr, NULL);
             {
@@ -1011,9 +1018,9 @@ static void validate_function_signature(FreyaChecker *checker,
             FreyaExpr *value = param->default_value;
             FreyaTypeKind literal_kind = FREYA_TYPE_ERROR;
             if (value->kind == FREYA_EXPR_INT) {
-                literal_kind = FREYA_TYPE_INT;
+                literal_kind = value->literal_kind;
             } else if (value->kind == FREYA_EXPR_FLOAT) {
-                literal_kind = FREYA_TYPE_FLOAT;
+                literal_kind = value->literal_kind;
             } else if (value->kind == FREYA_EXPR_BOOL) {
                 literal_kind = FREYA_TYPE_BOOL;
             } else if (value->kind == FREYA_EXPR_STRING) {
@@ -1031,7 +1038,7 @@ static void validate_function_signature(FreyaChecker *checker,
                 freya_checker_diag(
                     checker, value->span,
                     "default value for parameter '%s' must be a "
-                    "literal (int, float, bool, or string)",
+                    "literal (numeric, bool, or string)",
                     param->name);
             } else if (param->type->kind != literal_kind) {
                 char name_buffer[160];
@@ -1286,12 +1293,11 @@ int freya_check(FreyaArena *arena, FreyaProgram *program,
                  decl->name);
         }
         freya_checker_validate_type(&checker, decl->type, 0, "a constant");
-        if (decl->type->kind != FREYA_TYPE_INT &&
-            decl->type->kind != FREYA_TYPE_FLOAT &&
+        if (!freya_kind_is_numeric(decl->type->kind) &&
             decl->type->kind != FREYA_TYPE_BOOL &&
             decl->type->kind != FREYA_TYPE_STRING) {
             freya_checker_diag(&checker, decl->span,
-                 "constants must have int, float, bool, or string type");
+                 "constants must have a numeric, bool, or string type");
         }
         if (!((decl->value->kind == FREYA_EXPR_INT ||
                decl->value->kind == FREYA_EXPR_FLOAT ||

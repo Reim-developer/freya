@@ -337,7 +337,37 @@ bytes.
   variables, and return types. There is no type inference, including
   no inference of generic type arguments.
 - There is no implicit numeric conversion. `1 + 2.5` is a type error;
-  write `float(1) + 2.5` or `1 + int(2.5)`.
+  write `float(1) + 2.5` or `1 + int(2.5)`. The same rule holds
+  between sized types: `1i32 + 1` and `1f32 + 1.0` are type errors.
+- Numeric types are `int` (signed 64-bit), `i32`, `u32`, `u64`,
+  `float` (IEEE 754 binary64), and `f32` (binary32). Sized literals
+  carry an adjacent suffix: `42i32`, `42u32`, `42u64`, `1.5f32`,
+  `2f32`. A plain literal is always `int` or `float`, even where a
+  sized type is annotated, so `let x: i32 = 1` is a type error and
+  `let x: i32 = 1i32` is required. Any other adjacent suffix is a
+  diagnostic. A suffixed literal outside its type range is a
+  diagnostic, except the signed minima written with a leading `-`:
+  `-2147483648i32` and `-9223372036854775808`.
+- Conversions are explicit builtin calls: `int(x)`, `i32(x)`,
+  `u32(x)`, `u64(x)`, `float(x)`, and `f32(x)` accept any numeric
+  `x`. Integer targets are range-checked at runtime: an
+  out-of-range value, NaN, or an infinity is a runtime error, never
+  a wrap or a saturation. Float to integer truncates toward zero.
+  `f32(x)` rounds to the nearest binary32 value.
+- Integer arithmetic is checked for every integer type, including
+  `int`: overflow in `+`, `-`, `*`, `**`, negation, `abs`, and the
+  minimum divided by `-1` is a runtime error, as are division or
+  modulo by zero. The explicit wrapping forms are the core methods
+  `wrapping_add(other)`, `wrapping_sub(other)`, and
+  `wrapping_mul(other)`, which reduce modulo 2^width. `f32`
+  arithmetic is performed in binary32 and `float` arithmetic in
+  binary64; float division by zero remains a runtime error.
+- Unary `-` requires a signed integer or a float; negating an
+  unsigned value is a type error. Shifts take an integer left
+  operand and a count of type `int` or the same type; a count
+  outside `0 <= count < width` is a runtime error. Right shift is
+  arithmetic for signed types and logical for unsigned types.
+  Bitwise operators require two integers of the same type.
 - `void` is a real type, valid only as a function return type. A void
   function uses bare `return` or falls off the end. A non-void function
   must return a value of the declared type on every path.
@@ -346,16 +376,16 @@ bytes.
   Assignment requires the target to start from a `var` variable.
   Strings are immutable: there is no assignment through a string
   index.
-- Arithmetic `+ - * / ** //` requires two `int` or two `float`
-  operands. `+` also concatenates two strings and `*` repeats a
-  string by an `int`. `%` and the bitwise and shift operators
-  require `int` operands.
+- Arithmetic `+ - * / ** //` requires two operands of the same
+  numeric type. `+` also concatenates two strings and `*` repeats a
+  string by an `int`. `%` requires two integers of the same type.
 - Equality requires two values of the same type where the type is a
-  scalar (`int`, `float`, `bool`, `string`), a `range`, or an enum
-  whose variant payloads are all scalar. Arrays, structs, and enums
-  with heap payloads have no equality.
-- Comparison requires two `int`, two `float`, or two `string`
-  operands. String comparison is byte-wise lexicographic.
+  scalar (`int`, `i32`, `u32`, `u64`, `float`, `f32`, `bool`,
+  `string`), a `range`, or an enum whose variant payloads are all
+  scalar. Arrays, structs, and enums with heap payloads have no
+  equality.
+- Comparison requires two operands of the same numeric type, or two
+  strings. String comparison is byte-wise lexicographic.
 - `and`, `or`, and `not` require `bool` operands. Conditions must be
   `bool`.
 - Array literals take their element type from the annotation context,
@@ -364,18 +394,25 @@ bytes.
 - Struct literals must set every field exactly once, with matching
   types. Structs copy by value on assignment, argument passing, and
   return. Arrays are shared references.
-- Builtins: `print` takes one `int`, `float`, `bool`, or `string` and
+- Builtins: `print` takes one numeric, `bool`, or `string` value and
   returns `void`; `len` takes a string, array, or range and returns
-  `int`; `int` converts `float` to `int` by truncation; `float`
-  converts `int` to `float`. `assert(condition)` and
-  `assert(condition, message)` return `void` and raise a runtime
-  error carrying the message when the condition is false. `abs`,
-  `min`, and `max` take two matching `int` or two matching `float`
-  values (`abs` takes one); `sqrt`, `floor`, and `ceil` take one
-  `float` and return `float` (`floor` and `ceil` return integral
-  floats, not `int`); `pow` takes two `float` values. `sqrt` of a
-  negative value is a runtime error. Int power remains the `**`
-  operator.
+  `int`. `assert(condition)` and `assert(condition, message)`
+  return `void` and raise a runtime error carrying the message when
+  the condition is false. `abs`, `min`, and `max` take matching
+  numeric values (`abs` takes one) and return the same type;
+  `sqrt`, `floor`, and `ceil` take one `float` or `f32` and return
+  the same type (`floor` and `ceil` return integral floats, not
+  integers); `pow` takes two matching float values. `sqrt` of a
+  negative value is a runtime error. Integer power remains the
+  `**` operator. Sized integers print in decimal across their full
+  range; `f32` prints with 9 significant digits and `float` with
+  15, in both `print` and interpolation.
+- Match patterns accept suffixed literals for every sized type.
+  Range patterns accept `int`, `i32`, and `u32` values with bounds
+  of the same type; `u64` and `f32` have literal patterns only.
+- The baseline JIT compiles only `int`, `float`, `bool`, and `void`
+  signatures. A function using a sized numeric type runs on the
+  bytecode VM with identical semantics.
 
 ## Enums, Option, and match
 
@@ -821,8 +858,12 @@ or `for` pulls elements.
 - Strings (byte semantics throughout): `split(separator) -> string[]`,
   `trim()`, `starts_with(prefix)`, `ends_with(suffix)`,
   `contains(needle)`, `replace(old, new)`, ASCII `upper()` and
-  `lower()`, `parse_int() -> Result<int, string>`, and
-  `parse_float() -> Result<float, string>`. Splitting on an empty
+  `lower()`, `parse_int() -> Result<int, string>`,
+  `parse_i32() -> Result<i32, string>`,
+  `parse_u32() -> Result<u32, string>`,
+  `parse_u64() -> Result<u64, string>`,
+  `parse_float() -> Result<float, string>`, and
+  `parse_f32() -> Result<f32, string>`. Splitting on an empty
   separator yields one-byte strings, and the empty string split on
   an empty separator yields an empty array; otherwise empty parts
   are kept, so `"".split(",")` is one empty string. Replacing an

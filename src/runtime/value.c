@@ -64,6 +64,27 @@ FreyaValue freya_value_bool(int boolean) {
     return value;
 }
 
+FreyaValue freya_value_sized_int(FreyaTypeKind kind, int64_t number) {
+    FreyaValue value = freya_value_void();
+    value.kind = kind;
+    value.int_value = number;
+    return value;
+}
+
+FreyaValue freya_value_u64(uint64_t number) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_U64;
+    value.uint_value = number;
+    return value;
+}
+
+FreyaValue freya_value_f32(float number) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_F32;
+    value.float_value = (double)number;
+    return value;
+}
+
 FreyaValue freya_value_string(const char *data, size_t length) {
     FreyaValue value = freya_value_void();
     FreyaString *string =

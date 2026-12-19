@@ -375,9 +375,27 @@ static void compile_pattern_test(Compiler *compiler,
                           span);
         switch (pattern->literal_kind) {
         case FREYA_TYPE_FLOAT:
+        case FREYA_TYPE_F32:
             emit_constant(compiler,
-                          freya_value_float(pattern->float_value), span);
+                          pattern->literal_kind == FREYA_TYPE_F32
+                              ? freya_value_f32(
+                                    (float)pattern->float_value)
+                              : freya_value_float(pattern->float_value),
+                          span);
             emit_op(compiler, FREYA_OPCODE_EQ_FLOAT, span);
+            break;
+        case FREYA_TYPE_U64:
+            emit_constant(compiler,
+                          freya_value_u64(pattern->uint_value), span);
+            emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
+            break;
+        case FREYA_TYPE_I32:
+        case FREYA_TYPE_U32:
+            emit_constant(compiler,
+                          freya_value_sized_int(pattern->literal_kind,
+                                                pattern->int_value),
+                          span);
+            emit_op(compiler, FREYA_OPCODE_EQ_INT, span);
             break;
         case FREYA_TYPE_BOOL:
             emit_constant(compiler, freya_value_bool(pattern->bool_value),
@@ -405,7 +423,10 @@ static void compile_pattern_test(Compiler *compiler,
         if (pattern->has_lo) {
             emit_pattern_load(compiler, scrutinee_slot, steps,
                               step_count, span);
-            emit_constant(compiler, freya_value_int(pattern->lo), span);
+            emit_constant(compiler,
+                          freya_value_sized_int(pattern->literal_kind,
+                                                pattern->lo),
+                          span);
             emit_op(compiler, FREYA_OPCODE_GE_INT, span);
             jump_list_push(fail_jumps,
                            emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
@@ -414,7 +435,10 @@ static void compile_pattern_test(Compiler *compiler,
         if (pattern->has_hi) {
             emit_pattern_load(compiler, scrutinee_slot, steps,
                               step_count, span);
-            emit_constant(compiler, freya_value_int(pattern->hi), span);
+            emit_constant(compiler,
+                          freya_value_sized_int(pattern->literal_kind,
+                                                pattern->hi),
+                          span);
             emit_op(compiler,
                     pattern->inclusive ? FREYA_OPCODE_LE_INT
                                        : FREYA_OPCODE_LT_INT,
@@ -578,7 +602,7 @@ static void compile_match(Compiler *compiler, FreyaExpr *scrutinee,
 static FreyaOpcode binary_opcode(FreyaOp op, const FreyaType *left_type,
                                  const FreyaType *right_type) {
     FreyaTypeKind kind = left_type->kind;
-    int is_float = kind == FREYA_TYPE_FLOAT;
+    int is_float = freya_kind_is_float(kind);
     int is_string = kind == FREYA_TYPE_STRING;
     int is_bool = kind == FREYA_TYPE_BOOL;
     switch (op) {
@@ -706,6 +730,11 @@ static void compile_iterable(Compiler *compiler, FreyaExpr *expr,
 static size_t core_aux_index(Compiler *compiler, FreyaExpr *expr) {
     FreyaType *result = expr->type;
     int index;
+    if (expr->core_method == FREYA_CORE_ITER_SUM_INT ||
+        expr->core_method == FREYA_CORE_ITER_SUM_FLOAT) {
+        /* The element kind, so an empty sum has the right type. */
+        return (size_t)result->kind;
+    }
     if (expr->core_method == FREYA_CORE_ITER_ENUMERATE ||
         expr->core_method == FREYA_CORE_ITER_ZIP) {
         if (result->kind == FREYA_TYPE_ITERATOR &&
@@ -813,15 +842,19 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
         else if (strcmp(name, "len") == 0) builtin = FREYA_BUILTIN_LEN;
         else if (strcmp(name, "int") == 0) builtin = FREYA_BUILTIN_INT;
         else if (strcmp(name, "float") == 0) builtin = FREYA_BUILTIN_FLOAT;
+        else if (strcmp(name, "i32") == 0) builtin = FREYA_BUILTIN_I32;
+        else if (strcmp(name, "u32") == 0) builtin = FREYA_BUILTIN_U32;
+        else if (strcmp(name, "u64") == 0) builtin = FREYA_BUILTIN_U64;
+        else if (strcmp(name, "f32") == 0) builtin = FREYA_BUILTIN_F32;
         else if (strcmp(name, "assert") == 0) builtin = FREYA_BUILTIN_ASSERT;
         else if (strcmp(name, "abs") == 0) {
-            builtin = expr->type->kind == FREYA_TYPE_FLOAT
+            builtin = freya_kind_is_float(expr->type->kind)
                           ? FREYA_BUILTIN_ABS_FLOAT : FREYA_BUILTIN_ABS_INT;
         } else if (strcmp(name, "min") == 0) {
-            builtin = expr->type->kind == FREYA_TYPE_FLOAT
+            builtin = freya_kind_is_float(expr->type->kind)
                           ? FREYA_BUILTIN_MIN_FLOAT : FREYA_BUILTIN_MIN_INT;
         } else if (strcmp(name, "max") == 0) {
-            builtin = expr->type->kind == FREYA_TYPE_FLOAT
+            builtin = freya_kind_is_float(expr->type->kind)
                           ? FREYA_BUILTIN_MAX_FLOAT : FREYA_BUILTIN_MAX_INT;
         } else if (strcmp(name, "sqrt") == 0) builtin = FREYA_BUILTIN_SQRT;
         else if (strcmp(name, "floor") == 0) builtin = FREYA_BUILTIN_FLOOR;
@@ -875,10 +908,21 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
     size_t i;
     switch (expr->kind) {
     case FREYA_EXPR_INT:
-        emit_constant(compiler, freya_value_int(expr->int_value), expr->span);
+        emit_constant(compiler,
+                      expr->literal_kind == FREYA_TYPE_U64
+                          ? freya_value_u64(expr->uint_value)
+                          : freya_value_sized_int(
+                                expr->literal_kind == FREYA_TYPE_VOID
+                                    ? FREYA_TYPE_INT
+                                    : expr->literal_kind,
+                                expr->int_value),
+                      expr->span);
         break;
     case FREYA_EXPR_FLOAT:
-        emit_constant(compiler, freya_value_float(expr->float_value),
+        emit_constant(compiler,
+                      expr->literal_kind == FREYA_TYPE_F32
+                          ? freya_value_f32((float)expr->float_value)
+                          : freya_value_float(expr->float_value),
                       expr->span);
         break;
     case FREYA_EXPR_BOOL:
@@ -912,16 +956,6 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
             if (decl == NULL) {
                 compile_error(compiler, expr->span, "unknown variable");
                 emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
-            } else if (decl->value->kind == FREYA_EXPR_UNARY) {
-                if (decl->value->left->kind == FREYA_EXPR_INT) {
-                    emit_constant(compiler,
-                        freya_value_int(-decl->value->left->int_value),
-                        expr->span);
-                } else {
-                    emit_constant(compiler,
-                        freya_value_float(-decl->value->left->float_value),
-                        expr->span);
-                }
             } else {
                 compile_expr(compiler, decl->value);
             }
@@ -979,7 +1013,7 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
             /* Unary plus is the identity on numbers. */
         } else {
             emit_op(compiler,
-                    expr->left->type->kind == FREYA_TYPE_FLOAT
+                    freya_kind_is_float(expr->left->type->kind)
                         ? FREYA_OPCODE_NEG_FLOAT
                         : FREYA_OPCODE_NEG_INT,
                     expr->span);
@@ -1173,9 +1207,9 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
             FreyaInterpPart *part = (FreyaInterpPart *)freya_vec_get(
                 &expr->interp_parts, i + 1);
             compile_expr(compiler, inner);
-            if (inner->type->kind == FREYA_TYPE_INT) {
+            if (freya_kind_is_integer(inner->type->kind)) {
                 emit_op(compiler, FREYA_OPCODE_TO_STRING_INT, expr->span);
-            } else if (inner->type->kind == FREYA_TYPE_FLOAT) {
+            } else if (freya_kind_is_float(inner->type->kind)) {
                 emit_op(compiler, FREYA_OPCODE_TO_STRING_FLOAT,
                         expr->span);
             } else if (inner->type->kind == FREYA_TYPE_BOOL) {
@@ -1304,7 +1338,7 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
             }
             if (strcmp(expr->text, "neg") == 0) {
                 emit_op(compiler,
-                        expr->left->type->kind == FREYA_TYPE_FLOAT
+                        freya_kind_is_float(expr->left->type->kind)
                             ? FREYA_OPCODE_NEG_FLOAT
                             : FREYA_OPCODE_NEG_INT,
                         expr->span);

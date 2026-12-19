@@ -146,6 +146,8 @@ static const BuiltinType BUILTIN_TYPES[] = {
     {"void", FREYA_TYPE_VOID},     {"int", FREYA_TYPE_INT},
     {"float", FREYA_TYPE_FLOAT},   {"bool", FREYA_TYPE_BOOL},
     {"string", FREYA_TYPE_STRING}, {"range", FREYA_TYPE_RANGE},
+    {"i32", FREYA_TYPE_I32},       {"u32", FREYA_TYPE_U32},
+    {"u64", FREYA_TYPE_U64},       {"f32", FREYA_TYPE_F32},
 };
 
 static FreyaType *parse_type(Parser *parser) {
@@ -538,10 +540,13 @@ static FreyaPattern *new_pattern(Parser *parser, FreyaPatternKind kind,
 
 static FreyaPattern *parse_pattern(Parser *parser);
 
-/* Parses an optionally negative integer literal for a range bound.
-   Returns 0 when the next tokens are not an integer literal. */
-static int parse_pattern_int(Parser *parser, int64_t *out) {
+/* Like parse_pattern_int, also reporting the literal suffix kind
+   and u64 magnitude. Range bounds use it so 1i32..5i32 is i32. */
+static int parse_pattern_int_kind(Parser *parser, int64_t *out,
+                                  uint64_t *uint_out,
+                                  FreyaTypeKind *kind_out) {
     int negative = 0;
+    const FreyaToken *token;
     if (check(parser, FREYA_TOK_MINUS) &&
         peek_at(parser, 1)->kind == FREYA_TOK_INT) {
         advance(parser);
@@ -550,8 +555,11 @@ static int parse_pattern_int(Parser *parser, int64_t *out) {
     if (!check(parser, FREYA_TOK_INT)) {
         return 0;
     }
-    *out = advance(parser)->int_value;
-    if (negative) {
+    token = advance(parser);
+    *kind_out = token->literal_kind;
+    *uint_out = token->uint_value;
+    *out = token->int_value;
+    if (negative && *out != INT64_MIN) {
         *out = -*out;
     }
     return 1;
@@ -609,16 +617,28 @@ static FreyaPattern *parse_pattern(Parser *parser) {
     parser->depth++;
     switch (token->kind) {
     case FREYA_TOK_INT: {
-        int64_t value = advance(parser)->int_value;
+        int64_t value;
+        uint64_t uint_value;
+        FreyaTypeKind kind;
+        parse_pattern_int_kind(parser, &value, &uint_value, &kind);
         if (check(parser, FREYA_TOK_DOTDOT) ||
             check(parser, FREYA_TOK_DOTDOTEQ)) {
+            uint64_t hi_uint;
+            FreyaTypeKind hi_kind = kind;
             pattern = new_pattern(parser, FREYA_PATTERN_RANGE,
                                   token->span);
+            pattern->literal_kind = kind;
             pattern->has_lo = 1;
             pattern->lo = value;
             pattern->inclusive =
                 advance(parser)->kind == FREYA_TOK_DOTDOTEQ;
-            pattern->has_hi = parse_pattern_int(parser, &pattern->hi);
+            pattern->has_hi = parse_pattern_int_kind(
+                parser, &pattern->hi, &hi_uint, &hi_kind);
+            if (pattern->has_hi && hi_kind != kind) {
+                error_at(parser, token->span,
+                         "range pattern bounds must have the same "
+                         "integer type");
+            }
             if (!pattern->has_hi && pattern->inclusive) {
                 error_at(parser, peek(parser)->span,
                          "inclusive range pattern needs an upper bound");
@@ -626,14 +646,15 @@ static FreyaPattern *parse_pattern(Parser *parser) {
             break;
         }
         pattern = new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
-        pattern->literal_kind = FREYA_TYPE_INT;
+        pattern->literal_kind = kind;
         pattern->int_value = value;
+        pattern->uint_value = uint_value;
         break;
     }
     case FREYA_TOK_FLOAT:
         advance(parser);
         pattern = new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
-        pattern->literal_kind = FREYA_TYPE_FLOAT;
+        pattern->literal_kind = token->literal_kind;
         pattern->float_value = token->float_value;
         break;
     case FREYA_TOK_TRUE:
@@ -654,17 +675,27 @@ static FreyaPattern *parse_pattern(Parser *parser) {
         const FreyaToken *next = peek_at(parser, 1);
         if (next->kind == FREYA_TOK_INT) {
             int64_t value = 0;
-            parse_pattern_int(parser, &value);
+            uint64_t uint_value = 0;
+            FreyaTypeKind kind = FREYA_TYPE_INT;
+            parse_pattern_int_kind(parser, &value, &uint_value, &kind);
             if (check(parser, FREYA_TOK_DOTDOT) ||
                 check(parser, FREYA_TOK_DOTDOTEQ)) {
+                uint64_t hi_uint;
+                FreyaTypeKind hi_kind = kind;
                 pattern = new_pattern(parser, FREYA_PATTERN_RANGE,
                                       token->span);
+                pattern->literal_kind = kind;
                 pattern->has_lo = 1;
                 pattern->lo = value;
                 pattern->inclusive =
                     advance(parser)->kind == FREYA_TOK_DOTDOTEQ;
-                pattern->has_hi =
-                    parse_pattern_int(parser, &pattern->hi);
+                pattern->has_hi = parse_pattern_int_kind(
+                    parser, &pattern->hi, &hi_uint, &hi_kind);
+                if (pattern->has_hi && hi_kind != kind) {
+                    error_at(parser, token->span,
+                             "range pattern bounds must have the same "
+                             "integer type");
+                }
                 if (!pattern->has_hi && pattern->inclusive) {
                     error_at(parser, peek(parser)->span,
                              "inclusive range pattern needs an upper "
@@ -674,8 +705,9 @@ static FreyaPattern *parse_pattern(Parser *parser) {
             }
             pattern = new_pattern(parser, FREYA_PATTERN_LITERAL,
                                   token->span);
-            pattern->literal_kind = FREYA_TYPE_INT;
+            pattern->literal_kind = kind;
             pattern->int_value = value;
+            pattern->uint_value = uint_value;
             break;
         }
         if (next->kind == FREYA_TOK_FLOAT) {
@@ -683,7 +715,7 @@ static FreyaPattern *parse_pattern(Parser *parser) {
             advance(parser);
             pattern = new_pattern(parser, FREYA_PATTERN_LITERAL,
                                   token->span);
-            pattern->literal_kind = FREYA_TYPE_FLOAT;
+            pattern->literal_kind = next->literal_kind;
             pattern->float_value = -next->float_value;
             break;
         }
@@ -698,7 +730,11 @@ static FreyaPattern *parse_pattern(Parser *parser) {
     case FREYA_TOK_DOTDOTEQ:
         pattern = new_pattern(parser, FREYA_PATTERN_RANGE, token->span);
         pattern->inclusive = advance(parser)->kind == FREYA_TOK_DOTDOTEQ;
-        pattern->has_hi = parse_pattern_int(parser, &pattern->hi);
+        {
+            uint64_t hi_uint;
+            pattern->has_hi = parse_pattern_int_kind(
+                parser, &pattern->hi, &hi_uint, &pattern->literal_kind);
+        }
         if (!pattern->has_hi) {
             error_at(parser, peek(parser)->span,
                      "range pattern needs an upper bound");
@@ -966,11 +1002,14 @@ static FreyaExpr *parse_primary(Parser *parser) {
         advance(parser);
         expr = new_expr(parser, FREYA_EXPR_INT, token->span);
         expr->int_value = token->int_value;
+        expr->uint_value = token->uint_value;
+        expr->literal_kind = token->literal_kind;
         return expr;
     case FREYA_TOK_FLOAT:
         advance(parser);
         expr = new_expr(parser, FREYA_EXPR_FLOAT, token->span);
         expr->float_value = token->float_value;
+        expr->literal_kind = token->literal_kind;
         return expr;
     case FREYA_TOK_TRUE:
     case FREYA_TOK_FALSE:
@@ -1332,6 +1371,32 @@ static FreyaExpr *parse_power(Parser *parser) {
 }
 
 static FreyaExpr *parse_unary(Parser *parser) {
+    /* Fold -literal so the minimum values -9223372036854775808 and
+       -2147483648i32 are literals, not negations of an out-of-range
+       positive literal. Exponent and method-call postfix keep the
+       general path: -2 ** 2 is -(2 ** 2). */
+    if (check(parser, FREYA_TOK_MINUS) &&
+        (peek_at(parser, 1)->kind == FREYA_TOK_INT ||
+         peek_at(parser, 1)->kind == FREYA_TOK_FLOAT) &&
+        peek_at(parser, 2)->kind != FREYA_TOK_STARSTAR &&
+        peek_at(parser, 2)->kind != FREYA_TOK_DOT &&
+        peek_at(parser, 1)->literal_kind != FREYA_TYPE_U32 &&
+        peek_at(parser, 1)->literal_kind != FREYA_TYPE_U64) {
+        const FreyaToken *sign = advance(parser);
+        const FreyaToken *literal = advance(parser);
+        FreyaExpr *expr = new_expr(
+            parser,
+            literal->kind == FREYA_TOK_INT ? FREYA_EXPR_INT
+                                           : FREYA_EXPR_FLOAT,
+            sign->span);
+        expr->literal_kind = literal->literal_kind;
+        expr->uint_value = literal->uint_value;
+        expr->int_value = literal->int_value == INT64_MIN
+                              ? INT64_MIN
+                              : -literal->int_value;
+        expr->float_value = -literal->float_value;
+        return expr;
+    }
     if (check(parser, FREYA_TOK_MINUS) || check(parser, FREYA_TOK_PLUS) ||
         check(parser, FREYA_TOK_TILDE) || check(parser, FREYA_TOK_NOT)) {
         const FreyaToken *token = advance(parser);
@@ -2403,6 +2468,10 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     case FREYA_TYPE_VOID: snprintf(buffer, size, "void"); break;
     case FREYA_TYPE_INT: snprintf(buffer, size, "int"); break;
     case FREYA_TYPE_FLOAT: snprintf(buffer, size, "float"); break;
+    case FREYA_TYPE_I32: snprintf(buffer, size, "i32"); break;
+    case FREYA_TYPE_U32: snprintf(buffer, size, "u32"); break;
+    case FREYA_TYPE_U64: snprintf(buffer, size, "u64"); break;
+    case FREYA_TYPE_F32: snprintf(buffer, size, "f32"); break;
     case FREYA_TYPE_BOOL: snprintf(buffer, size, "bool"); break;
     case FREYA_TYPE_STRING: snprintf(buffer, size, "string"); break;
     case FREYA_TYPE_RANGE: snprintf(buffer, size, "range"); break;
@@ -2499,6 +2568,10 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
     case FREYA_TYPE_VOID: snprintf(buffer, size, "void"); break;
     case FREYA_TYPE_INT: snprintf(buffer, size, "int"); break;
     case FREYA_TYPE_FLOAT: snprintf(buffer, size, "float"); break;
+    case FREYA_TYPE_I32: snprintf(buffer, size, "i32"); break;
+    case FREYA_TYPE_U32: snprintf(buffer, size, "u32"); break;
+    case FREYA_TYPE_U64: snprintf(buffer, size, "u64"); break;
+    case FREYA_TYPE_F32: snprintf(buffer, size, "f32"); break;
     case FREYA_TYPE_BOOL: snprintf(buffer, size, "bool"); break;
     case FREYA_TYPE_STRING: snprintf(buffer, size, "string"); break;
     case FREYA_TYPE_RANGE: snprintf(buffer, size, "range"); break;

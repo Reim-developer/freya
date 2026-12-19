@@ -12,7 +12,9 @@ VM, with no behavior change.
 A function compiles whole, or not at all. It is eligible only when
 all of the following hold:
 
-- Parameters and return type are `int`, `float`, `bool`, or `void`
+- Parameters and return type are `int`, `float`, `bool`, or `void`.
+  Sized numeric types (`i32`, `u32`, `u64`, `f32`) are not eligible
+  and run on the VM
   (parameters are never `void`).
 - Constants are `int`, `float`, or `bool` literals.
 - The body uses only scalar bytecode: local load/store/release,

@@ -257,16 +257,27 @@ static void validate_pattern(FreyaChecker *checker, FreyaPattern *pattern,
     case FREYA_PATTERN_RANGE: {
         int64_t lo;
         int64_t hi;
-        if (type->kind != FREYA_TYPE_INT) {
+        int64_t domain_lo = type->kind == FREYA_TYPE_I32 ? INT32_MIN
+                            : type->kind == FREYA_TYPE_U32 ? 0
+                                                           : INT64_MIN;
+        int64_t domain_hi = type->kind == FREYA_TYPE_I32 ? INT32_MAX
+                            : type->kind == FREYA_TYPE_U32
+                                ? (int64_t)UINT32_MAX
+                                : INT64_MAX;
+        if ((type->kind != FREYA_TYPE_INT &&
+             type->kind != FREYA_TYPE_I32 &&
+             type->kind != FREYA_TYPE_U32) ||
+            pattern->literal_kind != type->kind) {
             char name_buffer[160];
             freya_checker_diag(
                 checker, pattern->span,
-                "range pattern requires an int value, found %s",
+                "range pattern requires an int, i32, or u32 value "
+                "with bounds of the same type, found %s",
                 freya_type_name(type, name_buffer, sizeof name_buffer));
             break;
         }
-        lo = pattern->has_lo ? pattern->lo : INT64_MIN;
-        hi = !pattern->has_hi ? INT64_MAX
+        lo = pattern->has_lo ? pattern->lo : domain_lo;
+        hi = !pattern->has_hi ? domain_hi
              : pattern->inclusive ? pattern->hi
                                   : pattern->hi - 1;
         if (pattern->has_hi && !pattern->inclusive &&
@@ -579,6 +590,8 @@ static Matrix specialize_value(Usefulness *ctx, FreyaPattern **rows,
             keep = inner->text_length == case_pattern->text_length &&
                    memcmp(inner->text, case_pattern->text,
                           inner->text_length) == 0;
+        } else if (inner->literal_kind == FREYA_TYPE_U64) {
+            keep = inner->uint_value == case_pattern->uint_value;
         } else {
             keep = inner->float_value == case_pattern->float_value;
         }
@@ -599,14 +612,16 @@ static Matrix specialize_value(Usefulness *ctx, FreyaPattern **rows,
 static size_t int_representatives(Usefulness *ctx, FreyaPattern **rows,
                                   size_t nrows, size_t ncols,
                                   const FreyaPattern *query,
-                                  int64_t **out) {
+                                  FreyaTypeKind domain, int64_t **out) {
     int64_t *reps = (int64_t *)freya_arena_alloc(
         ctx->checker->arena, (2 * nrows + 4) * sizeof(int64_t));
     size_t count = 0;
     size_t r;
     size_t i;
     size_t j;
-    reps[count++] = INT64_MIN;
+    reps[count++] = domain == FREYA_TYPE_I32 ? INT32_MIN
+                    : domain == FREYA_TYPE_U32 ? 0
+                                               : INT64_MIN;
     for (r = 0; r <= nrows; r++) {
         const FreyaPattern *pattern =
             r < nrows ? unwrap_pattern(rows[r * ncols])
@@ -619,10 +634,17 @@ static size_t int_representatives(Usefulness *ctx, FreyaPattern **rows,
         if (pattern->kind == FREYA_PATTERN_LITERAL) {
             lo = hi = pattern->int_value;
         } else if (pattern->kind == FREYA_PATTERN_RANGE) {
-            lo = pattern->has_lo ? pattern->lo : INT64_MIN;
-            hi = !pattern->has_hi ? INT64_MAX
-                 : pattern->inclusive ? pattern->hi
-                                      : pattern->hi - 1;
+            lo = pattern->has_lo ? pattern->lo
+                 : domain == FREYA_TYPE_I32 ? INT32_MIN
+                 : domain == FREYA_TYPE_U32 ? 0
+                                            : INT64_MIN;
+            hi = !pattern->has_hi
+                     ? (domain == FREYA_TYPE_I32 ? INT32_MAX
+                        : domain == FREYA_TYPE_U32
+                            ? (int64_t)UINT32_MAX
+                            : INT64_MAX)
+                     : pattern->inclusive ? pattern->hi
+                                          : pattern->hi - 1;
             if (pattern->has_hi && !pattern->inclusive &&
                 pattern->hi == INT64_MIN) {
                 continue;
@@ -736,8 +758,12 @@ static char *literal_witness(Usefulness *ctx,
             }
         }
         snprintf(buffer + used, sizeof buffer - used, "\"");
-    } else if (pattern->literal_kind == FREYA_TYPE_FLOAT) {
+    } else if (pattern->literal_kind == FREYA_TYPE_FLOAT ||
+               pattern->literal_kind == FREYA_TYPE_F32) {
         snprintf(buffer, sizeof buffer, "%g", pattern->float_value);
+    } else if (pattern->literal_kind == FREYA_TYPE_U64) {
+        snprintf(buffer, sizeof buffer, "%llu",
+                 (unsigned long long)pattern->uint_value);
     } else if (pattern->literal_kind == FREYA_TYPE_BOOL) {
         snprintf(buffer, sizeof buffer, "%s",
                  pattern->bool_value ? "true" : "false");
@@ -767,10 +793,13 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
     first = query[0];
     type = types[0];
     if (!is_wildcard(first)) {
-        if (type->kind == FREYA_TYPE_INT) {
+        if (type->kind == FREYA_TYPE_INT ||
+            type->kind == FREYA_TYPE_I32 ||
+            type->kind == FREYA_TYPE_U32) {
             int64_t *reps;
             size_t rep_count =
-                int_representatives(ctx, rows, nrows, ncols, first, &reps);
+                int_representatives(ctx, rows, nrows, ncols, first,
+                                    type->kind, &reps);
             for (i = 0; i < rep_count; i++) {
                 Matrix spec;
                 int result;
@@ -792,7 +821,9 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
             return 0;
         }
         if (type->kind == FREYA_TYPE_STRING ||
-            type->kind == FREYA_TYPE_FLOAT) {
+            type->kind == FREYA_TYPE_FLOAT ||
+            type->kind == FREYA_TYPE_F32 ||
+            type->kind == FREYA_TYPE_U64) {
             const FreyaPattern *inner = unwrap_pattern(first);
             Matrix spec = specialize_value(ctx, rows, nrows, ncols, 0, 0,
                                            inner);
@@ -842,10 +873,13 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
         }
     }
     /* Wildcard query: split by the constructors present. */
-    if (type->kind == FREYA_TYPE_INT) {
+    if (type->kind == FREYA_TYPE_INT ||
+            type->kind == FREYA_TYPE_I32 ||
+            type->kind == FREYA_TYPE_U32) {
         int64_t *reps;
         size_t rep_count =
-            int_representatives(ctx, rows, nrows, ncols, NULL, &reps);
+            int_representatives(ctx, rows, nrows, ncols, NULL,
+                                    type->kind, &reps);
         for (i = 0; i < rep_count; i++) {
             Matrix spec = specialize_value(ctx, rows, nrows, ncols, 1,
                                            reps[i], NULL);
@@ -862,7 +896,9 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
         return 0;
     }
     if (type->kind == FREYA_TYPE_STRING ||
-        type->kind == FREYA_TYPE_FLOAT) {
+        type->kind == FREYA_TYPE_FLOAT ||
+        type->kind == FREYA_TYPE_F32 ||
+        type->kind == FREYA_TYPE_U64) {
         size_t r;
         for (r = 0; r <= nrows; r++) {
             const FreyaPattern *case_pattern = NULL;
@@ -884,8 +920,11 @@ static int useful(Usefulness *ctx, FreyaPattern **rows, size_t nrows,
                           other->text_length == inner->text_length &&
                           memcmp(other->text, inner->text,
                                  inner->text_length) == 0) ||
-                         (type->kind == FREYA_TYPE_FLOAT &&
-                          other->float_value == inner->float_value))) {
+                         ((type->kind == FREYA_TYPE_FLOAT ||
+                           type->kind == FREYA_TYPE_F32) &&
+                          other->float_value == inner->float_value) ||
+                         (type->kind == FREYA_TYPE_U64 &&
+                          other->uint_value == inner->uint_value))) {
                         duplicate = 1;
                     }
                 }

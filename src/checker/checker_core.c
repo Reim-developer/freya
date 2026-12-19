@@ -182,7 +182,7 @@ static int scalar_equality(FreyaType *type) {
         }
         return 1;
     }
-    return type->kind == FREYA_TYPE_INT || type->kind == FREYA_TYPE_FLOAT ||
+    return freya_kind_is_numeric(type->kind) ||
            type->kind == FREYA_TYPE_BOOL || type->kind == FREYA_TYPE_STRING ||
            type->kind == FREYA_TYPE_RANGE || type->kind == FREYA_TYPE_ENUM;
 }
@@ -397,11 +397,11 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
     }
     if (strcmp(name, "sum") == 0) {
         if (!arity(checker, expr, 0)) return 1;
-        if (elem->kind != FREYA_TYPE_INT && elem->kind != FREYA_TYPE_FLOAT) {
+        if (!freya_kind_is_numeric(elem->kind)) {
             freya_checker_diag(checker, expr->span,
-                               "sum requires int or float elements");
+                               "sum requires numeric elements");
         }
-        expr->core_method = elem->kind == FREYA_TYPE_FLOAT
+        expr->core_method = freya_kind_is_float(elem->kind)
                                 ? FREYA_CORE_ITER_SUM_FLOAT
                                 : FREYA_CORE_ITER_SUM_INT;
         *result_out = elem;
@@ -651,12 +651,11 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (strcmp(name, "sort") == 0) {
             mutable_receiver(checker, expr);
             if (expr->args.count == 0) {
-                if (inner->kind != FREYA_TYPE_INT &&
-                    inner->kind != FREYA_TYPE_FLOAT &&
+                if (!freya_kind_is_numeric(inner->kind) &&
                     inner->kind != FREYA_TYPE_STRING) {
                     freya_checker_diag(checker, expr->span,
                                        "sort without a comparator requires "
-                                       "int, float, or string elements");
+                                       "numeric or string elements");
                 }
             } else if (expr->args.count == 1) {
                 FreyaType *closure = arg_type(checker, expr, 0, NULL);
@@ -742,20 +741,46 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             return 1;
         }
         if (strcmp(name, "parse_int") == 0 ||
-            strcmp(name, "parse_float") == 0) {
-            int is_int = strcmp(name, "parse_int") == 0;
+            strcmp(name, "parse_float") == 0 ||
+            strcmp(name, "parse_i32") == 0 ||
+            strcmp(name, "parse_u32") == 0 ||
+            strcmp(name, "parse_u64") == 0 ||
+            strcmp(name, "parse_f32") == 0) {
+            FreyaTypeKind target =
+                strcmp(name, "parse_int") == 0     ? FREYA_TYPE_INT
+                : strcmp(name, "parse_float") == 0 ? FREYA_TYPE_FLOAT
+                : strcmp(name, "parse_i32") == 0   ? FREYA_TYPE_I32
+                : strcmp(name, "parse_u32") == 0   ? FREYA_TYPE_U32
+                : strcmp(name, "parse_u64") == 0   ? FREYA_TYPE_U64
+                                                   : FREYA_TYPE_F32;
             if (!arity(checker, expr, 0)) return 1;
-            expr->core_method = is_int ? FREYA_CORE_STRING_PARSE_INT
-                                       : FREYA_CORE_STRING_PARSE_FLOAT;
-            *result_out = generic_of(
-                checker, FREYA_TYPE_ENUM, "Result",
-                make_kind(checker,
-                          is_int ? FREYA_TYPE_INT : FREYA_TYPE_FLOAT,
-                          expr->span),
-                string_type, expr->span);
+            expr->core_method =
+                target == FREYA_TYPE_INT     ? FREYA_CORE_STRING_PARSE_INT
+                : target == FREYA_TYPE_FLOAT ? FREYA_CORE_STRING_PARSE_FLOAT
+                : target == FREYA_TYPE_I32   ? FREYA_CORE_STRING_PARSE_I32
+                : target == FREYA_TYPE_U32   ? FREYA_CORE_STRING_PARSE_U32
+                : target == FREYA_TYPE_U64   ? FREYA_CORE_STRING_PARSE_U64
+                                             : FREYA_CORE_STRING_PARSE_F32;
+            *result_out = generic_of(checker, FREYA_TYPE_ENUM, "Result",
+                                     make_kind(checker, target, expr->span),
+                                     string_type, expr->span);
             return 1;
         }
         return 0;
+    }
+    if (freya_kind_is_integer(receiver->kind) &&
+        (strcmp(name, "wrapping_add") == 0 ||
+         strcmp(name, "wrapping_sub") == 0 ||
+         strcmp(name, "wrapping_mul") == 0)) {
+        if (!arity(checker, expr, 1)) return 1;
+        arg_type(checker, expr, 0, receiver);
+        expr->core_method = strcmp(name, "wrapping_add") == 0
+                                ? FREYA_CORE_WRAPPING_ADD
+                                : strcmp(name, "wrapping_sub") == 0
+                                      ? FREYA_CORE_WRAPPING_SUB
+                                      : FREYA_CORE_WRAPPING_MUL;
+        *result_out = receiver;
+        return 1;
     }
     return 0;
 }

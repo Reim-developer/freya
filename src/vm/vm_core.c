@@ -23,10 +23,19 @@ static void format_scalar(const FreyaValue *value, char *buffer,
                           size_t size) {
     switch (value->kind) {
     case FREYA_TYPE_INT:
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32:
         snprintf(buffer, size, "%lld", (long long)value->int_value);
+        break;
+    case FREYA_TYPE_U64:
+        snprintf(buffer, size, "%llu",
+                 (unsigned long long)value->uint_value);
         break;
     case FREYA_TYPE_FLOAT:
         snprintf(buffer, size, "%.15g", value->float_value);
+        break;
+    case FREYA_TYPE_F32:
+        snprintf(buffer, size, "%.9g", value->float_value);
         break;
     case FREYA_TYPE_BOOL:
         snprintf(buffer, size, "%s", value->bool_value ? "true" : "false");
@@ -92,30 +101,119 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
         freya_vm_push(vm, freya_value_int(length));
         break;
     }
-    case FREYA_BUILTIN_INT: {
+    case FREYA_BUILTIN_INT:
+    case FREYA_BUILTIN_I32:
+    case FREYA_BUILTIN_U32:
+    case FREYA_BUILTIN_U64:
+    case FREYA_BUILTIN_F32:
+    case FREYA_BUILTIN_FLOAT: {
+        /* Explicit numeric conversion, checked: a value outside
+           the target range is a runtime error, never a wrap or a
+           saturation. Float to integer truncates toward zero;
+           NaN and infinities are out of range for integer targets.
+           f32 conversion rounds to nearest float. */
         FreyaValue value = args[0];
-        if (value.kind == FREYA_TYPE_INT) {
-            freya_vm_push(vm, value);
-        } else if (isnan(value.float_value) || isinf(value.float_value) ||
-                   value.float_value >= 9223372036854775808.0 ||
-                   value.float_value < -9223372036854775808.0) {
-            freya_vm_runtime_error(vm, span, "float value is out of int range");
-            freya_value_release(value);
+        FreyaTypeKind target =
+            builtin == FREYA_BUILTIN_INT     ? FREYA_TYPE_INT
+            : builtin == FREYA_BUILTIN_I32   ? FREYA_TYPE_I32
+            : builtin == FREYA_BUILTIN_U32   ? FREYA_TYPE_U32
+            : builtin == FREYA_BUILTIN_U64   ? FREYA_TYPE_U64
+            : builtin == FREYA_BUILTIN_F32   ? FREYA_TYPE_F32
+                                            : FREYA_TYPE_FLOAT;
+        int ok = 1;
+        FreyaValue result = freya_value_void();
+        if (target == FREYA_TYPE_FLOAT || target == FREYA_TYPE_F32) {
+            double number = freya_kind_is_float(value.kind)
+                                ? value.float_value
+                                : value.kind == FREYA_TYPE_U64
+                                      ? (double)value.uint_value
+                                      : (double)value.int_value;
+            result = target == FREYA_TYPE_F32
+                         ? freya_value_f32((float)number)
+                         : freya_value_float(number);
+        } else if (freya_kind_is_float(value.kind)) {
+            double number = value.float_value;
+            double lo = target == FREYA_TYPE_I32
+                            ? -2147483648.0
+                            : target == FREYA_TYPE_U32 ||
+                                      target == FREYA_TYPE_U64
+                                  ? 0.0
+                                  : -9223372036854775808.0;
+            double hi_exclusive =
+                target == FREYA_TYPE_I32   ? 2147483648.0
+                : target == FREYA_TYPE_U32 ? 4294967296.0
+                : target == FREYA_TYPE_U64
+                    ? 18446744073709551616.0
+                    : 9223372036854775808.0;
+            if (isnan(number) || isinf(number) || number < lo ||
+                number >= hi_exclusive ||
+                (target == FREYA_TYPE_U32 && number < 0.0) ||
+                (target == FREYA_TYPE_U64 && number < 0.0)) {
+                ok = 0;
+            } else if (target == FREYA_TYPE_U64) {
+                result = freya_value_u64((uint64_t)number);
+            } else {
+                result = freya_value_sized_int(target,
+                                               (int64_t)number);
+            }
+            /* Truncation: -0.5 converts to 0, which the range check
+               above would reject for unsigned targets; allow a
+               negative fraction greater than -1. */
+            if (!ok && (target == FREYA_TYPE_U32 ||
+                        target == FREYA_TYPE_U64) &&
+                number > -1.0 && number < 0.0) {
+                ok = 1;
+                result = target == FREYA_TYPE_U64
+                             ? freya_value_u64(0)
+                             : freya_value_sized_int(target, 0);
+            }
+        } else if (value.kind == FREYA_TYPE_U64) {
+            uint64_t number = value.uint_value;
+            if (target == FREYA_TYPE_U64) {
+                result = value;
+            } else if (target == FREYA_TYPE_U32 &&
+                       number <= UINT32_MAX) {
+                result = freya_value_sized_int(target, (int64_t)number);
+            } else if (target == FREYA_TYPE_I32 &&
+                       number <= (uint64_t)INT32_MAX) {
+                result = freya_value_sized_int(target, (int64_t)number);
+            } else if (target == FREYA_TYPE_INT &&
+                       number <= (uint64_t)INT64_MAX) {
+                result = freya_value_int((int64_t)number);
+            } else {
+                ok = 0;
+            }
+        } else {
+            int64_t number = value.int_value;
+            if (target == FREYA_TYPE_U64) {
+                if (number < 0) {
+                    ok = 0;
+                } else {
+                    result = freya_value_u64((uint64_t)number);
+                }
+            } else if (target == FREYA_TYPE_U32 &&
+                       (number < 0 || number > (int64_t)UINT32_MAX)) {
+                ok = 0;
+            } else if (target == FREYA_TYPE_I32 &&
+                       (number < INT32_MIN || number > INT32_MAX)) {
+                ok = 0;
+            } else {
+                result = freya_value_sized_int(target, number);
+            }
+        }
+        if (!ok) {
+            char message[96];
+            snprintf(message, sizeof message,
+                     "value is out of %s range",
+                     target == FREYA_TYPE_INT   ? "int"
+                     : target == FREYA_TYPE_I32 ? "i32"
+                     : target == FREYA_TYPE_U32 ? "u32"
+                                               : "u64");
+            freya_vm_runtime_error(vm, span, message);
             freya_vm_push(vm, freya_value_void());
         } else {
-            int64_t converted = (int64_t)value.float_value;
-            freya_value_release(value);
-            freya_vm_push(vm, freya_value_int(converted));
+            freya_vm_push(vm, result);
         }
-        break;
-    }
-    case FREYA_BUILTIN_FLOAT: {
-        FreyaValue value = args[0];
-        double converted = value.kind == FREYA_TYPE_FLOAT
-                               ? value.float_value
-                               : (double)value.int_value;
-        freya_value_release(value);
-        freya_vm_push(vm, freya_value_float(converted));
         break;
     }
     case FREYA_BUILTIN_ASSERT:
@@ -135,55 +233,82 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
         freya_vm_push(vm, freya_value_void());
         break;
     case FREYA_BUILTIN_ABS_INT:
-        if (args[0].int_value == INT64_MIN) {
+        if (args[0].kind == FREYA_TYPE_U64) {
+            freya_vm_push(vm, args[0]);
+        } else if (args[0].int_value ==
+                   (args[0].kind == FREYA_TYPE_I32 ? INT32_MIN
+                                                   : INT64_MIN)) {
             freya_vm_runtime_error(vm, span, "integer overflow");
             freya_vm_push(vm, freya_value_void());
         } else {
-            freya_vm_push(vm, freya_value_int(
-                args[0].int_value < 0 ? -args[0].int_value
+            freya_vm_push(vm, freya_value_sized_int(
+                                  args[0].kind,
+                                  args[0].int_value < 0
+                                      ? -args[0].int_value
                                       : args[0].int_value));
         }
         break;
     case FREYA_BUILTIN_ABS_FLOAT:
-        freya_vm_push(vm, freya_value_float(fabs(args[0].float_value)));
+        freya_vm_push(vm, args[0].kind == FREYA_TYPE_F32
+                              ? freya_value_f32(
+                                    fabsf((float)args[0].float_value))
+                              : freya_value_float(
+                                    fabs(args[0].float_value)));
         break;
     case FREYA_BUILTIN_MIN_INT:
-        freya_vm_push(vm, freya_value_int(args[0].int_value < args[1].int_value
-                                              ? args[0].int_value
-                                              : args[1].int_value));
+    case FREYA_BUILTIN_MAX_INT: {
+        int take_first =
+            args[0].kind == FREYA_TYPE_U64
+                ? (builtin == FREYA_BUILTIN_MIN_INT
+                       ? args[0].uint_value < args[1].uint_value
+                       : args[0].uint_value > args[1].uint_value)
+                : (builtin == FREYA_BUILTIN_MIN_INT
+                       ? args[0].int_value < args[1].int_value
+                       : args[0].int_value > args[1].int_value);
+        freya_vm_push(vm, take_first ? args[0] : args[1]);
         break;
-    case FREYA_BUILTIN_MAX_INT:
-        freya_vm_push(vm, freya_value_int(args[0].int_value > args[1].int_value
-                                              ? args[0].int_value
-                                              : args[1].int_value));
-        break;
+    }
     case FREYA_BUILTIN_MIN_FLOAT:
-        freya_vm_push(vm, freya_value_float(
-            args[0].float_value < args[1].float_value ? args[0].float_value
-                                                      : args[1].float_value));
+    case FREYA_BUILTIN_MAX_FLOAT: {
+        int take_first = builtin == FREYA_BUILTIN_MIN_FLOAT
+                             ? args[0].float_value < args[1].float_value
+                             : args[0].float_value > args[1].float_value;
+        freya_vm_push(vm, take_first ? args[0] : args[1]);
         break;
-    case FREYA_BUILTIN_MAX_FLOAT:
-        freya_vm_push(vm, freya_value_float(
-            args[0].float_value > args[1].float_value ? args[0].float_value
-                                                      : args[1].float_value));
-        break;
+    }
     case FREYA_BUILTIN_SQRT:
         if (args[0].float_value < 0.0) {
             freya_vm_runtime_error(vm, span, "sqrt of a negative float");
             freya_vm_push(vm, freya_value_void());
+        } else if (args[0].kind == FREYA_TYPE_F32) {
+            freya_vm_push(
+                vm, freya_value_f32(sqrtf((float)args[0].float_value)));
         } else {
             freya_vm_push(vm, freya_value_float(sqrt(args[0].float_value)));
         }
         break;
     case FREYA_BUILTIN_FLOOR:
-        freya_vm_push(vm, freya_value_float(floor(args[0].float_value)));
+        freya_vm_push(vm, args[0].kind == FREYA_TYPE_F32
+                              ? freya_value_f32(
+                                    floorf((float)args[0].float_value))
+                              : freya_value_float(
+                                    floor(args[0].float_value)));
         break;
     case FREYA_BUILTIN_CEIL:
-        freya_vm_push(vm, freya_value_float(ceil(args[0].float_value)));
+        freya_vm_push(vm, args[0].kind == FREYA_TYPE_F32
+                              ? freya_value_f32(
+                                    ceilf((float)args[0].float_value))
+                              : freya_value_float(
+                                    ceil(args[0].float_value)));
         break;
     case FREYA_BUILTIN_POW_FLOAT:
-        freya_vm_push(vm, freya_value_float(
-            pow(args[0].float_value, args[1].float_value)));
+        freya_vm_push(vm, args[0].kind == FREYA_TYPE_F32
+                              ? freya_value_f32(powf(
+                                    (float)args[0].float_value,
+                                    (float)args[1].float_value))
+                              : freya_value_float(pow(
+                                    args[0].float_value,
+                                    args[1].float_value)));
         break;
     }
 }
@@ -429,9 +554,13 @@ static int natural_compare(const FreyaValue *left, const FreyaValue *right) {
     if (left->kind == FREYA_TYPE_STRING) {
         return freya_vm_string_compare(left, right);
     }
-    if (left->kind == FREYA_TYPE_FLOAT) {
+    if (freya_kind_is_float(left->kind)) {
         return left->float_value < right->float_value ? -1
                : left->float_value > right->float_value ? 1 : 0;
+    }
+    if (left->kind == FREYA_TYPE_U64) {
+        return left->uint_value < right->uint_value ? -1
+               : left->uint_value > right->uint_value ? 1 : 0;
     }
     return left->int_value < right->int_value ? -1
            : left->int_value > right->int_value ? 1 : 0;
@@ -578,29 +707,56 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
     }
     case FREYA_CORE_ITER_SUM_INT: {
         FreyaValue element;
+        FreyaTypeKind kind = (FreyaTypeKind)aux;
         int64_t sum = 0;
+        uint64_t usum = 0;
         while (iter_next_raw(vm, receiver, span, &element)) {
-            int64_t next;
+            if (kind == FREYA_TYPE_U64) {
+                uint64_t next = usum + element.uint_value;
+                if (next < usum) {
+                    freya_vm_runtime_error(vm, span,
+                                           "integer overflow");
+                    break;
+                }
+                usum = next;
+            } else {
+                int64_t next;
 #if defined(__GNUC__) || defined(__clang__)
-            if (__builtin_add_overflow(sum, element.int_value, &next)) {
-                freya_vm_runtime_error(vm, span, "integer overflow");
-                break;
-            }
+                if (__builtin_add_overflow(sum, element.int_value,
+                                           &next) ||
+                    (kind == FREYA_TYPE_I32 &&
+                     (next < INT32_MIN || next > INT32_MAX)) ||
+                    (kind == FREYA_TYPE_U32 &&
+                     next > (int64_t)UINT32_MAX)) {
+                    freya_vm_runtime_error(vm, span,
+                                           "integer overflow");
+                    break;
+                }
 #else
-            next = sum + element.int_value;
+                next = sum + element.int_value;
 #endif
-            sum = next;
+                sum = next;
+            }
         }
-        result = freya_value_int(sum);
+        result = kind == FREYA_TYPE_U64
+                     ? freya_value_u64(usum)
+                     : freya_value_sized_int(kind, sum);
         break;
     }
     case FREYA_CORE_ITER_SUM_FLOAT: {
         FreyaValue element;
+        FreyaTypeKind kind = (FreyaTypeKind)aux;
         double sum = 0.0;
+        float fsum = 0.0f;
         while (iter_next_raw(vm, receiver, span, &element)) {
-            sum += element.float_value;
+            if (kind == FREYA_TYPE_F32) {
+                fsum += (float)element.float_value;
+            } else {
+                sum += element.float_value;
+            }
         }
-        result = freya_value_float(sum);
+        result = kind == FREYA_TYPE_F32 ? freya_value_f32(fsum)
+                                        : freya_value_float(sum);
         break;
     }
     case FREYA_CORE_ITER_ANY:
@@ -1004,13 +1160,21 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         free(buffer);
         break;
     }
-    case FREYA_CORE_STRING_PARSE_INT: {
+    case FREYA_CORE_STRING_PARSE_INT:
+    case FREYA_CORE_STRING_PARSE_I32:
+    case FREYA_CORE_STRING_PARSE_U32:
+    case FREYA_CORE_STRING_PARSE_U64: {
         const char *data = receiver.string->data;
         size_t length = receiver.string->length;
         size_t at = 0;
         int negative = 0;
         uint64_t value = 0;
         int ok = length > 0;
+        FreyaTypeKind target =
+            method == FREYA_CORE_STRING_PARSE_INT   ? FREYA_TYPE_INT
+            : method == FREYA_CORE_STRING_PARSE_I32 ? FREYA_TYPE_I32
+            : method == FREYA_CORE_STRING_PARSE_U32 ? FREYA_TYPE_U32
+                                                    : FREYA_TYPE_U64;
         if (at < length && (data[at] == '+' || data[at] == '-')) {
             negative = data[at] == '-';
             at++;
@@ -1029,25 +1193,39 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             }
             value = value * 10 + digit;
         }
-        if (ok && ((!negative && value > (uint64_t)INT64_MAX) ||
-                   (negative && value > (uint64_t)INT64_MAX + 1))) {
-            ok = 0;
+        if (ok) {
+            if (target == FREYA_TYPE_U64) {
+                ok = !negative || value == 0;
+            } else if (target == FREYA_TYPE_U32) {
+                ok = (!negative || value == 0) && value <= UINT32_MAX;
+            } else if (target == FREYA_TYPE_I32) {
+                ok = negative ? value <= (uint64_t)INT32_MAX + 1
+                              : value <= (uint64_t)INT32_MAX;
+            } else {
+                ok = negative ? value <= (uint64_t)INT64_MAX + 1
+                              : value <= (uint64_t)INT64_MAX;
+            }
         }
         if (!ok) {
             result = freya_value_enum(vm->program->enums[aux], 1,
                                       freya_value_string("invalid int", 11));
+        } else if (target == FREYA_TYPE_U64) {
+            result = freya_value_enum(vm->program->enums[aux], 0,
+                                      freya_value_u64(value));
         } else {
             int64_t number = negative
                                  ? (value == (uint64_t)INT64_MAX + 1
                                         ? INT64_MIN
                                         : -(int64_t)value)
                                  : (int64_t)value;
-            result = freya_value_enum(vm->program->enums[aux], 0,
-                                      freya_value_int(number));
+            result = freya_value_enum(
+                vm->program->enums[aux], 0,
+                freya_value_sized_int(target, number));
         }
         break;
     }
-    case FREYA_CORE_STRING_PARSE_FLOAT: {
+    case FREYA_CORE_STRING_PARSE_FLOAT:
+    case FREYA_CORE_STRING_PARSE_F32: {
         const char *data = receiver.string->data;
         char *end = NULL;
         double value;
@@ -1056,13 +1234,52 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                   data[0] == '-' || data[0] == '.');
         value = ok ? strtod(data, &end) : 0.0;
         ok = ok && end == data + receiver.string->length && isfinite(value);
+        if (ok && method == FREYA_CORE_STRING_PARSE_F32 &&
+            isinf((float)value)) {
+            ok = 0;
+        }
         if (!ok) {
             result = freya_value_enum(
                 vm->program->enums[aux], 1,
                 freya_value_string("invalid float", 13));
         } else {
-            result = freya_value_enum(vm->program->enums[aux], 0,
-                                      freya_value_float(value));
+            result = freya_value_enum(
+                vm->program->enums[aux], 0,
+                method == FREYA_CORE_STRING_PARSE_F32
+                    ? freya_value_f32((float)value)
+                    : freya_value_float(value));
+        }
+        break;
+    }
+    case FREYA_CORE_WRAPPING_ADD:
+    case FREYA_CORE_WRAPPING_SUB:
+    case FREYA_CORE_WRAPPING_MUL: {
+        /* Explicit wrapping arithmetic modulo 2^width. */
+        if (receiver.kind == FREYA_TYPE_U64) {
+            uint64_t a = receiver.uint_value;
+            uint64_t b = args[1].uint_value;
+            result = freya_value_u64(
+                method == FREYA_CORE_WRAPPING_ADD ? a + b
+                : method == FREYA_CORE_WRAPPING_SUB ? a - b
+                                                    : a * b);
+        } else {
+            uint64_t mask = receiver.kind == FREYA_TYPE_I32 ||
+                                    receiver.kind == FREYA_TYPE_U32
+                                ? UINT64_C(0xFFFFFFFF)
+                                : UINT64_MAX;
+            uint64_t a = (uint64_t)receiver.int_value & mask;
+            uint64_t b = (uint64_t)args[1].int_value & mask;
+            uint64_t bits = (method == FREYA_CORE_WRAPPING_ADD
+                                 ? a + b
+                                 : method == FREYA_CORE_WRAPPING_SUB
+                                       ? a - b
+                                       : a * b) &
+                            mask;
+            result = freya_value_sized_int(
+                receiver.kind,
+                receiver.kind == FREYA_TYPE_I32
+                    ? (int64_t)(int32_t)(uint32_t)bits
+                    : (int64_t)bits);
         }
         break;
     }

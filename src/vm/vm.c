@@ -322,196 +322,347 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
    static inline so dispatch stays a single switch with no handler
    table or call overhead in optimized builds. */
 
+/* Checked integer arithmetic for int/i32/u32/u64. Every operation
+   is checked against the operand type: overflow, division by zero,
+   and out-of-range shift counts are runtime errors, never wraps.
+   wrapping_add/sub/mul core methods are the explicit wrapping
+   forms. i32/u32 values live in int_value, u64 in uint_value. */
+static int64_t int_kind_min(FreyaTypeKind kind) {
+    return kind == FREYA_TYPE_I32   ? INT32_MIN
+           : kind == FREYA_TYPE_U32 || kind == FREYA_TYPE_U64
+               ? 0
+               : INT64_MIN;
+}
+static int64_t int_kind_max(FreyaTypeKind kind) {
+    return kind == FREYA_TYPE_I32   ? INT32_MAX
+           : kind == FREYA_TYPE_U32 ? (int64_t)UINT32_MAX
+                                    : INT64_MAX;
+}
+static uint64_t int_kind_mask(FreyaTypeKind kind) {
+    return kind == FREYA_TYPE_I32 || kind == FREYA_TYPE_U32
+               ? UINT64_C(0xFFFFFFFF)
+               : UINT64_MAX;
+}
+static unsigned int_kind_width(FreyaTypeKind kind) {
+    return kind == FREYA_TYPE_I32 || kind == FREYA_TYPE_U32 ? 32 : 64;
+}
+static FreyaValue make_int_kind(FreyaTypeKind kind, int64_t value) {
+    return freya_value_sized_int(kind, value);
+}
+static void push_int_result(Vm *vm, FreyaTypeKind kind, int64_t value,
+                            int overflow, FreyaSpan span) {
+    if (overflow || value < int_kind_min(kind) ||
+        (kind != FREYA_TYPE_U64 && value > int_kind_max(kind))) {
+        freya_vm_runtime_error(vm, span, "integer overflow");
+        freya_vm_push(vm, freya_value_void());
+    } else {
+        freya_vm_push(vm, make_int_kind(kind, value));
+    }
+}
+
 static inline void exec_int_arithmetic(Vm *vm, FreyaOpcode opcode,
                                        FreyaSpan span) {
     if (opcode == FREYA_OPCODE_NEG_INT) {
-            FreyaValue operand = freya_vm_pop(vm);
-            if (operand.int_value == INT64_MIN) {
-                freya_vm_runtime_error(vm, span, "integer overflow");
-                freya_vm_push(vm, freya_value_void());
-            } else {
-                freya_vm_push(vm, freya_value_int(-operand.int_value));
-            }
-        return;
-    }
-    if (opcode == FREYA_OPCODE_DIV_INT ||
-        opcode == FREYA_OPCODE_MOD_INT) {
-            FreyaValue right = freya_vm_pop(vm);
-            FreyaValue left = freya_vm_pop(vm);
-            if (right.int_value == 0) {
-                freya_vm_runtime_error(vm, span,
-                              opcode == FREYA_OPCODE_DIV_INT
-                                  ? "division by zero"
-                                  : "modulo by zero");
-                freya_vm_push(vm, freya_value_void());
-            } else if (left.int_value == INT64_MIN &&
-                       right.int_value == -1) {
-                if (opcode == FREYA_OPCODE_DIV_INT) {
-                    freya_vm_runtime_error(vm, span, "integer overflow");
-                    freya_vm_push(vm, freya_value_void());
-                } else {
-                    freya_vm_push(vm, freya_value_int(0));
-                }
-            } else if (opcode == FREYA_OPCODE_DIV_INT) {
-                freya_vm_push(vm,
-                     freya_value_int(left.int_value / right.int_value));
-            } else {
-                freya_vm_push(vm,
-                     freya_value_int(left.int_value % right.int_value));
-            }
+        FreyaValue operand = freya_vm_pop(vm);
+        if (operand.int_value == int_kind_min(operand.kind)) {
+            freya_vm_runtime_error(vm, span, "integer overflow");
+            freya_vm_push(vm, freya_value_void());
+        } else {
+            freya_vm_push(vm, make_int_kind(operand.kind,
+                                            -operand.int_value));
+        }
         return;
     }
     if (opcode == FREYA_OPCODE_BIT_NOT_INT) {
         FreyaValue operand = freya_vm_pop(vm);
-        freya_vm_push(vm, freya_value_int((int64_t)~(uint64_t)operand.int_value));
+        uint64_t bits = operand.kind == FREYA_TYPE_U64
+                            ? operand.uint_value
+                            : (uint64_t)operand.int_value;
+        bits = ~bits & int_kind_mask(operand.kind);
+        if (operand.kind == FREYA_TYPE_U64) {
+            freya_vm_push(vm, freya_value_u64(bits));
+        } else if (operand.kind == FREYA_TYPE_I32) {
+            freya_vm_push(vm, make_int_kind(
+                                  operand.kind,
+                                  (int64_t)(int32_t)(uint32_t)bits));
+        } else {
+            freya_vm_push(vm, make_int_kind(operand.kind,
+                                            (int64_t)bits));
+        }
         return;
     }
     {
-            FreyaValue right = freya_vm_pop(vm);
-            FreyaValue left = freya_vm_pop(vm);
-            int64_t computed = 0;
-            int overflow;
-            if (opcode == FREYA_OPCODE_BIT_AND_INT ||
-                opcode == FREYA_OPCODE_BIT_OR_INT ||
-                opcode == FREYA_OPCODE_BIT_XOR_INT) {
-                uint64_t a = (uint64_t)left.int_value;
-                uint64_t b = (uint64_t)right.int_value;
-                uint64_t bits = opcode == FREYA_OPCODE_BIT_AND_INT
-                                    ? a & b
-                                    : opcode == FREYA_OPCODE_BIT_OR_INT
-                                          ? a | b
-                                          : a ^ b;
-                freya_vm_push(vm, freya_value_int((int64_t)bits));
-                return;
+        FreyaValue right = freya_vm_pop(vm);
+        FreyaValue left = freya_vm_pop(vm);
+        FreyaTypeKind kind = left.kind;
+        if (opcode == FREYA_OPCODE_SHL_INT ||
+            opcode == FREYA_OPCODE_SHR_INT) {
+            int64_t count = right.kind == FREYA_TYPE_U64
+                                ? (right.uint_value > 1000000
+                                       ? 1000001
+                                       : (int64_t)right.uint_value)
+                                : right.int_value;
+            if (count < 0 || count >= (int64_t)int_kind_width(kind)) {
+                freya_vm_runtime_error(vm, span,
+                                       "shift count out of range");
+                freya_vm_push(vm, freya_value_void());
+            } else if (kind == FREYA_TYPE_U64) {
+                freya_vm_push(
+                    vm, freya_value_u64(opcode == FREYA_OPCODE_SHL_INT
+                                            ? left.uint_value
+                                                  << (unsigned)count
+                                            : left.uint_value >>
+                                                  (unsigned)count));
+            } else if (opcode == FREYA_OPCODE_SHL_INT) {
+                uint64_t bits = ((uint64_t)left.int_value &
+                                 int_kind_mask(kind))
+                                << (unsigned)count;
+                bits &= int_kind_mask(kind);
+                freya_vm_push(
+                    vm, make_int_kind(
+                            kind, kind == FREYA_TYPE_I32
+                                      ? (int64_t)(int32_t)(uint32_t)bits
+                                      : (int64_t)bits));
+            } else if (kind == FREYA_TYPE_U32) {
+                freya_vm_push(vm, make_int_kind(
+                                      kind,
+                                      (int64_t)((uint32_t)left.int_value >>
+                                                (unsigned)count)));
+            } else {
+                /* Arithmetic shift: sign-extend from the top. */
+                uint64_t bits = (uint64_t)left.int_value >>
+                                (unsigned)count;
+                if (left.int_value < 0 && count > 0) {
+                    bits |= ~(uint64_t)0 << (64 - (unsigned)count);
+                }
+                freya_vm_push(vm, make_int_kind(kind, (int64_t)bits));
             }
-            if (opcode == FREYA_OPCODE_SHL_INT ||
-                opcode == FREYA_OPCODE_SHR_INT) {
-                if (right.int_value < 0 || right.int_value >= 64) {
-                    freya_vm_runtime_error(vm, span,
-                                  "shift count out of range");
-                    freya_vm_push(vm, freya_value_void());
-                } else if (opcode == FREYA_OPCODE_SHL_INT) {
-                    freya_vm_push(vm, freya_value_int((int64_t)(
-                                 (uint64_t)left.int_value
-                                 << (unsigned)right.int_value)));
-                } else {
-                    /* Arithmetic shift: sign-extend from the top. */
-                    uint64_t bits = (uint64_t)left.int_value >>
-                                    (unsigned)right.int_value;
-                    if (left.int_value < 0 && right.int_value > 0) {
-                        bits |= ~(uint64_t)0
-                                << (64 - (unsigned)right.int_value);
-                    }
-                    freya_vm_push(vm, freya_value_int((int64_t)bits));
-                }
-                return;
-            }
-            if (opcode == FREYA_OPCODE_POW_INT) {
-                int64_t base = left.int_value;
-                int64_t exponent = right.int_value;
-                int64_t result = 1;
-                int failed = 0;
-                if (exponent < 0) {
-                    freya_vm_runtime_error(
-                        vm, span,
-                        "negative exponent for int power; use float "
-                        "power for fractional results");
-                    freya_vm_push(vm, freya_value_void());
-                    return;
-                }
-                while (exponent > 0 && !failed) {
-                    if (exponent & 1) {
-                        failed = mul_overflows(result, base, &result);
-                    }
-                    exponent >>= 1;
-                    if (exponent > 0 && !failed) {
-                        failed = mul_overflows(base, base, &base);
-                    }
-                }
-                if (failed) {
-                    freya_vm_runtime_error(vm, span, "integer overflow");
-                    freya_vm_push(vm, freya_value_void());
-                } else {
-                    freya_vm_push(vm, freya_value_int(result));
-                }
-                return;
-            }
-            if (opcode == FREYA_OPCODE_FLOOR_DIV_INT) {
-                int64_t quotient;
-                int64_t remainder;
-                if (right.int_value == 0) {
+            return;
+        }
+        if (kind == FREYA_TYPE_U64) {
+            uint64_t a = left.uint_value;
+            uint64_t b = right.uint_value;
+            uint64_t result = 0;
+            int overflow = 0;
+            switch (opcode) {
+            case FREYA_OPCODE_ADD_INT:
+                result = a + b;
+                overflow = result < a;
+                break;
+            case FREYA_OPCODE_SUB_INT:
+                result = a - b;
+                overflow = a < b;
+                break;
+            case FREYA_OPCODE_MUL_INT:
+                result = a * b;
+                overflow = a != 0 && result / a != b;
+                break;
+            case FREYA_OPCODE_DIV_INT:
+            case FREYA_OPCODE_FLOOR_DIV_INT:
+                if (b == 0) {
                     freya_vm_runtime_error(vm, span, "division by zero");
                     freya_vm_push(vm, freya_value_void());
                     return;
                 }
-                if (left.int_value == INT64_MIN &&
-                    right.int_value == -1) {
-                    freya_vm_runtime_error(vm, span, "integer overflow");
+                result = a / b;
+                break;
+            case FREYA_OPCODE_MOD_INT:
+                if (b == 0) {
+                    freya_vm_runtime_error(vm, span, "modulo by zero");
                     freya_vm_push(vm, freya_value_void());
                     return;
                 }
-                quotient = left.int_value / right.int_value;
-                remainder = left.int_value % right.int_value;
-                if (remainder != 0 &&
-                    ((remainder < 0) != (right.int_value < 0))) {
-                    quotient--;
+                result = a % b;
+                break;
+            case FREYA_OPCODE_BIT_AND_INT: result = a & b; break;
+            case FREYA_OPCODE_BIT_OR_INT: result = a | b; break;
+            case FREYA_OPCODE_BIT_XOR_INT: result = a ^ b; break;
+            case FREYA_OPCODE_POW_INT: {
+                uint64_t base = a;
+                uint64_t exponent = b;
+                result = 1;
+                while (exponent > 0 && !overflow) {
+                    if (exponent & 1) {
+                        uint64_t next = result * base;
+                        overflow = result != 0 && next / result != base;
+                        result = next;
+                    }
+                    exponent >>= 1;
+                    if (exponent > 0 && !overflow) {
+                        uint64_t next = base * base;
+                        overflow = base != 0 && next / base != base;
+                        base = next;
+                    }
                 }
-                freya_vm_push(vm, freya_value_int(quotient));
-                return;
+                break;
             }
-            if (opcode == FREYA_OPCODE_ADD_INT) {
-                overflow = add_overflows(left.int_value, right.int_value,
-                                         &computed);
-            } else if (opcode == FREYA_OPCODE_SUB_INT) {
-                overflow = sub_overflows(left.int_value, right.int_value,
-                                         &computed);
-            } else {
-                overflow = mul_overflows(left.int_value, right.int_value,
-                                         &computed);
+            default: break;
             }
             if (overflow) {
                 freya_vm_runtime_error(vm, span, "integer overflow");
                 freya_vm_push(vm, freya_value_void());
             } else {
-                freya_vm_push(vm, freya_value_int(computed));
+                freya_vm_push(vm, freya_value_u64(result));
             }
+            return;
+        }
+        {
+            int64_t a = left.int_value;
+            int64_t b = right.int_value;
+            int64_t computed = 0;
+            int overflow = 0;
+            if (opcode == FREYA_OPCODE_BIT_AND_INT ||
+                opcode == FREYA_OPCODE_BIT_OR_INT ||
+                opcode == FREYA_OPCODE_BIT_XOR_INT) {
+                uint64_t bits = opcode == FREYA_OPCODE_BIT_AND_INT
+                                    ? (uint64_t)a & (uint64_t)b
+                                    : opcode == FREYA_OPCODE_BIT_OR_INT
+                                          ? (uint64_t)a | (uint64_t)b
+                                          : (uint64_t)a ^ (uint64_t)b;
+                bits &= int_kind_mask(kind);
+                freya_vm_push(
+                    vm, make_int_kind(
+                            kind, kind == FREYA_TYPE_I32
+                                      ? (int64_t)(int32_t)(uint32_t)bits
+                                      : (int64_t)bits));
+                return;
+            }
+            if (opcode == FREYA_OPCODE_DIV_INT ||
+                opcode == FREYA_OPCODE_MOD_INT ||
+                opcode == FREYA_OPCODE_FLOOR_DIV_INT) {
+                int64_t quotient;
+                int64_t remainder;
+                if (b == 0) {
+                    freya_vm_runtime_error(
+                        vm, span,
+                        opcode == FREYA_OPCODE_MOD_INT
+                            ? "modulo by zero"
+                            : "division by zero");
+                    freya_vm_push(vm, freya_value_void());
+                    return;
+                }
+                if (a == int_kind_min(kind) && b == -1 &&
+                    opcode != FREYA_OPCODE_MOD_INT) {
+                    freya_vm_runtime_error(vm, span, "integer overflow");
+                    freya_vm_push(vm, freya_value_void());
+                    return;
+                }
+                quotient = (a == int_kind_min(kind) && b == -1)
+                               ? 0
+                               : a / b;
+                remainder = (a == int_kind_min(kind) && b == -1)
+                                ? 0
+                                : a % b;
+                if (opcode == FREYA_OPCODE_MOD_INT) {
+                    computed = remainder;
+                } else if (opcode == FREYA_OPCODE_FLOOR_DIV_INT &&
+                           remainder != 0 &&
+                           ((remainder < 0) != (b < 0))) {
+                    computed = quotient - 1;
+                } else {
+                    computed = quotient;
+                }
+                push_int_result(vm, kind, computed, 0, span);
+                return;
+            }
+            if (opcode == FREYA_OPCODE_POW_INT) {
+                int64_t base = a;
+                int64_t exponent = b;
+                int64_t result = 1;
+                int failed = 0;
+                if (exponent < 0) {
+                    freya_vm_runtime_error(
+                        vm, span,
+                        "negative exponent for integer power; use "
+                        "float power for fractional results");
+                    freya_vm_push(vm, freya_value_void());
+                    return;
+                }
+                while (exponent > 0 && !failed) {
+                    if (exponent & 1) {
+                        int64_t next;
+                        failed = mul_overflows(result, base, &next) ||
+                                 next < int_kind_min(kind) ||
+                                 next > int_kind_max(kind);
+                        result = next;
+                    }
+                    exponent >>= 1;
+                    if (exponent > 0 && !failed) {
+                        int64_t next;
+                        failed = mul_overflows(base, base, &next);
+                        base = next;
+                    }
+                }
+                push_int_result(vm, kind, result, failed, span);
+                return;
+            }
+            if (opcode == FREYA_OPCODE_ADD_INT) {
+                overflow = add_overflows(a, b, &computed);
+            } else if (opcode == FREYA_OPCODE_SUB_INT) {
+                overflow = sub_overflows(a, b, &computed);
+            } else {
+                overflow = mul_overflows(a, b, &computed);
+            }
+            push_int_result(vm, kind, computed, overflow, span);
+        }
     }
 }
 
 static inline void exec_float_arithmetic(Vm *vm, FreyaOpcode opcode,
                                          FreyaSpan span) {
     if (opcode == FREYA_OPCODE_NEG_FLOAT) {
-            FreyaValue operand = freya_vm_pop(vm);
+        FreyaValue operand = freya_vm_pop(vm);
+        if (operand.kind == FREYA_TYPE_F32) {
+            freya_vm_push(vm, freya_value_f32(-(float)operand.float_value));
+        } else {
             freya_vm_push(vm, freya_value_float(-operand.float_value));
+        }
         return;
     }
-            FreyaValue right = freya_vm_pop(vm);
-            FreyaValue left = freya_vm_pop(vm);
-            double computed = 0.0;
-            if (opcode == FREYA_OPCODE_DIV_FLOAT && right.float_value == 0.0) {
-                freya_vm_runtime_error(vm, span, "division by zero");
-                freya_vm_push(vm, freya_value_void());
-                return;
+    {
+        FreyaValue right = freya_vm_pop(vm);
+        FreyaValue left = freya_vm_pop(vm);
+        double computed = 0.0;
+        int is_f32 = left.kind == FREYA_TYPE_F32;
+        if ((opcode == FREYA_OPCODE_DIV_FLOAT ||
+             opcode == FREYA_OPCODE_FLOOR_DIV_FLOAT) &&
+            right.float_value == 0.0) {
+            freya_vm_runtime_error(vm, span, "division by zero");
+            freya_vm_push(vm, freya_value_void());
+            return;
+        }
+        if (is_f32) {
+            float a = (float)left.float_value;
+            float b = (float)right.float_value;
+            float result;
+            switch (opcode) {
+            case FREYA_OPCODE_ADD_FLOAT: result = a + b; break;
+            case FREYA_OPCODE_SUB_FLOAT: result = a - b; break;
+            case FREYA_OPCODE_MUL_FLOAT: result = a * b; break;
+            case FREYA_OPCODE_POW_FLOAT: result = powf(a, b); break;
+            case FREYA_OPCODE_FLOOR_DIV_FLOAT:
+                result = floorf(a / b);
+                break;
+            default: result = a / b; break;
             }
-            if (opcode == FREYA_OPCODE_ADD_FLOAT) {
-                computed = left.float_value + right.float_value;
-            } else if (opcode == FREYA_OPCODE_SUB_FLOAT) {
-                computed = left.float_value - right.float_value;
-            } else if (opcode == FREYA_OPCODE_MUL_FLOAT) {
-                computed = left.float_value * right.float_value;
-            } else if (opcode == FREYA_OPCODE_POW_FLOAT) {
-                computed = pow(left.float_value, right.float_value);
-            } else if (opcode == FREYA_OPCODE_FLOOR_DIV_FLOAT) {
-                if (right.float_value == 0.0) {
-                    freya_vm_runtime_error(vm, span, "division by zero");
-                    freya_vm_push(vm, freya_value_void());
-                    return;
-                }
-                computed = floor(left.float_value / right.float_value);
-            } else {
-                computed = left.float_value / right.float_value;
-            }
-            freya_vm_push(vm, freya_value_float(computed));
+            freya_vm_push(vm, freya_value_f32(result));
+            return;
+        }
+        if (opcode == FREYA_OPCODE_ADD_FLOAT) {
+            computed = left.float_value + right.float_value;
+        } else if (opcode == FREYA_OPCODE_SUB_FLOAT) {
+            computed = left.float_value - right.float_value;
+        } else if (opcode == FREYA_OPCODE_MUL_FLOAT) {
+            computed = left.float_value * right.float_value;
+        } else if (opcode == FREYA_OPCODE_POW_FLOAT) {
+            computed = pow(left.float_value, right.float_value);
+        } else if (opcode == FREYA_OPCODE_FLOOR_DIV_FLOAT) {
+            computed = floor(left.float_value / right.float_value);
+        } else {
+            computed = left.float_value / right.float_value;
+        }
+        freya_vm_push(vm, freya_value_float(computed));
+    }
 }
 
 int freya_vm_scalar_equal(const FreyaValue *left,
@@ -521,8 +672,13 @@ int freya_vm_scalar_equal(const FreyaValue *left,
     }
     switch (left->kind) {
     case FREYA_TYPE_INT:
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32:
         return left->int_value == right->int_value;
+    case FREYA_TYPE_U64:
+        return left->uint_value == right->uint_value;
     case FREYA_TYPE_FLOAT:
+    case FREYA_TYPE_F32:
         return left->float_value == right->float_value;
     case FREYA_TYPE_BOOL:
         return left->bool_value == right->bool_value;
@@ -624,9 +780,14 @@ static inline void exec_comparison(Vm *vm, FreyaOpcode opcode) {
             break;
         }
     } else {
-        int comparison = left.int_value < right.int_value   ? -1
-                         : left.int_value > right.int_value ? 1
-                                                            : 0;
+        int comparison =
+            left.kind == FREYA_TYPE_U64
+                ? (left.uint_value < right.uint_value   ? -1
+                   : left.uint_value > right.uint_value ? 1
+                                                        : 0)
+                : (left.int_value < right.int_value   ? -1
+                   : left.int_value > right.int_value ? 1
+                                                      : 0);
         switch (opcode) {
         case FREYA_OPCODE_EQ_INT: outcome = comparison == 0; break;
         case FREYA_OPCODE_NE_INT: outcome = comparison != 0; break;

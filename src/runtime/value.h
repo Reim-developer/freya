@@ -46,6 +46,7 @@ typedef struct FreyaValue {
     FreyaTypeKind kind;
     union {
         int64_t int_value;
+        uint64_t uint_value; /* u64 */
         double float_value;
         int bool_value;
         FreyaString *string;
@@ -98,6 +99,11 @@ FreyaValue freya_value_void(void);
 FreyaValue freya_value_int(int64_t number);
 FreyaValue freya_value_float(double number);
 FreyaValue freya_value_bool(int boolean);
+/* Sized numerics: i32/u32 share int_value (u32 zero-extended),
+   u64 uses uint_value, f32 stores the exact float in float_value. */
+FreyaValue freya_value_sized_int(FreyaTypeKind kind, int64_t number);
+FreyaValue freya_value_u64(uint64_t number);
+FreyaValue freya_value_f32(float number);
 
 /* Owned results; the caller must release or transfer them. */
 FreyaValue freya_value_string(const char *data, size_t length);

@@ -1,6 +1,7 @@
 #include "lexer/lexer.h"
 
 #include <errno.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -95,20 +96,19 @@ static void lex_ident(Lexer *lx) {
 
 static void lex_number(Lexer *lx) {
     size_t start = lx->pos;
+    size_t digits_end;
     int is_float = 0;
+    int tuple_index = lx->tokens.count > 0 &&
+        ((FreyaToken *)freya_vec_get(&lx->tokens,
+                                     lx->tokens.count - 1))
+                ->kind == FREYA_TOK_DOT;
     FreyaToken token;
     while (lx->pos < lx->length &&
            is_digit((unsigned char)lx->source[lx->pos])) {
         lx->pos++;
     }
-    /* A dot starts a fraction only when a digit follows, so that the
-       range 0..10 lexes as int, DOTDOT, int. After a '.' token the
-       digits are a tuple index (t.0.1), never a fraction. */
-    if (!(lx->tokens.count > 0 &&
-          ((FreyaToken *)freya_vec_get(&lx->tokens,
-                                       lx->tokens.count - 1))
-                  ->kind == FREYA_TOK_DOT) &&
-        lx->pos + 1 < lx->length && lx->source[lx->pos] == '.' &&
+    if (!tuple_index && lx->pos + 1 < lx->length &&
+        lx->source[lx->pos] == '.' &&
         is_digit((unsigned char)lx->source[lx->pos + 1])) {
         is_float = 1;
         lx->pos++;
@@ -117,11 +117,7 @@ static void lex_number(Lexer *lx) {
             lx->pos++;
         }
     }
-    if (!is_float && lx->tokens.count > 0 &&
-        ((FreyaToken *)freya_vec_get(&lx->tokens, lx->tokens.count - 1))
-                ->kind == FREYA_TOK_DOT) {
-        /* tuple index: digits only */
-    } else if (lx->pos < lx->length &&
+    if (!tuple_index && lx->pos < lx->length &&
         (lx->source[lx->pos] == 'e' || lx->source[lx->pos] == 'E')) {
         size_t look = lx->pos + 1;
         if (look < lx->length &&
@@ -137,25 +133,87 @@ static void lex_number(Lexer *lx) {
             }
         }
     }
+    digits_end = lx->pos;
     memset(&token, 0, sizeof token);
+    token.literal_kind = is_float ? FREYA_TYPE_FLOAT : FREYA_TYPE_INT;
+    /* Optional type suffix, written adjacent: 1i32, 1u32, 1u64,
+       1.5f32, 2f32. Any other adjacent identifier characters are an
+       invalid suffix, never a separate name. */
+    if (!tuple_index && lx->pos < lx->length &&
+        is_ident_start((unsigned char)lx->source[lx->pos])) {
+        size_t suffix_start = lx->pos;
+        size_t suffix_length;
+        while (lx->pos < lx->length &&
+               is_ident_part((unsigned char)lx->source[lx->pos])) {
+            lx->pos++;
+        }
+        suffix_length = lx->pos - suffix_start;
+        if (suffix_length == 3 &&
+            memcmp(lx->source + suffix_start, "i32", 3) == 0 && !is_float) {
+            token.literal_kind = FREYA_TYPE_I32;
+        } else if (suffix_length == 3 &&
+                   memcmp(lx->source + suffix_start, "u32", 3) == 0 &&
+                   !is_float) {
+            token.literal_kind = FREYA_TYPE_U32;
+        } else if (suffix_length == 3 &&
+                   memcmp(lx->source + suffix_start, "u64", 3) == 0 &&
+                   !is_float) {
+            token.literal_kind = FREYA_TYPE_U64;
+        } else if (suffix_length == 3 &&
+                   memcmp(lx->source + suffix_start, "f32", 3) == 0) {
+            token.literal_kind = FREYA_TYPE_F32;
+            is_float = 1;
+        } else {
+            freya_diag_add(lx->arena, lx->diags,
+                           span_at(lx, suffix_start, suffix_length),
+                           "invalid numeric literal suffix; use i32, "
+                           "u32, u64, or f32");
+        }
+    }
     token.span = span_at(lx, start, lx->pos - start);
     token.text =
-        freya_arena_strndup(lx->arena, lx->source + start, lx->pos - start);
+        freya_arena_strndup(lx->arena, lx->source + start,
+                            digits_end - start);
     if (is_float) {
         token.kind = FREYA_TOK_FLOAT;
         token.float_value = strtod(token.text, NULL);
-    } else {
-        char *end = NULL;
-        long long value;
-        token.kind = FREYA_TOK_INT;
-        errno = 0;
-        value = strtoll(token.text, &end, 10);
-        if (errno == ERANGE || end == token.text || *end != '\0') {
-            freya_diag_add(lx->arena, lx->diags, token.span,
-                           "integer literal is too large");
-            value = 0;
+        if (token.literal_kind == FREYA_TYPE_F32) {
+            float narrowed = (float)token.float_value;
+            if (isinf(narrowed) && isfinite(token.float_value)) {
+                freya_diag_add(lx->arena, lx->diags, token.span,
+                               "f32 literal is out of range");
+            }
+            token.float_value = (double)narrowed;
         }
-        token.int_value = (int64_t)value;
+    } else {
+        uint64_t value = 0;
+        size_t i;
+        int overflow = 0;
+        token.kind = FREYA_TOK_INT;
+        for (i = start; i < digits_end; i++) {
+            unsigned digit = (unsigned)(lx->source[i] - '0');
+            if (value > (UINT64_MAX - digit) / 10) {
+                overflow = 1;
+            } else if (!overflow) {
+                value = value * 10 + digit;
+            }
+        }
+        token.uint_value = value;
+        if (overflow ||
+            (token.literal_kind == FREYA_TYPE_INT &&
+             value > (uint64_t)INT64_MAX + 1) ||
+            (token.literal_kind == FREYA_TYPE_I32 &&
+             value > (uint64_t)INT32_MAX + 1) ||
+            (token.literal_kind == FREYA_TYPE_U32 &&
+             value > (uint64_t)UINT32_MAX)) {
+            freya_diag_add(lx->arena, lx->diags, token.span,
+                           "integer literal is too large for its type");
+            value = 0;
+            token.uint_value = 0;
+        }
+        token.int_value = value > (uint64_t)INT64_MAX
+                              ? INT64_MIN
+                              : (int64_t)value;
     }
     FREYA_VEC_PUSH(lx->arena, &lx->tokens, FreyaToken, token);
 }

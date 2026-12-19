@@ -144,8 +144,7 @@ static FreyaBound substitute_bound(FreyaChecker *checker,
 
 static int primitive_satisfies(const FreyaType *type,
                                const char *trait_name) {
-    int numeric = type->kind == FREYA_TYPE_INT ||
-                  type->kind == FREYA_TYPE_FLOAT;
+    int numeric = freya_kind_is_numeric(type->kind);
     if (strcmp(trait_name, "Eq") == 0) {
         return numeric || type->kind == FREYA_TYPE_BOOL ||
                type->kind == FREYA_TYPE_STRING ||
@@ -159,12 +158,15 @@ static int primitive_satisfies(const FreyaType *type,
     }
     if (strcmp(trait_name, "Sub") == 0 ||
         strcmp(trait_name, "Mul") == 0 ||
-        strcmp(trait_name, "Div") == 0 ||
-        strcmp(trait_name, "Neg") == 0) {
+        strcmp(trait_name, "Div") == 0) {
         return numeric;
     }
+    if (strcmp(trait_name, "Neg") == 0) {
+        return freya_kind_is_signed_integer(type->kind) ||
+               freya_kind_is_float(type->kind);
+    }
     if (strcmp(trait_name, "Mod") == 0) {
-        return type->kind == FREYA_TYPE_INT;
+        return freya_kind_is_integer(type->kind);
     }
     return 0;
 }

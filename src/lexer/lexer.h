@@ -2,6 +2,7 @@
 #define FREYA_LEXER_H
 
 #include "core/core.h"
+#include "parser/ast.h"
 
 typedef enum {
     FREYA_TOK_EOF,
@@ -104,6 +105,8 @@ typedef struct {
     const char *text; /* identifier or decoded string literal */
     size_t text_length;
     int64_t int_value;
+    uint64_t uint_value;
+    FreyaTypeKind literal_kind; /* suffix kind for numeric literals */
     double float_value;
 } FreyaToken;
 

@@ -38,7 +38,7 @@ static void test_bitwise_and_shift(void) {
     expect_error("function main() -> void:\n\tprint(1 >> -1)\nend\n",
                  "shift count out of range");
     expect_error("function main() -> void:\n\tprint(1.5 & 2)\nend\n",
-                 "bitwise and shift operators require int");
+                 "bitwise operators require two integer operands of the same type");
 }
 
 static void test_exponent_and_floor_division(void) {

@@ -10,6 +10,10 @@ typedef enum {
     FREYA_TYPE_VOID,
     FREYA_TYPE_INT,
     FREYA_TYPE_FLOAT,
+    FREYA_TYPE_I32,
+    FREYA_TYPE_U32,
+    FREYA_TYPE_U64,
+    FREYA_TYPE_F32,
     FREYA_TYPE_BOOL,
     FREYA_TYPE_STRING,
     FREYA_TYPE_ARRAY,
@@ -34,6 +38,20 @@ typedef struct FreyaType {
     struct FreyaType *return_type; /* function types */
     FreyaSpan span;
 } FreyaType;
+
+static inline int freya_kind_is_integer(FreyaTypeKind kind) {
+    return kind == FREYA_TYPE_INT || kind == FREYA_TYPE_I32 ||
+           kind == FREYA_TYPE_U32 || kind == FREYA_TYPE_U64;
+}
+static inline int freya_kind_is_signed_integer(FreyaTypeKind kind) {
+    return kind == FREYA_TYPE_INT || kind == FREYA_TYPE_I32;
+}
+static inline int freya_kind_is_float(FreyaTypeKind kind) {
+    return kind == FREYA_TYPE_FLOAT || kind == FREYA_TYPE_F32;
+}
+static inline int freya_kind_is_numeric(FreyaTypeKind kind) {
+    return freya_kind_is_integer(kind) || freya_kind_is_float(kind);
+}
 
 int freya_type_equal(const FreyaType *a, const FreyaType *b);
 /* Writes a human-readable type name into buffer; returns buffer. */
@@ -161,6 +179,7 @@ struct FreyaPattern {
     const char *module_alias;
     FreyaTypeKind literal_kind; /* LITERAL */
     int64_t int_value; /* LITERAL int */
+    uint64_t uint_value; /* LITERAL u64 / literal magnitude */
     double float_value; /* LITERAL float */
     int bool_value; /* LITERAL bool */
     const char *text; /* LITERAL string bytes, may contain NUL */
@@ -204,6 +223,8 @@ struct FreyaExpr {
     FreyaSpan span;
     FreyaType *type; /* filled by the checker */
     int64_t int_value;
+    uint64_t uint_value; /* u64 literal, or magnitude for INT64_MIN */
+    FreyaTypeKind literal_kind; /* INT/FLOAT expr suffix kind */
     double float_value;
     int bool_value;
     const char *text; /* string literal, name, field name, struct name */

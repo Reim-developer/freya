@@ -56,6 +56,9 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                        ("stdlib.frey", "1\n0\nunset\n"),
                        ("traits.frey",
                         "[vec]\n4\n5\ntrue\ntrue\n4\n6\n"),
+                       ("numeric.frey",
+                        "42\n18446744073709551615\n0\n0.300000012\n"
+                        "42\n"),
                        ("patterns.frey",
                         "zero\nbig\nsmall\ninner none\nnone\n"
                         "named\n7\nmid\nnegative\n1\nyes\n18\n"
