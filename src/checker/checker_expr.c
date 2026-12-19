@@ -750,8 +750,260 @@ static FreyaType *check_binary(FreyaChecker *checker, FreyaExpr *expr) {
 
 int freya_checker_check_block(FreyaChecker *checker, FreyaVec *body);
 
+
+/* Whether a field omitted from a constructor takes a defined
+   zero value: numeric/bool/char zero, empty string/array/map/set,
+   0..0 range, tuple of zeros, struct of zeros, Option None, and
+   an enum whose first variant is unit or carries a zero payload.
+   dyn, function, Iterator, Result, and bare type parameter fields
+   have no zero; the constructor must take a matching parameter.
+   Recursive declarations terminate through the seen list: a type
+   already being expanded is not zeroable by recursion alone,
+   except through Option, which is None without expanding. */
+static int type_has_zero(FreyaChecker *checker, const FreyaType *type,
+                         const char **seen, size_t seen_count) {
+    size_t i;
+    if (type == NULL) {
+        return 0;
+    }
+    switch (type->kind) {
+    case FREYA_TYPE_INT:
+    case FREYA_TYPE_FLOAT:
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32:
+    case FREYA_TYPE_U64:
+    case FREYA_TYPE_F32:
+    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_BOOL:
+    case FREYA_TYPE_STRING:
+    case FREYA_TYPE_ARRAY:
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET:
+    case FREYA_TYPE_RANGE:
+        return 1;
+    case FREYA_TYPE_TUPLE:
+        for (i = 0; i < type->params.count; i++) {
+            if (!type_has_zero(
+                    checker,
+                    *(FreyaType *const *)freya_vec_get(&type->params, i),
+                    seen, seen_count)) {
+                return 0;
+            }
+        }
+        return 1;
+    case FREYA_TYPE_STRUCT: {
+        const FreyaStructDecl *decl =
+            freya_checker_find_struct(checker, type->struct_name);
+        const char *seen_next[32];
+        if (decl == NULL || seen_count >= 32) {
+            return 0;
+        }
+        for (i = 0; i < seen_count; i++) {
+            if (strcmp(seen[i], decl->name) == 0) {
+                return 0;
+            }
+        }
+        if (seen_count > 0) {
+            memcpy(seen_next, seen, seen_count * sizeof *seen_next);
+        }
+        seen_next[seen_count] = decl->name;
+        for (i = 0; i < decl->fields.count; i++) {
+            const FreyaStructField *field =
+                (const FreyaStructField *)freya_vec_get(&decl->fields, i);
+            FreyaType *field_type = field->type;
+            if (decl->type_params.count > 0 &&
+                type->type_args.count == decl->type_params.count) {
+                field_type = freya_checker_substitute_type(
+                    checker, field_type, &decl->type_params,
+                    &type->type_args);
+            }
+            if (!type_has_zero(checker, field_type, seen_next,
+                               seen_count + 1)) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    case FREYA_TYPE_ENUM: {
+        const FreyaEnumDecl *decl =
+            freya_checker_find_enum(checker, type->struct_name);
+        const FreyaEnumVariant *variant;
+        const char *seen_next[32];
+        if (decl == NULL || decl->variants.count == 0 ||
+            seen_count >= 32) {
+            return 0;
+        }
+        if (strcmp(decl->name, "Option") == 0) {
+            return 1;
+        }
+        if (strcmp(decl->name, "Result") == 0) {
+            return 0;
+        }
+        for (i = 0; i < seen_count; i++) {
+            if (strcmp(seen[i], decl->name) == 0) {
+                return 0;
+            }
+        }
+        if (seen_count > 0) {
+            memcpy(seen_next, seen, seen_count * sizeof *seen_next);
+        }
+        seen_next[seen_count] = decl->name;
+        variant = (const FreyaEnumVariant *)freya_vec_get(
+            &decl->variants, 0);
+        if (variant->payload == NULL) {
+            return 1;
+        }
+        {
+            FreyaType *payload = variant->payload;
+            if (decl->type_params.count > 0 &&
+                type->type_args.count == decl->type_params.count) {
+                payload = freya_checker_substitute_type(
+                    checker, payload, &decl->type_params,
+                    &type->type_args);
+            }
+            return type_has_zero(checker, payload, seen_next,
+                                 seen_count + 1);
+        }
+    }
+    default:
+        return 0;
+    }
+}
+
 static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
                                      FreyaType *expected) {
+    const FreyaStructDecl *class_decl =
+        freya_checker_find_struct(checker, expr->resolved_name);
+    if (class_decl != NULL) {
+        /* Type::name(...) on a struct/class: a static method call
+           for classes, diagnosed otherwise. Transforms in place
+           to an ordinary call of the lowered Receiver.name
+           function, keeping the class type arguments for the
+           monomorphizer. */
+        FreyaType *receiver;
+        FreyaMethodMatch match;
+        FreyaVec params;
+        const char *internal_name = NULL;
+        FreyaExpr *name_expr;
+        size_t i;
+        if (expr->module_alias != NULL) {
+            freya_checker_diag(checker, expr->span,
+                               "unknown module '%s'",
+                               expr->module_alias);
+        }
+        if (!class_decl->is_class) {
+            freya_checker_diag(
+                checker, expr->span,
+                "'%s' is a struct, not a class or enum; :: calls "
+                "are enum variants or class static methods",
+                class_decl->name);
+            for (i = 0; i < expr->args.count; i++) {
+                freya_checker_check_expr(
+                    checker,
+                    *(FreyaExpr **)freya_vec_get(&expr->args, i), NULL);
+            }
+            return freya_checker_error_type(checker, expr->span);
+        }
+        receiver = freya_checker_make_type(checker, FREYA_TYPE_STRUCT,
+                                           expr->span);
+        receiver->struct_name = class_decl->name;
+        receiver->type_args = expr->type_args;
+        if (class_decl->type_params.count == 0 &&
+            expr->type_args.count > 0) {
+            freya_checker_diag(checker, expr->span,
+                               "class '%s' is not generic",
+                               class_decl->name);
+        }
+        if (class_decl->type_params.count > 0 &&
+            expr->type_args.count != class_decl->type_params.count) {
+            freya_checker_diag(
+                checker, expr->span,
+                "generic class '%s' requires %zu explicit type "
+                "argument(s), as in %s<int>::%s(...), found %zu",
+                class_decl->name, class_decl->type_params.count,
+                class_decl->name, expr->text, expr->type_args.count);
+        }
+        for (i = 0; i < expr->type_args.count; i++) {
+            freya_checker_validate_type(
+                checker,
+                *(FreyaType **)freya_vec_get(&expr->type_args, i), 0,
+                "a type argument");
+        }
+        freya_checker_check_bounds(checker, &class_decl->type_params,
+                                   &expr->type_args, expr->span,
+                                   class_decl->name);
+        if (!freya_checker_find_method(checker, receiver, expr->text,
+                                       &match)) {
+            freya_checker_diag(
+                checker, expr->span,
+                "class '%s' has no static method '%s'",
+                class_decl->name, expr->text);
+            for (i = 0; i < expr->args.count; i++) {
+                freya_checker_check_expr(
+                    checker,
+                    *(FreyaExpr **)freya_vec_get(&expr->args, i), NULL);
+            }
+            return freya_checker_error_type(checker, expr->span);
+        }
+        if (!match.method->is_static) {
+            freya_checker_diag(
+                checker, expr->span,
+                "method '%s' of class '%s' is not static; call it "
+                "on a value, as in value.%s(...)",
+                expr->text, class_decl->name, expr->text);
+            for (i = 0; i < expr->args.count; i++) {
+                freya_checker_check_expr(
+                    checker,
+                    *(FreyaExpr **)freya_vec_get(&expr->args, i), NULL);
+            }
+            return freya_checker_error_type(checker, expr->span);
+        }
+        if (match.method->is_class_member &&
+            !freya_checker_member_accessible(checker, class_decl->name,
+                                             match.method->is_pub)) {
+            freya_checker_diag_private_member(
+                checker, expr->span,
+                match.method->is_constructor ? "constructor"
+                                             : "static method",
+                class_decl->name,
+                match.method->is_constructor ? "init" : expr->text);
+        }
+        freya_checker_method_signature(checker, &match, &params,
+                                       &internal_name);
+        freya_checker_normalize_args(checker, expr, &match.method->params,
+                                     0, &class_decl->type_params,
+                                     &expr->type_args, "static method",
+                                     expr->text);
+        name_expr = (FreyaExpr *)freya_arena_alloc(checker->arena,
+                                                   sizeof *name_expr);
+        memset(name_expr, 0, sizeof *name_expr);
+        name_expr->kind = FREYA_EXPR_NAME;
+        name_expr->span = expr->span;
+        name_expr->text = internal_name;
+        freya_vec_init(&name_expr->args, sizeof(FreyaExpr *));
+        freya_vec_init(&name_expr->fields, sizeof(FreyaFieldInit));
+        freya_vec_init(&name_expr->type_args, sizeof(FreyaType *));
+        freya_vec_init(&name_expr->arms, sizeof(FreyaMatchArm));
+        freya_vec_init(&name_expr->captures, sizeof(FreyaCapture));
+        freya_vec_init(&name_expr->arg_names, sizeof(const char *));
+        freya_vec_init(&name_expr->interp_parts,
+                       sizeof(FreyaInterpPart));
+        freya_vec_init(&name_expr->dyn_vtable,
+                       sizeof(FreyaDynVtableEntry));
+        name_expr->core_method = -1;
+        name_expr->variant_index = (size_t)-1;
+        expr->kind = FREYA_EXPR_CALL;
+        expr->left = name_expr;
+        expr->module_alias = NULL;
+        expr->resolved_name = internal_name;
+        if (class_decl->type_params.count > 0 &&
+            expr->type_args.count == class_decl->type_params.count) {
+            return freya_checker_substitute_type(
+                checker, match.method->return_type,
+                &class_decl->type_params, &expr->type_args);
+        }
+        return match.method->return_type;
+    }
     freya_checker_reject_named_args(checker, expr, "an enum variant");
     const FreyaEnumDecl *decl;
     const FreyaEnumVariant *variant = NULL;
@@ -963,8 +1215,9 @@ void freya_checker_method_signature(FreyaChecker *checker, const FreyaMethodMatc
     *name_out = freya_arena_strdup(checker->arena, buffer);
 }
 
-static FreyaType *check_method_call(FreyaChecker *checker, FreyaExpr *expr) {
-    FreyaType *receiver = freya_checker_check_expr(checker, expr->left, NULL);
+FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
+                                             FreyaExpr *expr,
+                                             FreyaType *receiver) {
     FreyaMethodMatch match;
     FreyaVec params;
     const char *internal_name = NULL;
@@ -1057,6 +1310,13 @@ static FreyaType *check_method_call(FreyaChecker *checker, FreyaExpr *expr) {
                             &decl->fields, field_index);
                     FreyaType *field_type;
                     if (strcmp(field->name, expr->text) != 0) continue;
+                    if (decl->is_class &&
+                        !freya_checker_member_accessible(
+                            checker, decl->name, field->is_pub)) {
+                        freya_checker_diag_private_member(
+                            checker, expr->span, "field", decl->name,
+                            field->name);
+                    }
                     field_type = field->type;
                     if (decl->type_params.count > 0 &&
                         receiver->type_args.count ==
@@ -1110,8 +1370,58 @@ static FreyaType *check_method_call(FreyaChecker *checker, FreyaExpr *expr) {
         }
         return freya_checker_error_type(checker, expr->span);
     }
+    if (match.method->is_static) {
+        char name_buffer[160];
+        freya_checker_diag(
+            checker, expr->span,
+            "method '%s' is static; call it as %s::%s(...) instead "
+            "of on a value",
+            expr->text,
+            freya_type_name(receiver, name_buffer, sizeof name_buffer),
+            expr->text);
+        for (i = 0; i < expr->args.count; i++) {
+            freya_checker_check_expr(
+                checker,
+                *(FreyaExpr **)freya_vec_get(&expr->args, i), NULL);
+        }
+        return freya_checker_error_type(checker, expr->span);
+    }
+    if (match.method->is_property &&
+        !match.method->is_property_setter &&
+        expr->args.count != 0) {
+        freya_checker_diag(
+            checker, expr->span,
+            "property '%s' is accessed without parentheses, as in "
+            "value.%s",
+            expr->text, expr->text);
+    }
+    if (match.method->is_class_member &&
+        !freya_checker_member_accessible(checker,
+                                         receiver->struct_name,
+                                         match.method->is_pub)) {
+        freya_checker_diag_private_member(
+            checker, expr->span,
+            match.method->is_property ? "property" : "method",
+            receiver->struct_name,
+            match.method->is_property_setter
+                ? match.method->name + 5
+                : match.method->name);
+    }
     freya_checker_method_signature(checker, &match, &params, &internal_name);
     expr->resolved_name = internal_name;
+    if (expr->type_args.count == 0 && match.impl->type_params.count > 0 &&
+        match.method->type_params.count == 0 &&
+        receiver->type_args.count == match.impl->type_params.count) {
+        /* The receiver type already fixes the impl parameters, as
+           in Box<int>.get(); explicit arguments remain available
+           and are required when the method adds its own. */
+        size_t k;
+        for (k = 0; k < receiver->type_args.count; k++) {
+            FREYA_VEC_PUSH(checker->arena, &expr->type_args, FreyaType *,
+                           *(FreyaType **)freya_vec_get(
+                               &receiver->type_args, k));
+        }
+    }
     if (params.count == 0 && expr->type_args.count > 0) {
         freya_checker_diag(checker, expr->span, "method '%s' is not generic",
              expr->text);
@@ -1160,6 +1470,12 @@ static FreyaType *check_method_call(FreyaChecker *checker, FreyaExpr *expr) {
                                &params, &expr->type_args);
     }
     return match.method->return_type;
+}
+
+static FreyaType *check_method_call(FreyaChecker *checker, FreyaExpr *expr) {
+    FreyaType *receiver = freya_checker_check_expr(checker, expr->left, NULL);
+    return freya_checker_check_method_call_receiver(checker, expr,
+                                                    receiver);
 }
 
 static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
@@ -1366,6 +1682,13 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         (const FreyaStructField *)freya_vec_get(
                             &decl->fields, i);
                     if (strcmp(field->name, expr->text) == 0) {
+                        if (decl->is_class &&
+                            !freya_checker_member_accessible(
+                                checker, decl->name, field->is_pub)) {
+                            freya_checker_diag_private_member(
+                                checker, expr->span, "field",
+                                decl->name, field->name);
+                        }
                         result = field->type;
                         if (decl->type_params.count > 0 &&
                             base->type_args.count ==
@@ -1376,6 +1699,45 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         }
                         found = 1;
                         break;
+                    }
+                }
+            }
+            if (!found && decl != NULL && decl->is_class) {
+                /* Property access desugars to the getter method
+                   call in place; the receiver type arguments become
+                   the method type arguments. */
+                FreyaMethodMatch match;
+                if (freya_checker_find_method(checker, base, expr->text,
+                                              &match) &&
+                    match.method->is_property &&
+                    !match.method->is_property_setter) {
+                    size_t k;
+                    expr->kind = FREYA_EXPR_METHOD_CALL;
+                    expr->type_args.count = 0;
+                    for (k = 0; k < base->type_args.count; k++) {
+                        FREYA_VEC_PUSH(
+                            checker->arena, &expr->type_args,
+                            FreyaType *,
+                            *(FreyaType **)freya_vec_get(
+                                &base->type_args, k));
+                    }
+                    result = freya_checker_check_method_call_receiver(
+                        checker, expr, base);
+                    found = 1;
+                } else {
+                    char setter_name[256];
+                    snprintf(setter_name, sizeof setter_name,
+                             "$set$%s", expr->text);
+                    if (freya_checker_find_method(
+                            checker, base, setter_name, &match) &&
+                        match.method->is_property_setter) {
+                        freya_checker_diag(
+                            checker, expr->span,
+                            "property '%s' of class '%s' is "
+                            "write-only; it declares a setter but "
+                            "no getter",
+                            expr->text, decl->name);
+                        found = 1;
                     }
                 }
             }
@@ -1504,6 +1866,24 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         freya_checker_check_bounds(checker, &decl->type_params,
                                    &expr->type_args, expr->span,
                                    decl->name);
+        if (decl->is_class && !expr->is_constructor_literal &&
+            !freya_checker_member_accessible(checker, decl->name, 0)) {
+            for (i = 0; i < decl->fields.count; i++) {
+                const FreyaStructField *field =
+                    (const FreyaStructField *)freya_vec_get(
+                        &decl->fields, i);
+                if (!field->is_pub) {
+                    freya_checker_diag(
+                        checker, expr->span,
+                        "class '%s' has private fields and cannot "
+                        "be built with a struct literal outside "
+                        "the class body; use its constructor, as "
+                        "in %s::new(...)",
+                        decl->name, decl->name);
+                    break;
+                }
+            }
+        }
         for (i = 0; i < decl->fields.count; i++) {
             const FreyaStructField *field =
                 (const FreyaStructField *)freya_vec_get(&decl->fields, i);
@@ -1527,7 +1907,21 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                     found = 1;
                 }
             }
-            if (!found) {
+            if (!found && expr->is_constructor_literal) {
+                if (!type_has_zero(checker, field_type, NULL, 0)) {
+                    char name_buffer[160];
+                    freya_checker_diag(
+                        checker, expr->span,
+                        "field '%s' of type %s has no zero value; "
+                        "the constructor must take a parameter "
+                        "named '%s' or assign self.%s in its body "
+                        "after taking one",
+                        field->name,
+                        freya_type_name(field_type, name_buffer,
+                                        sizeof name_buffer),
+                        field->name, field->name);
+                }
+            } else if (!found) {
                 freya_checker_diag(checker, expr->span,
                      "struct literal is missing field '%s'", field->name);
             }

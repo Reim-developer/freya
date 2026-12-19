@@ -168,7 +168,12 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr) {
             : NULL;
     checker->function_name = "<lambda>";
     checker->loop_depth = 0;
-    returns = freya_checker_check_block(checker, &function->body);
+    {
+        int saved_constructor = checker->current_is_constructor;
+        checker->current_is_constructor = 0;
+        returns = freya_checker_check_block(checker, &function->body);
+        checker->current_is_constructor = saved_constructor;
+    }
     checker->return_type = saved_return;
     checker->yield_type = saved_yield;
     checker->function_name = saved_name;

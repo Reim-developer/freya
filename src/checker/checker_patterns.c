@@ -157,6 +157,13 @@ static void validate_struct_pattern(FreyaChecker *checker,
                                short_name(decl->name), field->name);
             continue;
         }
+        if (decl->is_class &&
+            !freya_checker_member_accessible(checker, decl->name,
+                                             decl_field->is_pub)) {
+            freya_checker_diag_private_member(checker, field->span,
+                                              "field", decl->name,
+                                              decl_field->name);
+        }
         for (j = 0; j < i; j++) {
             const FreyaPatternField *earlier =
                 (const FreyaPatternField *)freya_vec_get(&pattern->fields,

@@ -31,6 +31,12 @@ typedef struct {
     FreyaVec lambdas; /* FreyaExpr* currently being checked */
     FreyaVec alias_stack; /* const char* */
     FreyaCheckOptions options;
+    /* Class body context: the internal name of the class whose
+       body is being checked, or NULL. Only code in that context
+       may touch private members of that class; trait impls and
+       separate inherent impls do not gain private access. */
+    const char *current_class_name;
+    int current_is_constructor;
 } FreyaChecker;
 
 FreyaType *freya_checker_make_type(FreyaChecker *checker, FreyaTypeKind kind,
@@ -215,6 +221,8 @@ int freya_checker_dyn_iterator_elem(FreyaChecker *checker,
                                     FreyaType **elem_out,
                                     size_t *slot_out);
 
+FreyaType *freya_checker_check_method_call_receiver(
+    FreyaChecker *checker, FreyaExpr *expr, FreyaType *receiver);
 int freya_checker_find_method(FreyaChecker *checker,
                               const FreyaType *receiver, const char *name,
                               FreyaMethodMatch *out);
@@ -222,5 +230,14 @@ void freya_checker_method_signature(FreyaChecker *checker,
                                     const FreyaMethodMatch *match,
                                     FreyaVec *params_out,
                                     const char **name_out);
+/* Member visibility: public members are always accessible;
+   private class members only from the same class body. */
+int freya_checker_member_accessible(const FreyaChecker *checker,
+                                    const char *decl_name, int is_pub);
+void freya_checker_diag_private_member(FreyaChecker *checker,
+                                       FreyaSpan span,
+                                       const char *kind,
+                                       const char *decl_name,
+                                       const char *member_name);
 
 #endif

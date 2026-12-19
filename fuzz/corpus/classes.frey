@@ -1,0 +1,62 @@
+# Classes are syntax sugar over a struct and its inherent impl:
+# private fields by default, a constructor, static methods, and
+# properties. Class values are struct values, so they copy by
+# value; trait objects (dyn) are the shared, dispatched form.
+# Run with: freya run examples/classes.frey
+
+trait Show:
+	function show(self: Self) -> string
+end
+
+class Counter:
+	n: int
+	pub name: string
+	pub init(name: string):
+		self.n = 10
+	end
+	pub function get(self: Self) -> int:
+		return self.n
+	end
+	pub property doubled: int:
+		return self.n * 2
+	end
+	pub property doubled set(value: int):
+		self.n = value / 2
+	end
+	pub static function starting_at(n: int) -> Self:
+		var counter: Counter = Counter::new("seed")
+		counter.doubled = n * 2
+		return counter
+	end
+end
+
+impl Show for Counter:
+	function show(self: Counter) -> string:
+		return self.name
+	end
+end
+
+class Box<T>:
+	value: T
+	pub init(value: T)
+	pub function get(self: Self) -> T:
+		return self.value
+	end
+end
+
+function main() -> void:
+	var counter: Counter = Counter::new("main")
+	print(counter.get())
+	print(counter.doubled)
+	counter.doubled = 50
+	print(counter.get())
+	print(Counter::starting_at(3).get())
+	let shown: dyn Show = counter
+	print(shown.show())
+	let boxed: Box<int> = Box<int>::new(7)
+	print(boxed.get())
+	var copy: Counter = counter
+	copy.doubled = 2
+	print(counter.get())
+	print(copy.get())
+end

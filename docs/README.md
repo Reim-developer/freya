@@ -51,7 +51,9 @@ The exact rules, chapter by chapter.
 - [Generics](reference/generics.md) - explicit type arguments,
   checking, monomorphization, and limits.
 - [Traits](reference/traits.md) - declaring and implementing
-  traits, builtin traits, and the iterator protocol.
+  traits, supertraits, trait objects, and the iterator protocol.
+- [Classes](reference/classes.md) - class sugar over struct and
+  impl: visibility, constructors, static methods, and properties.
 - [Modules](reference/modules.md) - import rules, use, and
   re-export.
 - [Memory and sharing](reference/memory.md) - copy and share rules,

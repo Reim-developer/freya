@@ -97,6 +97,8 @@ def run_with_peak_rss_kib(path):
 for name, expected in [("hello.frey", "hello, freya\n"),
                        ("fib.frey", "6765\n"),
                        ("structs.frey", "10\n"),
+                       ("classes.frey",
+                        "10\n20\n25\n3\nmain\n7\n25\n1\n"),
                        ("operators.frey",
                         "2\n1024\n-4\n1024\n-4\n-4\nababab\n61\n"
                         "big\ntrue\ntrue\n2\nell\n4\ntrue\n"),
@@ -434,6 +436,86 @@ check("dyn non-object-safe diagnosed", result.returncode == 1
       and "object-safe" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
 
+# Classes: constructor auto-assign and zero fields, visibility,
+# static methods, properties, generic class, copy semantics, and
+# hostile private/static/property diagnostics. The differential
+# loop below also runs the class program under JIT and --no-jit.
+CLASS_SOURCE = (
+    "class Counter:\n\tn: int\n\tpub name: string\n"
+    "\tpub init(name: string):\n\t\tself.n = 10\n\tend\n"
+    "\tpub function get(self: Self) -> int:\n"
+    "\t\treturn self.n\n\tend\n"
+    "\tpub property doubled: int:\n\t\treturn self.n * 2\n\tend\n"
+    "\tpub property doubled set(value: int):\n"
+    "\t\tself.n = value / 2\n\tend\n"
+    "\tpub static function starting_at(n: int) -> Self:\n"
+    "\t\tvar c: Counter = Counter::new(\"seed\")\n"
+    "\t\tc.doubled = n * 2\n\t\treturn c\n\tend\nend\n"
+    "class Box<T>:\n\tvalue: T\n\tpub init(value: T)\n"
+    "\tpub function get(self: Self) -> T:\n"
+    "\t\treturn self.value\n\tend\nend\n"
+    "function main() -> void:\n"
+    "\tvar c: Counter = Counter::new(\"main\")\n"
+    "\tprint(c.get())\n\tc.doubled = 50\n\tprint(c.get())\n"
+    "\tprint(Counter::starting_at(3).get())\n"
+    "\tprint(Box<int>::new(7).get())\n"
+    "\tvar copy: Counter = c\n\tcopy.doubled = 2\n"
+    "\tprint(c.get())\n\tprint(copy.get())\nend\n")
+result = program(CLASS_SOURCE)
+check("class constructor property static generic copy",
+      result.returncode == 0
+      and result.stdout == "10\n25\n3\n7\n25\n1\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+for label, source, needle in [
+        ("class private field diagnosed",
+         "class P:\n\tx: int\n\tpub init(x: int)\nend\n"
+         "function main() -> void:\n\tlet p: P = P::new(1)\n"
+         "\tprint(p.x)\nend\n",
+         "field 'x' of class 'P' is private"),
+        ("class private method diagnosed",
+         "class P:\n\tpub x: int\n\tpub init(x: int)\n"
+         "\tfunction hidden(self: Self) -> int:\n"
+         "\t\treturn 1\n\tend\nend\n"
+         "function main() -> void:\n\tlet p: P = P::new(1)\n"
+         "\tprint(p.hidden())\nend\n",
+         "method 'hidden' of class 'P' is private"),
+        ("class struct literal with private fields diagnosed",
+         "class P:\n\tx: int\n\tpub init(x: int)\nend\n"
+         "function main() -> void:\n\tlet p: P = P { x: 1 }\n"
+         "\tprint(1)\nend\n",
+         "cannot be built with a struct literal"),
+        ("class static on instance diagnosed",
+         "class P:\n\tpub x: int\n\tpub init(x: int)\n"
+         "\tpub static function zero() -> Self:\n"
+         "\t\treturn P::new(0)\n\tend\nend\n"
+         "function main() -> void:\n\tlet p: P = P::new(1)\n"
+         "\tprint(p.zero())\nend\n",
+         "is static; call it as"),
+        ("class read-only property diagnosed",
+         "class P:\n\tx: int\n\tpub init(x: int)\n"
+         "\tpub property doubled: int:\n"
+         "\t\treturn self.x * 2\n\tend\nend\n"
+         "function main() -> void:\n\tvar p: P = P::new(1)\n"
+         "\tp.doubled = 4\nend\n",
+         "is read-only"),
+        ("class compound property assignment diagnosed",
+         "class P:\n\tx: int\n\tpub init(x: int)\n"
+         "\tpub property doubled: int:\n"
+         "\t\treturn self.x * 2\n\tend\n"
+         "\tpub property doubled set(value: int):\n"
+         "\t\tself.x = value\n\tend\nend\n"
+         "function main() -> void:\n\tvar p: P = P::new(1)\n"
+         "\tp.doubled += 4\nend\n",
+         "compound assignment to property"),
+        ("class constructor zero-less field diagnosed",
+         "trait Show:\n\tfunction show(self: Self) -> string\nend\n"
+         "class P:\n\ts: dyn Show\n\tpub init()\nend\n"
+         "function main() -> void:\n\tprint(1)\nend\n",
+         "has no zero value")]:
+    result = program(source, "check")
+    check(label, result.returncode == 1 and needle in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+
 # Import cycles name the cycle path.
 result = module_program({
     "a.frey": "import \"b.frey\" as b\n"
@@ -511,6 +593,7 @@ def differential(name, source):
 
 differential("fib", Path(EXAMPLES / "fib.frey").read_text(encoding="utf-8"))
 differential("dyn trait objects", DYN_SOURCE)
+differential("classes", CLASS_SOURCE)
 # Hot dyn dispatch: the loop body crosses the JIT threshold, so the
 # general path compiles MAKE_DYN and CALL_DYN through helpers.
 differential("dyn hot loop",

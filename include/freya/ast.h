@@ -337,6 +337,8 @@ struct FreyaExpr {
     FreyaVec interp_parts; /* FreyaInterpPart, args.count + 1 entries */
     FreyaVec dyn_vtable; /* FreyaDynVtableEntry, DYN_COERCE only */
     int dyn_mode;        /* FREYA_DYN_* for DYN_COERCE */
+    int is_constructor_literal; /* class init desugaring: omitted
+                                   fields take their zero value */
 };
 
 typedef enum {
@@ -440,6 +442,16 @@ struct FreyaFunction {
     const char *test_name;
     int is_setup;
     int is_teardown;
+    /* Class sugar: a method declared in a class body. is_pub is
+       then member visibility (private by default); methods in a
+       separate impl block are not class members and gain no
+       private access. A constructor is a static method named
+       new; a property setter is named $set$<property>. */
+    int is_class_member;
+    int is_static;
+    int is_constructor;
+    int is_property;
+    int is_property_setter;
     int in_entry_module; /* stamped by the loader on merged functions */
 };
 
@@ -447,6 +459,8 @@ typedef struct {
     const char *name;
     FreyaSpan span;
     FreyaType *type;
+    int is_pub; /* struct fields are public; class fields are
+                   private unless declared pub */
 } FreyaStructField;
 
 typedef struct FreyaStructDecl {
@@ -457,6 +471,9 @@ typedef struct FreyaStructDecl {
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec fields; /* FreyaStructField */
     int is_builtin; /* synthetic Pair declaration */
+    int is_class; /* declared with class: struct plus member
+                     visibility, constructor, static methods,
+                     and properties; values are struct values */
 } FreyaStructDecl;
 
 typedef struct {
@@ -484,6 +501,8 @@ typedef struct {
     const char *trait_name; /* NULL for an inherent impl */
     const char *trait_module_alias;
     FreyaVec trait_args; /* FreyaType* for impl Iterator<int> for T */
+    int is_class_body; /* inherent impl desugared from a class body;
+                          only its methods see private members */
 } FreyaImplDecl;
 
 typedef struct {

@@ -22,6 +22,7 @@
 - [Declarations](reference/declarations.md)
 - [Generics](reference/generics.md)
 - [Traits](reference/traits.md)
+- [Classes](reference/classes.md)
 - [Modules](reference/modules.md)
 - [Memory and sharing](reference/memory.md)
 - [Errors and diagnostics](reference/errors.md)

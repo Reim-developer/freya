@@ -258,6 +258,131 @@ static size_t field_index(const FreyaStructDecl *decl, const char *name) {
     return decl->fields.count;
 }
 
+
+/* Emits the zero value of a type for a constructor-omitted field.
+   The checker has already proven the type has a zero (see
+   type_has_zero in checker_expr.c); the two must agree. Post-
+   monomorphization field types are concrete, and generic
+   instantiations carry mangled declaration names, so struct and
+   enum lookup is by the type's struct_name. */
+static void emit_zero_value(Compiler *compiler, const FreyaType *type,
+                            FreyaSpan span, int depth) {
+    size_t i;
+    if (type == NULL || depth > 64) {
+        emit_op(compiler, FREYA_OPCODE_VOID, span);
+        return;
+    }
+    switch (type->kind) {
+    case FREYA_TYPE_INT:
+        emit_constant(compiler, freya_value_int(0), span);
+        break;
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32:
+        emit_constant(compiler,
+                      freya_value_sized_int(type->kind, 0), span);
+        break;
+    case FREYA_TYPE_U64:
+        emit_constant(compiler, freya_value_u64(0), span);
+        break;
+    case FREYA_TYPE_FLOAT:
+        emit_constant(compiler, freya_value_float(0.0), span);
+        break;
+    case FREYA_TYPE_F32:
+        emit_constant(compiler, freya_value_f32(0.0f), span);
+        break;
+    case FREYA_TYPE_CHAR:
+        emit_constant(compiler, freya_value_char(0), span);
+        break;
+    case FREYA_TYPE_BOOL:
+        emit_constant(compiler, freya_value_bool(0), span);
+        break;
+    case FREYA_TYPE_STRING:
+        emit_constant(compiler, freya_value_string("", 0), span);
+        break;
+    case FREYA_TYPE_ARRAY:
+        emit_op(compiler, FREYA_OPCODE_BUILD_ARRAY, span);
+        emit_u16(compiler, 0, span);
+        break;
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET:
+        emit_op(compiler, FREYA_OPCODE_BUILD_COLLECTION, span);
+        emit_byte(compiler,
+                  (uint8_t)(type->kind == FREYA_TYPE_MAP), span);
+        emit_u16(compiler, 0, span);
+        break;
+    case FREYA_TYPE_RANGE:
+        emit_constant(compiler, freya_value_int(0), span);
+        emit_constant(compiler, freya_value_int(0), span);
+        emit_op(compiler, FREYA_OPCODE_BUILD_RANGE, span);
+        emit_byte(compiler, 0, span);
+        break;
+    case FREYA_TYPE_TUPLE:
+        for (i = 0; i < type->params.count; i++) {
+            emit_zero_value(
+                compiler,
+                *(FreyaType *const *)freya_vec_get(&type->params, i),
+                span, depth + 1);
+        }
+        emit_op(compiler, FREYA_OPCODE_BUILD_TUPLE, span);
+        emit_u16(compiler, type->params.count, span);
+        break;
+    case FREYA_TYPE_STRUCT: {
+        int index = find_struct_index(compiler, type->struct_name);
+        const FreyaStructDecl *decl =
+            index >= 0 ? compiler->compiled->structs[index] : NULL;
+        if (decl == NULL) {
+            emit_op(compiler, FREYA_OPCODE_VOID, span);
+            break;
+        }
+        for (i = 0; i < decl->fields.count; i++) {
+            const FreyaStructField *field =
+                (const FreyaStructField *)freya_vec_get(&decl->fields,
+                                                        i);
+            emit_zero_value(compiler, field->type, span, depth + 1);
+        }
+        emit_op(compiler, FREYA_OPCODE_BUILD_STRUCT, span);
+        emit_u16(compiler, (size_t)index, span);
+        emit_u16(compiler, decl->fields.count, span);
+        for (i = 0; i < decl->fields.count; i++) {
+            emit_u16(compiler, i, span);
+        }
+        break;
+    }
+    case FREYA_TYPE_ENUM: {
+        int index = find_enum_index(compiler, type->struct_name);
+        const FreyaEnumDecl *decl =
+            index >= 0 ? compiler->compiled->enums[index] : NULL;
+        size_t variant = 0;
+        if (decl == NULL || decl->variants.count == 0) {
+            emit_op(compiler, FREYA_OPCODE_VOID, span);
+            break;
+        }
+        if (strncmp(decl->name, "Option<", 7) == 0 ||
+            strcmp(decl->name, "Option") == 0) {
+            variant = 1; /* None */
+        }
+        {
+            const FreyaEnumVariant *chosen =
+                (const FreyaEnumVariant *)freya_vec_get(
+                    &decl->variants, variant);
+            if (chosen->payload != NULL && variant == 0) {
+                emit_zero_value(compiler, chosen->payload, span,
+                                depth + 1);
+            } else {
+                emit_op(compiler, FREYA_OPCODE_VOID, span);
+            }
+        }
+        emit_op(compiler, FREYA_OPCODE_BUILD_ENUM, span);
+        emit_u16(compiler, (size_t)index, span);
+        emit_u16(compiler, variant, span);
+        break;
+    }
+    default:
+        emit_op(compiler, FREYA_OPCODE_VOID, span);
+        break;
+    }
+}
+
 static void compile_expr(Compiler *compiler, FreyaExpr *expr);
 static void compile_block(Compiler *compiler, const FreyaVec *body);
 
@@ -1189,22 +1314,67 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
         int index = find_struct_index(compiler, expr->text);
         const FreyaStructDecl *decl =
             index >= 0 ? compiler->compiled->structs[index] : NULL;
+        size_t emitted = expr->fields.count;
         /* Field values evaluate in source order; the instruction
-           carries the destination field index for each. */
+           carries the destination field index for each. A
+           constructor literal additionally emits the zero value
+           of every omitted field. */
         for (i = 0; i < expr->fields.count; i++) {
             FreyaFieldInit *init =
                 (FreyaFieldInit *)freya_vec_get(&expr->fields, i);
             compile_expr(compiler, init->value);
         }
+        if (expr->is_constructor_literal && decl != NULL) {
+            size_t f;
+            for (f = 0; f < decl->fields.count; f++) {
+                const FreyaStructField *field =
+                    (const FreyaStructField *)freya_vec_get(
+                        &decl->fields, f);
+                int provided = 0;
+                for (i = 0; i < expr->fields.count; i++) {
+                    FreyaFieldInit *init =
+                        (FreyaFieldInit *)freya_vec_get(&expr->fields,
+                                                        i);
+                    if (strcmp(init->name, field->name) == 0) {
+                        provided = 1;
+                    }
+                }
+                if (!provided) {
+                    emit_zero_value(compiler, field->type, expr->span,
+                                    0);
+                    emitted++;
+                }
+            }
+        }
         emit_op(compiler, FREYA_OPCODE_BUILD_STRUCT, expr->span);
         emit_u16(compiler, index >= 0 ? (size_t)index : 0, expr->span);
-        emit_u16(compiler, expr->fields.count, expr->span);
+        emit_u16(compiler, emitted, expr->span);
         for (i = 0; i < expr->fields.count; i++) {
             FreyaFieldInit *init =
                 (FreyaFieldInit *)freya_vec_get(&expr->fields, i);
             emit_u16(compiler,
                      decl != NULL ? field_index(decl, init->name) : 0,
                      expr->span);
+        }
+        if (expr->is_constructor_literal && decl != NULL) {
+            size_t f;
+            for (f = 0; f < decl->fields.count; f++) {
+                const FreyaStructField *field =
+                    (const FreyaStructField *)freya_vec_get(
+                        &decl->fields, f);
+                int provided = 0;
+                for (i = 0; i < expr->fields.count; i++) {
+                    FreyaFieldInit *init =
+                        (FreyaFieldInit *)freya_vec_get(&expr->fields,
+                                                        i);
+                    if (strcmp(init->name, field->name) == 0) {
+                        provided = 1;
+                    }
+                }
+                if (!provided) {
+                    emit_u16(compiler, f, expr->span);
+                }
+            }
         }
         break;
     }

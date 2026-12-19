@@ -124,4 +124,4 @@ end
 
 ---
 
-Previous: [Traits](traits.md) | Next: [Memory and sharing](memory.md)
+Previous: [Classes](classes.md) | Next: [Memory and sharing](memory.md)

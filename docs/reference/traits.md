@@ -276,4 +276,4 @@ adapters are lazy. Their signatures are in
 
 ---
 
-Previous: [Generics](generics.md) | Next: [Modules](modules.md)
+Previous: [Generics](generics.md) | Next: [Classes](classes.md)

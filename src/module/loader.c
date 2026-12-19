@@ -1231,9 +1231,14 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                 resolved = resolve_decl(rewrite->loader, target,
                                         expr->resolved_name, 1, 0);
             }
-            if (resolved.kind != DECL_ENUM || !resolved.is_pub) {
+            if ((resolved.kind != DECL_ENUM &&
+                 resolved.kind != DECL_STRUCT) ||
+                !resolved.is_pub) {
                 loader_diag(rewrite->loader, rewrite->module->path, expr->span,
-                            resolved.kind == DECL_ENUM ? "module enum is private" : "module enum is unknown");
+                            (resolved.kind == DECL_ENUM ||
+                             resolved.kind == DECL_STRUCT)
+                                ? "module type is private"
+                                : "module type is unknown");
                 return;
             }
             expr->resolved_name = qualified_name(rewrite->loader,
@@ -1244,7 +1249,8 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             ResolvedDecl resolved = resolve_decl(
                 rewrite->loader, rewrite->module, expr->resolved_name,
                 0, 0);
-            if (resolved.kind == DECL_ENUM) {
+            if (resolved.kind == DECL_ENUM ||
+                resolved.kind == DECL_STRUCT) {
                 expr->resolved_name = qualified_name(
                     rewrite->loader, resolved.module, resolved.name);
             }
