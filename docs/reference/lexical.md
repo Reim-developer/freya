@@ -7,11 +7,17 @@ reading order.
 ## Source text
 
 Source text must be valid UTF-8. Invalid UTF-8 never enters a
-string silently, in source or at runtime. Statements are terminated
-by a newline. An expression may continue on the next line after a
+string silently, in source or at runtime. A newline is LF, CRLF,
+or CR: each form is one line break, so a program lexes identically
+whatever line endings its file carries, including mixed endings in
+one file and a final line with no newline. Diagnostics count each
+form as one line, so a CRLF file reports the same line and column
+as the same program with LF endings. Statements are terminated by
+a newline. An expression may continue on the next line after a
 binary operator, after `=`, inside `()`, `[]`, and `{}`, or before
 a `.method` in a chain. Indentation carries no meaning. Comments
-start with `#` and run to the end of the line.
+start with `#` and run to the end of the line; there are no block
+comments.
 
 ```freya run
 function main() -> void:
@@ -68,14 +74,19 @@ end
 String literals are double-quoted and support the escapes `\n`,
 `\t`, `\r`, `\\`, `\"`, `\'`, `\0`, and `\u{...}` with a hex Unicode
 scalar value; surrogates and values above U+10FFFF are diagnostics.
-A `char` literal is single-quoted and holds exactly one scalar
-value: `'a'`, `'\n'`, `'\u{1F600}'`. Boolean literals are `true`
-and `false`.
+A literal newline of any form (LF, CRLF, or CR) cannot appear in a
+string or `char` literal, and a backslash at the end of a line is
+not a line continuation; write `\n` or `\r` for those characters
+as data. A `char` literal is single-quoted and holds exactly one
+scalar value: `'a'`, `'\n'`, `'\u{1F600}'`. Boolean literals are
+`true` and `false`.
 
 ## String interpolation
 
 Inside a string literal, `{expr}` interpolates a scalar expression,
-formatted as `print` formats it. `{{` is a literal brace. An
+formatted as `print` formats it. The interpolated expression may
+span lines; the literal text around it may not contain a literal
+newline, as above. `{{` is a literal brace. An
 optional format spec follows the expression: `{expr:width}`,
 `{expr:width.precision}`, or `{expr:.precision}`. Width pads with
 spaces on the left to that many codepoints. Precision is decimal

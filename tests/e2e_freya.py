@@ -148,6 +148,46 @@ check("type error blocks execution",
       and "expected int, found string" in result.stderr,
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
+# Source files with LF, CRLF, CR, or mixed line endings lex
+# identically, and print terminates lines with a single LF byte on
+# every platform. These run in binary mode: text mode would
+# translate newlines and hide a stray CR.
+for label, eol in [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")]:
+    source = eol.join([
+        "# heading",
+        "function main() -> void:",
+        "\tprint(1)",
+        "\tprint(2)",
+        "end",
+        "",
+    ])
+    with tempfile.NamedTemporaryFile("wb", suffix=".frey",
+                                     delete=False) as handle:
+        handle.write(source.encode("utf-8"))
+        path = handle.name
+    done = subprocess.run([FREYA, "run", path], capture_output=True,
+                          timeout=30)
+    check(f"{label} source runs with LF output",
+          done.returncode == 0 and done.stdout == b"1\n2\n"
+          and done.stderr == b"",
+          f"rc={done.returncode} out={done.stdout!r} "
+          f"err={done.stderr!r}")
+    bad = eol.join([
+        "function main() -> void:",
+        "    print(unknown_name)",
+        "end",
+        "",
+    ])
+    with tempfile.NamedTemporaryFile("wb", suffix=".frey",
+                                     delete=False) as handle:
+        handle.write(bad.encode("utf-8"))
+        path = handle.name
+    done = subprocess.run([FREYA, "run", path], capture_output=True,
+                          timeout=30)
+    check(f"{label} source diagnostic position",
+          done.returncode == 1 and b":2:11: error:" in done.stderr,
+          f"rc={done.returncode} err={done.stderr!r}")
+
 # Runtime errors carry a location and exit nonzero.
 result = program("function main() -> void:\n\tprint(1 / 0)\nend\n")
 check("division by zero",

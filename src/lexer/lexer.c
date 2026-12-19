@@ -22,6 +22,35 @@ typedef struct {
     size_t interp_count;
 } Lexer;
 
+/* A newline is LF, CRLF, or CR. Each form is one line break and
+   one FREYA_TOK_NEWLINE token whose span covers the whole
+   sequence, so the same program lexes identically whatever line
+   endings its file carries, including mixed endings. A literal
+   newline of any form inside a string or char literal is an
+   error; the escapes \n and \r are the way to write those
+   characters as data. */
+static int is_newline_char(char c) {
+    return c == '\n' || c == '\r';
+}
+
+/* Length of the newline sequence at pos, which must hold a
+   newline character: 2 for CRLF, 1 for a lone LF or CR. */
+static size_t newline_length(const Lexer *lx, size_t pos) {
+    if (lx->source[pos] == '\r' && pos + 1 < lx->length &&
+        lx->source[pos + 1] == '\n') {
+        return 2;
+    }
+    return 1;
+}
+
+/* Consumes the newline sequence at lx->pos and starts the next
+   line. */
+static void advance_newline(Lexer *lx) {
+    lx->pos += newline_length(lx, lx->pos);
+    lx->line++;
+    lx->line_start = lx->pos;
+}
+
 static FreyaSpan span_at(const Lexer *lx, size_t offset, size_t length) {
     return freya_span_make(offset, length, lx->line,
                            offset - lx->line_start + 1);
@@ -230,8 +259,8 @@ static void lex_number(Lexer *lx) {
 
 /* Parse a \u{XXXX} escape; lx->pos is at 'u'. On success lx->pos is
    past '}' and the scalar is returned. Diagnostics name the exact
-   failure; 0 is returned after a diagnostic. */
-static uint32_t lex_unicode_escape(Lexer *lx, size_t escape_offset) {
+   failure; -1 is returned after a diagnostic. */
+static int32_t lex_unicode_escape(Lexer *lx, size_t escape_offset) {
     uint32_t codepoint = 0;
     size_t digits = 0;
     lx->pos++; /* u */
@@ -239,7 +268,7 @@ static uint32_t lex_unicode_escape(Lexer *lx, size_t escape_offset) {
         freya_diag_add(lx->arena, lx->diags,
                        span_at(lx, escape_offset, 2),
                        "unicode escape must be written \\u{...}");
-        return 0;
+        return -1;
     }
     lx->pos++; /* { */
     while (lx->pos < lx->length && lx->source[lx->pos] != '}') {
@@ -259,7 +288,7 @@ static uint32_t lex_unicode_escape(Lexer *lx, size_t escape_offset) {
                 lx->pos++;
             }
             if (lx->pos < lx->length) lx->pos++;
-            return 0;
+            return -1;
         }
         digits++;
         lx->pos++;
@@ -270,7 +299,7 @@ static uint32_t lex_unicode_escape(Lexer *lx, size_t escape_offset) {
                        span_at(lx, escape_offset,
                                lx->pos - escape_offset),
                        "unicode escape must be \\u{...} with hex digits");
-        return 0;
+        return -1;
     }
     lx->pos++; /* } */
     if (!freya_utf8_is_scalar(codepoint)) {
@@ -278,17 +307,18 @@ static uint32_t lex_unicode_escape(Lexer *lx, size_t escape_offset) {
                        span_at(lx, escape_offset,
                                lx->pos - escape_offset),
                        "unicode escape is a surrogate, not a scalar value");
-        return 0;
+        return -1;
     }
-    return codepoint;
+    return (int32_t)codepoint;
 }
 
 /* One escape after a backslash, shared by string and char literals.
-   lx->pos is at the escape letter. Returns the codepoint; the
-   caller encodes it. Invalid escapes are diagnostics. */
-static uint32_t lex_escape(Lexer *lx, size_t escape_offset) {
+   lx->pos is at the escape letter. Returns the codepoint, or -1
+   after a diagnostic, in which case the caller inserts nothing.
+   Invalid escapes are diagnostics. */
+static int32_t lex_escape(Lexer *lx, size_t escape_offset) {
     char c;
-    if (lx->pos >= lx->length) return 0;
+    if (lx->pos >= lx->length) return -1;
     c = lx->source[lx->pos];
     switch (c) {
     case 'n': lx->pos++; return '\n';
@@ -300,6 +330,17 @@ static uint32_t lex_escape(Lexer *lx, size_t escape_offset) {
     case '0': lx->pos++; return 0;
     case 'u': return lex_unicode_escape(lx, escape_offset);
     default:
+        if (is_newline_char(c)) {
+            /* Recovery consumes the whole sequence and counts the
+               line, so later diagnostics stay on the right line. */
+            freya_diag_add(lx->arena, lx->diags,
+                           span_at(lx, escape_offset,
+                                   1 + newline_length(lx, lx->pos)),
+                           "a newline cannot follow a backslash in a "
+                           "string or char literal; use \\n or \\r");
+            advance_newline(lx);
+            return -1;
+        }
         freya_diag_add(lx->arena, lx->diags,
                        span_at(lx, escape_offset, 2),
                        "invalid escape sequence '\\%c'", c);
@@ -320,9 +361,13 @@ static void lex_char(Lexer *lx) {
         lx->pos++;
     } else if (lx->pos < lx->length && lx->source[lx->pos] == '\\') {
         size_t escape_offset = lx->pos;
+        int32_t escaped;
         lx->pos++;
-        codepoint = lex_escape(lx, escape_offset);
-    } else if (lx->pos < lx->length && lx->source[lx->pos] != '\n') {
+        escaped = lex_escape(lx, escape_offset);
+        if (escaped >= 0) {
+            codepoint = (uint32_t)escaped;
+        }
+    } else if (lx->pos < lx->length && !is_newline_char(lx->source[lx->pos])) {
         size_t step = freya_utf8_decode(lx->source + lx->pos,
                                         lx->length - lx->pos,
                                         &codepoint);
@@ -341,7 +386,7 @@ static void lex_char(Lexer *lx) {
                        "char literal must contain exactly one "
                        "character");
         while (lx->pos < lx->length && lx->source[lx->pos] != '\'' &&
-               lx->source[lx->pos] != '\n') {
+               !is_newline_char(lx->source[lx->pos])) {
             lx->pos++;
         }
         if (lx->pos < lx->length && lx->source[lx->pos] == '\'') {
@@ -373,7 +418,7 @@ static void lex_string_chunk(Lexer *lx, int resume) {
             closed = 1;
             break;
         }
-        if (c == '\n') {
+        if (is_newline_char(c)) {
             break;
         }
         if (c == '{') {
@@ -401,7 +446,7 @@ static void lex_string_chunk(Lexer *lx, int resume) {
         }
         if (c == '\\') {
             size_t escape_offset = lx->pos;
-            uint32_t codepoint;
+            int32_t codepoint;
             char encoded[4];
             size_t encoded_length;
             size_t i;
@@ -410,9 +455,12 @@ static void lex_string_chunk(Lexer *lx, int resume) {
                 break;
             }
             codepoint = lex_escape(lx, escape_offset);
-            encoded_length = freya_utf8_encode(codepoint, encoded);
-            for (i = 0; i < encoded_length; i++) {
-                FREYA_VEC_PUSH(lx->arena, &bytes, char, encoded[i]);
+            if (codepoint >= 0) {
+                encoded_length =
+                    freya_utf8_encode((uint32_t)codepoint, encoded);
+                for (i = 0; i < encoded_length; i++) {
+                    FREYA_VEC_PUSH(lx->arena, &bytes, char, encoded[i]);
+                }
             }
             continue;
         }
@@ -486,7 +534,12 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
         size_t line_start = 0;
         size_t i;
         for (i = 0; i < bad_offset; i++) {
-            if (source[i] == '\n') {
+            if (is_newline_char(source[i])) {
+                /* CRLF is one line break, not two. */
+                if (source[i] == '\r' && i + 1 < bad_offset &&
+                    source[i + 1] == '\n') {
+                    i++;
+                }
                 line++;
                 line_start = i + 1;
             }
@@ -503,21 +556,21 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
         unsigned char c = (unsigned char)lx.source[lx.pos];
         size_t i;
         int matched = 0;
-        if (c == ' ' || c == '\t' || c == '\r') {
+        if (c == ' ' || c == '\t') {
             lx.pos++;
             continue;
         }
         if (c == '#') {
-            while (lx.pos < lx.length && lx.source[lx.pos] != '\n') {
+            while (lx.pos < lx.length &&
+                   !is_newline_char(lx.source[lx.pos])) {
                 lx.pos++;
             }
             continue;
         }
-        if (c == '\n') {
-            push_token(&lx, FREYA_TOK_NEWLINE, lx.pos, 1);
-            lx.pos++;
-            lx.line++;
-            lx.line_start = lx.pos;
+        if (is_newline_char((char)c)) {
+            push_token(&lx, FREYA_TOK_NEWLINE, lx.pos,
+                       newline_length(&lx, lx.pos));
+            advance_newline(&lx);
             continue;
         }
         if (is_ident_start(c)) {
