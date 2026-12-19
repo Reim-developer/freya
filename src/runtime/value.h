@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "parser/ast.h"
 
@@ -95,16 +96,59 @@ struct FreyaArray {
     FreyaValue items[];
 };
 
-FreyaValue freya_value_void(void);
-FreyaValue freya_value_int(int64_t number);
-FreyaValue freya_value_float(double number);
-FreyaValue freya_value_bool(int boolean);
+/* Scalar constructors are inline: they run per bytecode
+   instruction in the VM hot loop. */
+static inline FreyaValue freya_value_void(void) {
+    FreyaValue value;
+    memset(&value, 0, sizeof value);
+    value.kind = FREYA_TYPE_VOID;
+    return value;
+}
+static inline FreyaValue freya_value_int(int64_t number) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_INT;
+    value.int_value = number;
+    return value;
+}
+static inline FreyaValue freya_value_float(double number) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_FLOAT;
+    value.float_value = number;
+    return value;
+}
+static inline FreyaValue freya_value_bool(int boolean) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_BOOL;
+    value.bool_value = boolean;
+    return value;
+}
 /* Sized numerics: i32/u32 share int_value (u32 zero-extended),
    u64 uses uint_value, f32 stores the exact float in float_value. */
-FreyaValue freya_value_sized_int(FreyaTypeKind kind, int64_t number);
-FreyaValue freya_value_u64(uint64_t number);
-FreyaValue freya_value_f32(float number);
-FreyaValue freya_value_char(uint32_t codepoint);
+static inline FreyaValue freya_value_sized_int(FreyaTypeKind kind,
+                                               int64_t number) {
+    FreyaValue value = freya_value_void();
+    value.kind = kind;
+    value.int_value = number;
+    return value;
+}
+static inline FreyaValue freya_value_u64(uint64_t number) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_U64;
+    value.uint_value = number;
+    return value;
+}
+static inline FreyaValue freya_value_f32(float number) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_F32;
+    value.float_value = (double)number;
+    return value;
+}
+static inline FreyaValue freya_value_char(uint32_t codepoint) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_CHAR;
+    value.int_value = (int64_t)codepoint;
+    return value;
+}
 
 /* Owned results; the caller must release or transfer them. */
 FreyaValue freya_value_string(const char *data, size_t length);
@@ -115,18 +159,73 @@ FreyaValue freya_value_struct(const FreyaStructDecl *decl);
 FreyaValue freya_value_tuple(size_t length); /* elements are void */
 FreyaValue freya_value_enum(const FreyaEnumDecl *decl, size_t variant,
                             FreyaValue payload); /* takes payload */
-FreyaValue freya_value_range(int64_t start, int64_t end, int inclusive);
+static inline FreyaValue freya_value_range(int64_t start, int64_t end,
+                                           int inclusive) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_RANGE;
+    value.range_start = start;
+    value.range_end = end;
+    value.range_inclusive = inclusive;
+    return value;
+}
 /* Heap-array-backed function, iterator, or cell value; items void. */
 FreyaValue freya_value_heap(FreyaTypeKind kind, size_t length);
 
+/* Slow paths in value.c: struct/tuple/enum retain (allocating
+   copies) and release of a heap object whose count reached zero
+   (the count is already decremented) or of struct/tuple/enum
+   storage. */
+FreyaValue freya_value_retain_slow(FreyaValue value);
+void freya_value_release_slow(FreyaValue value);
+/* Cycle-collector hook, declared here to avoid a header cycle. */
+void freya_gc_on_array_decrement(FreyaArray *array);
+
+static inline int freya_value_is_array_like(FreyaTypeKind kind) {
+    return kind == FREYA_TYPE_ARRAY || kind == FREYA_TYPE_FUNCTION ||
+           kind == FREYA_TYPE_ITERATOR || kind == FREYA_TYPE_CELL ||
+           kind == FREYA_TYPE_MAP || kind == FREYA_TYPE_SET;
+}
+
 /* Returns a new owned reference to the same value: strings and arrays
    share the object, structs copy their fields. The argument is
-   borrowed and remains owned by the caller. */
-FreyaValue freya_value_retain(FreyaValue value);
+   borrowed and remains owned by the caller. Scalar and shared
+   heap retains are inline; they run per local load in the VM. */
+static inline FreyaValue freya_value_retain(FreyaValue value) {
+    if (value.kind == FREYA_TYPE_STRING) {
+        value.string->refcount++;
+        return value;
+    }
+    if (freya_value_is_array_like(value.kind)) {
+        value.array->refcount++;
+        return value;
+    }
+    if (value.kind == FREYA_TYPE_STRUCT ||
+        value.kind == FREYA_TYPE_TUPLE ||
+        value.kind == FREYA_TYPE_ENUM) {
+        return freya_value_retain_slow(value);
+    }
+    return value;
+}
 
 /* Consumes one owned reference. Releasing a void/scalar value is a
    no-op, so error paths can release unconditionally. */
-void freya_value_release(FreyaValue value);
+static inline void freya_value_release(FreyaValue value) {
+    if (value.kind == FREYA_TYPE_STRING) {
+        if (--value.string->refcount != 0) {
+            return;
+        }
+    } else if (freya_value_is_array_like(value.kind)) {
+        if (--value.array->refcount != 0) {
+            freya_gc_on_array_decrement(value.array);
+            return;
+        }
+    } else if (value.kind != FREYA_TYPE_STRUCT &&
+               value.kind != FREYA_TYPE_TUPLE &&
+               value.kind != FREYA_TYPE_ENUM) {
+        return;
+    }
+    freya_value_release_slow(value);
+}
 
 /* Test/diagnostic counters, never shown in program output: heap
    objects (strings, arrays, struct field arrays, enum payload slots) alive,

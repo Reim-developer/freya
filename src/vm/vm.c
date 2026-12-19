@@ -44,15 +44,6 @@ void freya_vm_ensure_stack(Vm *vm, size_t extra) {
     }
 }
 
-void freya_vm_push(Vm *vm, FreyaValue value) {
-    freya_vm_ensure_stack(vm, 1);
-    vm->stack[vm->stack_count++] = value;
-}
-
-FreyaValue freya_vm_pop(Vm *vm) {
-    return vm->stack[--vm->stack_count];
-}
-
 void freya_vm_runtime_error(Vm *vm, FreyaSpan span, const char *message) {
     if (!vm->failed) {
         if (vm->frame_count > 0) {

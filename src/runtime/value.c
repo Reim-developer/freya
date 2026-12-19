@@ -36,62 +36,6 @@ size_t freya_runtime_total_allocations(void) {
     return total_allocations;
 }
 
-FreyaValue freya_value_void(void) {
-    FreyaValue value;
-    memset(&value, 0, sizeof value);
-    value.kind = FREYA_TYPE_VOID;
-    return value;
-}
-
-FreyaValue freya_value_int(int64_t number) {
-    FreyaValue value = freya_value_void();
-    value.kind = FREYA_TYPE_INT;
-    value.int_value = number;
-    return value;
-}
-
-FreyaValue freya_value_float(double number) {
-    FreyaValue value = freya_value_void();
-    value.kind = FREYA_TYPE_FLOAT;
-    value.float_value = number;
-    return value;
-}
-
-FreyaValue freya_value_bool(int boolean) {
-    FreyaValue value = freya_value_void();
-    value.kind = FREYA_TYPE_BOOL;
-    value.bool_value = boolean;
-    return value;
-}
-
-FreyaValue freya_value_sized_int(FreyaTypeKind kind, int64_t number) {
-    FreyaValue value = freya_value_void();
-    value.kind = kind;
-    value.int_value = number;
-    return value;
-}
-
-FreyaValue freya_value_u64(uint64_t number) {
-    FreyaValue value = freya_value_void();
-    value.kind = FREYA_TYPE_U64;
-    value.uint_value = number;
-    return value;
-}
-
-FreyaValue freya_value_char(uint32_t codepoint) {
-    FreyaValue value = freya_value_void();
-    value.kind = FREYA_TYPE_CHAR;
-    value.int_value = (int64_t)codepoint;
-    return value;
-}
-
-FreyaValue freya_value_f32(float number) {
-    FreyaValue value = freya_value_void();
-    value.kind = FREYA_TYPE_F32;
-    value.float_value = (double)number;
-    return value;
-}
-
 FreyaValue freya_value_string(const char *data, size_t length) {
     FreyaValue value = freya_value_void();
     FreyaString *string =
@@ -184,22 +128,13 @@ FreyaValue freya_value_enum(const FreyaEnumDecl *decl, size_t variant,
     return value;
 }
 
-FreyaValue freya_value_range(int64_t start, int64_t end, int inclusive) {
-    FreyaValue value = freya_value_void();
-    value.kind = FREYA_TYPE_RANGE;
-    value.range_start = start;
-    value.range_end = end;
-    value.range_inclusive = inclusive;
-    return value;
-}
-
 FreyaValue freya_value_heap(FreyaTypeKind kind, size_t length) {
     FreyaValue value = freya_value_array(length);
     value.kind = kind;
     return value;
 }
 
-FreyaValue freya_value_retain(FreyaValue value) {
+FreyaValue freya_value_retain_slow(FreyaValue value) {
     if (value.kind == FREYA_TYPE_STRING) {
         value.string->refcount++;
         return value;
@@ -238,12 +173,13 @@ FreyaValue freya_value_retain(FreyaValue value) {
     return value;
 }
 
-void freya_value_release(FreyaValue value) {
+/* The string/array refcount was already decremented to zero by
+   the inline freya_value_release; struct/tuple/enum storage is
+   released here in full. */
+void freya_value_release_slow(FreyaValue value) {
     size_t i;
     if (value.kind == FREYA_TYPE_STRING) {
-        if (--value.string->refcount == 0) {
-            runtime_free(value.string);
-        }
+        runtime_free(value.string);
         return;
     }
     if (value.kind == FREYA_TYPE_ARRAY ||
@@ -252,15 +188,11 @@ void freya_value_release(FreyaValue value) {
         value.kind == FREYA_TYPE_CELL ||
         value.kind == FREYA_TYPE_MAP ||
         value.kind == FREYA_TYPE_SET) {
-        if (--value.array->refcount == 0) {
-            freya_gc_on_array_free(value.array);
-            for (i = 0; i < value.array->length; i++) {
-                freya_value_release(value.array->items[i]);
-            }
-            runtime_free(value.array);
-        } else {
-            freya_gc_on_array_decrement(value.array);
+        freya_gc_on_array_free(value.array);
+        for (i = 0; i < value.array->length; i++) {
+            freya_value_release(value.array->items[i]);
         }
+        runtime_free(value.array);
         return;
     }
     if (value.kind == FREYA_TYPE_STRUCT) {

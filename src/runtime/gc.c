@@ -273,9 +273,24 @@ void freya_gc_on_array_free(FreyaArray *array) {
 }
 
 void freya_gc_on_allocation(void) {
+    size_t interval;
     allocations_since_collection++;
-    if (!collecting && root_threshold > 0 && roots_count > 0 &&
-        allocations_since_collection >= FREYA_GC_ALLOCATION_INTERVAL) {
+    if (collecting || root_threshold == 0 || roots_count == 0) {
+        return;
+    }
+    /* The allocation interval scales with the live heap: a
+       collection walks the subgraph reachable from the possible
+       roots, which for a large live collection (a 100k-entry map
+       whose array is decremented by every method call) costs
+       O(live). A fixed 4096-allocation interval made that
+       quadratic; half the live count keeps collection amortized
+       O(1) per allocation while bounding unreachable cycles to
+       a fraction of the live heap. */
+    interval = freya_runtime_live_objects() / 2;
+    if (interval < FREYA_GC_ALLOCATION_INTERVAL) {
+        interval = FREYA_GC_ALLOCATION_INTERVAL;
+    }
+    if (allocations_since_collection >= interval) {
         freya_gc_collect();
     }
 }

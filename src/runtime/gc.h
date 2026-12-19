@@ -32,8 +32,10 @@
  * when their count reaches zero, without waiting for collection.
  *
  * Collection runs automatically when the possible-roots buffer
- * reaches the root threshold (default 256), or after 4096 heap
- * allocations while roots are pending, and once at program exit.
+ * reaches the root threshold (default 256), or after an
+ * allocation interval while roots are pending (4096 allocations,
+ * scaling with half the live heap so collection stays amortized
+ * against large live collections), and once at program exit.
  * Single-threaded: no atomic counts, no concurrent collection. */
 
 /* Hooks called by the value layer. */

@@ -45,8 +45,17 @@ typedef struct {
 
 void *freya_vm_xrealloc(void *ptr, size_t size);
 void freya_vm_ensure_stack(FreyaVm *vm, size_t extra);
-void freya_vm_push(FreyaVm *vm, FreyaValue value);
-FreyaValue freya_vm_pop(FreyaVm *vm);
+/* Operand-stack push/pop are inline: they run per bytecode
+   instruction. Growth is the slow path in vm.c. */
+static inline void freya_vm_push(FreyaVm *vm, FreyaValue value) {
+    if (vm->stack_count == vm->stack_capacity) {
+        freya_vm_ensure_stack(vm, 1);
+    }
+    vm->stack[vm->stack_count++] = value;
+}
+static inline FreyaValue freya_vm_pop(FreyaVm *vm) {
+    return vm->stack[--vm->stack_count];
+}
 void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span, const char *message);
 uint16_t freya_vm_read_u16(const FreyaChunk *chunk, size_t *ip);
 int freya_vm_string_compare(const FreyaValue *left, const FreyaValue *right);
