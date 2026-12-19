@@ -14,8 +14,40 @@ checks = 0
 
 
 def run(args, **kwargs):
-    return subprocess.run([FREYA, *args], capture_output=True, text=True, errors="replace",
+    # Freya output is UTF-8 on every platform; decode it as such
+    # instead of the locale encoding (cp1252 on Windows runners
+    # mangles non-ASCII output such as the unicode example).
+    return subprocess.run([FREYA, *args], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace",
                           timeout=30, **kwargs)
+
+
+def freya_string_literal(value):
+    """Quote a string as a Freya string literal.
+
+    Filesystem paths interpolated into generated source contain
+    backslashes on Windows, which Freya would read as escape
+    sequences. Escape with Freya's own escape set: \\n, \\t, \\r,
+    \\\\, \\", and \\u{...} for other control characters.
+    """
+    pieces = ['"']
+    for char in value:
+        if char == '"':
+            pieces.append('\\"')
+        elif char == "\\":
+            pieces.append("\\\\")
+        elif char == "\n":
+            pieces.append("\\n")
+        elif char == "\t":
+            pieces.append("\\t")
+        elif char == "\r":
+            pieces.append("\\r")
+        elif ord(char) < 0x20:
+            pieces.append("\\u{%x}" % ord(char))
+        else:
+            pieces.append(char)
+    pieces.append('"')
+    return "".join(pieces)
 
 
 def check(name, condition, detail=""):
@@ -26,7 +58,7 @@ def check(name, condition, detail=""):
 
 
 def program(source, command="run"):
-    with tempfile.NamedTemporaryFile("w", suffix=".frey",
+    with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
         handle.write(source)
         path = handle.name
@@ -52,7 +84,7 @@ def run_with_peak_rss_kib(path):
         os.execv(FREYA if os.path.isabs(FREYA) else os.path.abspath(FREYA),
                  [FREYA, "run", path])
     _, status, usage = os.wait4(pid, 0)
-    output = Path(path + ".out").read_text()
+    output = Path(path + ".out").read_text(encoding="utf-8")
     rss_kib = usage.ru_maxrss // 1024 if sys.platform == "darwin" \
         else usage.ru_maxrss
     return os.waitstatus_to_exitcode(status), output, rss_kib
@@ -166,7 +198,7 @@ def cycle_churn(iterations):
         "\tend\n"
         "\tprint(total)\n"
         "end\n")
-    with tempfile.NamedTemporaryFile("w", suffix=".frey",
+    with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
         handle.write(source)
         path = handle.name
@@ -206,7 +238,7 @@ def module_program(files, entry="main.frey", command="run"):
     for name, source in files.items():
         path = Path(directory) / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(source)
+        path.write_text(source, encoding="utf-8")
     return run([command, str(Path(directory) / entry)])
 
 
@@ -307,7 +339,7 @@ def generic_cycle_churn(iterations):
         "\t\ttotal = total + nodes[0].items[0].value.value\n"
         "\tend\n"
         "\tprint(total)\nend\n")
-    with tempfile.NamedTemporaryFile("w", suffix=".frey",
+    with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
         handle.write(source)
         path = handle.name
@@ -330,7 +362,7 @@ print(f"generic cycle churn peak RSS: 100k={rss_small} KiB "
 # Differential: JIT (default, hot functions compile) vs --no-jit must
 # agree on stdout, stderr, and exit code.
 def differential(name, source):
-    with tempfile.NamedTemporaryFile("w", suffix=".frey",
+    with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
         handle.write(source)
         path = handle.name
@@ -343,7 +375,7 @@ def differential(name, source):
           f"vm=({vm.returncode},{vm.stdout!r},{vm.stderr!r})")
 
 
-differential("fib", Path(EXAMPLES / "fib.frey").read_text())
+differential("fib", Path(EXAMPLES / "fib.frey").read_text(encoding="utf-8"))
 differential("overflow",
              "function boom(n: int) -> int:\n\treturn n + 1\nend\n"
              "function main() -> void:\n"
@@ -418,7 +450,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\t\t\tprint(\"eof\")\n"
         "\t\tend\n"
         "\tend\n"
-        f"\tmatch std.write_file(\"{data_path}\", \"payload\\n\"):\n"
+        f"\tmatch std.write_file({freya_string_literal(data_path)}, \"payload\\n\"):\n"
         "\t\tOk(n):\n"
         "\t\t\tprint(n)\n"
         "\t\tend\n"
@@ -426,7 +458,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        f"\tmatch std.read_file(\"{data_path}\"):\n"
+        f"\tmatch std.read_file({freya_string_literal(data_path)}):\n"
         "\t\tOk(content):\n"
         "\t\t\tprint(content)\n"
         "\t\tend\n"
@@ -443,7 +475,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\t\tend\n"
         "\tend\n"
         "end\n")
-    with tempfile.NamedTemporaryFile("w", suffix=".frey",
+    with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
         handle.write(source)
         stdlib_path = handle.name
@@ -587,7 +619,7 @@ with tempfile.NamedTemporaryFile("wb", suffix=".bin", delete=False) as handle:
     bad_data = handle.name
 result = program(
     "function main() -> void:\n"
-    f"\tprint(std.read_file(\"{bad_data}\").is_err())\n"
+    f"\tprint(std.read_file({freya_string_literal(bad_data)}).is_err())\n"
     "end\n")
 check("read_file invalid utf-8", result.returncode == 0
       and result.stdout == "true\n",
