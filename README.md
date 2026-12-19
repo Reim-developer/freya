@@ -25,6 +25,7 @@ reading only and carries no meaning.
 freya run examples/hello.frey
 freya check examples/hello.frey
 freya disasm examples/fib.frey
+freya run examples/generics/main.frey
 ```
 
 `run` type-checks, compiles, and executes `main`. `check` parses and
@@ -46,6 +47,14 @@ ctest --test-dir build
 - Types: `int` (64-bit), `float` (double), `bool`, `string`, `void`,
   arrays `T[]`, and user `struct` types. `void` is an ordinary type,
   valid as a function return type.
+- Generics: `struct Box<T>:` and `function identity<T>(value: T) -> T:`,
+  instantiated with explicit type arguments (`Box<int>`,
+  `identity<int>(42)`); there is no type argument inference and no
+  constraint or trait system. Compilation is by monomorphization.
+- Modules: `import "math.frey" as math`, declarations private by
+  default, `pub` exports, qualified access `math.add(1, 2)`. Import
+  paths are relative to the importing file; import cycles are an
+  error. See [examples/generics/](examples/generics/).
 - `let` declares an immutable variable, `var` a mutable one. Type
   annotations are required; there is no implicit numeric conversion.
 - Functions may be called before their definition. A non-void function

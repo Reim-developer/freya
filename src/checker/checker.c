@@ -444,6 +444,7 @@ static FreyaType *check_binary(Checker *checker, FreyaExpr *expr) {
         if (!freya_type_equal(left, right) ||
             left->kind == FREYA_TYPE_ARRAY ||
             left->kind == FREYA_TYPE_STRUCT ||
+            left->kind == FREYA_TYPE_PARAM ||
             left->kind == FREYA_TYPE_VOID) {
             diag(checker, expr->span,
                  "equality requires two values of the same scalar type, "

@@ -1,0 +1,356 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "unity.h"
+#include "checker/checker.h"
+#include "compiler/compiler.h"
+#include "core/core.h"
+#include "module/loader.h"
+#include "vm/vm.h"
+
+void setUp(void) {}
+void tearDown(void) {}
+
+typedef struct {
+    int status;
+    char output[4096];
+    char diagnostics[4096];
+    char disasm[8192];
+} ModuleResult;
+
+static char test_dir[256];
+
+static void write_file(const char *relative, const char *source) {
+    char path[512];
+    FILE *file;
+    snprintf(path, sizeof path, "%s/%s", test_dir, relative);
+    file = fopen(path, "w");
+    TEST_ASSERT_NOT_NULL(file);
+    fputs(source, file);
+    fclose(file);
+}
+
+static void make_dir(const char *relative) {
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s", test_dir, relative);
+    TEST_ASSERT_EQUAL_INT(0, mkdir(path, 0700));
+}
+
+static void begin_case(void) {
+    char pattern[] = "/tmp/freya-modules-XXXXXX";
+    TEST_ASSERT_NOT_NULL(mkdtemp(pattern));
+    snprintf(test_dir, sizeof test_dir, "%s", pattern);
+}
+
+static ModuleResult run_entry(const char *relative) {
+    ModuleResult result;
+    FreyaArena *arena = freya_arena_new();
+    FreyaDiagList diags;
+    FreyaProgram program;
+    char path[512];
+    int status;
+    memset(&result, 0, sizeof result);
+    snprintf(path, sizeof path, "%s/%s", test_dir, relative);
+    freya_diag_init(&diags);
+    status = freya_load_program(arena, path, &program, &diags);
+    if (status == 0) {
+        freya_check(arena, &program, &diags);
+    }
+    if (status != 0 || freya_diag_has_errors(&diags)) {
+        FILE *capture = tmpfile();
+        long size;
+        freya_diag_print(&diags, path, capture);
+        fflush(capture);
+        size = ftell(capture);
+        rewind(capture);
+        if (size > 0) {
+            size_t want = (size_t)size < sizeof result.diagnostics - 1
+                              ? (size_t)size
+                              : sizeof result.diagnostics - 1;
+            size_t got = fread(result.diagnostics, 1, want, capture);
+            result.diagnostics[got] = '\0';
+        }
+        fclose(capture);
+        result.status = status == 2 ? 2 : 1;
+        freya_arena_free(arena);
+        return result;
+    }
+    {
+        FreyaCompiledProgram *compiled =
+            freya_compile(arena, &program, &diags);
+        FILE *capture;
+        long size;
+        TEST_ASSERT_NOT_NULL(compiled);
+        capture = tmpfile();
+        freya_disasm(compiled, capture);
+        fflush(capture);
+        size = ftell(capture);
+        rewind(capture);
+        if (size > 0) {
+            size_t want = (size_t)size < sizeof result.disasm - 1
+                              ? (size_t)size
+                              : sizeof result.disasm - 1;
+            size_t got = fread(result.disasm, 1, want, capture);
+            result.disasm[got] = '\0';
+        }
+        fclose(capture);
+        capture = tmpfile();
+        result.status = freya_vm_run(arena, compiled, &diags, capture);
+        fflush(capture);
+        size = ftell(capture);
+        rewind(capture);
+        if (size > 0) {
+            size_t want = (size_t)size < sizeof result.output - 1
+                              ? (size_t)size
+                              : sizeof result.output - 1;
+            size_t got = fread(result.output, 1, want, capture);
+            result.output[got] = '\0';
+        }
+        fclose(capture);
+        freya_compiled_program_free(compiled);
+    }
+    if (freya_diag_has_errors(&diags)) {
+        FILE *capture = tmpfile();
+        long size;
+        freya_diag_print(&diags, path, capture);
+        fflush(capture);
+        size = ftell(capture);
+        rewind(capture);
+        if (size > 0) {
+            size_t want = (size_t)size < sizeof result.diagnostics - 1
+                              ? (size_t)size
+                              : sizeof result.diagnostics - 1;
+            size_t got = fread(result.diagnostics, 1, want, capture);
+            result.diagnostics[got] = '\0';
+        }
+        fclose(capture);
+        result.status = 1;
+    }
+    freya_arena_free(arena);
+    return result;
+}
+
+static size_t count_occurrences(const char *haystack, const char *needle) {
+    size_t count = 0;
+    const char *cursor = haystack;
+    while ((cursor = strstr(cursor, needle)) != NULL) {
+        count++;
+        cursor += strlen(needle);
+    }
+    return count;
+}
+
+static void test_diamond_imports_share_one_module(void) {
+    ModuleResult result;
+    begin_case();
+    make_dir("sub");
+    write_file("math.frey",
+               "pub struct Box<T>:\n"
+               "\tvalue: T\n"
+               "end\n"
+               "pub function identity<T>(value: T) -> T:\n"
+               "\treturn value\n"
+               "end\n"
+               "function secret() -> int:\n"
+               "\treturn 99\n"
+               "end\n"
+               "pub function add(a: int, b: int) -> int:\n"
+               "\treturn a + b + secret() - 99\n"
+               "end\n");
+    write_file("sub/left.frey",
+               "import \"../math.frey\" as math\n"
+               "pub function left() -> int:\n"
+               "\treturn math.add(1, 2)\n"
+               "end\n");
+    write_file("sub/right.frey",
+               "import \"../math.frey\" as m\n"
+               "pub function right() -> int:\n"
+               "\treturn m.identity<int>(40)\n"
+               "end\n");
+    write_file("main.frey",
+               "import \"math.frey\" as math\n"
+               "import \"sub/left.frey\" as left\n"
+               "import \"sub/right.frey\" as right\n"
+               "function main() -> void:\n"
+               "\tlet b: math.Box<int> = math.Box<int> { value: "
+               "left.left() + right.right() }\n"
+               "\tprint(math.identity<int>(b.value))\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("43\n", result.output);
+    /* One instantiation however many aliases reach the module. */
+    TEST_ASSERT_EQUAL_size_t(
+        1, count_occurrences(result.disasm, "function math.identity<int>"));
+    TEST_ASSERT_NOT_NULL(strstr(result.disasm, "function left.left"));
+}
+
+static void test_private_declarations_are_hidden(void) {
+    ModuleResult result;
+    begin_case();
+    write_file("math.frey",
+               "function secret() -> int:\n"
+               "\treturn 99\n"
+               "end\n"
+               "struct Hidden:\n"
+               "\tvalue: int\n"
+               "end\n");
+    write_file("main.frey",
+               "import \"math.frey\" as math\n"
+               "function main() -> void:\n"
+               "\tprint(math.secret())\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_EQUAL_STRING("", result.output);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "is private"));
+    write_file("main.frey",
+               "import \"math.frey\" as math\n"
+               "function main() -> void:\n"
+               "\tlet h: math.Hidden = math.Hidden { value: 1 }\n"
+               "\tprint(h.value)\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "is private"));
+}
+
+static void test_unqualified_imported_names_do_not_leak(void) {
+    ModuleResult result;
+    begin_case();
+    write_file("math.frey",
+               "pub function add(a: int, b: int) -> int:\n"
+               "\treturn a + b\n"
+               "end\n");
+    write_file("main.frey",
+               "import \"math.frey\" as math\n"
+               "function main() -> void:\n"
+               "\tprint(add(1, 2))\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "unknown function 'add'"));
+}
+
+static void test_import_cycle_is_diagnosed(void) {
+    ModuleResult result;
+    begin_case();
+    write_file("a.frey",
+               "import \"b.frey\" as b\n"
+               "pub function a() -> int:\n"
+               "\treturn b.b()\n"
+               "end\n"
+               "function main() -> void:\n"
+               "\tprint(a())\n"
+               "end\n");
+    write_file("b.frey",
+               "import \"a.frey\" as a\n"
+               "pub function b() -> int:\n"
+               "\treturn a.a()\n"
+               "end\n");
+    result = run_entry("a.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_EQUAL_STRING("", result.output);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "import cycle:"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "a.frey"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "b.frey"));
+}
+
+static void test_missing_import_is_diagnosed(void) {
+    ModuleResult result;
+    begin_case();
+    write_file("main.frey",
+               "import \"nope.frey\" as nope\n"
+               "function main() -> void:\n"
+               "\tprint(nope.f())\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "cannot read imported module"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "main.frey:1:"));
+}
+
+static void test_type_error_in_imported_module_blocks_execution(void) {
+    ModuleResult result;
+    begin_case();
+    write_file("bad.frey",
+               "pub function f() -> int:\n"
+               "\tlet x: int = \"nope\"\n"
+               "\treturn x\n"
+               "end\n");
+    write_file("main.frey",
+               "import \"bad.frey\" as bad\n"
+               "function main() -> void:\n"
+               "\tprint(\"before\")\n"
+               "\tprint(bad.f())\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_EQUAL_STRING("", result.output);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "bad.frey:2:"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "expected int, found string"));
+}
+
+static void test_imported_main_is_not_an_entry_point(void) {
+    ModuleResult result;
+    begin_case();
+    write_file("other.frey",
+               "pub function main() -> void:\n"
+               "\tprint(\"other\")\n"
+               "end\n");
+    write_file("main.frey",
+               "import \"other.frey\" as other\n"
+               "function helper() -> int:\n"
+               "\treturn 1\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "no main function"));
+}
+
+static void test_duplicate_alias_and_bad_path(void) {
+    ModuleResult result;
+    begin_case();
+    write_file("math.frey",
+               "pub function add(a: int, b: int) -> int:\n"
+               "\treturn a + b\n"
+               "end\n");
+    write_file("main.frey",
+               "import \"math.frey\" as math\n"
+               "import \"math.frey\" as math\n"
+               "function main() -> void:\n"
+               "\tprint(math.add(1, 2))\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "imported twice"));
+    write_file("main.frey",
+               "import \"math\" as math\n"
+               "function main() -> void:\n"
+               "\tprint(math.add(1, 2))\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "must end in .frey"));
+}
+
+int main(void) {
+    UNITY_BEGIN();
+    RUN_TEST(test_diamond_imports_share_one_module);
+    RUN_TEST(test_private_declarations_are_hidden);
+    RUN_TEST(test_unqualified_imported_names_do_not_leak);
+    RUN_TEST(test_import_cycle_is_diagnosed);
+    RUN_TEST(test_missing_import_is_diagnosed);
+    RUN_TEST(test_type_error_in_imported_module_blocks_execution);
+    RUN_TEST(test_imported_main_is_not_an_entry_point);
+    RUN_TEST(test_duplicate_alias_and_bad_path);
+    return UNITY_END();
+}

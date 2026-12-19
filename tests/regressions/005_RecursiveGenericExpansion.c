@@ -1,0 +1,25 @@
+#include "unity.h"
+#include "../test_util.h"
+
+/* Regression: recursive generic expansion f<T> calling f<Box<T>> was
+   compiled into a runtime recursion cycle instead of a compile-time
+   diagnostic, because mangled names erased nesting depth and long
+   names truncated, so distinct instantiations deduplicated into one. */
+void test_regression_005_recursive_generic_expansion(void) {
+    RunResult result = run_source(
+        "struct Box<T>:\n"
+        "\tvalue: T\n"
+        "end\n"
+        "function f<T>(value: T) -> int:\n"
+        "\tlet b: Box<T> = Box<T> { value: value }\n"
+        "\treturn f<Box<T>>(b)\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(f<int>(1))\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_EQUAL_STRING("", result.output);
+    TEST_ASSERT_NOT_NULL_MESSAGE(
+        strstr(result.diagnostics, "nested too deeply"),
+        result.diagnostics);
+}

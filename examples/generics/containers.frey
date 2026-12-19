@@ -1,0 +1,18 @@
+# Generic containers shared by the example program.
+
+pub struct Box<T>:
+	value: T
+end
+
+pub struct Pair<A, B>:
+	first: A
+	second: B
+end
+
+pub function identity<T>(value: T) -> T:
+	return value
+end
+
+pub function wrap<T>(value: T) -> Box<T>:
+	return Box<T> { value: value }
+end

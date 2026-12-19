@@ -136,6 +136,105 @@ if not is_asan:
           f"rss 100k={rss_small} KiB 1M={rss_large} KiB")
 print(f"cycle churn peak RSS: 100k={rss_small} KiB 1M={rss_large} KiB")
 
+# Multi-file generic example across modules.
+result = run(["run", str(EXAMPLES / "generics" / "main.frey")])
+check("example generics/main.frey", result.returncode == 0
+      and result.stdout == "42\nfreya\n7\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+result = run(["disasm", str(EXAMPLES / "generics" / "main.frey")])
+check("disasm qualified instantiations", result.returncode == 0
+      and result.stdout.count("function containers.identity<int>") == 1
+      and "function containers.wrap<containers.Box<int>>" in result.stdout,
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+
+
+def module_program(files, entry="main.frey", command="run"):
+    directory = tempfile.mkdtemp()
+    for name, source in files.items():
+        path = Path(directory) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source)
+    return run([command, str(Path(directory) / entry)])
+
+
+# Private declarations are not reachable through a module qualifier.
+result = module_program({
+    "math.frey": "function secret() -> int:\n\treturn 99\nend\n",
+    "main.frey": "import \"math.frey\" as math\n"
+                 "function main() -> void:\n"
+                 "\tprint(math.secret())\nend\n",
+})
+check("private access rejected", result.returncode == 1
+      and result.stdout == "" and "is private" in result.stderr,
+      f"rc={result.returncode} err={result.stderr!r}")
+
+# Import cycles name the cycle path.
+result = module_program({
+    "a.frey": "import \"b.frey\" as b\n"
+              "pub function a() -> int:\n\treturn b.b()\nend\n"
+              "function main() -> void:\n\tprint(a())\nend\n",
+    "b.frey": "import \"a.frey\" as a\n"
+              "pub function b() -> int:\n\treturn a.a()\nend\n",
+}, entry="a.frey")
+check("import cycle diagnosed", result.returncode == 1
+      and "import cycle:" in result.stderr
+      and "a.frey" in result.stderr and "b.frey" in result.stderr,
+      f"rc={result.returncode} err={result.stderr!r}")
+
+# A type error in an imported module blocks execution entirely and is
+# reported in that module's file.
+result = module_program({
+    "bad.frey": "pub function f() -> int:\n"
+                "\tlet x: int = \"nope\"\n\treturn x\nend\n",
+    "main.frey": "import \"bad.frey\" as bad\n"
+                 "function main() -> void:\n"
+                 "\tprint(\"before\")\n\tprint(bad.f())\nend\n",
+})
+check("imported type error blocks execution", result.returncode == 1
+      and result.stdout == "" and "bad.frey:2:" in result.stderr,
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+
+# Cycles through a generic container are collected: churn stays bounded.
+def generic_cycle_churn(iterations):
+    source = (
+        "struct Box<T>:\n\tvalue: T\nend\n"
+        "struct Node:\n\titems: Box<Node>[]\n\tvalue: int\nend\n"
+        "function main() -> void:\n"
+        "\tvar total: int = 0\n"
+        f"\tfor i: int in 0..{iterations}:\n"
+        "\t\tvar nodes: Node[] = [Node { items: [], value: i }]\n"
+        "\t\tnodes[0].items = [Box<Node> { value: nodes[0] }]\n"
+        "\t\ttotal = total + nodes[0].items[0].value.value\n"
+        "\tend\n"
+        "\tprint(total)\nend\n")
+    with tempfile.NamedTemporaryFile("w", suffix=".frey",
+                                     delete=False) as handle:
+        handle.write(source)
+        path = handle.name
+    pid = os.fork()
+    if pid == 0:
+        out = os.open(path + ".out", os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
+        os.dup2(out, 1)
+        os.execv(FREYA if os.path.isabs(FREYA) else os.path.abspath(FREYA),
+                 [FREYA, "run", path])
+    _, status, usage = os.wait4(pid, 0)
+    output = Path(path + ".out").read_text()
+    return os.waitstatus_to_exitcode(status), output, usage.ru_maxrss
+
+
+rc_small, out_small, rss_small = generic_cycle_churn(100000)
+rc_large, out_large, rss_large = generic_cycle_churn(1000000)
+check("generic cycle churn 100k", rc_small == 0
+      and out_small == "4999950000\n", f"rc={rc_small} out={out_small!r}")
+check("generic cycle churn 1M", rc_large == 0
+      and out_large == "499999500000\n", f"rc={rc_large} out={out_large!r}")
+if not is_asan:
+    check("generic cycle churn RSS flat", rss_large <= rss_small + 4096,
+          f"rss 100k={rss_small} KiB 1M={rss_large} KiB")
+print(f"generic cycle churn peak RSS: 100k={rss_small} KiB "
+      f"1M={rss_large} KiB")
+
+
 # main returning int sets the exit status.
 result = program("function main() -> int:\n\treturn 7\nend\n")
 check("main int exit", result.returncode == 7, f"rc={result.returncode}")

@@ -1,0 +1,15 @@
+# Multi-file example: generic containers imported from a sibling module.
+# Run with: freya run examples/generics/main.frey
+
+import "containers.frey" as containers
+
+function main() -> void:
+	let boxed: containers.Box<containers.Box<int>> =
+		containers.wrap<containers.Box<int>>(
+			containers.Box<int> { value: 42 })
+	print(containers.identity<int>(boxed.value.value))
+	let pair: containers.Pair<string, int> =
+		containers.Pair<string, int> { first: "freya", second: 7 }
+	print(pair.first)
+	print(pair.second)
+end

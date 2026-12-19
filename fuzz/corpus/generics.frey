@@ -1,0 +1,10 @@
+struct Box<T>:
+	value: T
+end
+function identity<T>(value: T) -> T:
+	return value
+end
+function main() -> void:
+	let b: Box<Box<int>> = Box<Box<int>> { value: Box<int> { value: 1 } }
+	print(identity<int>(b.value.value))
+end

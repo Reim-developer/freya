@@ -1,0 +1,9 @@
+import "math.frey" as math
+pub struct Pair<A, B>:
+	first: A
+	second: B
+end
+function main() -> void:
+	let p: math.Box<int> = math.Box<int> { value: math.add(1, 2) }
+	print(math.identity<int>(p.value))
+end
