@@ -2,8 +2,9 @@
 
 freya is a statically typed programming language implemented in C.
 Programs compile to bytecode and run on a stack-based virtual
-machine; on x86-64 Linux, hot scalar functions compile further to
-native code with a baseline JIT (see docs/jit.md). Source files use the `.frey` extension. A
+machine; on x86-64 and ARM64 under Linux, macOS, and Windows,
+hot functions compile further to native code with a baseline JIT
+(see docs/jit.md). Source files use the `.frey` extension. A
 program is type-checked before it runs: a type error means nothing
 executes.
 
@@ -69,9 +70,9 @@ ctest --preset release
 The build is C11 with CMake and needs no other dependency; the
 test suite fetches the Unity test framework. Linux, macOS, and
 Windows are supported on x86-64 and ARM64, with GCC, Clang, or
-MSVC. The baseline JIT compiles native code on x86-64 Linux
-only; everywhere else the bytecode VM runs with identical
-semantics (see [docs/jit.md](docs/jit.md)).
+MSVC. The baseline JIT compiles native code on x86-64 and ARM64
+under Linux, macOS, and Windows; everywhere else the bytecode VM
+runs with identical semantics (see [docs/jit.md](docs/jit.md)).
 `cmake --install build` installs `bin/freya` and the Freya
 standard library under `share/freya/std/`.
 

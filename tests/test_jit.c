@@ -32,7 +32,7 @@ static void test_fib_differential_and_compiled(void) {
     RunResult jit = run_source_options(FIB, 1, 1);
     TEST_ASSERT_EQUAL_INT(0, jit.status);
     TEST_ASSERT_EQUAL_STRING("6765\n", jit.output);
-#if defined(__x86_64__) && defined(__linux__)
+#if FREYA_JIT_SUPPORTED
     TEST_ASSERT_TRUE(jit.stats.jit_compiled >= 1);
     TEST_ASSERT_TRUE(jit.stats.jit_calls > 100);
 #endif
@@ -169,7 +169,7 @@ static void test_mixed_jit_vm_calls(void) {
         "end\n";
     RunResult jit = run_source_options(source, 1, 1);
     TEST_ASSERT_EQUAL_STRING("small\n4950\n", jit.output);
-#if defined(__x86_64__) && defined(__linux__)
+#if FREYA_JIT_SUPPORTED
     TEST_ASSERT_TRUE(jit.stats.jit_compiled >= 1);
 #endif
     expect_differential(source);
@@ -207,7 +207,7 @@ static void test_generic_instantiation_jit(void) {
         "end\n";
     RunResult jit = run_source_options(source, 1, 100);
     TEST_ASSERT_EQUAL_STRING("19900\n", jit.output);
-#if defined(__x86_64__) && defined(__linux__)
+#if FREYA_JIT_SUPPORTED
     TEST_ASSERT_TRUE(jit.stats.jit_compiled >= 1);
 #endif
     expect_differential(source);
@@ -258,7 +258,7 @@ static void test_eligibility_boundaries(void) {
         if (strcmp(name, "text") == 0) text_kind = ok ? kind : FREYA_JIT_NONE;
         if (strcmp(name, "gen") == 0) gen_kind = ok ? kind : FREYA_JIT_NONE;
     }
-#if defined(__x86_64__) && defined(__linux__)
+#if FREYA_JIT_SUPPORTED
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_SCALAR, scalar_kind);
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_GENERAL, heap_kind);
     TEST_ASSERT_EQUAL_INT(FREYA_JIT_GENERAL, text_kind);
@@ -289,7 +289,7 @@ static void test_bitwise_shift_differential(void) {
         "end\n";
     RunResult jit = run_source_options(source, 1, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
-#if defined(__x86_64__) && defined(__linux__)
+#if FREYA_JIT_SUPPORTED
     TEST_ASSERT_TRUE(jit.stats.jit_compiled >= 1);
 #endif
     expect_differential(source);
@@ -315,7 +315,7 @@ static void test_bitwise_shift_differential(void) {
 static void expect_heap_differential(const char *source) {
     RunResult jit = run_source_options(source, 1, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
-#if defined(__x86_64__) && defined(__linux__)
+#if FREYA_JIT_SUPPORTED
     TEST_ASSERT_TRUE_MESSAGE(jit.stats.jit_compiled >= 2,
                              "heap functions did not compile");
     TEST_ASSERT_TRUE(jit.stats.jit_calls >= 2);
@@ -583,7 +583,7 @@ static void expect_jit_gc_no_leak(const char *source,
     freya_gc_set_root_threshold(previous);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
     TEST_ASSERT_EQUAL_STRING(output, jit.output);
-#if defined(__x86_64__) && defined(__linux__)
+#if FREYA_JIT_SUPPORTED
     TEST_ASSERT_TRUE(jit.stats.jit_compiled >= 2);
 #endif
     TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline,
@@ -788,7 +788,7 @@ static void test_hostile_bytecode_rejected(void) {
                 chunk->count -= 10;
             }
         }
-#if defined(__x86_64__) && defined(__linux__)
+#if FREYA_JIT_SUPPORTED
         if (mutation == 0) {
             TEST_ASSERT_TRUE(freya_jit_eligible(compiled, heap_index,
                                                 NULL));

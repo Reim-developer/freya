@@ -451,8 +451,8 @@ Width and precision are at most 1000.
   Range patterns accept `int`, `i32`, and `u32` values with bounds
   of the same type; `u64` and `f32` have literal patterns only.
 - The baseline JIT compiles sized numeric types like every other
-  type on x86-64 Linux (see [jit.md](jit.md)); semantics are
-  identical on the VM everywhere else.
+  type on every supported JIT platform (see [jit.md](jit.md));
+  semantics are identical on the VM everywhere else.
 
 ## Enums, Option, and match
 

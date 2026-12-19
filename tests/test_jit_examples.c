@@ -5,6 +5,7 @@
 #include "checker/checker.h"
 #include "compiler/compiler.h"
 #include "core/core.h"
+#include "jit/jit.h"
 #include "module/loader.h"
 #include "runtime/value.h"
 #include "vm/vm.h"
@@ -13,8 +14,8 @@
    runs at threshold 1 (every eligible function compiles, including
    main and heap functions) and with the JIT disabled; status,
    stdout, and diagnostics must agree, heap objects must return to
-   baseline, and on x86-64 Linux at least one function must compile
-   per example. */
+   baseline, and on every supported JIT platform at least one
+   function must compile per example. */
 
 static const char *const EXAMPLES[] = {
     "hello.frey",      "fib.frey",        "structs.frey",
@@ -122,7 +123,7 @@ int main(int argc, char **argv) {
                     vm.diagnostics);
             failures++;
         }
-#if defined(__x86_64__) && defined(__linux__)
+#if FREYA_JIT_SUPPORTED
         if (jit.stats.jit_compiled == 0) {
             fprintf(stderr, "%s: no function compiled\n", EXAMPLES[i]);
             failures++;

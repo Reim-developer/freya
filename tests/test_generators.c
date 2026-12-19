@@ -1,3 +1,4 @@
+#include "jit/jit.h"
 #include "runtime/value.h"
 #include "test_util.h"
 #include "unity.h"
@@ -395,11 +396,11 @@ static void test_jit_differential(void) {
     TEST_ASSERT_EQUAL_INT(0, plain.status);
     TEST_ASSERT_EQUAL_STRING("4995\n", jitted.output);
     TEST_ASSERT_EQUAL_STRING(plain.output, jitted.output);
-#if defined(__x86_64__) && defined(__linux__)
+#if FREYA_JIT_SUPPORTED
     TEST_ASSERT_TRUE(jitted.stats.jit_compiled >= 1);
 #else
-    /* The JIT is x86-64 Linux only; elsewhere the differential
-       still holds and nothing compiles natively. */
+    /* Unsupported platform: the differential still holds and
+       nothing compiles natively. */
     TEST_ASSERT_EQUAL_UINT(0, jitted.stats.jit_compiled);
 #endif
     TEST_ASSERT_EQUAL_UINT(0, plain.stats.jit_compiled);

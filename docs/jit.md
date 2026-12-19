@@ -1,18 +1,73 @@
 # freya baseline JIT
 
-On x86-64 Linux, `freya run` compiles hot functions to native code
-with a baseline method JIT. A function becomes hot after 100 calls;
-below that threshold it runs on the bytecode VM and pays no JIT
-cost. `freya run --no-jit <file.frey>` disables the JIT entirely.
-On other platforms and architectures every function stays on the
-VM, with no behavior change. That includes Windows and macOS on
-x86-64 (the native code uses the System V calling convention and
-POSIX executable-memory mapping; Windows would need a different
-calling convention plus VirtualAlloc/VirtualProtect, and macOS
-hardened-runtime processes need the allow-jit entitlement for
-executable memory) and every ARM64 target, where no code
-generator exists yet. The VM is the portable reference semantics
-on all of them.
+`freya run` compiles hot functions to native code with a baseline
+method JIT on x86-64 and ARM64 under Linux, macOS, and Windows.
+A function becomes hot after 100 calls; below that threshold it
+runs on the bytecode VM and pays no JIT cost.
+`freya run --no-jit <file.frey>` disables the JIT entirely. On
+every other architecture or operating system every function stays
+on the VM, with no behavior change; the VM is the portable
+reference semantics on all of them. If executable memory cannot
+be allocated for a function, that function also stays on the VM.
+
+## Platform matrix
+
+Both paths (scalar and general, below) compile on every cell:
+
+| Operating system | x86-64 | ARM64 |
+| --- | --- | --- |
+| Linux | scalar + general | scalar + general |
+| macOS | scalar + general | scalar + general |
+| Windows | scalar + general | scalar + general |
+| anything else | VM fallback | VM fallback |
+
+The x86-64 emitters speak System V on Linux and macOS and the
+Windows x64 convention (rcx/rdx entry, rcx/rdx/r8/r9 helper
+arguments, fifth argument on the stack, 32-byte shadow space) on
+Windows. The ARM64 emitters speak one register convention that
+covers AAPCS64 on Linux and macOS and the Windows ARM64 ABI;
+generated code never touches x18, which macOS and Windows
+reserve. No runtime CPU feature checks are needed: the emitted
+instruction subsets (SSE2 doubles on x86-64, base AArch64 with
+FP64) are architectural baselines of both targets. The test
+suite asserts on every supported cell that scalar and heap
+programs actually compile (`jit_compiled` statistics), so a cell
+cannot silently degrade to the VM.
+
+Executable memory is W^X on every platform: mapped or allocated
+writable, filled, then flipped to read-execute, never writable
+and executable at the same time, with the instruction cache
+flushed before first execution, and released when the run ends.
+Windows uses `VirtualAlloc`/`VirtualProtect` plus
+`FlushInstructionCache`; Linux and macOS x86-64 use
+`mmap`/`mprotect`; macOS ARM64 uses a `MAP_JIT` mapping with the
+per-thread write-protect toggle
+(`pthread_jit_write_protect_np`) and `sys_icache_invalidate`,
+falling back to plain `mmap`/`mprotect` if `MAP_JIT` is
+unavailable.
+
+Two platform limits are exact:
+
+- Windows SEH: no unwind (`.pdata`) information is registered
+  for generated code. Freya errors never unwind through native
+  frames -- helpers return error codes and generated code exits
+  through its epilogue, which the differential tests exercise on
+  Windows -- so ordinary execution, including every runtime
+  diagnostic, is unaffected. What is not supported is a
+  structured exception or C++ exception propagating through a
+  generated frame (for example a fault inside a helper, or a
+  stack-overflow guard-page hit in generated code): the OS
+  cannot unwind that frame, and the process terminates instead
+  of running handlers above it. Generated frames do maintain
+  the frame-pointer chain (rbp on x86-64, x29/x30 on ARM64).
+- macOS hardened runtime: a process signed with the hardened
+  runtime needs the `com.apple.security.cs.allow-jit`
+  entitlement for executable memory on both architectures, and
+  on Apple Silicon for `MAP_JIT` in particular. Without it the
+  mapping fails and every function falls back to the VM with
+  identical semantics. Unsigned binaries, including the CI
+  builds, are not under the hardened runtime and compile and
+  run native code on both macOS cells.
 
 ## Two paths
 
@@ -104,6 +159,3 @@ output, exit status, and runtime diagnostics with
 modulo by zero, an out-of-range shift count, index and slice
 bounds, assertion failures, `std.exit`, and the recursion limit.
 
-Executable memory is mapped writable, filled, then flipped to
-read-execute; it is never writable and executable at the same
-time, and it is released when the run ends.

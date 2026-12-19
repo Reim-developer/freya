@@ -148,7 +148,8 @@ on the right.
 
 ## Baseline JIT
 
-On x86-64 Linux, hot functions compile from this bytecode to
+On x86-64 and ARM64 under Linux, macOS, and Windows, hot
+functions compile from this bytecode to
 native code: scalar functions on a scalar-slot path, every other
 function on a general path over `FreyaValue` frame slots, and
 generator bodies not at all. The paths, threshold, eligibility,
