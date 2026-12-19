@@ -157,6 +157,11 @@ if(Python3_Interpreter_FOUND)
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_freya.py
       $<TARGET_FILE:freya>
       ${CMAKE_CURRENT_SOURCE_DIR}/examples)
+  add_test(NAME docs_examples
+    COMMAND Python3::Interpreter
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/docs_check.py
+      $<TARGET_FILE:freya>
+      ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
 if(FREYA_BUILD_FUZZER)
