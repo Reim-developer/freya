@@ -2,7 +2,8 @@
 
 freya is a statically typed programming language implemented in C.
 Programs compile to bytecode and run on a stack-based virtual
-machine. Source files use the `.frey` extension. A
+machine; on x86-64 Linux, hot scalar functions compile further to
+native code with a baseline JIT (see docs/jit.md). Source files use the `.frey` extension. A
 program is type-checked before it runs: a type error means nothing
 executes.
 
@@ -28,7 +29,8 @@ freya disasm examples/fib.frey
 freya run examples/generics/main.frey
 ```
 
-`run` type-checks, compiles, and executes `main`. `check` parses and
+`run` type-checks, compiles, and executes `main`;
+`freya run --no-jit <file.frey>` disables the JIT. `check` parses and
 type-checks only. `disasm` prints the compiled bytecode listing. Exit status is 0 on success (or the `int` returned by `main`),
 1 on a parse, type, or runtime error, and 2 on a command-line or file
 error. Diagnostics have the form `file:line:column: error: message`.

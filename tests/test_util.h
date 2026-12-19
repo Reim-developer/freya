@@ -16,9 +16,12 @@ typedef struct {
     int status; /* 0 ok, 1 program error */
     char output[4096];
     char diagnostics[4096];
+    FreyaVmStats stats;
 } RunResult;
 
-static inline RunResult run_source(const char *source) {
+static inline RunResult run_source_options(const char *source,
+                                           int jit_enabled,
+                                           size_t jit_threshold) {
     RunResult result;
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
@@ -58,8 +61,14 @@ static inline RunResult run_source(const char *source) {
         if (compiled == NULL) {
             result.status = 1;
         } else {
-            result.status =
-                freya_vm_run(arena, compiled, &diags, capture);
+            {
+                FreyaVmOptions options;
+                options.jit_enabled = jit_enabled;
+                options.jit_threshold = jit_threshold;
+                result.status = freya_vm_run_with_options(
+                    arena, compiled, &diags, capture, options,
+                    &result.stats);
+            }
             freya_compiled_program_free(compiled);
         }
     }
@@ -95,3 +104,7 @@ static inline RunResult run_source(const char *source) {
 }
 
 #endif
+
+static inline RunResult run_source(const char *source) {
+    return run_source_options(source, 1, FREYA_JIT_DEFAULT_THRESHOLD);
+}

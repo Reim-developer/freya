@@ -235,6 +235,45 @@ print(f"generic cycle churn peak RSS: 100k={rss_small} KiB "
       f"1M={rss_large} KiB")
 
 
+# Differential: JIT (default, hot functions compile) vs --no-jit must
+# agree on stdout, stderr, and exit code.
+def differential(name, source):
+    with tempfile.NamedTemporaryFile("w", suffix=".frey",
+                                     delete=False) as handle:
+        handle.write(source)
+        path = handle.name
+    jit = run(["run", path])
+    vm = run(["run", "--no-jit", path])
+    check(f"differential {name}",
+          (jit.returncode, jit.stdout, jit.stderr)
+          == (vm.returncode, vm.stdout, vm.stderr),
+          f"jit=({jit.returncode},{jit.stdout!r},{jit.stderr!r}) "
+          f"vm=({vm.returncode},{vm.stdout!r},{vm.stderr!r})")
+
+
+differential("fib", Path(EXAMPLES / "fib.frey").read_text())
+differential("overflow",
+             "function boom(n: int) -> int:\n\treturn n + 1\nend\n"
+             "function main() -> void:\n"
+             "\tvar total: int = 0\n"
+             "\tfor i: int in 0..200:\n"
+             "\t\ttotal = total + boom(i)\n\tend\n"
+             "\tprint(boom(9223372036854775807))\nend\n")
+differential("div zero",
+             "function div(a: int, b: int) -> int:\n"
+             "\treturn a / b\nend\n"
+             "function main() -> void:\n"
+             "\tvar total: int = 0\n"
+             "\tfor i: int in 1..200:\n"
+             "\t\ttotal = total + div(i, 2)\n\tend\n"
+             "\tprint(div(1, 0))\nend\n")
+differential("recursion limit",
+             "function f(n: int) -> int:\n\treturn f(n + 1)\nend\n"
+             "function main() -> void:\n\tprint(f(0))\nend\n")
+result = run(["run", "--no-jit", str(EXAMPLES / "hello.frey")])
+check("no-jit hello", result.returncode == 0
+      and result.stdout == "hello, freya\n", repr(result.stdout))
+
 # main returning int sets the exit status.
 result = program("function main() -> int:\n\treturn 7\nend\n")
 check("main int exit", result.returncode == 7, f"rc={result.returncode}")

@@ -1,0 +1,43 @@
+# freya baseline JIT
+
+On x86-64 Linux, `freya run` compiles hot functions to native code
+with a baseline method JIT. A function becomes hot after 100 calls;
+below that threshold it runs on the bytecode VM and pays no JIT
+cost. `freya run --no-jit <file.frey>` disables the JIT entirely.
+On other platforms and architectures every function stays on the
+VM, with no behavior change.
+
+## Supported subset
+
+A function compiles whole, or not at all. It is eligible only when
+all of the following hold:
+
+- Parameters and return type are `int`, `float`, `bool`, or `void`
+  (parameters are never `void`).
+- Constants are `int`, `float`, or `bool` literals.
+- The body uses only scalar bytecode: local load/store/release,
+  increment, pop, duplicate, typed int/float arithmetic, negation,
+  logical not, typed int/float/bool comparison, jumps including
+  short-circuit forms, calls, and return.
+- Every call targets a function with a scalar signature, including
+  monomorphized generic instantiations.
+
+Functions using strings, arrays, structs, or builtins stay on the
+VM entirely. There is no partial native execution and no
+deoptimization. Calls cross the boundary in both directions: native
+code calls VM functions through a helper, and VM code calls native
+functions directly, under one shared limit of 256 nested calls.
+
+## Semantics
+
+JIT execution is observably identical to VM execution: same output,
+exit status, and runtime diagnostics with `file:line:column`,
+including integer overflow, division and modulo by zero, and the
+recursion limit. Eligible frames hold only scalars, so native
+frames contain no heap references and need no garbage-collection
+roots; reference counting and cycle collection behave exactly as
+on the VM.
+
+Executable memory is mapped writable, filled, then flipped to
+read-execute; it is never writable and executable at the same time,
+and it is released when the run ends.

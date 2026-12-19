@@ -60,7 +60,7 @@ FetchContent_Declare(unity
 )
 FetchContent_MakeAvailable(unity)
 
-foreach(test_name test_lexer test_parser test_checker test_generics test_modules test_vm test_gc test_hostile)
+foreach(test_name test_lexer test_parser test_checker test_generics test_modules test_vm test_jit test_gc test_hostile)
   add_executable(${test_name} tests/${test_name}.c)
   target_link_libraries(${test_name} PRIVATE freya_core unity)
   if(NOT MSVC)

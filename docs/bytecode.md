@@ -77,3 +77,9 @@ on the right.
 - Arithmetic and comparison opcodes are typed: the compiler selects
   them from the checked operand types, so the VM never branches on
   value kind for operators.
+
+## Baseline JIT
+
+On x86-64 Linux, hot scalar functions compile from this bytecode to
+native code. The supported subset, threshold, and fallback rules
+are specified in [jit.md](jit.md).
