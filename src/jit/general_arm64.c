@@ -493,25 +493,51 @@ FreyaJitCode *freya_jit_compile_general(
     freya_a64_mov_reg(&gen, FRAME, 1);
     freya_a64_ldr(&gen, SLOTS, FRAME, 0);
     freya_a64_ldr(&gen, TOP, FRAME, 8);
-    if (function->is_generator) {
+    {
         /* Resume dispatch, mirroring general.c: a suspended
            generator re-enters with resume_offset set to the
-           instruction after the suspending YIELD; the first
-           pull has offset 0 and falls through. */
+           instruction after the suspending YIELD, and an
+           on-stack replacement transfer enters at a loop head
+           (a backward-jump target) with the live VM frame copied
+           into the heap slots. Offset 0 (ordinary call, first
+           pull, or a loop head at 0) falls through. The slots
+           below the top hold the locals and operand stack at
+           exactly the proven depth of the entry offset, as owned
+           references. */
+        uint8_t *is_head = (uint8_t *)malloc(
+            chunk->count == 0 ? 1 : chunk->count);
         size_t scan = 0;
+        if (is_head == NULL) {
+            free(is_target);
+            freya_jit_codegen_free(&gen);
+            return NULL;
+        }
+        freya_jit_back_edge_targets(chunk, is_head);
         freya_a64_ldr(&gen, 9, FRAME, 96);
         while (scan < chunk->count) {
-            if ((FreyaOpcode)chunk->code[scan] ==
-                FREYA_OPCODE_YIELD) {
+            size_t resumes[2];
+            size_t resume_count = 0;
+            size_t r;
+            if (scan > 0 && is_head[scan]) {
+                resumes[resume_count++] = scan;
+            }
+            if (function->is_generator &&
+                (FreyaOpcode)chunk->code[scan] ==
+                    FREYA_OPCODE_YIELD &&
+                scan + 1 < chunk->count) {
+                resumes[resume_count++] = scan + 1;
+            }
+            for (r = 0; r < resume_count; r++) {
                 size_t over;
-                freya_a64_mov_imm64(&gen, 10, scan + 1);
+                freya_a64_mov_imm64(&gen, 10, resumes[r]);
                 freya_a64_cmp_reg(&gen, 9, 10);
                 over = freya_a64_b_cond(&gen, FREYA_A64_NE);
-                freya_a64_b_to(&gen, scan + 1);
+                freya_a64_b_to(&gen, resumes[r]);
                 freya_a64_patch_here(&gen, over);
             }
             scan += freya_bytecode_instruction_length(chunk, scan);
         }
+        free(is_head);
     }
 
     while (ip < chunk->count) {

@@ -3,11 +3,21 @@
 `freya run` compiles hot functions to native code with a baseline
 method JIT on x86-64 and ARM64 under Linux, macOS, and Windows.
 A function becomes hot after 32 calls; below that threshold it
-runs on the bytecode VM and pays no JIT cost. `main` is the
-exception: it is entered once, so its call count never reaches
-the threshold, and a `main` containing a loop compiles eagerly
-on entry instead of leaving its hot loop on the VM. A `main`
-with no loop stays on the VM.
+runs on the bytecode VM and pays no JIT cost. Loops have two
+more routes to native code. `main` is entered once, so its call
+count never reaches the threshold, and a `main` containing a
+loop compiles eagerly on entry instead of leaving its hot loop
+on the VM; a `main` with no loop stays on the VM. Any other
+function whose loop back edge is taken 32 times during a single
+call tiers up mid-execution (on-stack replacement): the VM
+compiles the function and transfers the live frame - locals and
+operand stack - into native code at the loop head, so a hot
+loop in a helper called once runs natively for the rest of the
+call on both the scalar and general paths. The transferred
+frame finishes natively; there is no deoptimization back to the
+VM. Generator bodies tier up on pulls instead of back edges,
+and a debugger session keeps frames on the VM so line events
+fire as usual.
 `freya run --no-jit <file.frey>` disables the JIT entirely. On
 every other architecture or operating system every function stays
 on the VM, with no behavior change; the VM is the portable
@@ -266,7 +276,11 @@ runs at the call site, and an error inside an inlined body is
 reported in the callee at the callee's own span. The one visible
 difference is accounting: an inlined call does not increment the
 JIT call counter, because no call happens. Heap (general-path)
-callees are not inlined.
+callees are not inlined. A function compiled for on-stack
+replacement is not inlined into either: inlining remaps locals
+and offsets, and a live VM frame must transfer into the native
+frame slot for slot, so OSR-compiled scalar code keeps the
+function's own chunk layout and calls its callees normally.
 
 ---
 

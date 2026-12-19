@@ -244,6 +244,36 @@ static inline void freya_jit_jump_targets(const FreyaChunk *chunk,
     }
 }
 
+/* Marks every loop head: the target of a backward jump. These
+   are the on-stack replacement entry points, so both paths emit
+   a resume dispatch comparing against exactly this set (the
+   general path also dispatches to post-YIELD offsets for
+   generators). A backward jump is a jump instruction whose
+   signed offset, relative to the next instruction, is negative;
+   the target is then an earlier instruction boundary, which
+   eligibility has already proven. */
+static inline void freya_jit_back_edge_targets(
+    const FreyaChunk *chunk, uint8_t *is_head) {
+    size_t ip = 0;
+    memset(is_head, 0, chunk->count);
+    while (ip < chunk->count) {
+        FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
+        if (opcode == FREYA_OPCODE_JUMP ||
+            opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
+            opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
+            opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) {
+            int32_t jump = freya_jit_read_i32(chunk, ip + 1);
+            if (jump < 0) {
+                int64_t target = (int64_t)ip + 5 + jump;
+                if (target >= 0 && target < (int64_t)chunk->count) {
+                    is_head[target] = 1;
+                }
+            }
+        }
+        ip += freya_bytecode_instruction_length(chunk, ip);
+    }
+}
+
 static inline void freya_jit_codegen_free(FreyaJitCodegen *gen) {
     freya_emit_free(&gen->code);
     free(gen->patches);

@@ -62,10 +62,28 @@
  * offset after the suspending YIELD, the YIELD helper records the
  * yielded value and resume offset and returns to the puller, and
  * the locals and operand stack stay in the heap FreyaValue slots
- * as owned references (the GC roots) while suspended. There is
- * no partial native execution and no deoptimization. Calls cross
- * the boundary in both directions under one shared limit of 256
- * nested calls.
+ * as owned references (the GC roots) while suspended.
+ *
+ * On-stack replacement tiers a running VM frame up at a loop
+ * head: when a function's back edge has been taken the threshold
+ * number of times, the VM compiles it with freya_jit_compile_osr
+ * and transfers the live frame into native code at the loop
+ * head. The general path reuses the resume dispatch (the entry
+ * compares resume_offset against every loop head as well as every
+ * post-YIELD offset) with the frame buffer holding the copied
+ * locals and operand stack as owned references. The scalar path
+ * reads the loop head from the context osr_offset selector and
+ * the locals and operand slots from the argument array; scalar
+ * frames hold no heap references, so the transfer needs no GC
+ * roots. OSR-compiled scalar code skips the small-callee
+ * inlining transform, because inlining remaps locals and offsets
+ * and a live frame must transfer slot for slot; code compiled
+ * the ordinary way is never entered mid-frame. There is no
+ * deoptimization: once a frame tiers up it finishes natively,
+ * and a frame that cannot transfer (a generator body, which
+ * tiers up on pulls instead, or a debugger session) finishes on
+ * the VM. Calls cross the boundary in both directions under one
+ * shared limit of 256 nested calls.
  *
  * On unsupported platforms every function is ineligible and
  * execution is exactly the VM path; executable-memory allocation
@@ -93,6 +111,14 @@ int freya_jit_eligible(const FreyaCompiledProgram *program,
    or when executable memory cannot be allocated. */
 FreyaJitCode *freya_jit_compile(const FreyaCompiledProgram *program,
                                 size_t function_index);
+/* Compiles one eligible function for on-stack replacement: the
+   resulting code may be entered at any loop head with a live
+   frame (see the OSR contract above), and at offset 0 for an
+   ordinary call. Scalar code compiled this way does not inline
+   small callees. Returns NULL exactly when freya_jit_compile
+   would. */
+FreyaJitCode *freya_jit_compile_osr(
+    const FreyaCompiledProgram *program, size_t function_index);
 FreyaJitKind freya_jit_code_kind(const FreyaJitCode *code);
 FreyaJitEntry freya_jit_code_entry(const FreyaJitCode *code);
 FreyaJitGeneralEntry

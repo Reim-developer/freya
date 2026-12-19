@@ -389,10 +389,128 @@ static int try_hot_update(FreyaJitCodegen *gen,
     return 1;
 }
 
+/* Emits the OSR entry block after the ordinary prologue's local
+   initialization. Entry here means the context osr_offset
+   selector is nonzero: it holds the loop head plus one, and the
+   argument array (rsi, or rdx on Windows) holds every local slot
+   followed by the operand-stack slots at the loop head. The
+   selector is cleared before anything can call out, restoring
+   the invariant that it is 0 outside a prologue. Each loop head
+   gets a dispatch comparison and a stub that copies the operand
+   slots at that head's proven depth and jumps to the head; the
+   operand top r12 starts at the operand base, exactly where the
+   ordinary prologue leaves it. A selector matching no head
+   cannot occur (the VM only passes heads of this chunk); it
+   falls through to offset 0 rather than faulting. */
+static int emit_osr_entry(FreyaJitCodegen *gen,
+                           const FreyaCompiledFunction *function,
+                           const FreyaChunk *chunk,
+                           const int16_t *slot_reg,
+                           const int32_t *depths, size_t max_stack) {
+    uint8_t *is_head =
+        (uint8_t *)malloc(chunk->count == 0 ? 1 : chunk->count);
+    size_t *stub_patches;
+    size_t head_count = 0;
+    size_t scan;
+    size_t i;
+    if (is_head == NULL) {
+        return 0;
+    }
+    freya_jit_back_edge_targets(chunk, is_head);
+    for (scan = 0; scan < chunk->count; scan++) {
+        if (is_head[scan]) {
+            head_count++;
+        }
+    }
+    stub_patches = (size_t *)malloc(
+        (head_count == 0 ? 1 : head_count) * sizeof *stub_patches);
+    if (stub_patches == NULL) {
+        free(is_head);
+        return 0;
+    }
+    FREYA_JIT_EMIT(gen, 0x4c, 0x8b, 0x53, 0x30); /* mov r10, [rbx+48] */
+    FREYA_JIT_EMIT(gen, 0x48, 0xc7, 0x43, 0x30); /* mov [rbx+48], 0 */
+    freya_emit_u32(&gen->code, 0);
+    for (i = 0; i < function->max_locals; i++) {
+#if FREYA_JIT_WINDOWS
+        FREYA_JIT_EMIT(gen, 0x48, 0x8b, 0x82); /* mov rax, [rdx+i*8] */
+#else
+        FREYA_JIT_EMIT(gen, 0x48, 0x8b, 0x86); /* mov rax, [rsi+i*8] */
+#endif
+        freya_emit_u32(&gen->code, (uint32_t)(i * 8));
+        if (slot_reg[i] >= 0) {
+            emit_mov_hot_rax(gen, slot_reg[i]);
+        } else {
+            FREYA_JIT_EMIT(gen, 0x48, 0x89, 0x85);
+            freya_emit_u32(&gen->code, (uint32_t)local_disp(i));
+        }
+    }
+    FREYA_JIT_EMIT(gen, 0x4c, 0x8d, 0xa5); /* lea r12, [rbp-disp] */
+    freya_emit_u32(&gen->code,
+                   (uint32_t)(-(int32_t)(48 +
+                       (function->max_locals + max_stack) * 8)));
+    head_count = 0;
+    for (scan = 0; scan < chunk->count; scan++) {
+        if (!is_head[scan]) {
+            continue;
+        }
+        FREYA_JIT_EMIT(gen, 0x49, 0x81, 0xfa); /* cmp r10, head+1 */
+        freya_emit_u32(&gen->code, (uint32_t)(scan + 1));
+        FREYA_JIT_EMIT(gen, 0x0f, 0x84);       /* je stub */
+        stub_patches[head_count++] = gen->code.count;
+        freya_emit_u32(&gen->code, 0);
+    }
+    FREYA_JIT_EMIT(gen, 0xe9); /* jmp offset 0 (unreachable) */
+    freya_jit_emit_jump_to(gen, 0);
+    head_count = 0;
+    for (scan = 0; scan < chunk->count; scan++) {
+        long depth;
+        long j;
+        if (!is_head[scan]) {
+            continue;
+        }
+        freya_emit_patch_rel32(&gen->code,
+                               stub_patches[head_count++],
+                               gen->code.count);
+        depth = depths[scan] < 0 ? 0 : depths[scan];
+        for (j = 0; j < depth; j++) {
+#if FREYA_JIT_WINDOWS
+            FREYA_JIT_EMIT(gen, 0x48, 0x8b, 0x82);
+#else
+            FREYA_JIT_EMIT(gen, 0x48, 0x8b, 0x86);
+#endif
+            freya_emit_u32(
+                &gen->code,
+                (uint32_t)((function->max_locals + (size_t)j) * 8));
+            FREYA_JIT_EMIT(gen, 0x49, 0x89, 0x84, 0x24);
+            freya_emit_u32(&gen->code, (uint32_t)(j * 8));
+        }
+        if (depth > 0) {
+            FREYA_JIT_EMIT(gen, 0x49, 0x81, 0xc4); /* add r12, depth*8 */
+            freya_emit_u32(&gen->code, (uint32_t)(depth * 8));
+        }
+        FREYA_JIT_EMIT(gen, 0xe9); /* jmp loop head */
+        freya_jit_emit_jump_to(gen, scan);
+    }
+    free(stub_patches);
+    free(is_head);
+    return 1;
+}
+
+/* osr_depths is NULL for ordinary compilation. When non-NULL it
+   holds the proven operand depth at every bytecode offset and
+   the prologue gains an on-stack replacement entry: the context
+   osr_offset selector (loop head plus one) selects a stub that
+   loads every local from the argument array, copies the operand
+   slots at the loop head's proven depth, and jumps to the loop
+   head. Inlining is disabled for OSR code by the caller, because
+   the transform remaps locals and offsets and a live VM frame
+   must transfer slot for slot. */
 static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
                                     size_t function_index,
                                     size_t max_stack,
-                                    const FreyaJitInlined *inlined) {
+                                    const FreyaJitInlined *inlined,
+                                    const int32_t *osr_depths) {
     const FreyaCompiledFunction *function =
         inlined != NULL ? &inlined->function
                         : &program->functions[function_index];
@@ -401,6 +519,7 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
     size_t frame_bytes;
     size_t ip = 0;
     size_t i;
+    size_t osr_patch = 0; /* rel32 of the jne osr_entry, if emitted */
     FreyaJitCode *code;
     uint8_t *is_target;
     int16_t *slot_reg = (int16_t *)malloc(
@@ -455,6 +574,16 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
 #else
     FREYA_JIT_EMIT(&gen, 0x48, 0x89, 0xfb);            /* mov rbx, rdi */
 #endif
+    if (osr_depths != NULL && chunk->count > 0) {
+        /* OSR selector: nonzero enters at a loop head through
+           the emit_osr_entry block after the ordinary
+           initialization; zero is an ordinary call. */
+        FREYA_JIT_EMIT(&gen, 0x48, 0x83, 0x7b, 0x30, 0x00);
+        /* cmp qword [rbx+48], 0 */
+        FREYA_JIT_EMIT(&gen, 0x0f, 0x85);              /* jne osr_entry */
+        osr_patch = gen.code.count;
+        freya_emit_u32(&gen.code, 0);
+    }
     for (i = 0; i < function->arity; i++) {
 #if FREYA_JIT_WINDOWS
         FREYA_JIT_EMIT(&gen, 0x48, 0x8b, 0x82);        /* mov rax, [rdx+i*8] */
@@ -487,6 +616,21 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
     freya_emit_u32(&gen.code,
                    (uint32_t)(-(int32_t)(48 +
                        (function->max_locals + max_stack) * 8)));
+    if (osr_depths != NULL && chunk->count > 0) {
+        size_t body_patch;
+        FREYA_JIT_EMIT(&gen, 0xe9);                    /* jmp body */
+        body_patch = gen.code.count;
+        freya_emit_u32(&gen.code, 0);
+        freya_emit_patch_rel32(&gen.code, osr_patch, gen.code.count);
+        if (!emit_osr_entry(&gen, function, chunk, slot_reg,
+                            osr_depths, max_stack)) {
+            freya_jit_codegen_free(&gen);
+            free(slot_reg);
+            free(is_target);
+            return NULL;
+        }
+        freya_emit_patch_rel32(&gen.code, body_patch, gen.code.count);
+    }
 
     while (ip < chunk->count) {
         FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
@@ -971,8 +1115,14 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
 
 #endif /* FREYA_JIT_X86_64 scalar emitter */
 
-FreyaJitCode *freya_jit_compile(const FreyaCompiledProgram *program,
-                                size_t function_index) {
+/* Shared compilation. osr selects code the VM may enter at a
+   loop head with a live frame: scalar code then skips the
+   inlining transform (which remaps locals and offsets) and
+   gains the OSR prologue entry; general code always carries the
+   resume dispatch, so both entries compile it identically. */
+static FreyaJitCode *compile_common(
+    const FreyaCompiledProgram *program, size_t function_index,
+    int osr) {
 #if FREYA_JIT_SUPPORTED
     FreyaJitKind kind = FREYA_JIT_NONE;
     size_t max_stack = 0;
@@ -992,16 +1142,18 @@ FreyaJitCode *freya_jit_compile(const FreyaCompiledProgram *program,
     if (kind == FREYA_JIT_SCALAR) {
         FreyaJitInlined inlined;
         const FreyaJitInlined *inlined_ptr = NULL;
-        if (freya_jit_inline_small_callees(program, function_index,
+        if (!osr &&
+            freya_jit_inline_small_callees(program, function_index,
                                            max_stack, &inlined)) {
             inlined_ptr = &inlined;
         }
 #if FREYA_JIT_X86_64
         code = compile_scalar(program, function_index, max_stack,
-                              inlined_ptr);
+                              inlined_ptr, osr ? depths : NULL);
 #else
-        code = freya_jit_compile_scalar_arm64(program, function_index,
-                                              max_stack, inlined_ptr);
+        code = freya_jit_compile_scalar_arm64(
+            program, function_index, max_stack, inlined_ptr,
+            osr ? depths : NULL);
 #endif
         if (inlined_ptr != NULL) {
             freya_jit_inlined_free(&inlined);
@@ -1015,8 +1167,19 @@ FreyaJitCode *freya_jit_compile(const FreyaCompiledProgram *program,
 #else
     (void)program;
     (void)function_index;
+    (void)osr;
     return NULL;
 #endif
+}
+
+FreyaJitCode *freya_jit_compile(const FreyaCompiledProgram *program,
+                                size_t function_index) {
+    return compile_common(program, function_index, 0);
+}
+
+FreyaJitCode *freya_jit_compile_osr(
+    const FreyaCompiledProgram *program, size_t function_index) {
+    return compile_common(program, function_index, 1);
 }
 
 FreyaJitKind freya_jit_code_kind(const FreyaJitCode *code) {
@@ -1050,10 +1213,11 @@ void freya_jit_code_free(FreyaJitCode *code) {
 
 const FreyaJitInterface *freya_jit_interface(void) {
     static const FreyaJitInterface interface = {
-        freya_jit_compile,   freya_jit_code_kind,
-        freya_jit_code_entry, freya_jit_code_general_entry,
-        freya_jit_code_max_stack, freya_jit_code_free,
-        freya_jit_value_bits, freya_jit_bits_value,
+        freya_jit_compile,   freya_jit_compile_osr,
+        freya_jit_code_kind, freya_jit_code_entry,
+        freya_jit_code_general_entry, freya_jit_code_max_stack,
+        freya_jit_code_free, freya_jit_value_bits,
+        freya_jit_bits_value,
     };
     return &interface;
 }

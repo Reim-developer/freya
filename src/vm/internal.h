@@ -30,9 +30,19 @@ typedef struct {
     FreyaVmOptions options;
     FreyaVmStats *stats;
     size_t *call_counts;
+    /* Taken loop back edges per function, for on-stack
+       replacement: a running frame tiers up when its function's
+       count reaches the JIT threshold. */
+    size_t *back_edge_counts;
     FreyaJitCode **jit_codes;
     void **jit_scalar_entries; /* FreyaJitEntry per scalar function */
-    uint8_t *jit_state;
+    uint8_t *jit_state; /* 0 uncompiled, 1 compiled, 2 declined */
+    /* Per function: the compiled code may be entered at a loop
+       head with a live frame. General code always may (resume
+       dispatch); scalar code only when compiled through
+       compile_osr, because ordinary scalar compilation may have
+       inlined callees and remapped locals and offsets. */
+    uint8_t *jit_osr_ready;
     FreyaJitContext jit_ctx;
     /* Recycled general-path frame buffers (see invoke_general). */
     FreyaValue *jit_frame_pool[8];
