@@ -57,13 +57,18 @@ typedef union {
 
 void *freya_arena_alloc(FreyaArena *arena, size_t size) {
     const size_t alignment = _Alignof(FreyaMaxAlign);
-    size_t aligned = (size + alignment - 1) & ~(alignment - 1);
+    size_t aligned;
     struct FreyaArenaBlock *block = arena->head;
     void *result;
+    if (size > SIZE_MAX - (alignment - 1) - sizeof *block) {
+        fputs("freya: out of memory\n", stderr);
+        exit(2);
+    }
+    aligned = (size + alignment - 1) & ~(alignment - 1);
     if (aligned == 0) {
         aligned = alignment;
     }
-    if (block == NULL || block->used + aligned > block->capacity) {
+    if (block == NULL || aligned > block->capacity - block->used) {
         size_t capacity = aligned > FREYA_ARENA_BLOCK_SIZE
                               ? aligned
                               : FREYA_ARENA_BLOCK_SIZE;
@@ -81,7 +86,12 @@ void *freya_arena_alloc(FreyaArena *arena, size_t size) {
 }
 
 char *freya_arena_strndup(FreyaArena *arena, const char *data, size_t length) {
-    char *copy = (char *)freya_arena_alloc(arena, length + 1);
+    char *copy;
+    if (length == SIZE_MAX) {
+        fputs("freya: out of memory\n", stderr);
+        exit(2);
+    }
+    copy = (char *)freya_arena_alloc(arena, length + 1);
     memcpy(copy, data, length);
     copy[length] = '\0';
     return copy;
@@ -98,22 +108,64 @@ void freya_vec_init(FreyaVec *vec, size_t elem_size) {
     vec->elem_size = elem_size;
 }
 
+/* Grows the vector to hold at least needed elements. Capacity
+   doubling and the byte-size multiplication are overflow-checked;
+   an impossible size is out of memory, like allocation failure. */
+static void freya_vec_reserve(FreyaArena *arena, FreyaVec *vec,
+                              size_t needed) {
+    size_t new_capacity;
+    void *new_items;
+    if (needed <= vec->capacity) {
+        return;
+    }
+    new_capacity = vec->capacity == 0 ? 8 : vec->capacity;
+    while (new_capacity < needed) {
+        if (new_capacity > SIZE_MAX / 2) {
+            new_capacity = needed;
+            break;
+        }
+        new_capacity *= 2;
+    }
+    if (vec->elem_size != 0 &&
+        new_capacity > SIZE_MAX / vec->elem_size) {
+        fputs("freya: out of memory\n", stderr);
+        exit(2);
+    }
+    new_items =
+        freya_arena_alloc(arena, new_capacity * vec->elem_size);
+    if (vec->items != NULL) {
+        memcpy(new_items, vec->items, vec->count * vec->elem_size);
+    }
+    vec->items = new_items;
+    vec->capacity = new_capacity;
+}
+
 void *freya_vec_push(FreyaArena *arena, FreyaVec *vec) {
     void *slot;
-    if (vec->count == vec->capacity) {
-        size_t new_capacity = vec->capacity == 0 ? 8 : vec->capacity * 2;
-        void *new_items =
-            freya_arena_alloc(arena, new_capacity * vec->elem_size);
-        if (vec->items != NULL) {
-            memcpy(new_items, vec->items, vec->count * vec->elem_size);
-        }
-        vec->items = new_items;
-        vec->capacity = new_capacity;
+    if (vec->count == SIZE_MAX) {
+        fputs("freya: out of memory\n", stderr);
+        exit(2);
     }
+    freya_vec_reserve(arena, vec, vec->count + 1);
     slot = (unsigned char *)vec->items + vec->count * vec->elem_size;
     vec->count++;
     memset(slot, 0, vec->elem_size);
     return slot;
+}
+
+void freya_vec_append(FreyaArena *arena, FreyaVec *vec,
+                      const void *items, size_t count) {
+    if (count > SIZE_MAX - vec->count) {
+        fputs("freya: out of memory\n", stderr);
+        exit(2);
+    }
+    freya_vec_reserve(arena, vec, vec->count + count);
+    if (count > 0) {
+        memcpy((unsigned char *)vec->items +
+                   vec->count * vec->elem_size,
+               items, count * vec->elem_size);
+    }
+    vec->count += count;
 }
 
 void *freya_vec_get(const FreyaVec *vec, size_t index) {

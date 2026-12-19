@@ -221,8 +221,33 @@ static void test_builtins_alias_const(void) {
                  "literal");
 }
 
+static void test_vec_append(void) {
+    FreyaArena *arena = freya_arena_new();
+    FreyaVec vec;
+    const char *text = "freya";
+    int values[20];
+    int i;
+    freya_vec_init(&vec, sizeof(char));
+    freya_vec_append(arena, &vec, text, 5);
+    freya_vec_append(arena, &vec, "", 0);
+    FREYA_VEC_PUSH(arena, &vec, char, '\0');
+    TEST_ASSERT_EQUAL_UINT(6, vec.count);
+    TEST_ASSERT_EQUAL_STRING("freya", (const char *)vec.items);
+    freya_vec_init(&vec, sizeof(int));
+    for (i = 0; i < 20; i++) values[i] = i * i;
+    freya_vec_append(arena, &vec, values, 3);
+    freya_vec_append(arena, &vec, values + 3, 17);
+    TEST_ASSERT_EQUAL_UINT(20, vec.count);
+    for (i = 0; i < 20; i++) {
+        TEST_ASSERT_EQUAL_INT(i * i,
+                              *(int *)freya_vec_get(&vec, (size_t)i));
+    }
+    freya_arena_free(arena);
+}
+
 int main(void) {
     UNITY_BEGIN();
+    RUN_TEST(test_vec_append);
     RUN_TEST(test_adapter_chains);
     RUN_TEST(test_adapter_laziness_and_infinite);
     RUN_TEST(test_option_result_methods);

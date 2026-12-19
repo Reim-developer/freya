@@ -71,6 +71,8 @@ typedef struct FreyaArena FreyaArena;
 
 FreyaArena *freya_arena_new(void);
 void freya_arena_free(FreyaArena *arena);
+/* Zero-initialized; exits the process on allocation failure or on
+   a size that overflows size_t arithmetic. */
 void *freya_arena_alloc(FreyaArena *arena, size_t size);
 char *freya_arena_strndup(FreyaArena *arena, const char *data, size_t length);
 char *freya_arena_strdup(FreyaArena *arena, const char *text);
@@ -86,6 +88,11 @@ typedef struct {
 
 void freya_vec_init(FreyaVec *vec, size_t elem_size);
 void *freya_vec_push(FreyaArena *arena, FreyaVec *vec);
+/* Appends count elements from items with one memcpy, growing the
+   buffer once. items must not point into the vector itself, since
+   growth abandons the old buffer. */
+void freya_vec_append(FreyaArena *arena, FreyaVec *vec,
+                      const void *items, size_t count);
 void *freya_vec_get(const FreyaVec *vec, size_t index);
 
 #define FREYA_VEC_PUSH(arena, vec, type, value)                                \
