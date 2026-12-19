@@ -1,0 +1,6 @@
+function main() -> void:
+	let name: string = "freya"
+	let n: int = 42
+	print("hello, {name}! n={n + 1}")
+	print("{{literal}} brace")
+end

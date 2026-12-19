@@ -1475,6 +1475,30 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
         }
         break;
     }
+    case FREYA_EXPR_INTERPOLATE: {
+        for (i = 0; i < expr->args.count; i++) {
+            FreyaExpr *inner =
+                *(FreyaExpr **)freya_vec_get(&expr->args, i);
+            FreyaType *inner_type =
+                freya_checker_check_expr(checker, inner, NULL);
+            if (inner_type->kind != FREYA_TYPE_INT &&
+                inner_type->kind != FREYA_TYPE_FLOAT &&
+                inner_type->kind != FREYA_TYPE_BOOL &&
+                inner_type->kind != FREYA_TYPE_STRING &&
+                inner_type->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, inner->span,
+                    "cannot interpolate a value of type %s; only "
+                    "int, float, bool, and string interpolate",
+                    freya_type_name(inner_type, name_buffer,
+                                    sizeof name_buffer));
+            }
+        }
+        result = freya_checker_make_type(checker, FREYA_TYPE_STRING,
+                                         expr->span);
+        break;
+    }
     case FREYA_EXPR_METHOD_CALL:
         result = check_method_call(checker, expr);
         break;

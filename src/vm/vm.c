@@ -1216,6 +1216,11 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_CALL_CORE_METHOD:
             freya_vm_call_core_method(vm, frame, chunk, span);
             break;
+        case FREYA_OPCODE_TO_STRING_INT:
+        case FREYA_OPCODE_TO_STRING_FLOAT:
+        case FREYA_OPCODE_TO_STRING_BOOL:
+            freya_vm_to_string(vm, opcode);
+            break;
         case FREYA_OPCODE_RETURN: {
             FreyaValue value = freya_vm_pop(vm);
             size_t i;

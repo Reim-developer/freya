@@ -13,6 +13,10 @@ typedef struct {
     size_t line_start;
     FreyaDiagList *diags;
     FreyaVec tokens;
+    /* Brace depth of each open string interpolation, innermost
+       last. A '}' at depth 0 resumes string scanning. */
+    int interp_depths[64];
+    size_t interp_count;
 } Lexer;
 
 static FreyaSpan span_at(const Lexer *lx, size_t offset, size_t length) {
@@ -155,13 +159,22 @@ static void lex_number(Lexer *lx) {
     FREYA_VEC_PUSH(lx->arena, &lx->tokens, FreyaToken, token);
 }
 
-static void lex_string(Lexer *lx) {
+/* Scans one string chunk. A fresh string starts at the opening
+   quote; a resumed chunk starts just after the '}' that closed an
+   interpolation. "{{" is a literal brace; a single '{' opens an
+   interpolation and ends the chunk with INTERP_START/INTERP_MID.
+   The closing quote ends it with STRING/INTERP_END. A single '}'
+   inside a chunk is literal text, as before interpolation existed. */
+static void lex_string_chunk(Lexer *lx, int resume) {
     size_t start = lx->pos;
     FreyaVec bytes;
     FreyaToken token;
+    FreyaTokenKind kind = resume ? FREYA_TOK_INTERP_END : FREYA_TOK_STRING;
     int closed = 0;
     freya_vec_init(&bytes, sizeof(char));
-    lx->pos++; /* opening quote */
+    if (!resume) {
+        lx->pos++; /* opening quote */
+    }
     while (lx->pos < lx->length) {
         char c = lx->source[lx->pos];
         if (c == '"') {
@@ -170,6 +183,29 @@ static void lex_string(Lexer *lx) {
             break;
         }
         if (c == '\n') {
+            break;
+        }
+        if (c == '{') {
+            if (lx->pos + 1 < lx->length &&
+                lx->source[lx->pos + 1] == '{') {
+                FREYA_VEC_PUSH(lx->arena, &bytes, char, '{');
+                lx->pos += 2;
+                continue;
+            }
+            if (lx->interp_count >=
+                sizeof lx->interp_depths / sizeof lx->interp_depths[0]) {
+                freya_diag_add(lx->arena, lx->diags,
+                               span_at(lx, lx->pos, 1),
+                               "string interpolation is nested too "
+                               "deeply");
+                FREYA_VEC_PUSH(lx->arena, &bytes, char, '{');
+                lx->pos++;
+                continue;
+            }
+            lx->pos++; /* { */
+            lx->interp_depths[lx->interp_count++] = 0;
+            kind = resume ? FREYA_TOK_INTERP_MID : FREYA_TOK_INTERP_START;
+            closed = 1;
             break;
         }
         if (c == '\\') {
@@ -206,7 +242,7 @@ static void lex_string(Lexer *lx) {
                        "unterminated string literal");
     }
     memset(&token, 0, sizeof token);
-    token.kind = FREYA_TOK_STRING;
+    token.kind = kind;
     token.span = span_at(lx, start, lx->pos - start);
     token.text = freya_arena_strndup(
         lx->arena, bytes.items == NULL ? "" : (const char *)bytes.items,
@@ -260,6 +296,7 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
     lx.line = 1;
     lx.line_start = 0;
     lx.diags = diags;
+    lx.interp_count = 0;
     freya_vec_init(&lx.tokens, sizeof(FreyaToken));
 
     if (!freya_source_is_clean(source, length, &bad_offset)) {
@@ -310,8 +347,22 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
             continue;
         }
         if (c == '"') {
-            lex_string(&lx);
+            lex_string_chunk(&lx, 0);
             continue;
+        }
+        if (lx.interp_count > 0 && c == '{') {
+            lx.interp_depths[lx.interp_count - 1]++;
+        }
+        if (lx.interp_count > 0 && c == '}') {
+            if (lx.interp_depths[lx.interp_count - 1] > 0) {
+                lx.interp_depths[lx.interp_count - 1]--;
+            } else {
+                /* Close the interpolation and resume the string. */
+                lx.interp_count--;
+                lx.pos++; /* } */
+                lex_string_chunk(&lx, 1);
+                continue;
+            }
         }
         for (i = 0; i < sizeof SYMBOLS / sizeof SYMBOLS[0]; i++) {
             size_t symbol_length = strlen(SYMBOLS[i].text);
@@ -339,6 +390,10 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
                            "unexpected byte 0x%02x", c);
         }
         lx.pos++;
+    }
+    if (lx.interp_count > 0) {
+        freya_diag_add(arena, diags, span_at(&lx, lx.pos, 0),
+                       "unterminated string interpolation");
     }
     push_token(&lx, FREYA_TOK_EOF, lx.pos, 0);
     result.tokens = lx.tokens;

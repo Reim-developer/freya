@@ -35,6 +35,7 @@ freya run examples/core.frey
 freya run examples/tuples.frey
 freya run examples/propagation.frey
 freya run examples/arguments.frey
+freya run examples/interpolation.frey
 ```
 
 `run` type-checks, compiles, and executes `main`;
@@ -77,6 +78,9 @@ ctest --test-dir build
   (`greet(punct: "?")`), and the last parameter may be variadic
   (`values: int...`, collected into an array). Function values
   always take every argument explicitly.
+- Strings interpolate scalar expressions: `"hello, {name}!
+  n={n + 1}"`, formatted as `print` formats them; `{{` is a
+  literal brace.
 - Closures: `fn(x: int) -> int => x + 1` or a block lambda ending in
   `end`. Named functions are values (`let f: fn(int) -> int = double`;
   generic functions need explicit type arguments, `identity<int>`).

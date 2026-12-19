@@ -17,6 +17,35 @@ static FreyaValue option_value(FreyaVm *vm, size_t enum_index, int some,
                             payload);
 }
 
+/* The one scalar formatting rule, shared by print and string
+   interpolation: int decimal, float %.15g, bool true/false. */
+static void format_scalar(const FreyaValue *value, char *buffer,
+                          size_t size) {
+    switch (value->kind) {
+    case FREYA_TYPE_INT:
+        snprintf(buffer, size, "%lld", (long long)value->int_value);
+        break;
+    case FREYA_TYPE_FLOAT:
+        snprintf(buffer, size, "%.15g", value->float_value);
+        break;
+    case FREYA_TYPE_BOOL:
+        snprintf(buffer, size, "%s", value->bool_value ? "true" : "false");
+        break;
+    default:
+        snprintf(buffer, size, "%s", "");
+        break;
+    }
+}
+
+void freya_vm_to_string(FreyaVm *vm, FreyaOpcode opcode) {
+    FreyaValue value = freya_vm_pop(vm);
+    char buffer[64];
+    (void)opcode; /* typed opcode; the value kind carries the format */
+    format_scalar(&value, buffer, sizeof buffer);
+    freya_value_release(value);
+    freya_vm_push(vm, freya_value_string(buffer, strlen(buffer)));
+}
+
 void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
                            FreyaSpan span) {
     FreyaValue args[2];
@@ -27,22 +56,13 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
     switch (builtin) {
     case FREYA_BUILTIN_PRINT: {
         FreyaValue value = args[0];
-        switch (value.kind) {
-        case FREYA_TYPE_INT:
-            fprintf(vm->out, "%lld\n", (long long)value.int_value);
-            break;
-        case FREYA_TYPE_FLOAT:
-            fprintf(vm->out, "%.15g\n", value.float_value);
-            break;
-        case FREYA_TYPE_BOOL:
-            fprintf(vm->out, "%s\n", value.bool_value ? "true" : "false");
-            break;
-        case FREYA_TYPE_STRING:
+        if (value.kind == FREYA_TYPE_STRING) {
             fwrite(value.string->data, 1, value.string->length, vm->out);
             fputc('\n', vm->out);
-            break;
-        default:
-            break;
+        } else {
+            char buffer[64];
+            format_scalar(&value, buffer, sizeof buffer);
+            fprintf(vm->out, "%s\n", buffer);
         }
         freya_value_release(value);
         freya_vm_push(vm, freya_value_void());

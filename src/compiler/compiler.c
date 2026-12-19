@@ -869,10 +869,40 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
     case FREYA_EXPR_MATCH:
         compile_match(compiler, expr->left, &expr->arms, 1, expr->span);
         break;
-    case FREYA_EXPR_INTERPOLATE:
-        compile_error(compiler, expr->span, "unsupported expression");
-        emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
+    case FREYA_EXPR_INTERPOLATE: {
+        /* Literal chunks and formatted values concatenate left to
+           right; each interpolated expression evaluates once, in
+           source order. */
+        FreyaInterpPart *first =
+            (FreyaInterpPart *)freya_vec_get(&expr->interp_parts, 0);
+        emit_constant(compiler,
+                      freya_value_string(first->text, first->length),
+                      expr->span);
+        for (i = 0; i < expr->args.count; i++) {
+            FreyaExpr *inner =
+                *(FreyaExpr **)freya_vec_get(&expr->args, i);
+            FreyaInterpPart *part = (FreyaInterpPart *)freya_vec_get(
+                &expr->interp_parts, i + 1);
+            compile_expr(compiler, inner);
+            if (inner->type->kind == FREYA_TYPE_INT) {
+                emit_op(compiler, FREYA_OPCODE_TO_STRING_INT, expr->span);
+            } else if (inner->type->kind == FREYA_TYPE_FLOAT) {
+                emit_op(compiler, FREYA_OPCODE_TO_STRING_FLOAT,
+                        expr->span);
+            } else if (inner->type->kind == FREYA_TYPE_BOOL) {
+                emit_op(compiler, FREYA_OPCODE_TO_STRING_BOOL, expr->span);
+            }
+            emit_op(compiler, FREYA_OPCODE_CONCAT, expr->span);
+            if (part->length > 0) {
+                emit_constant(
+                    compiler,
+                    freya_value_string(part->text, part->length),
+                    expr->span);
+                emit_op(compiler, FREYA_OPCODE_CONCAT, expr->span);
+            }
+        }
         break;
+    }
     case FREYA_EXPR_TRY: {
         /* Evaluate the operand once into a hidden local. Some/Ok
            yields the payload; None/Err constructs the enclosing

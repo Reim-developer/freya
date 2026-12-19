@@ -643,6 +643,35 @@ static FreyaExpr *parse_primary(Parser *parser) {
         expr->text = token->text;
         expr->text_length = token->text_length;
         return expr;
+    case FREYA_TOK_INTERP_START: {
+        expr = new_expr(parser, FREYA_EXPR_INTERPOLATE, token->span);
+        for (;;) {
+            const FreyaToken *chunk = advance(parser);
+            FreyaInterpPart part;
+            FreyaExpr *inner;
+            part.text = chunk->text;
+            part.length = chunk->text_length;
+            FREYA_VEC_PUSH(parser->arena, &expr->interp_parts,
+                           FreyaInterpPart, part);
+            if (chunk->kind == FREYA_TOK_INTERP_END) {
+                break;
+            }
+            skip_newlines(parser);
+            parser->depth++;
+            inner = parse_expr(parser);
+            parser->depth--;
+            FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *,
+                           inner);
+            skip_newlines(parser);
+            if (!check(parser, FREYA_TOK_INTERP_MID) &&
+                !check(parser, FREYA_TOK_INTERP_END)) {
+                expect(parser, FREYA_TOK_INTERP_END,
+                       "'}' to close the string interpolation");
+                break;
+            }
+        }
+        return expr;
+    }
     case FREYA_TOK_LPAREN: {
         FreyaSpan span = advance(parser)->span;
         skip_newlines(parser);
