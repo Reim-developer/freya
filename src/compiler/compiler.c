@@ -389,6 +389,7 @@ static FreyaOpcode binary_opcode(FreyaOp op, const FreyaType *left_type,
             return FREYA_OPCODE_IN_RANGE;
         }
         switch (right_type->elem->kind) {
+        case FREYA_TYPE_TUPLE: return FREYA_OPCODE_CONTAINS_TUPLE;
         case FREYA_TYPE_FLOAT: return FREYA_OPCODE_CONTAINS_FLOAT;
         case FREYA_TYPE_BOOL: return FREYA_OPCODE_CONTAINS_BOOL;
         case FREYA_TYPE_STRING: return FREYA_OPCODE_CONTAINS_STRING;
@@ -404,6 +405,8 @@ static FreyaOpcode binary_opcode(FreyaOp op, const FreyaType *left_type,
                                           ? FREYA_OPCODE_EQ_ENUM
                                     : kind == FREYA_TYPE_RANGE
                                           ? FREYA_OPCODE_EQ_RANGE
+                                    : kind == FREYA_TYPE_TUPLE
+                                          ? FREYA_OPCODE_EQ_TUPLE
                                           : FREYA_OPCODE_EQ_INT;
     case FREYA_OP_NE:
         return is_string ? FREYA_OPCODE_NE_STRING
@@ -413,6 +416,8 @@ static FreyaOpcode binary_opcode(FreyaOp op, const FreyaType *left_type,
                                           ? FREYA_OPCODE_NE_ENUM
                                     : kind == FREYA_TYPE_RANGE
                                           ? FREYA_OPCODE_NE_RANGE
+                                    : kind == FREYA_TYPE_TUPLE
+                                          ? FREYA_OPCODE_NE_TUPLE
                                           : FREYA_OPCODE_NE_INT;
     case FREYA_OP_LT:
         return is_string ? FREYA_OPCODE_LT_STRING
@@ -735,17 +740,30 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
         break;
     case FREYA_EXPR_FIELD: {
         const FreyaStructDecl *decl = NULL;
-        int index = find_struct_index(compiler, expr->left->type->struct_name);
+        int index = expr->left->type->kind == FREYA_TYPE_TUPLE
+                        ? -1
+                        : find_struct_index(compiler,
+                                            expr->left->type->struct_name);
         if (index >= 0) {
             decl = compiler->compiled->structs[index];
         }
         compile_expr(compiler, expr->left);
         emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, expr->span);
         emit_u16(compiler,
-                 decl != NULL ? field_index(decl, expr->text) : 0,
+                 expr->text == NULL
+                     ? expr->variant_index
+                     : decl != NULL ? field_index(decl, expr->text) : 0,
                  expr->span);
         break;
     }
+    case FREYA_EXPR_TUPLE:
+        for (i = 0; i < expr->args.count; i++) {
+            compile_expr(compiler,
+                         *(FreyaExpr **)freya_vec_get(&expr->args, i));
+        }
+        emit_op(compiler, FREYA_OPCODE_BUILD_TUPLE, expr->span);
+        emit_u16(compiler, expr->args.count, expr->span);
+        break;
     case FREYA_EXPR_ARRAY_LITERAL:
         for (i = 0; i < expr->args.count; i++) {
             compile_expr(compiler,
@@ -837,6 +855,11 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
     case FREYA_EXPR_MATCH:
         compile_match(compiler, expr->left, &expr->arms, 1, expr->span);
         break;
+    case FREYA_EXPR_TRY:
+    case FREYA_EXPR_INTERPOLATE:
+        compile_error(compiler, expr->span, "unsupported expression");
+        emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
+        break;
     case FREYA_EXPR_METHOD_CALL: {
         int index;
         if (expr->core_method >= 0) {
@@ -914,11 +937,15 @@ static size_t collect_path(Compiler *compiler, FreyaStmt *stmt,
         step.field = 0;
         step.index = step.is_index ? target->right : NULL;
         if (!step.is_index) {
-            int index =
-                find_struct_index(compiler, target->left->type->struct_name);
-            if (index >= 0) {
-                step.field = field_index(compiler->compiled->structs[index],
-                                         target->text);
+            if (target->text == NULL) {
+                step.field = target->variant_index;
+            } else {
+                int index = find_struct_index(
+                    compiler, target->left->type->struct_name);
+                if (index >= 0) {
+                    step.field = field_index(
+                        compiler->compiled->structs[index], target->text);
+                }
             }
         }
         steps[step_count++] = step;
@@ -1062,6 +1089,30 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
     case FREYA_STMT_LET:
     case FREYA_STMT_VAR: {
         size_t slot;
+        if (stmt->bindings.count > 0) {
+            size_t hidden;
+            size_t b;
+            compile_expr(compiler, stmt->expr);
+            hidden = declare_local(compiler, NULL);
+            emit_store_local(compiler, hidden, stmt->span);
+            for (b = 0; b < stmt->bindings.count; b++) {
+                FreyaBinding *binding =
+                    (FreyaBinding *)freya_vec_get(&stmt->bindings, b);
+                size_t binding_slot;
+                if (binding->name == NULL) {
+                    continue;
+                }
+                emit_load_local(compiler, hidden, stmt->span);
+                emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, stmt->span);
+                emit_u16(compiler, b, stmt->span);
+                if (stmt->kind == FREYA_STMT_VAR && binding->is_captured) {
+                    emit_op(compiler, FREYA_OPCODE_MAKE_CELL, stmt->span);
+                }
+                binding_slot = declare_local(compiler, binding->name);
+                emit_store_local(compiler, binding_slot, stmt->span);
+            }
+            break;
+        }
         if (stmt->kind == FREYA_STMT_VAR &&
             stmt->expr->kind == FREYA_EXPR_LAMBDA) {
             slot = declare_local(compiler, stmt->name);

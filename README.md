@@ -32,6 +32,7 @@ freya run examples/iterators.frey
 freya run examples/closures.frey
 freya run examples/adapters.frey
 freya run examples/core.frey
+freya run examples/tuples.frey
 ```
 
 `run` type-checks, compiles, and executes `main`;
@@ -55,7 +56,9 @@ ctest --test-dir build
   `range`, arrays `T[]`, function types `fn(int) -> int`, lazy
   `Iterator<T>`, user `struct` types, and user `enum` types with
   payload variants. `Option<T>`, `Result<T, E>`, and
-  `Pair<A, B>` are builtin. An array of functions is written
+  `Pair<A, B>` are builtin. Tuples `(int, string)` are general:
+  numeric index `pair.0`, destructuring
+  `let (q: int, r: int) = divmod(17, 5)`. An array of functions is written
   `(fn(int) -> int)[]`. `void` is an ordinary type, valid as a
   function return type.
 - Generics: `struct Box<T>:`, `enum Shape<T>:`, `impl<T> Repeat<T>:`,

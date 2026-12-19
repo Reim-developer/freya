@@ -163,6 +163,16 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr) {
 }
 
 static int scalar_equality(FreyaType *type) {
+    size_t i;
+    if (type->kind == FREYA_TYPE_TUPLE) {
+        for (i = 0; i < type->params.count; i++) {
+            if (!scalar_equality(
+                    *(FreyaType **)freya_vec_get(&type->params, i))) {
+                return 0;
+            }
+        }
+        return 1;
+    }
     return type->kind == FREYA_TYPE_INT || type->kind == FREYA_TYPE_FLOAT ||
            type->kind == FREYA_TYPE_BOOL || type->kind == FREYA_TYPE_STRING ||
            type->kind == FREYA_TYPE_RANGE || type->kind == FREYA_TYPE_ENUM;

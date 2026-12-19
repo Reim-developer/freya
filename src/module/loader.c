@@ -734,7 +734,8 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             expr->text = qualified_name(rewrite->loader, rewrite->module, expr->text);
         }
     }
-    if (expr->kind == FREYA_EXPR_FIELD && expr->left != NULL &&
+    if (expr->kind == FREYA_EXPR_FIELD && expr->text != NULL &&
+        expr->left != NULL &&
         expr->left->kind == FREYA_EXPR_NAME &&
         !rewrite_is_local(rewrite, expr->left->text) &&
         find_import(rewrite, expr->left->text) != NULL) {
@@ -763,7 +764,15 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
         rewrite_type(rewrite, *(FreyaType **)freya_vec_get(&stmt->type_args, i));
     }
     if (stmt->kind == FREYA_STMT_LET || stmt->kind == FREYA_STMT_VAR) {
-        if (stmt->kind == FREYA_STMT_VAR && stmt->expr != NULL &&
+        if (stmt->bindings.count > 0) {
+            rewrite_expr(rewrite, stmt->expr);
+            for (i = 0; i < stmt->bindings.count; i++) {
+                FreyaBinding *binding =
+                    (FreyaBinding *)freya_vec_get(&stmt->bindings, i);
+                rewrite_type(rewrite, binding->type);
+                rewrite_push_local(rewrite, binding->name);
+            }
+        } else if (stmt->kind == FREYA_STMT_VAR && stmt->expr != NULL &&
             stmt->expr->kind == FREYA_EXPR_LAMBDA) {
             rewrite_push_local(rewrite, stmt->name);
             rewrite_expr(rewrite, stmt->expr);

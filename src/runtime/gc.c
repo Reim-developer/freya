@@ -60,6 +60,11 @@ static void visit_value_edges(const FreyaValue *value, EdgeVisit visit,
             visit_value_edges(&value->struct_fields[i], visit, context);
         }
     }
+    if (value->kind == FREYA_TYPE_TUPLE) {
+        for (i = 0; i < value->tuple_length; i++) {
+            visit_value_edges(&value->tuple_fields[i], visit, context);
+        }
+    }
     if (value->kind == FREYA_TYPE_ENUM) {
         visit_value_edges(value->enum_payload, visit, context);
     }
@@ -141,6 +146,13 @@ static void collect_value_contents(FreyaValue value) {
         }
         cycle_objects_collected++;
         freya_runtime_free_object(value.struct_fields);
+    }
+    if (value.kind == FREYA_TYPE_TUPLE) {
+        for (i = 0; i < value.tuple_length; i++) {
+            collect_value_contents(value.tuple_fields[i]);
+        }
+        cycle_objects_collected++;
+        freya_runtime_free_object(value.tuple_fields);
     }
     if (value.kind == FREYA_TYPE_ENUM) {
         collect_value_contents(*value.enum_payload);

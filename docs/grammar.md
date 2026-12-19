@@ -29,12 +29,14 @@ enum        = "enum" ident [ type-params ] ":"
 impl        = "impl" [ type-params ] type ":"
               { function } "end" ;
 type        = base-type { "[" "]" } ;
+tuple-type  = "(" type "," [ type { "," type } [ "," ] ] ")" ;
 base-type   = "void" | "int" | "float" | "bool" | "string" | "range"
             | ident [ type-args ]
             | ident "." ident [ type-args ]
             | "fn" "(" [ type { "," type } ] ")" "->" type
             | "Iterator" "<" type ">"
-            | "(" type ")" ;
+            | "(" type ")"
+            | tuple-type ;
 type-args   = "<" type { "," type } ">" ;
 ```
 
@@ -149,8 +151,12 @@ block     = { statement } ;
 statement = let | var | assign | compound | incdec | expr-stmt
           | if | while | for | match-stmt
           | "break" | "continue" | return ;
-let       = "let" ident ":" type "=" expr ;
-var       = "var" ident ":" type "=" expr ;
+let       = "let" ident ":" type "=" expr
+          | "let" "(" bindings ")" "=" expr ;
+var       = "var" ident ":" type "=" expr
+          | "var" "(" bindings ")" "=" expr ;
+bindings  = binding { "," binding } [ "," ] ;
+binding   = ident ":" type | "_" ;
 assign    = target "=" expr ;
 compound  = target compound-op expr ;
 compound-op = "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^="
@@ -226,7 +232,8 @@ primary     = int-literal | float-literal | string-literal
               { "," pattern "=>" expr } "}"
             | "[" [ expr { "," expr } ] "]"
             | lambda
-            | "(" expr ")" ;
+            | "(" expr ")"
+            | "(" expr "," [ expr { "," expr } [ "," ] ] ")" ;
 lambda      = "fn" "(" [ params ] ")" "->" type
               ( "=>" expr | ":" block "end" ) ;
 field-inits = ident ":" expr { "," ident ":" expr } ;
@@ -396,6 +403,47 @@ end
 - Enum values copy by value like structs; the payload is retained
   and released with the enum value. Cycles through an enum payload
   inside an array are collected like any other cycle.
+
+## Tuples and destructuring
+
+```text
+function divmod(a: int, b: int) -> (int, int):
+	return (a / b, a % b)
+end
+
+function main() -> void:
+	let pair: (int, string) = (42, "freya")
+	print(pair.0)
+	let (q: int, r: int) = divmod(17, 5)
+	print(q + r)
+end
+```
+
+- A tuple type is `(A, B)` with at least one element; a
+  one-element tuple is written `(A,)` and `(a,)`. There is no
+  zero-element tuple: `void` is that type. Parentheses without a
+  comma group as before.
+- Elements are read by numeric index: `pair.0`, `pair.1`. The
+  index is a compile-time constant checked against the tuple
+  arity; there are no named tuple fields and no dynamic tuple
+  indexing. Nested indexes chain: `nested.0.1`.
+- Tuples copy by value like structs. Assignment through an index
+  (`point.0 = 10`, `point.1 += 20`) requires a `var` root, exactly
+  like a struct field. An array of tuples is `(int, string)[]`.
+- Destructuring binds every element at once:
+  `let (q: int, r: int) = divmod(17, 5)`. Binding types are
+  required and must match the element types; the binding count
+  must equal the tuple arity. `_` discards an element and needs no
+  type. `var` destructuring makes every named binding mutable.
+  Destructuring is not nested: a binding is a name, not a pattern.
+  The initializer evaluates once, before any binding is declared,
+  so bindings cannot refer to each other.
+- Tuple equality (`==`, `!=`) and array membership compare
+  element-wise when every element type supports equality,
+  recursively. Tuples have no ordering, arithmetic, or `print`
+  form; print the elements.
+- A struct must not contain itself by value through a tuple
+  element, exactly as through a direct field.
 
 ## Methods and the iterator protocol
 
@@ -568,9 +616,6 @@ or `for` pulls elements.
 - String interpolation: concatenation with `+` and explicit
   conversion is the one form; interpolation would need a formatting
   language inside literals.
-- Tuples and destructuring: `Pair<A, B>` covers the two-value case
-  with named fields; general tuples would need a second aggregate
-  type beside structs.
 - Default, named, and variadic arguments: every call passes every
   argument explicitly, matching the explicit-semantics rule.
 - Traits and constraints beyond the structural iterator protocol,

@@ -187,6 +187,18 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
         freya_checker_validate_type(checker, type->elem, 0, context);
         return;
     }
+    if (type->kind == FREYA_TYPE_TUPLE) {
+        if (type->params.count == 0) {
+            freya_checker_diag(checker, type->span,
+                               "tuple type must have at least one element");
+        }
+        for (i = 0; i < type->params.count; i++) {
+            freya_checker_validate_type(
+                checker, *(FreyaType **)freya_vec_get(&type->params, i), 0,
+                "a tuple element");
+        }
+        return;
+    }
     if (type->kind == FREYA_TYPE_STRUCT && type->struct_name != NULL &&
         type->type_args.count == 0) {
         size_t a;
@@ -462,6 +474,69 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
     case FREYA_STMT_LET:
     case FREYA_STMT_VAR: {
         FreyaType *actual;
+        if (stmt->bindings.count > 0) {
+            FreyaType *expected = NULL;
+            int all_named = 1;
+            for (i = 0; i < stmt->bindings.count; i++) {
+                FreyaBinding *binding =
+                    (FreyaBinding *)freya_vec_get(&stmt->bindings, i);
+                if (binding->name == NULL) {
+                    all_named = 0;
+                } else {
+                    freya_checker_validate_type(checker, binding->type, 0,
+                                                "a variable");
+                }
+            }
+            if (all_named) {
+                expected = freya_checker_make_type(
+                    checker, FREYA_TYPE_TUPLE, stmt->span);
+                for (i = 0; i < stmt->bindings.count; i++) {
+                    FreyaBinding *binding =
+                        (FreyaBinding *)freya_vec_get(&stmt->bindings, i);
+                    FREYA_VEC_PUSH(checker->arena, &expected->params,
+                                   FreyaType *, binding->type);
+                }
+            }
+            actual = freya_checker_check_expr(checker, stmt->expr, expected);
+            if (actual->kind != FREYA_TYPE_TUPLE &&
+                actual->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, stmt->expr->span,
+                    "destructuring requires a tuple value, found %s",
+                    freya_type_name(actual, name_buffer,
+                                    sizeof name_buffer));
+            } else if (actual->kind == FREYA_TYPE_TUPLE &&
+                       actual->params.count != stmt->bindings.count) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, stmt->span,
+                    "destructuring %zu binding(s) from a tuple of %zu "
+                    "element(s) (%s): arity mismatch",
+                    stmt->bindings.count, actual->params.count,
+                    freya_type_name(actual, name_buffer,
+                                    sizeof name_buffer));
+            }
+            for (i = 0; i < stmt->bindings.count; i++) {
+                FreyaBinding *binding =
+                    (FreyaBinding *)freya_vec_get(&stmt->bindings, i);
+                if (binding->name == NULL) {
+                    continue;
+                }
+                if (actual->kind == FREYA_TYPE_TUPLE &&
+                    i < actual->params.count) {
+                    freya_checker_expect_type(
+                        checker, binding->span, binding->type,
+                        *(FreyaType **)freya_vec_get(&actual->params, i),
+                        "destructured element type mismatch");
+                }
+                freya_checker_declare_symbol_flag(
+                    checker, binding->name, binding->type,
+                    stmt->kind == FREYA_STMT_VAR, binding->span,
+                    &binding->is_captured);
+            }
+            return 0;
+        }
         int recursive = stmt->kind == FREYA_STMT_VAR &&
                         stmt->expr->kind == FREYA_EXPR_LAMBDA;
         freya_checker_validate_type(checker, stmt->declared, 0, "a variable");
@@ -740,6 +815,37 @@ int freya_checker_check_block(FreyaChecker *checker, FreyaVec *body) {
     return definitely_returns;
 }
 
+static int struct_cycle(FreyaChecker *checker, const FreyaStructDecl *decl,
+                        FreyaVec *stack);
+
+/* By-value containment through struct fields and tuple elements.
+   Arrays, enums (heap payload), and function values break the
+   chain: their storage is not inline. */
+static int type_contains_struct(FreyaChecker *checker, const FreyaType *type,
+                                FreyaVec *stack) {
+    size_t i;
+    if (type == NULL) {
+        return 0;
+    }
+    if (type->kind == FREYA_TYPE_TUPLE) {
+        for (i = 0; i < type->params.count; i++) {
+            if (type_contains_struct(
+                    checker,
+                    *(FreyaType *const *)freya_vec_get(&type->params, i),
+                    stack)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if (type->kind == FREYA_TYPE_STRUCT) {
+        const FreyaStructDecl *inner =
+            freya_checker_find_struct(checker, type->struct_name);
+        return inner != NULL && struct_cycle(checker, inner, stack);
+    }
+    return 0;
+}
+
 /* Detects struct types that contain themselves by value. */
 static int struct_cycle(FreyaChecker *checker, const FreyaStructDecl *decl,
                         FreyaVec *stack) {
@@ -753,13 +859,9 @@ static int struct_cycle(FreyaChecker *checker, const FreyaStructDecl *decl,
     for (i = 0; i < decl->fields.count; i++) {
         const FreyaStructField *field =
             (const FreyaStructField *)freya_vec_get(&decl->fields, i);
-        if (field->type->kind == FREYA_TYPE_STRUCT) {
-            const FreyaStructDecl *inner =
-                freya_checker_find_struct(checker, field->type->struct_name);
-            if (inner != NULL && struct_cycle(checker, inner, stack)) {
-                stack->count--;
-                return 1;
-            }
+        if (type_contains_struct(checker, field->type, stack)) {
+            stack->count--;
+            return 1;
         }
     }
     stack->count--;

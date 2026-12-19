@@ -182,6 +182,8 @@ static void store_path(Vm *vm, Frame *frame, const FreyaChunk *chunk,
                 } else {
                     slot = &slot->array->items[index.int_value];
                 }
+            } else if (slot->kind == FREYA_TYPE_TUPLE) {
+                slot = &slot->tuple_fields[field];
             } else {
                 slot = &slot->struct_fields[field];
             }
@@ -535,6 +537,19 @@ int freya_vm_scalar_equal(const FreyaValue *left,
                left->enum_variant == right->enum_variant &&
                freya_vm_scalar_equal(left->enum_payload,
                                    right->enum_payload);
+    case FREYA_TYPE_TUPLE: {
+        size_t i;
+        if (left->tuple_length != right->tuple_length) {
+            return 0;
+        }
+        for (i = 0; i < left->tuple_length; i++) {
+            if (!freya_vm_scalar_equal(&left->tuple_fields[i],
+                                       &right->tuple_fields[i])) {
+                return 0;
+            }
+        }
+        return 1;
+    }
     default:
         return 0;
     }
@@ -547,10 +562,13 @@ static inline void exec_comparison(Vm *vm, FreyaOpcode opcode) {
     if (opcode == FREYA_OPCODE_EQ_ENUM ||
         opcode == FREYA_OPCODE_NE_ENUM ||
         opcode == FREYA_OPCODE_EQ_RANGE ||
-        opcode == FREYA_OPCODE_NE_RANGE) {
+        opcode == FREYA_OPCODE_NE_RANGE ||
+        opcode == FREYA_OPCODE_EQ_TUPLE ||
+        opcode == FREYA_OPCODE_NE_TUPLE) {
         int equal = freya_vm_scalar_equal(&left, &right);
         outcome = (opcode == FREYA_OPCODE_EQ_ENUM ||
-                   opcode == FREYA_OPCODE_EQ_RANGE)
+                   opcode == FREYA_OPCODE_EQ_RANGE ||
+                   opcode == FREYA_OPCODE_EQ_TUPLE)
                       ? equal
                       : !equal;
         freya_value_release(left);
@@ -748,6 +766,18 @@ static inline void exec_build_struct(Vm *vm, Frame *frame,
             freya_vm_push(vm, value);
 }
 
+static inline void exec_build_tuple(Vm *vm, Frame *frame,
+                                    const FreyaChunk *chunk) {
+    uint16_t count = freya_vm_read_u16(chunk, &frame->ip);
+    FreyaValue tuple = freya_value_tuple(count);
+    size_t i;
+    for (i = 0; i < count; i++) {
+        tuple.tuple_fields[i] = vm->stack[vm->stack_count - count + i];
+    }
+    vm->stack_count -= count;
+    freya_vm_push(vm, tuple);
+}
+
 static inline void exec_index_load(Vm *vm, FreyaSpan span) {
             FreyaValue index = freya_vm_pop(vm);
             FreyaValue base = freya_vm_pop(vm);
@@ -792,8 +822,9 @@ static inline void exec_field_load(Vm *vm, Frame *frame,
                                    const FreyaChunk *chunk) {
             uint16_t field = freya_vm_read_u16(chunk, &frame->ip);
             FreyaValue base = freya_vm_pop(vm);
-            FreyaValue value =
-                freya_value_retain(base.struct_fields[field]);
+            FreyaValue value = freya_value_retain(
+                base.kind == FREYA_TYPE_TUPLE ? base.tuple_fields[field]
+                                              : base.struct_fields[field]);
             freya_value_release(base);
             freya_vm_push(vm, value);
 }
@@ -1039,6 +1070,7 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_CONTAINS_STRING:
         case FREYA_OPCODE_CONTAINS_ENUM:
         case FREYA_OPCODE_CONTAINS_RANGE:
+        case FREYA_OPCODE_CONTAINS_TUPLE:
         case FREYA_OPCODE_SUBSTRING:
         case FREYA_OPCODE_IN_RANGE:
             exec_contains(vm, opcode);
@@ -1126,6 +1158,8 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_NE_ENUM:
         case FREYA_OPCODE_EQ_RANGE:
         case FREYA_OPCODE_NE_RANGE:
+        case FREYA_OPCODE_EQ_TUPLE:
+        case FREYA_OPCODE_NE_TUPLE:
             exec_comparison(vm, opcode);
             break;
         case FREYA_OPCODE_JUMP: {
@@ -1226,6 +1260,9 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
             break;
         case FREYA_OPCODE_BUILD_STRUCT:
             exec_build_struct(vm, frame, chunk);
+            break;
+        case FREYA_OPCODE_BUILD_TUPLE:
+            exec_build_tuple(vm, frame, chunk);
             break;
         case FREYA_OPCODE_INDEX_LOAD:
             exec_index_load(vm, span);

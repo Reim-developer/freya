@@ -108,7 +108,11 @@
     X(CALL_VALUE, U16)                                                        \
     X(MAKE_ITERATOR, ITERATOR)                                                \
     X(ITER_NEXT, U16)                                                         \
-    X(CALL_CORE_METHOD, CORE_METHOD)
+    X(CALL_CORE_METHOD, CORE_METHOD)                                         \
+    X(BUILD_TUPLE, U16)                                                       \
+    X(EQ_TUPLE, NONE)                                                         \
+    X(NE_TUPLE, NONE)                                                         \
+    X(CONTAINS_TUPLE, NONE)
 
 typedef enum {
 #define FREYA_OPCODE_ENUM(name, operand) FREYA_OPCODE_##name,

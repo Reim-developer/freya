@@ -129,6 +129,20 @@ FreyaValue freya_value_struct(const FreyaStructDecl *decl) {
     return value;
 }
 
+FreyaValue freya_value_tuple(size_t length) {
+    FreyaValue value = freya_value_void();
+    size_t i;
+    value.kind = FREYA_TYPE_TUPLE;
+    value.tuple_length = length;
+    value.tuple_fields = (FreyaValue *)runtime_xmalloc(
+        (length == 0 ? 1 : length) * sizeof(FreyaValue));
+    for (i = 0; i < length; i++) {
+        value.tuple_fields[i] = freya_value_void();
+    }
+    freya_gc_on_allocation();
+    return value;
+}
+
 FreyaValue freya_value_enum(const FreyaEnumDecl *decl, size_t variant,
                             FreyaValue payload) {
     FreyaValue value = freya_value_void();
@@ -173,6 +187,15 @@ FreyaValue freya_value_retain(FreyaValue value) {
         return freya_value_enum(value.enum_decl, value.enum_variant,
                                 freya_value_retain(*value.enum_payload));
     }
+    if (value.kind == FREYA_TYPE_TUPLE) {
+        FreyaValue copy = freya_value_tuple(value.tuple_length);
+        size_t i;
+        for (i = 0; i < value.tuple_length; i++) {
+            copy.tuple_fields[i] =
+                freya_value_retain(value.tuple_fields[i]);
+        }
+        return copy;
+    }
     if (value.kind == FREYA_TYPE_STRUCT) {
         FreyaValue copy = freya_value_struct(value.struct_decl);
         size_t i;
@@ -213,6 +236,13 @@ void freya_value_release(FreyaValue value) {
             freya_value_release(value.struct_fields[i]);
         }
         runtime_free(value.struct_fields);
+        return;
+    }
+    if (value.kind == FREYA_TYPE_TUPLE) {
+        for (i = 0; i < value.tuple_length; i++) {
+            freya_value_release(value.tuple_fields[i]);
+        }
+        runtime_free(value.tuple_fields);
         return;
     }
     if (value.kind == FREYA_TYPE_ENUM) {

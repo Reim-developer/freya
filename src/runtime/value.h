@@ -55,6 +55,10 @@ typedef struct FreyaValue {
             struct FreyaValue *struct_fields; /* owned, struct only */
         };
         struct {
+            size_t tuple_length;
+            struct FreyaValue *tuple_fields; /* owned, tuple only */
+        };
+        struct {
             const FreyaEnumDecl *enum_decl;
             size_t enum_variant;
             struct FreyaValue *enum_payload; /* owned slot, enum only */
@@ -101,6 +105,7 @@ FreyaValue freya_value_string_concat(const FreyaValue *left,
                                      const FreyaValue *right);
 FreyaValue freya_value_array(size_t length); /* elements are void */
 FreyaValue freya_value_struct(const FreyaStructDecl *decl);
+FreyaValue freya_value_tuple(size_t length); /* elements are void */
 FreyaValue freya_value_enum(const FreyaEnumDecl *decl, size_t variant,
                             FreyaValue payload); /* takes payload */
 FreyaValue freya_value_range(int64_t start, int64_t end, int inclusive);

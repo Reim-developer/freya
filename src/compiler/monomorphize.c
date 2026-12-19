@@ -43,14 +43,16 @@ static size_t type_depth(const FreyaType *type) {
         type->kind == FREYA_TYPE_ITERATOR) {
         return 1 + type_depth(type->elem);
     }
-    if (type->kind == FREYA_TYPE_FUNCTION) {
+    if (type->kind == FREYA_TYPE_FUNCTION ||
+        type->kind == FREYA_TYPE_TUPLE) {
         size_t j;
         for (j = 0; j < type->params.count; j++) {
             size_t depth = type_depth(
                 *(FreyaType *const *)freya_vec_get(&type->params, j));
             if (depth > deepest) deepest = depth;
         }
-        if (type_depth(type->return_type) > deepest) {
+        if (type->return_type != NULL &&
+            type_depth(type->return_type) > deepest) {
             deepest = type_depth(type->return_type);
         }
         return 1 + deepest;
@@ -106,6 +108,16 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
         append_text(mono, buffer, "Iterator<");
         append_type_name(mono, buffer, type->elem);
         append_text(mono, buffer, ">");
+        return;
+    case FREYA_TYPE_TUPLE:
+        append_text(mono, buffer, "(");
+        for (i = 0; i < type->params.count; i++) {
+            if (i > 0) append_text(mono, buffer, ",");
+            append_type_name(mono, buffer,
+                *(FreyaType *const *)freya_vec_get(&type->params, i));
+        }
+        if (type->params.count == 1) append_text(mono, buffer, ",");
+        append_text(mono, buffer, ")");
         return;
     case FREYA_TYPE_FUNCTION:
         append_text(mono, buffer, "fn(");
@@ -314,6 +326,21 @@ static FreyaExpr *clone_expr(Mono *mono, const FreyaExpr *expr,
     freya_vec_init(&result->type_args, sizeof(FreyaType *));
     freya_vec_init(&result->arms, sizeof(FreyaMatchArm));
     freya_vec_init(&result->captures, sizeof(FreyaCapture));
+    freya_vec_init(&result->arg_names, sizeof(const char *));
+    freya_vec_init(&result->interp_parts, sizeof(FreyaInterpPart));
+    for (i = 0; i < expr->arg_names.count; i++) {
+        FREYA_VEC_PUSH(mono->arena, &result->arg_names, const char *,
+                       *(const char **)freya_vec_get(&expr->arg_names, i));
+    }
+    for (i = 0; i < expr->interp_parts.count; i++) {
+        FREYA_VEC_PUSH(mono->arena, &result->interp_parts, FreyaInterpPart,
+                       *(FreyaInterpPart *)freya_vec_get(
+                           &expr->interp_parts, i));
+    }
+    if (expr->try_return != NULL) {
+        result->try_return =
+            clone_type(mono, expr->try_return, params, args);
+    }
     for (i = 0; i < expr->captures.count; i++) {
         FreyaCapture capture =
             *(FreyaCapture *)freya_vec_get(&expr->captures, i);
@@ -392,6 +419,16 @@ static FreyaStmt *clone_stmt(Mono *mono, const FreyaStmt *stmt,
     freya_vec_init(&result->body, sizeof(FreyaStmt *));
     freya_vec_init(&result->arms, sizeof(FreyaMatchArm));
     freya_vec_init(&result->type_args, sizeof(FreyaType *));
+    freya_vec_init(&result->bindings, sizeof(FreyaBinding));
+    for (i = 0; i < stmt->bindings.count; i++) {
+        FreyaBinding binding =
+            *(FreyaBinding *)freya_vec_get(&stmt->bindings, i);
+        if (binding.type != NULL) {
+            binding.type = clone_type(mono, binding.type, params, args);
+        }
+        FREYA_VEC_PUSH(mono->arena, &result->bindings, FreyaBinding,
+                       binding);
+    }
     if (stmt->declared != NULL) {
         result->declared = clone_type(mono, stmt->declared, params, args);
     }
@@ -495,6 +532,7 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
         return;
     }
     rewrite_type(mono, expr->type, file);
+    rewrite_type(mono, expr->try_return, file);
     for (i = 0; i < expr->captures.count; i++) {
         rewrite_type(mono,
                      ((FreyaCapture *)freya_vec_get(&expr->captures, i))->type,
@@ -636,6 +674,12 @@ static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
     size_t i;
     size_t j;
     rewrite_type(mono, stmt->declared, file);
+    for (i = 0; i < stmt->bindings.count; i++) {
+        rewrite_type(mono,
+                     ((FreyaBinding *)freya_vec_get(&stmt->bindings, i))
+                         ->type,
+                     file);
+    }
     if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER &&
         stmt->declared != NULL) {
         size_t index = 0;

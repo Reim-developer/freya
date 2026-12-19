@@ -72,7 +72,7 @@ on the right.
 | POW_FLOAT | | `float float -> float` | C `pow`. |
 | FLOOR_DIV_INT, FLOOR_DIV_FLOAT | | `number number -> number` | Floor division; zero divisor is a runtime error. |
 | REPEAT_STRING | | `string int -> string` or `int string -> string` | String repeat; negative count or a result over 64 MiB is a runtime error. |
-| CONTAINS_INT, CONTAINS_FLOAT, CONTAINS_BOOL, CONTAINS_STRING, CONTAINS_ENUM, CONTAINS_RANGE | | `element array -> bool` | Array membership by scalar, enum, or range equality. |
+| CONTAINS_INT, CONTAINS_FLOAT, CONTAINS_BOOL, CONTAINS_STRING, CONTAINS_ENUM, CONTAINS_RANGE, CONTAINS_TUPLE | | `element array -> bool` | Array membership by scalar, enum, or range equality. |
 | SUBSTRING | | `string string -> bool` | Byte-wise substring test. |
 | IN_RANGE | | `int range -> bool` | Range membership. |
 | SLICE_ARRAY, SLICE_STRING | u8 flags | `value int int -> value` | Copy a slice; flags mark omitted bounds. Out-of-range bounds are a runtime error, never clamped. |
@@ -90,6 +90,9 @@ on the right.
 | CALL_VALUE | u16 argc | `closure arg... -> value` | Call a closure; captures become locals after the parameters. |
 | MAKE_ITERATOR | u8 source kind, u16 aux | `source -> iterator` | Wrap an array, string, range, or user iterator (aux is the `next` function index) as lazy adapter state. |
 | ITER_NEXT | u16 enum | `iterator -> Option<T>` | Pull one element from adapter state; the operand is the concrete `Option<T>` enum index. |
+| BUILD_TUPLE | u16 count | `value... -> tuple` | Build a tuple from count values, in order. Tuple element load and store reuse FIELD_LOAD and STORE_PATH field steps. |
+| EQ_TUPLE, NE_TUPLE | | `tuple tuple -> bool` | Element-wise equality, recursive over scalar, range, enum, and tuple elements. |
+| CONTAINS_TUPLE | | `tuple array -> bool` | Array membership by tuple equality. |
 | CALL_CORE_METHOD | u16 method, u16 argc, u16 writeback slot, u16 aux | `receiver arg... -> value` | Call a builtin iterator, Option/Result, array, or string method. The writeback slot receives the mutated array for mutating array methods (0xFFFF when none); aux is the concrete enum or `Pair` struct index the result needs. |
 
 ## Compilation notes

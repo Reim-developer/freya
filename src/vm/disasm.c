@@ -105,6 +105,7 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
             case FREYA_OPCODE_RELEASE_LOCAL:
             case FREYA_OPCODE_INC_LOCAL:
             case FREYA_OPCODE_BUILD_ARRAY:
+            case FREYA_OPCODE_BUILD_TUPLE:
             case FREYA_OPCODE_FIELD_LOAD:
             case FREYA_OPCODE_LOAD_RAW_LOCAL:
             case FREYA_OPCODE_CALL_VALUE:

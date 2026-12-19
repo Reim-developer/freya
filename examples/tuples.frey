@@ -1,0 +1,12 @@
+function divmod(a: int, b: int) -> (int, int):
+	return (a / b, a % b)
+end
+
+function main() -> void:
+	let pair: (int, string) = (42, "freya")
+	print(pair.0)
+	print(pair.1)
+	let (q: int, r: int) = divmod(17, 5)
+	print(q)
+	print(r)
+end

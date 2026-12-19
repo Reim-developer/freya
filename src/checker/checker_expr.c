@@ -284,6 +284,16 @@ static int scalar_equality_type(FreyaChecker *checker, const FreyaType *type) {
         type->kind == FREYA_TYPE_RANGE) {
         return 1;
     }
+    if (type->kind == FREYA_TYPE_TUPLE) {
+        for (i = 0; i < type->params.count; i++) {
+            if (!scalar_equality_type(
+                    checker,
+                    *(FreyaType *const *)freya_vec_get(&type->params, i))) {
+                return 0;
+            }
+        }
+        return 1;
+    }
     if (type->kind == FREYA_TYPE_ENUM) {
         const FreyaEnumDecl *decl = freya_checker_find_enum(checker, type->struct_name);
         if (decl == NULL) {
@@ -300,11 +310,7 @@ static int scalar_equality_type(FreyaChecker *checker, const FreyaType *type) {
                                               &decl->type_params,
                                               &type->type_args);
                 }
-                if (payload->kind != FREYA_TYPE_INT &&
-                    payload->kind != FREYA_TYPE_FLOAT &&
-                    payload->kind != FREYA_TYPE_BOOL &&
-                    payload->kind != FREYA_TYPE_STRING &&
-                    payload->kind != FREYA_TYPE_RANGE) {
+                if (!scalar_equality_type(checker, payload)) {
                     return 0;
                 }
             }
@@ -1123,7 +1129,37 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
     case FREYA_EXPR_FIELD: {
         FreyaType *base = freya_checker_check_expr(checker, expr->left, NULL);
         result = freya_checker_error_type(checker, expr->span);
-        if (base->kind == FREYA_TYPE_STRUCT) {
+        if (base->kind == FREYA_TYPE_TUPLE) {
+            if (expr->text != NULL) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span,
+                    "tuple %s has no field '%s'; use a numeric index "
+                    "such as .0",
+                    freya_type_name(base, name_buffer,
+                                    sizeof name_buffer),
+                    expr->text);
+            } else if (expr->variant_index >= base->params.count) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span,
+                    "tuple index %zu is out of range for %s",
+                    expr->variant_index,
+                    freya_type_name(base, name_buffer,
+                                    sizeof name_buffer));
+            } else {
+                result = *(FreyaType **)freya_vec_get(
+                    &base->params, expr->variant_index);
+            }
+        } else if (expr->text == NULL &&
+                   base->kind != FREYA_TYPE_ERROR) {
+            char name_buffer[160];
+            freya_checker_diag(
+                checker, expr->span,
+                "numeric index .%zu requires a tuple, found %s",
+                expr->variant_index,
+                freya_type_name(base, name_buffer, sizeof name_buffer));
+        } else if (base->kind == FREYA_TYPE_STRUCT) {
             const FreyaStructDecl *decl =
                 freya_checker_find_struct(checker, base->struct_name);
             int found = 0;
@@ -1287,6 +1323,24 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
             FREYA_VEC_PUSH(checker->arena, &result->type_args, FreyaType *,
                            *(FreyaType **)freya_vec_get(&expr->type_args,
                                                         i));
+        }
+        break;
+    }
+    case FREYA_EXPR_TUPLE: {
+        result = freya_checker_make_type(checker, FREYA_TYPE_TUPLE,
+                                         expr->span);
+        for (i = 0; i < expr->args.count; i++) {
+            FreyaExpr *elem =
+                *(FreyaExpr **)freya_vec_get(&expr->args, i);
+            FreyaType *elem_expected =
+                expected != NULL && expected->kind == FREYA_TYPE_TUPLE &&
+                        expected->params.count == expr->args.count
+                    ? *(FreyaType **)freya_vec_get(&expected->params, i)
+                    : NULL;
+            FreyaType *elem_type =
+                freya_checker_check_expr(checker, elem, elem_expected);
+            FREYA_VEC_PUSH(checker->arena, &result->params, FreyaType *,
+                           elem_type);
         }
         break;
     }

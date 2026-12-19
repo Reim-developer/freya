@@ -97,8 +97,13 @@ static void lex_number(Lexer *lx) {
         lx->pos++;
     }
     /* A dot starts a fraction only when a digit follows, so that the
-       range 0..10 lexes as int, DOTDOT, int. */
-    if (lx->pos + 1 < lx->length && lx->source[lx->pos] == '.' &&
+       range 0..10 lexes as int, DOTDOT, int. After a '.' token the
+       digits are a tuple index (t.0.1), never a fraction. */
+    if (!(lx->tokens.count > 0 &&
+          ((FreyaToken *)freya_vec_get(&lx->tokens,
+                                       lx->tokens.count - 1))
+                  ->kind == FREYA_TOK_DOT) &&
+        lx->pos + 1 < lx->length && lx->source[lx->pos] == '.' &&
         is_digit((unsigned char)lx->source[lx->pos + 1])) {
         is_float = 1;
         lx->pos++;
@@ -107,7 +112,11 @@ static void lex_number(Lexer *lx) {
             lx->pos++;
         }
     }
-    if (lx->pos < lx->length &&
+    if (!is_float && lx->tokens.count > 0 &&
+        ((FreyaToken *)freya_vec_get(&lx->tokens, lx->tokens.count - 1))
+                ->kind == FREYA_TOK_DOT) {
+        /* tuple index: digits only */
+    } else if (lx->pos < lx->length &&
         (lx->source[lx->pos] == 'e' || lx->source[lx->pos] == 'E')) {
         size_t look = lx->pos + 1;
         if (look < lx->length &&

@@ -17,6 +17,7 @@ typedef enum {
     FREYA_TYPE_ENUM,
     FREYA_TYPE_RANGE,
     FREYA_TYPE_FUNCTION,
+    FREYA_TYPE_TUPLE, /* element types in params */
     FREYA_TYPE_ITERATOR,
     FREYA_TYPE_CELL,
     FREYA_TYPE_PARAM,
@@ -62,7 +63,10 @@ typedef enum {
     FREYA_EXPR_MATCH,
     FREYA_EXPR_METHOD_CALL,
     FREYA_EXPR_LAMBDA,
-    FREYA_EXPR_FUNCTION_REF
+    FREYA_EXPR_FUNCTION_REF,
+    FREYA_EXPR_TUPLE,     /* elements in args */
+    FREYA_EXPR_TRY,       /* postfix ? on Option/Result, operand in left */
+    FREYA_EXPR_INTERPOLATE /* parts in interp_parts, exprs in args */
 } FreyaExprKind;
 
 typedef enum {
@@ -122,6 +126,19 @@ typedef struct {
     size_t variant_index; /* filled by checker, SIZE_MAX wildcard */
 } FreyaMatchArm;
 
+typedef struct {
+    const char *text; /* literal chunk, may contain NUL */
+    size_t length;
+} FreyaInterpPart;
+
+/* One destructuring binding; name NULL discards the element. */
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    FreyaType *type; /* NULL for a discard */
+    int is_captured;
+} FreyaBinding;
+
 struct FreyaExpr {
     FreyaExprKind kind;
     FreyaSpan span;
@@ -148,6 +165,12 @@ struct FreyaExpr {
     FreyaVec captures; /* FreyaCapture, filled by checker */
     int core_method; /* builtin method id, -1 when none */
     int is_field_call; /* method-call syntax on a function field */
+    FreyaVec arg_names; /* const char* parallel to args, NULL positional */
+    int pack_variadic; /* checker: pack trailing args into an array */
+    size_t variadic_count; /* trailing args to pack when pack_variadic */
+    FreyaType *try_return; /* checker: enclosing return type for ? */
+    int try_is_result; /* checker: ? operand is Result, not Option */
+    FreyaVec interp_parts; /* FreyaInterpPart, args.count + 1 entries */
 };
 
 typedef enum {
@@ -195,14 +218,17 @@ struct FreyaStmt {
     int iterable_kind;    /* FreyaIterableKind, filled by checker */
     int is_captured;      /* var captured by a lambda: cell storage */
     const char *resolved_name; /* iterator next function */
+    FreyaVec bindings; /* FreyaBinding for destructuring let/var */
 };
 
 typedef struct {
     const char *name;
     FreyaSpan span;
-    FreyaType *type;
+    FreyaType *type; /* element type when is_variadic; local is type[] */
     int is_var;
     int is_captured;
+    FreyaExpr *default_value; /* literal default, or NULL */
+    int is_variadic; /* last parameter, collects trailing arguments */
 } FreyaParam;
 
 typedef struct {
@@ -288,7 +314,16 @@ typedef struct {
 } FreyaConstDecl;
 
 typedef struct {
+    const char *module_alias;
+    const char *name;    /* declaration name in the target module */
+    const char *as_name; /* name bound in this module */
+    FreyaSpan span;
+    int is_pub; /* pub use re-exports; plain use binds locally only */
+} FreyaUse;
+
+typedef struct {
     FreyaVec imports;   /* FreyaImport */
+    FreyaVec uses;      /* FreyaUse */
     FreyaVec functions; /* FreyaFunction */
     FreyaVec structs;   /* FreyaStructDecl */
     FreyaVec enums;     /* FreyaEnumDecl */
