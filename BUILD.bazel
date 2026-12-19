@@ -379,14 +379,24 @@ cc_library(
 # Developer tools behind freya fmt, freya repl, and freya debug.
 cc_library(
     name = "freya_tools",
-    srcs = ["src/tools/format.c"],
+    srcs = [
+        "src/tools/format.c",
+        "src/tools/repl.c",
+    ],
     hdrs = ["include/freya/tools.h"],
     copts = COPTS,
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
     visibility = ["//visibility:public"],
-    deps = [":freya_lexer"],
+    deps = [
+        ":freya_checker",
+        ":freya_compiler",
+        ":freya_jit",
+        ":freya_lexer",
+        ":freya_loader",
+        ":freya_vm",
+    ],
 )
 
 FREYA_LIBRARIES = [

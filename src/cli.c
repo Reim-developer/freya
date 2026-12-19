@@ -23,6 +23,7 @@ static void print_usage(FILE *out) {
           "       freya test [--no-jit] [--list] [--nocapture]\n"
           "                  [--filter <text>] [path ...]\n"
           "       freya fmt [--check] <file.frey> [file.frey ...]\n"
+          "       freya repl\n"
           "       freya --help\n"
           "       freya --version\n",
           out);
@@ -229,6 +230,9 @@ int main(int argc, char **argv) {
     }
     if (argc >= 2 && strcmp(argv[1], "fmt") == 0) {
         return freya_fmt_command(argc, argv, stdout, stderr);
+    }
+    if (argc == 2 && strcmp(argv[1], "repl") == 0) {
+        return freya_repl_command(stdin, stdout, stderr);
     }
     if (argc >= 3 && strcmp(argv[1], "run") == 0) {
         program_args = (const char *const *)(argv + 3);

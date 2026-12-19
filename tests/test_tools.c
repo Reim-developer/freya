@@ -132,6 +132,61 @@ static void test_format_preserves_behavior(void) {
     free(formatted);
 }
 
+
+static void expect_repl(const char *input, const char *expected_out,
+                        const char *expected_err_part) {
+    FILE *in = tmpfile();
+    FILE *out = tmpfile();
+    FILE *err = tmpfile();
+    char buffer[4096];
+    size_t got;
+    TEST_ASSERT_NOT_NULL(in);
+    TEST_ASSERT_NOT_NULL(out);
+    TEST_ASSERT_NOT_NULL(err);
+    fputs(input, in);
+    rewind(in);
+    TEST_ASSERT_EQUAL_INT(0, freya_repl_command(in, out, err));
+    fflush(out);
+    rewind(out);
+    got = fread(buffer, 1, sizeof buffer - 1, out);
+    buffer[got] = '\0';
+    TEST_ASSERT_EQUAL_STRING(expected_out, buffer);
+    fflush(err);
+    rewind(err);
+    got = fread(buffer, 1, sizeof buffer - 1, err);
+    buffer[got] = '\0';
+    if (expected_err_part == NULL) {
+        TEST_ASSERT_EQUAL_STRING("", buffer);
+    } else {
+        TEST_ASSERT_NOT_NULL(strstr(buffer, expected_err_part));
+    }
+    fclose(in);
+    fclose(out);
+    fclose(err);
+}
+
+static void test_repl_persistent_bindings_and_multiline(void) {
+    expect_repl("let x: int = 40\n"
+                "x + 2\n"
+                "function double(n: int) -> int:\n"
+                "\treturn n * 2\n"
+                "end\n"
+                "double(x)\n"
+                "var total: int = 0\n"
+                "for i: int in 0..5:\n"
+                "\ttotal += i\n"
+                "end\n"
+                "total\n",
+                "42\n80\n10\n", NULL);
+}
+
+static void test_repl_errors_do_not_commit(void) {
+    expect_repl("let x: int = \"no\"\n"
+                "1 / 0\n"
+                "2 + 3\n",
+                "5\n", "error");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_format_indentation_and_spacing);
@@ -139,5 +194,7 @@ int main(void) {
     RUN_TEST(test_format_generics_and_comparisons);
     RUN_TEST(test_format_literals_unchanged);
     RUN_TEST(test_format_preserves_behavior);
+    RUN_TEST(test_repl_persistent_bindings_and_multiline);
+    RUN_TEST(test_repl_errors_do_not_commit);
     return UNITY_END();
 }

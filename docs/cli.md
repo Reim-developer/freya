@@ -128,6 +128,33 @@ the exit status is 1 when any file is not formatted, which makes it
 usable as a CI gate. A file that does not lex is reported with its
 diagnostic and left untouched.
 
+## freya repl
+
+```text
+$ freya repl
+>>> let x: int = 40
+>>> x + 2
+42
+>>> function double(n: int) -> int:
+...     return n * 2
+... end
+>>> double(x)
+80
+```
+
+An interactive session in the shape of the Python REPL.
+Declarations (functions, structs, imports, and the rest) and
+bindings persist across inputs, a bare expression prints its
+value, and a multiline block continues with the `...` prompt
+until its `end`. An input that fails to check or run is reported
+and not committed, so the session continues from the last good
+state. Prompts appear only on a terminal; piped input runs
+without them. The session is kept as source and re-executed as a
+whole for each input, showing only the new output, so bindings
+have exactly the language's own semantics. The cost of that model
+is honest: side effects outside stdout, such as writing a file,
+repeat on later inputs.
+
 ## Building and installing
 
 ```sh

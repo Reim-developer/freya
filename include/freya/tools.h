@@ -6,7 +6,7 @@
 
 #include "freya/core.h"
 
-/* Developer tools behind the freya fmt command. Each entry point is explicit about its streams and
+/* Developer tools behind the freya fmt and freya repl commands. Each entry point is explicit about its streams and
    returns a process exit status: 0 on success, 1 on a program or
    formatting error, 2 on a usage or file error. */
 
@@ -25,5 +25,12 @@ char *freya_format_source(FreyaArena *arena, const char *source,
    with --check nothing is written and the status is 1 when any
    file is not formatted, naming each such file on out. */
 int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err);
+
+/* freya repl: an interactive session reading Freya from in and
+   writing results to out. Declarations and bindings persist
+   across inputs; a bare expression prints its value. Multiline
+   blocks continue until their end. Prompts are printed only when
+   in is a terminal. */
+int freya_repl_command(FILE *in, FILE *out, FILE *err);
 
 #endif
