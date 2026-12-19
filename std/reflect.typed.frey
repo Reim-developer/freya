@@ -5,7 +5,7 @@
 # registry lookup and value conversion run natively behind the
 # std.reflect_* primitives. This module is the user-facing typed
 # declaration of that native surface.
-# Import with: import "std/reflect.typed.freya" as reflect_native
+# Import with: import "std/reflect.typed.frey" as reflect_native
 
 pub function type_names() -> string[]:
 	return std.reflect_type_names()

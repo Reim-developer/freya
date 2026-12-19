@@ -194,7 +194,7 @@ The standard library follows the Python hybrid model. Algorithms
 and high-level API are written in Freya under `std/*.frey`, where
 they are readable, testable with the native test runner, and free
 of native-code risk. Hot paths are native C, exposed to Freya
-through a typed stub: a `.typed.freya` module whose typed
+through a typed stub: a `.typed.frey` module whose typed
 declarations are the user-facing surface of the native code.
 
 JSON is the first example. Parsing and stringifying run in
@@ -203,10 +203,10 @@ yyjson (a Bzlmod dependency, never copied source) behind the
 C wrapper preserving Freya semantics: the 128 nesting cap,
 duplicate keys taking the last value at the first position,
 numbers as `float` with their precision limits, and explicit
-byte offsets in parse errors. `std/json.typed.freya` declares
+byte offsets in parse errors. `std/json.typed.frey` declares
 that native surface for import, and `std/json.frey` holds the
 high-level helpers written in Freya. A new native hot path
-follows the same shape: native implementation, `.typed.freya`
+follows the same shape: native implementation, `.typed.frey`
 stub, Freya helpers on top, and differential tests against the
 behavior it replaces.
 

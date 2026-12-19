@@ -79,7 +79,6 @@ filegroup(
     name = "std_files",
     srcs = glob([
         "std/*.frey",
-        "std/*.typed.freya",
     ]),
     visibility = ["//visibility:public"],
 )

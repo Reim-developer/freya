@@ -511,12 +511,9 @@ static const char *unique_qualifier(Loader *loader, const char *hint) {
 
 static int has_frey_suffix(const char *path) {
     size_t length = strlen(path);
-    if (length > 5 && strcmp(path + length - 5, ".frey") == 0) {
-        return 1;
-    }
-    /* Typed stubs for native std hot paths: std/json.typed.freya. */
-    return length > 12 &&
-           strcmp(path + length - 12, ".typed.freya") == 0;
+    /* Typed stubs for native std hot paths (std/json.typed.frey)
+       end in .frey like every other source file. */
+    return length > 5 && strcmp(path + length - 5, ".frey") == 0;
 }
 
 static int load_module(Loader *loader, const char *path,
@@ -624,7 +621,7 @@ static int load_module(Loader *loader, const char *path,
         if (!has_frey_suffix(import->path)) {
             loader->diags->current_file = path;
             freya_diag_add(loader->arena, loader->diags, import->span,
-                           "import path '%s' must end in .frey or .typed.freya",
+                           "import path '%s' must end in .frey",
                            import->path);
             loader->diags->current_file = NULL;
             loader->failed = 1;
