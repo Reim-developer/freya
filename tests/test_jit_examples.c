@@ -136,7 +136,16 @@ int main(int argc, char **argv) {
     }
     if (!resolve_examples_dir(argv[1], examples_dir,
                               sizeof examples_dir)) {
-        fprintf(stderr, "examples corpus not found at %s\n", argv[1]);
+        fprintf(stderr,
+                "examples corpus not found at %s "
+                "(TEST_SRCDIR=%s TEST_WORKSPACE=%s)\n",
+                argv[1],
+                getenv("TEST_SRCDIR") != NULL
+                    ? getenv("TEST_SRCDIR")
+                    : "(unset)",
+                getenv("TEST_WORKSPACE") != NULL
+                    ? getenv("TEST_WORKSPACE")
+                    : "(unset)");
         return 2;
     }
     for (i = 0; i < sizeof EXAMPLES / sizeof EXAMPLES[0]; i++) {
