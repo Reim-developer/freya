@@ -62,6 +62,7 @@ static void test_call_and_native(void) {
                           freya_embed_call(vm, "greet", NULL, 0,
                                            &result, NULL));
     TEST_ASSERT_EQUAL_STRING("hi", result.string_value);
+    freya_embed_value_free(&result);
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_eval(vm, "compute(1)",
                                            &result, NULL));
