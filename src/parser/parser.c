@@ -57,6 +57,20 @@ static void parser_note_error_cap(Parser *parser) {
     }
 }
 
+/* Member loops (struct, enum, trait, impl, class) have no
+   else/elif of their own: synchronize_line stopping at one
+   would loop forever on the same token, so member recovery
+   consumes it and resynchronizes at the next line. */
+void freya_parser_synchronize_member(Parser *parser) {
+    freya_parser_synchronize_line(parser);
+    if (check(parser, FREYA_TOK_ELSE) ||
+        check(parser, FREYA_TOK_ELIF)) {
+        advance(parser);
+        parser->suppress = 1;
+        freya_parser_synchronize_line(parser);
+    }
+}
+
 void freya_parser_synchronize_line(Parser *parser) {
     parser_note_error_cap(parser);
     while (!check(parser, FREYA_TOK_NEWLINE) &&
@@ -798,7 +812,7 @@ static void parse_struct_repr(Parser *parser, FreyaProgram *program,
                    "a newline after the field declaration");
         }
         if (parser->suppress) {
-            freya_parser_synchronize_line(parser);
+            freya_parser_synchronize_member(parser);
             continue;
         }
     }
@@ -840,7 +854,7 @@ static void parse_enum(Parser *parser, FreyaProgram *program, int is_pub) {
                    "a newline after the variant declaration");
         }
         if (parser->suppress) {
-            freya_parser_synchronize_line(parser);
+            freya_parser_synchronize_member(parser);
             continue;
         }
     }
@@ -905,7 +919,7 @@ static void parse_trait(Parser *parser, FreyaProgram *program,
                      "a trait block may contain only function declarations");
         }
         if (parser->suppress) {
-            freya_parser_synchronize_line(parser);
+            freya_parser_synchronize_member(parser);
             continue;
         }
         skip_newlines(parser);
@@ -961,7 +975,7 @@ static void parse_impl(Parser *parser, FreyaProgram *program) {
                      "an impl block may contain only function declarations");
         }
         if (parser->suppress) {
-            freya_parser_synchronize_line(parser);
+            freya_parser_synchronize_member(parser);
             continue;
         }
         skip_newlines(parser);
@@ -1279,7 +1293,7 @@ static void parse_class(Parser *parser, FreyaProgram *program,
                    "a newline after the class member");
         }
         if (parser->suppress) {
-            freya_parser_synchronize_line(parser);
+            freya_parser_synchronize_member(parser);
             continue;
         }
     }

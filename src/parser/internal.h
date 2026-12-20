@@ -98,6 +98,7 @@ int freya_parser_report_error(Parser *parser);
    next top-level declaration starter. Both always make
    progress or stop at a token the caller consumes. */
 void freya_parser_synchronize_line(Parser *parser);
+void freya_parser_synchronize_member(Parser *parser);
 void freya_parser_synchronize_item(Parser *parser);
 const FreyaToken *freya_parser_expect(Parser *parser,
                                       FreyaTokenKind kind,

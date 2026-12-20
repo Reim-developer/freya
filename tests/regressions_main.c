@@ -50,6 +50,7 @@ void test_regression_044_cookie_jar_opt_in(void);
 void test_regression_045_defer_using_cleanup(void);
 void test_regression_045_defer_runs_on_panic(void);
 void test_regression_045_defer_runs_on_async_cancel(void);
+void test_regression_046_parser_member_recovery_progress(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -100,5 +101,6 @@ int main(void) {
     RUN_TEST(test_regression_045_defer_using_cleanup);
     RUN_TEST(test_regression_045_defer_runs_on_panic);
     RUN_TEST(test_regression_045_defer_runs_on_async_cancel);
+    RUN_TEST(test_regression_046_parser_member_recovery_progress);
     return UNITY_END();
 }

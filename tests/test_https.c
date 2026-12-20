@@ -1212,7 +1212,35 @@ static void serve_h2_session(TestServer *server, TestSocket client,
         }
 #endif
     }
+    /* Graceful close: GOAWAY, flush, then drain until the
+       client closes. Closing with unread client frames queued
+       makes Windows send RST, which can destroy the response
+       before the client reads it. */
+    nghttp2_submit_goaway(session, NGHTTP2_FLAG_NONE, 0,
+                          NGHTTP2_NO_ERROR, NULL, 0);
     nghttp2_session_send(session);
+    for (rounds = 0; rounds < 20; rounds++) {
+        fd_set readable;
+        struct timeval timeout;
+        FD_ZERO(&readable);
+        FD_SET(client, &readable);
+        timeout.tv_sec = 0;
+        timeout.tv_usec = 100000;
+#if defined(_WIN32)
+        if (select(0, &readable, NULL, NULL, &timeout) <= 0) {
+            break;
+        }
+#else
+        if (select(client + 1, &readable, NULL, NULL, &timeout) <=
+            0) {
+            break;
+        }
+#endif
+        if (nghttp2_session_recv(session) != 0) {
+            break;
+        }
+        nghttp2_session_send(session);
+    }
     nghttp2_session_del(session);
 }
 
