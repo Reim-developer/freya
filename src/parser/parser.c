@@ -1916,7 +1916,6 @@ static const BinaryOp BINARY_OPS[] = {
     {FREYA_TOK_PLUS, FREYA_OP_ADD, 10}, {FREYA_TOK_MINUS, FREYA_OP_SUB, 10},
     {FREYA_TOK_STAR, FREYA_OP_MUL, 11}, {FREYA_TOK_SLASH, FREYA_OP_DIV, 11},
     {FREYA_TOK_PERCENT, FREYA_OP_MOD, 11},
-    {FREYA_TOK_SLASHSLASH, FREYA_OP_FLOOR_DIV, 11},
 };
 
 static const BinaryOp *find_binary_op(FreyaTokenKind kind) {
@@ -1958,7 +1957,19 @@ static FreyaExpr *parse_binary(Parser *parser, int min_precedence) {
             left = range;
             continue;
         }
-        if (op == NULL && check(parser, FREYA_TOK_NOT) &&
+        if (op == NULL && check(parser, FREYA_TOK_IDENT) &&
+            strcmp(peek(parser)->text, "div") == 0) {
+            /* Floor division is the contextual infix keyword
+               div (as in Nim): // is the line comment, so the
+               Python spelling cannot survive. div remains an
+               ordinary identifier outside infix position. */
+            actual_op = FREYA_OP_FLOOR_DIV;
+            precedence = 11;
+            if (precedence < min_precedence) {
+                break;
+            }
+            span = advance(parser)->span;
+        } else if (op == NULL && check(parser, FREYA_TOK_NOT) &&
             peek_at(parser, 1)->kind == FREYA_TOK_IN) {
             actual_op = FREYA_OP_NOT_IN;
             precedence = 4;
@@ -2100,7 +2111,6 @@ static int compound_op(FreyaTokenKind kind, FreyaOp *op_out) {
     case FREYA_TOK_SHL_ASSIGN: *op_out = FREYA_OP_SHL; return 1;
     case FREYA_TOK_SHR_ASSIGN: *op_out = FREYA_OP_SHR; return 1;
     case FREYA_TOK_POW_ASSIGN: *op_out = FREYA_OP_POW; return 1;
-    case FREYA_TOK_FLOOR_DIV_ASSIGN: *op_out = FREYA_OP_FLOOR_DIV; return 1;
     default: return 0;
     }
 }

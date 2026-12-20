@@ -50,16 +50,16 @@ static void test_exponent_and_floor_division(void) {
                   "\tprint(0 ** 0)\n"
                   "\tprint(2.0 ** -2.0)\n"
                   "\tprint(9.0 ** 0.5)\n"
-                  "\tprint(-7 // 2)\n"
-                  "\tprint(7 // -2)\n"
-                  "\tprint(-7.0 // 2.0)\n"
+                  "\tprint(-7 div 2)\n"
+                  "\tprint(7 div -2)\n"
+                  "\tprint(-7.0 div 2.0)\n"
                   "end\n",
                   "1024\n-4\n4\n512\n1\n0.25\n3\n-4\n-4\n-4\n");
     expect_error("function main() -> void:\n\tprint(2 ** -1)\nend\n",
                  "negative exponent");
     expect_error("function main() -> void:\n\tprint(10 ** 30)\nend\n",
                  "integer overflow");
-    expect_error("function main() -> void:\n\tprint(1 // 0)\nend\n",
+    expect_error("function main() -> void:\n\tprint(1 div 0)\nend\n",
                  "division by zero");
 }
 
@@ -99,7 +99,7 @@ static void test_compound_assignment(void) {
         "\tx <<= 2\n"
         "\tx >>= 1\n"
         "\tx **= 2\n"
-        "\tx //= 7\n"
+        "\tx = x div 7\n"
         "\tprint(x)\n"
         "\tvar point: Point = Point { x: 1 }\n"
         "\tpoint.x += 41\n"

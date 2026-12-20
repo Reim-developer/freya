@@ -507,10 +507,10 @@ typedef struct {
 /* Longest first so two-character operators win. */
 static const Symbol SYMBOLS[] = {
     {"...", FREYA_TOK_ELLIPSIS},
-    {"**=", FREYA_TOK_POW_ASSIGN}, {"//=", FREYA_TOK_FLOOR_DIV_ASSIGN},
+    {"**=", FREYA_TOK_POW_ASSIGN},
     {"<<=", FREYA_TOK_SHL_ASSIGN}, {">>=", FREYA_TOK_SHR_ASSIGN},
     {"..=", FREYA_TOK_DOTDOTEQ}, {"**", FREYA_TOK_STARSTAR},
-    {"//", FREYA_TOK_SLASHSLASH}, {"<<", FREYA_TOK_SHL},
+    {"<<", FREYA_TOK_SHL},
     {">>", FREYA_TOK_SHR}, {"::", FREYA_TOK_COLONCOLON},
     {"=>", FREYA_TOK_FAT_ARROW}, {"++", FREYA_TOK_PLUSPLUS},
     {"--", FREYA_TOK_MINUSMINUS}, {"+=", FREYA_TOK_PLUS_ASSIGN},
@@ -579,10 +579,67 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
             lx.pos++;
             continue;
         }
-        if (c == '#') {
+        if (c == '/' && lx.pos + 1 < lx.length &&
+            lx.source[lx.pos + 1] == '/') {
+            /* Line comment: runs to the newline, which remains a
+               statement terminator token. */
             while (lx.pos < lx.length &&
                    !is_newline_char(lx.source[lx.pos])) {
                 lx.pos++;
+            }
+            continue;
+        }
+        if (c == '/' && lx.pos + 1 < lx.length &&
+            lx.source[lx.pos + 1] == '*') {
+            /* Block comment, nested as in Rust: an inner opener
+               needs its own closer, so commenting out code that
+               contains a block comment works. A block comment
+               containing a newline emits one newline token, so
+               it terminates a statement exactly like the line
+               break it spans; without a newline it is plain
+               whitespace. An unterminated block comment is a
+               diagnostic at its opening span. */
+            size_t start = lx.pos;
+            size_t start_line = lx.line;
+            size_t start_line_start = lx.line_start;
+            int depth = 0;
+            int saw_newline = 0;
+            while (lx.pos < lx.length) {
+                if (lx.pos + 1 < lx.length &&
+                    lx.source[lx.pos] == '/' &&
+                    lx.source[lx.pos + 1] == '*') {
+                    depth++;
+                    lx.pos += 2;
+                } else if (lx.pos + 1 < lx.length &&
+                           lx.source[lx.pos] == '*' &&
+                           lx.source[lx.pos + 1] == '/') {
+                    depth--;
+                    lx.pos += 2;
+                    if (depth == 0) {
+                        break;
+                    }
+                } else if (is_newline_char(lx.source[lx.pos])) {
+                    saw_newline = 1;
+                    advance_newline(&lx);
+                } else {
+                    lx.pos++;
+                }
+            }
+            if (depth != 0) {
+                freya_diag_add(
+                    arena, diags,
+                    freya_span_make(start, 2, start_line,
+                                    start - start_line_start + 1),
+                    "unterminated block comment");
+            } else if (saw_newline) {
+                FreyaToken token;
+                memset(&token, 0, sizeof token);
+                token.kind = FREYA_TOK_NEWLINE;
+                token.span = freya_span_make(start, lx.pos - start,
+                                             start_line,
+                                             start - start_line_start + 1);
+                FREYA_VEC_PUSH(lx.arena, &lx.tokens, FreyaToken,
+                               token);
             }
             continue;
         }
