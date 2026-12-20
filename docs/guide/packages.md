@@ -25,7 +25,7 @@ from them and may be committed or regenerated.
 
 Import a vendored package by its package name:
 
-```freya
+```freya check
 import "greeter/lib.frey" as g
 ```
 
