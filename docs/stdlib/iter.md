@@ -5,7 +5,7 @@ core adapters (`map`, `filter`, `take`, `fold`, and the rest) are
 in [Core methods](core-methods.md#iterator-adapters).
 
 ```text
-import "std/iter.frey" as iter
+import "std/iter" as iter
 ```
 
 ## Generators
@@ -36,7 +36,7 @@ An array becomes an `Iterator<T>` through an adapter, for example
 | `partition<T>(xs: T[], keep: fn(T) -> bool) -> (T[], T[])` | Splits into (matching, not matching), order preserved in both. |
 
 ```freya run
-import "std/iter.frey" as iter
+import "std/iter" as iter
 
 function main() -> void:
     print(iter.take_while<int>(

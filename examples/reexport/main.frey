@@ -2,7 +2,7 @@
 // through the mid module, and binding one with use.
 // Run with: freya run examples/reexport/main.frey
 
-import "mid.frey" as mid
+import "mid" as mid
 
 use mid.add as sum
 

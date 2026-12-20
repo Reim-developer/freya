@@ -29,6 +29,11 @@ typedef struct {
 
 typedef struct {
     const char *path;      /* normalized display path */
+    /* Typed companion merged into this module
+       (<name>.typed.frey beside <name>.frey), or NULL. The
+       user names one module; the loader merges the Freya
+       implementation and the typed native surface. */
+    const char *companion_path;
     const char *qualifier; /* internal name prefix, "" for the entry */
     FreyaProgram program;
     FreyaVec resolved; /* ResolvedImport, parallel to program.imports */
@@ -234,7 +239,7 @@ static const char *resolve_import_path(Loader *loader,
 
 
 /* Standard library modules written in Freya live in a std/
-   directory and are imported as "std/<name>.frey". Resolution
+   directory and are imported as "std/<name>". Resolution
    order: $FREYA_STD, the Bazel runfiles tree ($RUNFILES_DIR under
    `bazel run`, $TEST_SRCDIR/$TEST_WORKSPACE under `bazel test`,
    where the std/ files are declared data of the binary),
@@ -264,6 +269,96 @@ static const char *join_path(Loader *loader, const char *base,
     return normalize_path(
         loader, arena_join(loader, base, base_length, separator,
                            rest, strlen(rest)));
+}
+
+
+/* Module resolution. An import names a module, not a file:
+   import "std/strings" as strings. The extension may be
+   written ("std/strings.frey", "std/strings.typed.frey") or
+   omitted; every form resolves to the same module. A module
+   is the merge of the files that exist beside each other:
+
+     <base>.frey         Freya implementation
+     <base>.typed.frey   typed surface for native hot paths
+     <base>/lib.frey     directory (package) module, with an
+     <base>/lib.typed.frey optional typed companion
+
+   File and directory forms in the same location are
+   ambiguous and an error naming both. A name defined in
+   both merged files is an error naming both files; the
+   typed companion adds declarations, never overrides. */
+typedef struct {
+    const char *primary;   /* .frey file, or the typed file alone */
+    const char *companion; /* .typed.frey beside primary, or NULL */
+} ModuleFiles;
+
+static const char *with_suffix(Loader *loader, const char *base,
+                               const char *suffix) {
+    return arena_join(loader, base, strlen(base), '\0', suffix,
+                      strlen(suffix));
+}
+
+/* Probes one base path. Returns 1 when a module exists there,
+   0 when nothing does, and -1 when file and directory forms
+   both exist (ambiguous). */
+static int probe_module(Loader *loader, const char *base,
+                        ModuleFiles *files) {
+    const char *plain = with_suffix(loader, base, ".frey");
+    const char *typed = with_suffix(loader, base, ".typed.frey");
+    const char *lib_base = with_suffix(loader, base, "/lib");
+    const char *lib = with_suffix(loader, lib_base, ".frey");
+    const char *lib_typed =
+        with_suffix(loader, lib_base, ".typed.frey");
+    int have_plain = file_exists(plain);
+    int have_typed = file_exists(typed);
+    int have_lib = file_exists(lib);
+    int have_lib_typed = file_exists(lib_typed);
+    files->primary = NULL;
+    files->companion = NULL;
+    if ((have_plain || have_typed) && (have_lib || have_lib_typed)) {
+        return -1;
+    }
+    if (have_plain || have_typed) {
+        files->primary = have_plain ? plain : typed;
+        files->companion =
+            have_plain && have_typed ? typed : NULL;
+        return 1;
+    }
+    if (have_lib || have_lib_typed) {
+        files->primary = have_lib ? lib : lib_typed;
+        files->companion =
+            have_lib && have_lib_typed ? lib_typed : NULL;
+        return 1;
+    }
+    return 0;
+}
+
+/* Strips a written .frey or .typed.frey extension, returning
+   the module base path, or NULL when the path cannot name a
+   module: empty, a trailing separator, or a final component
+   carrying some other extension. */
+static const char *import_base(Loader *loader, const char *path) {
+    size_t length = strlen(path);
+    const char *slash;
+    const char *component;
+    if (length == 0 || is_separator(path[length - 1])) {
+        return NULL;
+    }
+    if (length > 11 &&
+        strcmp(path + length - 11, ".typed.frey") == 0) {
+        length -= 11;
+    } else if (length > 5 &&
+               strcmp(path + length - 5, ".frey") == 0) {
+        length -= 5;
+    }
+    slash = find_last_separator(path);
+    component = slash == NULL ? path : slash + 1;
+    if ((size_t)(component - path) >= length ||
+        memchr(component, '.',
+               length - (size_t)(component - path)) != NULL) {
+        return NULL;
+    }
+    return freya_arena_strndup(loader->arena, path, length);
 }
 
 /* Directory containing the running executable, or NULL when the
@@ -332,9 +427,11 @@ static int std_rest_is_safe(const char *rest) {
    are not materialized under the runfiles tree, and the manifest
    beside it maps each logical path to its real location. Look
    the std module up there before giving up. */
-static const char *resolve_std_from_manifest(Loader *loader,
-                                             const char *manifest_path,
-                                             const char *rest) {
+/* One manifest entry: the real path for a logical std file
+   name, or NULL. */
+static const char *manifest_lookup(Loader *loader,
+                                   const char *manifest_path,
+                                   const char *name) {
     static const char *const roots[] = {"_main/std/", "freya/std/",
                                         "std/"};
     char line[4096];
@@ -346,11 +443,11 @@ static const char *resolve_std_from_manifest(Loader *loader,
     while (fgets(line, sizeof line, manifest) != NULL) {
         for (i = 0; i < sizeof roots / sizeof roots[0]; i++) {
             size_t root_length = strlen(roots[i]);
-            size_t rest_length = strlen(rest);
+            size_t name_length = strlen(name);
             if (strncmp(line, roots[i], root_length) == 0 &&
-                strncmp(line + root_length, rest, rest_length) == 0 &&
-                line[root_length + rest_length] == ' ') {
-                char *real = line + root_length + rest_length + 1;
+                strncmp(line + root_length, name, name_length) == 0 &&
+                line[root_length + name_length] == ' ') {
+                char *real = line + root_length + name_length + 1;
                 size_t length = strlen(real);
                 while (length > 0 &&
                        (real[length - 1] == '\n' ||
@@ -370,12 +467,52 @@ static const char *resolve_std_from_manifest(Loader *loader,
     return NULL;
 }
 
-static const char *resolve_std_path(Loader *loader,
-                                    const char *import_path) {
-    const char *rest = import_path + 4;
+static int resolve_std_from_manifest(Loader *loader,
+                                     const char *manifest_path,
+                                     const char *rest,
+                                     ModuleFiles *files) {
+    const char *plain =
+        manifest_lookup(loader, manifest_path,
+                        with_suffix(loader, rest, ".frey"));
+    const char *typed =
+        manifest_lookup(loader, manifest_path,
+                        with_suffix(loader, rest, ".typed.frey"));
+    const char *lib = manifest_lookup(
+        loader, manifest_path, with_suffix(loader, rest, "/lib.frey"));
+    const char *lib_typed = manifest_lookup(
+        loader, manifest_path,
+        with_suffix(loader, rest, "/lib.typed.frey"));
+    files->primary = NULL;
+    files->companion = NULL;
+    if ((plain != NULL || typed != NULL) &&
+        (lib != NULL || lib_typed != NULL)) {
+        return -1;
+    }
+    if (plain != NULL || typed != NULL) {
+        files->primary = plain != NULL ? plain : typed;
+        files->companion =
+            plain != NULL && typed != NULL ? typed : NULL;
+        return 1;
+    }
+    if (lib != NULL || lib_typed != NULL) {
+        files->primary = lib != NULL ? lib : lib_typed;
+        files->companion =
+            lib != NULL && lib_typed != NULL ? lib_typed : NULL;
+        return 1;
+    }
+    return 0;
+}
+
+/* Resolves a std module base (the part after "std/", extension
+   already stripped) against the std roots in order. The first
+   root holding any form of the module wins whole: the Freya
+   file and its typed companion always come from one root,
+   never merged across roots. Returns probe_module's codes. */
+static int resolve_std_path(Loader *loader, const char *rest,
+                            ModuleFiles *files) {
     const char *env_dir = getenv("FREYA_STD");
     const char *exe_dir;
-    const char *candidate;
+    int found;
     static const char *const exe_suffixes[] = {
         "std",
         "../std",
@@ -398,10 +535,13 @@ static const char *resolve_std_path(Loader *loader,
     };
     size_t i;
     size_t j;
+    files->primary = NULL;
+    files->companion = NULL;
     if (env_dir != NULL && env_dir[0] != '\0') {
-        candidate = join_path(loader, env_dir, rest);
-        if (file_exists(candidate)) {
-            return candidate;
+        found = probe_module(loader, join_path(loader, env_dir, rest),
+                             files);
+        if (found != 0) {
+            return found;
         }
     }
     for (i = 0; i < sizeof runfiles_env / sizeof runfiles_env[0];
@@ -415,9 +555,10 @@ static const char *resolve_std_path(Loader *loader,
              j++) {
             const char *base = join_path(loader, runfiles_dir,
                                          runfiles_roots[j]);
-            candidate = join_path(loader, base, rest);
-            if (file_exists(candidate)) {
-                return candidate;
+            found = probe_module(loader,
+                                 join_path(loader, base, rest), files);
+            if (found != 0) {
+                return found;
             }
         }
     }
@@ -427,19 +568,20 @@ static const char *resolve_std_path(Loader *loader,
              i++) {
             const char *base = join_path(loader, exe_dir,
                                          exe_suffixes[i]);
-            candidate = join_path(loader, base, rest);
-            if (file_exists(candidate)) {
-                return candidate;
+            found = probe_module(loader,
+                                 join_path(loader, base, rest), files);
+            if (found != 0) {
+                return found;
             }
         }
     }
     {
         const char *manifest = getenv("RUNFILES_MANIFEST_FILE");
         if (manifest != NULL && manifest[0] != '\0') {
-            candidate =
-                resolve_std_from_manifest(loader, manifest, rest);
-            if (candidate != NULL) {
-                return candidate;
+            found = resolve_std_from_manifest(loader, manifest, rest,
+                                              files);
+            if (found != 0) {
+                return found;
             }
         }
         for (i = 0; i < sizeof runfiles_env / sizeof runfiles_env[0];
@@ -450,22 +592,18 @@ static const char *resolve_std_path(Loader *loader,
             }
             /* TEST_SRCDIR is <bin>/<test>.runfiles and its
                manifest is the sibling <test>.runfiles_manifest. */
-            candidate = resolve_std_from_manifest(
+            found = resolve_std_from_manifest(
                 loader,
                 arena_join(loader, runfiles_dir,
                            strlen(runfiles_dir), '\0', "_manifest",
                            strlen("_manifest")),
-                rest);
-            if (candidate != NULL) {
-                return candidate;
+                rest, files);
+            if (found != 0) {
+                return found;
             }
         }
     }
-    candidate = join_path(loader, "std", rest);
-    if (file_exists(candidate)) {
-        return candidate;
-    }
-    return NULL;
+    return probe_module(loader, join_path(loader, "std", rest), files);
 }
 
 static int is_absolute_import(const char *path) {
@@ -514,14 +652,170 @@ static const char *unique_qualifier(Loader *loader, const char *hint) {
     }
 }
 
-static int has_frey_suffix(const char *path) {
-    size_t length = strlen(path);
-    /* Typed stubs for native std hot paths (std/json.typed.frey)
-       end in .frey like every other source file. */
-    return length > 5 && strcmp(path + length - 5, ".frey") == 0;
+/* Stamps the defining file on every declaration that carries
+   one, so diagnostics in a merged module point at the file
+   the declaration was written in, not the module primary. */
+static void stamp_program_files(FreyaProgram *program,
+                                const char *path) {
+    size_t i;
+    size_t j;
+    for (i = 0; i < program->functions.count; i++) {
+        ((FreyaFunction *)freya_vec_get(&program->functions, i))->file =
+            path;
+    }
+    for (i = 0; i < program->structs.count; i++) {
+        ((FreyaStructDecl *)freya_vec_get(&program->structs, i))->file =
+            path;
+    }
+    for (i = 0; i < program->enums.count; i++) {
+        ((FreyaEnumDecl *)freya_vec_get(&program->enums, i))->file =
+            path;
+    }
+    for (i = 0; i < program->traits.count; i++) {
+        FreyaTraitDecl *decl =
+            (FreyaTraitDecl *)freya_vec_get(&program->traits, i);
+        decl->file = path;
+        for (j = 0; j < decl->methods.count; j++) {
+            ((FreyaFunction *)freya_vec_get(&decl->methods, j))->file =
+                path;
+        }
+    }
+    for (i = 0; i < program->impls.count; i++) {
+        FreyaImplDecl *impl =
+            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
+        impl->file = path;
+        for (j = 0; j < impl->methods.count; j++) {
+            ((FreyaFunction *)freya_vec_get(&impl->methods, j))->file =
+                path;
+        }
+    }
+    for (i = 0; i < program->aliases.count; i++) {
+        ((FreyaAliasDecl *)freya_vec_get(&program->aliases, i))->file =
+            path;
+    }
+    for (i = 0; i < program->constants.count; i++) {
+        ((FreyaConstDecl *)freya_vec_get(&program->constants, i))->file =
+            path;
+    }
+    for (i = 0; i < program->macros.count; i++) {
+        ((FreyaMacroDecl *)freya_vec_get(&program->macros, i))->file =
+            path;
+    }
+    for (i = 0; i < program->comptime_functions.count; i++) {
+        ((FreyaComptimeDecl *)freya_vec_get(
+             &program->comptime_functions, i))
+            ->file = path;
+    }
+}
+
+/* builtin_offset >= 0 drops the parser's synthetic builtin
+   declarations from the companion: the primary already
+   carries one copy, and a second would read as a duplicate
+   definition of Pair, Option, and the builtin traits. */
+static void merge_vec_at(Loader *loader, FreyaVec *into,
+                         const FreyaVec *from,
+                         long builtin_offset) {
+    size_t i;
+    for (i = 0; i < from->count; i++) {
+        const void *item = freya_vec_get(from, i);
+        if (builtin_offset >= 0 &&
+            *(const int *)((const char *)item + builtin_offset)) {
+            continue;
+        }
+        /* Append one element through the byte view: every
+           program vec is a plain struct array. */
+        freya_vec_append(loader->arena, into, item, 1);
+    }
+}
+
+static void merge_vec(Loader *loader, FreyaVec *into,
+                      const FreyaVec *from) {
+    merge_vec_at(loader, into, from, -1);
+}
+
+/* A name defined in both merged files is ambiguous: the
+   typed companion adds the native surface, it never
+   overrides the Freya implementation. */
+static void check_companion_duplicates(Loader *loader,
+                                       const FreyaProgram *primary,
+                                       const char *primary_path,
+                                       const FreyaProgram *companion,
+                                       const char *companion_path) {
+    _Static_assert(offsetof(FreyaFunction, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaStructDecl, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaEnumDecl, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaTraitDecl, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaAliasDecl, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaConstDecl, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaMacroDecl, name) == 0, "name first");
+    static const struct {
+        size_t offset;
+        long builtin_offset;
+        const char *kind;
+    } tables[] = {
+        {offsetof(FreyaProgram, functions), -1, "function"},
+        {offsetof(FreyaProgram, structs),
+         (long)offsetof(FreyaStructDecl, is_builtin), "struct"},
+        {offsetof(FreyaProgram, enums),
+         (long)offsetof(FreyaEnumDecl, is_builtin), "enum"},
+        {offsetof(FreyaProgram, traits),
+         (long)offsetof(FreyaTraitDecl, is_builtin), "trait"},
+        {offsetof(FreyaProgram, aliases), -1, "type alias"},
+        {offsetof(FreyaProgram, constants), -1, "constant"},
+        {offsetof(FreyaProgram, macros), -1, "macro"},
+    };
+    size_t t;
+    for (t = 0; t < sizeof tables / sizeof tables[0]; t++) {
+        const FreyaVec *left =
+            (const FreyaVec *)((const char *)primary +
+                               tables[t].offset);
+        const FreyaVec *right =
+            (const FreyaVec *)((const char *)companion +
+                               tables[t].offset);
+        size_t i;
+        size_t j;
+        for (i = 0; i < left->count; i++) {
+            /* Every declaration struct starts with name, span
+               layout aside; read the name through the common
+               first field. Impls have no name and merge. */
+            const char *name =
+                *(const char *const *)freya_vec_get(left, i);
+            if (name == NULL ||
+                (tables[t].builtin_offset >= 0 &&
+                 *(const int *)((const char *)freya_vec_get(left, i) +
+                                tables[t].builtin_offset))) {
+                continue;
+            }
+            for (j = 0; j < right->count; j++) {
+                const char *other =
+                    *(const char *const *)freya_vec_get(right, j);
+                if (tables[t].builtin_offset >= 0 &&
+                    *(const int *)((const char *)freya_vec_get(
+                                       right, j) +
+                                   tables[t].builtin_offset)) {
+                    continue;
+                }
+                if (other != NULL && strcmp(name, other) == 0) {
+                    loader->diags->current_file = companion_path;
+                    freya_diag_add(
+                        loader->arena, loader->diags,
+                        freya_span_make(0, 0, 1, 1),
+                        "%s '%s' is defined in both '%s' and "
+                        "'%s'; a typed companion adds "
+                        "declarations, it does not override "
+                        "them",
+                        tables[t].kind, name, primary_path,
+                        companion_path);
+                    loader->diags->current_file = NULL;
+                    loader->failed = 1;
+                }
+            }
+        }
+    }
 }
 
 static int load_module(Loader *loader, const char *path,
+                       const char *companion_path,
                        const char *qualifier_hint, FreyaSpan import_span,
                        const char *importer_path, size_t *index_out) {
     size_t i;
@@ -534,7 +828,11 @@ static int load_module(Loader *loader, const char *path,
 
     for (i = 0; i < loader->modules.count; i++) {
         Module *existing = (Module *)freya_vec_get(&loader->modules, i);
-        if (strcmp(existing->path, path) == 0) {
+        if (strcmp(existing->path, path) == 0 ||
+            (existing->companion_path != NULL &&
+             strcmp(existing->companion_path, path) == 0) ||
+            (companion_path != NULL &&
+             strcmp(existing->path, companion_path) == 0)) {
             if (existing->visiting) {
                 FreyaVec buffer;
                 size_t j;
@@ -592,6 +890,7 @@ static int load_module(Loader *loader, const char *path,
 
     memset(&module, 0, sizeof module);
     module.path = path;
+    module.companion_path = companion_path;
     module.qualifier =
         qualifier_hint == NULL ? "" : unique_qualifier(loader, qualifier_hint);
     module.visiting = 1;
@@ -605,6 +904,65 @@ static int load_module(Loader *loader, const char *path,
     parsed = freya_parse(loader->arena, &lexed, loader->diags);
     loader->diags->current_file = NULL;
     free(source);
+    stamp_program_files(&parsed.program, path);
+
+    if (companion_path != NULL) {
+        size_t companion_length = 0;
+        char *companion_source =
+            read_file(companion_path, &companion_length);
+        if (companion_source == NULL) {
+            loader->diags->current_file = importer_path;
+            freya_diag_add(loader->arena, loader->diags, import_span,
+                           "cannot read imported module '%s'",
+                           companion_path);
+            loader->diags->current_file = NULL;
+            loader->failed = 1;
+        } else {
+            FreyaLexResult companion_lexed;
+            FreyaParseResult companion_parsed;
+            loader->diags->current_file = companion_path;
+            companion_lexed = freya_lex(loader->arena, companion_source,
+                                        companion_length,
+                                        loader->diags);
+            companion_parsed = freya_parse(loader->arena,
+                                           &companion_lexed,
+                                           loader->diags);
+            loader->diags->current_file = NULL;
+            free(companion_source);
+            stamp_program_files(&companion_parsed.program,
+                                companion_path);
+            check_companion_duplicates(loader, &parsed.program, path,
+                                       &companion_parsed.program,
+                                       companion_path);
+            merge_vec(loader, &parsed.program.imports,
+                      &companion_parsed.program.imports);
+            merge_vec(loader, &parsed.program.uses,
+                      &companion_parsed.program.uses);
+            merge_vec(loader, &parsed.program.functions,
+                      &companion_parsed.program.functions);
+            merge_vec_at(loader, &parsed.program.structs,
+                         &companion_parsed.program.structs,
+                         (long)offsetof(FreyaStructDecl, is_builtin));
+            merge_vec_at(loader, &parsed.program.enums,
+                         &companion_parsed.program.enums,
+                         (long)offsetof(FreyaEnumDecl, is_builtin));
+            merge_vec(loader, &parsed.program.impls,
+                      &companion_parsed.program.impls);
+            merge_vec_at(loader, &parsed.program.traits,
+                         &companion_parsed.program.traits,
+                         (long)offsetof(FreyaTraitDecl, is_builtin));
+            merge_vec(loader, &parsed.program.aliases,
+                      &companion_parsed.program.aliases);
+            merge_vec(loader, &parsed.program.constants,
+                      &companion_parsed.program.constants);
+            merge_vec(loader, &parsed.program.macros,
+                      &companion_parsed.program.macros);
+            merge_vec(loader, &parsed.program.item_macros,
+                      &companion_parsed.program.item_macros);
+            merge_vec(loader, &parsed.program.comptime_functions,
+                      &companion_parsed.program.comptime_functions);
+        }
+    }
     ((Module *)freya_vec_get(&loader->modules, index))->program =
         parsed.program;
     if (freya_diag_has_errors(loader->diags)) {
@@ -616,10 +974,14 @@ static int load_module(Loader *loader, const char *path,
     for (i = 0; i < parsed.program.imports.count; i++) {
         const FreyaImport *import =
             (const FreyaImport *)freya_vec_get(&parsed.program.imports, i);
-        const char *resolved_path;
+        ModuleFiles files;
+        const char *base;
+        int found = 0;
         size_t target = 0;
         size_t j;
         ResolvedImport resolved;
+        files.primary = NULL;
+        files.companion = NULL;
         for (j = 0; j < i; j++) {
             const FreyaImport *other = (const FreyaImport *)freya_vec_get(
                 &parsed.program.imports, j);
@@ -632,15 +994,6 @@ static int load_module(Loader *loader, const char *path,
                 loader->failed = 1;
             }
         }
-        if (!has_frey_suffix(import->path)) {
-            loader->diags->current_file = path;
-            freya_diag_add(loader->arena, loader->diags, import->span,
-                           "import path '%s' must end in .frey",
-                           import->path);
-            loader->diags->current_file = NULL;
-            loader->failed = 1;
-            continue;
-        }
         if (is_absolute_import(import->path)) {
             loader->diags->current_file = path;
             freya_diag_add(
@@ -651,8 +1004,21 @@ static int load_module(Loader *loader, const char *path,
             loader->failed = 1;
             continue;
         }
-        if (is_std_import(import->path)) {
-            if (!std_rest_is_safe(import->path + 4)) {
+        base = import_base(loader, import->path);
+        if (base == NULL) {
+            loader->diags->current_file = path;
+            freya_diag_add(
+                loader->arena, loader->diags, import->span,
+                "import path '%s' does not name a module; write "
+                "the module name, with or without a .frey "
+                "extension",
+                import->path);
+            loader->diags->current_file = NULL;
+            loader->failed = 1;
+            continue;
+        }
+        if (is_std_import(base)) {
+            if (!std_rest_is_safe(base + 4)) {
                 loader->diags->current_file = path;
                 freya_diag_add(loader->arena, loader->diags,
                                import->span,
@@ -663,39 +1029,44 @@ static int load_module(Loader *loader, const char *path,
                 loader->failed = 1;
                 continue;
             }
-            resolved_path = resolve_std_path(loader, import->path);
-            if (resolved_path == NULL) {
+            found = resolve_std_path(loader, base + 4, &files);
+            if (found == 0) {
                 loader->diags->current_file = path;
                 freya_diag_add(loader->arena, loader->diags,
                                import->span,
                                "cannot find standard library module "
                                "'%s' (searched $FREYA_STD, the "
-                               "executable directory, and ./std)",
-                               import->path);
+                               "executable directory, and ./std for "
+                               "%s.frey, %s.typed.frey, and "
+                               "%s/lib.frey)",
+                               import->path, base + 4, base + 4,
+                               base + 4);
                 loader->diags->current_file = NULL;
                 loader->failed = 1;
                 continue;
             }
         } else {
-            resolved_path =
-                resolve_import_path(loader, path, import->path);
-            if (!file_exists(resolved_path)) {
+            /* Relative to the importing file first; a file
+               beside the importer shadows a vendored package
+               of the same name, deterministically. */
+            found = probe_module(
+                loader, resolve_import_path(loader, path, base),
+                &files);
+            if (found == 0) {
                 /* Vendored dependency: search vendor/ beside
                    each ancestor directory of the importer, so
-                   import "greeter/lib.frey" finds
-                   vendor/greeter/lib.frey at the package
-                   root. */
+                   import "greeter" finds
+                   vendor/greeter/lib.frey at the package root
+                   and import "greeter/util" finds
+                   vendor/greeter/util.frey. */
                 const char *dir = path;
                 if (find_last_separator(dir) == NULL) {
-                    const char *candidate =
-                        join_path(loader, "vendor", import->path);
-                    if (file_exists(candidate)) {
-                        resolved_path = candidate;
-                    }
+                    found = probe_module(
+                        loader, join_path(loader, "vendor", base),
+                        &files);
                 }
-                for (;;) {
+                while (found == 0) {
                     const char *slash = find_last_separator(dir);
-                    const char *candidate;
                     char *vendor_base;
                     if (slash == NULL) {
                         break;
@@ -707,12 +1078,9 @@ static int load_module(Loader *loader, const char *path,
                            (size_t)(slash - dir));
                     memcpy(vendor_base + (slash - dir), "/vendor",
                            8);
-                    candidate = join_path(loader, vendor_base,
-                                          import->path);
-                    if (file_exists(candidate)) {
-                        resolved_path = candidate;
-                        break;
-                    }
+                    found = probe_module(
+                        loader, join_path(loader, vendor_base, base),
+                        &files);
                     if (slash == dir) {
                         break;
                     }
@@ -721,9 +1089,34 @@ static int load_module(Loader *loader, const char *path,
                         (size_t)(slash - dir));
                 }
             }
+            if (found == 0) {
+                loader->diags->current_file = path;
+                freya_diag_add(
+                    loader->arena, loader->diags, import->span,
+                    "cannot find module '%s' (searched beside "
+                    "the importing file and in vendor/ for "
+                    "%s.frey, %s.typed.frey, and %s/lib.frey)",
+                    import->path, base, base, base);
+                loader->diags->current_file = NULL;
+                loader->failed = 1;
+                continue;
+            }
         }
-        if (!load_module(loader, resolved_path, import->alias,
-                         import->span, path, &target)) {
+        if (found < 0) {
+            loader->diags->current_file = path;
+            freya_diag_add(
+                loader->arena, loader->diags, import->span,
+                "import '%s' is ambiguous: both a file module "
+                "(%s.frey or %s.typed.frey) and a directory "
+                "module (%s/lib.frey) exist; remove one",
+                import->path, base, base, base);
+            loader->diags->current_file = NULL;
+            loader->failed = 1;
+            continue;
+        }
+        if (!load_module(loader, files.primary, files.companion,
+                         import->alias, import->span, path,
+                         &target)) {
             continue;
         }
         resolved.alias = import->alias;
@@ -1604,8 +1997,9 @@ static int load_program_common(FreyaArena *arena,
                    sizeof(FreyaComptimeDecl));
     freya_comptime_register();
 
-    loaded = load_module(&loader, normalize_path(&loader, entry_path), NULL,
-                         freya_span_make(0, 0, 1, 1), NULL, &entry_index);
+    loaded = load_module(&loader, normalize_path(&loader, entry_path),
+                         NULL, NULL, freya_span_make(0, 0, 1, 1), NULL,
+                         &entry_index);
     if (loaded < 0) {
         return 2;
     }
@@ -1745,7 +2139,7 @@ static int load_program_common(FreyaArena *arena,
                 FreyaMacroDecl merged = *decl;
                 merged.name =
                     qualified_name(&loader, module, decl->name);
-                merged.file = module->path;
+                merged.file = decl->file != NULL ? decl->file : module->path;
                 /* Comptime helpers of the defining module ride
                    along so a cross-module AST macro can call
                    them at expansion time. */
@@ -1936,7 +2330,7 @@ static int load_program_common(FreyaArena *arena,
                 &module->program.structs, j);
             if (decl->is_builtin) continue;
             decl->name = qualified_name(&loader, module, decl->name);
-            decl->file = module->path;
+            if (decl->file == NULL) decl->file = module->path;
             FREYA_VEC_PUSH(arena, &program_out->structs, FreyaStructDecl,
                            *decl);
         }
@@ -1947,7 +2341,7 @@ static int load_program_common(FreyaArena *arena,
                 continue;
             }
             decl->name = qualified_name(&loader, module, decl->name);
-            decl->file = module->path;
+            if (decl->file == NULL) decl->file = module->path;
             FREYA_VEC_PUSH(arena, &program_out->enums, FreyaEnumDecl,
                            *decl);
         }
@@ -1959,10 +2353,13 @@ static int load_program_common(FreyaArena *arena,
                 continue;
             }
             decl->name = qualified_name(&loader, module, decl->name);
-            decl->file = module->path;
+            if (decl->file == NULL) decl->file = module->path;
             for (k = 0; k < decl->methods.count; k++) {
-                ((FreyaFunction *)freya_vec_get(&decl->methods, k))->file =
-                    module->path;
+                FreyaFunction *method =
+                    (FreyaFunction *)freya_vec_get(&decl->methods, k);
+                if (method->file == NULL) {
+                    method->file = module->path;
+                }
             }
             FREYA_VEC_PUSH(arena, &program_out->traits, FreyaTraitDecl,
                            *decl);
@@ -1971,10 +2368,13 @@ static int load_program_common(FreyaArena *arena,
             FreyaImplDecl *impl = (FreyaImplDecl *)freya_vec_get(
                 &module->program.impls, j);
             size_t k;
-            impl->file = module->path;
+            if (impl->file == NULL) impl->file = module->path;
             for (k = 0; k < impl->methods.count; k++) {
-                ((FreyaFunction *)freya_vec_get(&impl->methods, k))->file =
-                    module->path;
+                FreyaFunction *method =
+                    (FreyaFunction *)freya_vec_get(&impl->methods, k);
+                if (method->file == NULL) {
+                    method->file = module->path;
+                }
             }
             FREYA_VEC_PUSH(arena, &program_out->impls, FreyaImplDecl,
                            *impl);
@@ -1984,7 +2384,7 @@ static int load_program_common(FreyaArena *arena,
                 &module->program.functions, j);
             function->name =
                 qualified_name(&loader, module, function->name);
-            function->file = module->path;
+            if (function->file == NULL) function->file = module->path;
             function->in_entry_module = i == 0;
             FREYA_VEC_PUSH(arena, &program_out->functions, FreyaFunction,
                            *function);
@@ -1993,7 +2393,7 @@ static int load_program_common(FreyaArena *arena,
             FreyaAliasDecl *decl = (FreyaAliasDecl *)freya_vec_get(
                 &module->program.aliases, j);
             decl->name = qualified_name(&loader, module, decl->name);
-            decl->file = module->path;
+            if (decl->file == NULL) decl->file = module->path;
             FREYA_VEC_PUSH(arena, &program_out->aliases, FreyaAliasDecl,
                            *decl);
         }
@@ -2001,7 +2401,7 @@ static int load_program_common(FreyaArena *arena,
             FreyaConstDecl *decl = (FreyaConstDecl *)freya_vec_get(
                 &module->program.constants, j);
             decl->name = qualified_name(&loader, module, decl->name);
-            decl->file = module->path;
+            if (decl->file == NULL) decl->file = module->path;
             FREYA_VEC_PUSH(arena, &program_out->constants, FreyaConstDecl,
                            *decl);
         }

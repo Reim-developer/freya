@@ -1,4 +1,4 @@
-import "lib.frey" as lib
+import "lib" as lib
 
 pub use lib.add
 

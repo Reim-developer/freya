@@ -3,20 +3,18 @@
 // Imports resolve through the std directory next to the build
 // tree, from any working directory. Each former harness check is
 // one test block, so a failure is isolated and located.
-import "std/collections.frey" as collections
-import "std/strings.frey" as strings
-import "std/math.frey" as math
-import "std/option.frey" as option
-import "std/result.frey" as result
-import "std/iter.frey" as iter
-import "std/json.frey" as json
-import "std/json.typed.frey" as json_native
-import "std/reflect.frey" as reflect
-import "std/reflect.typed.frey" as reflect_native
-import "std/path.frey" as path
-import "std/random.frey" as random
-import "std/time.frey" as time
-import "std/https.typed.frey" as https
+import "std/collections" as collections
+import "std/strings" as strings
+import "std/math" as math
+import "std/option" as option
+import "std/result" as result
+import "std/iter" as iter
+import "std/json" as json
+import "std/reflect" as reflect
+import "std/path" as path
+import "std/random" as random
+import "std/time" as time
+import "std/https" as https
 
 setup:
 	std.random_seed(42)
@@ -333,11 +331,11 @@ test "json is_null":
 end
 
 test "json typed stub parse":
-	assert_eq(json_native.stringify(json_native.parse("[1, 2]").expect("parses")), "[1,2]")
+	assert_eq(json.stringify(json.parse("[1, 2]").expect("parses")), "[1,2]")
 end
 
 test "json typed stub error":
-	assert_true(json_native.parse("nope").is_err())
+	assert_true(json.parse("nope").is_err())
 end
 
 // path
@@ -480,8 +478,8 @@ test "reflect type_name and get_field":
 end
 
 test "reflect native stub":
-	assert_true(reflect_native.type_names().contains("ReflectPoint"))
-	assert_eq(reflect_native.type_name<int>(1), "int")
+	assert_true(reflect.type_names().contains("ReflectPoint"))
+	assert_eq(reflect.type_name<int>(1), "int")
 end
 
 test "https response header helpers":

@@ -9,7 +9,7 @@ only when the caller asks with a budget, and a proxy is used
 only when the caller names one or opts into the environment.
 
 ```text
-import "std/https.typed.frey" as https
+import "std/https" as https
 ```
 
 ## Functions
@@ -26,7 +26,7 @@ import "std/https.typed.frey" as https
 | `std.http_request_full(...)` | `Result<(int, string[], string), string>` | The same arguments as `std.http_request`; `Ok` is `(status, headers, body)` for the final response. |
 | `std.async_http_request_full(...)` | `Future<Result<(int, string[], string), string>>` | Async form of `std.http_request_full`. |
 
-The typed import surface in `std/https.typed.frey` exposes
+The typed import surface, imported as `std/https`, exposes
 `get`, `get_ca`, `get_async`, and `get_ca_async` for the GET
 forms, plus `request`, `request_async`, `get_follow`, and
 `get_follow_async`, whose policy arguments have names and
@@ -199,7 +199,7 @@ and the environment is not consulted.
 ## Examples
 
 ```freya run
-import "std/https.typed.frey" as https
+import "std/https" as https
 
 async function fetch(url: string) -> Future<string>:
     let result: Result<string, string> =

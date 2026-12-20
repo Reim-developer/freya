@@ -1,7 +1,7 @@
 // Random helpers over the native std.random_int primitive,
 // written in Freya. Seed with std.random_seed for reproducible
 // sequences; the generator is not cryptographic.
-// Import with: import "std/random.frey" as random
+// Import with: import "std/random" as random
 
 // Fisher-Yates shuffle in place; the caller observes the new
 // order through the shared array.

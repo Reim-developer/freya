@@ -1,4 +1,4 @@
-import "math.frey" as math
+import "math" as math
 pub struct Pair<A, B>:
 	first: A
 	second: B

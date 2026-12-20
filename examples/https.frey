@@ -8,7 +8,7 @@
 // use_env_proxy opts into the environment. This example only
 // checks validation so it runs without a network; replace the
 // URL in fetch with a real https:// endpoint to fetch it.
-import "std/https.typed.frey" as https
+import "std/https" as https
 
 async function fetch(url: string) -> Future<string>:
 	let result: Result<string, string> =

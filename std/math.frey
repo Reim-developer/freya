@@ -1,5 +1,5 @@
 // Math utilities, written in Freya.
-// Import with: import "std/math.frey" as math
+// Import with: import "std/math" as math
 
 pub function clamp<T: Ord>(value: T, low: T, high: T) -> T:
 	if value < low:

@@ -4,7 +4,7 @@
 // class fields are listed in metadata but never read or
 // serialized. Run with: freya run examples/reflection.frey
 
-import "std/reflect.frey" as reflect
+import "std/reflect" as reflect
 
 trait Named:
 	function name(self: Self) -> string

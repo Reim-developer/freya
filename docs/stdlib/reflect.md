@@ -1,12 +1,11 @@
 # std/reflect
 
 Controlled reflection over the declared types of the program,
-written in Freya over the native `std.reflect_*` primitives. The
-typed declaration of the native surface is
-`std/reflect.typed.frey`.
+written in Freya over the native `std.reflect_*` primitives,
+imported as the one module `std/reflect`.
 
 ```text
-import "std/reflect.frey" as reflect
+import "std/reflect" as reflect
 ```
 
 ## The registry
@@ -109,7 +108,7 @@ whose concrete form JSON alone does not name. Every mismatch is
 an `Err` naming the expected form.
 
 ```freya run
-import "std/reflect.frey" as reflect
+import "std/reflect" as reflect
 
 struct Config:
     host: string

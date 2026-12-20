@@ -535,7 +535,7 @@ for label, source, needle in [
 # field denial and serialization exclusion, and hostile unknown
 # names and shape mismatches as Err/None values.
 REFLECT_SOURCE = (
-    'import "std/reflect.frey" as reflect\n'
+    'import "std/reflect" as reflect\n'
     'trait Bump:\n'
     '\tfunction bump(var self: Self, by: int) -> int\n'
     'end\n'

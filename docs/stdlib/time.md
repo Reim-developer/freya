@@ -5,7 +5,7 @@ Time formatting helpers over the native `std.time_now` and
 are in [The native std namespace](native.md#functions).
 
 ```text
-import "std/time.frey" as time
+import "std/time" as time
 ```
 
 | Function | Semantics |
@@ -14,7 +14,7 @@ import "std/time.frey" as time
 | `elapsed_ms(since: float) -> int` | Milliseconds elapsed since a `std.time_now()` reading. |
 
 ```freya run
-import "std/time.frey" as time
+import "std/time" as time
 
 function main() -> void:
     print(time.format_duration_ms(3723000))

@@ -151,8 +151,8 @@ enum: `JsonValue::Null`, `JsonValue::Bool(bool)`,
   that preserves the semantics above. Parse failures are
   `Err("invalid JSON at byte N: ...")` with the byte offset of
   the failure, including invalid UTF-8. The typed surface for
-  import is `std/json.typed.frey` (`parse`, `stringify`); the
-  helpers in `std/json.frey` are written in Freya on top.
+  import is `std/json`, which merges the typed declaration
+  (`parse`, `stringify`) with the helpers written in Freya.
 
 ```freya run
 function main() -> void:

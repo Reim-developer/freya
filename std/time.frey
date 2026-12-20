@@ -1,6 +1,6 @@
 // Time formatting helpers over the native std.time_now and
 // std.sleep_ms primitives, written in Freya.
-// Import with: import "std/time.frey" as time
+// Import with: import "std/time" as time
 
 function two_digits(value: int) -> string:
 	return value < 10 ? "0{value}" : "{value}"
