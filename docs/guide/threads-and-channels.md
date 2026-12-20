@@ -86,7 +86,7 @@ when the channel is closed. `recv` blocks and returns
 `try_recv` never blocks. `close` wakes every waiter; queued
 messages still drain before `recv` reports `None`.
 `is_closed` reports the flag. In async code,
-`await std.async_recv(channel)` waits without blocking the
+`await async.recv(channel)` waits without blocking the
 event loop.
 
 ```freya run

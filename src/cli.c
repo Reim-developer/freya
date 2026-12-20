@@ -220,7 +220,7 @@ int main(int argc, char **argv) {
     /* Binary mode on the standard streams: print terminates lines
        with one LF byte and writes string data exactly, with no C
        library text-mode translation turning LF into CRLF or an
-       embedded CRLF into CR CR LF. std.read_line likewise sees
+       embedded CRLF into CR CR LF. io.read_line likewise sees
        the raw LF, CRLF, or CR terminators and handles each. */
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);

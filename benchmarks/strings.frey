@@ -1,6 +1,8 @@
 // String workload: build, join, split, search, replace, and
 // reverse over a few thousand words. Prints a checksum so the
 // runner can prove the work happened.
+import "std/strings" as strings
+
 function main() -> void:
 	var words: string[] = []
 	var i: int = 0
@@ -14,10 +16,10 @@ function main() -> void:
 		let joined: string = words.join(",")
 		let parts: string[] = joined.split(",")
 		total = total + len(parts) + len(joined)
-		total = total + std.string_count(joined, "freya")
+		total = total + strings.count_occurrences(joined, "freya")
 		let replaced: string = joined.replace("freya", "FREYA")
 		total = total + len(replaced.upper())
-		total = total + len(std.string_reverse(parts[round]))
+		total = total + len(strings.reverse(parts[round]))
 		round = round + 1
 	end
 	print(total)

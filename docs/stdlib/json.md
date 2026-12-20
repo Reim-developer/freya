@@ -1,17 +1,47 @@
 # std/json
 
-`JsonValue` helpers over the native `std.json_parse` and
-`std.json_stringify` primitives, written in Freya, merged with
-the typed declaration of the native hot path (yyjson) as
-`parse` and `stringify`: one import, `std/json`, exposes both.
-JSON semantics
-(numbers as `float`, insertion order, strict parsing, the 128
-nesting cap) are specified in
-[The native std namespace](native.md#jsonvalue-and-json-semantics).
+JSON parsing and stringifying over the builtin `JsonValue`
+enum, plus accessors and builders written in Freya. Parsing
+and stringifying run in yyjson behind the typed surface.
 
 ```text
 import "std/json" as json
 ```
+
+| Function | Type | Semantics |
+| --- | --- | --- |
+| `parse(text)` | `Result<JsonValue, string>` | Parses JSON (below). Failure is `Err("invalid JSON at byte N: ...")`, never a runtime error. |
+| `stringify(value)` | `string` | Compact JSON for a `JsonValue`. A non-finite number or nesting deeper than 128 is a runtime error. |
+
+## JsonValue and JSON semantics
+
+`JsonValue` is a builtin enum, constructed and matched like any
+enum: `JsonValue::Null`, `JsonValue::Bool(bool)`,
+`JsonValue::Number(float)`, `JsonValue::String(string)`,
+`JsonValue::Array(JsonValue[])`, and
+`JsonValue::Object(Map<string, JsonValue>)`. The name is reserved.
+
+- Numbers are `float`. Integers above 2^53 lose precision
+  (`9007199254740993` parses to the float printed as
+  `9007199254740992`), a number overflowing `float` such as `1e999`
+  is an `Err`, and stringifying a non-finite number is a runtime
+  error, never a fabricated `null`. Integral numbers stringify as
+  integers; other numbers use the `float` print rule.
+- Objects preserve insertion order in the map; a duplicate key
+  takes the last value at the first position, as map literals do.
+  Stringify emits compact JSON in that order, escaping quotes,
+  backslashes, and control characters (`\u00XX` where no short
+  escape exists) and emitting other codepoints as raw UTF-8.
+- Parsing is strict JSON: no trailing commas, no leading zeros, no
+  `+1` or `.5`, no unescaped control characters in strings, no lone
+  surrogates in `\u` escapes (valid surrogate pairs decode), and no
+  trailing characters after the top-level value. Whitespace is
+  space, tab, newline, and carriage return.
+- Nesting deeper than 128 arrays or objects is an `Err` when
+  parsing and a runtime error when stringifying, so hostile input,
+  hand-built deep values, and cyclic objects (a map containing
+  itself through `JsonValue::Object`) fail explicitly instead of
+  overflowing the stack or looping forever.
 
 ## Accessors
 
@@ -42,14 +72,14 @@ import "std/json" as json
 
 function main() -> void:
     let text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
-    match std.json_parse(text):
+    match json.parse(text):
         Ok(value):
             print(json.string_field(value, "name").unwrap_or("?"))
             print(json.number_field(value, "count").unwrap_or(0.0))
             print(json.get(value, "missing").is_none())
             print(json.is_null(JsonValue::Null))
-            print(std.json_stringify(json.from_strings(["x", "y"])))
-            print(std.json_stringify(json.from_pairs(
+            print(json.stringify(json.from_strings(["x", "y"])))
+            print(json.stringify(json.from_pairs(
                 ["a"], [JsonValue::Number(1.0)])))
         end
         Err(message):

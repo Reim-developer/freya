@@ -1,6 +1,8 @@
+import "std/random" as random
+
 function main() -> void:
-	std.random_seed(42)
-	print(std.random_int(1, 100))
+	random.seed(42)
+	print(random.int(1, 100))
 	print(len(std.args()))
 	match std.env("FREYA_EXAMPLE_UNSET"):
 		Some(value):

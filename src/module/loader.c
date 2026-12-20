@@ -38,6 +38,9 @@ typedef struct {
     FreyaProgram program;
     FreyaVec resolved; /* ResolvedImport, parallel to program.imports */
     int visiting;
+    /* Loaded through a std/<name> import: its functions may call
+       the hidden std.* primitives behind the public wrappers. */
+    int is_stdlib;
 } Module;
 
 typedef struct {
@@ -814,10 +817,39 @@ static void check_companion_duplicates(Loader *loader,
     }
 }
 
+/* Marks every function a module defines (free functions, impl
+   methods, trait default methods) as standard library code, so
+   the checker lets it call the hidden std.* primitives. */
+static void stamp_stdlib_functions(FreyaProgram *program) {
+    size_t i;
+    size_t j;
+    for (i = 0; i < program->functions.count; i++) {
+        ((FreyaFunction *)freya_vec_get(&program->functions, i))
+            ->in_stdlib_module = 1;
+    }
+    for (i = 0; i < program->impls.count; i++) {
+        FreyaImplDecl *impl =
+            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
+        for (j = 0; j < impl->methods.count; j++) {
+            ((FreyaFunction *)freya_vec_get(&impl->methods, j))
+                ->in_stdlib_module = 1;
+        }
+    }
+    for (i = 0; i < program->traits.count; i++) {
+        FreyaTraitDecl *decl =
+            (FreyaTraitDecl *)freya_vec_get(&program->traits, i);
+        for (j = 0; j < decl->methods.count; j++) {
+            ((FreyaFunction *)freya_vec_get(&decl->methods, j))
+                ->in_stdlib_module = 1;
+        }
+    }
+}
+
 static int load_module(Loader *loader, const char *path,
                        const char *companion_path,
                        const char *qualifier_hint, FreyaSpan import_span,
-                       const char *importer_path, size_t *index_out) {
+                       const char *importer_path, int is_stdlib,
+                       size_t *index_out) {
     size_t i;
     size_t index;
     size_t length = 0;
@@ -861,6 +893,10 @@ static int load_module(Loader *loader, const char *path,
                 loader->failed = 1;
                 return 0;
             }
+            if (is_stdlib && !existing->is_stdlib) {
+                existing->is_stdlib = 1;
+                stamp_stdlib_functions(&existing->program);
+            }
             *index_out = i;
             return 1;
         }
@@ -894,6 +930,7 @@ static int load_module(Loader *loader, const char *path,
     module.qualifier =
         qualifier_hint == NULL ? "" : unique_qualifier(loader, qualifier_hint);
     module.visiting = 1;
+    module.is_stdlib = is_stdlib;
     freya_vec_init(&module.resolved, sizeof(ResolvedImport));
     FREYA_VEC_PUSH(loader->arena, &loader->modules, Module, module);
     index = loader->modules.count - 1;
@@ -962,6 +999,9 @@ static int load_module(Loader *loader, const char *path,
             merge_vec(loader, &parsed.program.comptime_functions,
                       &companion_parsed.program.comptime_functions);
         }
+    }
+    if (is_stdlib) {
+        stamp_stdlib_functions(&parsed.program);
     }
     ((Module *)freya_vec_get(&loader->modules, index))->program =
         parsed.program;
@@ -1116,7 +1156,7 @@ static int load_module(Loader *loader, const char *path,
         }
         if (!load_module(loader, files.primary, files.companion,
                          import->alias, import->span, path,
-                         &target)) {
+                         is_std_import(base), &target)) {
             continue;
         }
         resolved.alias = import->alias;
@@ -1998,7 +2038,7 @@ static int load_program_common(FreyaArena *arena,
     freya_comptime_register();
 
     loaded = load_module(&loader, normalize_path(&loader, entry_path),
-                         NULL, NULL, freya_span_make(0, 0, 1, 1), NULL,
+                         NULL, NULL, freya_span_make(0, 0, 1, 1), NULL, 0,
                          &entry_index);
     if (loaded < 0) {
         return 2;

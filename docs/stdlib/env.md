@@ -1,0 +1,28 @@
+# std/env
+
+Environment mutation. Reading a variable is the `std.env`
+builtin; setting one is an explicit import, because it changes
+process state every later read observes.
+
+```text
+import "std/env" as env
+```
+
+| Function | Type | Semantics |
+| --- | --- | --- |
+| `set(name, value)` | `void` | Sets an environment variable for this process. |
+
+```freya run
+import "std/env" as env
+
+function main() -> void:
+    env.set("FREYA_EXAMPLE_MODE", "on")
+    print(std.env("FREYA_EXAMPLE_MODE").unwrap_or("off"))
+end
+// output:
+// on
+```
+
+---
+
+Previous: [std/ffi](ffi.md) | Next: [std/process](process.md)

@@ -15,9 +15,16 @@ import "std/path" as path
 import "std/random" as random
 import "std/time" as time
 import "std/https" as https
+import "std/fs" as fs
+import "std/async" as async
+import "std/ffi" as ffi
+import "std/env" as env
+import "std/process" as process
+import "std/crypto" as crypto
+import "std/tcp" as tcp
 
 setup:
-	std.random_seed(42)
+	random.seed(42)
 end
 
 function sorted_ints() -> int[]:
@@ -41,7 +48,7 @@ function filled_deque() -> collections.Deque<string>:
 end
 
 function parsed_json() -> JsonValue:
-	return std.json_parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}").expect("json parses")
+	return json.parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}").expect("json parses")
 end
 
 // collections
@@ -319,11 +326,11 @@ test "json missing field":
 end
 
 test "json from_strings":
-	assert_eq(std.json_stringify(json.from_strings(["a", "b"])), "[\"a\",\"b\"]")
+	assert_eq(json.stringify(json.from_strings(["a", "b"])), "[\"a\",\"b\"]")
 end
 
 test "json from_pairs":
-	assert_eq(std.json_stringify(json.from_pairs(["k"], [JsonValue::Bool(true)])), "{{\"k\":true}")
+	assert_eq(json.stringify(json.from_pairs(["k"], [JsonValue::Bool(true)])), "{{\"k\":true}")
 end
 
 test "json is_null":
@@ -447,7 +454,7 @@ test "reflect json round trip":
 	let point: ReflectPoint = ReflectPoint { x: 1, y: 2 }
 	match reflect.to_json<ReflectPoint>(point):
 		Ok(value):
-			assert_eq(std.json_stringify(value), "{{\"x\":1,\"y\":2}")
+			assert_eq(json.stringify(value), "{{\"x\":1,\"y\":2}")
 			match reflect.from_json<ReflectPoint>(value):
 				Ok(back):
 					assert_eq(back.y, 2)
@@ -468,7 +475,7 @@ test "reflect type_name and get_field":
 	assert_eq(reflect.type_name<ReflectPoint>(point), "ReflectPoint")
 	match reflect.get_field<ReflectPoint>(point, "x"):
 		Ok(value):
-			assert_eq(std.json_stringify(value), "3")
+			assert_eq(json.stringify(value), "3")
 		end
 		Err(message):
 			assert_eq(message, "")
@@ -501,4 +508,123 @@ test "https response header helpers":
 	assert_eq(len(https.headers_all(response, "X-Tag")), 2)
 	assert_eq(https.header(response, "content-type").unwrap_or("none"), "text/plain")
 	assert_true(https.header(response, "absent").is_none())
+end
+
+// host modules behind imports
+
+test "strings from_bytes":
+	assert_eq(strings.from_bytes([104, 105]).unwrap_or("?"), "hi")
+	assert_true(strings.from_bytes([255]).is_err())
+end
+
+test "random int seeded":
+	random.seed(42)
+	assert_eq(random.int(1, 100), 1)
+	assert_eq(random.int(1, 100), 99)
+end
+
+test "time now and sleep":
+	let start: float = time.now()
+	time.sleep_ms(1)
+	assert_true(time.elapsed_ms(start) >= 0)
+end
+
+test "fs round trip":
+	let path: string = "freya-std-test.txt"
+	assert_true(fs.write(path, "hello").is_ok())
+	assert_true(fs.exists(path))
+	assert_eq(fs.read(path).unwrap_or("?"), "hello")
+	assert_true(fs.read_dir(".").is_ok())
+	assert_true(fs.remove(path).is_ok())
+	assert_true(not fs.exists(path))
+end
+
+test "fs async round trip":
+	let path: string = "freya-std-test-async.txt"
+	let run: fn() -> Future<bool> = async fn() -> Future<bool>:
+		let written: Result<int, string> = await fs.write_async(path, "async hello")
+		let read: Result<string, string> = await fs.read_async(path)
+		return written.is_ok() and read.unwrap_or("?") == "async hello"
+	end
+	assert_true(std.block_on(run()))
+	assert_true(fs.remove(path).is_ok())
+end
+
+test "async sleep yield recv send":
+	let run: fn() -> Future<int> = async fn() -> Future<int>:
+		let channel: Channel<int> = std.channel<int>(1)
+		let sent: bool = await async.send<int>(channel, 41)
+		await async.sleep(1)
+		await async.yield_now()
+		let value: Option<int> = await async.recv<int>(channel)
+		return sent ? value.unwrap_or(0) + 1 : 0
+	end
+	assert_eq(std.block_on(run()), 42)
+end
+
+test "ffi pointer round trip":
+	assert_true(ffi.is_null(ffi.null()))
+	let p: ptr = unsafe ffi.alloc(16)
+	unsafe ffi.write_int(p, 42)
+	assert_eq(unsafe ffi.read_int(p), 42)
+	unsafe ffi.write_byte(unsafe ffi.ptr_add(p, 8), 7)
+	assert_eq(unsafe ffi.read_byte(unsafe ffi.ptr_add(p, 8)), 7)
+	unsafe ffi.free(p)
+end
+
+test "env set and process run_shell":
+	env.set("FREYA_STD_TEST_MODE", "on")
+	assert_eq(std.env("FREYA_STD_TEST_MODE").unwrap_or("off"), "on")
+	assert_true(process.run_shell("true").is_ok())
+end
+
+test "crypto hashes and random bytes":
+	assert_eq(len(crypto.sha256("freya")), 64)
+	assert_eq(crypto.sha256("freya"), crypto.sha256("freya"))
+	assert_eq(len(crypto.hmac_sha256("key", "freya")), 64)
+	assert_eq(len(crypto.random_bytes(16)), 32)
+end
+
+function bind_ephemeral(port: int) -> (tcp.TcpListener, int):
+	match tcp.TcpListener::bind(port):
+		Ok(listener):
+			return (listener, port)
+		end
+		Err(message):
+			assert_true(port < 49252)
+			return bind_ephemeral(port + 1)
+		end
+	end
+end
+
+test "tcp loopback":
+	let bound: (tcp.TcpListener, int) = bind_ephemeral(49152)
+	let listener: tcp.TcpListener = bound.0
+	let handle: JoinHandle<string> = std.thread_spawn(fn() -> string:
+		match listener.accept():
+			Ok(stream):
+				let text: string = stream.read(64).unwrap_or("?")
+				stream.write(text + "!")
+				stream.close()
+				return text
+			end
+			Err(message):
+				return message
+			end
+		end
+	end)
+	let stream: tcp.TcpStream = tcp.TcpStream::connect("127.0.0.1", bound.1).expect("connect")
+	assert_true(stream.write("ping").is_ok())
+	assert_eq(stream.read(64).unwrap_or("?"), "ping!")
+	stream.close()
+	stream.close()
+	listener.close()
+	match handle.join():
+		Ok(text):
+			assert_eq(text, "ping")
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
 end

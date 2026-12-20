@@ -7,9 +7,9 @@
  *
  *   vm_net.c   socket table, TCP std functions, and the raw
  *              connect/send/recv helpers both sides share.
- *   vm_http*.c the HTTP/HTTPS client behind std.http_get,
- *              std.https_get, std.https_get_ca, and
- *              std.http_request, split by responsibility
+ *   vm_http*.c the HTTP/HTTPS client behind https.get_any_scheme,
+ *              https.get, https.get_ca, and
+ *              https.request, split by responsibility
  *              (see http_internal.h).
  *
  * Ownership: freya_vm_net_call consumes the owned args it is
@@ -181,7 +181,7 @@ typedef struct {
 
 void freya_http_request_free(FreyaHttpRequest *request);
 
-/* Converts std.http_request arguments (argc of them, in the
+/* Converts https.request arguments (argc of them, in the
    documented order) into an owned request. Does not consume
    the values. Returns 1 on success; on failure returns 0
    with a static message in *error_out and the request left
@@ -217,7 +217,7 @@ void freya_http_result_free(FreyaHttpResult *result);
 
 /* Converts a finished result into the Freya Result value:
    Ok(body), or Ok((status, headers, body, cookies, version))
-   when full is set (std.http_request_full), and
+   when full is set (https.request_full), and
    Err(message) on failure. Consumes the result fields
    either way. */
 FreyaValue freya_http_result_value(FreyaVm *vm, size_t enum_index,
@@ -228,8 +228,8 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
                            FreyaHttpResult *result_out);
 
 /* Legacy single GET with no redirect following and a direct
-   connection: std.http_get, std.https_get, and
-   std.https_get_ca keep exactly their original semantics. */
+   connection: https.get_any_scheme, https.get, and
+   https.get_ca keep exactly their original semantics. */
 void freya_vm_http_get_url(const char *url, const char *ca_pem,
                            FreyaHttpResult *result_out);
 

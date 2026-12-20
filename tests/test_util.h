@@ -11,7 +11,7 @@
 #include "freya/compiler.h"
 #include "freya/jit.h"
 #include "freya/vm.h"
-#include "freya/lexer.h"
+#include "freya/loader.h"
 #include "freya/parser.h"
 
 typedef struct {
@@ -27,17 +27,22 @@ static inline RunResult run_source_options(const char *source,
     RunResult result;
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
-    FreyaLexResult lexed;
     FreyaParseResult parsed;
     FILE *capture;
     long size;
     memset(&result, 0, sizeof result);
     freya_diag_init(&diags);
     freya_comptime_register();
-    lexed = freya_lex(arena, source, strlen(source), &diags);
-    parsed = freya_parse(arena, &lexed, &diags);
-    if (!freya_diag_has_errors(&diags)) {
-        freya_expand_macros(arena, &parsed.program, &diags);
+    /* Load through the module loader, exactly like the CLI, so a
+       test program imports std/<module> the way user code does.
+       The entry name is test.frey in the working directory;
+       std imports resolve through the runfiles std_files data. */
+    memset(&parsed, 0, sizeof parsed);
+    if (freya_load_program_source(arena, "test.frey", source,
+                                  strlen(source), &parsed.program,
+                                  &diags) != 0) {
+        /* Diagnostics already recorded; checking is skipped by
+           the error test below. */
     }
     if (!freya_diag_has_errors(&diags)) {
         freya_check(arena, &parsed.program, &diags);

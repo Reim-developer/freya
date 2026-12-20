@@ -3,9 +3,9 @@
 // The standard library follows the Python hybrid model:
 // algorithms and high-level API live in Freya (std/json.frey),
 // while hot paths are native C exposed through a typed stub like
-// this one. Parsing and stringifying run in yyjson behind the
-// std.json_parse and std.json_stringify primitives; this module
-// is the user-facing typed declaration of that native surface.
+// this one. Parsing and stringifying run in yyjson; this
+// module is the user-facing typed declaration of that
+// native surface.
 // Import with: import "std/json" as json
 
 pub function parse(text: string) -> Result<JsonValue, string>:

@@ -37,7 +37,7 @@
 # Standard library
 
 - [Standard library overview](stdlib/index.md)
-- [The native std namespace](stdlib/native.md)
+- [Language builtins in std](stdlib/builtins.md)
 - [Core methods](stdlib/core-methods.md)
 - [std/collections](stdlib/collections.md)
 - [std/strings](stdlib/strings.md)
@@ -51,6 +51,14 @@
 - [std/path](stdlib/path.md)
 - [std/random](stdlib/random.md)
 - [std/time](stdlib/time.md)
+- [std/fs](stdlib/fs.md)
+- [std/io](stdlib/io.md)
+- [std/async](stdlib/async.md)
+- [std/ffi](stdlib/ffi.md)
+- [std/env](stdlib/env.md)
+- [std/process](stdlib/process.md)
+- [std/crypto](stdlib/crypto.md)
+- [std/tcp](stdlib/tcp.md)
 - [std/testing](stdlib/testing.md)
 
 # Command line

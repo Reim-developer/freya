@@ -28,10 +28,11 @@ void test_regression_034_last_header_value(void) {
         "Content-Length: 5\r\n\r\nfinal";
     TEST_ASSERT_TRUE(regression_server_start(&server, 3, responses));
     snprintf(source, sizeof source,
+             "import \"std/https\" as https\n"
              "function main() -> void:\n"
-             "\tprint(std.http_get(\"http://127.0.0.1:%d/a\")"
+             "\tprint(https.get_any_scheme(\"http://127.0.0.1:%d/a\")"
              ".unwrap_or(\"ERR\"))\n"
-             "\tprint(std.http_request(\"GET\", "
+             "\tprint(https.request(\"GET\", "
              "\"http://127.0.0.1:%d/b\", [], \"\", 10, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
              ".unwrap_or(\"ERR\"))\n"

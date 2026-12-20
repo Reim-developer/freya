@@ -109,17 +109,19 @@ not a scalar value. `string + char` and `char + string`
 concatenate. Byte access is explicit: `s.byte_len()` counts bytes,
 `s.bytes()` is the byte values as `int[]`, `s.byte_at(i)` is one
 byte bounds-checked, `s.chars()` is the `char[]` of codepoints, and
-`std.string_from_bytes(bytes)` validates and returns
+`strings.from_bytes(bytes)` validates and returns
 `Result<string, string>`.
 
 ```freya run
+import "std/strings" as strings
+
 function main() -> void:
     let greeting: string = "hello"
     print(len(greeting))
     print(greeting.byte_len())
     print(greeting.chars()[0])
-    print(std.string_from_bytes([104, 105]).unwrap_or("?"))
-    print(std.string_from_bytes([255]).is_err())
+    print(strings.from_bytes([104, 105]).unwrap_or("?"))
+    print(strings.from_bytes([255]).is_err())
 end
 // output:
 // 5
@@ -129,8 +131,8 @@ end
 // true
 ```
 
-Invalid UTF-8 never enters a string silently. `std.read_file`
-returns an `Err` for invalid file content; `std.read_line`,
+Invalid UTF-8 never enters a string silently. `fs.read`
+returns an `Err` for invalid file content; `io.read_line`,
 `std.env`, and `std.args` have no `Result` channel, so invalid
 UTF-8 there is a runtime error naming the source.
 
@@ -171,7 +173,7 @@ UTF-8 there is a runtime error naming the source.
   `JoinHandle<T>` owns one spawned thread's result. See
   [Threads and channels](../guide/threads-and-channels.md).
 - `ptr` is an opaque C pointer for the FFI boundary. It supports
-  no arithmetic in Freya; `std.ffi_ptr_add` inside `unsafe` is
+  no arithmetic in Freya; `ffi.ptr_add` inside `unsafe` is
   the explicit form. See
   [FFI and embedding](../guide/ffi-and-embedding.md).
 

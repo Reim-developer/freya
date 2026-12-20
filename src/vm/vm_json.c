@@ -7,8 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* JSON in std: std.json_parse(text) -> Result<JsonValue, string> and
-   std.json_stringify(value) -> string over the builtin JsonValue
+/* JSON in std: json.parse(text) -> Result<JsonValue, string> and
+   json.stringify(value) -> string over the builtin JsonValue
    enum (Null, Bool, Number(float), String, Array, Object with a
    Map<string, JsonValue> payload, insertion-ordered).
 

@@ -1,5 +1,5 @@
 // Controlled reflection over the declared types of the program,
-// written in Freya over the native std.reflect_* primitives.
+// written in Freya over the native registry.
 // Import with: import "std/reflect" as reflect
 //
 // Reflection is controlled: only struct, class, enum, and trait

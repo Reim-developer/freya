@@ -21,11 +21,12 @@ static double run_senders(int count, RunResult *result) {
     char source[2048];
     clock_t start;
     snprintf(source, sizeof source,
+             "import \"std/async\" as async\n"
              "async function worker(channel: Channel<int>, "
              "value: int) -> Future<void>:\n"
-             "\tawait std.async_yield()\n"
+             "\tawait async.yield_now()\n"
              "\tlet sent: bool = "
-             "await std.async_send(channel, value)\n"
+             "await async.send<int>(channel, value)\n"
              "end\n"
              "async function run() -> Future<int>:\n"
              "\tlet channel: Channel<int> = "
@@ -39,7 +40,7 @@ static double run_senders(int count, RunResult *result) {
              "\tvar total: int = 0\n"
              "\ti = 0\n"
              "\twhile i < %d:\n"
-             "\t\tmatch await std.async_recv(channel):\n"
+             "\t\tmatch await async.recv<int>(channel):\n"
              "\t\t\tSome(value):\n"
              "\t\t\t\ttotal = total + value\n"
              "\t\t\tend\n"

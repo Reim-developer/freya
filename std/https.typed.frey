@@ -55,6 +55,14 @@ pub async function get_ca_async(url: string, ca_pem: string) -> Future<Result<st
 	return await std.async_https_get_ca(url, ca_pem)
 end
 
+// GET an http:// or https:// URL, verified against the system
+// root store for https. Redirects are not followed and the
+// connection is always direct. Prefer get when the URL must be
+// https: this form accepts plain http by design.
+pub function get_any_scheme(url: string) -> Result<string, string>:
+	return std.http_get(url)
+end
+
 // One HTTP or HTTPS request with explicit redirect and proxy
 // policy. headers are "Name: value" lines; pass [] for none.
 // 301 and 302 rewrite POST to GET and drop the body, 303

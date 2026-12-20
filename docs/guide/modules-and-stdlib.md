@@ -6,7 +6,9 @@ A program is a sequence of modules. The entry module is the file
 named on the command line; it imports other modules with `import`.
 Declarations are private by default and `pub` exports them.
 Imported declarations are reached through the module alias, so
-unqualified names never leak.
+unqualified names never leak. The alias may be `async`, a
+contextual keyword, so `import "std/async" as async` keeps the
+module's natural name beside `async function` declarations.
 
 This example is two files. First `math.frey`:
 
@@ -52,17 +54,20 @@ naming the cycle. Each module is loaded and checked once, however
 many modules import it. The exact rules are in
 [Modules](../reference/modules.md).
 
-## The native std namespace
+## Language builtins in std
 
-Host primitives that cannot be written in Freya live in the native
-`std` namespace, which needs no import: file text read and write as
-`Result`, one stdin line, argv, environment, wall time, sleep,
-seeded random, `std.exit`, byte-string conversion, and JSON.
+The `std` namespace needs no import and holds exactly the
+language builtins: `std.args`, `std.env`, `std.exit`,
+`std.spawn`, `std.block_on`, `std.channel`, and
+`std.thread_spawn`. Everything else is a module, so a
+program's host surface is visible in its imports.
 
 ```freya run
+import "std/random" as random
+
 function main() -> void:
-    std.random_seed(42)
-    print(std.random_int(1, 100))
+    random.seed(42)
+    print(random.int(1, 100))
     print(len(std.args()))
     match std.env("FREYA_EXAMPLE_UNSET"):
         Some(value):
@@ -81,14 +86,16 @@ end
 
 Arguments after the script path are available as `std.args()`.
 Random is seeded and reproducible: an unseeded program draws the
-same sequence on every run. It is not cryptographic. Every native
-function is specified in
-[The native std namespace](../stdlib/native.md).
+same sequence on every run. It is not cryptographic. The closed
+builtin list is specified in
+[Language builtins in std](../stdlib/builtins.md).
 
 ## Standard library modules
 
-Everything else is written in Freya and ships as source modules in
-the `std/` directory, imported with a `std/` path:
+Modules ship as source in the `std/` directory, imported with
+a `std/` path. Algorithms and high-level API are written in
+Freya; native hot paths sit behind each module's typed
+surface:
 
 ```freya run
 import "std/collections" as collections
@@ -117,8 +124,9 @@ end
 ```
 
 The modules are `collections`, `strings`, `math`, `option`,
-`result`, `iter`, `json`, `reflect`, `path`, `testing`, `random`,
-and `time`.
+`result`, `iter`, `json`, `https`, `reflect`, `path`, `random`,
+`time`, `fs`, `io`, `async`, `ffi`, `env`, `process`, `crypto`,
+`tcp`, and `testing`.
 Each has a reference page under the
 [standard library](../stdlib/index.md), with signatures, semantics,
 and a verified example. Generic methods take explicit type
@@ -126,7 +134,7 @@ arguments, as everywhere in Freya.
 
 ## JSON
 
-JSON goes through the native primitives over the builtin `JsonValue`
+JSON goes through `std/json` over the builtin `JsonValue`
 enum. Parsing returns a `Result`; stringifying is compact and
 preserves object insertion order.
 
@@ -135,9 +143,9 @@ import "std/json" as json
 
 function main() -> void:
     let text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
-    match std.json_parse(text):
+    match json.parse(text):
         Ok(value):
-            print(std.json_stringify(value))
+            print(json.stringify(value))
             print(json.string_field(value, "name").unwrap_or("?"))
         end
         Err(message):

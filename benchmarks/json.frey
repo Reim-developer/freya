@@ -1,6 +1,8 @@
 // JSON workload: parse and stringify a generated array of
 // objects, the shape of a typical API response. Prints a
 // checksum of the round-tripped lengths.
+import "std/json" as json
+
 function main() -> void:
 	var parts: string[] = []
 	var i: int = 0
@@ -12,9 +14,9 @@ function main() -> void:
 	var total: int = 0
 	var round: int = 0
 	while round < 30:
-		match std.json_parse(payload):
+		match json.parse(payload):
 			Ok(value):
-				total = total + len(std.json_stringify(value))
+				total = total + len(json.stringify(value))
 			end
 			Err(message):
 				print(message)

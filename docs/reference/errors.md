@@ -77,8 +77,8 @@ machine. The conditions are:
   the given message. A failed assertion, at the assertion location.
 - Exceeding 256 nested calls. Generator nesting counts toward the
   same limit.
-- `std.sleep_ms` with a negative duration, `std.random_int` with
-  `min > max`, invalid UTF-8 from `std.read_line`, `std.env`, or
+- `time.sleep_ms` with a negative duration, `random.int` with
+  `min > max`, invalid UTF-8 from `io.read_line`, `std.env`, or
   `std.args`, and stringifying a non-finite JSON number or nesting
   deeper than 128.
 
@@ -103,13 +103,13 @@ exit status, and runtime diagnostics. See
 ## What is not an error channel
 
 File and JSON failures are values, not runtime errors:
-`std.read_file` and `std.write_file` return `Result`, and
-`std.json_parse` returns `Err` with a byte offset. Parsing strings
+`fs.read` and `fs.write` return `Result`, and
+`json.parse` returns `Err` with a byte offset. Parsing strings
 to numbers returns `Result`. Absence from a map, an empty array
 pop, and an absent environment variable are `Option` values.
 Propagation with `?` turns those values into early returns without
-changing the error. See
-[The native std namespace](../stdlib/native.md).
+changing the error. See [std/fs](../stdlib/fs.md) and
+[std/json](../stdlib/json.md).
 
 ## Dynamic dispatch, classes, and tools
 

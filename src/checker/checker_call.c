@@ -1,6 +1,26 @@
 #include "checker/internal.h"
 
 /* Call checking: free functions, builtins, assertions. */
+/* A substituted signature type carries spans from the generic
+   declaration, possibly in another module; diagnostics about the
+   instantiation belong at the call site. */
+static void reset_type_spans(FreyaType *type, FreyaSpan span) {
+    size_t i;
+    if (type == NULL) {
+        return;
+    }
+    type->span = span;
+    reset_type_spans(type->elem, span);
+    reset_type_spans(type->return_type, span);
+    for (i = 0; i < type->params.count; i++) {
+        reset_type_spans(
+            *(FreyaType **)freya_vec_get(&type->params, i), span);
+    }
+    for (i = 0; i < type->type_args.count; i++) {
+        reset_type_spans(
+            *(FreyaType **)freya_vec_get(&type->type_args, i), span);
+    }
+}
 /* Types assert_eq/assert_ne compare structurally: scalars,
    strings, chars, ranges, and arrays, tuples, enums, structs,
    maps, and sets built from them. This is wider than ==, which
@@ -476,6 +496,14 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         }
         freya_checker_check_bounds(checker, &function->type_params,
                                    &expr->type_args, expr->span, name);
+        if (function->is_unsafe && !checker->in_unsafe) {
+            freya_checker_diag(
+                checker, expr->span,
+                "call to unsafe function '%s' is outside an unsafe "
+                "expression; write unsafe %s(...) at the unsafe "
+                "boundary",
+                name, name);
+        }
         if (function->is_extern && !checker->in_unsafe) {
             freya_checker_diag(
                 checker, expr->span,
@@ -564,9 +592,29 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         }
         if (function->type_params.count > 0 &&
             expr->type_args.count == function->type_params.count) {
-            return freya_checker_substitute_type(checker, function->return_type,
-                                   &function->type_params,
-                                   &expr->type_args);
+            /* The instantiation must itself be well-formed:
+               Callback<F> with a concrete F, hashable map keys,
+               and the like are checked here, where F is known. */
+            FreyaType *result;
+            for (i = 0; i < function->params.count; i++) {
+                const FreyaParam *param =
+                    (const FreyaParam *)freya_vec_get(
+                        &function->params, i);
+                FreyaType *substituted =
+                    freya_checker_substitute_type(
+                        checker, param->type, &function->type_params,
+                        &expr->type_args);
+                reset_type_spans(substituted, expr->span);
+                freya_checker_validate_type(checker, substituted, 0,
+                                            "a parameter");
+            }
+            result = freya_checker_substitute_type(
+                checker, function->return_type,
+                &function->type_params, &expr->type_args);
+            reset_type_spans(result, expr->span);
+            freya_checker_validate_type(checker, result, 1,
+                                        "a return type");
+            return result;
         }
         return function->return_type;
     }

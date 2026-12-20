@@ -819,11 +819,13 @@ static void test_heap_adapters_core_methods(void) {
 
 static void test_heap_builtins_std_json(void) {
     expect_heap_differential(
+        "import \"std/json\" as json\n"
+        "import \"std/random\" as random\n"
         "function render(n: int) -> string:\n"
         "\tlet text: string = \"{n}\"\n"
-        "\tmatch std.json_parse(\"[1, 2]\"):\n"
+        "\tmatch json.parse(\"[1, 2]\"):\n"
         "\t\tOk(value):\n"
-        "\t\t\treturn text + std.json_stringify(value)\n"
+        "\t\t\treturn text + json.stringify(value)\n"
         "\t\tend\n"
         "\t\tErr(message):\n"
         "\t\t\treturn message\n"
@@ -834,8 +836,8 @@ static void test_heap_builtins_std_json(void) {
         "\tprint(render(7))\n"
         "\tprint(len(\"freya\") + int(2.9))\n"
         "\tprint(abs(-3) + max(1, 9))\n"
-        "\tstd.random_seed(42)\n"
-        "\tprint(std.random_int(1, 100))\n"
+        "\trandom.seed(42)\n"
+        "\tprint(random.int(1, 100))\n"
         "end\n");
 }
 

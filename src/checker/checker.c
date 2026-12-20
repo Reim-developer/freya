@@ -430,6 +430,36 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
     if (type->kind == FREYA_TYPE_PTR) {
         return;
     }
+    if (type->kind == FREYA_TYPE_CALLBACK) {
+        /* Callback<F> is a persistent C callback: F must be a
+           function type whose parameters and result have C ABI
+           mappings. A type parameter defers the check to the
+           instantiation, which validates the substituted type. */
+        freya_checker_validate_type(checker, type->elem, 0, context);
+        if (type->elem->kind != FREYA_TYPE_FUNCTION &&
+            type->elem->kind != FREYA_TYPE_PARAM &&
+            type->elem->kind != FREYA_TYPE_ERROR) {
+            char name_buffer[160];
+            freya_checker_diag(
+                checker, type->span,
+                "Callback requires a function type argument, "
+                "found %s",
+                freya_type_name(type->elem, name_buffer,
+                                sizeof name_buffer));
+        } else if (type->elem->kind == FREYA_TYPE_FUNCTION &&
+                   !freya_checker_extern_type_ok(type->elem, 0)) {
+            char name_buffer[160];
+            freya_checker_diag(
+                checker, type->span,
+                "Callback signature %s has no C ABI mapping; "
+                "parameters and result must be int, i32, u32, "
+                "u64, float, f32, bool, char, string, ptr, or "
+                "void (result only), at most 6 parameters",
+                freya_type_name(type->elem, name_buffer,
+                                sizeof name_buffer));
+        }
+        return;
+    }
     if (type->kind == FREYA_TYPE_DYN) {
         freya_checker_validate_dyn_type(checker, type);
         return;

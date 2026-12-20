@@ -450,7 +450,7 @@ static void *file_read_main(void *argument) {
 
 /* HTTP worker: like the file worker, the blocking fetch runs
    on its own thread and completion broadcasts on the reactor,
-   so awaiting std.async_https_get or std.async_http_request
+   so awaiting https.get_async or https.request_async
    never blocks the event loop. The request is converted from
    Freya values on the polling thread; the worker touches only
    this state, never Freya values. */
@@ -637,7 +637,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                     memcmp(url.string->data, "https://", 8) != 0) {
                     const char *text =
                         "https_get requires an https:// URL; "
-                        "use std.http_get for plain HTTP";
+                        "use https.get_any_scheme for plain HTTP";
                     FreyaValue message =
                         freya_value_string(text, strlen(text));
                     freya_mutex_destroy(&state->mutex);

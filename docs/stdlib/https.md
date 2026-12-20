@@ -1,8 +1,8 @@
 # HTTP and HTTPS
 
 The native client speaks HTTP/1.1 and HTTP/2.
-`std.http_request` returns the response body as a
-`Result<string, string>`; `std.http_request_full` returns
+`https.request` returns the response body as a
+`Result<string, string>`; `https.request_full` returns
 the status, headers, body, cookies, and negotiated version
 as typed values. TLS is mbedTLS and HTTP/2 is nghttp2, both
 linked through Bzlmod; neither is hand-rolled. Policy is explicit: redirects are followed
@@ -17,21 +17,26 @@ import "std/https" as https
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `std.http_get(url)` | `Result<string, string>` | GET an `http://` or `https://` URL. Redirects are not followed and the connection is always direct. |
-| `std.https_get(url)` | `Result<string, string>` | GET an `https://` URL; an `http://` URL is `Err`. Redirects are not followed. |
-| `std.https_get_ca(url, ca_pem)` | `Result<string, string>` | GET an `https://` URL verified against an explicit CA bundle in PEM form. |
-| `std.async_https_get(url)` | `Future<Result<string, string>>` | Async form of `std.https_get`; the fetch runs off the event loop. |
-| `std.async_https_get_ca(url, ca_pem)` | `Future<Result<string, string>>` | Async form of `std.https_get_ca`. |
-| `std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar)` | `Result<string, string>` | One request with explicit redirect and proxy policy; see below. |
-| `std.async_http_request(...)` | `Future<Result<string, string>>` | Async form of `std.http_request` with the same arguments; the whole redirect chain runs off the event loop. |
-| `std.http_request_full(...)` | `Result<(int, string[], string, string[], string), string>` | The same arguments as `std.http_request`; `Ok` is `(status, headers, body, cookies, version)` for the final response. |
-| `std.async_http_request_full(...)` | `Future<Result<(int, string[], string, string[], string), string>>` | Async form of `std.http_request_full`. |
+| `https.get_any_scheme(url)` | `Result<string, string>` | GET an `http://` or `https://` URL. Redirects are not followed and the connection is always direct. |
+| `https.get(url)` | `Result<string, string>` | GET an `https://` URL; an `http://` URL is `Err`. Redirects are not followed. |
+| `https.get_ca(url, ca_pem)` | `Result<string, string>` | GET an `https://` URL verified against an explicit CA bundle in PEM form. |
+| `https.get_async(url)` | `Future<Result<string, string>>` | Async form of `https.get`; the fetch runs off the event loop. |
+| `https.get_ca_async(url, ca_pem)` | `Future<Result<string, string>>` | Async form of `https.get_ca`. |
+| `https.request(method, url, headers, body = "", max_redirects = 10, ...)` | `Result<string, string>` | One request with explicit redirect and proxy policy; every policy argument has a name and a default, listed below. |
+| `https.request_async(method, url, headers, ...)` | `Future<Result<string, string>>` | Async form of `https.request` with the same arguments; the whole redirect chain runs off the event loop. |
+| `https.request_full(method, url, headers, ...)` | `Result<https.HttpResponse, string>` | The same arguments as `https.request`; `Ok` carries `status`, `headers`, `body`, `cookies`, and `version` as typed fields. |
+| `https.request_full_async(method, url, headers, ...)` | `Future<Result<https.HttpResponse, string>>` | Async form of `https.request_full`. |
+| `https.get_follow(url, max_redirects = 10, ...)` | `Result<string, string>` | GET with the redirect and proxy policy of `https.request`. |
+| `https.get_follow_async(url, ...)` | `Future<Result<string, string>>` | Async form of `https.get_follow`. |
 
-The typed import surface, imported as `std/https`, exposes
-`get`, `get_ca`, `get_async`, and `get_ca_async` for the GET
-forms, plus `request`, `request_async`, `get_follow`, and
-`get_follow_async`, whose policy arguments have names and
-defaults. `request_full` and `request_full_async` return an
+The policy arguments of `request`, `request_async`,
+`get_follow`, and `get_follow_async` have names and defaults:
+`body`, `max_redirects`, `allow_https_downgrade`, `ca_pem`,
+`proxy_url`, `proxy_username`, `proxy_password`,
+`use_env_proxy`, `connect_timeout_ms`, `read_timeout_ms`,
+`total_timeout_ms`, `http_version`, `accept_encoding`,
+`client_cert_pem`, `client_key_pem`, `use_cookie_jar`, and
+`cookie_jar`. `request_full` and `request_full_async` return an
 `https.HttpResponse` struct with `status`, `headers`, `body`,
 `cookies`, and `version` fields; `https.header(response, name)` returns the
 last value of a response header as an `Option<string>`, and
@@ -66,7 +71,7 @@ Verification is always required. There is no insecure mode and
 no flag to disable it. The trust roots are, in order:
 
 1. The explicit CA bundle passed as `ca_pem`, for private PKI
-   and local test servers. In `std.http_request` it applies to
+   and local test servers. In `https.request` it applies to
    every TLS layer of the request: each `https://` hop and an
    `https://` proxy connection, so a redirect may upgrade a
    plain `http://` start to a verified `https://` hop. An
@@ -112,8 +117,8 @@ proxy, so the credential cannot leak to an intermediary.
 - The body is sent as bytes with a `Content-Length` the client
   computes; a body over 64 MiB is `Err`.
 - A final response body is `Ok` whatever the status, including
-  404 and a 3xx that is not followed. `std.http_request`
-  returns the body alone; `std.http_request_full` also returns
+  404 and a 3xx that is not followed. `https.request`
+  returns the body alone; `https.request_full` also returns
   the final status and the final response headers as
   `"Name: value"` lines in wire order, duplicates preserved.
   Transport failures, policy rejections, and malformed
@@ -204,7 +209,7 @@ jar cookies, never replaced.
 
 ## Redirect policy
 
-`std.http_request` follows 301, 302, 303, 307, and 308
+`https.request` follows 301, 302, 303, 307, and 308
 responses that carry a `Location` header, up to
 `max_redirects` hops. The budget must be between 0 and 100.
 A budget of 0 disables following: the 3xx body is returned
@@ -312,8 +317,8 @@ end
 
 function main() -> void:
     print(https.DEFAULT_MAX_REDIRECTS)
-    print(std.https_get("http://example.com/").is_err())
-    print(std.http_get("ftp://example.com/").is_err())
+    print(https.get("http://example.com/").is_err())
+    print(https.get_any_scheme("ftp://example.com/").is_err())
     print(https.request("GET", "http://example.com/", [],
         max_redirects: -1).is_err())
     print(https.request_full("GET", "http://example.com/", [],

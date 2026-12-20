@@ -29,10 +29,11 @@ static void expect_no_leak(const char *source, const char *expected) {
 }
 
 static const char *SHOW =
+    "import \"std/json\" as json\n"
     "function show(text: string) -> void:\n"
-    "\tmatch std.json_parse(text):\n"
+    "\tmatch json.parse(text):\n"
     "\t\tOk(value):\n"
-    "\t\t\tprint(std.json_stringify(value))\n"
+    "\t\t\tprint(json.stringify(value))\n"
     "\t\tend\n"
     "\t\tErr(message):\n"
     "\t\t\tprint(message)\n"
@@ -154,9 +155,9 @@ static void test_depth_cap(void) {
              "%s"
              "function main() -> void:\n"
              "\tlet ok: string = \"[\" * 128 + \"]\" * 128\n"
-             "\tmatch std.json_parse(ok):\n"
+             "\tmatch json.parse(ok):\n"
              "\t\tOk(value):\n"
-             "\t\t\tprint(len(std.json_stringify(value)))\n"
+             "\t\t\tprint(len(json.stringify(value)))\n"
              "\t\tend\n"
              "\t\tErr(message):\n"
              "\t\t\tprint(message)\n"
@@ -176,8 +177,9 @@ static void test_depth_cap(void) {
 
 static void test_construct_match_and_propagate(void) {
     expect_no_leak(
+        "import \"std/json\" as json\n"
         "function load(text: string) -> Result<JsonValue, string>:\n"
-        "\tlet value: JsonValue = std.json_parse(text)?\n"
+        "\tlet value: JsonValue = json.parse(text)?\n"
         "\treturn Ok(value)\n"
         "end\n"
         "function main() -> void:\n"
@@ -185,11 +187,11 @@ static void test_construct_match_and_propagate(void) {
         "Map<string, JsonValue> { \"x\": JsonValue::Array("
         "[JsonValue::Number(1.5), JsonValue::Null, "
         "JsonValue::Bool(true), JsonValue::String(\"s\")]) })\n"
-        "\tprint(std.json_stringify(value))\n"
+        "\tprint(json.stringify(value))\n"
         "\tmatch value:\n"
         "\t\tJsonValue::Object(fields):\n"
         "\t\t\tprint(len(fields))\n"
-        "\t\t\tprint(std.json_stringify(fields[\"x\"]))\n"
+        "\t\t\tprint(json.stringify(fields[\"x\"]))\n"
         "\t\tend\n"
         "\t\t_:\n"
         "\t\t\tprint(\"other\")\n"
@@ -197,7 +199,7 @@ static void test_construct_match_and_propagate(void) {
         "\tend\n"
         "\tmatch load(\"[3]\"):\n"
         "\t\tOk(parsed):\n"
-        "\t\t\tprint(std.json_stringify(parsed))\n"
+        "\t\t\tprint(json.stringify(parsed))\n"
         "\t\tend\n"
         "\t\tErr(message):\n"
         "\t\t\tprint(message)\n"
@@ -205,7 +207,7 @@ static void test_construct_match_and_propagate(void) {
         "\tend\n"
         "\tmatch load(\"no\"):\n"
         "\t\tOk(parsed):\n"
-        "\t\t\tprint(std.json_stringify(parsed))\n"
+        "\t\t\tprint(json.stringify(parsed))\n"
         "\t\tend\n"
         "\t\tErr(message):\n"
         "\t\t\tprint(message)\n"
@@ -222,31 +224,34 @@ static void test_construct_match_and_propagate(void) {
 
 static void test_stringify_hostile_values(void) {
     /* Non-finite numbers are a runtime error, not a fake null. */
-    expect_error("function main() -> void:\n"
-                 "\tprint(std.json_stringify("
+    expect_error("import \"std/json\" as json\n"
+"function main() -> void:\n"
+                 "\tprint(json.stringify("
                  "JsonValue::Number(pow(10.0, 400.0))))\n"
                  "end\n",
                  "non-finite JSON number");
     /* Hand-built nesting past the cap is a runtime error. */
-    expect_error("function main() -> void:\n"
+    expect_error("import \"std/json\" as json\n"
+"function main() -> void:\n"
                  "\tvar value: JsonValue = JsonValue::Null\n"
                  "\tvar i: int = 0\n"
                  "\twhile i < 200:\n"
                  "\t\tvalue = JsonValue::Array([value])\n"
                  "\t\ti += 1\n"
                  "\tend\n"
-                 "\tprint(std.json_stringify(value))\n"
+                 "\tprint(json.stringify(value))\n"
                  "end\n",
                  "nested deeper than 128");
     /* A cyclic object hits the same cap instead of looping. */
     {
         size_t baseline = freya_runtime_live_objects();
         RunResult result = run_source(
+            "import \"std/json\" as json\n"
             "function main() -> void:\n"
             "\tvar fields: Map<string, JsonValue> = "
             "Map<string, JsonValue> {}\n"
             "\tfields.insert(\"self\", JsonValue::Object(fields))\n"
-            "\tprint(std.json_stringify("
+            "\tprint(json.stringify("
             "JsonValue::Object(fields)))\n"
             "end\n");
         TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -274,18 +279,21 @@ static void test_number_precision_is_float(void) {
 }
 
 static void test_type_errors(void) {
-    expect_error("function main() -> void:\n"
-                 "\tprint(std.json_parse(1))\n"
+    expect_error("import \"std/json\" as json\n"
+"function main() -> void:\n"
+                 "\tprint(json.parse(1))\n"
                  "end\n",
                  "argument type mismatch");
-    expect_error("function main() -> void:\n"
-                 "\tprint(std.json_stringify(\"x\"))\n"
+    expect_error("import \"std/json\" as json\n"
+"function main() -> void:\n"
+                 "\tprint(json.stringify(\"x\"))\n"
                  "end\n",
                  "argument type mismatch");
-    expect_error("function main() -> void:\n"
+    expect_error("import \"std/json\" as json\n"
+"function main() -> void:\n"
                  "\tlet value: JsonValue = "
                  "JsonValue::Number(\"x\")\n"
-                 "\tprint(std.json_stringify(value))\n"
+                 "\tprint(json.stringify(value))\n"
                  "end\n",
                  "expected float, found string");
     expect_error("enum JsonValue:\n"
@@ -295,9 +303,10 @@ static void test_type_errors(void) {
                  "\tprint(1)\n"
                  "end\n",
                  "reserved");
-    expect_error("function main() -> void:\n"
+    expect_error("import \"std/json\" as json\n"
+"function main() -> void:\n"
                  "\tlet value: JsonValue<int> = JsonValue::Null\n"
-                 "\tprint(std.json_stringify(value))\n"
+                 "\tprint(json.stringify(value))\n"
                  "end\n",
                  "is not generic");
 }

@@ -39,5 +39,5 @@ void test_regression_042_caret_diagnostics(void) {
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "= help: did you mean 'Point'?"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
-                                "did you mean 'std.https_get'?"));
+                                "did you mean 'https.get' from"));
 }

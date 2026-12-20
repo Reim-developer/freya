@@ -188,8 +188,8 @@ enum {
     FREYA_CAP_EXIT = 1u << 2,   /* std.exit */
     FREYA_CAP_FFI = 1u << 3,    /* extern calls, ffi pointers */
     FREYA_CAP_THREAD = 1u << 4, /* std.thread_spawn */
-    FREYA_CAP_STDIN = 1u << 5,  /* std.read_line */
-    FREYA_CAP_NET = 1u << 6,    /* std.tcp_*, http(s)_get */
+    FREYA_CAP_STDIN = 1u << 5,  /* io.read_line */
+    FREYA_CAP_NET = 1u << 6,    /* std/tcp, http(s)_get */
     FREYA_CAP_ALL = (1u << 7) - 1
 };
 
@@ -220,7 +220,7 @@ typedef struct {
     /* Debugger hook and its userdata, or NULL. */
     FreyaDebugHook debug_hook;
     void *debug_userdata;
-    /* Source for std.read_line(), or NULL for stdin. The REPL
+    /* Source for io.read_line(), or NULL for stdin. The REPL
        passes its session input, so a read_line in an input
        consumes the next line of that same stream. */
     FILE *input;

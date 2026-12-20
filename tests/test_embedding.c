@@ -131,8 +131,9 @@ static void test_capability_sandbox(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
+            "import \"std/fs\" as fs\n"
             "function read_it() -> Result<string, string>:\n"
-            "\treturn std.read_file(\"secret.txt\")\n"
+            "\treturn fs.read(\"secret.txt\")\n"
             "end\n"
             "function pure() -> int:\n"
             "\treturn 7\n"

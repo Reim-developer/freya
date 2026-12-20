@@ -668,7 +668,8 @@ static void parse_params_variadic(Parser *parser, FreyaVec *params,
 
 static void parse_function_into(Parser *parser, FreyaVec *out,
                                 int is_pub, int allow_signature_only,
-                                int is_generator, int is_async) {
+                                int is_generator, int is_async,
+                                int is_unsafe) {
     FreyaSpan span = advance(parser)->span; /* function */
     const FreyaToken *name =
         freya_parser_expect(parser, FREYA_TOK_IDENT, "a function name");
@@ -679,6 +680,7 @@ static void parse_function_into(Parser *parser, FreyaVec *out,
     function.is_pub = is_pub;
     function.is_generator = is_generator;
     function.is_async = is_async;
+    function.is_unsafe = is_unsafe;
     function.has_body = 1;
     freya_parser_parse_type_params(parser, &function.type_params);
     freya_vec_init(&function.params, sizeof(FreyaParam));
@@ -710,7 +712,7 @@ static int parse_method_into(Parser *parser, FreyaVec *out,
         return 0;
     }
     parse_function_into(parser, out, is_pub, allow_signature_only,
-                        0, is_async);
+                        0, is_async, 0);
     return 1;
 }
 
@@ -1321,7 +1323,13 @@ static void parse_import(Parser *parser, FreyaProgram *program) {
     const FreyaToken *alias;
     FreyaImport import;
     freya_parser_expect(parser, FREYA_TOK_AS, "'as' after the import path");
-    alias = freya_parser_expect(parser, FREYA_TOK_IDENT, "a module alias");
+    /* async is a contextual keyword: it may name a module alias
+       (import "std/async" as async), so the module keeps its
+       natural name beside async function declarations. */
+    alias = check(parser, FREYA_TOK_ASYNC)
+                ? advance(parser)
+                : freya_parser_expect(parser, FREYA_TOK_IDENT,
+                                      "a module alias");
     import.path = path->text;
     import.alias = alias->text;
     import.span = span;
@@ -1338,7 +1346,10 @@ static void parse_import(Parser *parser, FreyaProgram *program) {
 static void parse_use(Parser *parser, FreyaProgram *program, int is_pub) {
     FreyaSpan span = advance(parser)->span; /* use */
     const FreyaToken *alias =
-        freya_parser_expect(parser, FREYA_TOK_IDENT, "a module alias after 'use'");
+        check(parser, FREYA_TOK_ASYNC)
+            ? advance(parser)
+            : freya_parser_expect(parser, FREYA_TOK_IDENT,
+                                  "a module alias after 'use'");
     const FreyaToken *name;
     FreyaUse use;
     freya_parser_expect(parser, FREYA_TOK_DOT, "'.' after the module alias in 'use'");
@@ -1665,7 +1676,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         FREYA_VEC_PUSH(arena, &result.program.structs, FreyaStructDecl, pair);
     }
     {
-        /* Builtin JsonValue for std.json_parse/json_stringify:
+        /* Builtin JsonValue for json.parse/json_stringify:
            Null | Bool(bool) | Number(float) | String(string) |
            Array(JsonValue[]) | Object(Map<string, JsonValue>).
            Non-generic and recursive through heap payloads. */
@@ -1728,21 +1739,39 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                          "function declaration");
             }
             parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 1, 0);
+                                is_pub, 0, 1, 0, 0);
         } else if (check(&parser, FREYA_TOK_ASYNC)) {
+            int is_unsafe = 0;
             advance(&parser);
+            if (match(&parser, FREYA_TOK_UNSAFE)) {
+                is_unsafe = 1;
+            }
             if (!check(&parser, FREYA_TOK_FUNCTION)) {
                 freya_parser_error_at(&parser, peek(&parser)->span,
                          "'function' after 'async' in an async "
                          "function declaration");
             }
             parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 0, 1);
-        } else if (check(&parser, FREYA_TOK_UNSAFE)) {
+                                is_pub, 0, 0, 1, is_unsafe);
+        } else if (check(&parser, FREYA_TOK_UNSAFE) &&
+                   peek_at(&parser, 1)->kind == FREYA_TOK_EXTERN) {
             parse_extern_function(&parser, &result.program, is_pub);
+        } else if (check(&parser, FREYA_TOK_UNSAFE)) {
+            int is_async = 0;
+            advance(&parser); /* unsafe */
+            if (match(&parser, FREYA_TOK_ASYNC)) {
+                is_async = 1;
+            }
+            if (!check(&parser, FREYA_TOK_FUNCTION)) {
+                freya_parser_error_at(&parser, peek(&parser)->span,
+                         "'function' or 'extern function' after "
+                         "'unsafe' in a function declaration");
+            }
+            parse_function_into(&parser, &result.program.functions,
+                                is_pub, 0, 0, is_async, 1);
         } else if (check(&parser, FREYA_TOK_FUNCTION)) {
             parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 0, 0);
+                                is_pub, 0, 0, 0, 0);
         } else if (check(&parser, FREYA_TOK_STRUCT)) {
             parse_struct(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_IDENT) &&

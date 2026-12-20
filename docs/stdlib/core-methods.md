@@ -267,4 +267,4 @@ See [Async and await](../guide/async.md) and
 
 ---
 
-Previous: [The native std namespace](native.md) | Next: [std/collections](collections.md)
+Previous: [Language builtins in std](builtins.md) | Next: [std/collections](collections.md)
