@@ -226,14 +226,22 @@ def main():
     out.append("    key = key * 8 + (unsigned)fixed;")
     out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
     out.append("                     return_class == 'D' ? 1u : 2u);")
-    out.append("    switch (key) {")
+    # Nested by argc so no single switch spans more than a
+    # few hundred cases: a flat table overflows conditional
+    # branch range on 32-bit ARM.
+    out.append("    switch (argc) {")
     for argc in range(1, 9):
+        out.append(f"    case {argc}:")
+        out.append("        switch (key) {")
         for bits in range(1 << argc):
             types = ["D" if (bits >> (argc - 1 - i)) & 1 else "I"
                      for i in range(argc)]
             for fixed in range(1, min(argc, 6) + 1):
                 emit_case(out, (bits * 16 + argc) * 8 + fixed,
                           types, "args", variadic_after=fixed)
+        out.append("        default:")
+        out.append("            return 0;")
+        out.append("        }")
     out.append("    default:")
     out.append("        return 0;")
     out.append("    }")

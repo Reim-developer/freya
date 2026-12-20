@@ -2898,13 +2898,20 @@ static int ffi_dispatch_variadic(void *function,
     key = key * 8 + (unsigned)fixed;
     key = key * 3 + (return_class == 'I' ? 0u :
                      return_class == 'D' ? 1u : 2u);
-    switch (key) {
+    switch (argc) {
+    case 1:
+        switch (key) {
     case 27: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i); return 1; }
     case 28: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i); return 1; }
     case 29: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i); return 1; }
     case 411: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d); return 1; }
     case 412: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d); return 1; }
     case 413: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d); return 1; }
+        default:
+            return 0;
+        }
+    case 2:
+        switch (key) {
     case 51: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i); return 1; }
     case 52: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i); return 1; }
     case 53: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i); return 1; }
@@ -2929,6 +2936,11 @@ static int ffi_dispatch_variadic(void *function,
     case 1206: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d); return 1; }
     case 1207: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d); return 1; }
     case 1208: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d); return 1; }
+        default:
+            return 0;
+        }
+    case 3:
+        switch (key) {
     case 75: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i); return 1; }
     case 76: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i); return 1; }
     case 77: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i); return 1; }
@@ -3001,6 +3013,11 @@ static int ffi_dispatch_variadic(void *function,
     case 2769: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d); return 1; }
     case 2770: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d); return 1; }
     case 2771: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d); return 1; }
+        default:
+            return 0;
+        }
+    case 4:
+        switch (key) {
     case 99: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
     case 100: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
     case 101: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
@@ -3193,6 +3210,11 @@ static int ffi_dispatch_variadic(void *function,
     case 5868: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
     case 5869: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
     case 5870: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+        default:
+            return 0;
+        }
+    case 5:
+        switch (key) {
     case 123: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
     case 124: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
     case 125: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
@@ -3673,6 +3695,11 @@ static int ffi_dispatch_variadic(void *function,
     case 12039: { int64_t (*fn)(double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d); return 1; }
     case 12040: { double (*fn)(double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d); return 1; }
     case 12041: { void (*fn)(double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d); return 1; }
+        default:
+            return 0;
+        }
+    case 6:
+        switch (key) {
     case 147: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
     case 148: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
     case 149: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
@@ -4825,6 +4852,11 @@ static int ffi_dispatch_variadic(void *function,
     case 24354: { int64_t (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d); return 1; }
     case 24355: { double (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d); return 1; }
     case 24356: { void (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d); return 1; }
+        default:
+            return 0;
+        }
+    case 7:
+        switch (key) {
     case 171: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
     case 172: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
     case 173: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
@@ -7129,6 +7161,11 @@ static int ffi_dispatch_variadic(void *function,
     case 48954: { int64_t (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d, args[6].d); return 1; }
     case 48955: { double (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d, args[6].d); return 1; }
     case 48956: { void (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d, args[6].d); return 1; }
+        default:
+            return 0;
+        }
+    case 8:
+        switch (key) {
     case 195: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
     case 196: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
     case 197: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
@@ -11737,6 +11774,9 @@ static int ffi_dispatch_variadic(void *function,
     case 98130: { int64_t (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d, args[6].d, args[7].d); return 1; }
     case 98131: { double (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d, args[6].d, args[7].d); return 1; }
     case 98132: { void (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d, args[6].d, args[7].d); return 1; }
+        default:
+            return 0;
+        }
     default:
         return 0;
     }

@@ -47,7 +47,7 @@ struct, array, or enum parameters; the checker rejects those
 declarations. A variadic C function ends its parameter list
 with `...`:
 
-```freya run
+```freya check
 unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
 function main() -> void:
@@ -56,9 +56,11 @@ function main() -> void:
     print(written)
     unsafe std.ffi_free(buf)
 end
-// output:
-// 13
 ```
+
+On Windows the C runtime inlines `sprintf`, so declare an
+exported variadic function such as `wsprintfA` from
+`user32.dll` instead.
 
 Variadic arguments are scalar C types checked at the call,
 with C default promotions: `f32` promotes to `double`, and

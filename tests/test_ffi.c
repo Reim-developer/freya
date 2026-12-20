@@ -188,6 +188,24 @@ static void test_callback_error_propagates(void) {
 }
 
 static void test_variadic_extern(void) {
+#if defined(_WIN32)
+    /* The Windows C runtime inlines sprintf; wsprintfA is an
+       exported variadic function. It has no float format, so
+       the tail stays integer and string. */
+    expect_output(
+        "unsafe extern function wsprintf(buf: ptr, "
+        "fmt: string, ...) -> i32 from \"user32.dll\" symbol "
+        "\"wsprintfA\"\n"
+        "function main() -> void:\n"
+        "\tlet buf: ptr = unsafe std.ffi_alloc(128)\n"
+        "\tlet written: i32 = unsafe wsprintf(buf, "
+        "\"%d %s %lld\", i32(42), \"freya\", 99)\n"
+        "\tprint(written)\n"
+        "\tprint(unsafe std.ffi_read_byte(buf))\n"
+        "\tunsafe std.ffi_free(buf)\n"
+        "end\n",
+        "11\n52\n");
+#else
     expect_output(
         "unsafe extern function sprintf(buf: ptr, "
         "fmt: string, ...) -> i32 from \"c\" symbol \"sprintf\"\n"
@@ -200,6 +218,7 @@ static void test_variadic_extern(void) {
         "\tunsafe std.ffi_free(buf)\n"
         "end\n",
         "16\n52\n");
+#endif
     expect_error(
         "unsafe extern function sprintf(buf: ptr, "
         "fmt: string, ...) -> i32 from \"c\" symbol \"sprintf\"\n"
