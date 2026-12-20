@@ -1,5 +1,5 @@
-# Multi-file example: generic containers imported from a sibling module.
-# Run with: freya run examples/generics/main.frey
+// Multi-file example: generic containers imported from a sibling module.
+// Run with: freya run examples/generics/main.frey
 
 import "containers.frey" as containers
 

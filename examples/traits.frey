@@ -1,8 +1,8 @@
-# Traits, supertraits, generic bounds, trait objects (dyn), and
-# operator overloading through the builtin Add, Eq, and Ord
-# traits. Bounded dispatch is static; dyn dispatch goes through a
-# vtable at runtime.
-# Run with: freya run examples/traits.frey
+// Traits, supertraits, generic bounds, trait objects (dyn), and
+// operator overloading through the builtin Add, Eq, and Ord
+// traits. Bounded dispatch is static; dyn dispatch goes through a
+// vtable at runtime.
+// Run with: freya run examples/traits.frey
 
 trait Show:
 	function show(self: Self) -> string

@@ -50,11 +50,11 @@ function main() -> void:
     scores.insert("b", 2)
     print(len(same))
 end
-# output:
-# 10
-# 3
-# 2
-# 2
+// output:
+// 10
+// 3
+// 2
+// 2
 ```
 
 ## Reference counting and cycle collection
@@ -94,8 +94,8 @@ function main() -> void:
     end
     print(total)
 end
-# output:
-# 499500
+// output:
+// 499500
 ```
 
 Reference counting and cycle collection are per-thread and

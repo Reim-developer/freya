@@ -37,14 +37,14 @@ function main() -> void:
         .unwrap_or([]).sum())
     print(result.collect<int, string>([Ok(1), Err("x")]).is_err())
 end
-# output:
-# true
-# 7
-# 3
-# true
-# 5
-# 3
-# true
+// output:
+// true
+// 7
+// 3
+// true
+// 5
+// 3
+// true
 ```
 
 ---

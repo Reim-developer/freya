@@ -1,7 +1,7 @@
-# Pattern matching depth: nested variant patterns, guards, tuple and
-# struct destructuring, literal and range patterns, binding and
-# at-patterns. Exhaustiveness and unreachable arms are checked.
-# Run with: freya run examples/patterns.frey
+// Pattern matching depth: nested variant patterns, guards, tuple and
+// struct destructuring, literal and range patterns, binding and
+// at-patterns. Exhaustiveness and unreachable arms are checked.
+// Run with: freya run examples/patterns.frey
 
 struct Point:
 	x: int

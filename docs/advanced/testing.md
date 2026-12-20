@@ -19,7 +19,7 @@ test "strings":
 	assert_true(3 > 2)
 	assert_false(3 < 2)
 end
-# output-contains: 2 passed, 0 failed, 0 skipped
+// output-contains: 2 passed, 0 failed, 0 skipped
 ```
 
 ```sh
@@ -140,7 +140,7 @@ end
 test "seeded":
 	assert_true(std.random_int(0, 1000000) >= 0)
 end
-# output-contains: 1 passed, 0 failed, 0 skipped
+// output-contains: 1 passed, 0 failed, 0 skipped
 ```
 
 A setup failure skips the test body; teardown always runs, and a

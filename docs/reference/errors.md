@@ -16,7 +16,7 @@ function main() -> void:
     let count: int = "three"
     print(count)
 end
-# error: expected int, found string
+// error: expected int, found string
 ```
 
 Exhaustiveness failures name a witness pattern, bound violations
@@ -56,7 +56,7 @@ function main() -> void:
     let biggest: int = 9223372036854775807
     print(biggest + 1)
 end
-# error: overflow
+// error: overflow
 ```
 
 A runtime error inside a generator propagates to the pull that

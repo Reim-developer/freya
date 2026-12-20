@@ -1,13 +1,13 @@
-# Controlled reflection over the declared types of the program,
-# written in Freya over the native std.reflect_* primitives.
-# Import with: import "std/reflect.frey" as reflect
-#
-# Reflection is controlled: only struct, class, enum, and trait
-# declarations of the compiled program are in the registry, in
-# declaration order (generic instantiations follow in
-# monomorphization order). There is no arbitrary memory access,
-# and private class fields are never read or serialized: their
-# metadata is visible, their values are not.
+// Controlled reflection over the declared types of the program,
+// written in Freya over the native std.reflect_* primitives.
+// Import with: import "std/reflect.frey" as reflect
+//
+// Reflection is controlled: only struct, class, enum, and trait
+// declarations of the compiled program are in the registry, in
+// declaration order (generic instantiations follow in
+// monomorphization order). There is no arbitrary memory access,
+// and private class fields are never read or serialized: their
+// metadata is visible, their values are not.
 
 pub struct FieldInfo:
 	name: string
@@ -114,14 +114,14 @@ function string_list(value: JsonValue) -> string[]:
 	return result
 end
 
-# Every registry name, in deterministic declaration order.
+// Every registry name, in deterministic declaration order.
 pub function type_names() -> string[]:
 	return std.reflect_type_names()
 end
 
-# Registry entry for a declared type, by exact registry name
-# ("Point", "mod.Box", "Box<int>") or by a unique unqualified
-# name. Unknown or ambiguous names return None.
+// Registry entry for a declared type, by exact registry name
+// ("Point", "mod.Box", "Box<int>") or by a unique unqualified
+// name. Unknown or ambiguous names return None.
 pub function type_info(name: string) -> Option<TypeInfo>:
 	let raw: JsonValue = std.reflect_type_info(name)
 	match raw:
@@ -169,8 +169,8 @@ pub function type_info(name: string) -> Option<TypeInfo>:
 	end
 end
 
-# Field of a type by name, or None. Private class fields are
-# listed; reading their values is denied by get_field.
+// Field of a type by name, or None. Private class fields are
+// listed; reading their values is denied by get_field.
 pub function field(info: TypeInfo, name: string) -> Option<FieldInfo>:
 	for entry: FieldInfo in info.fields:
 		if entry.name == name:
@@ -180,7 +180,7 @@ pub function field(info: TypeInfo, name: string) -> Option<FieldInfo>:
 	return None
 end
 
-# Variant of an enum type by name, or None.
+// Variant of an enum type by name, or None.
 pub function variant(info: TypeInfo, name: string) -> Option<VariantInfo>:
 	for entry: VariantInfo in info.variants:
 		if entry.name == name:
@@ -190,9 +190,9 @@ pub function variant(info: TypeInfo, name: string) -> Option<VariantInfo>:
 	return None
 end
 
-# Method of a type by name, walking supertraits for trait types.
-# For a struct or class, trait implementation methods are part of
-# its own method list, with declaring_trait set.
+// Method of a type by name, walking supertraits for trait types.
+// For a struct or class, trait implementation methods are part of
+// its own method list, with declaring_trait set.
 pub function method(info: TypeInfo, name: string) -> Option<MethodInfo>:
 	for entry: MethodInfo in info.methods:
 		if entry.name == name:
@@ -217,41 +217,41 @@ pub function method(info: TypeInfo, name: string) -> Option<MethodInfo>:
 	return None
 end
 
-# Declared type name of a value. A dyn value reports its concrete
-# type; a generic instantiation reports "Box<int>".
+// Declared type name of a value. A dyn value reports its concrete
+// type; a generic instantiation reports "Box<int>".
 pub function type_name<T>(value: T) -> string:
 	return std.reflect_type_name(value)
 end
 
-# Public field of a struct or class value by name, as JsonValue.
-# Private class fields, unknown fields, dyn values, and
-# non-struct values are Err values, never crashes.
+// Public field of a struct or class value by name, as JsonValue.
+// Private class fields, unknown fields, dyn values, and
+// non-struct values are Err values, never crashes.
 pub function get_field<T>(value: T, name: string) -> Result<JsonValue, string>:
 	return std.reflect_get_field(value, name)
 end
 
-# Trait method of a dyn value by name, with JsonValue arguments
-# converted by the registry signature. A var self method writes
-# back into the dyn value. Unknown methods and argument shape
-# mismatches are Err values.
+// Trait method of a dyn value by name, with JsonValue arguments
+// converted by the registry signature. A var self method writes
+// back into the dyn value. Unknown methods and argument shape
+// mismatches are Err values.
 pub function call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>:
 	return std.reflect_call_dyn(value, name, args)
 end
 
-# Serialize a value to JsonValue by reflection. Struct and class
-# values become objects of their public fields; enums become
-# {"variant": name, "payload": value} (Option is null or its
-# payload); arrays, tuples, and sets become arrays; a
-# Map<string, V> becomes an object. Function, iterator, and
-# cyclic values are Err values.
+// Serialize a value to JsonValue by reflection. Struct and class
+// values become objects of their public fields; enums become
+// {"variant": name, "payload": value} (Option is null or its
+// payload); arrays, tuples, and sets become arrays; a
+// Map<string, V> becomes an object. Function, iterator, and
+// cyclic values are Err values.
 pub function to_json<T>(value: T) -> Result<JsonValue, string>:
 	return std.reflect_to_json(value)
 end
 
-# Deserialize a JsonValue into T by reflection, the inverse of
-# to_json. A class with private fields cannot be deserialized,
-# and neither can dyn, function, or iterator types; shape
-# mismatches are Err values naming the expected form.
+// Deserialize a JsonValue into T by reflection, the inverse of
+// to_json. A class with private fields cannot be deserialized,
+// and neither can dyn, function, or iterator types; shape
+// mismatches are Err values naming the expected form.
 pub function from_json<T>(value: JsonValue) -> Result<T, string>:
 	return std.reflect_from_json<T>(value)
 end

@@ -1,4 +1,4 @@
-# Generic containers shared by the example program.
+// Generic containers shared by the example program.
 
 pub struct Box<T>:
 	value: T

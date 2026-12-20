@@ -37,14 +37,14 @@ function main() -> void:
     print(option.transpose<int, string>(Some(Ok(5))).unwrap_or(None)
         .unwrap_or(0))
 end
-# output:
-# 6
-# 7
-# 4
-# 9
-# some
-# true
-# 5
+// output:
+// 6
+// 7
+// 4
+// 9
+// some
+// true
+// 5
 ```
 
 ---

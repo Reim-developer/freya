@@ -16,7 +16,7 @@ bitwise-xor = bitwise-and { "^" bitwise-and } ;
 bitwise-and = shift { "&" shift } ;
 shift       = additive { ( "<<" | ">>" ) additive } ;
 additive    = multiplicative { ( "+" | "-" ) multiplicative } ;
-multiplicative = power { ( "*" | "/" | "%" | "//" ) power } ;
+multiplicative = power { ( "*" | "/" | "%" | "div" ) power } ;
 power       = unary [ "**" power ] ;
 unary       = ( "-" | "+" | "~" | "not" | "await" | "unsafe" )
               unary | postfix ;
@@ -90,7 +90,7 @@ Loosest to tightest:
 | 9 | `&` | left |
 | 10 | `<<` `>>` | left |
 | 11 | `+` `-` | left |
-| 12 | `*` `/` `%` `//` | left |
+| 12 | `*` `/` `%` `div` | left |
 | 13 | `**` | right |
 | 14 | unary `-` `+` `~` `not` | right |
 | 15 | call, index, slice, field, tuple index, method call, `?` propagation | left |
@@ -114,17 +114,17 @@ function main() -> void:
     print(3 in 1..4)
     print(false ? 1 / 0 : 42)
 end
-# output:
-# 14
-# 512
-# true
-# true
-# 42
+// output:
+// 14
+// 512
+// true
+// true
+// 42
 ```
 
 ## Operator semantics
 
-- Arithmetic `+ - * / ** //` requires two operands of the same
+- Arithmetic `+ - * / ** div` requires two operands of the same
   numeric type. `+` also concatenates two strings and a string with
   a char; `*` repeats a string by an `int`, in either order. A
   negative repeat count is a runtime error, as is a result over
@@ -141,8 +141,10 @@ end
   runtime error (use float power for fractional results), and
   `0 ** 0` is 1. Float power follows C `pow`, so results may be
   infinite or NaN.
-- Integer division truncates toward zero; `//` floors, for `int`
-  and `float`: `-7 // 2` is -4. `%` is the truncating remainder:
+- Integer division truncates toward zero; `div` floors, for `int`
+  and `float`: `-7 div 2` is -4. `div` is a contextual infix
+  keyword, an ordinary identifier outside infix position, and
+  has no compound-assignment form; write `x = x div 2`. `%` is the truncating remainder:
   `-7 % 2` is -1. A zero divisor is a runtime error.
 - `and`, `or`, and `not` require `bool` operands. Conditions must
   be `bool`.
@@ -166,14 +168,14 @@ function main() -> void:
     print(5 in span)
     print(span == 2..=5)
 end
-# output:
-# 2
-# 1024
-# -4
-# ababab
-# 4
-# true
-# true
+// output:
+// 2
+// 1024
+// -4
+// ababab
+// 4
+// true
+// true
 ```
 
 ## Indexing and slicing
@@ -197,11 +199,11 @@ function main() -> void:
     print("hello"[1..4])
     print("hello"[..2])
 end
-# output:
-# 2
-# 7
-# ell
-# he
+// output:
+// 2
+// 7
+// ell
+// he
 ```
 
 ## Calls and evaluation order

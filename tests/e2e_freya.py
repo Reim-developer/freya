@@ -173,7 +173,7 @@ check("type error blocks execution",
 # translate newlines and hide a stray CR.
 for label, eol in [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")]:
     source = eol.join([
-        "# heading",
+        "// heading",
         "function main() -> void:",
         "\tprint(1)",
         "\tprint(2)",

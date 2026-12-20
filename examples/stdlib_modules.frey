@@ -1,5 +1,5 @@
-# Standard library modules written in Freya, imported from std/.
-# Run with: freya run examples/stdlib_modules.frey
+// Standard library modules written in Freya, imported from std/.
+// Run with: freya run examples/stdlib_modules.frey
 import "std/collections.frey" as collections
 import "std/strings.frey" as strings
 import "std/math.frey" as math

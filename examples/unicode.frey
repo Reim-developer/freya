@@ -1,11 +1,11 @@
-# Unicode strings: len, indexing, slicing, and iteration count
-# codepoints; byte access is explicit. A char is one scalar value.
-# Expected output:
-# 6
-# 10
-# é
-# 😀
-#    42|3.14
+// Unicode strings: len, indexing, slicing, and iteration count
+// codepoints; byte access is explicit. A char is one scalar value.
+// Expected output:
+// 6
+// 10
+// é
+// 😀
+//    42|3.14
 
 function main() -> void:
 	let greeting: string = "héllo😀"

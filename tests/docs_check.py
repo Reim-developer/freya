@@ -5,8 +5,8 @@ Every fenced Freya block in README.md, CONTRIBUTING.md, and docs/
 must declare how it is checked in its info string:
 
     ```freya run                 complete program; stdout must match
-    # output:                    the "# output:" section at the end
-    # hello                      of the block, one "# " line per
+    // output:                   the "// output:" section at the end
+    // hello                     of the block, one "// " line per
     ```                          output line
 
     ```freya check               declarations or a program that must
@@ -14,12 +14,12 @@ must declare how it is checked in its info string:
                                  when the block declares none)
 
     ```freya compile-error       must fail checking; the required
-    # error: expected int        diagnostic substring is given by
-    ```                          a "# error:" line
+    // error: expected int       diagnostic substring is given by
+    ```                          a "// error:" line
 
     ```freya runtime-error       must fail at runtime, likewise
     ```freya test                native tests that must pass;
-                                 "# output-contains:" lines, when
+                                 "// output-contains:" lines, when
                                  present, must appear in stdout
 
 Multi-file examples use a group: companion blocks are marked
@@ -99,45 +99,45 @@ class Example:
         source = []
         in_output = False
         for line in lines:
-            if line == "# output:":
+            if line == "// output:":
                 if self.output is not None:
-                    fail(where, "duplicate # output: section")
+                    fail(where, "duplicate // output: section")
                 self.output = []
                 in_output = True
-            elif line == "# output: (none)":
+            elif line == "// output: (none)":
                 self.output = []
                 in_output = False
             elif in_output:
-                if line.startswith("# "):
-                    self.output.append(line[2:])
-                elif line == "#":
+                if line.startswith("// "):
+                    self.output.append(line[3:])
+                elif line == "//":
                     self.output.append("")
                 else:
-                    fail(where, "# output: section must end the block")
+                    fail(where, "// output: section must end the block")
                     in_output = False
                     source.append(line)
-            elif line.startswith("# error: "):
-                self.error = line[len("# error: "):]
-            elif line.startswith("# output-contains: "):
-                self.contains.append(line[len("# output-contains: "):])
+            elif line.startswith("// error: "):
+                self.error = line[len("// error: "):]
+            elif line.startswith("// output-contains: "):
+                self.contains.append(line[len("// output-contains: "):])
             else:
                 source.append(line)
         self.source = "\n".join(source) + "\n"
 
     def validate(self):
         if self.mode == "run" and self.output is None:
-            fail(self.where, "run example needs a # output: section")
+            fail(self.where, "run example needs a // output: section")
         if self.mode in ("check", "compile-error", "file") \
                 and self.output is not None:
             fail(self.where, f"{self.mode} example must not declare output")
         if self.mode in ("compile-error", "runtime-error") \
                 and not self.error:
-            fail(self.where, f"{self.mode} example needs a # error: line")
+            fail(self.where, f"{self.mode} example needs a // error: line")
         if self.mode not in ("compile-error", "runtime-error") \
                 and self.error:
-            fail(self.where, "# error: only belongs in error examples")
+            fail(self.where, "// error: only belongs in error examples")
         if self.mode != "test" and self.contains:
-            fail(self.where, "# output-contains: only belongs in tests")
+            fail(self.where, "// output-contains: only belongs in tests")
         if self.mode == "file" and not (self.group and self.file):
             fail(self.where, "file example needs group= and file=")
         if self.group and not self.file:

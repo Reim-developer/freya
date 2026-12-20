@@ -1,6 +1,6 @@
-# Operators: bitwise, exponent, compound assignment, ternary,
-# membership, slicing, and range values.
-# Run with: freya run examples/operators.frey
+// Operators: bitwise, exponent, compound assignment, ternary,
+// membership, slicing, and range values.
+// Run with: freya run examples/operators.frey
 
 function main() -> void:
 	print(6 & 3)
@@ -8,7 +8,7 @@ function main() -> void:
 	print(-16 >> 2)
 	print(2 ** 10)
 	print(-2 ** 2)
-	print(-7 // 2)
+	print(-7 div 2)
 	print("ab" * 3)
 	var total: int = 10
 	total += 5

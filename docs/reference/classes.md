@@ -44,12 +44,12 @@ function main() -> void:
     print(counter.get())
     print(copy.get())
 end
-# output:
-# 10
-# 25
-# 3
-# 25
-# 1
+// output:
+// 10
+// 25
+// 3
+// 25
+// 1
 ```
 
 ## Desugaring
@@ -110,7 +110,7 @@ function main() -> void:
     let point: Point = Point::new(1)
     print(point.x)
 end
-# error: field 'x' of class 'Point' is private
+// error: field 'x' of class 'Point' is private
 ```
 
 ## Constructor

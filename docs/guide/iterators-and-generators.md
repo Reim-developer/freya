@@ -31,11 +31,11 @@ function main() -> void:
     end
     print(countdown.current)
 end
-# output:
-# 3
-# 2
-# 1
-# 0
+// output:
+// 3
+// 2
+// 1
+// 0
 ```
 
 A named iterator variable advances in place through `var self`
@@ -66,14 +66,14 @@ function main() -> void:
     end
     print(["x", "y"].zip([10, 20]).collect()[1].second)
 end
-# output:
-# 56
-# 6
-# 0
-# a
-# 1
-# b
-# 20
+// output:
+// 56
+// 6
+// 0
+// a
+// 1
+// b
+// 20
 ```
 
 An `Iterator<T>` value is a shared cursor. Aliasing it shares the
@@ -114,12 +114,12 @@ function main() -> void:
         print(x)
     end
 end
-# output:
-# 20
-# 0
-# 1
-# 4
-# 9
+// output:
+// 20
+// 0
+// 1
+// 4
+// 9
 ```
 
 Bare `return` or falling off the end ends iteration; returning a

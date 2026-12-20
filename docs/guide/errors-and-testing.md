@@ -16,11 +16,11 @@ function main() -> void:
     let missing: Option<int> = None
     print(missing.is_none())
 end
-# output:
-# 43
-# true
-# 42
-# true
+// output:
+// 43
+// true
+// 42
+// true
 ```
 
 Parsing is strict and whole-string: surrounding spaces, trailing
@@ -53,10 +53,10 @@ function main() -> void:
     print(parse_positive("x").unwrap_or(-1))
     print(parse_positive("-3").is_err())
 end
-# output:
-# 42
-# -1
-# true
+// output:
+// 42
+// -1
+// true
 ```
 
 `?` is written adjacent to its operand (`f()?`); the conditional
@@ -78,8 +78,8 @@ function main() -> void:
     assert_false(3 < 2)
     print("all assertions passed")
 end
-# output:
-# all assertions passed
+// output:
+// all assertions passed
 ```
 
 ## Native tests
@@ -111,7 +111,7 @@ end
 test "not yet" skip:
     assert_eq(clamp(1, 0, 10), 2)
 end
-# output-contains: 2 passed, 0 failed, 1 skipped
+// output-contains: 2 passed, 0 failed, 1 skipped
 ```
 
 ```sh
@@ -140,7 +140,7 @@ function main() -> void:
     let values: int[] = [1, 2, 3]
     print(values[10])
 end
-# error: out of bounds
+// error: out of bounds
 ```
 
 The full list of runtime error conditions is in

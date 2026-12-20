@@ -15,19 +15,25 @@ form as one line, so a CRLF file reports the same line and column
 as the same program with LF endings. Statements are terminated by
 a newline. An expression may continue on the next line after a
 binary operator, after `=`, inside `()`, `[]`, and `{}`, or before
-a `.method` in a chain. Indentation carries no meaning. Comments
-start with `#` and run to the end of the line; there are no block
-comments.
+a `.method` in a chain. Indentation carries no meaning. A line comment starts with
+`//` and runs to the end of the line. A block comment starts with
+`/*` and ends with `*/`; block comments nest, so an inner `/*`
+needs its own `*/` and commenting out code that contains a block
+comment works. A block comment with no newline inside is plain
+whitespace; one spanning a newline terminates the statement like
+the line break it spans. An unterminated block comment is a
+diagnostic at its opening span. There is no `#` comment.
 
 ```freya run
 function main() -> void:
-    # A comment runs to the end of the line.
+    // A line comment runs to the end of the line.
+    /* A block comment /* nests */ like this. */
     let total: int = 1 +
         2
     print(total)
 end
-# output:
-# 3
+// output:
+// 3
 ```
 
 ## Identifiers and keywords
@@ -78,11 +84,11 @@ function main() -> void:
     print(biggest.wrapping_add(1u64))
     print(0.1f32 + 0.2f32)
 end
-# output:
-# 42
-# 18446744073709551615
-# 0
-# 0.300000012
+// output:
+// 42
+// 18446744073709551615
+// 0
+// 0.300000012
 ```
 
 String literals are double-quoted and support the escapes `\n`,
@@ -116,10 +122,10 @@ function main() -> void:
     print("{{literal} brace")
     print("{42:5}|{3.14159:.2}")
 end
-# output:
-# hello, freya! n=43
-# {literal} brace
-#    42|3.14
+// output:
+// hello, freya! n=43
+// {literal} brace
+//    42|3.14
 ```
 
 ## Operators as tokens

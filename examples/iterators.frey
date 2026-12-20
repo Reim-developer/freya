@@ -1,6 +1,6 @@
-# Enums, match, Option, and the iterator protocol: for-in over
-# arrays, strings, ranges, and a user-defined iterator.
-# Run with: freya run examples/iterators.frey
+// Enums, match, Option, and the iterator protocol: for-in over
+// arrays, strings, ranges, and a user-defined iterator.
+// Run with: freya run examples/iterators.frey
 
 enum Shape:
 	Circle(float)

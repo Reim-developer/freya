@@ -44,8 +44,8 @@ end
 function main() -> void:
     greet("freya")
 end
-# output:
-# hello, freya
+// output:
+// hello, freya
 ```
 
 Run it, check it without running, or inspect its bytecode:
@@ -85,8 +85,8 @@ function main() -> void:
     end
     print("sum 1..={limit} is {total}")
 end
-# output:
-# sum 1..=5 is 15
+// output:
+// sum 1..=5 is 15
 ```
 
 `1..=limit` is an inclusive range; `1..limit` would stop before
@@ -104,7 +104,7 @@ function main() -> void:
     let count: int = "three"
     print(count)
 end
-# error: expected int, found string
+// error: expected int, found string
 ```
 
 Runtime errors are reported the same way and exit with status 1:
@@ -113,7 +113,7 @@ Runtime errors are reported the same way and exit with status 1:
 function main() -> void:
     print(1 / 0)
 end
-# error: division by zero
+// error: division by zero
 ```
 
 There is no implicit numeric conversion either: `1 + 2.5` is a type

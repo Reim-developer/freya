@@ -1,10 +1,10 @@
-# Assertion and test-harness helpers, written in Freya.
-# Import with: import "std/testing.frey" as testing
-#
-# Native testing (test "...": blocks, freya test, and the builtin
-# assert_eq/assert_ne/assert_true/assert_false) is the primary
-# mechanism; see docs/advanced/testing.md. This module is kept for
-# programs already using the harness.
+// Assertion and test-harness helpers, written in Freya.
+// Import with: import "std/testing.frey" as testing
+//
+// Native testing (test "...": blocks, freya test, and the builtin
+// assert_eq/assert_ne/assert_true/assert_false) is the primary
+// mechanism; see docs/advanced/testing.md. This module is kept for
+// programs already using the harness.
 
 pub function assert_eq_int(actual: int, expected: int, label: string) -> void:
 	assert(actual == expected, "{label}: expected {expected}, got {actual}")
@@ -26,9 +26,9 @@ pub function assert_false(condition: bool, label: string) -> void:
 	assert(not condition, label)
 end
 
-# A counting harness: check records a result and prints only
-# failures; summary prints the totals and returns the exit code
-# main should return (0 when everything passed).
+// A counting harness: check records a result and prints only
+// failures; summary prints the totals and returns the exit code
+// main should return (0 when everything passed).
 pub struct Harness:
 	passed: int
 	failed: int

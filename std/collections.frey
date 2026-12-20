@@ -1,8 +1,8 @@
-# Collection algorithms and containers, written in Freya.
-# Import with: import "std/collections.frey" as collections
+// Collection algorithms and containers, written in Freya.
+// Import with: import "std/collections.frey" as collections
 
-# First index whose element is not less than target, in a sorted
-# array. Returns len(xs) when every element is less.
+// First index whose element is not less than target, in a sorted
+// array. Returns len(xs) when every element is less.
 pub function lower_bound<T: Ord>(xs: T[], target: T) -> int:
 	var low: int = 0
 	var high: int = len(xs)
@@ -17,8 +17,8 @@ pub function lower_bound<T: Ord>(xs: T[], target: T) -> int:
 	return low
 end
 
-# First index whose element is greater than target, in a sorted
-# array. Returns len(xs) when no element is greater.
+// First index whose element is greater than target, in a sorted
+// array. Returns len(xs) when no element is greater.
 pub function upper_bound<T: Ord>(xs: T[], target: T) -> int:
 	var low: int = 0
 	var high: int = len(xs)
@@ -33,8 +33,8 @@ pub function upper_bound<T: Ord>(xs: T[], target: T) -> int:
 	return low
 end
 
-# Index of target in a sorted array, or None. With duplicates the
-# first matching index is returned.
+// Index of target in a sorted array, or None. With duplicates the
+// first matching index is returned.
 pub function binary_search<T: Ord>(xs: T[], target: T) -> Option<int>:
 	let at: int = lower_bound<T>(xs, target)
 	if at < len(xs) and xs[at].cmp(target) == 0:
@@ -43,7 +43,7 @@ pub function binary_search<T: Ord>(xs: T[], target: T) -> Option<int>:
 	return None
 end
 
-# A binary max-heap. push and pop are O(log n); peek is O(1).
+// A binary max-heap. push and pop are O(log n); peek is O(1).
 pub struct Heap<T: Ord>:
 	items: T[]
 end
@@ -115,10 +115,10 @@ impl<T: Ord> Heap<T>:
 	end
 end
 
-# A double-ended queue over an array with a head offset.
-# push_back, pop_front, and pop_back are amortized O(1);
-# push_front is O(n). The backing array compacts when the dead
-# prefix grows past half of it.
+// A double-ended queue over an array with a head offset.
+// push_back, pop_front, and pop_back are amortized O(1);
+// push_front is O(n). The backing array compacts when the dead
+// prefix grows past half of it.
 pub struct Deque<T>:
 	items: T[]
 	head: int
@@ -192,7 +192,7 @@ impl<T> Deque<T>:
 	end
 end
 
-# Counts occurrences of each element, in first-seen order.
+// Counts occurrences of each element, in first-seen order.
 pub function frequencies<T: Hash>(xs: T[]) -> Map<T, int>:
 	let counts: Map<T, int> = Map<T, int> {}
 	for x: T in xs:
@@ -201,8 +201,8 @@ pub function frequencies<T: Hash>(xs: T[]) -> Map<T, int>:
 	return counts
 end
 
-# Groups elements by a key function, preserving first-seen key
-# order and element order within each group.
+// Groups elements by a key function, preserving first-seen key
+// order and element order within each group.
 pub function group_by<T, K: Hash>(xs: T[], key: fn(T) -> K) -> Map<K, T[]>:
 	let groups: Map<K, T[]> = Map<K, T[]> {}
 	for x: T in xs:

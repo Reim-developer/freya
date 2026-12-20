@@ -32,8 +32,8 @@ function main() -> void:
             containers.Box<int> { value: 42 })
     print(containers.identity<int>(boxed.value.value))
 end
-# output:
-# 42
+// output:
+// 42
 ```
 
 ## Import rules
@@ -123,10 +123,10 @@ function main() -> void:
     print(sum(3, 4))
     print(mid.ANSWER)
 end
-# output:
-# 3
-# 7
-# 42
+// output:
+// 3
+// 7
+// 42
 ```
 
 ---

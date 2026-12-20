@@ -56,13 +56,13 @@ function main() -> void:
         end
     end
 end
-# output:
-# freya
-# 3
-# true
-# true
-# ["x","y"]
-# {"a":1}
+// output:
+// freya
+// 3
+// true
+// true
+// ["x","y"]
+// {"a":1}
 ```
 
 ---

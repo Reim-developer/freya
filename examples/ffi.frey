@@ -1,6 +1,6 @@
-# FFI: typed extern declarations into the C library, called
-# only inside an unsafe expression.
-# Run with: freya run examples/ffi.frey
+// FFI: typed extern declarations into the C library, called
+// only inside an unsafe expression.
+// Run with: freya run examples/ffi.frey
 
 unsafe extern function labs(x: int) -> int from "c" symbol "labs"
 unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"

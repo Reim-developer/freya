@@ -145,12 +145,12 @@ function main() -> void:
         end
     end
 end
-# output:
-# struct
-# 2
-# true
-# {"host":"localhost","port":8080}
-# 8080
+// output:
+// struct
+// 2
+// true
+// {"host":"localhost","port":8080}
+// 8080
 ```
 
 ---

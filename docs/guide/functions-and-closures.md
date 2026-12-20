@@ -17,8 +17,8 @@ end
 function main() -> void:
     print(fib(20))
 end
-# output:
-# 6765
+// output:
+// 6765
 ```
 
 Nested calls are limited to 256 live frames; exceeding the limit is
@@ -49,11 +49,11 @@ function main() -> void:
     print(greet(punct: ".", name: "tuple"))
     print(sum(1, 2, 3, 4))
 end
-# output:
-# hello, world!
-# hello, world?
-# hello, tuple.
-# 10
+// output:
+// hello, world!
+// hello, world?
+// hello, tuple.
+// 10
 ```
 
 Defaults are literals only, so a default cannot observe caller
@@ -74,9 +74,9 @@ function main() -> void:
     print(bump(start))
     print(start)
 end
-# output:
-# 42
-# 41
+// output:
+// 42
+// 41
 ```
 
 ## Function values and lambdas
@@ -100,9 +100,9 @@ function main() -> void:
     print(apply(f, 21))
     print(apply(fn(x: int) -> int => x * x, 6))
 end
-# output:
-# 42
-# 36
+// output:
+// 42
+// 36
 ```
 
 A function used as a value takes every argument explicitly:
@@ -135,10 +135,10 @@ function main() -> void:
     base = 20
     print(read())
 end
-# output:
-# 41
-# 42
-# 20
+// output:
+// 41
+// 42
+// 20
 ```
 
 The counter keeps its state between calls because `count` lives in
@@ -152,8 +152,8 @@ function main() -> void:
         n <= 1 ? 1 : n * fact(n - 1)
     print(fact(5))
 end
-# output:
-# 120
+// output:
+// 120
 ```
 
 Closures escape freely: they can be stored in arrays, struct

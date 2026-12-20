@@ -1,10 +1,10 @@
-# Random helpers over the native std.random_int primitive,
-# written in Freya. Seed with std.random_seed for reproducible
-# sequences; the generator is not cryptographic.
-# Import with: import "std/random.frey" as random
+// Random helpers over the native std.random_int primitive,
+// written in Freya. Seed with std.random_seed for reproducible
+// sequences; the generator is not cryptographic.
+// Import with: import "std/random.frey" as random
 
-# Fisher-Yates shuffle in place; the caller observes the new
-# order through the shared array.
+// Fisher-Yates shuffle in place; the caller observes the new
+// order through the shared array.
 pub function shuffle<T>(var xs: T[]) -> void:
 	var i: int = len(xs) - 1
 	while i > 0:
@@ -23,9 +23,9 @@ pub function choice<T>(xs: T[]) -> Option<T>:
 	return Some(xs[std.random_int(0, len(xs) - 1)])
 end
 
-# k distinct elements in random order. k is clamped to the
-# array length; a non-positive k yields an empty array. The
-# input array is not modified.
+// k distinct elements in random order. k is clamped to the
+// array length; a non-positive k yields an empty array. The
+// input array is not modified.
 pub function sample<T>(xs: T[], k: int) -> T[]:
 	var copy: T[] = []
 	for x: T in xs:

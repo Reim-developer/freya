@@ -1,5 +1,5 @@
-# Math utilities, written in Freya.
-# Import with: import "std/math.frey" as math
+// Math utilities, written in Freya.
+// Import with: import "std/math.frey" as math
 
 pub function clamp<T: Ord>(value: T, low: T, high: T) -> T:
 	if value < low:
@@ -21,7 +21,7 @@ pub function sign(value: int) -> int:
 	return 0
 end
 
-# Greatest common divisor of the absolute values. gcd(0, 0) is 0.
+// Greatest common divisor of the absolute values. gcd(0, 0) is 0.
 pub function gcd(a: int, b: int) -> int:
 	var x: int = abs(a)
 	var y: int = abs(b)
@@ -33,8 +33,8 @@ pub function gcd(a: int, b: int) -> int:
 	return x
 end
 
-# Least common multiple; 0 when either input is 0. Overflow of
-# the result is a runtime error, like all int arithmetic.
+// Least common multiple; 0 when either input is 0. Overflow of
+// the result is a runtime error, like all int arithmetic.
 pub function lcm(a: int, b: int) -> int:
 	if a == 0 or b == 0:
 		return 0
@@ -42,8 +42,8 @@ pub function lcm(a: int, b: int) -> int:
 	return abs(a / gcd(a, b) * b)
 end
 
-# Integer power by squaring. A negative exponent is a runtime
-# error through the checked arithmetic of the loop guard below.
+// Integer power by squaring. A negative exponent is a runtime
+// error through the checked arithmetic of the loop guard below.
 pub function pow_int(base: int, exponent: int) -> int:
 	assert(exponent >= 0, "pow_int exponent is negative")
 	var result: int = 1
@@ -87,13 +87,13 @@ pub function is_prime(n: int) -> bool:
 	return true
 end
 
-# 1 + 2 + ... + n for n >= 0, computed in O(1).
+// 1 + 2 + ... + n for n >= 0, computed in O(1).
 pub function sum_to(n: int) -> int:
 	assert(n >= 0, "sum_to of a negative number")
 	return n * (n + 1) / 2
 end
 
-# Linear interpolation; t is not clamped.
+// Linear interpolation; t is not clamped.
 pub function lerp(a: float, b: float, t: float) -> float:
 	return a + (b - a) * t
 end
@@ -105,8 +105,8 @@ pub function average(xs: int[]) -> Option<float>:
 	return Some(float(xs.sum()) / float(len(xs)))
 end
 
-# Median of a copy; the input order is preserved. For an even
-# count the mean of the two middle values is returned.
+// Median of a copy; the input order is preserved. For an even
+// count the mean of the two middle values is returned.
 pub function median(xs: int[]) -> Option<float>:
 	if len(xs) == 0:
 		return None

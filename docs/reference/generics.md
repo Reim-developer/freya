@@ -20,9 +20,9 @@ function main() -> void:
     print(pair.first)
     print(identity<int>(pair.second))
 end
-# output:
-# freya
-# 7
+// output:
+// freya
+// 7
 ```
 
 ## Explicit type arguments
@@ -42,7 +42,7 @@ end
 function main() -> void:
     print(identity(42))
 end
-# error: type argument
+// error: type argument
 ```
 
 Generic methods take explicit type arguments at the call site, impl

@@ -1,8 +1,8 @@
-# Standard library tests, written in Freya and run with the
-# native test runner: freya test tests/freya/std_test.frey
-# Imports resolve through the std directory next to the build
-# tree, from any working directory. Each former harness check is
-# one test block, so a failure is isolated and located.
+// Standard library tests, written in Freya and run with the
+// native test runner: freya test tests/freya/std_test.frey
+// Imports resolve through the std directory next to the build
+// tree, from any working directory. Each former harness check is
+// one test block, so a failure is isolated and located.
 import "std/collections.frey" as collections
 import "std/strings.frey" as strings
 import "std/math.frey" as math
@@ -45,7 +45,7 @@ function parsed_json() -> JsonValue:
 	return std.json_parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}").expect("json parses")
 end
 
-# collections
+// collections
 
 test "lower_bound":
 	assert_eq(collections.lower_bound<int>(sorted_ints(), 3), 1)
@@ -116,7 +116,7 @@ test "group_by":
 	assert_eq(len(groups.get(0).unwrap_or([])), 2)
 end
 
-# strings
+// strings
 
 test "pad_left":
 	assert_eq(strings.pad_left("42", 5, "0"), "00042")
@@ -178,7 +178,7 @@ test "truncate short":
 	assert_eq(strings.truncate("hi", 8), "hi")
 end
 
-# math
+// math
 
 test "clamp":
 	assert_eq(math.clamp<int>(10, 0, 5), 5)
@@ -220,7 +220,7 @@ test "median empty":
 	assert_true(math.median([]).is_none())
 end
 
-# option and result
+// option and result
 
 test "option zip":
 	assert_eq(option.zip<int, int>(Some(2), Some(3)).map(fn(pair: (int, int)) -> int => pair.0 * pair.1).unwrap_or(0), 6)
@@ -258,7 +258,7 @@ test "result transpose":
 	assert_true(result.transpose<int, string>(Err("x")).is_some())
 end
 
-# iter
+// iter
 
 test "take_while":
 	assert_eq(iter.take_while<int>((0..100).map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 4).sum(), 6)
@@ -305,7 +305,7 @@ test "partition":
 	assert_eq(len(parts.0) * 10 + len(parts.1), 22)
 end
 
-# json
+// json
 
 test "json string_field":
 	assert_eq(json.string_field(parsed_json(), "name").unwrap_or("?"), "freya")
@@ -339,7 +339,7 @@ test "json typed stub error":
 	assert_true(json_native.parse("nope").is_err())
 end
 
-# path
+// path
 
 test "basename":
 	assert_eq(path.basename("a/b/c.txt"), "c.txt")
@@ -393,7 +393,7 @@ test "normalize root":
 	assert_eq(path.normalize("/../a"), "/a")
 end
 
-# random, seeded in setup for determinism
+// random, seeded in setup for determinism
 
 test "shuffle is permutation":
 	var deck: int[] = [1, 2, 3, 4, 5]
@@ -411,7 +411,7 @@ test "choice empty":
 	assert_true(random.choice<int>([]).is_none())
 end
 
-# time
+// time
 
 test "format_duration":
 	assert_eq(time.format_duration_ms(3723000), "1h 02m 03s")
@@ -421,7 +421,7 @@ test "format_duration short":
 	assert_eq(time.format_duration_ms(7000), "7s")
 end
 
-# reflect
+// reflect
 
 struct ReflectPoint:
 	x: int

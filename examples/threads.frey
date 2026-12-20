@@ -1,5 +1,5 @@
-# Threads and channels: isolated heaps, deep-copy messages.
-# Run with: freya run examples/threads.frey
+// Threads and channels: isolated heaps, deep-copy messages.
+// Run with: freya run examples/threads.frey
 
 function main() -> void:
 	let ch: Channel<int> = std.channel<int>(0)

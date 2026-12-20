@@ -1,8 +1,8 @@
-# Controlled reflection: the compile-time registry of declared
-# types, field and method lookup by name, dynamic calls through
-# trait objects, and serialization to JSON and back. Private
-# class fields are listed in metadata but never read or
-# serialized. Run with: freya run examples/reflection.frey
+// Controlled reflection: the compile-time registry of declared
+// types, field and method lookup by name, dynamic calls through
+// trait objects, and serialization to JSON and back. Private
+// class fields are listed in metadata but never read or
+// serialized. Run with: freya run examples/reflection.frey
 
 import "std/reflect.frey" as reflect
 

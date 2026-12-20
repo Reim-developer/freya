@@ -34,14 +34,14 @@ function main() -> void:
     std.random_seed(42)
     print(first == random.boolean())
 end
-# output:
-# 10
-# 4
-# 10
-# true
-# 3
-# 0
-# true
+// output:
+// 10
+// 4
+// 10
+// true
+// 3
+// 0
+// true
 ```
 
 The shuffle order itself is reproducible after seeding, but only

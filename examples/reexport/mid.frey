@@ -1,5 +1,5 @@
-# Multi-file example: pub use re-exports lib declarations
-# through this module. Run examples/reexport/main.frey.
+// Multi-file example: pub use re-exports lib declarations
+// through this module. Run examples/reexport/main.frey.
 
 import "lib.frey" as lib
 

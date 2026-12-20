@@ -1,7 +1,7 @@
-# Iterator helpers beyond the core adapters, written in Freya.
-# Import with: import "std/iter.frey" as iter
+// Iterator helpers beyond the core adapters, written in Freya.
+// Import with: import "std/iter.frey" as iter
 
-# Yields elements while the predicate holds, then stops.
+// Yields elements while the predicate holds, then stops.
 pub generator function take_while<T>(var source: Iterator<T>, keep: fn(T) -> bool) -> Iterator<T>:
 	for value: T in source:
 		if not keep(value):
@@ -11,7 +11,7 @@ pub generator function take_while<T>(var source: Iterator<T>, keep: fn(T) -> boo
 	end
 end
 
-# Skips elements while the predicate holds, then yields the rest.
+// Skips elements while the predicate holds, then yields the rest.
 pub generator function drop_while<T>(var source: Iterator<T>, skip: fn(T) -> bool) -> Iterator<T>:
 	var dropping: bool = true
 	for value: T in source:
@@ -23,7 +23,7 @@ pub generator function drop_while<T>(var source: Iterator<T>, skip: fn(T) -> boo
 	end
 end
 
-# Running fold: yields the accumulator after each element.
+// Running fold: yields the accumulator after each element.
 pub generator function scan<T, A>(var source: Iterator<T>, init: A,
 	step: fn(A, T) -> A) -> Iterator<A>:
 	var acc: A = init
@@ -33,8 +33,8 @@ pub generator function scan<T, A>(var source: Iterator<T>, init: A,
 	end
 end
 
-# Integers from start toward end (exclusive) by step, which may
-# be negative. A zero step yields nothing.
+// Integers from start toward end (exclusive) by step, which may
+// be negative. A zero step yields nothing.
 pub generator function range_step(start: int, stop: int, step: int) -> Iterator<int>:
 	if step == 0:
 		return
@@ -46,15 +46,15 @@ pub generator function range_step(start: int, stop: int, step: int) -> Iterator<
 	end
 end
 
-# The same value forever; consume through take.
+// The same value forever; consume through take.
 pub generator function repeat<T>(value: T) -> Iterator<T>:
 	while true:
 		yield value
 	end
 end
 
-# Cycles through a non-empty array forever; an empty array
-# yields nothing.
+// Cycles through a non-empty array forever; an empty array
+// yields nothing.
 pub generator function cycle<T>(xs: T[]) -> Iterator<T>:
 	if len(xs) == 0:
 		return
@@ -66,8 +66,8 @@ pub generator function cycle<T>(xs: T[]) -> Iterator<T>:
 	end
 end
 
-# Consecutive non-overlapping chunks; the last may be short.
-# A non-positive size yields an empty array of chunks.
+// Consecutive non-overlapping chunks; the last may be short.
+// A non-positive size yields an empty array of chunks.
 pub function chunks<T>(xs: T[], size: int) -> T[][]:
 	var result: T[][] = []
 	if size <= 0:
@@ -82,7 +82,7 @@ pub function chunks<T>(xs: T[], size: int) -> T[][]:
 	return result
 end
 
-# Overlapping windows of the given size, in order.
+// Overlapping windows of the given size, in order.
 pub function windows<T>(xs: T[], size: int) -> T[][]:
 	var result: T[][] = []
 	if size <= 0 or size > len(xs):
@@ -94,7 +94,7 @@ pub function windows<T>(xs: T[], size: int) -> T[][]:
 	return result
 end
 
-# First occurrence of each element, order preserved.
+// First occurrence of each element, order preserved.
 pub function unique<T: Hash>(xs: T[]) -> T[]:
 	let seen: Set<T> = Set<T> {}
 	var result: T[] = []
@@ -106,7 +106,7 @@ pub function unique<T: Hash>(xs: T[]) -> T[]:
 	return result
 end
 
-# Splits into (matching, not matching), order preserved in both.
+// Splits into (matching, not matching), order preserved in both.
 pub function partition<T>(xs: T[], keep: fn(T) -> bool) -> (T[], T[]):
 	var yes: T[] = []
 	var no: T[] = []

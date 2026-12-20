@@ -132,10 +132,10 @@ function main() -> void:
     print(None<int>().unwrap_or(7))
     print(Ok<int, string>(3).unwrap_or(0))
 end
-# output:
-# 42
-# 7
-# 3
+// output:
+// 42
+// 7
+// 3
 ```
 
 A type alias is a non-generic name for another type, expanded
@@ -228,10 +228,10 @@ function main() -> void:
     print(match -3 { ..0 => "negative", 0 => "zero", _ => "positive" })
     print(match "freya" { "freya" => 1, other => 2 })
 end
-# output:
-# 18
-# negative
-# 1
+// output:
+// 18
+// negative
+// 1
 ```
 
 ---

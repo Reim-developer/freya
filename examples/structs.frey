@@ -1,6 +1,6 @@
-# Structs: declaration, literals, field access, and an array
-# of struct values.
-# Run with: freya run examples/structs.frey
+// Structs: declaration, literals, field access, and an array
+// of struct values.
+// Run with: freya run examples/structs.frey
 
 struct Point:
 	x: int

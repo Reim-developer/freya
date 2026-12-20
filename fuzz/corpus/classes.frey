@@ -1,8 +1,8 @@
-# Classes are syntax sugar over a struct and its inherent impl:
-# private fields by default, a constructor, static methods, and
-# properties. Class values are struct values, so they copy by
-# value; trait objects (dyn) are the shared, dispatched form.
-# Run with: freya run examples/classes.frey
+// Classes are syntax sugar over a struct and its inherent impl:
+// private fields by default, a constructor, static methods, and
+// properties. Class values are struct values, so they copy by
+// value; trait objects (dyn) are the shared, dispatched form.
+// Run with: freya run examples/classes.frey
 
 trait Show:
 	function show(self: Self) -> string

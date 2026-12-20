@@ -1,7 +1,7 @@
-# Lexical path utilities, written in Freya. Both "/" and "\\"
-# are treated as separators on input; join and normalize emit
-# "/". These functions never touch the filesystem.
-# Import with: import "std/path.frey" as path
+// Lexical path utilities, written in Freya. Both "/" and "\\"
+// are treated as separators on input; join and normalize emit
+// "/". These functions never touch the filesystem.
+// Import with: import "std/path.frey" as path
 
 function last_separator(text: string) -> int:
 	var found: int = -1
@@ -14,8 +14,8 @@ function last_separator(text: string) -> int:
 	return found
 end
 
-# Final component: basename("a/b/c.txt") is "c.txt". A trailing
-# separator is ignored; the root has an empty basename.
+// Final component: basename("a/b/c.txt") is "c.txt". A trailing
+// separator is ignored; the root has an empty basename.
 pub function basename(path: string) -> string:
 	var text: string = path
 	while len(text) > 1 and (text.ends_with("/") or text.ends_with("\\")):
@@ -28,8 +28,8 @@ pub function basename(path: string) -> string:
 	return text[at + 1..]
 end
 
-# Everything before the final component: dirname("a/b") is "a",
-# dirname("b") is ".", dirname("/b") is "/".
+// Everything before the final component: dirname("a/b") is "a",
+// dirname("b") is ".", dirname("/b") is "/".
 pub function dirname(path: string) -> string:
 	var text: string = path
 	while len(text) > 1 and (text.ends_with("/") or text.ends_with("\\")):
@@ -45,8 +45,8 @@ pub function dirname(path: string) -> string:
 	return text[0..at]
 end
 
-# Extension without the dot, or "" when there is none. A leading
-# dot in the basename does not start an extension.
+// Extension without the dot, or "" when there is none. A leading
+// dot in the basename does not start an extension.
 pub function extension(path: string) -> string:
 	let base: string = basename(path)
 	var found: int = -1
@@ -62,7 +62,7 @@ pub function extension(path: string) -> string:
 	return base[found + 1..]
 end
 
-# Basename without its extension.
+// Basename without its extension.
 pub function stem(path: string) -> string:
 	let base: string = basename(path)
 	let ext: string = extension(path)
@@ -76,7 +76,7 @@ pub function is_absolute(path: string) -> bool:
 	if path.starts_with("/") or path.starts_with("\\"):
 		return true
 	end
-	# Windows drive form "C:/..." or "C:\\...".
+	// Windows drive form "C:/..." or "C:\\...".
 	let chars: char[] = path.chars()
 	if len(chars) >= 3 and chars[1] == ':' and (chars[2] == '/' or chars[2] == '\\'):
 		let letter: char = chars[0]
@@ -85,7 +85,7 @@ pub function is_absolute(path: string) -> bool:
 	return false
 end
 
-# Joins with "/". An absolute right side replaces the left.
+// Joins with "/". An absolute right side replaces the left.
 pub function join(left: string, right: string) -> string:
 	if len(right) == 0:
 		return left
@@ -99,9 +99,9 @@ pub function join(left: string, right: string) -> string:
 	return left + "/" + right
 end
 
-# Lexical normalization: "." components drop, ".." cancels a
-# preceding normal component and is kept only when it would
-# escape a relative path. The result uses "/".
+// Lexical normalization: "." components drop, ".." cancels a
+// preceding normal component and is kept only when it would
+// escape a relative path. The result uses "/".
 pub function normalize(path: string) -> string:
 	let absolute: bool = is_absolute(path)
 	var parts: string[] = []

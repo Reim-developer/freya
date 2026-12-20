@@ -34,10 +34,10 @@ function main() -> void:
     print(sum(3, 4))
     print(math.ANSWER)
 end
-# output:
-# 3
-# 7
-# 42
+// output:
+// 3
+// 7
+// 42
 ```
 
 `use math.add as sum` binds one imported declaration under a local
@@ -70,10 +70,10 @@ function main() -> void:
         end
     end
 end
-# output:
-# 1
-# 0
-# unset
+// output:
+// 1
+// 0
+// unset
 ```
 
 Arguments after the script path are available as `std.args()`.
@@ -105,12 +105,12 @@ function main() -> void:
     print(iter.range_step(0, 10, 3).sum())
     print(path.normalize("a/./b/../c"))
 end
-# output:
-# 9
-# 00042
-# 12
-# 18
-# a/c
+// output:
+// 9
+// 00042
+// 12
+// 18
+// a/c
 ```
 
 The modules are `collections`, `strings`, `math`, `option`,
@@ -142,9 +142,9 @@ function main() -> void:
         end
     end
 end
-# output:
-# {"name":"freya","tags":[1,2.5,true,null]}
-# freya
+// output:
+// {"name":"freya","tags":[1,2.5,true,null]}
+// freya
 ```
 
 Numbers are `float`, nesting is capped at 128 in both directions,

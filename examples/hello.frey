@@ -1,5 +1,5 @@
-# Hello: a function, a call, and print.
-# Run with: freya run examples/hello.frey
+// Hello: a function, a call, and print.
+// Run with: freya run examples/hello.frey
 
 function greet(name: string) -> void:
 	print("hello, " + name)

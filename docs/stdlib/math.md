@@ -39,18 +39,18 @@ function main() -> void:
     print(math.average([1, 2, 3]).unwrap_or(0.0))
     print(math.median([3, 1, 2]).unwrap_or(0.0))
 end
-# output:
-# 10
-# -1
-# 12
-# 12
-# 1024
-# 120
-# true
-# 5050
-# 2.5
-# 2
-# 2
+// output:
+// 10
+// -1
+// 12
+// 12
+// 1024
+// 120
+// true
+// 5050
+// 2.5
+// 2
+// 2
 ```
 
 ---
