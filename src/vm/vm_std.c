@@ -723,8 +723,10 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_FFI_WRITE_FLOAT:
     case FREYA_STD_FFI_READ_BYTE:
     case FREYA_STD_FFI_WRITE_BYTE:
-    case FREYA_STD_FFI_IS_NULL: {
-        FreyaValue result = freya_vm_ffi_primitive(vm, id, args, span);
+    case FREYA_STD_FFI_IS_NULL:
+    case FREYA_STD_FFI_CALLBACK: {
+        FreyaValue result =
+            freya_vm_ffi_primitive(vm, id, enum_index, args, span);
         size_t a;
         for (a = 0; a < argc; a++) {
             freya_value_release(args[a]);

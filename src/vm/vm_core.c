@@ -2032,6 +2032,11 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
     case FREYA_CORE_JOIN_HANDLE_JOIN:
         result = freya_vm_join_handle_join(vm, receiver, aux, span);
         break;
+    case FREYA_CORE_CALLBACK_RELEASE:
+    case FREYA_CORE_CALLBACK_IS_RELEASED:
+    case FREYA_CORE_CALLBACK_PTR:
+        result = freya_vm_callback_method(vm, method, receiver, span);
+        break;
     default:
         /* Collection methods return above. */
         break;

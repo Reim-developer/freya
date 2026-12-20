@@ -1,3 +1,4 @@
+#include "vm/platform.h"
 #include "vm/internal.h"
 
 #include <stdlib.h>
@@ -96,7 +97,10 @@ static void *ffi_open_library(FreyaVm *vm, const char *name,
     return handle;
 }
 
+void freya_vm_invalidate_callbacks(FreyaVm *vm);
+
 void freya_vm_ffi_finish(FreyaVm *vm) {
+    freya_vm_invalidate_callbacks(vm);
     size_t i;
     for (i = 0; i < vm->ffi_count; i++) {
 #if defined(_WIN32)
@@ -134,69 +138,132 @@ static void *ffi_lookup(FreyaVm *vm, void *handle, const char *library,
 
 /* Callback trampolines. C receives a plain function pointer;
    the slot index is baked into which trampoline is handed out,
-   so no closure pointer travels through C. Slots are
-   thread-local because a callback runs on the thread that made
-   the extern call, and each thread owns its VM heap. A slot is
-   held for one extern call; nested extern calls from inside a
-   callback take further slots. */
+   so no closure pointer travels through C. Slots are global:
+   a persistent Callback handle outlives the extern call that
+   first receives it, until release() or VM teardown. A
+   call-scoped closure takes a slot for one extern call.
+   Invocation on a thread other than the owning VM thread, or
+   after release, returns zero and records the error in the
+   slot; it never touches a foreign heap. */
 #define FREYA_FFI_CALLBACK_SLOTS 32
 
 typedef struct {
     FreyaVm *vm;
     FreyaValue closure;
-    const FreyaType *type;
+    FreyaTypeKind param_kinds[6];
+    size_t param_count;
+    FreyaTypeKind return_kind;
     FreyaSpan span;
     int in_use;
+    int persistent;
     int has_error;
     char error[512];
     char *string_result;
+#if defined(_WIN32)
+    DWORD owner_thread;
+#else
+    pthread_t owner_thread;
+#endif
 } CallbackSlot;
 
-#if defined(_MSC_VER)
-static __declspec(thread) CallbackSlot callback_slots[FREYA_FFI_CALLBACK_SLOTS];
+static CallbackSlot callback_slots[FREYA_FFI_CALLBACK_SLOTS];
+#if defined(_WIN32)
+static SRWLOCK callback_lock = SRWLOCK_INIT;
+#define CALLBACK_LOCK() AcquireSRWLockExclusive(&callback_lock)
+#define CALLBACK_UNLOCK() ReleaseSRWLockExclusive(&callback_lock)
 #else
-static __thread CallbackSlot callback_slots[FREYA_FFI_CALLBACK_SLOTS];
+static pthread_mutex_t callback_lock = PTHREAD_MUTEX_INITIALIZER;
+#define CALLBACK_LOCK() pthread_mutex_lock(&callback_lock)
+#define CALLBACK_UNLOCK() pthread_mutex_unlock(&callback_lock)
 #endif
 
-static int64_t callback_invoke(size_t slot_index, int64_t a0,
-                               int64_t a1, int64_t a2, int64_t a3,
-                               int64_t a4, int64_t a5) {
+static int callback_on_owner_thread(const CallbackSlot *slot) {
+#if defined(_WIN32)
+    return slot->owner_thread == GetCurrentThreadId();
+#else
+    return pthread_equal(slot->owner_thread, pthread_self());
+#endif
+}
+
+static FreyaFfiSlot callback_invoke(size_t slot_index,
+                                    const int64_t *int_raw,
+                                    const double *float_raw) {
     CallbackSlot *slot = &callback_slots[slot_index];
-    int64_t raw[6];
+    FreyaFfiSlot out;
     FreyaValue args[6];
     size_t i;
+    size_t int_index = 0;
+    size_t float_index = 0;
     size_t diags_before;
     FreyaValue result;
-    raw[0] = a0;
-    raw[1] = a1;
-    raw[2] = a2;
-    raw[3] = a3;
-    raw[4] = a4;
-    raw[5] = a5;
+    memset(&out, 0, sizeof out);
     if (!slot->in_use || slot->vm == NULL) {
-        return 0;
+        return out;
     }
-    for (i = 0; i < slot->type->params.count; i++) {
-        const FreyaType *param = *(FreyaType *const *)freya_vec_get(
-            &slot->type->params, i);
-        switch (param->kind) {
+    if (!callback_on_owner_thread(slot)) {
+        if (!slot->has_error) {
+            slot->has_error = 1;
+            snprintf(slot->error, sizeof slot->error,
+                     "FFI callback invoked on a thread other "
+                     "than its owning VM thread");
+        }
+        return out;
+    }
+    for (i = 0; i < slot->param_count; i++) {
+        FreyaTypeKind param_kind = slot->param_kinds[i];
+        int64_t raw;
+        double raw_float;
+#if defined(_WIN32)
+        /* Win64 first four positions are positional; stack
+           slots carry float bits in the integer slot. */
+        if (i < 4) {
+            raw = int_raw[i];
+            raw_float = float_raw[i];
+        } else {
+            raw = int_raw[i];
+            memcpy(&raw_float, &raw, sizeof raw_float);
+        }
+#else
+        /* SysV and AAPCS64 assign integer and float registers
+           from separate banks. */
+        raw = int_raw[int_index];
+        raw_float = float_raw[float_index];
+        if (param_kind == FREYA_TYPE_FLOAT ||
+            param_kind == FREYA_TYPE_F32) {
+            float_index++;
+        } else {
+            int_index++;
+        }
+#endif
+        switch (param_kind) {
+        case FREYA_TYPE_FLOAT:
+            args[i] = freya_value_float(raw_float);
+            break;
+        case FREYA_TYPE_F32: {
+            float value;
+            memcpy(&value, &raw_float, sizeof value);
+            args[i] = freya_value_f32(value);
+            break;
+        }
         case FREYA_TYPE_I32:
-            args[i] = freya_value_sized_int(FREYA_TYPE_I32, (int32_t)raw[i]);
+            args[i] = freya_value_sized_int(FREYA_TYPE_I32,
+                                            (int32_t)raw);
             break;
         case FREYA_TYPE_U32:
-            args[i] = freya_value_sized_int(FREYA_TYPE_U32, (int64_t)(uint32_t)raw[i]);
+            args[i] = freya_value_sized_int(
+                FREYA_TYPE_U32, (int64_t)(uint32_t)raw);
             break;
         case FREYA_TYPE_U64:
-            args[i] = freya_value_u64((uint64_t)raw[i]);
+            args[i] = freya_value_u64((uint64_t)raw);
             break;
         case FREYA_TYPE_BOOL:
-            args[i] = freya_value_bool(raw[i] != 0);
+            args[i] = freya_value_bool(raw != 0);
             break;
         case FREYA_TYPE_CHAR:
-            args[i] = freya_value_char((uint32_t)raw[i]);
+            args[i] = freya_value_char((uint32_t)raw);
             break;
         case FREYA_TYPE_STRING: {
-            const char *text = (const char *)(uintptr_t)raw[i];
+            const char *text = (const char *)(uintptr_t)raw;
             if (text == NULL) {
                 size_t j;
                 for (j = 0; j < i; j++) {
@@ -207,24 +274,24 @@ static int64_t callback_invoke(size_t slot_index, int64_t a0,
                     snprintf(slot->error, sizeof slot->error,
                              "FFI callback received a null string");
                 }
-                return 0;
+                return out;
             }
             args[i] = freya_value_string(text, strlen(text));
             break;
         }
         case FREYA_TYPE_PTR:
-            args[i] = freya_value_ptr((void *)(uintptr_t)raw[i]);
+            args[i] = freya_value_ptr((void *)(uintptr_t)raw);
             break;
         default:
-            args[i] = freya_value_int(raw[i]);
+            args[i] = freya_value_int(raw);
             break;
         }
     }
     diags_before = slot->vm->diags->items.count;
     result = freya_vm_call_closure_sync(
-        slot->vm, slot->closure, args, slot->type->params.count,
+        slot->vm, slot->closure, args, slot->param_count,
         slot->span);
-    for (i = 0; i < slot->type->params.count; i++) {
+    for (i = 0; i < slot->param_count; i++) {
         freya_value_release(args[i]);
     }
     if (slot->vm->failed) {
@@ -243,122 +310,347 @@ static int64_t callback_invoke(size_t slot_index, int64_t a0,
         }
         slot->vm->failed = 0;
         freya_value_release(result);
-        return 0;
+        return out;
     }
-    switch (slot->type->return_type->kind) {
+    switch (slot->return_kind) {
     case FREYA_TYPE_VOID:
         freya_value_release(result);
-        return 0;
-    case FREYA_TYPE_I32: {
-        int32_t value = (int32_t)result.int_value;
+        return out;
+    case FREYA_TYPE_FLOAT:
+        out.d = result.float_value;
         freya_value_release(result);
-        return value;
-    }
-    case FREYA_TYPE_U32: {
-        uint32_t value = (uint32_t)result.int_value;
+        return out;
+    case FREYA_TYPE_F32: {
+        float value = (float)result.float_value;
+        memcpy(&out.f, &value, sizeof value);
         freya_value_release(result);
-        return (int64_t)value;
+        return out;
     }
-    case FREYA_TYPE_U64: {
-        uint64_t value = result.uint_value;
+    case FREYA_TYPE_I32:
+        out.i = (int32_t)result.int_value;
         freya_value_release(result);
-        return (int64_t)value;
-    }
-    case FREYA_TYPE_BOOL: {
-        int value = result.bool_value;
+        return out;
+    case FREYA_TYPE_U32:
+        out.i = (int64_t)(uint32_t)result.int_value;
         freya_value_release(result);
-        return value;
-    }
-    case FREYA_TYPE_CHAR: {
-        uint32_t value = (uint32_t)result.int_value;
+        return out;
+    case FREYA_TYPE_U64:
+        out.i = (int64_t)result.uint_value;
         freya_value_release(result);
-        return (int64_t)value;
-    }
-    case FREYA_TYPE_STRING: {
-        /* The buffer lives in the slot until the extern call
-           ends or the callback returns another string. */
+        return out;
+    case FREYA_TYPE_BOOL:
+        out.i = result.bool_value ? 1 : 0;
+        freya_value_release(result);
+        return out;
+    case FREYA_TYPE_CHAR:
+        out.i = (int64_t)(uint32_t)result.int_value;
+        freya_value_release(result);
+        return out;
+    case FREYA_TYPE_STRING:
+        /* The buffer lives in the slot until release or the
+           callback returns another string. */
         free(slot->string_result);
         slot->string_result =
             (char *)freya_xrealloc(NULL, result.string->length + 1);
         memcpy(slot->string_result, result.string->data,
                result.string->length + 1);
         freya_value_release(result);
-        return (int64_t)(uintptr_t)slot->string_result;
-    }
-    case FREYA_TYPE_PTR: {
-        void *value = freya_value_as_ptr(result);
+        out.i = (int64_t)(uintptr_t)slot->string_result;
+        return out;
+    case FREYA_TYPE_PTR:
+        out.i = (int64_t)(uintptr_t)freya_value_as_ptr(result);
         freya_value_release(result);
-        return (int64_t)(uintptr_t)value;
-    }
-    default: {
-        int64_t value = result.int_value;
+        return out;
+    default:
+        out.i = result.int_value;
         freya_value_release(result);
-        return value;
-    }
+        return out;
     }
 }
 
-#define FREYA_CALLBACK_TRAMPOLINE(n)                                   \
-    static int64_t callback_trampoline_##n(                            \
-        int64_t a0, int64_t a1, int64_t a2, int64_t a3, int64_t a4,    \
-        int64_t a5) {                                                 \
-        return callback_invoke(n, a0, a1, a2, a3, a4, a5);             \
+#if defined(_WIN32)
+/* Win64 positional trampolines for the first four slots:
+   pattern bits name the class of each of the first four
+   positions (I integer, D double); positions five and six
+   are stack slots. Two return kinds. Slots past the first
+   eight share the integer-only trampolines of their pattern
+   only when no float parameter is present; the allocator
+   keeps float callbacks in the first eight slots. */
+#define CB_I int64_t
+#define CB_D double
+#define FREYA_CB_TRAMP(n, a, b, c, d)                                 \
+    static int64_t cb_i_##n##a##b##c##d(CB_##a t0, CB_##b t1,        \
+                                        CB_##c t2, CB_##d t3,        \
+                                        int64_t t4, int64_t t5) {   \
+        int64_t ir[6] = {0, 0, 0, 0, t4, t5};                        \
+        double fr[6] = {0, 0, 0, 0, 0, 0};                           \
+        memcpy(&ir[0], &t0, 8); memcpy(&fr[0], &t0, 8);                     \
+        memcpy(&ir[1], &t1, 8); memcpy(&fr[1], &t1, 8);                     \
+        memcpy(&ir[2], &t2, 8); memcpy(&fr[2], &t2, 8);                     \
+        memcpy(&ir[3], &t3, 8); memcpy(&fr[3], &t3, 8);                     \
+        return callback_invoke(n, ir, fr).i;                         \
+    }                                                                \
+    static double cb_d_##n##a##b##c##d(CB_##a t0, CB_##b t1,         \
+                                       CB_##c t2, CB_##d t3,         \
+                                       int64_t t4, int64_t t5) {    \
+        int64_t ir[6] = {0, 0, 0, 0, t4, t5};                        \
+        double fr[6] = {0, 0, 0, 0, 0, 0};                           \
+        memcpy(&ir[0], &t0, 8); memcpy(&fr[0], &t0, 8);                     \
+        memcpy(&ir[1], &t1, 8); memcpy(&fr[1], &t1, 8);                     \
+        memcpy(&ir[2], &t2, 8); memcpy(&fr[2], &t2, 8);                     \
+        memcpy(&ir[3], &t3, 8); memcpy(&fr[3], &t3, 8);                     \
+        return callback_invoke(n, ir, fr).d;                         \
     }
+#define FREYA_CB_SLOT(n)                                             \
+    FREYA_CB_TRAMP(n, I, I, I, I) FREYA_CB_TRAMP(n, I, I, I, D)      \
+    FREYA_CB_TRAMP(n, I, I, D, I) FREYA_CB_TRAMP(n, I, I, D, D)      \
+    FREYA_CB_TRAMP(n, I, D, I, I) FREYA_CB_TRAMP(n, I, D, I, D)      \
+    FREYA_CB_TRAMP(n, I, D, D, I) FREYA_CB_TRAMP(n, I, D, D, D)      \
+    FREYA_CB_TRAMP(n, D, I, I, I) FREYA_CB_TRAMP(n, D, I, I, D)      \
+    FREYA_CB_TRAMP(n, D, I, D, I) FREYA_CB_TRAMP(n, D, I, D, D)      \
+    FREYA_CB_TRAMP(n, D, D, I, I) FREYA_CB_TRAMP(n, D, D, I, D)      \
+    FREYA_CB_TRAMP(n, D, D, D, I) FREYA_CB_TRAMP(n, D, D, D, D)
+FREYA_CB_SLOT(0)
+FREYA_CB_SLOT(1)
+FREYA_CB_SLOT(2)
+FREYA_CB_SLOT(3)
+FREYA_CB_SLOT(4)
+FREYA_CB_SLOT(5)
+FREYA_CB_SLOT(6)
+FREYA_CB_SLOT(7)
+#define FREYA_CB_ENTRY(n)                                            \
+    {cb_i_##n##IIII, cb_i_##n##IIID, cb_i_##n##IIDI, cb_i_##n##IIDD,  \
+     cb_i_##n##IDII, cb_i_##n##IDID, cb_i_##n##IDDI, cb_i_##n##IDDD,  \
+     cb_i_##n##DIII, cb_i_##n##DIID, cb_i_##n##DIDI, cb_i_##n##DIDD,  \
+     cb_i_##n##DDII, cb_i_##n##DDID, cb_i_##n##DDDI, cb_i_##n##DDDD}, \
+    {cb_d_##n##IIII, cb_d_##n##IIID, cb_d_##n##IIDI, cb_d_##n##IIDD,  \
+     cb_d_##n##IDII, cb_d_##n##IDID, cb_d_##n##IDDI, cb_d_##n##IDDD,  \
+     cb_d_##n##DIII, cb_d_##n##DIID, cb_d_##n##DIDI, cb_d_##n##DIDD,  \
+     cb_d_##n##DDII, cb_d_##n##DDID, cb_d_##n##DDDI, cb_d_##n##DDDD}
+static void *callback_trampolines_win[8][2][16] = {
+    FREYA_CB_ENTRY(0), FREYA_CB_ENTRY(1), FREYA_CB_ENTRY(2),
+    FREYA_CB_ENTRY(3), FREYA_CB_ENTRY(4), FREYA_CB_ENTRY(5),
+    FREYA_CB_ENTRY(6), FREYA_CB_ENTRY(7)};
+#else
+#define FREYA_CB_TRAMP(n)                                            \
+    static int64_t cb_i_##n(int64_t a0, int64_t a1, int64_t a2,      \
+                            int64_t a3, int64_t a4, int64_t a5,      \
+                            double f0, double f1, double f2,         \
+                            double f3, double f4, double f5) {       \
+        int64_t ir[6] = {a0, a1, a2, a3, a4, a5};                    \
+        double fr[6] = {f0, f1, f2, f3, f4, f5};                     \
+        return callback_invoke(n, ir, fr).i;                         \
+    }                                                                \
+    static double cb_d_##n(int64_t a0, int64_t a1, int64_t a2,       \
+                           int64_t a3, int64_t a4, int64_t a5,       \
+                           double f0, double f1, double f2,          \
+                           double f3, double f4, double f5) {        \
+        int64_t ir[6] = {a0, a1, a2, a3, a4, a5};                    \
+        double fr[6] = {f0, f1, f2, f3, f4, f5};                     \
+        return callback_invoke(n, ir, fr).d;                         \
+    }
+FREYA_CB_TRAMP(0)
+FREYA_CB_TRAMP(1)
+FREYA_CB_TRAMP(2)
+FREYA_CB_TRAMP(3)
+FREYA_CB_TRAMP(4)
+FREYA_CB_TRAMP(5)
+FREYA_CB_TRAMP(6)
+FREYA_CB_TRAMP(7)
+FREYA_CB_TRAMP(8)
+FREYA_CB_TRAMP(9)
+FREYA_CB_TRAMP(10)
+FREYA_CB_TRAMP(11)
+FREYA_CB_TRAMP(12)
+FREYA_CB_TRAMP(13)
+FREYA_CB_TRAMP(14)
+FREYA_CB_TRAMP(15)
+FREYA_CB_TRAMP(16)
+FREYA_CB_TRAMP(17)
+FREYA_CB_TRAMP(18)
+FREYA_CB_TRAMP(19)
+FREYA_CB_TRAMP(20)
+FREYA_CB_TRAMP(21)
+FREYA_CB_TRAMP(22)
+FREYA_CB_TRAMP(23)
+FREYA_CB_TRAMP(24)
+FREYA_CB_TRAMP(25)
+FREYA_CB_TRAMP(26)
+FREYA_CB_TRAMP(27)
+FREYA_CB_TRAMP(28)
+FREYA_CB_TRAMP(29)
+FREYA_CB_TRAMP(30)
+FREYA_CB_TRAMP(31)
+typedef int64_t (*CallbackFnI)(int64_t, int64_t, int64_t, int64_t,
+                               int64_t, int64_t, double, double,
+                               double, double, double, double);
+typedef double (*CallbackFnD)(int64_t, int64_t, int64_t, int64_t,
+                              int64_t, int64_t, double, double,
+                              double, double, double, double);
+static CallbackFnI callback_trampolines_i[FREYA_FFI_CALLBACK_SLOTS] = {
+    cb_i_0,  cb_i_1,  cb_i_2,  cb_i_3,  cb_i_4,  cb_i_5,  cb_i_6,
+    cb_i_7,  cb_i_8,  cb_i_9,  cb_i_10, cb_i_11, cb_i_12, cb_i_13,
+    cb_i_14, cb_i_15, cb_i_16, cb_i_17, cb_i_18, cb_i_19, cb_i_20,
+    cb_i_21, cb_i_22, cb_i_23, cb_i_24, cb_i_25, cb_i_26, cb_i_27,
+    cb_i_28, cb_i_29, cb_i_30, cb_i_31};
+static CallbackFnD callback_trampolines_d[FREYA_FFI_CALLBACK_SLOTS] = {
+    cb_d_0,  cb_d_1,  cb_d_2,  cb_d_3,  cb_d_4,  cb_d_5,  cb_d_6,
+    cb_d_7,  cb_d_8,  cb_d_9,  cb_d_10, cb_d_11, cb_d_12, cb_d_13,
+    cb_d_14, cb_d_15, cb_d_16, cb_d_17, cb_d_18, cb_d_19, cb_d_20,
+    cb_d_21, cb_d_22, cb_d_23, cb_d_24, cb_d_25, cb_d_26, cb_d_27,
+    cb_d_28, cb_d_29, cb_d_30, cb_d_31};
+#endif
 
-FREYA_CALLBACK_TRAMPOLINE(0)
-FREYA_CALLBACK_TRAMPOLINE(1)
-FREYA_CALLBACK_TRAMPOLINE(2)
-FREYA_CALLBACK_TRAMPOLINE(3)
-FREYA_CALLBACK_TRAMPOLINE(4)
-FREYA_CALLBACK_TRAMPOLINE(5)
-FREYA_CALLBACK_TRAMPOLINE(6)
-FREYA_CALLBACK_TRAMPOLINE(7)
-FREYA_CALLBACK_TRAMPOLINE(8)
-FREYA_CALLBACK_TRAMPOLINE(9)
-FREYA_CALLBACK_TRAMPOLINE(10)
-FREYA_CALLBACK_TRAMPOLINE(11)
-FREYA_CALLBACK_TRAMPOLINE(12)
-FREYA_CALLBACK_TRAMPOLINE(13)
-FREYA_CALLBACK_TRAMPOLINE(14)
-FREYA_CALLBACK_TRAMPOLINE(15)
-FREYA_CALLBACK_TRAMPOLINE(16)
-FREYA_CALLBACK_TRAMPOLINE(17)
-FREYA_CALLBACK_TRAMPOLINE(18)
-FREYA_CALLBACK_TRAMPOLINE(19)
-FREYA_CALLBACK_TRAMPOLINE(20)
-FREYA_CALLBACK_TRAMPOLINE(21)
-FREYA_CALLBACK_TRAMPOLINE(22)
-FREYA_CALLBACK_TRAMPOLINE(23)
-FREYA_CALLBACK_TRAMPOLINE(24)
-FREYA_CALLBACK_TRAMPOLINE(25)
-FREYA_CALLBACK_TRAMPOLINE(26)
-FREYA_CALLBACK_TRAMPOLINE(27)
-FREYA_CALLBACK_TRAMPOLINE(28)
-FREYA_CALLBACK_TRAMPOLINE(29)
-FREYA_CALLBACK_TRAMPOLINE(30)
-FREYA_CALLBACK_TRAMPOLINE(31)
+static void *callback_trampoline_for(size_t slot_index) {
+    const CallbackSlot *slot = &callback_slots[slot_index];
+    int float_return = slot->return_kind == FREYA_TYPE_FLOAT ||
+                       slot->return_kind == FREYA_TYPE_F32;
+#if defined(_WIN32)
+    size_t pattern = 0;
+    size_t i;
+    for (i = 0; i < slot->param_count && i < 4; i++) {
+        pattern = pattern * 2 +
+                  (slot->param_kinds[i] == FREYA_TYPE_FLOAT ||
+                           slot->param_kinds[i] == FREYA_TYPE_F32
+                       ? 1
+                       : 0);
+    }
+    pattern <<= (4 - (slot->param_count < 4 ? slot->param_count
+                                            : 4));
+    return callback_trampolines_win[slot_index][float_return]
+                                   [pattern];
+#else
+    {
+        void *address;
+        if (float_return) {
+            CallbackFnD fn = callback_trampolines_d[slot_index];
+            memcpy(&address, &fn, sizeof address);
+        } else {
+            CallbackFnI fn = callback_trampolines_i[slot_index];
+            memcpy(&address, &fn, sizeof address);
+        }
+        return address;
+    }
+#endif
+}
 
-typedef int64_t (*CallbackTrampoline)(int64_t, int64_t, int64_t,
-                                      int64_t, int64_t, int64_t);
+/* Allocate a slot. On Win64 a float callback must land in
+   the first eight slots, which carry pattern trampolines. */
+static int callback_slot_alloc(FreyaVm *vm, FreyaValue closure,
+                               const FreyaTypeKind *param_kinds,
+                               size_t param_count,
+                               FreyaTypeKind return_kind,
+                               FreyaSpan span, int persistent,
+                               size_t *out) {
+    size_t limit = FREYA_FFI_CALLBACK_SLOTS;
+    size_t i;
+#if defined(_WIN32)
+    if (return_kind == FREYA_TYPE_FLOAT ||
+        return_kind == FREYA_TYPE_F32) {
+        limit = 8;
+    }
+    for (i = 0; i < param_count; i++) {
+        if (param_kinds[i] == FREYA_TYPE_FLOAT ||
+            param_kinds[i] == FREYA_TYPE_F32) {
+            limit = 8;
+        }
+    }
+    if (0) {
+        limit = 8;
+    }
+#else
+#endif
+    CALLBACK_LOCK();
+    for (i = 0; i < limit; i++) {
+        if (!callback_slots[i].in_use) {
+            break;
+        }
+    }
+    if (i == limit) {
+        CALLBACK_UNLOCK();
+        return 0;
+    }
+    callback_slots[i].vm = vm;
+    callback_slots[i].closure = freya_value_retain(closure);
+    memcpy(callback_slots[i].param_kinds, param_kinds,
+           param_count * sizeof *param_kinds);
+    callback_slots[i].param_count = param_count;
+    callback_slots[i].return_kind = return_kind;
+    callback_slots[i].span = span;
+    callback_slots[i].in_use = 1;
+    callback_slots[i].persistent = persistent;
+    callback_slots[i].has_error = 0;
+    callback_slots[i].string_result = NULL;
+#if defined(_WIN32)
+    callback_slots[i].owner_thread = GetCurrentThreadId();
+#else
+    callback_slots[i].owner_thread = pthread_self();
+#endif
+    CALLBACK_UNLOCK();
+    *out = i;
+    return 1;
+}
 
-static CallbackTrampoline callback_trampolines[FREYA_FFI_CALLBACK_SLOTS] = {
-    callback_trampoline_0,  callback_trampoline_1,
-    callback_trampoline_2,  callback_trampoline_3,
-    callback_trampoline_4,  callback_trampoline_5,
-    callback_trampoline_6,  callback_trampoline_7,
-    callback_trampoline_8,  callback_trampoline_9,
-    callback_trampoline_10, callback_trampoline_11,
-    callback_trampoline_12, callback_trampoline_13,
-    callback_trampoline_14, callback_trampoline_15,
-    callback_trampoline_16, callback_trampoline_17,
-    callback_trampoline_18, callback_trampoline_19,
-    callback_trampoline_20, callback_trampoline_21,
-    callback_trampoline_22, callback_trampoline_23,
-    callback_trampoline_24, callback_trampoline_25,
-    callback_trampoline_26, callback_trampoline_27,
-    callback_trampoline_28, callback_trampoline_29,
-    callback_trampoline_30, callback_trampoline_31};
+static void callback_slot_free(size_t slot_index) {
+    CallbackSlot *slot = &callback_slots[slot_index];
+    CALLBACK_LOCK();
+    if (slot->in_use) {
+        freya_value_release(slot->closure);
+        free(slot->string_result);
+        slot->string_result = NULL;
+        slot->vm = NULL;
+        slot->in_use = 0;
+        slot->persistent = 0;
+    }
+    CALLBACK_UNLOCK();
+}
 
+FreyaValue freya_vm_callback_method(FreyaVm *vm, int method,
+                                    FreyaValue receiver,
+                                    FreyaSpan span) {
+    size_t slot_index;
+    (void)vm;
+    (void)span;
+    if (receiver.kind != FREYA_TYPE_CALLBACK ||
+        receiver.array->length < 1) {
+        return freya_value_bool(0);
+    }
+    slot_index = (size_t)receiver.array->items[0].int_value;
+    if (slot_index >= FREYA_FFI_CALLBACK_SLOTS) {
+        return freya_value_bool(method != FREYA_CORE_CALLBACK_PTR);
+    }
+    switch (method) {
+    case FREYA_CORE_CALLBACK_RELEASE: {
+        int was = callback_slots[slot_index].in_use;
+        if (was) {
+            callback_slot_free(slot_index);
+        }
+        return freya_value_bool(was);
+    }
+    case FREYA_CORE_CALLBACK_IS_RELEASED:
+        return freya_value_bool(!callback_slots[slot_index].in_use);
+    case FREYA_CORE_CALLBACK_PTR:
+        if (!callback_slots[slot_index].in_use) {
+            return freya_value_ptr(NULL);
+        }
+        return freya_value_ptr(
+            callback_trampoline_for(slot_index));
+    default:
+        return freya_value_void();
+    }
+}
+
+/* VM teardown: persistent callbacks belonging to this VM are
+   invalidated so a trampoline invoked afterwards returns
+   zero instead of touching a dead heap. */
+void freya_vm_invalidate_callbacks(FreyaVm *vm) {
+    size_t i;
+    for (i = 0; i < FREYA_FFI_CALLBACK_SLOTS; i++) {
+        if (callback_slots[i].in_use && callback_slots[i].vm == vm) {
+            callback_slot_free(i);
+        }
+    }
+}
 
 /* repr(c) struct marshaling. A struct of at most 16 bytes
    travels in one or two 64-bit slots (four for an AAPCS64
@@ -769,30 +1061,45 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
         case FREYA_TYPE_FUNCTION: {
             size_t slot_index;
             pattern[slot_count] = 'I';
-            for (slot_index = 0; slot_index < FREYA_FFI_CALLBACK_SLOTS;
-                 slot_index++) {
-                if (!callback_slots[slot_index].in_use) {
+            if (args[i].kind == FREYA_TYPE_CALLBACK) {
+                /* Persistent handle: its slot and lifetime are
+                   the handle's, not this call's. */
+                slot_index = (size_t)args[i].array->items[0].int_value;
+                if (slot_index >= FREYA_FFI_CALLBACK_SLOTS ||
+                    !callback_slots[slot_index].in_use) {
+                    freya_vm_runtime_error(
+                        vm, span,
+                        "FFI: callback handle was released");
+                    failed = 1;
                     break;
                 }
+                slots[slot_count].i = (int64_t)(uintptr_t)
+                    callback_trampoline_for(slot_index);
+                break;
             }
-            if (slot_index == FREYA_FFI_CALLBACK_SLOTS) {
+            {
+                FreyaTypeKind kinds[6];
+                size_t k;
+                for (k = 0; k < param->type->params.count; k++) {
+                    kinds[k] = (*(FreyaType *const *)freya_vec_get(
+                                    &param->type->params, k))
+                                   ->kind;
+                }
+                if (!callback_slot_alloc(
+                        vm, args[i], kinds,
+                        param->type->params.count,
+                        param->type->return_type->kind, span, 0,
+                        &slot_index)) {
                 freya_vm_runtime_error(
                     vm, span,
                     "FFI: too many nested callbacks in flight");
-                failed = 1;
-                break;
+                    failed = 1;
+                    break;
+                }
             }
-            callback_slots[slot_index].vm = vm;
-            callback_slots[slot_index].closure =
-                freya_value_retain(args[i]);
-            callback_slots[slot_index].type = param->type;
-            callback_slots[slot_index].span = span;
-            callback_slots[slot_index].in_use = 1;
-            callback_slots[slot_index].has_error = 0;
-            callback_slots[slot_index].string_result = NULL;
             callback_slots_used[callback_count++] = slot_index;
-            slots[slot_count].i =
-                (int64_t)(uintptr_t)callback_trampolines[slot_index];
+            slots[slot_count].i = (int64_t)(uintptr_t)
+                callback_trampoline_for(slot_index);
             break;
         }
         case FREYA_TYPE_STRUCT: {
@@ -887,11 +1194,9 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             freya_vm_runtime_error(vm, span, message);
             failed = 1;
         }
-        freya_value_release(slot->closure);
-        free(slot->string_result);
-        slot->string_result = NULL;
-        slot->vm = NULL;
-        slot->in_use = 0;
+    }
+    for (i = 0; i < callback_count; i++) {
+        callback_slot_free(callback_slots_used[i]);
     }
     for (i = 0; i < argc; i++) {
         freya_value_release(args[i]);
@@ -1014,10 +1319,47 @@ void freya_vm_call_host(FreyaVm *vm, size_t index, size_t argc,
    allocation sizes are runtime errors, never crashes; a wild
    non-null pointer remains the program's responsibility. */
 FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
+                                  size_t descriptor_index,
                                   FreyaValue *args, FreyaSpan span) {
     switch (fn) {
     case FREYA_STD_FFI_NULL:
         return freya_value_ptr(NULL);
+    case FREYA_STD_FFI_CALLBACK: {
+        /* Type was validated by the checker; the closure value
+           carries its function type through the call. The
+           handle value holds the slot index. */
+        const FreyaReflectDescriptor *descriptor =
+            descriptor_index < vm->program->reflect_descriptor_count
+                ? vm->program->reflect_descriptors[descriptor_index]
+                : NULL;
+        FreyaTypeKind kinds[6];
+        size_t k;
+        size_t slot_index;
+        FreyaValue handle;
+        if (!freya_vm_has_capability(vm, FREYA_CAP_FFI, span,
+                                     "std.ffi_callback")) {
+            return freya_value_void();
+        }
+        if (descriptor == NULL || descriptor->arg_count > 6) {
+            freya_vm_runtime_error(vm, span,
+                                   "FFI: callback type missing");
+            return freya_value_void();
+        }
+        for (k = 0; k < descriptor->arg_count; k++) {
+            kinds[k] = descriptor->args[k]->kind;
+        }
+        if (!callback_slot_alloc(
+                vm, args[0], kinds, descriptor->arg_count,
+                descriptor->return_type->kind, span, 1,
+                &slot_index)) {
+            freya_vm_runtime_error(
+                vm, span, "FFI: too many callbacks in flight");
+            return freya_value_void();
+        }
+        handle = freya_value_heap(FREYA_TYPE_CALLBACK, 1);
+        handle.array->items[0] = freya_value_int((int64_t)slot_index);
+        return handle;
+    }
     case FREYA_STD_FFI_IS_NULL:
         return freya_value_bool(freya_value_as_ptr(args[0]) == NULL);
     default:
