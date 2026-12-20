@@ -1,18 +1,18 @@
 # Standard library overview
 
-The standard library has two layers.
-
-The native `std` namespace needs no import and holds only host
-primitives that cannot be written in Freya: file text read and
-write as `Result`, stdin line, argv, env, wall time, sleep, seeded
-random, `std.exit`, byte-string conversion, and JSON parse and
-stringify over `JsonValue`. It is specified in
-[The native std namespace](native.md). Core methods on builtin
-types and iterator adapters are specified in
+The `std` namespace needs no import and holds exactly the
+language builtins: `std.args`, `std.env`, `std.exit`,
+`std.spawn`, `std.block_on`, `std.channel`, and
+`std.thread_spawn`. The list is closed and specified in
+[Language builtins in std](builtins.md). Core methods on
+builtin types and iterator adapters are specified in
 [Core methods](core-methods.md).
 
-Everything else is written in Freya and ships as source modules in
-the `std/` directory. Import one with a `std/` path:
+Everything else is a module imported with a `std/` path, so a
+program's host surface is visible in its imports. Modules ship
+as source in the `std/` directory; algorithms and high-level
+API are written in Freya, and native hot paths sit behind the
+module's typed surface. Import one with a `std/` path:
 
 ```freya run
 import "std/collections" as collections
@@ -65,14 +65,22 @@ file; see [Modules](../reference/modules.md#import-rules).
 | [std/option](option.md) | `Option` combinators beyond the core methods |
 | [std/result](result.md) | `Result` combinators beyond the core methods |
 | [std/iter](iter.md) | Generator helpers and array chunking, windows, uniqueness, partition |
-| [std/json](json.md) | `JsonValue` accessors and builders over the native JSON primitives |
+| [std/json](json.md) | `parse` and `stringify` over `JsonValue`, accessors and builders |
 | [HTTP and HTTPS](https.md) | Verified HTTPS over mbedTLS, explicit redirect and proxy policy, async fetch |
 | [std/reflect](reflect.md) | Controlled reflection: type registry, lookup by name, dyn calls, JSON serialization |
 | [std/path](path.md) | Lexical path utilities; no function touches the filesystem |
-| [std/random](random.md) | Shuffle, choice, sample, and boolean over the seeded generator |
-| [std/time](time.md) | Duration formatting and elapsed time |
+| [std/random](random.md) | Seeded generator: `seed`, `int`, shuffle, choice, sample, boolean |
+| [std/time](time.md) | Wall clock, sleep, duration formatting, elapsed time |
+| [std/fs](fs.md) | File read and write, directory entries, async file access |
+| [std/io](io.md) | Reading stdin lines |
+| [std/async](async.md) | Timers and channel waits on the event loop |
+| [std/ffi](ffi.md) | Raw pointer operations behind unsafe functions |
+| [std/env](env.md) | Setting environment variables |
+| [std/process](process.md) | Running shell commands |
+| [std/crypto](crypto.md) | SHA-256, HMAC-SHA-256, cryptographic random bytes |
+| [std/tcp](tcp.md) | TCP streams and listeners as distinct types |
 | [std/testing](testing.md) | Legacy harness helpers; new tests use native test blocks |
 
 ---
 
-Previous: [Builtins](../reference/builtins.md) | Next: [The native std namespace](native.md)
+Previous: [Builtins](../reference/builtins.md) | Next: [Language builtins in std](builtins.md)

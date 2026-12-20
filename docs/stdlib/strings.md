@@ -21,6 +21,7 @@ import "std/strings" as strings
 | `strip_suffix(text: string, suffix: string) -> Option<string>` | The remainder when `text` ends with `suffix`, else `None`. |
 | `is_blank(text: string) -> bool` | Whether the trimmed string is empty. |
 | `truncate(text: string, width: int) -> string` | Truncates to at most `width` codepoints, ending with `"..."` when truncation happened and width leaves room for it. A non-positive width yields `""`. |
+| `from_bytes(bytes: int[]) -> Result<string, string>` | Validates byte values 0..255 as UTF-8. Invalid input is `Err("invalid UTF-8")`. |
 
 Core string methods (`split`, `trim`, `upper`, `replace`, parsing,
 and the rest) are in [Core methods](core-methods.md#strings).

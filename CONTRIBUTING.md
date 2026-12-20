@@ -204,7 +204,7 @@ is an error.
 
 JSON is the first example. Parsing and stringifying run in
 yyjson (a Bzlmod dependency, never copied source) behind the
-`std.json_parse` and `std.json_stringify` primitives, with a thin
+`json.parse` and `json.stringify` primitives, with a thin
 C wrapper preserving Freya semantics: the 128 nesting cap,
 duplicate keys taking the last value at the first position,
 numbers as `float` with their precision limits, and explicit

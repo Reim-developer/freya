@@ -65,10 +65,10 @@ The exact rules, chapter by chapter.
 
 ## Standard library
 
-- [Standard library overview](stdlib/index.md) - the two layers and
-  module resolution.
-- [The native std namespace](stdlib/native.md) - host primitives
-  and JSON semantics.
+- [Standard library overview](stdlib/index.md) - the closed
+  builtin list and module resolution.
+- [Language builtins in std](stdlib/builtins.md) - `std.args`,
+  `std.env`, `std.exit`, and the async and thread runtime.
 - [Core methods](stdlib/core-methods.md) - methods on `Option`,
   `Result`, arrays, strings, maps, sets, and iterators.
 - [std/collections](stdlib/collections.md),
@@ -77,7 +77,11 @@ The exact rules, chapter by chapter.
   [std/iter](stdlib/iter.md), [std/json](stdlib/json.md),
   [std/reflect](stdlib/reflect.md),
   [std/path](stdlib/path.md), [std/random](stdlib/random.md),
-  [std/time](stdlib/time.md), and
+  [std/time](stdlib/time.md), [std/fs](stdlib/fs.md),
+  [std/io](stdlib/io.md), [std/async](stdlib/async.md),
+  [std/ffi](stdlib/ffi.md), [std/env](stdlib/env.md),
+  [std/process](stdlib/process.md),
+  [std/crypto](stdlib/crypto.md), [std/tcp](stdlib/tcp.md), and
   [std/testing](stdlib/testing.md) - one page per module, with
   signatures, semantics, and a verified example.
 

@@ -27,7 +27,7 @@ carry LF, CRLF, or CR line endings, mixed in one file; see
 [Lexical structure](reference/lexical.md#source-text). The standard
 streams are binary on every platform: `print` terminates lines
 with one LF byte, string data is written exactly, and
-`std.read_line` accepts LF, CRLF, and CR terminators.
+`io.read_line` accepts LF, CRLF, and CR terminators.
 
 ## freya run
 
@@ -180,7 +180,7 @@ Each input is checked against everything committed so far, so
 redeclaration is an error and a generic declaration can be
 instantiated by a later input, and then executed exactly once
 against the persistent session bindings. Side effects therefore
-happen once: writing a file appends once, and `std.read_line()`
+happen once: writing a file appends once, and `io.read_line()`
 consumes one line from the session input. Closures capture
 session variables by reference, as in an ordinary program. An
 input that fails to check is reported and not committed. An

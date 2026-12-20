@@ -1,8 +1,6 @@
 # std/time
 
-Time formatting helpers over the native `std.time_now` and
-`std.sleep_ms` primitives, written in Freya. The native primitives
-are in [The native std namespace](native.md#functions).
+Wall-clock time, sleeping, and duration formatting.
 
 ```text
 import "std/time" as time
@@ -10,8 +8,10 @@ import "std/time" as time
 
 | Function | Semantics |
 | --- | --- |
+| `now() -> float` | Seconds since the Unix epoch, wall clock. |
+| `sleep_ms(ms: int) -> void` | Sleeps at least `ms` milliseconds. A negative duration is a runtime error. |
 | `format_duration_ms(ms: int) -> string` | `"1h 02m 03s"`, `"2m 05s"`, or `"7s"` for a non-negative duration. Sub-second remainders are dropped. A negative duration formats as `"0s"`. |
-| `elapsed_ms(since: float) -> int` | Milliseconds elapsed since a `std.time_now()` reading. |
+| `elapsed_ms(since: float) -> int` | Milliseconds elapsed since a `now()` reading. |
 
 ```freya run
 import "std/time" as time
@@ -22,8 +22,8 @@ function main() -> void:
     print(time.format_duration_ms(7000))
     print(time.format_duration_ms(999))
     print(time.format_duration_ms(-5))
-    let start: float = std.time_now()
-    std.sleep_ms(1)
+    let start: float = time.now()
+    time.sleep_ms(1)
     print(time.elapsed_ms(start) >= 0)
 end
 // output:
@@ -37,4 +37,4 @@ end
 
 ---
 
-Previous: [std/random](random.md) | Next: [std/testing](testing.md)
+Previous: [std/random](random.md) | Next: [std/fs](fs.md)

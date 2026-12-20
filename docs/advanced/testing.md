@@ -129,8 +129,10 @@ test, so setup can seed the random generator or prepare files the
 test observes:
 
 ```freya test
+import "std/random" as random
+
 setup:
-	std.random_seed(42)
+	random.seed(42)
 end
 
 teardown:
@@ -138,7 +140,7 @@ teardown:
 end
 
 test "seeded":
-	assert_true(std.random_int(0, 1000000) >= 0)
+	assert_true(random.int(0, 1000000) >= 0)
 end
 // output-contains: 1 passed, 0 failed, 0 skipped
 ```

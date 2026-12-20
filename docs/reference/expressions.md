@@ -256,8 +256,8 @@ appear in a generator.
 `await expr` is a unary operator, valid only inside an async
 function or lambda; its operand is a `Future<T>` or `Task<T>`
 and its type is `T`. `unsafe expr` marks the FFI boundary: an
-extern call or an `std.ffi_*` pointer operation is a type error
-outside it, and the expression itself has the operand's type.
+extern call, an unsafe function call, or an `ffi` pointer
+operation is a type error outside it, and the expression itself has the operand's type.
 A macro invocation `name!(...)` (or `alias.name!(...)`) is
 expanded before name resolution; macros also expand in
 statement, item, type, and pattern position. See [Async and await](../guide/async.md),

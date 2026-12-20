@@ -15,7 +15,8 @@ function, never an entry point.
 module      = { import | declaration | test-block } ;
 import      = "import" string-literal "as" ident ;
 declaration = [ "pub" ] ( function | generator-function
-            | async-function | extern-function | macro-decl
+            | async-function | unsafe-function | extern-function
+            | macro-decl
             | struct | class | enum | trait | alias | const )
             | impl | use ;
 use         = [ "pub" ] "use" ident "." ident [ "as" ident ] ;
@@ -23,7 +24,9 @@ test-block  = "test" string-literal [ "skip" ] ":" block "end"
             | "setup" ":" block "end"
             | "teardown" ":" block "end" ;
 generator-function = "generator" function ;
-async-function = "async" function ;
+async-function = "async" [ "unsafe" ] function
+            | "unsafe" "async" function ;
+unsafe-function = "unsafe" function ;
 extern-function = "unsafe" "extern" "function" ident
               "(" [ params ] ")" "->" type
               "from" string-literal "symbol" string-literal ;
@@ -88,6 +91,14 @@ creates a future and runs no body code. Async lambdas are
 impl, class, and trait declarations may be async, capturing
 `self` by value at the call. See
 [Async and await](../guide/async.md).
+
+An unsafe function is declared `unsafe function` (or
+`async unsafe function`). Every call site must be inside an
+`unsafe` expression, and an unsafe function cannot be used as
+a value. Its body is not implicitly unsafe: each unsafe
+operation inside it is written with its own `unsafe`. The
+standard library uses unsafe functions for the raw pointer
+operations in [std/ffi](../stdlib/ffi.md).
 
 An extern declaration,
 `unsafe extern function name(params) -> type from "library" symbol "symbol"`,

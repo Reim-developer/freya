@@ -9,8 +9,10 @@ to its `T`. Outside one, `std.block_on` drives a future to
 completion and returns its value.
 
 ```freya run
+import "std/async" as async
+
 async function fetch(x: int) -> Future<int>:
-    await std.async_sleep(1)
+    await async.sleep(1)
     return x * 2
 end
 
@@ -42,18 +44,18 @@ was never spawned schedules it the same way.
 Scheduling is cooperative and single-threaded: a task runs until
 it awaits something incomplete, completes, or fails. `await`
 on an already-completed future does not suspend.
-`std.async_yield()` completes on the next turn, which requeues
+`async.yield_now()` completes on the next turn, which requeues
 the caller behind other runnable tasks. Timers
-(`std.async_sleep(ms)`), channel receives and sends
-(`std.async_recv(channel)`, completing with `Option<T>`;
-`std.async_send(channel, value)`, completing with `bool` -
+(`async.sleep(ms)`), channel receives and sends
+(`async.recv<T>(channel)`, completing with `Option<T>`;
+`async.send<T>(channel, value)`, completing with `bool` -
 `false` when the channel closed before the send landed), and
-file reads and writes (`std.async_read_file(path)`, completing
-with `Result<string, string>`; `std.async_write_file(path,
+file reads and writes (`fs.read_async(path)`, completing
+with `Result<string, string>`; `fs.write_async(path,
 text)`, completing with `Result<int, string>`, the byte count),
-and HTTP/HTTPS fetches (`std.async_https_get(url)`,
-`std.async_https_get_ca(url, ca_pem)`, and
-`std.async_http_request(...)` with its explicit redirect and
+and HTTP/HTTPS fetches (`https.get_async(url)`,
+`https.get_ca_async(url, ca_pem)`, and
+`https.request_async(...)` with its explicit redirect and
 proxy policy, completing with
 `Result<string, string>`; see
 [HTTP and HTTPS](../stdlib/https.md)) are the readiness
@@ -91,8 +93,10 @@ registered by the task run when cancellation is delivered.
 `future.is_done()` report completion without suspending.
 
 ```freya run
+import "std/async" as async
+
 async function slow() -> Future<int>:
-    await std.async_sleep(10000)
+    await async.sleep(10000)
     return 1
 end
 

@@ -1,7 +1,7 @@
 # std/reflect
 
 Controlled reflection over the declared types of the program,
-written in Freya over the native `std.reflect_*` primitives,
+written in Freya over the native type registry,
 imported as the one module `std/reflect`.
 
 ```text
@@ -108,6 +108,8 @@ whose concrete form JSON alone does not name. Every mismatch is
 an `Err` naming the expected form.
 
 ```freya run
+import "std/json" as json
+
 import "std/reflect" as reflect
 
 struct Config:
@@ -129,7 +131,7 @@ function main() -> void:
     let config: Config = Config { host: "localhost", port: 8080 }
     match reflect.to_json<Config>(config):
         Ok(value):
-            print(std.json_stringify(value))
+            print(json.stringify(value))
             match reflect.from_json<Config>(value):
                 Ok(back):
                     print(back.port)

@@ -75,13 +75,15 @@ differs by platform. A variadic C function ends its parameter list
 with `...`:
 
 ```freya check
+import "std/ffi" as ffi
+
 unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
 function main() -> void:
-    let buf: ptr = unsafe std.ffi_alloc(128)
+    let buf: ptr = unsafe ffi.alloc(128)
     let written: i32 = unsafe sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
     print(written)
-    unsafe std.ffi_free(buf)
+    unsafe ffi.free(buf)
 end
 ```
 
@@ -107,17 +109,19 @@ closure as a C function pointer, so C code can call back during
 the extern call:
 
 ```freya run
+import "std/ffi" as ffi
+
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function main() -> void:
-    let p: ptr = unsafe std.ffi_alloc(40)
+    let p: ptr = unsafe ffi.alloc(40)
     var values: int[] = [5, 2, 9, 1, 7]
     for i: int in 0..5:
-        unsafe std.ffi_write_int(unsafe std.ffi_ptr_add(p, i * 8), values[i])
+        unsafe ffi.write_int(unsafe ffi.ptr_add(p, i * 8), values[i])
     end
     unsafe c_qsort(p, u64(5), u64(8), fn(a: ptr, b: ptr) -> int:
-        let x: int = unsafe std.ffi_read_int(a)
-        let y: int = unsafe std.ffi_read_int(b)
+        let x: int = unsafe ffi.read_int(a)
+        let y: int = unsafe ffi.read_int(b)
         if x < y:
             return -1
         end
@@ -127,9 +131,9 @@ function main() -> void:
         return 0
     end)
     for i: int in 0..5:
-        print(unsafe std.ffi_read_int(unsafe std.ffi_ptr_add(p, i * 8)))
+        print(unsafe ffi.read_int(unsafe ffi.ptr_add(p, i * 8)))
     end
-    unsafe std.ffi_free(p)
+    unsafe ffi.free(p)
 end
 // output:
 // 1
@@ -151,12 +155,14 @@ For a callback C keeps beyond one call - an `atexit` handler,
 a comparator stored by a library - create an explicit handle:
 
 ```freya run
+import "std/ffi" as ffi
+
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function main() -> void:
-    let cmp: Callback<fn(ptr, ptr) -> int> = unsafe std.ffi_callback(fn(a: ptr, b: ptr) -> int:
-        let x: int = unsafe std.ffi_read_int(a)
-        let y: int = unsafe std.ffi_read_int(b)
+    let cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi.callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:
+        let x: int = unsafe ffi.read_int(a)
+        let y: int = unsafe ffi.read_int(b)
         if x < y:
             return -1
         end
@@ -165,18 +171,18 @@ function main() -> void:
         end
         return 0
     end)
-    let p: ptr = unsafe std.ffi_alloc(24)
+    let p: ptr = unsafe ffi.alloc(24)
     var values: int[] = [3, 1, 2]
     for i: int in 0..3:
-        unsafe std.ffi_write_int(unsafe std.ffi_ptr_add(p, i * 8), values[i])
+        unsafe ffi.write_int(unsafe ffi.ptr_add(p, i * 8), values[i])
     end
     unsafe c_qsort(p, u64(3), u64(8), cmp)
     for i: int in 0..3:
-        print(unsafe std.ffi_read_int(unsafe std.ffi_ptr_add(p, i * 8)))
+        print(unsafe ffi.read_int(unsafe ffi.ptr_add(p, i * 8)))
     end
     print(cmp.release())
     print(cmp.is_released())
-    unsafe std.ffi_free(p)
+    unsafe ffi.free(p)
 end
 // output:
 // 1
@@ -194,17 +200,17 @@ instead of touching a dead heap. `unsafe cmp.ptr()` exposes
 the raw C function pointer for APIs that take `ptr`. At most
 32 callbacks are in flight at once.
 
-### Pointer primitives
+### Pointer operations
 
-`std.ffi_alloc(bytes)` returns zeroed memory the program owns
-and must release with `std.ffi_free`; sizes outside
-1 byte to 256 MiB are runtime errors. `std.ffi_ptr_add`,
-`std.ffi_read_int` / `std.ffi_write_int`,
-`std.ffi_read_float` / `std.ffi_write_float`, and
-`std.ffi_read_byte` / `std.ffi_write_byte` operate on `ptr`
+`ffi.alloc(bytes)` returns zeroed memory the program owns
+and must release with `ffi.free`; sizes outside
+1 byte to 256 MiB are runtime errors. `ffi.ptr_add`,
+`ffi.read_int` / `ffi.write_int`,
+`ffi.read_float` / `ffi.write_float`, and
+`ffi.read_byte` / `ffi.write_byte` operate on `ptr`
 values; every one requires `unsafe`, and a null dereference is
-a runtime error, never a crash. `std.ffi_null()` and
-`std.ffi_is_null(p)` need no unsafe block. A wild non-null
+a runtime error, never a crash. `ffi.null()` and
+`ffi.is_null(p)` need no unsafe block. A wild non-null
 pointer remains the program's responsibility.
 
 ## Embedding Freya in a C host

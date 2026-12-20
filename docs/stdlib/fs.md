@@ -1,0 +1,49 @@
+# std/fs
+
+Filesystem access. File contents are text: `read` and `write`
+move the exact string bytes with no newline translation on any
+platform, and the `text` pair is the explicit translation.
+Failure is an `Err` value, never a runtime error.
+
+```text
+import "std/fs" as fs
+```
+
+| Function | Type | Semantics |
+| --- | --- | --- |
+| `read(path)` | `Result<string, string>` | Whole file, exact bytes. Failure is `Err("path: os error")`; invalid UTF-8 content is `Err("path: invalid UTF-8")`. Files over 64 MiB are `Err`. |
+| `read_text(path)` | `Result<string, string>` | Like `read`, then CRLF and CR line endings are normalized to LF. The only newline translation on read, explicit in the name. |
+| `write(path, content)` | `Result<int, string>` | Creates or truncates and writes the exact string bytes; `Ok` is bytes written. |
+| `write_text(path, content)` | `Result<int, string>` | Like `write`, but LF line endings are written as CRLF, the Windows text convention, on every platform. An existing CRLF stays one CRLF and a lone CR is written as data. `Ok` is the byte count on disk, after translation. |
+| `exists(path)` | `bool` | Whether the path exists. |
+| `remove(path)` | `Result<int, string>` | Removes a file or empty directory. |
+| `mkdir(path)` | `Result<int, string>` | Creates one directory; the parent must already exist. |
+| `read_dir(path)` | `Result<string[], string>` | Entry names, excluding dot entries. |
+| `read_async(path)` | `Future<Result<string, string>>` | Reads the whole file off the event loop; same result contract as `read`. |
+| `write_async(path, content)` | `Future<Result<int, string>>` | Writes off the event loop; same result contract as `write`. |
+
+Newline translation is never silent: the plain pair moves exact
+bytes on Linux, macOS, and Windows alike, so a CRLF file read
+with `read` keeps its CR bytes and a string written with
+`write` lands byte for byte. A text round trip preserves LF
+line endings as CRLF on disk and reads them back as LF.
+
+```freya check
+import "std/fs" as fs
+
+function load(path: string) -> Result<string, string>:
+    let text: string = fs.read(path)?
+    let written: int = fs.write(path + ".copy", text)?
+    print(written)
+    return Ok(text)
+end
+
+function main() -> void:
+    print(load("notes.txt").is_ok())
+    print(fs.exists("notes.txt"))
+end
+```
+
+---
+
+Previous: [std/time](time.md) | Next: [std/io](io.md)
