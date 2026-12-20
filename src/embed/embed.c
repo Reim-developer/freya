@@ -1,4 +1,4 @@
-#include "freya/freya.h"
+#include <Freya.h>
 
 #include <stdlib.h>
 #include <string.h>
@@ -7,25 +7,29 @@
 #include "freya/compiler.h"
 #include "freya/core.h"
 #include "freya/jit.h"
+#include "freya/lexer.h"
 #include "freya/loader.h"
 #include "freya/parser.h"
 #include "freya/value.h"
 #include "freya/vm.h"
 
-/* Embedding implementation. See freya/freya.h for the contract.
+/* Embedding implementation. See Freya.h for the contract.
  *
  * Native registrations become is_host function declarations
  * appended to the loaded program before checking, so Freya
  * calls them by name with full type checking; the VM dispatches
- * to the host table built here. The memory-cap handler longjmps
- * to the call boundary and poisons the VM: the heap may be
- * mid-update when the cap fires, so no further call is safe. */
+ * to the host table built here. A memory-cap breach unwinds
+ * to the call boundary, releases the call heap, and leaves
+ * the VM usable. */
 
 typedef struct {
     char *name;
     FreyaEmbedKind *param_kinds;
     size_t param_count;
     FreyaEmbedKind return_kind;
+    char *signature; /* typed registration, or NULL */
+    FreyaEmbedVm *owner;
+    const FreyaType *fn_type; /* synthesized at load */
     FreyaEmbedNative callback;
     void *userdata;
 } NativeRegistration;
@@ -41,8 +45,7 @@ struct FreyaEmbedVm {
     char *source_name;
     char *source_text; /* retained for eval */
     char error[1024];
-    char *result_string;
-    int poisoned;
+
 };
 
 static char *duplicate_text(const char *text) {
@@ -111,12 +114,16 @@ void freya_embed_destroy(FreyaEmbedVm *vm) {
     for (i = 0; i < vm->native_count; i++) {
         free(vm->natives[i].name);
         free(vm->natives[i].param_kinds);
+        free(vm->natives[i].signature);
     }
     free(vm->natives);
     free(vm->source_name);
     free(vm->source_text);
-    free(vm->result_string);
     free(vm);
+}
+
+const char *freya_embed_version(void) {
+    return "0.1.0";
 }
 
 const char *freya_embed_last_error(const FreyaEmbedVm *vm) {
@@ -154,6 +161,7 @@ FreyaEmbedStatus freya_embed_register_native(
         }
     }
     registration = &vm->natives[vm->native_count++];
+    memset(registration, 0, sizeof *registration);
     registration->name = duplicate_text(name);
     registration->param_count = param_count;
     registration->param_kinds = NULL;
@@ -169,6 +177,329 @@ FreyaEmbedStatus freya_embed_register_native(
     registration->return_kind = return_kind;
     registration->callback = callback;
     registration->userdata = userdata;
+    return FREYA_EMBED_OK;
+}
+
+
+/* Value-tree conversion. embed_to_value checks the tree
+   against the declared Freya type; value_to_embed builds an
+   owned tree from a Freya value. Depth is bounded so a
+   cyclic host tree is an error, not a stack overflow. */
+static const FreyaStructDecl *find_struct_decl(
+    const FreyaCompiledProgram *compiled, const char *name) {
+    size_t i;
+    if (compiled == NULL || name == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < compiled->struct_count; i++) {
+        if (strcmp(compiled->structs[i]->name, name) == 0) {
+            return compiled->structs[i];
+        }
+    }
+    return NULL;
+}
+
+static int embed_to_value(FreyaEmbedVm *vm,
+                          const FreyaEmbedValue *embed,
+                          const FreyaType *type, int depth,
+                          FreyaValue *out) {
+    size_t i;
+    if (depth > 64) {
+        set_error(vm, "embed value tree is nested too deeply");
+        return 0;
+    }
+    switch (type->kind) {
+    case FREYA_TYPE_VOID:
+        *out = freya_value_void();
+        return 1;
+    case FREYA_TYPE_INT:
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32:
+    case FREYA_TYPE_CHAR:
+        if (embed->kind != FREYA_EMBED_INT) break;
+        *out = type->kind == FREYA_TYPE_INT
+                   ? freya_value_int(embed->int_value)
+                   : freya_value_sized_int(type->kind,
+                                           embed->int_value);
+        return 1;
+    case FREYA_TYPE_U64:
+        if (embed->kind != FREYA_EMBED_INT) break;
+        *out = freya_value_u64((uint64_t)embed->int_value);
+        return 1;
+    case FREYA_TYPE_FLOAT:
+        if (embed->kind != FREYA_EMBED_FLOAT) break;
+        *out = freya_value_float(embed->float_value);
+        return 1;
+    case FREYA_TYPE_F32:
+        if (embed->kind != FREYA_EMBED_FLOAT) break;
+        *out = freya_value_f32((float)embed->float_value);
+        return 1;
+    case FREYA_TYPE_BOOL:
+        if (embed->kind != FREYA_EMBED_BOOL) break;
+        *out = freya_value_bool(embed->bool_value);
+        return 1;
+    case FREYA_TYPE_STRING:
+        if (embed->kind != FREYA_EMBED_STRING) break;
+        *out = freya_value_string(
+            embed->string_value == NULL ? "" : embed->string_value,
+            embed->string_value == NULL
+                ? 0
+                : strlen(embed->string_value));
+        return 1;
+    case FREYA_TYPE_ARRAY: {
+        FreyaValue array;
+        if (embed->kind != FREYA_EMBED_ARRAY) break;
+        array = freya_value_array(embed->count);
+        for (i = 0; i < embed->count; i++) {
+            if (!embed_to_value(vm, &embed->items[i], type->elem,
+                                depth + 1, &array.array->items[i])) {
+                freya_value_release(array);
+                return 0;
+            }
+        }
+        *out = array;
+        return 1;
+    }
+    case FREYA_TYPE_TUPLE: {
+        FreyaValue tuple;
+        if (embed->kind != FREYA_EMBED_TUPLE ||
+            embed->count != type->type_args.count) break;
+        tuple = freya_value_tuple(embed->count);
+        for (i = 0; i < embed->count; i++) {
+            const FreyaType *elem =
+                *(FreyaType *const *)freya_vec_get(&type->type_args,
+                                                   i);
+            if (!embed_to_value(vm, &embed->items[i], elem,
+                                depth + 1, &tuple.tuple_fields[i])) {
+                freya_value_release(tuple);
+                return 0;
+            }
+        }
+        *out = tuple;
+        return 1;
+    }
+    case FREYA_TYPE_MAP: {
+        FreyaValue map;
+        const FreyaType *key_type;
+        const FreyaType *value_type;
+        if (embed->kind != FREYA_EMBED_MAP ||
+            type->type_args.count != 2) break;
+        key_type =
+            *(FreyaType *const *)freya_vec_get(&type->type_args, 0);
+        value_type =
+            *(FreyaType *const *)freya_vec_get(&type->type_args, 1);
+        map = freya_vm_map_new();
+        for (i = 0; i < embed->count; i++) {
+            FreyaValue key;
+            FreyaValue value;
+            if (!embed_to_value(vm, &embed->keys[i], key_type,
+                                depth + 1, &key)) {
+                freya_value_release(map);
+                return 0;
+            }
+            if (!embed_to_value(vm, &embed->items[i], value_type,
+                                depth + 1, &value)) {
+                freya_value_release(key);
+                freya_value_release(map);
+                return 0;
+            }
+            freya_vm_map_insert_owned(&map, key, value);
+        }
+        *out = map;
+        return 1;
+    }
+    case FREYA_TYPE_STRUCT: {
+        const FreyaStructDecl *decl =
+            find_struct_decl(vm->compiled, type->struct_name);
+        FreyaValue value;
+        if (embed->kind != FREYA_EMBED_STRUCT || decl == NULL ||
+            embed->count != decl->fields.count) break;
+        value = freya_value_struct(decl);
+        for (i = 0; i < decl->fields.count; i++) {
+            const FreyaStructField *field =
+                (const FreyaStructField *)freya_vec_get(
+                    &decl->fields, i);
+            size_t at = i;
+            if (embed->field_names != NULL) {
+                size_t j;
+                at = embed->count;
+                for (j = 0; j < embed->count; j++) {
+                    if (embed->field_names[j] != NULL &&
+                        strcmp(embed->field_names[j],
+                               field->name) == 0) {
+                        at = j;
+                        break;
+                    }
+                }
+                if (at == embed->count) {
+                    freya_value_release(value);
+                    set_error(vm, "embed struct is missing a field");
+                    return 0;
+                }
+            }
+            if (!embed_to_value(vm, &embed->items[at], field->type,
+                                depth + 1,
+                                &value.struct_fields[i])) {
+                freya_value_release(value);
+                return 0;
+            }
+        }
+        *out = value;
+        return 1;
+    }
+    default:
+        break;
+    }
+    set_error(vm, "embed value kind does not match the "
+                  "declared type");
+    return 0;
+}
+
+static int value_to_embed(FreyaEmbedVm *vm, FreyaValue value,
+                          int depth, FreyaEmbedValue *out) {
+    size_t i;
+    *out = freya_embed_void();
+    if (depth > 64) {
+        set_error(vm, "result value is nested too deeply");
+        return 0;
+    }
+    switch (value.kind) {
+    case FREYA_TYPE_VOID:
+        return 1;
+    case FREYA_TYPE_INT:
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32:
+    case FREYA_TYPE_CHAR:
+        *out = freya_embed_int(value.int_value);
+        return 1;
+    case FREYA_TYPE_U64:
+        *out = freya_embed_int((int64_t)value.uint_value);
+        return 1;
+    case FREYA_TYPE_FLOAT:
+    case FREYA_TYPE_F32:
+        *out = freya_embed_float(value.float_value);
+        return 1;
+    case FREYA_TYPE_BOOL:
+        *out = freya_embed_bool(value.bool_value);
+        return 1;
+    case FREYA_TYPE_STRING:
+        *out = freya_embed_string(value.string->data);
+        return 1;
+    case FREYA_TYPE_ARRAY: {
+        FreyaEmbedValue *items = NULL;
+        if (value.array->length > 0) {
+            items = (FreyaEmbedValue *)calloc(
+                value.array->length, sizeof *items);
+            if (items == NULL) exit(1);
+        }
+        for (i = 0; i < value.array->length; i++) {
+            if (!value_to_embed(vm, value.array->items[i],
+                                depth + 1, &items[i])) {
+                FreyaEmbedValue tree =
+                    freya_embed_array(items, value.array->length);
+                freya_embed_value_free(&tree);
+                return 0;
+            }
+        }
+        *out = freya_embed_array(items, value.array->length);
+        return 1;
+    }
+    case FREYA_TYPE_TUPLE: {
+        FreyaEmbedValue *items = NULL;
+        if (value.tuple_length > 0) {
+            items = (FreyaEmbedValue *)calloc(value.tuple_length,
+                                              sizeof *items);
+            if (items == NULL) exit(1);
+        }
+        for (i = 0; i < value.tuple_length; i++) {
+            if (!value_to_embed(vm, value.tuple_fields[i],
+                                depth + 1, &items[i])) {
+                FreyaEmbedValue tree =
+                    freya_embed_tuple(items, value.tuple_length);
+                freya_embed_value_free(&tree);
+                return 0;
+            }
+        }
+        *out = freya_embed_tuple(items, value.tuple_length);
+        return 1;
+    }
+    case FREYA_TYPE_MAP: {
+        size_t count = freya_vm_map_count(&value);
+        const FreyaValue *entries = freya_vm_map_entries(&value);
+        FreyaEmbedValue *keys = NULL;
+        FreyaEmbedValue *values = NULL;
+        if (count > 0) {
+            keys = (FreyaEmbedValue *)calloc(count, sizeof *keys);
+            values =
+                (FreyaEmbedValue *)calloc(count, sizeof *values);
+            if (keys == NULL || values == NULL) exit(1);
+        }
+        for (i = 0; i < count; i++) {
+            if (!value_to_embed(vm, entries[i * 2], depth + 1,
+                                &keys[i]) ||
+                !value_to_embed(vm, entries[i * 2 + 1], depth + 1,
+                                &values[i])) {
+                FreyaEmbedValue tree =
+                    freya_embed_map(keys, values, count);
+                freya_embed_value_free(&tree);
+                return 0;
+            }
+        }
+        *out = freya_embed_map(keys, values, count);
+        return 1;
+    }
+    case FREYA_TYPE_STRUCT: {
+        const FreyaStructDecl *decl = value.struct_decl;
+        FreyaEmbedValue *fields = NULL;
+        const char **names = NULL;
+        if (decl->fields.count > 0) {
+            fields = (FreyaEmbedValue *)calloc(decl->fields.count,
+                                               sizeof *fields);
+            names = (const char **)calloc(decl->fields.count,
+                                          sizeof *names);
+            if (fields == NULL || names == NULL) exit(1);
+        }
+        for (i = 0; i < decl->fields.count; i++) {
+            const FreyaStructField *field =
+                (const FreyaStructField *)freya_vec_get(
+                    &decl->fields, i);
+            names[i] = field->name;
+            if (!value_to_embed(vm, value.struct_fields[i],
+                                depth + 1, &fields[i])) {
+                FreyaEmbedValue tree = freya_embed_struct(
+                    decl->name, names, fields, decl->fields.count);
+                free((void *)names);
+                freya_embed_value_free(&tree);
+                return 0;
+            }
+        }
+        *out = freya_embed_struct(decl->name, names, fields,
+                                  decl->fields.count);
+        free((void *)names);
+        return 1;
+    }
+    default:
+        set_error(vm, "result kind has no embed value tree "
+                      "form");
+        return 0;
+    }
+}
+
+FreyaEmbedStatus freya_embed_register_native_typed(
+    FreyaEmbedVm *vm, const char *name, const char *signature,
+    FreyaEmbedNative callback, void *userdata) {
+    FreyaEmbedStatus status;
+    if (signature == NULL) {
+        return FREYA_EMBED_ERROR;
+    }
+    status = freya_embed_register_native(vm, name, NULL, 0,
+                                         FREYA_EMBED_VOID, callback,
+                                         userdata);
+    if (status != FREYA_EMBED_OK) {
+        return status;
+    }
+    vm->natives[vm->native_count - 1].signature =
+        duplicate_text(signature);
     return FREYA_EMBED_OK;
 }
 
@@ -216,11 +547,67 @@ static void synthesize_host_decls(FreyaEmbedVm *vm,
         function.has_body = 0;
         function.return_type =
             make_type(arena, registration->return_kind);
+        registration->owner = vm;
         freya_vec_init(&function.type_params,
                        sizeof(FreyaTypeParam));
         freya_vec_init(&function.params, sizeof(FreyaParam));
         freya_vec_init(&function.captures, sizeof(FreyaCapture));
         freya_vec_init(&function.body, sizeof(FreyaStmt *));
+        if (registration->signature == NULL) {
+            FreyaType *fn_type =
+                (FreyaType *)freya_arena_alloc(arena,
+                                              sizeof *fn_type);
+            size_t k;
+            memset(fn_type, 0, sizeof *fn_type);
+            fn_type->kind = FREYA_TYPE_FUNCTION;
+            fn_type->span = function.span;
+            freya_vec_init(&fn_type->type_args, sizeof(FreyaType *));
+            freya_vec_init(&fn_type->params, sizeof(FreyaType *));
+            fn_type->return_type = function.return_type;
+            for (k = 0; k < registration->param_count; k++) {
+                FreyaType *param_type = make_type(
+                    arena, registration->param_kinds[k]);
+                FREYA_VEC_PUSH(arena, &fn_type->params, FreyaType *,
+                               param_type);
+            }
+            registration->fn_type = fn_type;
+        }
+        if (registration->signature != NULL) {
+            FreyaDiagList diags;
+            FreyaLexResult lexed;
+            FreyaType *fn_type;
+            freya_diag_init(&diags);
+            lexed = freya_lex(arena, registration->signature,
+                              strlen(registration->signature),
+                              &diags);
+            fn_type = freya_parse_type_tokens(
+                arena, (const FreyaToken *)lexed.tokens.items,
+                lexed.tokens.count - 1, &diags);
+            if (fn_type != NULL &&
+                fn_type->kind == FREYA_TYPE_FUNCTION) {
+                registration->fn_type = fn_type;
+                size_t k;
+                function.return_type = fn_type->return_type;
+                registration->param_count = fn_type->params.count;
+                for (k = 0; k < fn_type->params.count; k++) {
+                    FreyaParam param;
+                    char name_buffer[32];
+                    memset(&param, 0, sizeof param);
+                    snprintf(name_buffer, sizeof name_buffer,
+                             "arg%zu", k);
+                    param.name =
+                        freya_arena_strdup(arena, name_buffer);
+                    param.span = function.span;
+                    param.type = *(FreyaType **)freya_vec_get(
+                        &fn_type->params, k);
+                    FREYA_VEC_PUSH(arena, &function.params,
+                                   FreyaParam, param);
+                }
+                FREYA_VEC_PUSH(arena, &program->functions,
+                               FreyaFunction, function);
+                continue;
+            }
+        }
         for (j = 0; j < registration->param_count; j++) {
             FreyaParam param;
             char name_buffer[32];
@@ -246,60 +633,43 @@ static int host_trampoline(void *userdata, const FreyaValue *args,
                            char *error, size_t error_capacity) {
     NativeRegistration *registration =
         (NativeRegistration *)userdata;
-    FreyaEmbedValue embed_args[16];
+    FreyaEmbedValue embed_args[16] = {{0}};
     FreyaEmbedValue embed_result = freya_embed_void();
     size_t i;
     int status;
     for (i = 0; i < argc && i < 16; i++) {
-        embed_args[i] = freya_embed_void();
-        switch (args[i].kind) {
-        case FREYA_TYPE_INT:
-            embed_args[i] = freya_embed_int(args[i].int_value);
-            break;
-        case FREYA_TYPE_FLOAT:
-            embed_args[i] = freya_embed_float(args[i].float_value);
-            break;
-        case FREYA_TYPE_BOOL:
-            embed_args[i] = freya_embed_bool(args[i].bool_value);
-            break;
-        case FREYA_TYPE_STRING:
-            embed_args[i] =
-                freya_embed_string(args[i].string->data);
-            break;
-        default:
-            break;
+        if (!value_to_embed(registration->owner, args[i], 0,
+                            &embed_args[i])) {
+            size_t j;
+            for (j = 0; j < i; j++) {
+                freya_embed_value_free(&embed_args[j]);
+            }
+            snprintf(error, error_capacity, "%s",
+                     registration->owner->error);
+            return 1;
         }
     }
     status = registration->callback(registration->userdata,
                                     embed_args, argc,
                                     &embed_result, error,
                                     error_capacity);
+    for (i = 0; i < argc && i < 16; i++) {
+        freya_embed_value_free(&embed_args[i]);
+    }
     if (status != 0) {
+        freya_embed_value_free(&embed_result);
         return status;
     }
-    switch (registration->return_kind) {
-    case FREYA_EMBED_INT:
-        *result = freya_value_int(embed_result.int_value);
-        break;
-    case FREYA_EMBED_FLOAT:
-        *result = freya_value_float(embed_result.float_value);
-        break;
-    case FREYA_EMBED_BOOL:
-        *result = freya_value_bool(embed_result.bool_value);
-        break;
-    case FREYA_EMBED_STRING:
-        *result = freya_value_string(
-            embed_result.string_value == NULL
-                ? ""
-                : embed_result.string_value,
-            embed_result.string_value == NULL
-                ? 0
-                : strlen(embed_result.string_value));
-        break;
-    default:
-        *result = freya_value_void();
-        break;
+    if (registration->fn_type == NULL ||
+        !embed_to_value(registration->owner, &embed_result,
+                        registration->fn_type->return_type, 0,
+                        result)) {
+        snprintf(error, error_capacity, "%s",
+                 registration->owner->error);
+        freya_embed_value_free(&embed_result);
+        return 1;
     }
+    freya_embed_value_free(&embed_result);
     return 0;
 }
 
@@ -342,14 +712,6 @@ static FreyaEmbedStatus run_function(FreyaEmbedVm *vm,
     FreyaDiagList diags;
     FreyaValue result = freya_value_void();
     int status;
-    size_t i;
-    if (vm->poisoned) {
-        for (i = 0; i < argc; i++) {
-            freya_value_release(args[i]);
-        }
-        return set_error(vm, "VM was poisoned by a memory-cap "
-                             "breach; destroy and recreate it");
-    }
     if (vm->native_count > 0) {
         host_table = (FreyaHostFunction *)malloc(
             vm->native_count * sizeof *host_table);
@@ -370,10 +732,7 @@ static FreyaEmbedStatus run_function(FreyaEmbedVm *vm,
             options, function_index, args, argc, &result);
         free(host_table);
         if (cap_exceeded) {
-            vm->poisoned = 1;
-            return set_error(vm, "memory cap exceeded; VM "
-                                 "poisoned, destroy and "
-                                 "recreate it");
+            return set_error(vm, "memory cap exceeded");
         }
     }
     if (status == 0) {
@@ -446,10 +805,6 @@ FreyaEmbedStatus freya_embed_load_source(FreyaEmbedVm *vm,
     FreyaEmbedStatus status;
     if (vm == NULL || name == NULL || source == NULL) {
         return FREYA_EMBED_ERROR;
-    }
-    if (vm->poisoned) {
-        return set_error(vm, "VM was poisoned by a memory-cap "
-                             "breach; destroy and recreate it");
     }
     status = load_common(vm, name, source, 0, &compiled, &arena);
     if (status != FREYA_EMBED_OK) {
@@ -532,38 +887,16 @@ static int find_function(FreyaEmbedVm *vm, const char *name,
 static FreyaEmbedStatus convert_result(FreyaEmbedVm *vm,
                                        FreyaValue value,
                                        FreyaEmbedValue *result_out) {
-    FreyaEmbedValue result = freya_embed_void();
-    switch (value.kind) {
-    case FREYA_TYPE_VOID:
-        break;
-    case FREYA_TYPE_INT:
-        result = freya_embed_int(value.int_value);
-        break;
-    case FREYA_TYPE_FLOAT:
-        result = freya_embed_float(value.float_value);
-        break;
-    case FREYA_TYPE_BOOL:
-        result = freya_embed_bool(value.bool_value);
-        break;
-    case FREYA_TYPE_STRING:
-        free(vm->result_string);
-        vm->result_string =
-            (char *)malloc(value.string->length + 1);
-        if (vm->result_string == NULL) {
-            exit(1);
-        }
-        memcpy(vm->result_string, value.string->data,
-               value.string->length + 1);
-        result = freya_embed_string(vm->result_string);
-        break;
-    default:
-        freya_value_release(value);
-        return set_error(vm, "result is not a scalar embed value "
-                             "(void, int, float, bool, string)");
-    }
+    FreyaEmbedValue result;
+    int ok = value_to_embed(vm, value, 0, &result);
     freya_value_release(value);
+    if (!ok) {
+        return FREYA_EMBED_ERROR;
+    }
     if (result_out != NULL) {
         *result_out = result;
+    } else {
+        freya_embed_value_free(&result);
     }
     return FREYA_EMBED_OK;
 }
@@ -603,43 +936,16 @@ FreyaEmbedStatus freya_embed_call(FreyaEmbedVm *vm, const char *name,
                              "function");
     }
     for (i = 0; i < argc; i++) {
-        FreyaTypeKind want = function->param_kinds[i];
-        FreyaEmbedKind got = args[i].kind;
-        int matches =
-            (want == FREYA_TYPE_INT && got == FREYA_EMBED_INT) ||
-            (want == FREYA_TYPE_FLOAT && got == FREYA_EMBED_FLOAT) ||
-            (want == FREYA_TYPE_BOOL && got == FREYA_EMBED_BOOL) ||
-            (want == FREYA_TYPE_STRING && got == FREYA_EMBED_STRING);
-        if (!matches) {
+        const FreyaParam *param =
+            (const FreyaParam *)freya_vec_get(
+                &function->decl->params, i);
+        if (!embed_to_value(vm, &args[i], param->type, 0,
+                            &values[i])) {
             size_t j;
             for (j = 0; j < i; j++) {
                 freya_value_release(values[j]);
             }
-            return set_error(vm, "argument kind does not match "
-                                 "the parameter type");
-        }
-        switch (got) {
-        case FREYA_EMBED_INT:
-            values[i] = freya_value_int(args[i].int_value);
-            break;
-        case FREYA_EMBED_FLOAT:
-            values[i] = freya_value_float(args[i].float_value);
-            break;
-        case FREYA_EMBED_BOOL:
-            values[i] = freya_value_bool(args[i].bool_value);
-            break;
-        case FREYA_EMBED_STRING:
-            values[i] = freya_value_string(
-                args[i].string_value == NULL
-                    ? ""
-                    : args[i].string_value,
-                args[i].string_value == NULL
-                    ? 0
-                    : strlen(args[i].string_value));
-            break;
-        default:
-            values[i] = freya_value_void();
-            break;
+            return FREYA_EMBED_ERROR;
         }
     }
     status = run_function(vm, index, values, argc, &result,
@@ -685,10 +991,6 @@ FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,
     size_t attempt;
     if (vm == NULL || expression == NULL) {
         return FREYA_EMBED_ERROR;
-    }
-    if (vm->poisoned) {
-        return set_error(vm, "VM was poisoned by a memory-cap "
-                             "breach; destroy and recreate it");
     }
     for (attempt = 0; attempt < 5; attempt++) {
         size_t capacity = (vm->source_text == NULL

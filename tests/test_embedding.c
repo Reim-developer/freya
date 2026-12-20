@@ -1,6 +1,7 @@
+#include <stdlib.h>
 #include <string.h>
 
-#include "freya/freya.h"
+#include <Freya.h>
 #include "unity.h"
 
 void setUp(void) {}
@@ -61,6 +62,7 @@ static void test_call_and_native(void) {
                           freya_embed_call(vm, "greet", NULL, 0,
                                            &result, NULL));
     TEST_ASSERT_EQUAL_STRING("hi", result.string_value);
+    freya_embed_value_free(&result);
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_eval(vm, "compute(1)",
                                            &result, NULL));
@@ -175,7 +177,7 @@ static void test_instruction_budget(void) {
     freya_embed_destroy(vm);
 }
 
-static void test_memory_cap_poisons(void) {
+static void test_memory_cap_recovers(void) {
     FreyaEmbedConfig config;
     FreyaEmbedVm *vm;
     FreyaEmbedValue result;
@@ -202,10 +204,11 @@ static void test_memory_cap_poisons(void) {
                                            &result, NULL));
     TEST_ASSERT_NOT_NULL(
         strstr(freya_embed_last_error(vm), "memory cap"));
-    /* Poisoned: further calls are errors, not crashes. */
-    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
+    /* Recovered: the next call runs on the same VM. */
+    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "pure", NULL, 0,
                                            &result, NULL));
+    TEST_ASSERT_EQUAL_INT64(1, result.int_value);
     freya_embed_destroy(vm);
 }
 
@@ -229,6 +232,70 @@ static void test_exit_is_value(void) {
     freya_embed_destroy(vm);
 }
 
+static int host_sum(void *userdata, const FreyaEmbedValue *args,
+                    size_t argc, FreyaEmbedValue *result_out,
+                    char *error, size_t error_capacity) {
+    int64_t total = 0;
+    size_t i;
+    (void)userdata;
+    (void)error;
+    (void)error_capacity;
+    if (argc != 1 || args[0].kind != FREYA_EMBED_ARRAY) {
+        return 1;
+    }
+    for (i = 0; i < args[0].count; i++) {
+        total += args[0].items[i].int_value;
+    }
+    *result_out = freya_embed_int(total);
+    return 0;
+}
+
+static void test_value_trees_and_typed_native(void) {
+    FreyaEmbedVm *vm = freya_embed_create(NULL);
+    FreyaEmbedValue result;
+    FreyaEmbedValue *items =
+        (FreyaEmbedValue *)calloc(3, sizeof *items);
+    FreyaEmbedValue arg;
+    TEST_ASSERT_EQUAL_INT(
+        FREYA_EMBED_OK,
+        freya_embed_register_native_typed(
+            vm, "host_sum", "fn(int[]) -> int", host_sum, NULL));
+    TEST_ASSERT_EQUAL_INT(
+        FREYA_EMBED_OK,
+        freya_embed_load_source(
+            vm, "t.frey",
+            "struct Point:\n"
+            "\tx: int\n"
+            "\ty: int\n"
+            "end\n"
+            "function make(xs: int[]) -> Point:\n"
+            "\treturn Point { x: host_sum(xs), y: len(xs) }\n"
+            "end\n"
+            "function tally() -> Map<string, int>:\n"
+            "\treturn Map<string, int> { \"a\": 1, \"b\": 2 }\n"
+            "end\n"));
+    items[0] = freya_embed_int(10);
+    items[1] = freya_embed_int(20);
+    items[2] = freya_embed_int(12);
+    arg = freya_embed_array(items, 3);
+    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
+                          freya_embed_call(vm, "make", &arg, 1,
+                                           &result, NULL));
+    freya_embed_value_free(&arg);
+    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_STRUCT, result.kind);
+    TEST_ASSERT_EQUAL_STRING("Point", result.type_name);
+    TEST_ASSERT_EQUAL_INT64(42, result.items[0].int_value);
+    TEST_ASSERT_EQUAL_INT64(3, result.items[1].int_value);
+    freya_embed_value_free(&result);
+    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
+                          freya_embed_call(vm, "tally", NULL, 0,
+                                           &result, NULL));
+    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_MAP, result.kind);
+    TEST_ASSERT_EQUAL_UINT(2, result.count);
+    freya_embed_value_free(&result);
+    freya_embed_destroy(vm);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_call_and_native);
@@ -236,7 +303,8 @@ int main(void) {
     RUN_TEST(test_native_error_propagates);
     RUN_TEST(test_capability_sandbox);
     RUN_TEST(test_instruction_budget);
-    RUN_TEST(test_memory_cap_poisons);
+    RUN_TEST(test_memory_cap_recovers);
     RUN_TEST(test_exit_is_value);
+    RUN_TEST(test_value_trees_and_typed_native);
     return UNITY_END();
 }

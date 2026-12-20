@@ -459,7 +459,7 @@ cc_library(
 cc_library(
     name = "freya_embed",
     srcs = ["src/embed/embed.c"],
-    hdrs = ["include/freya/freya.h"],
+    hdrs = ["include/Freya.h"],
     copts = COPTS,
     defines = DEFINES,
     includes = ["include"],

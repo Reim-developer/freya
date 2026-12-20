@@ -4,7 +4,7 @@
 
 #include <stdio.h>
 
-#include "freya/freya.h"
+#include <Freya.h>
 
 static int host_add(void *userdata, const FreyaEmbedValue *args,
                     size_t argc, FreyaEmbedValue *result_out,
