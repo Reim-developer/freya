@@ -461,11 +461,14 @@ void freya_value_array_reserve(FreyaValue *value, size_t min_capacity) {
     }
     capacity = grown_capacity(array->capacity, min_capacity);
     charge_bytes((capacity - array->capacity) * sizeof(FreyaValue));
-    grown = (FreyaArray *)runtime_xrealloc(
-        array, sizeof *grown + capacity * sizeof(FreyaValue));
-    /* Slots past length stay unspecified; see
-       freya_value_array_with_capacity. */
-    freya_gc_on_array_move(array, grown);
+    {
+        uintptr_t from_address = (uintptr_t)array;
+        grown = (FreyaArray *)runtime_xrealloc(
+            array, sizeof *grown + capacity * sizeof(FreyaValue));
+        /* Slots past length stay unspecified; see
+           freya_value_array_with_capacity. */
+        freya_gc_on_array_move(from_address, grown);
+    }
     grown->capacity = capacity;
     value->array = grown;
 }

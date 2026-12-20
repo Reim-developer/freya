@@ -310,15 +310,15 @@ void freya_gc_on_array_free(FreyaArray *array) {
     array->gc_buffered = 0;
 }
 
-void freya_gc_on_array_move(FreyaArray *from, FreyaArray *to) {
+void freya_gc_on_array_move(uintptr_t from_address, FreyaArray *to) {
     size_t i;
-    /* from may already be freed by the realloc; the flag was
-       copied into the grown object. */
-    if (!to->gc_buffered || from == to) {
+    /* The old storage may already be freed by the realloc; the
+       buffered flag was copied into the grown object. */
+    if (!to->gc_buffered || from_address == (uintptr_t)to) {
         return;
     }
     for (i = 0; i < roots_count; i++) {
-        if (roots[i] == from) {
+        if ((uintptr_t)roots[i] == from_address) {
             roots[i] = to;
             break;
         }

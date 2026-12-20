@@ -78,29 +78,30 @@ static int is_digit(unsigned char c) {
 
 typedef struct {
     const char *word;
+    size_t length;
     FreyaTokenKind kind;
 } Keyword;
 
 static const Keyword KEYWORDS[] = {
-    {"function", FREYA_TOK_FUNCTION}, {"struct", FREYA_TOK_STRUCT},
-    {"enum", FREYA_TOK_ENUM}, {"match", FREYA_TOK_MATCH},
-    {"impl", FREYA_TOK_IMPL},
-    {"pub", FREYA_TOK_PUB},           {"import", FREYA_TOK_IMPORT},
-    {"as", FREYA_TOK_AS},
-    {"let", FREYA_TOK_LET},           {"var", FREYA_TOK_VAR},
-    {"if", FREYA_TOK_IF},             {"elif", FREYA_TOK_ELIF},
-    {"else", FREYA_TOK_ELSE},         {"while", FREYA_TOK_WHILE},
-    {"for", FREYA_TOK_FOR},           {"in", FREYA_TOK_IN},
-    {"break", FREYA_TOK_BREAK},       {"continue", FREYA_TOK_CONTINUE},
-    {"return", FREYA_TOK_RETURN}, {"end", FREYA_TOK_END},     {"true", FREYA_TOK_TRUE},
-    {"false", FREYA_TOK_FALSE},       {"and", FREYA_TOK_AND},
-    {"or", FREYA_TOK_OR},             {"not", FREYA_TOK_NOT},
-    {"fn", FREYA_TOK_FN},             {"type", FREYA_TOK_TYPE},
-    {"const", FREYA_TOK_CONST},       {"use", FREYA_TOK_USE},
-    {"trait", FREYA_TOK_TRAIT}, {"yield", FREYA_TOK_YIELD},
-    {"generator", FREYA_TOK_GENERATOR}, {"async", FREYA_TOK_ASYNC},
-    {"await", FREYA_TOK_AWAIT}, {"extern", FREYA_TOK_EXTERN},
-    {"unsafe", FREYA_TOK_UNSAFE},
+    {"function", 8, FREYA_TOK_FUNCTION}, {"struct", 6, FREYA_TOK_STRUCT},
+    {"enum", 4, FREYA_TOK_ENUM}, {"match", 5, FREYA_TOK_MATCH},
+    {"impl", 4, FREYA_TOK_IMPL},
+    {"pub", 3, FREYA_TOK_PUB},           {"import", 6, FREYA_TOK_IMPORT},
+    {"as", 2, FREYA_TOK_AS},
+    {"let", 3, FREYA_TOK_LET},           {"var", 3, FREYA_TOK_VAR},
+    {"if", 2, FREYA_TOK_IF},             {"elif", 4, FREYA_TOK_ELIF},
+    {"else", 4, FREYA_TOK_ELSE},         {"while", 5, FREYA_TOK_WHILE},
+    {"for", 3, FREYA_TOK_FOR},           {"in", 2, FREYA_TOK_IN},
+    {"break", 5, FREYA_TOK_BREAK},       {"continue", 8, FREYA_TOK_CONTINUE},
+    {"return", 6, FREYA_TOK_RETURN}, {"end", 3, FREYA_TOK_END},     {"true", 4, FREYA_TOK_TRUE},
+    {"false", 5, FREYA_TOK_FALSE},       {"and", 3, FREYA_TOK_AND},
+    {"or", 2, FREYA_TOK_OR},             {"not", 3, FREYA_TOK_NOT},
+    {"fn", 2, FREYA_TOK_FN},             {"type", 4, FREYA_TOK_TYPE},
+    {"const", 5, FREYA_TOK_CONST},       {"use", 3, FREYA_TOK_USE},
+    {"trait", 5, FREYA_TOK_TRAIT}, {"yield", 5, FREYA_TOK_YIELD},
+    {"generator", 9, FREYA_TOK_GENERATOR}, {"async", 5, FREYA_TOK_ASYNC},
+    {"await", 5, FREYA_TOK_AWAIT}, {"extern", 6, FREYA_TOK_EXTERN},
+    {"unsafe", 6, FREYA_TOK_UNSAFE},
 };
 
 static void lex_ident(Lexer *lx) {
@@ -118,7 +119,7 @@ static void lex_ident(Lexer *lx) {
     token.span = span_at(lx, start, length);
     token.text = freya_arena_strndup(lx->arena, lx->source + start, length);
     for (i = 0; i < sizeof KEYWORDS / sizeof KEYWORDS[0]; i++) {
-        if (strlen(KEYWORDS[i].word) == length &&
+        if (KEYWORDS[i].length == length &&
             memcmp(KEYWORDS[i].word, lx->source + start, length) == 0) {
             token.kind = KEYWORDS[i].kind;
             break;

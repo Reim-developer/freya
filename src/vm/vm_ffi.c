@@ -1277,12 +1277,17 @@ void freya_vm_call_host(FreyaVm *vm, size_t index, size_t argc,
                         FreyaSpan span) {
     const FreyaCompiledFunction *function = &vm->program->functions[index];
     const FreyaFunction *decl = function->decl;
-    FreyaValue args[16];
+    FreyaValue args_buffer[16] = {{0}};
+    FreyaValue *args = args_buffer;
     FreyaValue result = freya_value_void();
     char error[512];
     size_t i;
     int failed;
-    for (i = 0; i < argc && i < 16; i++) {
+    if (argc > 16) {
+        args = (FreyaValue *)freya_vm_xrealloc(
+            NULL, argc * sizeof *args);
+    }
+    for (i = 0; i < argc; i++) {
         args[i] = vm->stack[vm->stack_count - argc + i];
     }
     vm->stack_count -= argc;
@@ -1300,8 +1305,11 @@ void freya_vm_call_host(FreyaVm *vm, size_t index, size_t argc,
         failed = host->callback(host->userdata, args, argc, &result,
                                 error, sizeof error);
     }
-    for (i = 0; i < argc && i < 16; i++) {
+    for (i = 0; i < argc; i++) {
         freya_value_release(args[i]);
+    }
+    if (args != args_buffer) {
+        free(args);
     }
     if (failed) {
         freya_value_release(result);

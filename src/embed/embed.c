@@ -633,16 +633,28 @@ static int host_trampoline(void *userdata, const FreyaValue *args,
                            char *error, size_t error_capacity) {
     NativeRegistration *registration =
         (NativeRegistration *)userdata;
-    FreyaEmbedValue embed_args[16] = {{0}};
+    FreyaEmbedValue embed_args_buffer[16] = {{0}};
+    FreyaEmbedValue *embed_args = embed_args_buffer;
     FreyaEmbedValue embed_result = freya_embed_void();
     size_t i;
     int status;
-    for (i = 0; i < argc && i < 16; i++) {
+    if (argc > 16) {
+        embed_args = (FreyaEmbedValue *)calloc(argc,
+                                               sizeof *embed_args);
+        if (embed_args == NULL) {
+            snprintf(error, error_capacity, "out of memory");
+            return 1;
+        }
+    }
+    for (i = 0; i < argc; i++) {
         if (!value_to_embed(registration->owner, args[i], 0,
                             &embed_args[i])) {
             size_t j;
             for (j = 0; j < i; j++) {
                 freya_embed_value_free(&embed_args[j]);
+            }
+            if (embed_args != embed_args_buffer) {
+                free(embed_args);
             }
             snprintf(error, error_capacity, "%s",
                      registration->owner->error);
@@ -653,8 +665,11 @@ static int host_trampoline(void *userdata, const FreyaValue *args,
                                     embed_args, argc,
                                     &embed_result, error,
                                     error_capacity);
-    for (i = 0; i < argc && i < 16; i++) {
+    for (i = 0; i < argc; i++) {
         freya_embed_value_free(&embed_args[i]);
+    }
+    if (embed_args != embed_args_buffer) {
+        free(embed_args);
     }
     if (status != 0) {
         freya_embed_value_free(&embed_result);
