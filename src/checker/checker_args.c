@@ -281,6 +281,28 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0},
     {"ffi_is_null", FREYA_STD_FFI_IS_NULL, 1, {FREYA_TYPE_PTR, 0, 0}, 0},
     {"ffi_callback", FREYA_STD_FFI_CALLBACK, 1, {0, 0, 0}, 1},
+    {"fs_exists", FREYA_STD_FS_EXISTS, 1, {FREYA_TYPE_STRING, 0, 0}, 0},
+    {"fs_remove", FREYA_STD_FS_REMOVE, 1, {FREYA_TYPE_STRING, 0, 0}, 0},
+    {"fs_mkdir", FREYA_STD_FS_MKDIR, 1, {FREYA_TYPE_STRING, 0, 0}, 0},
+    {"fs_read_dir", FREYA_STD_FS_READ_DIR, 1, {FREYA_TYPE_STRING, 0, 0}, 0},
+    {"env_set", FREYA_STD_ENV_SET, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0},
+    {"process_run", FREYA_STD_PROCESS_RUN, 1, {FREYA_TYPE_STRING, 0, 0}, 0},
+    {"crypto_sha256", FREYA_STD_CRYPTO_SHA256, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0},
+    {"crypto_hmac_sha256", FREYA_STD_CRYPTO_HMAC_SHA256, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0},
+    {"random_bytes", FREYA_STD_RANDOM_BYTES, 1, {FREYA_TYPE_INT, 0, 0}, 0},
+    {"tcp_connect", FREYA_STD_TCP_CONNECT, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_INT, 0}, 0},
+    {"tcp_listen", FREYA_STD_TCP_LISTEN, 1, {FREYA_TYPE_INT, 0, 0}, 0},
+    {"tcp_accept", FREYA_STD_TCP_ACCEPT, 1, {FREYA_TYPE_INT, 0, 0}, 0},
+    {"tcp_read", FREYA_STD_TCP_READ, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0},
+    {"tcp_write", FREYA_STD_TCP_WRITE, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_STRING, 0}, 0},
+    {"tcp_close", FREYA_STD_TCP_CLOSE, 1, {FREYA_TYPE_INT, 0, 0}, 0},
+    {"http_get", FREYA_STD_HTTP_GET, 1, {FREYA_TYPE_STRING, 0, 0}, 0},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -379,8 +401,48 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_WRITE_FILE:
     case FREYA_STD_WRITE_TEXT_FILE:
+    case FREYA_STD_FS_REMOVE:
+    case FREYA_STD_FS_MKDIR:
+    case FREYA_STD_PROCESS_RUN:
+    case FREYA_STD_TCP_CONNECT:
+    case FREYA_STD_TCP_LISTEN:
+    case FREYA_STD_TCP_ACCEPT:
+    case FREYA_STD_TCP_WRITE:
         return std_enum_type(checker, "Result", FREYA_TYPE_INT,
                              FREYA_TYPE_STRING, expr->span);
+    case FREYA_STD_FS_EXISTS:
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+                                       expr->span);
+    case FREYA_STD_FS_READ_DIR: {
+        FreyaType *type =
+            freya_checker_make_type(checker, FREYA_TYPE_ENUM,
+                                    expr->span);
+        FreyaType *array =
+            freya_checker_make_type(checker, FREYA_TYPE_ARRAY,
+                                    expr->span);
+        type->struct_name = "Result";
+        array->elem = freya_checker_make_type(
+            checker, FREYA_TYPE_STRING, expr->span);
+        FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                       array);
+        FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                       freya_checker_make_type(
+                           checker, FREYA_TYPE_STRING, expr->span));
+        return type;
+    }
+    case FREYA_STD_CRYPTO_SHA256:
+    case FREYA_STD_CRYPTO_HMAC_SHA256:
+    case FREYA_STD_RANDOM_BYTES:
+        return freya_checker_make_type(checker, FREYA_TYPE_STRING,
+                                       expr->span);
+    case FREYA_STD_TCP_READ:
+    case FREYA_STD_HTTP_GET:
+        return std_enum_type(checker, "Result", FREYA_TYPE_STRING,
+                             FREYA_TYPE_STRING, expr->span);
+    case FREYA_STD_ENV_SET:
+    case FREYA_STD_TCP_CLOSE:
+        return freya_checker_make_type(checker, FREYA_TYPE_VOID,
+                                       expr->span);
     case FREYA_STD_READ_LINE:
     case FREYA_STD_ENV:
         return std_enum_type(checker, "Option", FREYA_TYPE_STRING,

@@ -217,7 +217,8 @@ enum {
     FREYA_EMBED_CAP_FFI = 1u << 3,
     FREYA_EMBED_CAP_THREAD = 1u << 4,
     FREYA_EMBED_CAP_STDIN = 1u << 5,
-    FREYA_EMBED_CAP_ALL = (1u << 6) - 1
+    FREYA_EMBED_CAP_NET = 1u << 6,
+    FREYA_EMBED_CAP_ALL = (1u << 7) - 1
 };
 
 typedef struct {
