@@ -1287,10 +1287,18 @@ typedef struct {
 #endif
 } RunningServer;
 
-static void start_server_ex(RunningServer *running, int use_tls,
-                            int connections,
-                            const char *response, int use_h2,
-                            int require_client_cert) {
+/* configure runs after bind but before the server thread
+   starts, so every field the thread reads is written before
+   thread creation (a happens-before edge on every platform).
+   Writing server fields after start_server returns races the
+   thread and intermittently served the wrong behavior. */
+typedef void (*TestServerConfigure)(TestServer *server,
+                                    void *context);
+
+static void start_server_configured(
+    RunningServer *running, int use_tls, int connections,
+    const char *response, int use_h2, int require_client_cert,
+    TestServerConfigure configure, void *context) {
     struct sockaddr_in address;
     socklen_t address_length = sizeof address;
 #if defined(_WIN32)
@@ -1321,6 +1329,9 @@ static void start_server_ex(RunningServer *running, int use_tls,
                        (struct sockaddr *)&address,
                        &address_length));
     running->server.port = (int)ntohs(address.sin_port);
+    if (configure != NULL) {
+        configure(&running->server, context);
+    }
 #if defined(_WIN32)
     running->thread =
         CreateThread(NULL, 0, server_main, &running->server, 0, NULL);
@@ -1332,37 +1343,87 @@ static void start_server_ex(RunningServer *running, int use_tls,
 #endif
 }
 
+static void start_server_ex(RunningServer *running, int use_tls,
+                            int connections,
+                            const char *response, int use_h2,
+                            int require_client_cert) {
+    start_server_configured(running, use_tls, connections,
+                            response, use_h2,
+                            require_client_cert, NULL, NULL);
+}
+
 static void start_server(RunningServer *running, int use_tls,
                          int connections, const char *response) {
     start_server_ex(running, use_tls, connections, response, 0, 0);
 }
 
+struct ScriptedConfig {
+    const char *const *responses;
+    int relay_port;
+    int socks;
+    int socks_method_reply;
+    int socks_auth_status;
+    int socks_reply_code;
+    int response_delay_ms;
+    int trickle;
+    const char *binary_response;
+    size_t binary_response_length;
+};
+
+static void configure_scripted(TestServer *server, void *context) {
+    struct ScriptedConfig *config =
+        (struct ScriptedConfig *)context;
+    server->responses = config->responses;
+    server->relay_port = config->relay_port;
+    server->socks = config->socks;
+    server->socks_method_reply = config->socks_method_reply;
+    server->socks_auth_status = config->socks_auth_status;
+    server->socks_reply_code = config->socks_reply_code;
+    server->response_delay_ms = config->response_delay_ms;
+    server->trickle = config->trickle;
+    server->binary_response = config->binary_response;
+    server->binary_response_length =
+        config->binary_response_length;
+}
+
 static void start_scripted(RunningServer *running, int connections,
                            const char *const *responses) {
-    start_server(running, 0, connections, "");
-    running->server.responses = responses;
+    struct ScriptedConfig config;
+    memset(&config, 0, sizeof config);
+    config.responses = responses;
+    start_server_configured(running, 0, connections, "", 0, 0,
+                            configure_scripted, &config);
 }
 
 static void start_relay(RunningServer *running, int relay_port) {
-    start_server(running, 0, 1, "");
-    running->server.relay_port = relay_port;
+    struct ScriptedConfig config;
+    memset(&config, 0, sizeof config);
+    config.relay_port = relay_port;
+    start_server_configured(running, 0, 1, "", 0, 0,
+                            configure_scripted, &config);
 }
 
 static void start_socks(RunningServer *running, int relay_port,
                         int method_reply, int auth_status,
                         int reply_code) {
-    start_server(running, 0, 1, "");
-    running->server.socks = 1;
-    running->server.relay_port = relay_port;
-    running->server.socks_method_reply = method_reply;
-    running->server.socks_auth_status = auth_status;
-    running->server.socks_reply_code = reply_code;
+    struct ScriptedConfig config;
+    memset(&config, 0, sizeof config);
+    config.socks = 1;
+    config.relay_port = relay_port;
+    config.socks_method_reply = method_reply;
+    config.socks_auth_status = auth_status;
+    config.socks_reply_code = reply_code;
+    start_server_configured(running, 0, 1, "", 0, 0,
+                            configure_scripted, &config);
 }
 
 static void start_tls_proxy(RunningServer *running,
                             int relay_port) {
-    start_server(running, 1, 1, "");
-    running->server.relay_port = relay_port;
+    struct ScriptedConfig config;
+    memset(&config, 0, sizeof config);
+    config.relay_port = relay_port;
+    start_server_configured(running, 1, 1, "", 0, 0,
+                            configure_scripted, &config);
 }
 
 /* Plain origin on [::1]. Returns 0 when IPv6 loopback is
@@ -2827,8 +2888,14 @@ static void test_http_timeouts(void) {
         "Connection: close\r\n\r\nok";
     /* Read inactivity: the server answers after 2 seconds,
        the read timeout is 200 ms. */
-    start_scripted(&running, 1, responses);
-    running.server.response_delay_ms = 2000;
+    {
+        struct ScriptedConfig config;
+        memset(&config, 0, sizeof config);
+        config.responses = responses;
+        config.response_delay_ms = 2000;
+        start_server_configured(&running, 0, 1, "", 0, 0,
+                                configure_scripted, &config);
+    }
     snprintf(source, sizeof source,
              "function main() -> void:\n"
              "\tmatch std.http_request(\"GET\", "
@@ -2853,8 +2920,14 @@ static void test_http_timeouts(void) {
 
     /* Total deadline: bytes trickle in, resetting the read
        timeout, but the total budget still fires. */
-    start_scripted(&running, 1, responses);
-    running.server.trickle = 1;
+    {
+        struct ScriptedConfig config;
+        memset(&config, 0, sizeof config);
+        config.responses = responses;
+        config.trickle = 1;
+        start_server_configured(&running, 0, 1, "", 0, 0,
+                                configure_scripted, &config);
+    }
     snprintf(source, sizeof source,
              "function main() -> void:\n"
              "\tmatch std.http_request(\"GET\", "
@@ -2942,9 +3015,14 @@ static RunResult run_encoded(const char *coding,
         "hello hello hello encoding", corrupt);
     char source[4096];
     RunResult result;
-    start_scripted(&running, 1, NULL);
-    running.server.binary_response = response;
-    running.server.binary_response_length = length;
+    {
+        struct ScriptedConfig config;
+        memset(&config, 0, sizeof config);
+        config.binary_response = response;
+        config.binary_response_length = length;
+        start_server_configured(&running, 0, 1, "", 0, 0,
+                                configure_scripted, &config);
+    }
     snprintf(source, sizeof source,
              "function main() -> void:\n"
              "\tmatch std.http_request(\"GET\", "
