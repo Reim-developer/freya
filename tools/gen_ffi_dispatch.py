@@ -182,20 +182,21 @@ def main():
     out.append("#if !(defined(__x86_64__) && !defined(_WIN32)) && "
                "!(defined(_WIN32) && defined(_M_X64))")
     for argc in range(1, 9):
-        out.append(f"static int ffi_variadic_argc{argc}(void *function,")
-        out.append("        unsigned key, FreyaFfiSlot *args,")
-        out.append("        FreyaFfiSlot *result) {")
-        out.append("    switch (key) {")
-        for bits in range(1 << argc):
-            types = ["D" if (bits >> (argc - 1 - i)) & 1 else "I"
-                     for i in range(argc)]
-            for fixed in range(1, min(argc, 6) + 1):
+        for fixed in range(1, min(argc, 6) + 1):
+            out.append(f"static int ffi_variadic_a{argc}f{fixed}"
+                       "(void *function,")
+            out.append("        unsigned key, FreyaFfiSlot *args,")
+            out.append("        FreyaFfiSlot *result) {")
+            out.append("    switch (key) {")
+            for bits in range(1 << argc):
+                types = ["D" if (bits >> (argc - 1 - i)) & 1 else "I"
+                         for i in range(argc)]
                 emit_case(out, (bits * 16 + argc) * 8 + fixed,
                           types, "args", variadic_after=fixed)
-        out.append("    default:")
-        out.append("        return 0;")
-        out.append("    }")
-        out.append("}")
+            out.append("    default:")
+            out.append("        return 0;")
+            out.append("    }")
+            out.append("}")
     out.append("#endif")
     out.append("")
     out.append("static int ffi_dispatch_variadic(void *function,")
@@ -287,11 +288,12 @@ def main():
     out.append("    key = key * 8 + (unsigned)fixed;")
     out.append("    key = key * 9 + (return_class == 'I' ? 0u :")
     out.append("                     return_class == 'D' ? 1u : return_class == 'V' ? 2u : return_class == 'P' ? 3u : return_class == 'Q' ? 4u : return_class == 'R' ? 5u : return_class == 'S' ? 6u : return_class == 'T' ? 7u : 8u);")
-    out.append("    switch (argc) {")
+    out.append("    switch (argc * 8 + (size_t)fixed) {")
     for argc in range(1, 9):
-        out.append(f"    case {argc}:")
-        out.append(f"        return ffi_variadic_argc{argc}(function, "
-                   "key, args, result);")
+        for fixed in range(1, min(argc, 6) + 1):
+            out.append(f"    case {argc * 8 + fixed}:")
+            out.append(f"        return ffi_variadic_a{argc}f{fixed}"
+                       "(function, key, args, result);")
     out.append("    default:")
     out.append("        return 0;")
     out.append("    }")
