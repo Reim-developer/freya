@@ -2,12 +2,30 @@
 
 ## Diagnostics
 
-Diagnostics have the form
-`file:line:column: error[CODE]: message`. Codes are stable:
-`E0001` unknown name (with a did-you-mean suggestion when a
-close name is in scope), `E0002` type mismatch, `E0003`
-argument error, `E0004` syntax error, `E0005` sandbox
-capability denial, and `E0000` for other errors. The
+Diagnostics start with the stable header
+`file:line:column: error[CODE]: message`, followed by the
+offending source line with a caret span under the exact
+bytes the diagnostic points at, a label after the carets
+when one applies, and a `= help:` line for suggestions.
+The rendering is Rust-style:
+
+```text
+main.frey:3:8: error[E0001]: unknown variable 'cuont'; did you mean 'count'?
+  |
+3 |     print(cuont)
+  |           ^^^^^ not found in this scope
+  = help: did you mean 'count'?
+```
+
+Codes are stable: `E0001` unknown name, `E0002` type
+mismatch, `E0003` argument error, `E0004` syntax error,
+`E0005` sandbox capability denial, and `E0000` for other
+errors. Did-you-mean suggestions cover unknown variables,
+functions, types, struct fields, enum variants, and
+`std.` functions when a close name exists. Tabs in the
+source line expand to four-column tab stops so the carets
+align, and a very long line is windowed around the span
+instead of printed whole. The
 whole program, across every imported module, is parsed and
 type-checked before execution. Any parse or type error prevents
 the program from running at all, including `print` statements that

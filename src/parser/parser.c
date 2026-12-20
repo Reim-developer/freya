@@ -7,7 +7,8 @@
 
 void freya_parser_error_at(Parser *parser, FreyaSpan span, const char *message) {
     if (!parser->failed) {
-        freya_diag_add(parser->arena, parser->diags, span, "%s", message);
+        freya_diag_add_ex(parser->arena, parser->diags, span, message,
+                          NULL, "%s", message);
     }
     parser->failed = 1;
 }
@@ -18,9 +19,12 @@ const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
         return advance(parser);
     }
     if (!parser->failed) {
-        freya_diag_add(parser->arena, parser->diags, peek(parser)->span,
-                       "expected %s, found %s", what,
-                       freya_token_kind_name(peek(parser)->kind));
+        char label[160];
+        snprintf(label, sizeof label, "expected %s", what);
+        freya_diag_add_ex(parser->arena, parser->diags,
+                          peek(parser)->span, label, NULL,
+                          "expected %s, found %s", what,
+                          freya_token_kind_name(peek(parser)->kind));
     }
     parser->failed = 1;
     return peek(parser);
@@ -99,9 +103,13 @@ void freya_parser_expect_statement_end(Parser *parser) {
         return;
     }
     if (!parser->failed) {
-        freya_diag_add(parser->arena, parser->diags, peek(parser)->span,
-                       "expected a newline after the statement, found %s",
-                       freya_token_kind_name(peek(parser)->kind));
+        freya_diag_add_ex(parser->arena, parser->diags,
+                          peek(parser)->span,
+                          "expected a newline after the statement",
+                          NULL,
+                          "expected a newline after the statement, "
+                          "found %s",
+                          freya_token_kind_name(peek(parser)->kind));
     }
     parser->failed = 1;
 }

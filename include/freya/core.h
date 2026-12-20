@@ -192,22 +192,58 @@ void *freya_vec_get(const FreyaVec *vec, size_t index);
         *slot_ = (value);                                                      \
     } while (0)
 
-/* Diagnostics: user-facing errors with source locations. */
+/* Diagnostics: user-facing errors with source locations.
+ * Rendering is Rust-style: the stable one-line header
+ * "file:line:column: error[CODE]: message" comes first, then,
+ * when the source text for the file is registered with the
+ * list, the offending source line with a caret span under it,
+ * an optional label after the carets, and an optional help
+ * line ("= help: ...", which is where did-you-mean
+ * suggestions live). The lexer registers every source it
+ * lexes, so parse, check, and runtime diagnostics for a
+ * loaded program all render with carets; a diagnostic whose
+ * source was never registered renders as the header alone. */
 typedef struct {
     FreyaSpan span;
     const char *file; /* defining module path, or NULL */
     char *message;
     const char *code; /* stable error code, e.g. "E0001" */
+    char *label;      /* text after the caret span, or NULL */
+    char *help;       /* suggestion line, or NULL */
 } FreyaDiag;
 
+/* One registered source text, keyed by file path (NULL keys
+   the anonymous source of a bare lex/parse/check call). The
+   text is an arena copy, so it outlives the caller's buffer. */
 typedef struct {
-    FreyaVec items; /* FreyaDiag */
+    const char *file;
+    const char *text;
+    size_t length;
+} FreyaDiagSource;
+
+typedef struct {
+    FreyaVec items;   /* FreyaDiag */
+    FreyaVec sources; /* FreyaDiagSource */
     const char *current_file; /* stamped onto new diagnostics */
 } FreyaDiagList;
 
 void freya_diag_init(FreyaDiagList *list);
+/* Registers source text for caret rendering under file (NULL
+   for the anonymous source). Registering the same file again
+   replaces its text, so a REPL re-lexing one name renders the
+   latest input. */
+void freya_diag_add_source(FreyaArena *arena, FreyaDiagList *list,
+                           const char *file, const char *source,
+                           size_t length);
 void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
                     const char *format, ...);
+/* freya_diag_add with an explicit caret label and help line;
+   either may be NULL. A "; did you mean 'x'?" tail in the
+   formatted message also becomes the help line when help is
+   NULL, so existing suggestion messages render both ways. */
+void freya_diag_add_ex(FreyaArena *arena, FreyaDiagList *list,
+                       FreyaSpan span, const char *label,
+                       const char *help, const char *format, ...);
 int freya_diag_has_errors(const FreyaDiagList *list);
 void freya_diag_print(const FreyaDiagList *list, const char *file_name,
                       FILE *out);

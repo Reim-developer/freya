@@ -547,6 +547,11 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
     lx.line_start = 0;
     lx.diags = diags;
     lx.interp_count = 0;
+    /* Register the source so every diagnostic for this file
+       (lex, parse, check, runtime) renders with a caret span.
+       The loader stamps current_file before lexing. */
+    freya_diag_add_source(arena, diags, diags->current_file, source,
+                          length);
     freya_vec_init(&lx.tokens, sizeof(FreyaToken));
 
     if (!freya_source_is_clean(source, length, &bad_offset)) {

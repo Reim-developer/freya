@@ -415,8 +415,34 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                            "std function '%s' is not generic", name);
     }
     if (signature == NULL) {
-        freya_checker_diag(checker, expr->span,
-                           "unknown std function 'std.%s'", name);
+        const char *names[128];
+        size_t name_count =
+            sizeof STD_SIGNATURES / sizeof STD_SIGNATURES[0];
+        const char *suggestion;
+        size_t k;
+        if (name_count > 128) {
+            name_count = 128;
+        }
+        for (k = 0; k < name_count; k++) {
+            names[k] = STD_SIGNATURES[k].name;
+        }
+        suggestion =
+            freya_checker_suggest_candidate(name, names, name_count);
+        if (suggestion != NULL) {
+            char help[192];
+            snprintf(help, sizeof help, "did you mean 'std.%s'?",
+                     suggestion);
+            freya_checker_diag_ex(
+                checker, expr->span, "no such std function", help,
+                "unknown std function 'std.%s'; did you mean "
+                "'std.%s'?",
+                name, suggestion);
+        } else {
+            freya_checker_diag_ex(checker, expr->span,
+                                  "no such std function", NULL,
+                                  "unknown std function 'std.%s'",
+                                  name);
+        }
         for (i = 0; i < expr->args.count; i++) {
             freya_checker_check_expr(
                 checker, *(FreyaExpr **)freya_vec_get(&expr->args, i),

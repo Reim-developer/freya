@@ -46,8 +46,21 @@ FreyaType *freya_checker_make_type(FreyaChecker *checker, FreyaTypeKind kind,
 FreyaType *freya_checker_error_type(FreyaChecker *checker, FreyaSpan span);
 const char *freya_checker_suggest_name(FreyaChecker *checker,
                                        const char *name);
+/* Closest candidate within edit distance 2, or NULL: the
+   did-you-mean engine behind unknown variable, function,
+   type, field, variant, and std function diagnostics. */
+const char *freya_checker_suggest_candidate(
+    const char *name, const char *const *candidates, size_t count);
+/* Closest declared type name (struct, enum, trait, alias, or
+   builtin), or NULL. */
+const char *freya_checker_suggest_type(FreyaChecker *checker,
+                                       const char *name);
 void freya_checker_diag(FreyaChecker *checker, FreyaSpan span,
                         const char *format, ...);
+/* freya_checker_diag with a caret label and help line. */
+void freya_checker_diag_ex(FreyaChecker *checker, FreyaSpan span,
+                           const char *label, const char *help,
+                           const char *format, ...);
 const FreyaFunction *freya_checker_find_function(const FreyaChecker *checker,
                                                  const char *name);
 const FreyaStructDecl *freya_checker_find_struct(const FreyaChecker *checker,
