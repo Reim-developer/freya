@@ -661,9 +661,11 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                     (char *)freya_xrealloc(NULL, 1);
                 state->request.body[0] = '\0';
                 state->request.accept_encoding =
-                    (char *)freya_xrealloc(NULL, 17);
+                    (char *)freya_xrealloc(
+                        NULL, sizeof "gzip, deflate, br");
                 memcpy(state->request.accept_encoding,
-                       "gzip, deflate, br", 17);
+                       "gzip, deflate, br",
+                       sizeof "gzip, deflate, br");
                 if (ca.string->length > 0) {
                     state->request.ca_pem = (char *)freya_xrealloc(
                         NULL, ca.string->length + 1);

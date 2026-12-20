@@ -483,7 +483,7 @@ test "reflect native stub":
 end
 
 test "https response header helpers":
-	let response: https.HttpResponse = https.HttpResponse { status: 404, headers: ["X-Tag: one", "Content-Type: text/plain", "X-Tag: two"], body: "missing" }
+	let response: https.HttpResponse = https.HttpResponse { status: 404, headers: ["X-Tag: one", "Content-Type: text/plain", "X-Tag: two"], body: "missing", cookies: [], version: "HTTP/1.1" }
 	assert_eq(response.status, 404)
 	assert_eq(response.body, "missing")
 	assert_eq(https.header(response, "x-tag").unwrap_or("none"), "two")
