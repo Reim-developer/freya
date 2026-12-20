@@ -436,6 +436,7 @@ cc_library(
     srcs = [
         "src/tools/debug.c",
         "src/tools/format.c",
+        "src/tools/lsp.c",
         "src/tools/pkg.c",
         "src/tools/repl.c",
     ],
@@ -453,6 +454,7 @@ cc_library(
         ":freya_loader",
         ":freya_runtime",
         ":freya_vm",
+        "@yyjson",
     ],
 )
 
@@ -750,6 +752,15 @@ py_test(
         "README.md",
     ] + glob(["docs/**/*.md"]),
     main = "tests/docs_check.py",
+)
+
+# Real LSP client harness over stdio.
+py_test(
+    name = "lsp_harness",
+    srcs = ["tests/lsp_harness.py"],
+    args = ["$(rootpath :freya)"],
+    data = [":freya"],
+    main = "tests/lsp_harness.py",
 )
 
 # The standard library's native test program, run from a foreign

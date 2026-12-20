@@ -34,6 +34,7 @@ static void print_usage(FILE *out) {
           "       freya repl\n"
           "       freya debug <file.frey>\n"
           "       freya pkg <init|add|install|vendor>\n"
+          "       freya lsp\n"
           "       freya --help\n"
           "       freya --version\n",
           out);
@@ -248,6 +249,9 @@ int main(int argc, char **argv) {
     }
     if (argc == 3 && strcmp(argv[1], "debug") == 0) {
         return freya_debug_command(argv[2], stdin, stdout, stderr);
+    }
+    if (argc == 2 && strcmp(argv[1], "lsp") == 0) {
+        return freya_lsp_command(stdin, stdout, stderr);
     }
     if (argc >= 2 && strcmp(argv[1], "pkg") == 0) {
         return freya_pkg_command(argc, argv, stdout, stderr);
