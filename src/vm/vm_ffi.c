@@ -192,8 +192,10 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
     FreyaFfiSlot out;
     FreyaValue args[6];
     size_t i;
+#if !defined(_WIN32)
     size_t int_index = 0;
     size_t float_index = 0;
+#endif
     size_t diags_before;
     FreyaValue result;
     memset(&out, 0, sizeof out);
