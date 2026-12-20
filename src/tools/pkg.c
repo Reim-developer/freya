@@ -266,7 +266,12 @@ static int version_satisfies(const char *version,
 
 static int directory_exists(const char *path) {
     struct stat info;
+#if defined(_WIN32)
+    return stat(path, &info) == 0 &&
+           (info.st_mode & _S_IFDIR) != 0;
+#else
     return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+#endif
 }
 
 static int make_dir(const char *path) {
