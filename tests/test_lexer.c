@@ -354,7 +354,7 @@ static void test_diagnostic_position_with_any_newlines(void) {
         result = run_source(source);
         TEST_ASSERT_EQUAL_INT(1, result.status);
         TEST_ASSERT_NOT_NULL(
-            strstr(result.diagnostics, "test.frey:2:11: error:"));
+            strstr(result.diagnostics, "test.frey:2:11: error["));
     }
 }
 

@@ -197,6 +197,25 @@ void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
     diag.span = span;
     diag.file = list->current_file;
     diag.message = freya_arena_strdup(arena, buffer);
+    /* Stable error codes by class; see docs/reference/errors.md. */
+    if (strstr(buffer, "unknown") != NULL ||
+        strstr(buffer, "no function") != NULL ||
+        strstr(buffer, "no such") != NULL) {
+        diag.code = "E0001";
+    } else if (strstr(buffer, "type mismatch") != NULL ||
+               strstr(buffer, "expected") != NULL) {
+        diag.code = "E0002";
+    } else if (strstr(buffer, "argument") != NULL) {
+        diag.code = "E0003";
+    } else if (strstr(buffer, "capability") != NULL ||
+               strstr(buffer, "sandbox") != NULL) {
+        diag.code = "E0005";
+    } else if (strstr(buffer, "unexpected") != NULL ||
+               strstr(buffer, "expected '") != NULL) {
+        diag.code = "E0004";
+    } else {
+        diag.code = "E0000";
+    }
     FREYA_VEC_PUSH(arena, &list->items, FreyaDiag, diag);
 }
 
@@ -210,10 +229,12 @@ void freya_diag_print(const FreyaDiagList *list, const char *file_name,
     for (i = 0; i < list->items.count; i++) {
         const FreyaDiag *diag =
             (const FreyaDiag *)freya_vec_get(&list->items, i);
-        fprintf(out, "%s:%zu:%zu: error: %s\n",
+        fprintf(out, "%s:%zu:%zu: error[%s]: %s\n",
                 diag->file != NULL ? diag->file : file_name,
                 diag->span.line,
-                diag->span.column, diag->message);
+                diag->span.column,
+                diag->code == NULL ? "E0000" : diag->code,
+                diag->message);
     }
 }
 

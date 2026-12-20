@@ -197,6 +197,7 @@ typedef struct {
     FreyaSpan span;
     const char *file; /* defining module path, or NULL */
     char *message;
+    const char *code; /* stable error code, e.g. "E0001" */
 } FreyaDiag;
 
 typedef struct {

@@ -44,6 +44,8 @@ typedef struct {
 FreyaType *freya_checker_make_type(FreyaChecker *checker, FreyaTypeKind kind,
                                    FreyaSpan span);
 FreyaType *freya_checker_error_type(FreyaChecker *checker, FreyaSpan span);
+const char *freya_checker_suggest_name(FreyaChecker *checker,
+                                       const char *name);
 void freya_checker_diag(FreyaChecker *checker, FreyaSpan span,
                         const char *format, ...);
 const FreyaFunction *freya_checker_find_function(const FreyaChecker *checker,
