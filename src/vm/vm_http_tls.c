@@ -146,9 +146,20 @@ static int tls_bio_send(void *context, const unsigned char *data,
         return sent ? (int)length : MBEDTLS_ERR_NET_SEND_FAILED;
     }
     {
-        int sent = freya_net_send(tls->conn->sock,
-                                  (const char *)data, length);
+        int sent;
+        if (!freya_http_conn_arm_timeout(tls->conn)) {
+            return MBEDTLS_ERR_NET_SEND_FAILED;
+        }
+        sent = freya_net_send(tls->conn->sock,
+                              (const char *)data, length);
         if (sent < 0) {
+            if (tls->conn->timed_out == 0 &&
+                freya_http_deadline_passed(&tls->conn->timing)) {
+                tls->conn->timed_out = 2;
+            } else if (tls->conn->timed_out == 0 &&
+                       freya_net_last_timed_out()) {
+                tls->conn->timed_out = 1;
+            }
             return MBEDTLS_ERR_NET_SEND_FAILED;
         }
         return sent;
@@ -170,7 +181,17 @@ static int tls_bio_recv(void *context, unsigned char *data,
     } else if (tls->through_proxy) {
         got = freya_http_tls_recv(conn->tls, (char *)data, length);
     } else {
+        if (!freya_http_conn_arm_timeout(conn)) {
+            return MBEDTLS_ERR_NET_RECV_FAILED;
+        }
         got = freya_net_recv(conn->sock, (char *)data, length);
+        if (got < 0 && conn->timed_out == 0) {
+            if (freya_http_deadline_passed(&conn->timing)) {
+                conn->timed_out = 2;
+            } else if (freya_net_last_timed_out()) {
+                conn->timed_out = 1;
+            }
+        }
     }
     if (got < 0) {
         return MBEDTLS_ERR_NET_RECV_FAILED;
@@ -273,6 +294,9 @@ FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
                          "https certificate verification failed: %s",
                          verify);
                 *error_out = freya_http_dup_error(buffer);
+            } else if (conn->timed_out != 0) {
+                *error_out = freya_http_dup_error(
+                    freya_http_timeout_message(conn->timed_out));
             } else {
                 *error_out = tls_error("https handshake failed",
                                        code);

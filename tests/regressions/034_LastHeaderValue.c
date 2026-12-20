@@ -33,7 +33,7 @@ void test_regression_034_last_header_value(void) {
              ".unwrap_or(\"ERR\"))\n"
              "\tprint(std.http_request(\"GET\", "
              "\"http://127.0.0.1:%d/b\", [], \"\", 10, false, "
-             "\"\", \"\", \"\", \"\", false)"
+             "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
              ".unwrap_or(\"ERR\"))\n"
              "end\n",
              server.port, server.port);

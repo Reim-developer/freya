@@ -211,9 +211,11 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
 /* Widest std signature: std.http_request carries its whole
    explicit policy (method, URL, headers, body, redirect and
    downgrade policy, CA bundle, proxy and credentials, env
-   opt-in) as positional arguments; the typed surface in
-   std/https.typed.frey gives them names and defaults. */
-#define FREYA_STD_MAX_PARAMS 11
+   opt-in, timeouts, HTTP version, content encoding, client
+   certificate, cookie jar) as positional arguments; the
+   typed surface in std/https.typed.frey gives them names
+   and defaults. */
+#define FREYA_STD_MAX_PARAMS 20
 
 typedef struct {
     const char *name;
@@ -322,30 +324,41 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_STRING, 0, 0}, 0},
     {"async_https_get_ca", FREYA_STD_ASYNC_HTTPS_GET_CA, 2,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0},
-    {"http_request", FREYA_STD_HTTP_REQUEST, 11,
+    {"http_request", FREYA_STD_HTTP_REQUEST, 20,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
       FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL},
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
+      FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY},
      0},
-    {"async_http_request", FREYA_STD_ASYNC_HTTP_REQUEST, 11,
+    {"async_http_request", FREYA_STD_ASYNC_HTTP_REQUEST, 20,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
       FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL},
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
+      FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY},
      0},
-    {"http_request_full", FREYA_STD_HTTP_REQUEST_FULL, 11,
+    {"http_request_full", FREYA_STD_HTTP_REQUEST_FULL, 20,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
       FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL},
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
+      FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY},
      0},
-    {"async_http_request_full", FREYA_STD_ASYNC_HTTP_REQUEST_FULL,
-     11,
+    {"async_http_request_full", FREYA_STD_ASYNC_HTTP_REQUEST_FULL, 20,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
       FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL},
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
+      FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY},
      0},
 };
 
@@ -382,6 +395,17 @@ static FreyaType *std_http_full_type(FreyaChecker *checker,
                                            span));
     FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
                    headers);
+    FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                   freya_checker_make_type(checker,
+                                           FREYA_TYPE_STRING, span));
+    {
+        FreyaType *cookies =
+            freya_checker_make_type(checker, FREYA_TYPE_ARRAY, span);
+        cookies->elem =
+            freya_checker_make_type(checker, FREYA_TYPE_STRING, span);
+        FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                       cookies);
+    }
     FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
                    freya_checker_make_type(checker,
                                            FREYA_TYPE_STRING, span));
@@ -475,7 +499,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                  signature->id == FREYA_STD_HTTP_REQUEST_FULL ||
                  signature->id ==
                      FREYA_STD_ASYNC_HTTP_REQUEST_FULL) &&
-                i == 2) {
+                (i == 2 || i == 19)) {
                 param->elem = freya_checker_make_type(
                     checker, FREYA_TYPE_STRING, expr->span);
             }

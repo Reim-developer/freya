@@ -455,7 +455,7 @@ static void *file_read_main(void *argument) {
 typedef struct {
     FreyaMutex mutex;
     int done;
-    int full; /* Ok((status, headers, body)) when set */
+    int full; /* Ok((status, headers, body, cookies, version)) */
     FreyaHttpRequest request;
     FreyaHttpResult result;
 } HttpsState;
@@ -618,8 +618,8 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         if (aux.kind == FREYA_TYPE_ARRAY) {
             /* First poll starts the worker. Aux is [url, ca]
                for the legacy GET forms (an empty ca string
-               means system roots), the eleven http_request
-               arguments, or those eleven plus a trailing
+               means system roots), the twenty http_request
+               arguments, or those twenty plus a trailing
                full-result flag. */
             FreyaThread thread;
             const char *error = NULL;
@@ -660,6 +660,10 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                 state->request.body =
                     (char *)freya_xrealloc(NULL, 1);
                 state->request.body[0] = '\0';
+                state->request.accept_encoding =
+                    (char *)freya_xrealloc(NULL, 17);
+                memcpy(state->request.accept_encoding,
+                       "gzip, deflate, br", 17);
                 if (ca.string->length > 0) {
                     state->request.ca_pem = (char *)freya_xrealloc(
                         NULL, ca.string->length + 1);
@@ -668,8 +672,8 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                 }
             } else if (!freya_http_request_from_values(
                            aux.array->items,
-                           aux.array->length == 12
-                               ? 11
+                           aux.array->length == 21
+                               ? 20
                                : aux.array->length,
                            &state->request, &error)) {
                 FreyaValue message =
@@ -684,7 +688,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                 freya_value_release(aux);
                 return 1;
             }
-            state->full = aux.array->length == 12;
+            state->full = aux.array->length == 21;
             future.array->items[FUT_AUX] = freya_value_ptr(state);
             freya_value_release(aux);
             if (!freya_thread_start(&thread, https_get_main, state)) {

@@ -19,7 +19,11 @@
 // explicit proxy_username and proxy_password arguments,
 // never part of a URL; HTTP proxies answer Basic and Digest
 // challenges with them, SOCKS5 uses username/password
-// authentication.
+// authentication. Timeouts, HTTP version, content
+// encoding, the client certificate, and the cookie jar are
+// explicit arguments with the defaults documented on
+// request; nothing is persisted or negotiated implicitly
+// beyond the version and encoding the caller accepted.
 
 // The redirect budget request and request_async use when the
 // caller does not name one. Zero disables following: the 3xx
@@ -61,48 +65,69 @@ end
 // otherwise applies to every TLS layer (proxy and origin).
 // proxy_url is "" for no explicit proxy; use_env_proxy opts
 // into HTTP_PROXY, HTTPS_PROXY, ALL_PROXY, and NO_PROXY when
-// no explicit proxy is named.
-pub function request(method: string, url: string, headers: string[], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false) -> Result<string, string>:
-	return std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy)
+// no explicit proxy is named. connect_timeout_ms bounds
+// establishing each connection, read_timeout_ms bounds
+// inactivity while sending and receiving, and
+// total_timeout_ms bounds the whole request including
+// redirects (0 disables the total deadline).
+// http_version is "auto" (HTTP/2 over ALPN for https,
+// HTTP/1.1 for http), "1.1", or "2" (required: ALPN for
+// https, prior knowledge for http, never a silent
+// downgrade). accept_encoding lists the content codings
+// the caller accepts; the response body is returned
+// decoded, and a coding outside the list is an error.
+// client_cert_pem and client_key_pem present a client
+// certificate to the origin for mTLS (never to a proxy).
+// The cookie jar is opt-in: with use_cookie_jar, cookie_jar
+// entries are sent where they match and request_full
+// returns the updated jar in the response cookies field;
+// the caller owns persistence.
+pub function request(method: string, url: string, headers: string[], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "", use_cookie_jar: bool = false, cookie_jar: string[] = []) -> Result<string, string>:
+	return std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar)
 end
 
 // Async form of request: the whole redirect chain runs off
 // the event loop and the future completes with the same
 // Result.
-pub async function request_async(method: string, url: string, headers: string[], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false) -> Future<Result<string, string>>:
-	return await std.async_http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy)
+pub async function request_async(method: string, url: string, headers: string[], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "", use_cookie_jar: bool = false, cookie_jar: string[] = []) -> Future<Result<string, string>>:
+	return await std.async_http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar)
 end
 
 // GET with redirect following and the same explicit policy
 // arguments as request, for the common fetch-a-URL case.
-pub function get_follow(url: string, max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false) -> Result<string, string>:
-	return request("GET", url, [], max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username, proxy_password: proxy_password, use_env_proxy: use_env_proxy)
+pub function get_follow(url: string, max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "", use_cookie_jar: bool = false, cookie_jar: string[] = []) -> Result<string, string>:
+	return request("GET", url, [], max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username, proxy_password: proxy_password, use_env_proxy: use_env_proxy, connect_timeout_ms: connect_timeout_ms, read_timeout_ms: read_timeout_ms, total_timeout_ms: total_timeout_ms, http_version: http_version, accept_encoding: accept_encoding, client_cert_pem: client_cert_pem, client_key_pem: client_key_pem, use_cookie_jar: use_cookie_jar, cookie_jar: cookie_jar)
 end
 
 // Async form of get_follow.
-pub async function get_follow_async(url: string, max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false) -> Future<Result<string, string>>:
-	return await request_async("GET", url, [], max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username, proxy_password: proxy_password, use_env_proxy: use_env_proxy)
+pub async function get_follow_async(url: string, max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "", use_cookie_jar: bool = false, cookie_jar: string[] = []) -> Future<Result<string, string>>:
+	return await request_async("GET", url, [], max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username, proxy_password: proxy_password, use_env_proxy: use_env_proxy, connect_timeout_ms: connect_timeout_ms, read_timeout_ms: read_timeout_ms, total_timeout_ms: total_timeout_ms, http_version: http_version, accept_encoding: accept_encoding, client_cert_pem: client_cert_pem, client_key_pem: client_key_pem, use_cookie_jar: use_cookie_jar, cookie_jar: cookie_jar)
 end
 
 // The final response as typed values: the status code, the
 // response headers as "Name: value" lines in wire order
-// (duplicates preserved), and the body. request_full returns
-// this; request returns the body alone.
+// (duplicates preserved), the decoded body, the updated
+// cookie jar entries (empty unless the jar was opted in),
+// and the negotiated protocol, "HTTP/1.1" or "HTTP/2".
+// request_full returns this; request returns the body
+// alone.
 pub struct HttpResponse:
 	status: int
 	headers: string[]
 	body: string
+	cookies: string[]
+	version: string
 end
 
 // One request with the same explicit policy arguments as
 // request, returning the full final response. A final 404
 // is Ok with status 404, like any other final response;
 // only transport, policy, and protocol failures are Err.
-pub function request_full(method: string, url: string, headers: string[], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false) -> Result<HttpResponse, string>:
-	match std.http_request_full(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy):
+pub function request_full(method: string, url: string, headers: string[], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "", use_cookie_jar: bool = false, cookie_jar: string[] = []) -> Result<HttpResponse, string>:
+	match std.http_request_full(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar):
 		Ok(parts):
-			let (status: int, response_headers: string[], response_body: string) = parts
-			return Ok(HttpResponse { status: status, headers: response_headers, body: response_body })
+			let (status: int, response_headers: string[], response_body: string, response_cookies: string[], response_version: string) = parts
+			return Ok(HttpResponse { status: status, headers: response_headers, body: response_body, cookies: response_cookies, version: response_version })
 		end
 		Err(message):
 			return Err(message)
@@ -111,11 +136,11 @@ pub function request_full(method: string, url: string, headers: string[], body: 
 end
 
 // Async form of request_full.
-pub async function request_full_async(method: string, url: string, headers: string[], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false) -> Future<Result<HttpResponse, string>>:
-	match await std.async_http_request_full(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy):
+pub async function request_full_async(method: string, url: string, headers: string[], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "", use_cookie_jar: bool = false, cookie_jar: string[] = []) -> Future<Result<HttpResponse, string>>:
+	match await std.async_http_request_full(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar):
 		Ok(parts):
-			let (status: int, response_headers: string[], response_body: string) = parts
-			return Ok(HttpResponse { status: status, headers: response_headers, body: response_body })
+			let (status: int, response_headers: string[], response_body: string, response_cookies: string[], response_version: string) = parts
+			return Ok(HttpResponse { status: status, headers: response_headers, body: response_body, cookies: response_cookies, version: response_version })
 		end
 		Err(message):
 			return Err(message)

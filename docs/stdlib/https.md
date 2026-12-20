@@ -21,9 +21,9 @@ import "std/https" as https
 | `std.https_get_ca(url, ca_pem)` | `Result<string, string>` | GET an `https://` URL verified against an explicit CA bundle in PEM form. |
 | `std.async_https_get(url)` | `Future<Result<string, string>>` | Async form of `std.https_get`; the fetch runs off the event loop. |
 | `std.async_https_get_ca(url, ca_pem)` | `Future<Result<string, string>>` | Async form of `std.https_get_ca`. |
-| `std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy)` | `Result<string, string>` | One request with explicit redirect and proxy policy; see below. |
+| `std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar)` | `Result<string, string>` | One request with explicit redirect and proxy policy; see below. |
 | `std.async_http_request(...)` | `Future<Result<string, string>>` | Async form of `std.http_request` with the same arguments; the whole redirect chain runs off the event loop. |
-| `std.http_request_full(...)` | `Result<(int, string[], string), string>` | The same arguments as `std.http_request`; `Ok` is `(status, headers, body)` for the final response. |
+| `std.http_request_full(...)` | `Result<(int, string[], string, string[], string), string>` | The same arguments as `std.http_request`; `Ok` is `(status, headers, body, cookies, version)` for the final response. |
 | `std.async_http_request_full(...)` | `Future<Result<(int, string[], string), string>>` | Async form of `std.http_request_full`. |
 
 The typed import surface, imported as `std/https`, exposes
@@ -31,8 +31,8 @@ The typed import surface, imported as `std/https`, exposes
 forms, plus `request`, `request_async`, `get_follow`, and
 `get_follow_async`, whose policy arguments have names and
 defaults. `request_full` and `request_full_async` return an
-`https.HttpResponse` struct with `status`, `headers`, and
-`body` fields; `https.header(response, name)` returns the
+`https.HttpResponse` struct with `status`, `headers`, `body`,
+`cookies`, and `version` fields; `https.header(response, name)` returns the
 last value of a response header as an `Option<string>`, and
 `https.headers_all(response, name)` returns every value in
 wire order. `https.DEFAULT_MAX_REDIRECTS` is the default
@@ -91,8 +91,14 @@ verify detail in the message.
 - Chunked transfer encoding is decoded and `Content-Length` is
   honored. Interim 1xx responses are skipped. `HEAD`, 204, and
   304 responses have an empty body. The response is capped at
-  64 MiB and the socket times out after 30 seconds of
-  inactivity; both are `Err`.
+  64 MiB. Timeouts are explicit arguments:
+  `connect_timeout_ms` bounds establishing each connection,
+  `read_timeout_ms` bounds inactivity while sending and
+  receiving, and `total_timeout_ms` bounds the whole request
+  including redirects and proxy negotiation; 0 selects the
+  30 second default for connect and read and disables the
+  total deadline. A timeout is `Err` naming which deadline
+  fired. Values are capped at 600000 milliseconds.
 - A peer that aborts mid-handshake or mid-response is `Err`,
   never a process exit.
 - The client is HTTP/1.1 only; there is no HTTP/2. It sends

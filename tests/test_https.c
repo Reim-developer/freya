@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -172,7 +173,23 @@ typedef struct {
     int socks_method_reply;
     int socks_auth_status;
     int socks_reply_code;
+    /* Timeout modes: delay before the plain response, or
+       trickle it one byte at a time so read inactivity
+       never fires but a total deadline must. */
+    int response_delay_ms;
+    int trickle;
 } TestServer;
+
+static void test_sleep_ms(int ms) {
+#if defined(_WIN32)
+    Sleep((DWORD)ms);
+#else
+    struct timespec delay;
+    delay.tv_sec = ms / 1000;
+    delay.tv_nsec = (long)(ms % 1000) * 1000000L;
+    nanosleep(&delay, NULL);
+#endif
+}
 
 static void capture_request(TestServer *server, const char *data,
                             size_t length) {
@@ -519,6 +536,19 @@ static void serve_one_plain(TestServer *server, TestSocket client,
     capture_request(server, "\n=====\n", 7);
     if (server->responses != NULL) {
         response = server->responses[index];
+    }
+    if (server->response_delay_ms > 0) {
+        test_sleep_ms(server->response_delay_ms);
+    }
+    if (server->trickle) {
+        size_t i;
+        for (i = 0; response[i] != '\0'; i++) {
+            if (!test_send_all(client, response + i, 1)) {
+                return;
+            }
+            test_sleep_ms(30);
+        }
+        return;
     }
     test_send_all(client, response, strlen(response));
 }
@@ -1095,7 +1125,7 @@ static RunResult run_redirect(const char *method, const char *path,
              "function main() -> void:\n"
              "\tmatch std.http_request(\"%s\", "
              "\"http://127.0.0.1:%d%s\", %s, \"%s\", %d, false, "
-             "\"\", \"\", \"\", \"\", false):\n"
+             "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tOk(body):\n"
              "\t\t\tprint(body)\n"
              "\t\tend\n"
@@ -1138,7 +1168,7 @@ static void test_redirect_chain_relative_and_absolute(void) {
              "function main() -> void:\n"
              "\tprint(std.http_request(\"GET\", "
              "\"http://127.0.0.1:%d/a/b/start\", [], \"\", 10, "
-             "false, \"\", \"\", \"\", \"\", false)"
+             "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
              ".unwrap_or(\"ERR\"))\n"
              "end\n",
              running.server.port);
@@ -1245,7 +1275,7 @@ static void test_redirect_cross_host_strips_credentials(void) {
              "\"http://127.0.0.1:%d/start\", "
              "[\"Authorization: Bearer secret\", "
              "\"Cookie: session=abc\", \"X-Test: yes\"], \"\", 10, "
-             "false, \"\", \"\", \"\", \"\", false)"
+             "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
              ".unwrap_or(\"ERR\"))\n"
              "end\n",
              running.server.port);
@@ -1278,7 +1308,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
                  "function main() -> void:\n"
                  "\tmatch std.http_request(\"GET\", "
                  "\"http://127.0.0.1:%d/loop\", [], \"\", 10, "
-                 "false, \"\", \"\", \"\", \"\", false):\n"
+                 "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -1309,7 +1339,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
                  "function main() -> void:\n"
                  "\tmatch std.http_request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 1, false, "
-                 "\"\", \"\", \"\", \"\", false):\n"
+                 "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -1338,7 +1368,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
                  "function main() -> void:\n"
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 0, false, "
-                 "\"\", \"\", \"\", \"\", false)"
+                 "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
                  ".unwrap_or(\"ERR\"))\n"
                  "end\n",
                  running.server.port);
@@ -1362,7 +1392,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
                  "function main() -> void:\n"
                  "\tmatch std.http_request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 10, "
-                 "false, \"\", \"\", \"\", \"\", false):\n"
+                 "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -1411,7 +1441,7 @@ static void test_redirect_downgrade_policy(void) {
                  "\tlet ca: string = \"%s\"\n"
                  "\tmatch std.http_request(\"GET\", "
                  "\"https://localhost:%d/start\", [], \"\", 10, %s, "
-                 "ca, \"\", \"\", \"\", false):\n"
+                 "ca, \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(body)\n"
                  "\t\tend\n"
@@ -1449,7 +1479,7 @@ static void test_proxy_plain_and_auth(void) {
              "\tprint(std.http_request(\"GET\", "
              "\"http://example.invalid:8080/path?q=1\", [], \"\", "
              "10, false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
-             "\"secret\", false).unwrap_or(\"ERR\"))\n"
+             "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
              "end\n",
              proxy.server.port);
     result = run_source(source);
@@ -1486,7 +1516,7 @@ static void test_proxy_auth_failure_407(void) {
                  "\tmatch std.http_request(\"GET\", "
                  "\"http://example.invalid/\", [], \"\", 10, false, "
                  "\"\", \"http://127.0.0.1:%d\", \"alice\", "
-                 "\"wrong\", false):\n"
+                 "\"wrong\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -1516,7 +1546,7 @@ static void test_proxy_auth_failure_407(void) {
                  "\tmatch std.http_request(\"GET\", "
                  "\"https://example.invalid/\", [], \"\", 10, "
                  "false, \"\", \"http://127.0.0.1:%d\", \"\", \"\", "
-                 "false):\n"
+                 "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -1548,7 +1578,7 @@ static void test_proxy_connect_tls_tunnel(void) {
              "\tprint(std.http_request(\"GET\", "
              "\"https://localhost:%d/hello\", [], \"\", 10, false, "
              "ca, \"http://127.0.0.1:%d\", \"alice\", \"secret\", "
-             "false).unwrap_or(\"ERR\"))\n"
+             "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
              "end\n",
              ca, origin.server.port, proxy.server.port);
     result = run_source(source);
@@ -1616,7 +1646,7 @@ static void test_proxy_env_opt_in_and_no_proxy(void) {
                  "\tstd.env_set(\"no_proxy\", \"%s\")\n"
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://127.0.0.1:%d/\", [], \"\", 10, false, "
-                 "\"\", \"\", \"\", \"\", %s)"
+                 "\"\", \"\", \"\", \"\", %s, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
                  ".unwrap_or(\"ERR\"))\n"
                  "\tstd.env_set(\"HTTP_PROXY\", \"\")\n"
                  "\tstd.env_set(\"http_proxy\", \"\")\n"
@@ -1659,7 +1689,7 @@ static void test_async_http_request_redirect(void) {
              "\tlet result: Result<string, string> = await "
              "std.async_http_request(\"GET\", "
              "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
-             "\"\", \"\", \"\", \"\", false)\n"
+             "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])\n"
              "\treturn result.unwrap_or(\"ERR\")\n"
              "end\n"
              "function main() -> void:\n"
@@ -1680,39 +1710,39 @@ static void test_http_request_validation(void) {
         "function main() -> void:\n"
         "\tprint(std.http_request(\"BAD METHOD\", "
         "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
-        "\"\", \"\", false).is_err())\n"
+        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[\"Host: evil\"], \"\", 10, false, \"\", \"\", \"\", \"\", "
-        "false).is_err())\n"
+        "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[\"Proxy-Authorization: Basic x\"], \"\", 10, false, "
-        "\"\", \"\", \"\", \"\", false).is_err())\n"
+        "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", -1, false, \"\", \"\", \"\", \"\", false)"
+        "[], \"\", -1, false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
         ".is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", 101, false, \"\", \"\", \"\", \"\", false)"
+        "[], \"\", 101, false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
         ".is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", "
-        "\"http://user:pass@127.0.0.1:8080\", \"\", \"\", false)"
+        "\"http://user:pass@127.0.0.1:8080\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
         ".is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"gopher://127.0.0.1:70\", "
-        "\"\", \"\", false).is_err())\n"
+        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", "
-        "\"socks5://user:pass@127.0.0.1:1080\", \"\", \"\", false)"
+        "\"socks5://user:pass@127.0.0.1:1080\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
         ".is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"socks5h://127.0.0.1/path\", "
-        "\"\", \"\", false).is_err())\n"
+        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"http://127.0.0.1:8080\", "
-        "\"\", \"secret\", false).is_err())\n"
+        "\"\", \"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"127.0.0.1:8080\", \"\", "
-        "\"\", false).is_err())\n"
+        "\"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
@@ -1765,7 +1795,7 @@ static void test_explicit_proxy_precedence(void) {
              "\tprint(std.http_request(\"GET\", "
              "\"http://example.invalid/\", [], \"\", 10, "
              "false, \"\", \"http://127.0.0.1:%d\", \"\", "
-             "\"\", true).unwrap_or(\"ERR\"))\n"
+             "\"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
              "\tstd.env_set(\"NO_PROXY\", \"\")\n"
              "\tstd.env_set(\"no_proxy\", \"\")\n"
              "end\n",
@@ -1790,7 +1820,7 @@ static void test_env_proxy_userinfo_rejected(void) {
         "\tstd.env_set(\"no_proxy\", \"\")\n"
         "\tmatch std.http_request(\"GET\", "
         "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
-        "\"\", \"\", true):\n"
+        "\"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
         "\t\tOk(body):\n"
         "\t\t\tprint(\"unexpected ok\")\n"
         "\t\tend\n"
@@ -1826,10 +1856,10 @@ static void test_http_request_full_native(void) {
              "async function fetch() -> Future<string>:\n"
              "\tmatch await std.async_http_request_full(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
-             "\"\", \"\", \"\", false):\n"
+             "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tOk(parts):\n"
              "\t\t\tlet (status: int, headers: string[], "
-             "body: string) = parts\n"
+             "body: string, cookies: string[], version: string) = parts\n"
              "\t\t\treturn \"{status}:{body}\"\n"
              "\t\tend\n"
              "\t\tErr(message):\n"
@@ -1840,10 +1870,10 @@ static void test_http_request_full_native(void) {
              "function main() -> void:\n"
              "\tmatch std.http_request_full(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
-             "\"\", \"\", \"\", false):\n"
+             "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tOk(parts):\n"
              "\t\t\tlet (status: int, headers: string[], "
-             "body: string) = parts\n"
+             "body: string, cookies: string[], version: string) = parts\n"
              "\t\t\tprint(status)\n"
              "\t\t\tprint(len(headers))\n"
              "\t\t\tprint(headers[0])\n"
@@ -1892,7 +1922,7 @@ static void test_socks5h_remote_dns_auth(void) {
              "\tprint(std.http_request(\"GET\", "
              "\"http://example.invalid/path\", [], \"\", 10, false, "
              "\"\", \"socks5h://127.0.0.1:%d\", \"alice\", "
-             "\"secret\", false).unwrap_or(\"ERR\"))\n"
+             "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
              "end\n",
              proxy.server.port);
     result = run_source(source);
@@ -1934,7 +1964,7 @@ static void test_socks5_local_dns_tls(void) {
              "\tlet ca: string = \"%s\"\n"
              "\tprint(std.http_request(\"GET\", "
              "\"https://localhost:%d/hello\", [], \"\", 10, false, "
-             "ca, \"socks5://127.0.0.1:%d\", \"\", \"\", false)"
+             "ca, \"socks5://127.0.0.1:%d\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
              ".unwrap_or(\"ERR\"))\n"
              "end\n",
              ca, origin.server.port, proxy.server.port);
@@ -1986,7 +2016,7 @@ static void test_socks5_auth_failures(void) {
                  "\tmatch std.http_request(\"GET\", "
                  "\"http://example.invalid/\", [], \"\", 10, false, "
                  "\"\", \"socks5h://127.0.0.1:%d\", \"%s\", \"%s\", "
-                 "false):\n"
+                 "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -2024,7 +2054,7 @@ static void test_https_proxy_absolute_and_connect(void) {
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://example.invalid/path\", [], \"\", 10, "
                  "false, ca, \"https://localhost:%d\", \"alice\", "
-                 "\"secret\", false).unwrap_or(\"ERR\"))\n"
+                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
                  "end\n",
                  ca, proxy.server.port);
         result = run_source(source);
@@ -2052,7 +2082,7 @@ static void test_https_proxy_absolute_and_connect(void) {
                  "\tprint(std.http_request(\"GET\", "
                  "\"https://localhost:%d/hello\", [], \"\", 10, "
                  "false, ca, \"https://localhost:%d\", \"alice\", "
-                 "\"secret\", false).unwrap_or(\"ERR\"))\n"
+                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
                  "end\n",
                  ca, origin.server.port, proxy.server.port);
         result = run_source(source);
@@ -2116,7 +2146,7 @@ static void test_proxy_digest_auth(void) {
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://example.invalid/path\", [], \"\", 10, "
                  "false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
-                 "\"secret\", false).unwrap_or(\"ERR\"))\n"
+                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
                  "end\n",
                  proxy.server.port);
         result = run_source(source);
@@ -2166,7 +2196,7 @@ static void test_proxy_digest_auth(void) {
                  "\tmatch std.http_request(\"GET\", "
                  "\"https://example.invalid/\", [], \"\", 10, "
                  "false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
-                 "\"secret\", false):\n"
+                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -2232,7 +2262,7 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
                  "\tstd.env_set(\"no_proxy\", \"%s\")\n"
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://[::1]:%d/\", [], \"\", 10, false, \"\", "
-                 "\"\", \"\", \"\", true).unwrap_or(\"ERR\"))\n"
+                 "\"\", \"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
                  "\tstd.env_set(\"HTTP_PROXY\", \"\")\n"
                  "\tstd.env_set(\"http_proxy\", \"\")\n"
                  "\tstd.env_set(\"NO_PROXY\", \"\")\n"
@@ -2291,7 +2321,7 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
                  "\tstd.env_set(\"no_proxy\", \"\")\n"
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://example.invalid/\", [], \"\", 10, false, "
-                 "\"\", \"\", \"\", \"\", true)"
+                 "\"\", \"\", \"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
                  ".unwrap_or(\"ERR\"))\n"
                  "\tstd.env_set(\"ALL_PROXY\", \"\")\n"
                  "\tstd.env_set(\"all_proxy\", \"\")\n"
@@ -2304,6 +2334,68 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
         join_server(&origin);
         TEST_ASSERT_EQUAL_STRING("via socks\n", result.output);
     }
+}
+
+
+static void test_http_timeouts(void) {
+    RunningServer running;
+    const char *responses[1];
+    char source[4096];
+    RunResult result;
+    responses[0] =
+        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
+        "Connection: close\r\n\r\nok";
+    /* Read inactivity: the server answers after 2 seconds,
+       the read timeout is 200 ms. */
+    start_scripted(&running, 1, responses);
+    running.server.response_delay_ms = 2000;
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tmatch std.http_request(\"GET\", "
+             "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
+             "\"\", \"\", \"\", false, 5000, 200, 0, \"auto\", \"\", "
+             "\"\", \"\", false, []):\n"
+             "\t\tOk(body):\n"
+             "\t\t\tprint(body)\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(\"ERR:\" + message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("ERR:read timeout exceeded\n",
+                             result.output);
+
+    /* Total deadline: bytes trickle in, resetting the read
+       timeout, but the total budget still fires. */
+    start_scripted(&running, 1, responses);
+    running.server.trickle = 1;
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tmatch std.http_request(\"GET\", "
+             "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
+             "\"\", \"\", \"\", false, 5000, 5000, 300, \"auto\", "
+             "\"\", \"\", \"\", false, []):\n"
+             "\t\tOk(body):\n"
+             "\t\t\tprint(body)\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(\"ERR:\" + message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("ERR:total timeout exceeded\n",
+                             result.output);
 }
 
 int main(void) {
@@ -2335,5 +2427,6 @@ int main(void) {
     RUN_TEST(test_https_proxy_absolute_and_connect);
     RUN_TEST(test_proxy_digest_auth);
     RUN_TEST(test_no_proxy_ipv6_and_all_proxy);
+    RUN_TEST(test_http_timeouts);
     return UNITY_END();
 }

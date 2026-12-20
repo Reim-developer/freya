@@ -438,8 +438,12 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":freya_bytecode",
+        "@brotli//:brotlidec",
+        "@brotli//:brotlienc",
         "@mbedtls",
+        "@nghttp2//:nghttp2",
         "@yyjson",
+        "@zlib//:zlib",
     ],
 )
 
@@ -743,7 +747,13 @@ UNITY_TESTS = [
         linkopts = STACK_LINKOPTS,
         linkstatic = True,
         deps = FREYA_LIBRARIES + ["@unity"] + (
-            ["@mbedtls"] if test_name == "test_https" else []
+            [
+                "@brotli//:brotlidec",
+                "@brotli//:brotlienc",
+                "@mbedtls",
+                "@nghttp2//:nghttp2",
+                "@zlib//:zlib",
+            ] if test_name == "test_https" else []
         ),
     )
     for test_name in UNITY_TESTS

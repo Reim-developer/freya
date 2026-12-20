@@ -194,6 +194,20 @@ typedef struct {
     FreyaHttpResult result;
 } HopResult;
 
+/* Per-request timing policy shared by every hop, proxy
+   negotiation attempt, and TLS layer. deadline_ms is on the
+   freya_net_now_ms scale, 0 for no total deadline. */
+typedef struct {
+    int64_t connect_timeout_ms;
+    int64_t read_timeout_ms;
+    int64_t deadline_ms;
+} HttpTiming;
+
+/* 0 when time remains, 2 when the total deadline passed. */
+int freya_http_deadline_passed(const HttpTiming *timing);
+/* Error text for a timeout kind: 1 read, 2 total. */
+const char *freya_http_timeout_message(int kind);
+
 void freya_http_hop_free(HopResult *hop);
 /* Turns a complete raw response into a hop outcome. Takes
    ownership of response in all cases. */
@@ -228,7 +242,18 @@ typedef struct {
     char *pending;
     size_t pending_length;
     size_t pending_at;
+    /* Timing for this connection and the first timeout that
+       fired on it: 1 read inactivity, 2 total deadline.
+       Every send/recv re-arms the socket timeout to the
+       smaller of the read timeout and the time left, so a
+       trickling peer cannot outlive the total deadline. */
+    HttpTiming timing;
+    int timed_out;
 } Conn;
+
+/* Arms the socket timeout for the next send/recv. Returns 0
+   when the total deadline already passed. */
+int freya_http_conn_arm_timeout(Conn *conn);
 
 int freya_http_conn_recv(Conn *conn, char *data, size_t length);
 int freya_http_conn_send_all(Conn *conn, const char *data,

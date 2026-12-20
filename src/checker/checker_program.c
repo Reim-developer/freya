@@ -375,6 +375,13 @@ static void validate_function_signature(FreyaChecker *checker,
                 literal_kind = FREYA_TYPE_BOOL;
             } else if (value->kind == FREYA_EXPR_STRING) {
                 literal_kind = FREYA_TYPE_STRING;
+            } else if (value->kind == FREYA_EXPR_ARRAY_LITERAL &&
+                       value->args.count == 0) {
+                /* The empty array is the one collection
+                   literal allowed as a default: it is
+                   immutable by construction, unlike a
+                   shared non-empty default. */
+                literal_kind = FREYA_TYPE_ARRAY;
             } else if (value->kind == FREYA_EXPR_UNARY &&
                        value->op == FREYA_OP_NEG &&
                        value->left->kind == FREYA_EXPR_INT) {
@@ -388,7 +395,7 @@ static void validate_function_signature(FreyaChecker *checker,
                 freya_checker_diag(
                     checker, value->span,
                     "default value for parameter '%s' must be a "
-                    "literal (numeric, bool, or string)",
+                    "literal (numeric, bool, string, or [])",
                     param->name);
             } else if (param->type->kind != literal_kind) {
                 char name_buffer[160];
