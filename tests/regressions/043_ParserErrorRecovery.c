@@ -1,4 +1,4 @@
-#include "test_util.h"
+#include "../test_util.h"
 #include "unity.h"
 
 /* Regression: the parser reported only the first syntax
