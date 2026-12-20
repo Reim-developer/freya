@@ -7,6 +7,7 @@
 
 #include "core/alloc.h"
 #include "freya/gc.h"
+#include "vm/net.h"
 #include "vm/platform.h"
 
 /* Generated code carries no UBSan function-type metadata; see
@@ -60,8 +61,9 @@
  *   [5] result value, or error string when failed/cancelled
  *   [6] future being awaited, or void
  *   [7] primitive kind: 0 frame, 1 timer, 2 yield, 3 channel
- *       recv, 4 file read, 5 channel send, 6 file write
- *   [8] primitive aux: deadline, channel, or path
+ *       recv, 4 file read, 5 channel send, 6 file write,
+ *       7 https get
+ *   [8] primitive aux: deadline, channel, path, or [url, ca]
  *   [9] enum index for primitive results
  *   [10] cancel requested flag
  *   [11] waiters array, or void
@@ -103,7 +105,8 @@ enum {
     PRIM_CHANNEL_RECV = 3,
     PRIM_FILE_READ = 4,
     PRIM_CHANNEL_SEND = 5,
-    PRIM_FILE_WRITE = 6
+    PRIM_FILE_WRITE = 6,
+    PRIM_HTTPS_GET = 7
 };
 
 /* Reactor: one process-wide condition. Readiness sources
@@ -420,6 +423,30 @@ static void *file_read_main(void *argument) {
     return NULL;
 }
 
+/* HTTPS worker: like the file worker, the blocking fetch runs
+   on its own thread and completion broadcasts on the reactor,
+   so awaiting std.async_https_get never blocks the event loop.
+   The worker touches only this state, never Freya values. */
+typedef struct {
+    FreyaMutex mutex;
+    int done;
+    char *url;
+    char *ca_pem; /* NULL for system roots */
+    FreyaHttpResult result;
+} HttpsState;
+
+static void *https_get_main(void *argument) {
+    HttpsState *state = (HttpsState *)argument;
+    FreyaHttpResult result;
+    freya_vm_http_get_url(state->url, state->ca_pem, &result);
+    freya_mutex_lock(&state->mutex);
+    state->result = result;
+    state->done = 1;
+    freya_mutex_unlock(&state->mutex);
+    freya_vm_reactor_signal();
+    return NULL;
+}
+
 static int poll_primitive(FreyaVm *vm, FreyaValue future,
                           FreyaSpan span) {
     int64_t primitive = future.array->items[FUT_PRIMITIVE].int_value;
@@ -552,6 +579,76 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         free(state->data);
         free(state->error);
         free(state->path);
+        freya_mutex_destroy(&state->mutex);
+        free(state);
+        future.array->items[FUT_AUX] = freya_value_void();
+        return 1;
+    }
+    case PRIM_HTTPS_GET: {
+        FreyaValue aux = future.array->items[FUT_AUX];
+        HttpsState *state;
+        size_t enum_index =
+            (size_t)future.array->items[FUT_ENUM_INDEX].int_value;
+        int done;
+        if (aux.kind == FREYA_TYPE_ARRAY) {
+            /* First poll starts the worker. Aux is [url, ca];
+               an empty ca string means system roots. */
+            FreyaThread thread;
+            FreyaValue url = aux.array->items[0];
+            FreyaValue ca = aux.array->items[1];
+            state = (HttpsState *)freya_xrealloc(NULL, sizeof *state);
+            memset(state, 0, sizeof *state);
+            freya_mutex_init(&state->mutex);
+            state->url =
+                (char *)freya_xrealloc(NULL, url.string->length + 1);
+            memcpy(state->url, url.string->data,
+                   url.string->length + 1);
+            if (ca.string->length > 0) {
+                state->ca_pem = (char *)freya_xrealloc(
+                    NULL, ca.string->length + 1);
+                memcpy(state->ca_pem, ca.string->data,
+                       ca.string->length + 1);
+            }
+            future.array->items[FUT_AUX] = freya_value_ptr(state);
+            freya_value_release(aux);
+            if (!freya_thread_start(&thread, https_get_main, state)) {
+                future_fail(vm, future,
+                            "could not start an https thread", 0);
+                return 1;
+            }
+#if !defined(_WIN32)
+            pthread_detach(thread);
+#else
+            CloseHandle(thread);
+#endif
+            return 0;
+        }
+        state = (HttpsState *)freya_value_as_ptr(aux);
+        freya_mutex_lock(&state->mutex);
+        done = state->done;
+        freya_mutex_unlock(&state->mutex);
+        if (!done) {
+            return 0;
+        }
+        if (state->result.error != NULL) {
+            FreyaValue error = freya_value_string(
+                state->result.error, strlen(state->result.error));
+            future_complete(
+                vm, future,
+                freya_value_enum(vm->program->enums[enum_index], 1,
+                                 error));
+        } else {
+            FreyaValue body = freya_value_string(
+                state->result.body, state->result.body_length);
+            future_complete(
+                vm, future,
+                freya_value_enum(vm->program->enums[enum_index], 0,
+                                 body));
+        }
+        free(state->result.body);
+        free(state->result.error);
+        free(state->url);
+        free(state->ca_pem);
         freya_mutex_destroy(&state->mutex);
         free(state);
         future.array->items[FUT_AUX] = freya_value_void();
@@ -903,6 +1000,7 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
                 } else if (primitive == PRIM_CHANNEL_RECV ||
                            primitive == PRIM_FILE_READ ||
                            primitive == PRIM_CHANNEL_SEND ||
+                           primitive == PRIM_HTTPS_GET ||
                            primitive == PRIM_FILE_WRITE) {
                     has_readiness = 1;
                 }

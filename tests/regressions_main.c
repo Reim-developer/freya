@@ -33,6 +33,8 @@ void test_regression_027_async_recv_enum_index(void);
 void test_regression_028_async_jit_sanitizer_entry(void);
 void test_regression_029_nested_block_comment(void);
 void test_regression_030_quote_literal_text(void);
+void test_regression_031_random_bytes_hex(void);
+void test_regression_032_http_url_validation(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -66,5 +68,7 @@ int main(void) {
     RUN_TEST(test_regression_028_async_jit_sanitizer_entry);
     RUN_TEST(test_regression_029_nested_block_comment);
     RUN_TEST(test_regression_030_quote_literal_text);
+    RUN_TEST(test_regression_031_random_bytes_hex);
+    RUN_TEST(test_regression_032_http_url_validation);
     return UNITY_END();
 }

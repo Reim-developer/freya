@@ -307,6 +307,14 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_STRING, 0, 0}, 0},
     {"string_count", FREYA_STD_STRING_COUNT, 2,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0},
+    {"https_get", FREYA_STD_HTTPS_GET, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0},
+    {"https_get_ca", FREYA_STD_HTTPS_GET_CA, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0},
+    {"async_https_get", FREYA_STD_ASYNC_HTTPS_GET, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0},
+    {"async_https_get_ca", FREYA_STD_ASYNC_HTTPS_GET_CA, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -445,6 +453,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                                        expr->span);
     case FREYA_STD_TCP_READ:
     case FREYA_STD_HTTP_GET:
+    case FREYA_STD_HTTPS_GET:
+    case FREYA_STD_HTTPS_GET_CA:
         return std_enum_type(checker, "Result", FREYA_TYPE_STRING,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_ENV_SET:
@@ -737,6 +747,15 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         FreyaType *type = freya_checker_make_type(
             checker, FREYA_TYPE_FUTURE, expr->span);
         type->elem = std_enum_type(checker, "Result", FREYA_TYPE_INT,
+                                   FREYA_TYPE_STRING, expr->span);
+        return type;
+    }
+    case FREYA_STD_ASYNC_HTTPS_GET:
+    case FREYA_STD_ASYNC_HTTPS_GET_CA: {
+        FreyaType *type = freya_checker_make_type(
+            checker, FREYA_TYPE_FUTURE, expr->span);
+        type->elem = std_enum_type(checker, "Result",
+                                   FREYA_TYPE_STRING,
                                    FREYA_TYPE_STRING, expr->span);
         return type;
     }
