@@ -34,18 +34,18 @@ function main() -> void:
     print(path.normalize("a/./b/../c"))
     print(path.normalize("../a"))
 end
-# output:
-# c.txt
-# a/b
-# .
-# txt
-# c
-# true
-# false
-# a/b/c.txt
-# /c.txt
-# a/c
-# ../a
+// output:
+// c.txt
+// a/b
+// .
+// txt
+// c
+// true
+// false
+// a/b/c.txt
+// /c.txt
+// a/c
+// ../a
 ```
 
 ---

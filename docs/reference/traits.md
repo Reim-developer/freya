@@ -39,8 +39,8 @@ end
 function main() -> void:
     print(describe<Vec>(Vec { x: 1, y: 2 }))
 end
-# output:
-# [vec]
+// output:
+// [vec]
 ```
 
 ## Implementing traits
@@ -119,8 +119,8 @@ end
 function main() -> void:
     print(render<Tag>(Tag { text: "x" }))
 end
-# output:
-# tag=x x
+// output:
+// tag=x x
 ```
 
 ## Trait objects: dyn Trait
@@ -194,9 +194,9 @@ function main() -> void:
         print(item.show())
     end
 end
-# output:
-# a
-# counter
+// output:
+// a
+// counter
 ```
 
 ## Builtin traits
@@ -250,11 +250,11 @@ function main() -> void:
     print(5.add(2))
     print(5.cmp(3))
 end
-# output:
-# true
-# -1
-# 7
-# 1
+// output:
+// true
+// -1
+// 7
+// 1
 ```
 
 ## The iterator protocol

@@ -1,10 +1,10 @@
-# String utilities, written in Freya. All operations are
-# codepoint-based, matching the core string semantics.
-# Import with: import "std/strings.frey" as strings
+// String utilities, written in Freya. All operations are
+// codepoint-based, matching the core string semantics.
+// Import with: import "std/strings.frey" as strings
 
-# Pads on the left with the pad string (repeated, then truncated)
-# until the result has at least width codepoints. An empty pad
-# returns the original string.
+// Pads on the left with the pad string (repeated, then truncated)
+// until the result has at least width codepoints. An empty pad
+// returns the original string.
 pub function pad_left(text: string, width: int, pad: string) -> string:
 	if len(text) >= width or len(pad) == 0:
 		return text
@@ -27,8 +27,8 @@ pub function pad_right(text: string, width: int, pad: string) -> string:
 	return text + filler[0..width - len(text)]
 end
 
-# Centers text in width codepoints; the extra codepoint of an odd
-# margin goes on the right.
+// Centers text in width codepoints; the extra codepoint of an odd
+// margin goes on the right.
 pub function center(text: string, width: int, pad: string) -> string:
 	if len(text) >= width:
 		return text
@@ -37,8 +37,8 @@ pub function center(text: string, width: int, pad: string) -> string:
 	return pad_right(pad_left(text, len(text) + left, pad), width, pad)
 end
 
-# Splits into lines on "\n", stripping a trailing "\r" from each.
-# A trailing newline does not produce a final empty line.
+// Splits into lines on "\n", stripping a trailing "\r" from each.
+// A trailing newline does not produce a final empty line.
 pub function lines(text: string) -> string[]:
 	if len(text) == 0:
 		return []
@@ -58,7 +58,7 @@ pub function lines(text: string) -> string[]:
 	return result
 end
 
-# Splits on runs of whitespace, dropping empty parts.
+// Splits on runs of whitespace, dropping empty parts.
 pub function words(text: string) -> string[]:
 	var result: string[] = []
 	var current: string = ""
@@ -78,7 +78,7 @@ pub function words(text: string) -> string[]:
 	return result
 end
 
-# Uppercases the first codepoint, leaving the rest unchanged.
+// Uppercases the first codepoint, leaving the rest unchanged.
 pub function capitalize(text: string) -> string:
 	if len(text) == 0:
 		return text
@@ -86,7 +86,7 @@ pub function capitalize(text: string) -> string:
 	return text[0..1].upper() + text[1..]
 end
 
-# Reverses by codepoint, not by byte.
+// Reverses by codepoint, not by byte.
 pub function reverse(text: string) -> string:
 	var result: string = ""
 	let chars: char[] = text.chars()
@@ -98,7 +98,7 @@ pub function reverse(text: string) -> string:
 	return result
 end
 
-# Non-overlapping occurrences of needle. An empty needle counts 0.
+// Non-overlapping occurrences of needle. An empty needle counts 0.
 pub function count_occurrences(text: string, needle: string) -> int:
 	if len(needle) == 0 or len(needle) > len(text):
 		return 0
@@ -134,8 +134,8 @@ pub function is_blank(text: string) -> bool:
 	return len(text.trim()) == 0
 end
 
-# Truncates to at most width codepoints, ending with an ellipsis
-# when truncation happened and width leaves room for it.
+// Truncates to at most width codepoints, ending with an ellipsis
+// when truncation happened and width leaves room for it.
 pub function truncate(text: string, width: int) -> string:
 	if width <= 0:
 		return ""

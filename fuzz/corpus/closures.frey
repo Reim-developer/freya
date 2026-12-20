@@ -1,5 +1,5 @@
-# Closures capture immutable bindings by value and var bindings
-# through a shared cell, so a counter keeps its state between calls.
+// Closures capture immutable bindings by value and var bindings
+// through a shared cell, so a counter keeps its state between calls.
 function make_counter(start: int) -> fn() -> int:
 	var count: int = start
 	return fn() -> int:

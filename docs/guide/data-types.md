@@ -25,8 +25,8 @@ function main() -> void:
     end
     print(total)
 end
-# output:
-# 10
+// output:
+// 10
 ```
 
 Methods live in `impl` blocks. The first parameter is `self`; a
@@ -57,10 +57,10 @@ function main() -> void:
     print(counter.advance())
     print(counter.remaining())
 end
-# output:
-# 0
-# 1
-# 1
+// output:
+// 0
+// 1
+// 1
 ```
 
 ## Tuples
@@ -83,11 +83,11 @@ function main() -> void:
     print(q)
     print(r)
 end
-# output:
-# 42
-# freya
-# 3
-# 2
+// output:
+// 42
+// freya
+// 3
+// 2
 ```
 
 ## Enums and Option
@@ -112,10 +112,10 @@ function main() -> void:
     let maybe: Option<int> = Some(41)
     print(maybe.unwrap_or(0) + 1)
 end
-# output:
-# 4
-# 0
-# 42
+// output:
+// 4
+// 0
+// 42
 ```
 
 ## Match
@@ -151,12 +151,12 @@ function main() -> void:
     print(match point { Point { x: 0, y } => y, Point { x, .. } => x })
     print(match 5 { 0 => "zero", 1..5 => "low", 5..=10 => "mid", _ => "high" })
 end
-# output:
-# zero
-# big
-# none
-# 7
-# mid
+// output:
+// zero
+// big
+// none
+// 7
+// mid
 ```
 
 A guarded arm contributes no coverage to exhaustiveness, because
@@ -169,7 +169,7 @@ Forgetting a case is caught before the program runs:
 function describe(value: Option<int>) -> string:
     return match value { Some(n) => "some" }
 end
-# error: not exhaustive
+// error: not exhaustive
 ```
 
 ## Maps and sets
@@ -191,13 +191,13 @@ function main() -> void:
     print(scores.get("b").unwrap_or(0) + 1)
     print(scores.get("missing").is_none())
 end
-# output:
-# 2
-# b
-# a
-# true
-# 3
-# true
+// output:
+// 2
+// b
+// a
+// true
+// 3
+// true
 ```
 
 Indexing a map with an absent key is a runtime error; `get` is the

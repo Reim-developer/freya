@@ -23,8 +23,8 @@ function main() -> void:
     heap.push<int>(9)
     print(heap.pop<int>().unwrap_or(0))
 end
-# output:
-# 9
+// output:
+// 9
 ```
 
 Generic functions and methods take explicit type arguments, as

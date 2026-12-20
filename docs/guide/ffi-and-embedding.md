@@ -15,9 +15,9 @@ function main() -> void:
     print(unsafe labs(-42))
     print(unsafe c_strlen("hello"))
 end
-# output:
-# 42
-# 5
+// output:
+// 42
+// 5
 ```
 
 The library `"c"` is the process C library. Any other name is
@@ -82,12 +82,12 @@ function main() -> void:
     end
     unsafe std.ffi_free(p)
 end
-# output:
-# 1
-# 2
-# 5
-# 7
-# 9
+// output:
+// 1
+// 2
+// 5
+// 7
+// 9
 ```
 
 Callback parameters and results are integer-class, `string`,

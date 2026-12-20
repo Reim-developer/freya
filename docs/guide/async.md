@@ -24,8 +24,8 @@ end
 function main() -> void:
     print(std.block_on(both()))
 end
-# output:
-# 242
+// output:
+// 242
 ```
 
 ## Spawning and the event loop
@@ -84,9 +84,9 @@ end
 function main() -> void:
     std.block_on(run())
 end
-# output:
-# true
-# false
+// output:
+// true
+// false
 ```
 
 A wait cycle with no readiness source - a task awaiting itself,

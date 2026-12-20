@@ -37,8 +37,8 @@ function main() -> void:
         end
     end
 end
-# output:
-# 150
+// output:
+// 150
 ```
 
 ## The shared-state model
@@ -91,12 +91,12 @@ function main() -> void:
     print(ch.send(1))
     print(ch.recv().is_some())
 end
-# output:
-# false
-# true
-# 7
-# false
-# false
+// output:
+// false
+// true
+// 7
+// false
+// false
 ```
 
 Printing from several threads interleaves at line granularity

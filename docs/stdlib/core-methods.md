@@ -27,11 +27,11 @@ function main() -> void:
     print(maybe.expect("present") + 1)
     print(maybe.is_some())
 end
-# output:
-# 43
-# true
-# 42
-# true
+// output:
+// 43
+// true
+// 42
+// true
 ```
 
 Further combinators are in [std/option](option.md) and
@@ -72,14 +72,14 @@ function main() -> void:
     print(numbers.sort(fn(a: int, b: int) -> int => b - a)[0])
     print(numbers.reverse()[0])
 end
-# output:
-# apple, fig, pear
-# kiwi
-# plum
-# true
-# true
-# 3
-# 1
+// output:
+// apple, fig, pear
+// kiwi
+// plum
+// true
+// true
+// 3
+// 1
 ```
 
 ## Strings
@@ -112,13 +112,13 @@ function main() -> void:
     print(" 42".parse_int().is_err())
     print("2.5".parse_float().unwrap_or(0.0))
 end
-# output:
-# b
-# FREYA
-# heLLo
-# 42
-# true
-# 2.5
+// output:
+// b
+// FREYA
+// heLLo
+// 42
+// true
+// 2.5
 ```
 
 ## Maps and sets
@@ -166,15 +166,15 @@ function main() -> void:
     print(seen.add(2))
     print(seen.elements()[0])
 end
-# output:
-# 2
-# 20
-# b
-# true
-# 2
-# false
-# true
-# 3
+// output:
+// 2
+// 20
+// b
+// true
+// 2
+// false
+// true
+// 3
 ```
 
 ## Iterator adapters
@@ -223,12 +223,12 @@ function main() -> void:
     print([1, 2, 3].any(fn(x: int) -> bool => x == 2))
     print([1, 2, 3].all(fn(x: int) -> bool => x > 0))
 end
-# output:
-# 4
-# 2
-# 6
-# true
-# true
+// output:
+// 4
+// 2
+// 6
+// true
+// true
 ```
 
 ## Sized numerics
@@ -243,9 +243,9 @@ function main() -> void:
     print(biggest.wrapping_add(1u64))
     print("42".parse_u32().unwrap_or(0u32))
 end
-# output:
-# 0
-# 42
+// output:
+// 0
+// 42
 ```
 
 ## Futures, tasks, channels, and join handles

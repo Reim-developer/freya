@@ -18,12 +18,12 @@ function main() -> void:
     print(len([1, 2, 3]))
     print(len(0..10))
 end
-# output:
-# 3
-# true
-# 5
-# 3
-# 10
+// output:
+// 3
+// true
+// 5
+// 3
+// 10
 ```
 
 ## Conversions
@@ -55,14 +55,14 @@ function main() -> void:
     print(ceil(2.1))
     print(pow(2.0, 10.0))
 end
-# output:
-# 7
-# 3
-# 9.5
-# 4
-# 2
-# 3
-# 1024
+// output:
+// 7
+// 3
+// 9.5
+// 4
+// 2
+// 3
+// 1024
 ```
 
 ## Assertions
@@ -98,7 +98,7 @@ arrays as `[1, 2]`, structs as `Point { x: 1, y: 2 }`, enums as
 function main() -> void:
     assert_eq(42, 43)
 end
-# error: assert_eq failed: expected 43, got 42
+// error: assert_eq failed: expected 43, got 42
 ```
 
 ---

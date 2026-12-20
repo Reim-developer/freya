@@ -106,7 +106,6 @@ static int is_binary_operator(FreyaTokenKind kind) {
     case FREYA_TOK_SHL:
     case FREYA_TOK_SHR:
     case FREYA_TOK_STARSTAR:
-    case FREYA_TOK_SLASHSLASH:
     case FREYA_TOK_ARROW:
     case FREYA_TOK_FAT_ARROW:
     case FREYA_TOK_PLUS_ASSIGN:
@@ -120,7 +119,6 @@ static int is_binary_operator(FreyaTokenKind kind) {
     case FREYA_TOK_SHL_ASSIGN:
     case FREYA_TOK_SHR_ASSIGN:
     case FREYA_TOK_POW_ASSIGN:
-    case FREYA_TOK_FLOOR_DIV_ASSIGN:
     case FREYA_TOK_AND:
     case FREYA_TOK_OR:
     case FREYA_TOK_IN:
@@ -611,7 +609,6 @@ static int is_break_operator(const FreyaToken *tokens, size_t at) {
     case FREYA_TOK_SHL_ASSIGN:
     case FREYA_TOK_SHR_ASSIGN:
     case FREYA_TOK_POW_ASSIGN:
-    case FREYA_TOK_FLOOR_DIV_ASSIGN:
     case FREYA_TOK_EQ:
     case FREYA_TOK_NE:
     case FREYA_TOK_LT:
@@ -627,7 +624,6 @@ static int is_break_operator(const FreyaToken *tokens, size_t at) {
     case FREYA_TOK_SHL:
     case FREYA_TOK_SHR:
     case FREYA_TOK_STARSTAR:
-    case FREYA_TOK_SLASHSLASH:
     case FREYA_TOK_DOTDOT:
     case FREYA_TOK_DOTDOTEQ:
     case FREYA_TOK_FAT_ARROW:
@@ -828,12 +824,51 @@ static void build_elements(const char *source, size_t length,
         const FreyaToken *token = &tokens[t];
         size_t pos = prev_end;
         while (pos < token->span.offset) {
-            if (source[pos] == '#') {
+            if (pos + 1 < length && source[pos] == '/' &&
+                (source[pos + 1] == '/' ||
+                 source[pos + 1] == '*')) {
+                /* A line comment ends at the newline; a block
+                   comment nests and may span lines. The element
+                   keeps the comment text verbatim, and the line
+                   accounting advances past every newline inside
+                   it so following elements keep their lines. */
                 size_t end = pos;
+                size_t end_line = current_line;
                 Element element;
-                while (end < length && source[end] != '\n' &&
-                       source[end] != '\r') {
-                    end++;
+                if (source[pos + 1] == '/') {
+                    while (end < length && source[end] != '\n' &&
+                           source[end] != '\r') {
+                        end++;
+                    }
+                } else {
+                    int depth = 0;
+                    while (end < length) {
+                        if (end + 1 < length &&
+                            source[end] == '/' &&
+                            source[end + 1] == '*') {
+                            depth++;
+                            end += 2;
+                        } else if (end + 1 < length &&
+                                   source[end] == '*' &&
+                                   source[end + 1] == '/') {
+                            depth--;
+                            end += 2;
+                            if (depth == 0) {
+                                break;
+                            }
+                        } else if (source[end] == '\r' ||
+                                   source[end] == '\n') {
+                            if (source[end] == '\r' &&
+                                end + 1 < length &&
+                                source[end + 1] == '\n') {
+                                end++;
+                            }
+                            end++;
+                            end_line++;
+                        } else {
+                            end++;
+                        }
+                    }
                 }
                 memset(&element, 0, sizeof element);
                 element.is_comment = 1;
@@ -851,7 +886,8 @@ static void build_elements(const char *source, size_t length,
                     element.comment_length--;
                 }
                 elements_push(elements, element);
-                prev_elem_line = current_line;
+                prev_elem_line = end_line;
+                current_line = end_line;
                 have_prev = 1;
                 pos = end;
             } else if (source[pos] == '\r' || source[pos] == '\n') {
@@ -867,6 +903,44 @@ static void build_elements(const char *source, size_t length,
         }
         prev_end = token->span.offset + token->span.length;
         if (token->kind == FREYA_TOK_NEWLINE) {
+            if (token->span.length >= 2 &&
+                token->span.offset + 1 < length &&
+                source[token->span.offset] == '/' &&
+                source[token->span.offset + 1] == '*') {
+                /* A block comment spanning a newline lexes as
+                   this newline token, so the comment text is the
+                   token span itself, not a gap before it. */
+                Element element;
+                size_t end_line = token->span.line;
+                size_t k;
+                for (k = 0; k < token->span.length; k++) {
+                    char ch = source[token->span.offset + k];
+                    if (ch == '\r' || ch == '\n') {
+                        if (ch == '\r' &&
+                            k + 1 < token->span.length &&
+                            source[token->span.offset + k + 1] ==
+                                '\n') {
+                            k++;
+                        }
+                        end_line++;
+                    }
+                }
+                memset(&element, 0, sizeof element);
+                element.is_comment = 1;
+                element.standalone =
+                    last_token_line != token->span.line;
+                element.blank_before =
+                    have_prev &&
+                    token->span.line > prev_elem_line + 1;
+                element.line = token->span.line;
+                element.comment = source + token->span.offset;
+                element.comment_length = token->span.length;
+                elements_push(elements, element);
+                prev_elem_line = end_line;
+                have_prev = 1;
+                current_line = end_line + 1;
+                continue;
+            }
             current_line = token->span.line + 1;
             continue;
         }

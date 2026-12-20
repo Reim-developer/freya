@@ -26,13 +26,13 @@ function main() -> void:
     std.sleep_ms(1)
     print(time.elapsed_ms(start) >= 0)
 end
-# output:
-# 1h 02m 03s
-# 2m 05s
-# 7s
-# 0s
-# 0s
-# true
+// output:
+// 1h 02m 03s
+// 2m 05s
+// 7s
+// 0s
+// 0s
+// true
 ```
 
 ---

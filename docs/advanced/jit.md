@@ -94,14 +94,9 @@ Two platform notes are exact:
   and the release workflow signs the macOS distribution binary
   with it under the hardened runtime and verifies the result.
   Without the entitlements the mappings fail and every function
-  falls back to the VM with identical semantics. Unsigned
-  binaries, including the CI builds, are not under the hardened
-  runtime and compile and run native code on both macOS cells.
-  Signing with an ad-hoc identity produces a hardened-runtime
-  binary that runs locally; distributing it to other machines
-  additionally requires a Developer ID identity and
-  notarization, which need an Apple Developer account and are
-  not automated here.
+  falls back to the VM with identical semantics. A binary that is
+  not under the hardened runtime compiles and runs native code on
+  both macOS cells.
 
 ## Two paths
 

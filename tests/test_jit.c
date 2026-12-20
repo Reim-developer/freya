@@ -646,7 +646,7 @@ static void test_bitwise_shift_differential(void) {
         "end\n");
     expect_differential(
         "function power(n: int) -> int:\n"
-        "\treturn n ** 3 // 2\n"
+        "\treturn n ** 3 div 2\n"
         "end\n"
         "function main() -> void:\n"
         "\tprint(power(10))\n"
@@ -853,7 +853,7 @@ static void test_heap_sized_char_range_slice(void) {
         "function main() -> void:\n"
         "\tprint(mix(41i32, 10u64))\n"
         "\tprint(2 ** 10)\n"
-        "\tprint(-7 // 2)\n"
+        "\tprint(-7 div 2)\n"
         "\tprint(2.0 ** 0.5 > 1.4)\n"
         "\tprint(\"hello\"[1..4])\n"
         "\tprint([1, 2, 3, 4][1..3][1])\n"

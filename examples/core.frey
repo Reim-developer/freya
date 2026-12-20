@@ -1,5 +1,5 @@
-# Core methods on arrays, strings, Option, and Result, plus
-# constants, type aliases, assert, and math builtins.
+// Core methods on arrays, strings, Option, and Result, plus
+// constants, type aliases, assert, and math builtins.
 const LIMIT: int = 100
 type Scores = int[]
 

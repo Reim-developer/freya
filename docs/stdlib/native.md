@@ -71,12 +71,12 @@ function main() -> void:
     print(std.env("FREYA_EXAMPLE_UNSET").is_none())
     print(std.string_from_bytes([104, 105]).unwrap_or("?"))
 end
-# output:
-# 1
-# 99
-# 0
-# true
-# hi
+// output:
+// 1
+// 99
+// 0
+// true
+// hi
 ```
 
 A file round trip through a `Result`, with failure as a value:
@@ -151,10 +151,10 @@ function main() -> void:
     end
     print(std.json_parse("[1,").is_err())
 end
-# output:
-# {"name":"freya","tags":[1,2.5,true,null]}
-# "freya"
-# true
+// output:
+// {"name":"freya","tags":[1,2.5,true,null]}
+// "freya"
+// true
 ```
 
 ---

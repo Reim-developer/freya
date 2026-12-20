@@ -1,6 +1,6 @@
-# Error propagation: ? unwraps a Result or returns the Err
-# from the enclosing function unchanged.
-# Run with: freya run examples/propagation.frey
+// Error propagation: ? unwraps a Result or returns the Err
+// from the enclosing function unchanged.
+// Run with: freya run examples/propagation.frey
 
 function parse_positive(text: string) -> Result<int, string>:
 	let value: int = text.parse_int()?

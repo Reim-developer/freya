@@ -67,15 +67,15 @@ function main() -> void:
         collections.group_by<int, int>([1, 2, 3, 4], fn(n: int) -> int => n % 2)
     print(groups[0].sum())
 end
-# output:
-# 1
-# 3
-# 3
-# 9
-# 9
-# 6
-# 2
-# 6
+// output:
+// 1
+// 3
+// 3
+// 9
+// 9
+// 6
+// 2
+// 6
 ```
 
 ---

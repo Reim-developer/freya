@@ -17,22 +17,22 @@ function main() -> void:
     print(ratio)
     print(ready)
     print(-2 ** 2)
-    print(-7 // 2)
+    print(-7 div 2)
     print(-7 % 2)
 end
-# output:
-# 42
-# 0.25
-# true
-# -4
-# -4
-# -1
+// output:
+// 42
+// 0.25
+// true
+// -4
+// -4
+// -1
 ```
 
 Integer arithmetic is checked: overflow, division by zero, and a
 negative `int` exponent are runtime errors, never silent wraps.
 `**` is exponentiation and binds tighter than a leading sign, so
-`-2 ** 2` is `-(2 ** 2)`. `//` is floor division and `%` is the
+`-2 ** 2` is `-(2 ** 2)`. `div` is floor division and `%` is the
 truncating remainder. Bitwise operators `&`, `|`, `^`, `~`, `<<`,
 and `>>` work on the 64-bit pattern of an `int`.
 
@@ -45,11 +45,11 @@ function main() -> void:
     print(int('a'))
     print(char(98))
 end
-# output:
-# 2
-# 1.5
-# 97
-# b
+// output:
+// 2
+// 1.5
+// 97
+// b
 ```
 
 ## Strings
@@ -70,14 +70,14 @@ function main() -> void:
     print("  freya  ".trim().upper())
     print("{42:5}|{3.14159:.2}")
 end
-# output:
-# 5
-# e
-# ell
-# ababab
-# true
-# FREYA
-#    42|3.14
+// output:
+// 5
+// e
+// ell
+// ababab
+// true
+// FREYA
+//    42|3.14
 ```
 
 Interpolation accepts an optional format spec: `{expr:width}` pads
@@ -105,12 +105,12 @@ function main() -> void:
     print(words[0])
     print("fig" in words)
 end
-# output:
-# apple, fig, pear
-# 4
-# kiwi
-# apple
-# true
+// output:
+// apple, fig, pear
+// 4
+// kiwi
+// apple
+// true
 ```
 
 `pop` returns an `Option`, because an empty array has nothing to
@@ -145,13 +145,13 @@ function main() -> void:
         countdown -= 1
     end
 end
-# output:
-# negative
-# zero
-# positive
-# 3
-# 2
-# 1
+// output:
+// negative
+// zero
+// positive
+// 3
+// 2
+// 1
 ```
 
 `for` iterates arrays, strings (one `char` per codepoint), ranges,
@@ -174,13 +174,13 @@ function main() -> void:
         print(i)
     end
 end
-# output:
-# one
-# two
-# a
-# b
-# 0
-# 2
+// output:
+// one
+// two
+// a
+// b
+// 0
+// 2
 ```
 
 Compound assignment (`+=`, `<<=`, and the rest) and statement
@@ -200,8 +200,8 @@ function main() -> void:
     let scores: Scores = [10, 20, 30]
     print(min(LIMIT, scores.sum()))
 end
-# output:
-# 60
+// output:
+// 60
 ```
 
 Comments start with `#` and run to the end of the line. Statements

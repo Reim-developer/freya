@@ -25,9 +25,9 @@ function main() -> void:
     print(identity<int>(boxed.value.value))
     print(identity<string>("freya"))
 end
-# output:
-# 42
-# freya
+// output:
+// 42
+// freya
 ```
 
 Omitting the type arguments of a generic declaration is a type
@@ -45,7 +45,7 @@ trait bound grants the operation.
 function show<T>(value: T) -> void:
     print(value)
 end
-# error: print
+// error: print
 ```
 
 ## Traits
@@ -88,8 +88,8 @@ end
 function main() -> void:
     print(describe<Vec>(Vec { x: 1, y: 2 }))
 end
-# output:
-# [vec]
+// output:
+// [vec]
 ```
 
 A bound is checked at every instantiation site. Instantiating with
@@ -139,10 +139,10 @@ function main() -> void:
     print(total<int>(2, 3))
     print(a == Vec { x: 1, y: 2 })
 end
-# output:
-# 4
-# 5
-# true
+// output:
+// 4
+// 5
+// true
 ```
 
 `Ord` provides `<`, `<=`, `>`, and `>=` through a `cmp` method
@@ -171,9 +171,9 @@ function main() -> void:
     print(repeat.peek<string>("fallback"))
     print(repeat.value)
 end
-# output:
-# fallback
-# 1
+// output:
+// fallback
+// 1
 ```
 
 Standard library containers use this form throughout: a heap is

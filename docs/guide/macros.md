@@ -20,9 +20,9 @@ function main() -> void:
     print(twice!(21))
     print(sum!(1, 2, 3, 4))
 end
-# output:
-# 42
-# 10
+// output:
+// 42
+// 10
 ```
 
 ## Matchers and fragments
@@ -49,8 +49,8 @@ function main() -> void:
     let rows: int[][] = grid!([1, 2], [3, 4, 5])
     print(rows[0][1] + rows[1][2])
 end
-# output:
-# 7
+// output:
+// 7
 ```
 
 Rules are tried in order; the first whose matcher matches the
@@ -83,9 +83,9 @@ function main() -> void:
     print(with_temp!(temp + 1))
     print(temp)
 end
-# output:
-# 202
-# 100
+// output:
+// 202
+// 100
 ```
 
 Free identifiers in a transcriber - names the macro body uses

@@ -74,7 +74,7 @@ errors.
 function main() -> void:
     print(1 + 2.5)
 end
-# error: no implicit conversion
+// error: no implicit conversion
 ```
 
 Conversions are explicit builtin calls: `int(x)`, `i32(x)`,
@@ -121,12 +121,12 @@ function main() -> void:
     print(std.string_from_bytes([104, 105]).unwrap_or("?"))
     print(std.string_from_bytes([255]).is_err())
 end
-# output:
-# 5
-# 5
-# h
-# hi
-# true
+// output:
+// 5
+// 5
+// h
+// hi
+// true
 ```
 
 Invalid UTF-8 never enters a string silently. `std.read_file`

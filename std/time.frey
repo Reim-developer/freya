@@ -1,13 +1,13 @@
-# Time formatting helpers over the native std.time_now and
-# std.sleep_ms primitives, written in Freya.
-# Import with: import "std/time.frey" as time
+// Time formatting helpers over the native std.time_now and
+// std.sleep_ms primitives, written in Freya.
+// Import with: import "std/time.frey" as time
 
 function two_digits(value: int) -> string:
 	return value < 10 ? "0{value}" : "{value}"
 end
 
-# "1h 02m 03s", "2m 05s", or "7s" for a non-negative duration.
-# A negative duration formats as "0s".
+// "1h 02m 03s", "2m 05s", or "7s" for a non-negative duration.
+// A negative duration formats as "0s".
 pub function format_duration_ms(ms: int) -> string:
 	let total_seconds: int = max(ms, 0) / 1000
 	let hours: int = total_seconds / 3600
@@ -22,7 +22,7 @@ pub function format_duration_ms(ms: int) -> string:
 	return "{seconds}s"
 end
 
-# Milliseconds elapsed since a std.time_now() reading.
+// Milliseconds elapsed since a std.time_now() reading.
 pub function elapsed_ms(since: float) -> int:
 	return int((std.time_now() - since) * 1000.0)
 end

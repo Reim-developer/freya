@@ -1,6 +1,6 @@
-# Native tests live next to the code they test.
-# Run the program:  freya run examples/testing.frey
-# Run the tests:    freya test examples/testing.frey
+// Native tests live next to the code they test.
+// Run the program:  freya run examples/testing.frey
+// Run the tests:    freya test examples/testing.frey
 
 function clamp(value: int, low: int, high: int) -> int:
 	if value < low:

@@ -1,11 +1,11 @@
-# Sized numeric types: explicit suffixes, checked overflow,
-# explicit conversions, and wrapping methods.
-# Expected output:
-# 42
-# 18446744073709551615
-# 0
-# 0.300000012
-# 42
+// Sized numeric types: explicit suffixes, checked overflow,
+// explicit conversions, and wrapping methods.
+// Expected output:
+// 42
+// 18446744073709551615
+// 0
+// 0.300000012
+// 42
 
 function main() -> void:
 	let answer: i32 = 40i32 + 2i32

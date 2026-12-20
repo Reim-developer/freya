@@ -1,4 +1,4 @@
-# JSON through std.json_parse and std.json_stringify over JsonValue.
+// JSON through std.json_parse and std.json_stringify over JsonValue.
 function main() -> void:
 	let text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
 	match std.json_parse(text):

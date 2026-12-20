@@ -1,5 +1,5 @@
-# Declarative macros: pattern matching, repetition, hygiene.
-# Run with: freya run examples/macros.frey
+// Declarative macros: pattern matching, repetition, hygiene.
+// Run with: freya run examples/macros.frey
 
 macro_rules! twice:
 	($e:expr) => { $e + $e }

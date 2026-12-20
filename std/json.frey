@@ -1,6 +1,6 @@
-# JsonValue helpers over the native std.json_parse and
-# std.json_stringify primitives, written in Freya.
-# Import with: import "std/json.frey" as json
+// JsonValue helpers over the native std.json_parse and
+// std.json_stringify primitives, written in Freya.
+// Import with: import "std/json.frey" as json
 
 pub function as_string(value: JsonValue) -> Option<string>:
 	match value:
@@ -68,8 +68,8 @@ pub function is_null(value: JsonValue) -> bool:
 	end
 end
 
-# Field of an object value, or None when the value is not an
-# object or the field is absent.
+// Field of an object value, or None when the value is not an
+// object or the field is absent.
 pub function get(value: JsonValue, field: string) -> Option<JsonValue>:
 	match as_object(value):
 		Some(fields):
@@ -103,7 +103,7 @@ pub function number_field(value: JsonValue, field: string) -> Option<float>:
 	end
 end
 
-# Builds a JsonValue array from strings.
+// Builds a JsonValue array from strings.
 pub function from_strings(values: string[]) -> JsonValue:
 	var items: JsonValue[] = []
 	for value: string in values:
@@ -112,8 +112,8 @@ pub function from_strings(values: string[]) -> JsonValue:
 	return JsonValue::Array(items)
 end
 
-# Builds a JsonValue object from parallel key/value arrays.
-# Later duplicate keys win, matching the parser.
+// Builds a JsonValue object from parallel key/value arrays.
+// Later duplicate keys win, matching the parser.
 pub function from_pairs(keys: string[], values: JsonValue[]) -> JsonValue:
 	let fields: Map<string, JsonValue> = Map<string, JsonValue> {}
 	let count: int = min(len(keys), len(values))

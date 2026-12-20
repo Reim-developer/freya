@@ -1,5 +1,5 @@
-# Option combinators beyond the core methods, written in Freya.
-# Import with: import "std/option.frey" as option
+// Option combinators beyond the core methods, written in Freya.
+// Import with: import "std/option.frey" as option
 
 pub function zip<A, B>(a: Option<A>, b: Option<B>) -> Option<(A, B)>:
 	match a:
@@ -41,7 +41,7 @@ pub function filter<T>(value: Option<T>, keep: fn(T) -> bool) -> Option<T>:
 	end
 end
 
-# The value, or the lazily computed alternative.
+// The value, or the lazily computed alternative.
 pub function or_else<T>(value: Option<T>, fallback: fn() -> Option<T>) -> Option<T>:
 	if value.is_some():
 		return value
@@ -71,7 +71,7 @@ pub function contains<T: Eq>(value: Option<T>, target: T) -> bool:
 	end
 end
 
-# Option<Result<T, E>> becomes Result<Option<T>, E>.
+// Option<Result<T, E>> becomes Result<Option<T>, E>.
 pub function transpose<T, E>(value: Option<Result<T, E>>) -> Result<Option<T>, E>:
 	match value:
 		Some(Ok(inner)):

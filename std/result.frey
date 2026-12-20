@@ -1,5 +1,5 @@
-# Result combinators beyond the core methods, written in Freya.
-# Import with: import "std/result.frey" as result
+// Result combinators beyond the core methods, written in Freya.
+// Import with: import "std/result.frey" as result
 
 pub function map_err<T, E, F>(value: Result<T, E>, f: fn(E) -> F) -> Result<T, F>:
 	match value:
@@ -45,7 +45,7 @@ pub function is_ok_and<T, E>(value: Result<T, E>, check: fn(T) -> bool) -> bool:
 	end
 end
 
-# Result<Option<T>, E> becomes Option<Result<T, E>>.
+// Result<Option<T>, E> becomes Option<Result<T, E>>.
 pub function transpose<T, E>(value: Result<Option<T>, E>) -> Option<Result<T, E>>:
 	match value:
 		Ok(Some(inner)):
@@ -60,8 +60,8 @@ pub function transpose<T, E>(value: Result<Option<T>, E>) -> Option<Result<T, E>
 	end
 end
 
-# Collects results into one Result of an array, stopping at the
-# first Err.
+// Collects results into one Result of an array, stopping at the
+// first Err.
 pub function collect<T, E>(values: Result<T, E>[]) -> Result<T[], E>:
 	var collected: T[] = []
 	for value: Result<T, E> in values:

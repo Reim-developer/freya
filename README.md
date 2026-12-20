@@ -19,8 +19,8 @@ end
 function main() -> void:
     greet("freya")
 end
-# output:
-# hello, freya
+// output:
+// hello, freya
 ```
 
 Blocks open with a colon and close with `end`. Indentation is for

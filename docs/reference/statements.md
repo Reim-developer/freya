@@ -17,7 +17,7 @@ binding    = ident ":" type | "_" ;
 assign     = target "=" expr ;
 compound   = target compound-op expr ;
 compound-op = "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^="
-            | "<<=" | ">>=" | "**=" | "//=" ;
+            | "<<=" | ">>=" | "**=" ;
 incdec     = ( "++" | "--" ) target | target ( "++" | "--" ) ;
 target     = ident { "." ident | "[" expr "]" } ;
 if         = "if" expr ":" block
@@ -65,10 +65,10 @@ function main() -> void:
     let (_, only: int) = divmod(20, 6)
     print(only)
 end
-# output:
-# 4
-# 2
-# 2
+// output:
+// 4
+// 2
+// 2
 ```
 
 ## Assignment
@@ -95,9 +95,9 @@ function main() -> void:
     pair.0 += 41
     print(pair.0)
 end
-# output:
-# 62
-# 42
+// output:
+// 62
+// 42
 ```
 
 Mutating array methods (`push`, `pop`, `insert`, `remove`, `sort`,
@@ -140,10 +140,10 @@ function main() -> void:
         print(x)
     end
 end
-# output:
-# 1
-# 20
-# 3
+// output:
+// 1
+// 20
+// 3
 ```
 
 ## Match statements
@@ -164,8 +164,8 @@ function main() -> void:
         end
     end
 end
-# output:
-# 42
+// output:
+// 42
 ```
 
 ## Return and yield

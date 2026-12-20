@@ -59,21 +59,36 @@ static void test_format_indentation_and_spacing(void) {
 
 static void test_format_comments_and_blank_lines(void) {
     expect_format(
-        "# header\n"
+        "// header\n"
         "\n"
         "\n"
-        "function main() -> void: # entry\n"
-        "        # body comment\n"
-        "        print(1)   # trailing\n"
+        "function main() -> void: // entry\n"
+        "        // body comment\n"
+        "        print(1)   // trailing\n"
         "end\n"
-        "# footer\n",
-        "# header\n"
+        "// footer\n",
+        "// header\n"
         "\n"
-        "function main() -> void:  # entry\n"
-        "\t# body comment\n"
-        "\tprint(1)  # trailing\n"
+        "function main() -> void:  // entry\n"
+        "\t// body comment\n"
+        "\tprint(1)  // trailing\n"
         "end\n"
-        "# footer\n");
+        "// footer\n");
+    expect_format(
+        "/* header /* nested */ still */\n"
+        "function main() -> void:\n"
+        "\tprint(1) /* trailing */\n"
+        "\t/* standalone\n"
+        "\t   spanning lines */\n"
+        "\tprint(2)\n"
+        "end\n",
+        "/* header /* nested */ still */\n"
+        "function main() -> void:\n"
+        "\tprint(1)  /* trailing */\n"
+        "\t/* standalone\n"
+        "\t   spanning lines */\n"
+        "\tprint(2)\n"
+        "end\n");
 }
 
 static void test_format_generics_and_comparisons(void) {
@@ -202,18 +217,18 @@ static void test_format_reflow_wraps_call_args_and_chain(void) {
 static void test_format_reflow_comments_force_breaks(void) {
     expect_format(
         "function main() -> void:\n"
-        "\tvar total: int = 1 + # add two\n"
+        "\tvar total: int = 1 + // add two\n"
         "\t\t2\n"
         "\tvar xs: int[] = [\n"
-        "\t\t# items\n"
+        "\t\t// items\n"
         "\t\t1, 2]\n"
         "\tprint(total + xs[0])\n"
         "end\n",
         "function main() -> void:\n"
-        "\tvar total: int = 1 +  # add two\n"
+        "\tvar total: int = 1 +  // add two\n"
         "\t\t2\n"
         "\tvar xs: int[] = [\n"
-        "\t\t# items\n"
+        "\t\t// items\n"
         "\t\t1, 2]\n"
         "\tprint(total + xs[0])\n"
         "end\n");
@@ -287,7 +302,7 @@ static void test_format_reflow_idempotent(void) {
     const char *source =
         "function main( )->void:\n"
         "var total:int=alpha_value+beta_value+\n"
-        "gamma_value # partial\n"
+        "gamma_value div partial\n"
         "print(source_values\n"
         ".map(fn(x: int) -> int => x * x)\n"
         ".filter(fn(x: int) -> bool => x % 2 == 0).sum())\n"

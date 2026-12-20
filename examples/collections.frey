@@ -1,10 +1,10 @@
-# Hash map and set collections with insertion-order iteration.
-# Expected output:
-# 2
-# b
-# a
-# true
-# 3
+// Hash map and set collections with insertion-order iteration.
+// Expected output:
+// 2
+// b
+// a
+// true
+// 3
 
 function main() -> void:
 	let scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }

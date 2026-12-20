@@ -47,8 +47,8 @@ function main() -> int:
     harness.check_eq_string("join", "fre" + "ya", "freya")
     return harness.summary()
 end
-# output:
-# 3 passed, 0 failed
+// output:
+// 3 passed, 0 failed
 ```
 
 ---
