@@ -92,44 +92,91 @@ static int natural_compare(const FreyaValue *left, const FreyaValue *right) {
 
 /* Stable merge sort; comparator closures run synchronously.
    qsort cannot express this: it is not stable and its comparator
-   receives no context for the VM or the closure. */
-static void stable_sort(FreyaVm *vm, FreyaValue *items, FreyaValue *scratch,
-                        size_t lo, size_t hi, FreyaValue *comparator,
-                        FreyaSpan span) {
+   receives no context for the VM or the closure.
+
+   The merge ping-pongs between the item array and scratch:
+   each level writes every element once, where copying the
+   merged run back after every merge wrote it twice. Runs under
+   the threshold insertion-sort in place in the destination.
+   A comparator failure still leaves a permutation of the
+   elements in the destination: comparisons stop, but every
+   element is copied exactly once, so ownership accounting in
+   the sorted array stays exact on the error path. */
+#define FREYA_SORT_INSERTION_MAX 8
+
+static inline int sort_compare(FreyaVm *vm, const FreyaValue *left,
+                        const FreyaValue *right,
+                        FreyaValue *comparator, FreyaSpan span) {
+    FreyaValue args[2];
+    FreyaValue verdict;
+    int order;
+    if (comparator == NULL) {
+        return natural_compare(left, right);
+    }
+    if (vm->failed) {
+        return 0;
+    }
+    args[0] = freya_value_retain(*left);
+    args[1] = freya_value_retain(*right);
+    verdict = freya_vm_call_closure_sync(vm, *comparator, args, 2, span);
+    order = vm->failed ? 0
+                       : (verdict.int_value < 0 ? -1
+                          : verdict.int_value > 0 ? 1 : 0);
+    freya_value_release(verdict);
+    return order;
+}
+
+/* Sorts src[lo..hi) into dst[lo..hi). src and dst are the item
+   array and scratch in some order; the halves recurse with the
+   roles swapped so the merge reads sorted halves from src. */
+static void stable_sort_into(FreyaVm *vm, FreyaValue *dst,
+                             FreyaValue *src, size_t lo, size_t hi,
+                             FreyaValue *comparator, FreyaSpan span) {
     size_t mid;
     size_t i;
     size_t j;
     size_t k;
-    if (hi - lo < 2 || vm->failed) return;
-    mid = lo + (hi - lo) / 2;
-    stable_sort(vm, items, scratch, lo, mid, comparator, span);
-    stable_sort(vm, items, scratch, mid, hi, comparator, span);
-    i = lo; j = mid; k = lo;
-    while (i < mid && j < hi && !vm->failed) {
-        int order;
-        if (comparator != NULL) {
-            FreyaValue args[2];
-            FreyaValue verdict;
-            args[0] = freya_value_retain(items[i]);
-            args[1] = freya_value_retain(items[j]);
-            verdict = freya_vm_call_closure_sync(vm, *comparator, args, 2, span);
-            order = vm->failed ? 0 : (verdict.int_value < 0 ? -1
-                                      : verdict.int_value > 0 ? 1 : 0);
-            freya_value_release(verdict);
-        } else {
-            order = natural_compare(&items[i], &items[j]);
+    if (hi - lo <= FREYA_SORT_INSERTION_MAX) {
+        for (i = lo; i < hi; i++) {
+            FreyaValue value = src[i];
+            j = i;
+            while (j > lo &&
+                   sort_compare(vm, &dst[j - 1], &value, comparator,
+                                span) > 0) {
+                dst[j] = dst[j - 1];
+                j--;
+            }
+            dst[j] = value;
         }
-        scratch[k++] = order <= 0 ? items[i++] : items[j++];
+        return;
+    }
+    mid = lo + (hi - lo) / 2;
+    stable_sort_into(vm, src, dst, lo, mid, comparator, span);
+    stable_sort_into(vm, src, dst, mid, hi, comparator, span);
+    i = lo;
+    j = mid;
+    k = lo;
+    while (i < mid && j < hi) {
+        int order = sort_compare(vm, &src[i], &src[j], comparator, span);
+        dst[k++] = order <= 0 ? src[i++] : src[j++];
     }
     if (i < mid) {
-        memcpy(scratch + k, items + i,
-               (mid - i) * sizeof *scratch);
+        memcpy(dst + k, src + i, (mid - i) * sizeof *dst);
         k += mid - i;
     }
     if (j < hi) {
-        memcpy(scratch + k, items + j, (hi - j) * sizeof *scratch);
+        memcpy(dst + k, src + j, (hi - j) * sizeof *dst);
     }
-    memcpy(items + lo, scratch + lo, (hi - lo) * sizeof *items);
+}
+
+static void stable_sort(FreyaVm *vm, FreyaValue *items,
+                        FreyaValue *scratch, size_t length,
+                        FreyaValue *comparator, FreyaSpan span) {
+    if (length < 2) {
+        return;
+    }
+    memcpy(scratch, items, length * sizeof *items);
+    stable_sort_into(vm, items, scratch, 0, length, comparator, span);
 }
 
 static FreyaValue string_slice_value(const char *data, size_t length) {
@@ -605,8 +652,9 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         FreyaValue *scratch = (FreyaValue *)freya_vm_xrealloc(
             NULL, (sorted.array->length == 0 ? 1 : sorted.array->length) *
                       sizeof *scratch);
-        stable_sort(vm, sorted.array->items, scratch, 0,
-                    sorted.array->length, argc == 2 ? &args[1] : NULL, span);
+        stable_sort(vm, sorted.array->items, scratch,
+                    sorted.array->length, argc == 2 ? &args[1] : NULL,
+                    span);
         free(scratch);
         result = sorted;
         break;
