@@ -1832,6 +1832,31 @@ static void test_http_response_header_helpers(void) {
     TEST_ASSERT_EQUAL_STRING("404\ntwo\n2\ntrue\n", result.output);
 }
 
+static void test_http_response_result_wrap(void) {
+    /* Result<HttpResponse, string> construction and match,
+       without a network. */
+    RunResult result = run_source(
+        "import \"std/https.typed.frey\" as https\n"
+        "function wrap() -> Result<https.HttpResponse, string>:\n"
+        "\treturn Ok(https.HttpResponse { status: 200, "
+        "headers: [], body: \"ok\" })\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tmatch wrap():\n"
+        "\t\tOk(response):\n"
+        "\t\t\tprint(response.status)\n"
+        "\t\t\tprint(response.body)\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("200\nok\n", result.output);
+}
+
 static void test_http_request_full_typed(void) {
     /* Status, duplicate headers in wire order, and body as
        typed values, through the native tuple and the typed
@@ -2375,6 +2400,7 @@ int main(void) {
     RUN_TEST(test_explicit_proxy_precedence);
     RUN_TEST(test_env_proxy_userinfo_rejected);
     RUN_TEST(test_http_response_header_helpers);
+    RUN_TEST(test_http_response_result_wrap);
     RUN_TEST(test_http_request_full_typed);
     RUN_TEST(test_http_request_full_async);
     RUN_TEST(test_socks5h_remote_dns_auth);
