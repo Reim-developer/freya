@@ -30,13 +30,13 @@ freya_utf8_count PROC
 	xor	rax, rax		; count
 	xor	r8, r8			; offset
 	cmp	rdx, 32
-	jb	tail_entry
+	jb	count_tail_entry
 	movdqu	xmm2, xmmword ptr [freya_utf8_mask]
 	movdqu	xmm3, xmmword ptr [freya_utf8_cont]
-loop32:
+count_loop32:
 	lea	r9, [r8+32]
 	cmp	r9, rdx
-	ja	tail16
+	ja	count_tail16
 	movdqu	xmm0, xmmword ptr [rcx+r8]
 	movdqu	xmm1, xmmword ptr [rcx+r8+16]
 	pand	xmm0, xmm2
@@ -66,18 +66,18 @@ loop32:
 	add	rax, 32
 	sub	rax, r9
 	add	r8, 32
-	jmp	loop32
-tail_entry:
+	jmp	count_loop32
+count_tail_entry:
 	cmp	rdx, 16
-	jb	scalar
+	jb	count_scalar
 	movdqu	xmm2, xmmword ptr [freya_utf8_mask]
 	movdqu	xmm3, xmmword ptr [freya_utf8_cont]
-	jmp	step16
-tail16:
+	jmp	count_step16
+count_tail16:
 	lea	r9, [r8+16]
 	cmp	r9, rdx
-	ja	scalar
-step16:
+	ja	count_scalar
+count_step16:
 	movdqu	xmm0, xmmword ptr [rcx+r8]
 	pand	xmm0, xmm2
 	pcmpeqb	xmm0, xmm3
@@ -102,18 +102,18 @@ step16:
 	add	rax, 16
 	sub	rax, r9
 	add	r8, 16
-scalar:
+count_scalar:
 	cmp	r8, rdx
-	jae	done
+	jae	count_done
 	movzx	r9d, byte ptr [rcx+r8]
 	and	r9d, 0C0h
 	cmp	r9d, 080h
-	je	skip
+	je	count_skip
 	inc	rax
-skip:
+count_skip:
 	inc	r8
-	jmp	scalar
-done:
+	jmp	count_scalar
+count_done:
 	ret
 freya_utf8_count ENDP
 END

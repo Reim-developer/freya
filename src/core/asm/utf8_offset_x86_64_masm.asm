@@ -26,13 +26,13 @@ freya_utf8_offset PROC
 	xor	r9, r9			; offset
 	xor	r10, r10		; codepoints seen
 	cmp	rdx, 32
-	jb	tail_entry
+	jb	offset_tail_entry
 	movdqu	xmm2, xmmword ptr [freya_offset_mask]
 	movdqu	xmm3, xmmword ptr [freya_offset_cont]
-loop32:
+offset_loop32:
 	lea	r11, [r9+32]
 	cmp	r11, rdx
-	ja	tail16
+	ja	offset_tail16
 	movdqu	xmm0, xmmword ptr [rcx+r9]
 	movdqu	xmm1, xmmword ptr [rcx+r9+16]
 	pand	xmm0, xmm2
@@ -62,21 +62,21 @@ loop32:
 	shr	eax, 24			; starts in this block
 	lea	r11, [r10+rax]
 	cmp	r11, r8
-	ja	scalar			; crossing inside: walk it
+	ja	offset_scalar			; crossing inside: walk it
 	mov	r10, r11
 	add	r9, 32
-	jmp	loop32
-tail_entry:
+	jmp	offset_loop32
+offset_tail_entry:
 	cmp	rdx, 16
-	jb	scalar
+	jb	offset_scalar
 	movdqu	xmm2, xmmword ptr [freya_offset_mask]
 	movdqu	xmm3, xmmword ptr [freya_offset_cont]
-	jmp	step16
-tail16:
+	jmp	offset_step16
+offset_tail16:
 	lea	r11, [r9+16]
 	cmp	r11, rdx
-	ja	scalar
-step16:
+	ja	offset_scalar
+offset_step16:
 	movdqu	xmm0, xmmword ptr [rcx+r9]
 	pand	xmm0, xmm2
 	pcmpeqb	xmm0, xmm3
@@ -102,28 +102,28 @@ step16:
 	and	eax, 01fh
 	lea	r11, [r10+rax]
 	cmp	r11, r8
-	ja	scalar
+	ja	offset_scalar
 	mov	r10, r11
 	add	r9, 16
-scalar:
+offset_scalar:
 	cmp	r9, rdx
-	jae	end_of_data
+	jae	offset_end_of_data
 	movzx	eax, byte ptr [rcx+r9]
 	and	eax, 0C0h
 	cmp	eax, 080h
-	je	skip
+	je	offset_skip
 	cmp	r10, r8
-	je	done
+	je	offset_done
 	inc	r10
-skip:
+offset_skip:
 	inc	r9
-	jmp	scalar
-end_of_data:
+	jmp	offset_scalar
+offset_end_of_data:
 	cmp	r10, r8
-	je	done
+	je	offset_done
 	mov	rax, -1
 	ret
-done:
+offset_done:
 	mov	rax, r9
 	ret
 freya_utf8_offset ENDP

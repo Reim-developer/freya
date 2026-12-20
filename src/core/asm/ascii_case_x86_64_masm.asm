@@ -42,23 +42,23 @@ freya_case_range db 16 dup(25)
 freya_ascii_case PROC
 	xor	r10, r10		; offset
 	test	r9d, r9d
-	jz	lower
+	jz	case_lower
 	movdqu	xmm2, xmmword ptr [freya_case_upper_lo]
 	movdqu	xmm4, xmmword ptr [freya_case_upper_delta]
-	jmp	ready
-lower:
+	jmp	case_ready
+case_lower:
 	movdqu	xmm2, xmmword ptr [freya_case_lower_lo]
 	movdqu	xmm4, xmmword ptr [freya_case_lower_delta]
-ready:
+case_ready:
 	movdqu	xmm3, xmmword ptr [freya_case_range]
 	pxor	xmm5, xmm5		; zero lanes
 	xor	r11d, r11d		; accumulated high bits
 	cmp	r8, 16
-	jb	tail
-loop16:
+	jb	case_tail
+case_loop16:
 	lea	rax, [r10+16]
 	cmp	rax, r8
-	ja	tail
+	ja	case_tail
 	movdqu	xmm0, xmmword ptr [rcx+r10]
 	pmovmskb eax, xmm0
 	or	r11d, eax
@@ -70,37 +70,37 @@ loop16:
 	psubb	xmm0, xmm1
 	movdqu	xmmword ptr [rdx+r10], xmm0
 	add	r10, 16
-	jmp	loop16
-tail:
+	jmp	case_loop16
+case_tail:
 	cmp	r10, r8
-	jae	done
+	jae	case_done
 	movzx	eax, byte ptr [rcx+r10]
 	test	al, 080h
-	jz	ascii_byte
+	jz	case_ascii_byte
 	or	r11d, 1
-ascii_byte:
+case_ascii_byte:
 	test	r9d, r9d
-	jz	tail_lower
+	jz	case_tail_lower
 	lea	rax, [rax-97]
 	cmp	rax, 25
-	ja	store_back
+	ja	case_store_back
 	movzx	eax, byte ptr [rcx+r10]
 	sub	eax, 32
-	jmp	store
-tail_lower:
+	jmp	case_store
+case_tail_lower:
 	lea	rax, [rax-65]
 	cmp	rax, 25
-	ja	store_back
+	ja	case_store_back
 	movzx	eax, byte ptr [rcx+r10]
 	add	eax, 32
-	jmp	store
-store_back:
+	jmp	case_store
+case_store_back:
 	movzx	eax, byte ptr [rcx+r10]
-store:
+case_store:
 	mov	byte ptr [rdx+r10], al
 	inc	r10
-	jmp	tail
-done:
+	jmp	case_tail
+case_done:
 	xor	eax, eax
 	test	r11d, r11d
 	sete	al

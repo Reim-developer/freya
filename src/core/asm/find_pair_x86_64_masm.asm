@@ -36,11 +36,11 @@ freya_find_pair PROC
 	punpcklwd xmm3, xmm3
 	pshufd	xmm3, xmm3, 0
 	cmp	rdx, 32
-	jb	scalar
-loop32:
+	jb	pair_scalar
+pair_loop32:
 	lea	rax, [r11+r10+32]
 	cmp	rax, rdx
-	ja	scalar
+	ja	pair_scalar
 	movdqu	xmm0, xmmword ptr [rcx+r11]
 	lea	rax, [rcx+r10]
 	movdqu	xmm1, xmmword ptr [rax+r11]
@@ -49,7 +49,7 @@ loop32:
 	pand	xmm0, xmm1
 	pmovmskb eax, xmm0
 	test	eax, eax
-	jnz	hit16
+	jnz	pair_hit16
 	movdqu	xmm0, xmmword ptr [rcx+r11+16]
 	movdqu	xmm1, xmmword ptr [rax+r11+16]
 	pcmpeqb	xmm0, xmm2
@@ -57,35 +57,35 @@ loop32:
 	pand	xmm0, xmm1
 	pmovmskb eax, xmm0
 	test	eax, eax
-	jnz	hit32
+	jnz	pair_hit32
 	add	r11, 32
-	jmp	loop32
-hit32:
+	jmp	pair_loop32
+pair_hit32:
 	add	r11, 16
-hit16:
+pair_hit16:
 	bsf	eax, eax
 	add	rax, r11
 	ret
-scalar:
+pair_scalar:
 	lea	rax, [r11+r10]
 	cmp	rax, rdx
-	jae	none
+	jae	pair_none
 	movzx	eax, byte ptr [rcx+r11]
 	cmp	al, r8b
-	jne	next
+	jne	pair_next
 	lea	rax, [r11+r10]
 	movzx	eax, byte ptr [rcx+rax]
 	mov	r9d, r8d
 	shr	r9d, 8
 	cmp	al, r9b
-	je	done
-next:
+	je	pair_done
+pair_next:
 	inc	r11
-	jmp	scalar
-none:
+	jmp	pair_scalar
+pair_none:
 	mov	rax, -1
 	ret
-done:
+pair_done:
 	mov	rax, r11
 	ret
 freya_find_pair ENDP
