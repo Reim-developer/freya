@@ -62,9 +62,13 @@ static const FreyaEnumDecl *json_decl(FreyaVm *vm) {
     return NULL;
 }
 
-static FreyaValue json_value(FreyaVm *vm, size_t variant,
+/* The JsonValue declaration is resolved once per parse and
+   threaded through conversion: resolving it per value scanned
+   every enum declaration with strcmp for every scalar in the
+   document. */
+static FreyaValue json_value(const FreyaEnumDecl *decl, size_t variant,
                              FreyaValue payload) {
-    return freya_value_enum(json_decl(vm), variant, payload);
+    return freya_value_enum(decl, variant, payload);
 }
 
 static FreyaValue parse_error(FreyaVm *vm, size_t result_enum_index,
@@ -74,21 +78,6 @@ static FreyaValue parse_error(FreyaVm *vm, size_t result_enum_index,
              offset, message);
     return freya_value_enum(vm->program->enums[result_enum_index], 1,
                             freya_value_string(text, strlen(text)));
-}
-
-/* Byte offset of the first invalid UTF-8 encoding, or (size_t)-1. */
-static size_t invalid_utf8_offset(const char *data, size_t length) {
-    size_t at = 0;
-    while (at < length) {
-        uint32_t codepoint;
-        size_t step = freya_utf8_decode(data + at, length - at,
-                                        &codepoint);
-        if (step == 0) {
-            return at;
-        }
-        at += step;
-    }
-    return (size_t)-1;
 }
 
 /* Byte offset of the first '[' or '{' that nests deeper than the
@@ -126,12 +115,13 @@ static size_t depth_exceeded_offset(const char *data, size_t length) {
     return (size_t)-1;
 }
 
-static FreyaValue convert_value(FreyaVm *vm, yyjson_val *value) {
+static FreyaValue convert_value(const FreyaEnumDecl *decl,
+                                yyjson_val *value) {
     if (yyjson_is_null(value)) {
-        return json_value(vm, JSON_NULL, freya_value_void());
+        return json_value(decl, JSON_NULL, freya_value_void());
     }
     if (yyjson_is_bool(value)) {
-        return json_value(vm, JSON_BOOL,
+        return json_value(decl, JSON_BOOL,
                           freya_value_bool(yyjson_get_bool(value)));
     }
     if (yyjson_is_num(value)) {
@@ -142,11 +132,11 @@ static FreyaValue convert_value(FreyaVm *vm, yyjson_val *value) {
             yyjson_get_sint(value) == 0) {
             number = -0.0;
         }
-        return json_value(vm, JSON_NUMBER, freya_value_float(number));
+        return json_value(decl, JSON_NUMBER, freya_value_float(number));
     }
     if (yyjson_is_str(value)) {
         return json_value(
-            vm, JSON_STRING,
+            decl, JSON_STRING,
             freya_value_string(yyjson_get_str(value),
                                yyjson_get_len(value)));
     }
@@ -157,14 +147,15 @@ static FreyaValue convert_value(FreyaVm *vm, yyjson_val *value) {
         size_t max;
         yyjson_val *element;
         yyjson_arr_foreach(value, index, max, element) {
-            array.array->items[index] = convert_value(vm, element);
+            array.array->items[index] = convert_value(decl, element);
         }
-        return json_value(vm, JSON_ARRAY, array);
+        return json_value(decl, JSON_ARRAY, array);
     }
     /* Object: insertion into the Freya map gives duplicate keys
        the last value at the first position. */
     {
-        FreyaValue map = freya_vm_map_new();
+        FreyaValue map =
+            freya_vm_map_new_sized(yyjson_obj_size(value));
         size_t index;
         size_t max;
         yyjson_val *key;
@@ -174,9 +165,9 @@ static FreyaValue convert_value(FreyaVm *vm, yyjson_val *value) {
                 &map,
                 freya_value_string(yyjson_get_str(key),
                                    yyjson_get_len(key)),
-                convert_value(vm, element));
+                convert_value(decl, element));
         }
-        return json_value(vm, JSON_OBJECT, map);
+        return json_value(decl, JSON_OBJECT, map);
     }
 }
 
@@ -184,7 +175,7 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
                                FreyaValue text) {
     const char *data = text.string->data;
     size_t length = text.string->length;
-    size_t utf8_offset = invalid_utf8_offset(data, length);
+    size_t utf8_offset = freya_utf8_invalid_offset(data, length);
     size_t depth_offset;
     yyjson_read_err error;
     yyjson_doc *doc;
@@ -236,8 +227,9 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
         freya_value_release(text);
         return result;
     }
-    result = freya_value_enum(vm->program->enums[result_enum_index], 0,
-                              convert_value(vm, yyjson_doc_get_root(doc)));
+    result = freya_value_enum(
+        vm->program->enums[result_enum_index], 0,
+        convert_value(json_decl(vm), yyjson_doc_get_root(doc)));
     yyjson_doc_free(doc);
     freya_value_release(text);
     return result;

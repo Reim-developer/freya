@@ -57,16 +57,14 @@ static inline size_t freya_utf8_decode(const char *data, size_t length,
     return extra + 1;
 }
 
+/* Byte offset of the first invalid encoding, or (size_t)-1.
+   Defined in utf8.c: an all-ASCII input (the common case at the
+   JSON and file boundaries) is proven a word at a time instead
+   of decoding every byte. */
+size_t freya_utf8_invalid_offset(const char *data, size_t length);
+
 static inline int freya_utf8_is_valid(const char *data, size_t length) {
-    size_t at = 0;
-    while (at < length) {
-        uint32_t codepoint;
-        size_t step = freya_utf8_decode(data + at, length - at,
-                                        &codepoint);
-        if (step == 0) return 0;
-        at += step;
-    }
-    return 1;
+    return freya_utf8_invalid_offset(data, length) == (size_t)-1;
 }
 
 /* Encode a scalar into out[4]; returns the byte length. */

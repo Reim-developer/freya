@@ -194,24 +194,38 @@ static void collection_rehash(FreyaValue *collection,
     }
 }
 
-static FreyaValue collection_new(FreyaTypeKind kind) {
+static FreyaValue collection_new_sized(FreyaTypeKind kind,
+                                       size_t expected) {
     FreyaValue collection = freya_value_array(3);
+    size_t stride = kind == FREYA_TYPE_MAP ? 2 : 1;
+    size_t entries_capacity = kind == FREYA_TYPE_MAP ? 16 : 8;
+    size_t bucket_count = 16;
     size_t i;
+    while (entries_capacity < expected * stride) {
+        entries_capacity *= 2;
+    }
+    /* Keep the load factor at or below the 0.7 growth point. */
+    while (expected * 10 > bucket_count * 7) {
+        bucket_count *= 2;
+    }
     collection.kind = kind;
     /* Entries length is the live slot count (count * stride),
        not the capacity: the collector and release walk length,
        and capacity slots past it are unspecified. */
     collection.array->items[COLLECTION_ENTRIES] =
-        freya_value_array_with_capacity(
-            0, kind == FREYA_TYPE_MAP ? 16 : 8);
+        freya_value_array_with_capacity(0, entries_capacity);
     collection.array->items[COLLECTION_BUCKETS] =
-        freya_value_array(16);
-    for (i = 0; i < 16; i++) {
+        freya_value_array(bucket_count);
+    for (i = 0; i < bucket_count; i++) {
         collection.array->items[COLLECTION_BUCKETS]
             .array->items[i] = freya_value_int(0);
     }
     collection.array->items[COLLECTION_COUNT] = freya_value_int(0);
     return collection;
+}
+
+static FreyaValue collection_new(FreyaTypeKind kind) {
+    return collection_new_sized(kind, 0);
 }
 
 /* Inserts or replaces; takes ownership of key and value (value is
@@ -390,6 +404,10 @@ FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
 
 FreyaValue freya_vm_map_new(void) {
     return collection_new(FREYA_TYPE_MAP);
+}
+
+FreyaValue freya_vm_map_new_sized(size_t expected) {
+    return collection_new_sized(FREYA_TYPE_MAP, expected);
 }
 
 void freya_vm_map_insert_owned(FreyaValue *map, FreyaValue key,

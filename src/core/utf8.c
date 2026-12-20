@@ -38,6 +38,32 @@ size_t freya_utf8_count_fallback(const char *data, size_t length) {
     return count;
 }
 
+size_t freya_utf8_invalid_offset(const char *data, size_t length) {
+    size_t at = 0;
+    /* ASCII fast path: OR whole words; a word with no high bit
+       set is eight valid one-byte encodings. The first word with
+       a high bit falls into the exact decoder below, starting at
+       that word, so the reported offset is unchanged. */
+    while (at + 8 <= length) {
+        uint64_t word;
+        memcpy(&word, data + at, sizeof word);
+        if ((word & UINT64_C(0x8080808080808080)) != 0) {
+            break;
+        }
+        at += 8;
+    }
+    while (at < length) {
+        uint32_t codepoint;
+        size_t step =
+            freya_utf8_decode(data + at, length - at, &codepoint);
+        if (step == 0) {
+            return at;
+        }
+        at += step;
+    }
+    return (size_t)-1;
+}
+
 #ifndef FREYA_UTF8_COUNT_ASM
 size_t freya_utf8_count(const char *data, size_t length) {
     return freya_utf8_count_fallback(data, length);

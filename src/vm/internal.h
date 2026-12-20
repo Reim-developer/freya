@@ -187,6 +187,9 @@ FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
    position and takes the last value, as map literals do. Entries
    are borrowed interleaved key/value pairs in insertion order. */
 FreyaValue freya_vm_map_new(void);
+/* Map presized for expected entries: no rehash or entries
+   growth while inserting up to that many distinct keys. */
+FreyaValue freya_vm_map_new_sized(size_t expected);
 void freya_vm_map_insert_owned(FreyaValue *map, FreyaValue key,
                                FreyaValue value);
 FreyaValue freya_vm_set_new(void);
