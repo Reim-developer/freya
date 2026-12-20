@@ -276,6 +276,37 @@ static void test_utf8_count_kernel_differential(void) {
                                                sizeof pattern - 1));
 }
 
+/* The is_ascii kernel and fallback must agree at every
+   length, alignment, and high-byte position, including the
+   16/64-byte block boundaries. */
+static void test_utf8_is_ascii_kernel_differential(void) {
+    char buffer[512];
+    size_t length;
+    size_t offset;
+    size_t i;
+    for (i = 0; i < sizeof buffer; i++) {
+        buffer[i] = (char)('a' + (i % 26));
+    }
+    for (offset = 0; offset < 8; offset++) {
+        for (length = 0; length < 300; length++) {
+            TEST_ASSERT_EQUAL_INT(
+                freya_utf8_is_ascii_fallback(buffer + offset,
+                                             length),
+                freya_utf8_is_ascii(buffer + offset, length));
+        }
+    }
+    for (i = 0; i < 300; i++) {
+        buffer[i] = (char)0xC3;
+        TEST_ASSERT_EQUAL_INT(
+            freya_utf8_is_ascii_fallback(buffer, 300),
+            freya_utf8_is_ascii(buffer, 300));
+        TEST_ASSERT_EQUAL_INT(0, freya_utf8_is_ascii(buffer, 300));
+        buffer[i] = 'a';
+    }
+    TEST_ASSERT_EQUAL_INT(1, freya_utf8_is_ascii("", 0));
+    TEST_ASSERT_EQUAL_INT(1, freya_utf8_is_ascii(buffer, 300));
+}
+
 /* The offset kernel and fallback must agree at every index,
    including past the codepoint count, across block boundaries
    and alignments. */
@@ -429,6 +460,7 @@ int main(void) {
     RUN_TEST(test_vec_append);
     RUN_TEST(test_arena_interner);
     RUN_TEST(test_utf8_count_kernel_differential);
+    RUN_TEST(test_utf8_is_ascii_kernel_differential);
     RUN_TEST(test_utf8_offset_kernel_differential);
     RUN_TEST(test_ascii_case_kernel_differential);
     RUN_TEST(test_find_pair_kernel_differential);

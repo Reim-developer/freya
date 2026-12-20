@@ -63,10 +63,15 @@ static inline size_t freya_utf8_decode(const char *data, size_t length,
    of decoding every byte. */
 size_t freya_utf8_invalid_offset(const char *data, size_t length);
 
-/* Whether every byte is ASCII, proven a word at a time. Case
-   mapping and reverse take byte loops on ASCII input and the
-   codepoint path otherwise. */
+/* Whether every byte is ASCII. Case mapping and reverse take
+   byte loops on ASCII input and the codepoint path otherwise.
+   Implemented by a hand-written assembly kernel on x86-64 and
+   ARM64 (src/core/asm/, SSE2 and NEON respectively) and by the
+   portable fallback elsewhere; the two are
+   differential-tested. The kernel never reads outside
+   data[0..length) and touches only caller-saved registers. */
 int freya_utf8_is_ascii(const char *data, size_t length);
+int freya_utf8_is_ascii_fallback(const char *data, size_t length);
 
 static inline int freya_utf8_is_valid(const char *data, size_t length) {
     return freya_utf8_invalid_offset(data, length) == (size_t)-1;

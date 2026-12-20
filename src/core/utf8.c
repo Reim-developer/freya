@@ -38,7 +38,8 @@ size_t freya_utf8_count_fallback(const char *data, size_t length) {
     return count;
 }
 
-int freya_utf8_is_ascii(const char *data, size_t length) {
+int freya_utf8_is_ascii_fallback(const char *data,
+                                 size_t length) {
     size_t at = 0;
     while (at + 8 <= length) {
         uint64_t word;
@@ -122,6 +123,10 @@ size_t freya_utf8_offset_fallback(const char *data, size_t length,
 }
 
 #ifndef FREYA_ASM_KERNELS
+int freya_utf8_is_ascii(const char *data, size_t length) {
+    return freya_utf8_is_ascii_fallback(data, length);
+}
+
 size_t freya_utf8_count(const char *data, size_t length) {
     return freya_utf8_count_fallback(data, length);
 }
