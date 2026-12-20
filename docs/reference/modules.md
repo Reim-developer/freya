@@ -75,7 +75,8 @@ end
 `use math.add` binds one imported declaration under its own name in
 this module; `use math.add as plus` binds it under a new name.
 Functions, structs, classes, enums, type aliases, constants, and
-macros can be bound. A `pub macro_rules!` declaration is invoked
+macros can be bound. A `pub` macro declaration of any form
+(`macro_rules!`, `template`, or `macro`) is invoked
 through its alias as `alias.name!(...)` or bound with `use` and
 invoked unqualified; a private macro is an error from another
 module. Free identifiers in a transcriber resolve in the

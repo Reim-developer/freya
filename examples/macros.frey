@@ -1,16 +1,35 @@
-// Declarative macros: pattern matching, repetition, hygiene.
+// Macros: declarative rules, typed templates, and AST macros
+// with compile-time evaluation.
 // Run with: freya run examples/macros.frey
-
-macro_rules! twice:
-	($e:expr) => { $e + $e }
-end
 
 macro_rules! sum:
 	() => { 0 }
 	($first:expr $(, $rest:expr)*) => { $first + sum!($($rest),*) }
 end
 
+template twice(x: int) -> int:
+	return x + x
+end
+
+comptime function double_node(node: Ast) -> Ast:
+	return quote($(node) + $(node))
+end
+
+macro doubled(node: ast) -> ast:
+	return double_node(node)
+end
+
+template make_getter(name: ident, value: expr):
+	function name() -> int:
+		return value
+	end
+end
+
+make_getter!(answer, 42)
+
 function main() -> void:
-	print(twice!(21))
 	print(sum!(1, 2, 3, 4))
+	print(twice!(21))
+	print(doubled!(21))
+	print(answer())
 end
