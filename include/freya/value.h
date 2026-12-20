@@ -220,14 +220,26 @@ void freya_value_release_slow(FreyaValue value);
 /* Cycle-collector hook, declared here to avoid a header cycle. */
 void freya_gc_on_array_decrement(FreyaArray *array);
 
+/* Array-like kinds share the FreyaArray heap layout. The test is
+   a bitmask over kind values: retain, release, and the collector
+   run it per value, and a chain of comparisons showed up in
+   profiles of collection- and JSON-heavy programs. The assert
+   keeps the mask sound if a kind is ever added past 31. */
+_Static_assert(FREYA_TYPE_ERROR < 32, "kind mask needs kinds < 32");
 static inline int freya_value_is_array_like(FreyaTypeKind kind) {
-    return kind == FREYA_TYPE_ARRAY || kind == FREYA_TYPE_FUNCTION ||
-           kind == FREYA_TYPE_ITERATOR || kind == FREYA_TYPE_CELL ||
-           kind == FREYA_TYPE_MAP || kind == FREYA_TYPE_SET ||
-           kind == FREYA_TYPE_DYN || kind == FREYA_TYPE_FUTURE ||
-           kind == FREYA_TYPE_TASK || kind == FREYA_TYPE_CHANNEL ||
-           kind == FREYA_TYPE_JOIN_HANDLE ||
-           kind == FREYA_TYPE_CALLBACK;
+    const uint32_t mask = (1u << FREYA_TYPE_ARRAY) |
+                          (1u << FREYA_TYPE_FUNCTION) |
+                          (1u << FREYA_TYPE_ITERATOR) |
+                          (1u << FREYA_TYPE_CELL) |
+                          (1u << FREYA_TYPE_MAP) |
+                          (1u << FREYA_TYPE_SET) |
+                          (1u << FREYA_TYPE_DYN) |
+                          (1u << FREYA_TYPE_FUTURE) |
+                          (1u << FREYA_TYPE_TASK) |
+                          (1u << FREYA_TYPE_CHANNEL) |
+                          (1u << FREYA_TYPE_JOIN_HANDLE) |
+                          (1u << FREYA_TYPE_CALLBACK);
+    return (mask >> (unsigned)kind) & 1u;
 }
 
 /* Returns a new owned reference to the same value: strings and arrays
