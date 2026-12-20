@@ -1815,28 +1815,16 @@ static void test_http_request_full_typed(void) {
        typed values, through the native tuple and the typed
        HttpResponse surface; a 404 is Ok. */
     RunningServer running;
-    const char *responses[2];
+    const char *responses[1];
     char source[8192];
     RunResult result;
     responses[0] =
         "HTTP/1.1 404 Not Found\r\nX-Tag: one\r\n"
         "Content-Type: text/plain\r\nX-Tag: two\r\n"
         "Content-Length: 7\r\nConnection: close\r\n\r\nmissing";
-    responses[1] = responses[0];
-    start_scripted(&running, 2, responses);
+    start_scripted(&running, 1, responses);
     snprintf(source, sizeof source,
              "import \"std/https.typed.frey\" as https\n"
-             "async function fetch() -> Future<string>:\n"
-             "\tmatch await https.request_full_async(\"GET\", "
-             "\"http://127.0.0.1:%d/x\", []):\n"
-             "\t\tOk(response):\n"
-             "\t\t\treturn \"{response.status}\"\n"
-             "\t\tend\n"
-             "\t\tErr(message):\n"
-             "\t\t\treturn message\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n"
              "function main() -> void:\n"
              "\tmatch https.request_full(\"GET\", "
              "\"http://127.0.0.1:%d/x\", []):\n"
@@ -1856,16 +1844,50 @@ static void test_http_request_full_typed(void) {
              "\t\t\tprint(message)\n"
              "\t\tend\n"
              "\tend\n"
-             "\tprint(std.block_on(fetch()))\n"
              "end\n",
-             running.server.port, running.server.port);
+             running.server.port);
     result = run_source(source);
     join_server(&running);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING(
-        "404\nmissing\ntwo\n2\ntext/plain\ntrue\n404\n",
+        "404\nmissing\ntwo\n2\ntext/plain\ntrue\n",
         result.output);
+}
+
+static void test_http_request_full_async(void) {
+    /* The async full form completes with the same typed
+       values, through the typed surface. */
+    RunningServer running;
+    const char *responses[1];
+    char source[8192];
+    RunResult result;
+    responses[0] =
+        "HTTP/1.1 404 Not Found\r\nX-Tag: one\r\n"
+        "Content-Length: 7\r\nConnection: close\r\n\r\nmissing";
+    start_scripted(&running, 1, responses);
+    snprintf(source, sizeof source,
+             "import \"std/https.typed.frey\" as https\n"
+             "async function fetch() -> Future<string>:\n"
+             "\tmatch await https.request_full_async(\"GET\", "
+             "\"http://127.0.0.1:%d/x\", []):\n"
+             "\t\tOk(response):\n"
+             "\t\t\treturn \"{response.status}:{response.body}\"\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\treturn message\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n"
+             "function main() -> void:\n"
+             "\tprint(std.block_on(fetch()))\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("404:missing\n", result.output);
 }
 
 static void test_socks5h_remote_dns_auth(void) {
@@ -2331,6 +2353,7 @@ int main(void) {
     RUN_TEST(test_explicit_proxy_precedence);
     RUN_TEST(test_env_proxy_userinfo_rejected);
     RUN_TEST(test_http_request_full_typed);
+    RUN_TEST(test_http_request_full_async);
     RUN_TEST(test_socks5h_remote_dns_auth);
     RUN_TEST(test_socks5_local_dns_tls);
     RUN_TEST(test_socks5_auth_failures);
