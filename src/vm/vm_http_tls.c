@@ -168,13 +168,7 @@ static int tls_bio_send(void *context, const unsigned char *data,
             return MBEDTLS_ERR_SSL_WANT_WRITE;
         }
         if (sent < 0) {
-            if (tls->conn->timed_out == 0 &&
-                freya_http_deadline_passed(&tls->conn->timing)) {
-                tls->conn->timed_out = 2;
-            } else if (tls->conn->timed_out == 0 &&
-                       freya_net_last_timed_out()) {
-                tls->conn->timed_out = 1;
-            }
+            freya_http_conn_note_failure(tls->conn);
             return MBEDTLS_ERR_NET_SEND_FAILED;
         }
         return sent;
@@ -211,12 +205,8 @@ static int tls_bio_recv(void *context, unsigned char *data,
             freya_net_last_would_block()) {
             return MBEDTLS_ERR_SSL_WANT_READ;
         }
-        if (got < 0 && conn->timed_out == 0) {
-            if (freya_http_deadline_passed(&conn->timing)) {
-                conn->timed_out = 2;
-            } else if (freya_net_last_timed_out()) {
-                conn->timed_out = 1;
-            }
+        if (got < 0) {
+            freya_http_conn_note_failure(conn);
         }
     }
     if (got < 0) {

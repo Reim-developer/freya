@@ -445,6 +445,7 @@ void freya_http2_fetch(Conn *conn, FreyaHttpTls *origin_tls,
             break;
         }
         wait_ms = conn->timing.read_timeout_ms;
+        conn->armed_total = 0;
         if (conn->timing.deadline_ms > 0) {
             int64_t left =
                 conn->timing.deadline_ms - freya_net_now_ms();
@@ -452,8 +453,9 @@ void freya_http2_fetch(Conn *conn, FreyaHttpTls *origin_tls,
                 conn->timed_out = 2;
                 goto transport_error;
             }
-            if (left < wait_ms) {
+            if (left <= wait_ms) {
                 wait_ms = left;
+                conn->armed_total = 1;
             }
         }
         ready = freya_net_wait(
@@ -462,12 +464,7 @@ void freya_http2_fetch(Conn *conn, FreyaHttpTls *origin_tls,
                 !nghttp2_session_want_read(session),
             wait_ms);
         if (ready == 0) {
-            conn->timed_out =
-                conn->timing.deadline_ms > 0 &&
-                        freya_net_now_ms() >=
-                            conn->timing.deadline_ms
-                    ? 2
-                    : 1;
+            conn->timed_out = conn->armed_total ? 2 : 1;
             goto transport_error;
         }
         if (ready < 0) {

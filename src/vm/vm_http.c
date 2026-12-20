@@ -473,14 +473,16 @@ int freya_http_response_reserve(char **buffer, size_t *capacity,
    it reads the socket directly (vm_http_tls.c). */
 int freya_http_conn_arm_timeout(Conn *conn) {
     int64_t wait = conn->timing.read_timeout_ms;
+    conn->armed_total = 0;
     if (conn->timing.deadline_ms > 0) {
         int64_t left = conn->timing.deadline_ms - freya_net_now_ms();
         if (left <= 0) {
             conn->timed_out = 2;
             return 0;
         }
-        if (left < wait) {
+        if (left <= wait) {
             wait = left;
+            conn->armed_total = 1;
         }
     }
     if (wait > 0) {
@@ -489,14 +491,12 @@ int freya_http_conn_arm_timeout(Conn *conn) {
     return 1;
 }
 
-/* Records which timeout a failed socket operation hit: the
-   total deadline when it has passed, else read inactivity
-   when the socket reported a timeout. */
-static void conn_note_failure(Conn *conn) {
+void freya_http_conn_note_failure(Conn *conn) {
     if (conn->timed_out != 0) {
         return;
     }
-    if (freya_http_deadline_passed(&conn->timing)) {
+    if (freya_http_deadline_passed(&conn->timing) ||
+        (conn->armed_total && freya_net_last_timed_out())) {
         conn->timed_out = 2;
     } else if (freya_net_last_timed_out()) {
         conn->timed_out = 1;
@@ -519,7 +519,7 @@ int freya_http_conn_recv(Conn *conn, char *data, size_t length) {
               ? freya_http_tls_recv(conn->tls, data, length)
               : freya_net_recv(conn->sock, data, length);
     if (got < 0) {
-        conn_note_failure(conn);
+        freya_http_conn_note_failure(conn);
     }
     return got;
 }
@@ -534,7 +534,7 @@ int freya_http_conn_send_all(Conn *conn, const char *data,
                ? freya_http_tls_send_all(conn->tls, data, length)
                : freya_net_send_all(conn->sock, data, length);
     if (!sent) {
-        conn_note_failure(conn);
+        freya_http_conn_note_failure(conn);
     }
     return sent;
 }
