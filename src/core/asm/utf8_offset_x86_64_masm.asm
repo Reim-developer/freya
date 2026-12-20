@@ -14,6 +14,9 @@
 ; utf8_offset_x86_64.S; keep the two in step.
 
 .const
+; Constant vectors load with movdqu: with several kernel
+; objects linked, a .const contribution is not guaranteed
+; 16-byte placement, and movdqa would fault on the merge.
 align 16
 freya_offset_mask db 16 dup(0C0h)
 freya_offset_cont db 16 dup(080h)
@@ -24,8 +27,8 @@ freya_utf8_offset PROC
 	xor	r10, r10		; codepoints seen
 	cmp	rdx, 32
 	jb	tail_entry
-	movdqa	xmm2, xmmword ptr [freya_offset_mask]
-	movdqa	xmm3, xmmword ptr [freya_offset_cont]
+	movdqu	xmm2, xmmword ptr [freya_offset_mask]
+	movdqu	xmm3, xmmword ptr [freya_offset_cont]
 loop32:
 	lea	r11, [r9+32]
 	cmp	r11, rdx
@@ -66,8 +69,8 @@ loop32:
 tail_entry:
 	cmp	rdx, 16
 	jb	scalar
-	movdqa	xmm2, xmmword ptr [freya_offset_mask]
-	movdqa	xmm3, xmmword ptr [freya_offset_cont]
+	movdqu	xmm2, xmmword ptr [freya_offset_mask]
+	movdqu	xmm3, xmmword ptr [freya_offset_cont]
 	jmp	step16
 tail16:
 	lea	r11, [r9+16]

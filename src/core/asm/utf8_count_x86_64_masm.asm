@@ -18,6 +18,9 @@
 ; scalar tail finish the remainder.
 
 .const
+; Constant vectors load with movdqu: with several kernel
+; objects linked, a .const contribution is not guaranteed
+; 16-byte placement, and movdqa would fault on the merge.
 align 16
 freya_utf8_mask db 16 dup(0C0h)
 freya_utf8_cont db 16 dup(080h)
@@ -28,8 +31,8 @@ freya_utf8_count PROC
 	xor	r8, r8			; offset
 	cmp	rdx, 32
 	jb	tail_entry
-	movdqa	xmm2, xmmword ptr [freya_utf8_mask]
-	movdqa	xmm3, xmmword ptr [freya_utf8_cont]
+	movdqu	xmm2, xmmword ptr [freya_utf8_mask]
+	movdqu	xmm3, xmmword ptr [freya_utf8_cont]
 loop32:
 	lea	r9, [r8+32]
 	cmp	r9, rdx
@@ -67,8 +70,8 @@ loop32:
 tail_entry:
 	cmp	rdx, 16
 	jb	scalar
-	movdqa	xmm2, xmmword ptr [freya_utf8_mask]
-	movdqa	xmm3, xmmword ptr [freya_utf8_cont]
+	movdqu	xmm2, xmmword ptr [freya_utf8_mask]
+	movdqu	xmm3, xmmword ptr [freya_utf8_cont]
 	jmp	step16
 tail16:
 	lea	r9, [r8+16]

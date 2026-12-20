@@ -28,6 +28,9 @@
 ; all-ASCII answer costs no second pass.
 
 .const
+; Constant vectors load with movdqu: with several kernel
+; objects linked, a .const contribution is not guaranteed
+; 16-byte placement, and movdqa would fault on the merge.
 align 16
 freya_case_upper_lo db 16 dup(061h)
 freya_case_lower_lo db 16 dup(041h)
@@ -40,14 +43,14 @@ freya_ascii_case PROC
 	xor	r10, r10		; offset
 	test	r9d, r9d
 	jz	lower
-	movdqa	xmm2, xmmword ptr [freya_case_upper_lo]
-	movdqa	xmm4, xmmword ptr [freya_case_upper_delta]
+	movdqu	xmm2, xmmword ptr [freya_case_upper_lo]
+	movdqu	xmm4, xmmword ptr [freya_case_upper_delta]
 	jmp	ready
 lower:
-	movdqa	xmm2, xmmword ptr [freya_case_lower_lo]
-	movdqa	xmm4, xmmword ptr [freya_case_lower_delta]
+	movdqu	xmm2, xmmword ptr [freya_case_lower_lo]
+	movdqu	xmm4, xmmword ptr [freya_case_lower_delta]
 ready:
-	movdqa	xmm3, xmmword ptr [freya_case_range]
+	movdqu	xmm3, xmmword ptr [freya_case_range]
 	pxor	xmm5, xmm5		; zero lanes
 	xor	r11d, r11d		; accumulated high bits
 	cmp	r8, 16
