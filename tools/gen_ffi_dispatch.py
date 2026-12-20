@@ -18,45 +18,43 @@ the float-to-integer register duplication for variadic
 arguments in the first four positions.
 """
 
-# Return classes: I, D, V, and the two-slot struct returns
-# II, ID, DI, DD (a repr(c) struct of at most 16 bytes).
-RETURNS = [("I", "int64_t", "result[0].i = "),
-           ("D", "double", "result[0].d = "),
-           ("V", "void", ""),
-           ("II", "FreyaFfiPairII", "pair_ii(result, "),
-           ("ID", "FreyaFfiPairID", "pair_id(result, "),
-           ("DI", "FreyaFfiPairDI", "pair_di(result, "),
-           ("DD", "FreyaFfiPairDD", "pair_dd(result, "),
-           ("DDD", "FreyaFfiTripleDDD", "triple_ddd(result, "),
-           ("DDDD", "FreyaFfiQuadDDDD", "quad_dddd(result, ")]
+# Return classes: I, D, V, and the struct returns II, ID,
+# DI, DD, DDD, DDDD. Each class has a case macro in the
+# generated header (CI, CD, CV, CII, ...), so a case is one
+# short macro invocation: the table stays a fraction of the
+# size of spelling every case out, and the expansion is
+# identical C.
+RETURNS = ["I", "D", "V", "II", "ID", "DI", "DD", "DDD", "DDDD"]
 
 
 def prototype(types, variadic_after=None):
     # A variadic prototype names only the fixed parameters;
     # the call still passes every argument, and the compiler
-    # places the tail per ABI.
+    # places the tail per ABI. I and D are the generated
+    # typedefs for int64_t and double; V is void.
     named = types if variadic_after is None else types[:variadic_after]
-    parts = ["int64_t" if t == "I" else "double" for t in named]
+    parts = list(named)
     if variadic_after is not None:
         parts.append("...")
-    return ", ".join(parts) if parts else "void"
+    return ",".join(parts) if parts else "V"
 
 
 def call_args(types, source):
+    # Slot macros from the generated header: aN/bN read
+    # args[N] as integer/double, oN/pN read ordered[N].
+    prefix = {"args": ("a", "b"), "ordered": ("o", "p")}[source]
     args = []
     for i, t in enumerate(types):
-        args.append(f"{source}[{i}].i" if t == "I" else f"{source}[{i}].d")
-    return ", ".join(args)
+        args.append(f"{prefix[0]}{i}" if t == "I" else f"{prefix[1]}{i}")
+    return ",".join(args)
 
 
 def emit_case(out, key, types, source, variadic_after=None):
-    for rname, rtype, assign in RETURNS:
-        close = ")" if assign.endswith("(result, ") else ""
+    for index, rname in enumerate(RETURNS):
         out.append(
-            f"    case {key * len(RETURNS) + RETURNS.index((rname, rtype, assign))}: {{ "
-            f"{rtype} (*fn)({prototype(types, variadic_after)}); "
-            f"memcpy(&fn, &function, sizeof fn); "
-            f"{assign}fn({call_args(types, source)}){close}; return 1; }}")
+            f"    C{rname}({key * len(RETURNS) + index},"
+            f"({prototype(types, variadic_after)}),"
+            f"({call_args(types, source)}))")
 
 
 def main():
@@ -105,6 +103,46 @@ def main():
     out.append("    r[0].d = v.a; r[1].d = v.b; r[2].d = v.c; "
                "r[3].d = v.d;")
     out.append("}")
+    out.append("")
+    out.append("/* Case macros, one per return class. Each expands to")
+    out.append("   the same case body: move the symbol address into a")
+    out.append("   typed function pointer, call it, store the result")
+    out.append("   slots. I, D, and V are int64_t, double, and void;")
+    out.append("   aN and bN read args[N] as integer and double, oN")
+    out.append("   and pN read ordered[N]. The macros exist so the")
+    out.append("   generated table stays small enough to review and")
+    out.append("   diff; they are undefined again after the table. */")
+    out.append("typedef int64_t I;")
+    out.append("typedef double D;")
+    out.append("typedef void V;")
+    for i in range(12):
+        out.append(f"#define a{i} args[{i}].i")
+        out.append(f"#define b{i} args[{i}].d")
+        out.append(f"#define o{i} ordered[{i}].i")
+        out.append(f"#define p{i} ordered[{i}].d")
+    out.append("#define CI(k, proto, call) \\")
+    out.append("    case k: { I (*fn) proto; \\")
+    out.append("        memcpy(&fn, &function, sizeof fn); \\")
+    out.append("        result[0].i = fn call; return 1; }")
+    out.append("#define CD(k, proto, call) \\")
+    out.append("    case k: { D (*fn) proto; \\")
+    out.append("        memcpy(&fn, &function, sizeof fn); \\")
+    out.append("        result[0].d = fn call; return 1; }")
+    out.append("#define CV(k, proto, call) \\")
+    out.append("    case k: { V (*fn) proto; \\")
+    out.append("        memcpy(&fn, &function, sizeof fn); \\")
+    out.append("        fn call; return 1; }")
+    for rname, rtype, store in [
+            ("II", "FreyaFfiPairII", "pair_ii"),
+            ("ID", "FreyaFfiPairID", "pair_id"),
+            ("DI", "FreyaFfiPairDI", "pair_di"),
+            ("DD", "FreyaFfiPairDD", "pair_dd"),
+            ("DDD", "FreyaFfiTripleDDD", "triple_ddd"),
+            ("DDDD", "FreyaFfiQuadDDDD", "quad_dddd")]:
+        out.append(f"#define C{rname}(k, proto, call) \\")
+        out.append(f"    case k: {{ {rtype} (*fn) proto; \\")
+        out.append("        memcpy(&fn, &function, sizeof fn); \\")
+        out.append(f"        {store}(result, fn call); return 1; }}")
     out.append("")
     # POSIX count dispatch
     out.append("#if !defined(_WIN32)")
@@ -339,6 +377,13 @@ def main():
     out.append("                               result);")
     out.append("#endif")
     out.append("}")
+    out.append("")
+    for name in ["CI", "CD", "CV", "CII", "CID", "CDI", "CDD",
+                 "CDDD", "CDDDD"]:
+        out.append(f"#undef {name}")
+    for i in range(12):
+        for prefix in "abop":
+            out.append(f"#undef {prefix}{i}")
     print("\n".join(out))
 
 
