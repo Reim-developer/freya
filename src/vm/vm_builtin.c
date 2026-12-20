@@ -8,12 +8,6 @@
 #include <string.h>
 
 /* Builtins and assertion failure reporting. */
-FreyaValue freya_vm_option_value(FreyaVm *vm, size_t enum_index, int some,
-                               FreyaValue payload) {
-    return freya_value_enum(vm->program->enums[enum_index], some ? 0 : 1,
-                            payload);
-}
-
 /* The one scalar formatting rule, shared by print and string
    interpolation: int decimal, float %.15g, bool true/false. */
 static void format_scalar(const FreyaValue *value, char *buffer,

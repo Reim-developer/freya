@@ -508,7 +508,7 @@ static size_t decode_chunked(char *data, size_t length) {
    of response in all cases. */
 static void response_body(char *response, size_t length,
                           FreyaHttpResult *result) {
-    const char *headers_end = NULL;
+    char *headers_end = NULL;
     const char *value;
     size_t value_length;
     size_t i;
@@ -529,7 +529,7 @@ static void response_body(char *response, size_t length,
         return;
     }
     {
-        char *body = (char *)headers_end + 4;
+        char *body = headers_end + 4;
         size_t body_length = length - (size_t)(body - response);
         if (find_header(response, headers_end,
                         "transfer-encoding", &value, &value_length) &&
@@ -964,15 +964,9 @@ void freya_vm_http_get_url(const char *url_text, const char *ca_pem,
 /* ---------------------------------------------------------------- */
 /* Freya std dispatch                                               */
 
-static FreyaValue net_result(FreyaVm *vm, size_t enum_index, int ok,
-                             FreyaValue payload) {
-    return freya_value_enum(vm->program->enums[enum_index],
-                            ok ? 0 : 1, payload);
-}
-
 static FreyaValue net_err(FreyaVm *vm, size_t enum_index,
                           const char *message) {
-    return net_result(vm, enum_index, 0,
+    return freya_vm_result_value(vm, enum_index, 0,
                       freya_value_string(message, strlen(message)));
 }
 
@@ -1014,13 +1008,13 @@ static FreyaValue http_get_value(FreyaVm *vm, size_t enum_index,
     free(url);
     free(ca);
     if (result.error != NULL) {
-        value = net_result(
+        value = freya_vm_result_value(
             vm, enum_index, 0,
             freya_value_string(result.error, strlen(result.error)));
         free(result.error);
         return value;
     }
-    value = net_result(
+    value = freya_vm_result_value(
         vm, enum_index, 1,
         freya_value_string(result.body, result.body_length));
     free(result.body);
@@ -1069,7 +1063,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
             close_socket(sock);
             return net_err(vm, enum_index, "too many sockets");
         }
-        return net_result(vm, enum_index, 1,
+        return freya_vm_result_value(vm, enum_index, 1,
                           freya_value_int(handle));
     }
     case FREYA_STD_TCP_LISTEN: {
@@ -1104,7 +1098,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
             close_socket(sock);
             return net_err(vm, enum_index, "too many sockets");
         }
-        return net_result(vm, enum_index, 1,
+        return freya_vm_result_value(vm, enum_index, 1,
                           freya_value_int(handle));
     }
     case FREYA_STD_TCP_ACCEPT: {
@@ -1123,7 +1117,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
             close_socket(sock);
             return net_err(vm, enum_index, "too many sockets");
         }
-        return net_result(vm, enum_index, 1,
+        return freya_vm_result_value(vm, enum_index, 1,
                           freya_value_int(handle));
     }
     case FREYA_STD_TCP_READ: {
@@ -1147,7 +1141,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
             free(buffer);
             return net_err(vm, enum_index, "tcp_read failed");
         }
-        value = net_result(vm, enum_index, 1,
+        value = freya_vm_result_value(vm, enum_index, 1,
                            freya_value_string(buffer, (size_t)got));
         free(buffer);
         return value;
@@ -1164,7 +1158,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         if (sent < 0) {
             return net_err(vm, enum_index, "tcp_write failed");
         }
-        return net_result(vm, enum_index, 1, freya_value_int(sent));
+        return freya_vm_result_value(vm, enum_index, 1, freya_value_int(sent));
     }
     case FREYA_STD_TCP_CLOSE: {
         FreyaSocket sock = socket_lookup(args[0].int_value);

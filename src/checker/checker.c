@@ -236,6 +236,8 @@ FreyaType *freya_checker_substitute_type(FreyaChecker *checker, const FreyaType 
             }
         }
     if (type->kind == FREYA_TYPE_PARAM) {
+            /* Arena-owned and never mutated after parsing; the
+               clone shares the node instead of copying it. */
             return (FreyaType *)type;
         }
     }

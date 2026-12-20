@@ -8,6 +8,7 @@
 
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/entropy.h"
+#include "mbedtls/md.h"
 #include "mbedtls/sha256.h"
 
 #include <errno.h>
@@ -45,21 +46,9 @@
 
 #define FREYA_STD_FILE_LIMIT (64u * 1024u * 1024u)
 
-static FreyaValue result_value(FreyaVm *vm, size_t enum_index, int ok,
-                               FreyaValue payload) {
-    return freya_value_enum(vm->program->enums[enum_index], ok ? 0 : 1,
-                            payload);
-}
-
-static FreyaValue option_value(FreyaVm *vm, size_t enum_index, int some,
-                               FreyaValue payload) {
-    return freya_value_enum(vm->program->enums[enum_index], some ? 0 : 1,
-                            payload);
-}
-
 static FreyaValue std_error(FreyaVm *vm, size_t enum_index,
                             const char *message) {
-    return result_value(vm, enum_index, 0,
+    return freya_vm_result_value(vm, enum_index, 0,
                         freya_value_string(message,
                                            strlen(message)));
 }
@@ -175,7 +164,7 @@ static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
     size_t capacity = 0;
     FreyaValue result;
     if (path == NULL) {
-        result = result_value(
+        result = freya_vm_result_value(
             vm, enum_index, 0,
             error_string(path_value.string->data,
                          path_value.string->length, "out of memory"));
@@ -184,7 +173,7 @@ static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
     }
     file = fopen(path, "rb");
     if (file == NULL) {
-        result = result_value(
+        result = freya_vm_result_value(
             vm, enum_index, 0,
             error_string(path, strlen(path), strerror(errno)));
         free(path);
@@ -204,7 +193,7 @@ static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
             if (grown == NULL) {
                 fclose(file);
                 free(buffer);
-                result = result_value(
+                result = freya_vm_result_value(
                     vm, enum_index, 0,
                     error_string(path, strlen(path), "out of memory"));
                 free(path);
@@ -222,7 +211,7 @@ static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
                 int saved = errno;
                 fclose(file);
                 free(buffer);
-                result = result_value(
+                result = freya_vm_result_value(
                     vm, enum_index, 0,
                     error_string(path, strlen(path),
                                  saved != 0 ? strerror(saved)
@@ -236,7 +225,7 @@ static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
         if (length > FREYA_STD_FILE_LIMIT) {
             fclose(file);
             free(buffer);
-            result = result_value(
+            result = freya_vm_result_value(
                 vm, enum_index, 0,
                 error_string(path, strlen(path),
                              "file is larger than the 64 MiB read "
@@ -250,7 +239,7 @@ static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
     if (!freya_utf8_is_valid(buffer, length)) {
         /* Strings are always valid UTF-8; invalid file content is
            an Err, never a lossy conversion. */
-        result = result_value(
+        result = freya_vm_result_value(
             vm, enum_index, 0,
             error_string(path, strlen(path), "invalid UTF-8"));
         free(buffer);
@@ -261,7 +250,7 @@ static FreyaValue std_read_file(FreyaVm *vm, size_t enum_index,
     if (text_mode) {
         length = normalize_newlines(buffer, length);
     }
-    result = result_value(vm, enum_index, 1,
+    result = freya_vm_result_value(vm, enum_index, 1,
                           freya_value_string(buffer, length));
     free(buffer);
     free(path);
@@ -279,7 +268,7 @@ static FreyaValue std_write_file(FreyaVm *vm, size_t enum_index,
     FILE *file;
     FreyaValue result;
     if (path == NULL) {
-        result = result_value(
+        result = freya_vm_result_value(
             vm, enum_index, 0,
             error_string(path_value.string->data,
                          path_value.string->length, "out of memory"));
@@ -290,7 +279,7 @@ static FreyaValue std_write_file(FreyaVm *vm, size_t enum_index,
     if (text_mode) {
         expanded = expand_newlines(data, length, &length);
         if (expanded == NULL) {
-            result = result_value(
+            result = freya_vm_result_value(
                 vm, enum_index, 0,
                 error_string(path, strlen(path), "out of memory"));
             free(path);
@@ -302,7 +291,7 @@ static FreyaValue std_write_file(FreyaVm *vm, size_t enum_index,
     }
     file = fopen(path, "wb");
     if (file == NULL) {
-        result = result_value(
+        result = freya_vm_result_value(
             vm, enum_index, 0,
             error_string(path, strlen(path), strerror(errno)));
         free(expanded);
@@ -314,7 +303,7 @@ static FreyaValue std_write_file(FreyaVm *vm, size_t enum_index,
     if (length > 0 && fwrite(data, 1, length, file) != length) {
         int saved = errno;
         fclose(file);
-        result = result_value(
+        result = freya_vm_result_value(
             vm, enum_index, 0,
             error_string(path, strlen(path),
                          saved != 0 ? strerror(saved) : "write error"));
@@ -325,7 +314,7 @@ static FreyaValue std_write_file(FreyaVm *vm, size_t enum_index,
         return result;
     }
     if (fclose(file) != 0) {
-        result = result_value(
+        result = freya_vm_result_value(
             vm, enum_index, 0,
             error_string(path, strlen(path), strerror(errno)));
         free(expanded);
@@ -335,7 +324,7 @@ static FreyaValue std_write_file(FreyaVm *vm, size_t enum_index,
         return result;
     }
     /* Ok is the byte count on disk, after any translation. */
-    result = result_value(vm, enum_index, 1,
+    result = freya_vm_result_value(vm, enum_index, 1,
                           freya_value_int((int64_t)length));
     free(expanded);
     free(path);
@@ -356,7 +345,7 @@ static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index,
     int c;
     FreyaValue result;
     if (buffer == NULL) {
-        return option_value(vm, enum_index, 0, freya_value_void());
+        return freya_vm_option_value(vm, enum_index, 0, freya_value_void());
     }
     /* LF, CRLF, and CR all terminate the line, as in source text.
        The CLI puts stdin in binary mode on Windows, so no C
@@ -378,7 +367,7 @@ static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index,
             grown = (char *)realloc(buffer, capacity);
             if (grown == NULL) {
                 free(buffer);
-                return option_value(vm, enum_index, 0,
+                return freya_vm_option_value(vm, enum_index, 0,
                                     freya_value_void());
             }
             buffer = grown;
@@ -387,16 +376,16 @@ static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index,
     }
     if (c == EOF && length == 0) {
         free(buffer);
-        return option_value(vm, enum_index, 0, freya_value_void());
+        return freya_vm_option_value(vm, enum_index, 0, freya_value_void());
     }
     if (!freya_utf8_is_valid(buffer, length)) {
         freya_vm_runtime_error(vm, span,
                                "std.read_line input is not valid "
                                "UTF-8");
         free(buffer);
-        return option_value(vm, enum_index, 0, freya_value_void());
+        return freya_vm_option_value(vm, enum_index, 0, freya_value_void());
     }
-    result = option_value(vm, enum_index, 1,
+    result = freya_vm_option_value(vm, enum_index, 1,
                           freya_value_string(buffer, length));
     free(buffer);
     return result;
@@ -524,17 +513,17 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         name = path_copy(&args[0]);
         const char *value = name == NULL ? NULL : getenv(name);
         if (value == NULL) {
-            freya_vm_push(vm, option_value(vm, enum_index, 0,
+            freya_vm_push(vm, freya_vm_option_value(vm, enum_index, 0,
                                            freya_value_void()));
         } else if (!freya_utf8_is_valid(value, strlen(value))) {
             freya_vm_runtime_error(
                 vm, span,
                 "environment value is not valid UTF-8");
-            freya_vm_push(vm, option_value(vm, enum_index, 0,
+            freya_vm_push(vm, freya_vm_option_value(vm, enum_index, 0,
                                            freya_value_void()));
         } else {
             freya_vm_push(
-                vm, option_value(vm, enum_index, 1,
+                vm, freya_vm_option_value(vm, enum_index, 1,
                                  freya_value_string(value,
                                                     strlen(value))));
         }
@@ -649,10 +638,10 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         if (ok && !freya_utf8_is_valid(buffer, length)) ok = 0;
         if (!ok) {
             freya_vm_push(
-                vm, result_value(vm, enum_index, 0,
+                vm, freya_vm_result_value(vm, enum_index, 0,
                                  freya_value_string("invalid UTF-8", 13)));
         } else {
-            freya_vm_push(vm, result_value(
+            freya_vm_push(vm, freya_vm_result_value(
                                   vm, enum_index, 1,
                                   freya_value_string(buffer, length)));
         }
@@ -825,7 +814,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
 #endif
         }
         freya_vm_push(
-            vm, ok ? result_value(vm, enum_index, 1,
+            vm, ok ? freya_vm_result_value(vm, enum_index, 1,
                                   freya_value_int(0))
                    : std_error(vm, enum_index,
                                "filesystem operation failed"));
@@ -905,7 +894,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         }
 #endif
         array.array->length = count;
-        freya_vm_push(vm, ok ? result_value(vm, enum_index, 1, array)
+        freya_vm_push(vm, ok ? freya_vm_result_value(vm, enum_index, 1, array)
                              : (freya_value_release(array),
                                 std_error(vm, enum_index,
                                           "cannot read directory")));
@@ -952,7 +941,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         status = command == NULL ? -1 : system(command);
         free(command);
         freya_value_release(args[0]);
-        freya_vm_push(vm, result_value(vm, enum_index, 1,
+        freya_vm_push(vm, freya_vm_result_value(vm, enum_index, 1,
                                        freya_value_int(status)));
         break;
     }
@@ -965,39 +954,21 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         break;
     }
     case FREYA_STD_CRYPTO_HMAC_SHA256: {
-        unsigned char key_block[64];
-        unsigned char inner_pad[64];
-        unsigned char outer_pad[64];
-        unsigned char inner_digest[32];
         unsigned char digest[32];
-        unsigned char *inner;
-        unsigned char *outer;
-        size_t k;
-        memset(key_block, 0, sizeof key_block);
-        if (args[0].string->length > 64) {
-            sha256((const unsigned char *)args[0].string->data,
-                   args[0].string->length, key_block);
-        } else {
-            memcpy(key_block, args[0].string->data,
-                   args[0].string->length);
-        }
-        for (k = 0; k < 64; k++) {
-            inner_pad[k] = (unsigned char)(key_block[k] ^ 0x36);
-            outer_pad[k] = (unsigned char)(key_block[k] ^ 0x5c);
-        }
-        inner = (unsigned char *)malloc(64 + args[1].string->length);
-        memcpy(inner, inner_pad, 64);
-        memcpy(inner + 64, args[1].string->data,
-               args[1].string->length);
-        sha256(inner, 64 + args[1].string->length, inner_digest);
-        free(inner);
-        outer = (unsigned char *)malloc(64 + 32);
-        memcpy(outer, outer_pad, 64);
-        memcpy(outer + 64, inner_digest, 32);
-        sha256(outer, 64 + 32, digest);
-        free(outer);
+        int ok = mbedtls_md_hmac(
+                     mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
+                     (const unsigned char *)args[0].string->data,
+                     args[0].string->length,
+                     (const unsigned char *)args[1].string->data,
+                     args[1].string->length, digest) == 0;
         freya_value_release(args[0]);
         freya_value_release(args[1]);
+        if (!ok) {
+            freya_vm_runtime_error(vm, span,
+                                   "std.crypto_hmac_sha256 failed");
+            freya_vm_push(vm, freya_value_string("", 0));
+            break;
+        }
         freya_vm_push(vm, hex_value(digest, 32));
         break;
     }

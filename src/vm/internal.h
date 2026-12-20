@@ -177,9 +177,24 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
                                FreyaValue text);
 FreyaValue freya_vm_json_stringify(FreyaVm *vm, FreyaValue value,
                                    FreyaSpan span);
-/* Core-method helpers shared with vm_builtin.c / vm_iter_dyn.c. */
-FreyaValue freya_vm_option_value(FreyaVm *vm, size_t enum_index,
-                                 int some, FreyaValue payload);
+/* Result/Option constructors: variant 0 is Ok/Some, variant 1
+   is Err/None, matching the builtin enum declarations. One
+   definition for every std/core surface; argument order is
+   (vm, enum_index, ok_or_some, payload) everywhere. */
+static inline FreyaValue freya_vm_result_value(FreyaVm *vm,
+                                               size_t enum_index,
+                                               int ok,
+                                               FreyaValue payload) {
+    return freya_value_enum(vm->program->enums[enum_index],
+                            ok ? 0 : 1, payload);
+}
+static inline FreyaValue freya_vm_option_value(FreyaVm *vm,
+                                               size_t enum_index,
+                                               int some,
+                                               FreyaValue payload) {
+    return freya_value_enum(vm->program->enums[enum_index],
+                            some ? 0 : 1, payload);
+}
 FreyaValue freya_vm_make_iterator_state(FreyaIteratorKind kind,
                                         size_t slots);
 int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator,
