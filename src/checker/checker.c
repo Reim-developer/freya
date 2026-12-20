@@ -1416,6 +1416,14 @@ static void validate_function_signature(FreyaChecker *checker,
                 "supports at most 12",
                 function->name, function->params.count);
         }
+        if (function->is_extern_variadic &&
+            function->params.count > 6) {
+            freya_checker_diag(
+                checker, function->span,
+                "variadic extern function '%s' has %zu fixed "
+                "parameters; the FFI supports at most 6",
+                function->name, function->params.count);
+        }
         {
             size_t float_params = 0;
             size_t int_params = 0;

@@ -78,22 +78,6 @@ def main():
     out.append("    unsigned key = (unsigned)(n_int * 9 + n_float);")
     out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
     out.append("                     return_class == 'D' ? 1u : 2u);")
-    out.append("    if (variadic) {")
-    out.append("        switch (key) {")
-    for n_int in range(13):
-        for n_float in range(9):
-            if n_int + n_float > 12 or n_int + n_float == 0:
-                continue
-            types = ["I"] * n_int + ["D"] * n_float
-            # variadic_after = total: ellipsis last; register
-            # assignment is bank-based, so the fixed count does
-            # not change the prototype shape on POSIX.
-            emit_case(out, n_int * 9 + n_float, types, "args",
-                      variadic_after=len(types))
-    out.append("        default:")
-    out.append("            return 0;")
-    out.append("        }")
-    out.append("    }")
     out.append("    switch (key) {")
     for n_int in range(13):
         for n_float in range(9):
@@ -122,34 +106,10 @@ def main():
     out.append("    }")
     out.append("    key = key * 16 + (unsigned)head;")
     out.append("    key = key * 16 + (unsigned)(argc - head);")
-    out.append("    if (variadic) {")
-    out.append("        key = key * 8 + (unsigned)(fixed < 4 ? fixed : 4);")
-    out.append("    }")
+    out.append("    (void)fixed;")
+    out.append("    (void)variadic;")
     out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
     out.append("                     return_class == 'D' ? 1u : 2u);")
-    out.append("    if (variadic) {")
-    out.append("        switch (key) {")
-    for head in range(5):
-        for bits in range(1 << head):
-            head_types = ["D" if (bits >> (head - 1 - i)) & 1 else "I"
-                          for i in range(head)]
-            for stack in range(9):
-                argc = head + stack
-                if argc > 12 or argc == 0:
-                    continue
-                if head < 4 and stack > 0:
-                    continue
-                types = head_types + ["I"] * stack
-                base = ((bits * 16 + head) * 16 + stack)
-                for fixed in range(5):
-                    if fixed > argc:
-                        continue
-                    emit_case(out, base * 8 + fixed, types, "args",
-                              variadic_after=fixed)
-    out.append("        default:")
-    out.append("            return 0;")
-    out.append("        }")
-    out.append("    }")
     out.append("    switch (key) {")
     for head in range(5):
         for bits in range(1 << head):
@@ -170,6 +130,115 @@ def main():
     out.append("}")
     out.append("#endif")
     out.append("")
+    # Variadic dispatch. The prototype names only the fixed
+    # parameters and ends in ..., so the compiler places the
+    # tail per ABI. Three shapes:
+    # - SysV x86-64: float tail arguments travel in xmm
+    #   registers; count-based prototype (separate banks).
+    # - Win64 x86-64: first four positions positional, float
+    #   tail arguments duplicated into integer registers by
+    #   the compiler; stack tail as 64-bit slots.
+    # - AAPCS64 / Win64 ARM64 / others: variadic tail travels
+    #   in integer registers or stack slots, so every tail
+    #   argument passes as one 64-bit slot carrying its bits.
+    out.append("static int ffi_dispatch_variadic(void *function,")
+    out.append("                                 const char *pattern,")
+    out.append("                                 size_t argc, int fixed,")
+    out.append("                                 char return_class,")
+    out.append("                                 FreyaFfiSlot *args,")
+    out.append("                                 FreyaFfiSlot *result) {")
+    out.append("#if defined(__x86_64__) && !defined(_WIN32)")
+    out.append("    FreyaFfiSlot ordered[12];")
+    out.append("    int n_int = 0;")
+    out.append("    int n_float = 0;")
+    out.append("    size_t i;")
+    out.append("    (void)fixed;")
+    out.append("    for (i = 0; i < argc; i++) {")
+    out.append("        if (pattern[i] == 'I') {")
+    out.append("            ordered[n_int++] = args[i];")
+    out.append("        }")
+    out.append("    }")
+    out.append("    for (i = 0; i < argc; i++) {")
+    out.append("        if (pattern[i] == 'D') {")
+    out.append("            ordered[n_int + n_float++] = args[i];")
+    out.append("    }")
+    out.append("    }")
+    out.append("    {")
+    out.append("        unsigned key = (unsigned)(n_int * 9 + n_float);")
+    out.append("        key = key * 3 + (return_class == 'I' ? 0u :")
+    out.append("                         return_class == 'D' ? 1u : 2u);")
+    out.append("        switch (key) {")
+    for n_int in range(13):
+        for n_float in range(9):
+            if n_int + n_float > 12 or n_int + n_float == 0:
+                continue
+            types = ["I"] * n_int + ["D"] * n_float
+            emit_case(out, n_int * 9 + n_float, types, "ordered",
+                      variadic_after=len(types))
+    out.append("        default:")
+    out.append("            return 0;")
+    out.append("        }")
+    out.append("    }")
+    out.append("#elif defined(_WIN32) && defined(_M_X64)")
+    out.append("    unsigned key = 0;")
+    out.append("    size_t i;")
+    out.append("    size_t head = argc < 4 ? argc : 4;")
+    out.append("    for (i = 0; i < head; i++) {")
+    out.append("        key = key * 2 + (pattern[i] == 'D' ? 1u : 0u);")
+    out.append("    }")
+    out.append("    key = key * 16 + (unsigned)head;")
+    out.append("    key = key * 16 + (unsigned)(argc - head);")
+    out.append("    key = key * 8 + (unsigned)(fixed < 4 ? fixed : 4);")
+    out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
+    out.append("                     return_class == 'D' ? 1u : 2u);")
+    out.append("    switch (key) {")
+    for head in range(5):
+        for bits in range(1 << head):
+            head_types = ["D" if (bits >> (head - 1 - i)) & 1 else "I"
+                          for i in range(head)]
+            for stack in range(9):
+                argc = head + stack
+                if argc > 12 or argc == 0:
+                    continue
+                if head < 4 and stack > 0:
+                    continue
+                types = head_types + ["I"] * stack
+                base = ((bits * 16 + head) * 16 + stack)
+                for fixed in range(5):
+                    if fixed > argc:
+                        continue
+                    emit_case(out, base * 8 + fixed, types, "args",
+                              variadic_after=fixed)
+    out.append("    default:")
+    out.append("        return 0;")
+    out.append("    }")
+    out.append("#else")
+    out.append("    unsigned key = 0;")
+    out.append("    int i;")
+    out.append("    for (i = 0; i < fixed; i++) {")
+    out.append("        key = key * 2 + (pattern[i] == 'D' ? 1u : 0u);")
+    out.append("    }")
+    out.append("    key = key * 8 + (unsigned)fixed;")
+    out.append("    key = key * 16 + (unsigned)argc;")
+    out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
+    out.append("                     return_class == 'D' ? 1u : 2u);")
+    out.append("    switch (key) {")
+    for fixed in range(7):
+        for bits in range(1 << fixed):
+            fixed_types = ["D" if (bits >> (fixed - 1 - i)) & 1 else "I"
+                           for i in range(fixed)]
+            for argc in range(fixed, 13):
+                if argc == 0:
+                    continue
+                types = fixed_types + ["I"] * (argc - fixed)
+                emit_case(out, (bits * 8 + fixed) * 16 + argc,
+                          types, "args", variadic_after=fixed)
+    out.append("    default:")
+    out.append("        return 0;")
+    out.append("    }")
+    out.append("#endif")
+    out.append("}")
+    out.append("")
     out.append("/* pattern holds one I/D class per argument in call order;")
     out.append("   fixed is the declared parameter count for a variadic")
     out.append("   extern, or argc for an ordinary one. */")
@@ -178,6 +247,12 @@ def main():
     out.append("                        char return_class,")
     out.append("                        FreyaFfiSlot *args,")
     out.append("                        FreyaFfiSlot *result) {")
+    out.append("    if (variadic) {")
+    out.append("        return ffi_dispatch_variadic(function, pattern,")
+    out.append("                                     argc, fixed,")
+    out.append("                                     return_class, args,")
+    out.append("                                     result);")
+    out.append("    }")
     out.append("#if defined(_WIN32)")
     out.append("    return ffi_dispatch_win64(function, pattern, argc,")
     out.append("                              fixed, return_class, args,")
