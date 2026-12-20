@@ -52,6 +52,7 @@ void test_regression_045_defer_runs_on_panic(void);
 void test_regression_045_defer_runs_on_async_cancel(void);
 void test_regression_046_parser_member_recovery_progress(void);
 void test_regression_047_hidden_std_primitives(void);
+void test_regression_048_map_remove_rehash(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -104,5 +105,6 @@ int main(void) {
     RUN_TEST(test_regression_045_defer_runs_on_async_cancel);
     RUN_TEST(test_regression_046_parser_member_recovery_progress);
     RUN_TEST(test_regression_047_hidden_std_primitives);
+    RUN_TEST(test_regression_048_map_remove_rehash);
     return UNITY_END();
 }
