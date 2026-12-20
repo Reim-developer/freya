@@ -104,8 +104,9 @@ struct FreyaArray {
     int gc_color;     /* FreyaGcColor */
     int gc_buffered;  /* present in the possible-roots buffer */
     size_t capacity;  /* slots allocated; slots at or past length
-                         are void, so the collector and release
-                         only ever walk length elements */
+                         are unspecified, so the collector and
+                         release only ever walk length elements,
+                         and writers store before growing length */
     FreyaValue items[1]; /* capacity values follow the header */
 };
 
@@ -165,9 +166,20 @@ static inline FreyaValue freya_value_char(uint32_t codepoint) {
 
 /* Owned results; the caller must release or transfer them. */
 FreyaValue freya_value_string(const char *data, size_t length);
+/* String of length bytes with the writable buffer handed out, so
+   join, replace, case mapping, and reverse fill the result in
+   place instead of building a temporary and copying it. The
+   caller fills exactly length bytes before the value escapes;
+   the NUL terminator is already set. */
+FreyaValue freya_value_string_buffer(size_t length, char **data_out);
 FreyaValue freya_value_string_concat(const FreyaValue *left,
                                      const FreyaValue *right);
 FreyaValue freya_value_array(size_t length); /* elements are void */
+/* Array whose length slots are uninitialized: the caller stores
+   every slot before the value escapes or any allocation can
+   collect. For suspended-stack snapshots that memcpy over the
+   whole array, where zeroing first is pure waste. */
+FreyaValue freya_value_array_raw(size_t length);
 /* Array of length void elements with room for capacity elements
    (capacity is raised to length when smaller). */
 FreyaValue freya_value_array_with_capacity(size_t length,
@@ -177,7 +189,7 @@ FreyaValue freya_value_array_with_capacity(size_t length,
    move: every other copy of the value must already be accounted
    for by the caller (the copy-on-write uniqueness proof in the
    VM), and the collector's root buffer is updated here. Slots
-   past the old capacity are void. A no-op when capacity already
+   past length are unspecified. A no-op when capacity already
    suffices. */
 void freya_value_array_reserve(FreyaValue *value, size_t min_capacity);
 /* Consumes both operands. When left is uniquely owned
@@ -220,14 +232,28 @@ void freya_value_release_slow(FreyaValue value);
 /* Cycle-collector hook, declared here to avoid a header cycle. */
 void freya_gc_on_array_decrement(FreyaArray *array);
 
+/* Array-like kinds share the FreyaArray heap layout. The test is
+   a bitmask over kind values: retain, release, and the collector
+   run it per value, and a chain of comparisons showed up in
+   profiles of collection- and JSON-heavy programs. The assert
+   keeps the mask sound if a kind is ever added past 31. */
+_Static_assert(FREYA_TYPE_ERROR < 32, "kind mask needs kinds < 32");
 static inline int freya_value_is_array_like(FreyaTypeKind kind) {
-    return kind == FREYA_TYPE_ARRAY || kind == FREYA_TYPE_FUNCTION ||
-           kind == FREYA_TYPE_ITERATOR || kind == FREYA_TYPE_CELL ||
-           kind == FREYA_TYPE_MAP || kind == FREYA_TYPE_SET ||
-           kind == FREYA_TYPE_DYN || kind == FREYA_TYPE_FUTURE ||
-           kind == FREYA_TYPE_TASK || kind == FREYA_TYPE_CHANNEL ||
-           kind == FREYA_TYPE_JOIN_HANDLE ||
-           kind == FREYA_TYPE_CALLBACK;
+    const uint32_t mask = (1u << FREYA_TYPE_ARRAY) |
+                          (1u << FREYA_TYPE_FUNCTION) |
+                          (1u << FREYA_TYPE_ITERATOR) |
+                          (1u << FREYA_TYPE_CELL) |
+                          (1u << FREYA_TYPE_MAP) |
+                          (1u << FREYA_TYPE_SET) |
+                          (1u << FREYA_TYPE_DYN) |
+                          (1u << FREYA_TYPE_FUTURE) |
+                          (1u << FREYA_TYPE_TASK) |
+                          (1u << FREYA_TYPE_CHANNEL) |
+                          (1u << FREYA_TYPE_JOIN_HANDLE) |
+                          (1u << FREYA_TYPE_CALLBACK);
+    /* The range check keeps a stray kind value (a stack slot the
+       JIT left unwritten, say) from shifting past the mask. */
+    return (unsigned)kind < 32 && ((mask >> (unsigned)kind) & 1u);
 }
 
 /* Returns a new owned reference to the same value: strings and arrays

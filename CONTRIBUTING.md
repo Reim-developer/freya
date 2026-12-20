@@ -219,7 +219,8 @@ private under `src/`. The `freya` executable is a thin command
 dispatch over the libraries.
 
 ```text
-freya_core_asm  per-target assembly kernels (UTF-8 counting)
+freya_core_asm  per-target assembly kernels (UTF-8 count and
+                offset, ASCII case, byte-pair search)
 freya_core      -> freya_core_asm
                 (arena, diagnostics, type kinds)
 freya_parser    -> freya_lexer        (AST and parser)
@@ -242,6 +243,10 @@ freya (CLI)     -> freya_checker, freya_compiler, freya_loader,
 
 `freya_core_asm` holds the per-target assembly kernels; a target
 with no kernel uses the portable C implementation in `freya_core`.
+A kernel earns its place with a measured gain on a hot path
+against the portable implementation, ships for x86-64, ARM64,
+and Windows x86-64 (MASM) together, and is differential-tested
+against its fallback.
 An arrow points from a target to the targets it links. No cycles:
 the VM/JIT edge runs one way, because JIT runtime helpers call VM
 opcode handlers while the VM reaches native compilation only

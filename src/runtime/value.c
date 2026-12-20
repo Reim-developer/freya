@@ -373,6 +373,21 @@ FreyaValue freya_value_string(const char *data, size_t length) {
     return value;
 }
 
+FreyaValue freya_value_string_buffer(size_t length, char **data_out) {
+    FreyaValue value = freya_value_void();
+    size_t capacity;
+    FreyaString *string = pool_alloc_string(length, &capacity);
+    string->refcount = 1;
+    string->length = length;
+    string->capacity = capacity;
+    string->data[length] = '\0';
+    value.kind = FREYA_TYPE_STRING;
+    value.string = string;
+    *data_out = string->data;
+    freya_gc_on_allocation();
+    return value;
+}
+
 FreyaValue freya_value_string_concat(const FreyaValue *left,
                                      const FreyaValue *right) {
     FreyaValue value = freya_value_void();
@@ -406,7 +421,11 @@ FreyaValue freya_value_array_with_capacity(size_t length,
     array->gc_trial = 0;
     array->gc_color = FREYA_GC_BLACK;
     array->gc_buffered = 0;
-    memset(array->items, 0, capacity * sizeof *array->items);
+    /* Only the length slots are void; capacity slots past length
+       are unspecified and every writer stores before it grows
+       length, so zeroing them would be pure waste on the
+       collection and split paths that reserve ahead. */
+    memset(array->items, 0, length * sizeof *array->items);
     value.kind = FREYA_TYPE_ARRAY;
     value.array = array;
     freya_gc_on_allocation();
@@ -415,6 +434,22 @@ FreyaValue freya_value_array_with_capacity(size_t length,
 
 FreyaValue freya_value_array(size_t length) {
     return freya_value_array_with_capacity(length, length);
+}
+
+FreyaValue freya_value_array_raw(size_t length) {
+    FreyaValue value = freya_value_void();
+    size_t capacity;
+    FreyaArray *array = pool_alloc_array(length, &capacity);
+    array->refcount = 1;
+    array->length = length;
+    array->capacity = capacity;
+    array->gc_trial = 0;
+    array->gc_color = FREYA_GC_BLACK;
+    array->gc_buffered = 0;
+    value.kind = FREYA_TYPE_ARRAY;
+    value.array = array;
+    freya_gc_on_allocation();
+    return value;
 }
 
 void freya_value_array_reserve(FreyaValue *value, size_t min_capacity) {
@@ -426,13 +461,14 @@ void freya_value_array_reserve(FreyaValue *value, size_t min_capacity) {
     }
     capacity = grown_capacity(array->capacity, min_capacity);
     charge_bytes((capacity - array->capacity) * sizeof(FreyaValue));
-    grown = (FreyaArray *)runtime_xrealloc(
-        array, sizeof *grown + capacity * sizeof(FreyaValue));
-    /* Slots past the old capacity start void; slots between
-       length and the old capacity already are. */
-    memset(grown->items + grown->capacity, 0,
-           (capacity - grown->capacity) * sizeof *grown->items);
-    freya_gc_on_array_move(array, grown);
+    {
+        uintptr_t from_address = (uintptr_t)array;
+        grown = (FreyaArray *)runtime_xrealloc(
+            array, sizeof *grown + capacity * sizeof(FreyaValue));
+        /* Slots past length stay unspecified; see
+           freya_value_array_with_capacity. */
+        freya_gc_on_array_move(from_address, grown);
+    }
     grown->capacity = capacity;
     value->array = grown;
 }

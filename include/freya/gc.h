@@ -2,6 +2,7 @@
 #define FREYA_GC_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 #include "freya/value.h"
 
@@ -59,8 +60,11 @@
 void freya_gc_on_array_decrement(FreyaArray *array);
 void freya_gc_on_array_free(FreyaArray *array);
 /* A uniquely owned array grew and moved; retarget its possible-
-   root buffer entry, if any, from the old address to the new. */
-void freya_gc_on_array_move(FreyaArray *from, FreyaArray *to);
+   root buffer entry, if any, from the old address to the new.
+   The old address travels as an integer because the realloc may
+   already have freed it: forming or passing the stale pointer
+   is exactly what the sanitizers and newer GCC warn about. */
+void freya_gc_on_array_move(uintptr_t from_address, FreyaArray *to);
 void freya_gc_on_allocation(void);
 
 /* Collect unreachable cycles now. Safe to call at any point where

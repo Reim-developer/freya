@@ -32,7 +32,20 @@ typedef struct ArrayStack {
     size_t capacity;
 } ArrayStack;
 
-static void stack_push(ArrayStack *stack, FreyaArray *array) {
+/* Collector worklists, reused across collections: a collection
+   used to allocate and free three growable buffers every time,
+   which churned malloc on exactly the programs that collect
+   most. Reuse is safe because collecting excludes reentry, and
+   each collection empties the stacks before returning. The
+   snapshot buffer swaps with the roots buffer, so roots buffered
+   by releases during a collection land in the other buffer and
+   never overwrite the snapshot being walked. */
+static FREYA_TLS ArrayStack gray_stack;
+static FREYA_TLS ArrayStack work_stack;
+static FREYA_TLS FreyaArray **snapshot_roots;
+static FREYA_TLS size_t snapshot_capacity;
+
+static inline void stack_push(ArrayStack *stack, FreyaArray *array) {
     if (stack->count == stack->capacity) {
         stack->capacity = stack->capacity == 0 ? 64 : stack->capacity * 2;
         stack->items = (FreyaArray **)freya_xrealloc(
@@ -68,11 +81,32 @@ static void visit_value_edges(const FreyaValue *value, EdgeVisit visit,
     }
 }
 
+/* The element loop inlines the common cases: kinds up to STRING
+   (void, the numerics, char, bool, and string itself) hold no
+   array edge, so a map of strings to ints or a JSON array of
+   numbers walks with one comparison per element instead of a
+   recursive call per element. Only array-like elements and the
+   struct/tuple/enum containers that can hide an array reach the
+   callback path. */
+_Static_assert(FREYA_TYPE_VOID < FREYA_TYPE_STRING &&
+                   FREYA_TYPE_BOOL < FREYA_TYPE_STRING &&
+                   FREYA_TYPE_STRING < FREYA_TYPE_ARRAY,
+               "scalar kinds must sort below STRING");
 static void visit_array_edges(FreyaArray *array, EdgeVisit visit,
                               void *context) {
     size_t i;
     for (i = 0; i < array->length; i++) {
-        visit_value_edges(&array->items[i], visit, context);
+        const FreyaValue *item = &array->items[i];
+        if (item->kind <= FREYA_TYPE_STRING) {
+            continue;
+        }
+        if (freya_value_is_array_like(item->kind)) {
+            visit(item->array, context);
+        } else if (item->kind == FREYA_TYPE_STRUCT ||
+                   item->kind == FREYA_TYPE_TUPLE ||
+                   item->kind == FREYA_TYPE_ENUM) {
+            visit_value_edges(item, visit, context);
+        }
     }
 }
 
@@ -122,6 +156,9 @@ static void live_edge(FreyaArray *child, void *context) {
    after releasing its fields. */
 static void collect_value_contents(FreyaValue value) {
     size_t i;
+    if (value.kind < FREYA_TYPE_STRING) {
+        return; /* void and scalars own nothing */
+    }
     if (value.kind == FREYA_TYPE_STRING) {
         if (value.string->refcount == 1) {
             cycle_objects_collected++;
@@ -161,9 +198,10 @@ static void collect_value_contents(FreyaValue value) {
 void freya_gc_collect(void) {
     FreyaArray **snapshot;
     size_t snapshot_count;
+    size_t snapshot_cap;
     size_t i;
-    ArrayStack gray = {NULL, 0, 0};
-    ArrayStack work = {NULL, 0, 0};
+    ArrayStack *gray = &gray_stack;
+    ArrayStack *work = &work_stack;
     MarkContext mark;
     if (collecting || roots_count == 0) {
         return;
@@ -171,16 +209,24 @@ void freya_gc_collect(void) {
     collecting = 1;
     collections++;
     allocations_since_collection = 0;
+    /* Swap the roots buffer with the snapshot buffer: releases
+       during this collection buffer new roots into the old
+       snapshot storage, clear of the snapshot being walked. */
     snapshot = roots;
     snapshot_count = roots_count;
-    roots = NULL;
+    snapshot_cap = roots_capacity;
+    roots = snapshot_roots;
     roots_count = 0;
-    roots_capacity = 0;
+    roots_capacity = snapshot_capacity;
+    snapshot_roots = snapshot;
+    snapshot_capacity = snapshot_cap;
+    gray->count = 0;
+    work->count = 0;
     for (i = 0; i < snapshot_count; i++) {
         snapshot[i]->gc_buffered = 0;
     }
-    mark.gray = &gray;
-    mark.work = &work;
+    mark.gray = gray;
+    mark.work = work;
     for (i = 0; i < snapshot_count; i++) {
         if (snapshot[i]->gc_color == FREYA_GC_PURPLE) {
             mark_gray(snapshot[i], &mark);
@@ -189,27 +235,27 @@ void freya_gc_collect(void) {
     /* Gray objects with trial count above zero are referenced from
        outside the trial subgraph; they and their gray descendants
        are live. The rest are garbage. */
-    for (i = 0; i < gray.count; i++) {
-        if (gray.items[i]->gc_color == FREYA_GC_GRAY &&
-            gray.items[i]->gc_trial > 0) {
-            gray.items[i]->gc_color = FREYA_GC_BLACK;
-            stack_push(&work, gray.items[i]);
+    for (i = 0; i < gray->count; i++) {
+        if (gray->items[i]->gc_color == FREYA_GC_GRAY &&
+            gray->items[i]->gc_trial > 0) {
+            gray->items[i]->gc_color = FREYA_GC_BLACK;
+            stack_push(work, gray->items[i]);
         }
     }
-    while (work.count > 0) {
-        FreyaArray *node = work.items[--work.count];
-        visit_array_edges(node, live_edge, &work);
+    while (work->count > 0) {
+        FreyaArray *node = work->items[--work->count];
+        visit_array_edges(node, live_edge, work);
     }
-    for (i = 0; i < gray.count; i++) {
-        if (gray.items[i]->gc_color == FREYA_GC_GRAY) {
-            gray.items[i]->gc_color = FREYA_GC_WHITE;
+    for (i = 0; i < gray->count; i++) {
+        if (gray->items[i]->gc_color == FREYA_GC_GRAY) {
+            gray->items[i]->gc_color = FREYA_GC_WHITE;
         }
     }
     /* Two phases: release every white array's contents while all
        white arrays are still allocated (contents processing reads
        the color of array children), then free the arrays. */
-    for (i = 0; i < gray.count; i++) {
-        FreyaArray *node = gray.items[i];
+    for (i = 0; i < gray->count; i++) {
+        FreyaArray *node = gray->items[i];
         size_t j;
         if (node->gc_color != FREYA_GC_WHITE) {
             continue;
@@ -218,8 +264,8 @@ void freya_gc_collect(void) {
             collect_value_contents(node->items[j]);
         }
     }
-    for (i = 0; i < gray.count; i++) {
-        FreyaArray *node = gray.items[i];
+    for (i = 0; i < gray->count; i++) {
+        FreyaArray *node = gray->items[i];
         if (node->gc_color != FREYA_GC_WHITE) {
             continue;
         }
@@ -227,9 +273,8 @@ void freya_gc_collect(void) {
         cycle_objects_collected++;
         freya_runtime_pool_array(node);
     }
-    free(gray.items);
-    free(work.items);
-    free(snapshot);
+    gray->count = 0;
+    work->count = 0;
     collecting = 0;
 }
 
@@ -265,15 +310,15 @@ void freya_gc_on_array_free(FreyaArray *array) {
     array->gc_buffered = 0;
 }
 
-void freya_gc_on_array_move(FreyaArray *from, FreyaArray *to) {
+void freya_gc_on_array_move(uintptr_t from_address, FreyaArray *to) {
     size_t i;
-    /* from may already be freed by the realloc; the flag was
-       copied into the grown object. */
-    if (!to->gc_buffered || from == to) {
+    /* The old storage may already be freed by the realloc; the
+       buffered flag was copied into the grown object. */
+    if (!to->gc_buffered || from_address == (uintptr_t)to) {
         return;
     }
     for (i = 0; i < roots_count; i++) {
-        if (roots[i] == from) {
+        if ((uintptr_t)roots[i] == from_address) {
             roots[i] = to;
             break;
         }
@@ -283,7 +328,8 @@ void freya_gc_on_array_move(FreyaArray *from, FreyaArray *to) {
 void freya_gc_on_allocation(void) {
     size_t interval;
     allocations_since_collection++;
-    if (collecting || root_threshold == 0 || roots_count == 0) {
+    if (collecting || root_threshold == 0 || roots_count == 0 ||
+        allocations_since_collection < FREYA_GC_ALLOCATION_INTERVAL) {
         return;
     }
     /* The allocation interval scales with the live heap: a
@@ -320,7 +366,18 @@ size_t freya_gc_set_root_threshold(size_t threshold) {
 void freya_gc_thread_cleanup(void) {
     freya_gc_collect();
     free(roots);
+    free(snapshot_roots);
+    free(gray_stack.items);
+    free(work_stack.items);
     roots = NULL;
+    snapshot_roots = NULL;
+    gray_stack.items = NULL;
+    work_stack.items = NULL;
+    gray_stack.count = 0;
+    gray_stack.capacity = 0;
+    work_stack.count = 0;
+    work_stack.capacity = 0;
     roots_count = 0;
     roots_capacity = 0;
+    snapshot_capacity = 0;
 }

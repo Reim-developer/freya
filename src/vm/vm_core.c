@@ -1,5 +1,6 @@
 #include "vm/internal.h"
 
+#include "core/bytes.h"
 #include "core/utf8.h"
 
 #include <ctype.h>
@@ -92,48 +93,105 @@ static int natural_compare(const FreyaValue *left, const FreyaValue *right) {
 
 /* Stable merge sort; comparator closures run synchronously.
    qsort cannot express this: it is not stable and its comparator
-   receives no context for the VM or the closure. */
-static void stable_sort(FreyaVm *vm, FreyaValue *items, FreyaValue *scratch,
-                        size_t lo, size_t hi, FreyaValue *comparator,
-                        FreyaSpan span) {
+   receives no context for the VM or the closure.
+
+   The merge ping-pongs between the item array and scratch:
+   each level writes every element once, where copying the
+   merged run back after every merge wrote it twice. Runs under
+   the threshold insertion-sort in place in the destination.
+   A comparator failure still leaves a permutation of the
+   elements in the destination: comparisons stop, but every
+   element is copied exactly once, so ownership accounting in
+   the sorted array stays exact on the error path. */
+#define FREYA_SORT_INSERTION_MAX 8
+
+static inline int sort_compare(FreyaVm *vm, const FreyaValue *left,
+                        const FreyaValue *right,
+                        FreyaValue *comparator, FreyaSpan span) {
+    FreyaValue args[2];
+    FreyaValue verdict;
+    int order;
+    if (comparator == NULL) {
+        return natural_compare(left, right);
+    }
+    if (vm->failed) {
+        return 0;
+    }
+    args[0] = freya_value_retain(*left);
+    args[1] = freya_value_retain(*right);
+    verdict = freya_vm_call_closure_sync(vm, *comparator, args, 2, span);
+    order = vm->failed ? 0
+                       : (verdict.int_value < 0 ? -1
+                          : verdict.int_value > 0 ? 1 : 0);
+    freya_value_release(verdict);
+    return order;
+}
+
+/* Sorts src[lo..hi) into dst[lo..hi). src and dst are the item
+   array and scratch in some order; the halves recurse with the
+   roles swapped so the merge reads sorted halves from src. */
+static void stable_sort_into(FreyaVm *vm, FreyaValue *dst,
+                             FreyaValue *src, size_t lo, size_t hi,
+                             FreyaValue *comparator, FreyaSpan span) {
     size_t mid;
     size_t i;
     size_t j;
     size_t k;
-    if (hi - lo < 2 || vm->failed) return;
-    mid = lo + (hi - lo) / 2;
-    stable_sort(vm, items, scratch, lo, mid, comparator, span);
-    stable_sort(vm, items, scratch, mid, hi, comparator, span);
-    i = lo; j = mid; k = lo;
-    while (i < mid && j < hi && !vm->failed) {
-        int order;
-        if (comparator != NULL) {
-            FreyaValue args[2];
-            FreyaValue verdict;
-            args[0] = freya_value_retain(items[i]);
-            args[1] = freya_value_retain(items[j]);
-            verdict = freya_vm_call_closure_sync(vm, *comparator, args, 2, span);
-            order = vm->failed ? 0 : (verdict.int_value < 0 ? -1
-                                      : verdict.int_value > 0 ? 1 : 0);
-            freya_value_release(verdict);
-        } else {
-            order = natural_compare(&items[i], &items[j]);
+    if (hi - lo <= FREYA_SORT_INSERTION_MAX) {
+        for (i = lo; i < hi; i++) {
+            FreyaValue value = src[i];
+            j = i;
+            while (j > lo &&
+                   sort_compare(vm, &dst[j - 1], &value, comparator,
+                                span) > 0) {
+                dst[j] = dst[j - 1];
+                j--;
+            }
+            dst[j] = value;
         }
-        scratch[k++] = order <= 0 ? items[i++] : items[j++];
+        return;
+    }
+    mid = lo + (hi - lo) / 2;
+    stable_sort_into(vm, src, dst, lo, mid, comparator, span);
+    stable_sort_into(vm, src, dst, mid, hi, comparator, span);
+    i = lo;
+    j = mid;
+    k = lo;
+    while (i < mid && j < hi) {
+        int order = sort_compare(vm, &src[i], &src[j], comparator, span);
+        dst[k++] = order <= 0 ? src[i++] : src[j++];
     }
     if (i < mid) {
-        memcpy(scratch + k, items + i,
-               (mid - i) * sizeof *scratch);
+        memcpy(dst + k, src + i, (mid - i) * sizeof *dst);
         k += mid - i;
     }
     if (j < hi) {
-        memcpy(scratch + k, items + j, (hi - j) * sizeof *scratch);
+        memcpy(dst + k, src + j, (hi - j) * sizeof *dst);
     }
-    memcpy(items + lo, scratch + lo, (hi - lo) * sizeof *items);
+}
+
+static void stable_sort(FreyaVm *vm, FreyaValue *items,
+                        FreyaValue *scratch, size_t length,
+                        FreyaValue *comparator, FreyaSpan span) {
+    if (length < 2) {
+        return;
+    }
+    memcpy(scratch, items, length * sizeof *items);
+    stable_sort_into(vm, items, scratch, 0, length, comparator, span);
 }
 
 static FreyaValue string_slice_value(const char *data, size_t length) {
     return freya_value_string(data, length);
+}
+
+/* Appends an owned part to a split result being built. The
+   result array is uniquely owned and unrooted while parts are
+   allocated; that is safe because it has never been decremented
+   (so it is not a collector root) and its elements are strings,
+   which are leaves. */
+static void split_push(FreyaValue *result, FreyaValue part) {
+    freya_value_array_reserve(result, result->array->length + 1);
+    result->array->items[result->array->length++] = part;
 }
 
 void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
@@ -595,8 +653,9 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         FreyaValue *scratch = (FreyaValue *)freya_vm_xrealloc(
             NULL, (sorted.array->length == 0 ? 1 : sorted.array->length) *
                       sizeof *scratch);
-        stable_sort(vm, sorted.array->items, scratch, 0,
-                    sorted.array->length, argc == 2 ? &args[1] : NULL, span);
+        stable_sort(vm, sorted.array->items, scratch,
+                    sorted.array->length, argc == 2 ? &args[1] : NULL,
+                    span);
         free(scratch);
         result = sorted;
         break;
@@ -630,7 +689,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             total += receiver.array->items[i].string->length;
             if (i > 0) total += args[1].string->length;
         }
-        buffer = (char *)freya_vm_xrealloc(NULL, total == 0 ? 1 : total);
+        result = freya_value_string_buffer(total, &buffer);
         for (i = 0; i < receiver.array->length; i++) {
             FreyaValue part = receiver.array->items[i];
             if (i > 0) {
@@ -641,8 +700,6 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             memcpy(buffer + at, part.string->data, part.string->length);
             at += part.string->length;
         }
-        result = freya_value_string(buffer, total);
-        free(buffer);
         break;
     }
     case FREYA_CORE_STRING_SPLIT: {
@@ -650,47 +707,31 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         size_t length = receiver.string->length;
         const char *sep = args[1].string->data;
         size_t sep_length = args[1].string->length;
-        size_t count = 0;
-        size_t capacity = 0;
-        FreyaValue *parts = NULL;
+        result = freya_value_array_with_capacity(0, 8);
         if (sep_length == 0) {
             size_t at = 0;
             while (at < length) {
                 uint32_t codepoint = 0;
                 size_t step =
                     freya_utf8_decode(data + at, length - at, &codepoint);
-                if (count == capacity) {
-                    capacity = capacity == 0 ? 8 : capacity * 2;
-                    parts = (FreyaValue *)freya_vm_xrealloc(
-                        parts, capacity * sizeof *parts);
-                }
-                parts[count++] = string_slice_value(data + at, step);
+                split_push(&result, string_slice_value(data + at, step));
                 at += step;
             }
         } else {
             size_t from = 0;
             for (;;) {
                 size_t at;
-                if (count == capacity) {
-                    capacity = capacity == 0 ? 8 : capacity * 2;
-                    parts = (FreyaValue *)freya_vm_xrealloc(
-                        parts, capacity * sizeof *parts);
-                }
-                if (!freya_vm_find_substring(data, length, sep, sep_length, from, &at)) {
-                    parts[count++] =
-                        string_slice_value(data + from, length - from);
+                if (!freya_vm_find_substring(data, length, sep,
+                                             sep_length, from, &at)) {
+                    split_push(&result, string_slice_value(
+                                            data + from, length - from));
                     break;
                 }
-                parts[count++] = string_slice_value(data + from, at - from);
+                split_push(&result,
+                           string_slice_value(data + from, at - from));
                 from = at + sep_length;
             }
         }
-        result = freya_value_array(count);
-        if (count > 0) {
-            memcpy(result.array->items, parts,
-                   count * sizeof *result.array->items);
-        }
-        free(parts);
         break;
     }
     case FREYA_CORE_STRING_TRIM: {
@@ -704,16 +745,20 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             if (!freya_utf8_is_space(codepoint)) break;
             start += step;
         }
+        /* Walk the trailing edge backwards over continuation
+           bytes to each codepoint start. Rescanning from start
+           for every trailing space made trim quadratic on
+           space-padded input. */
         while (end > start) {
-            size_t at = start;
-            size_t last = start;
+            size_t at = end - 1;
             uint32_t codepoint = 0;
-            while (at < end) {
-                last = at;
-                at += freya_utf8_decode(data + at, end - at, &codepoint);
+            while (at > start &&
+                   ((unsigned char)data[at] & 0xC0) == 0x80) {
+                at--;
             }
+            freya_utf8_decode(data + at, end - at, &codepoint);
             if (!freya_utf8_is_space(codepoint)) break;
-            end = last;
+            end = at;
         }
         result = string_slice_value(data + start, end - start);
         break;
@@ -759,7 +804,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             from = at + needle_length;
         }
         total += length - from;
-        buffer = (char *)freya_vm_xrealloc(NULL, total == 0 ? 1 : total);
+        result = freya_value_string_buffer(total, &buffer);
         from = 0;
         while (freya_vm_find_substring(data, length, needle, needle_length, from, &at)) {
             memcpy(buffer + write, data + from, at - from);
@@ -769,30 +814,31 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             from = at + needle_length;
         }
         memcpy(buffer + write, data + from, length - from);
-        result = freya_value_string(buffer, total);
-        free(buffer);
         break;
     }
     case FREYA_CORE_STRING_UPPER:
     case FREYA_CORE_STRING_LOWER: {
         const char *data = receiver.string->data;
         size_t length = receiver.string->length;
-        size_t at = 0;
-        size_t write = 0;
-        char *buffer =
-            (char *)freya_vm_xrealloc(NULL, length * 2 + 1);
-        while (at < length) {
-            uint32_t codepoint = 0;
-            size_t step =
-                freya_utf8_decode(data + at, length - at, &codepoint);
-            uint32_t mapped = method == FREYA_CORE_STRING_UPPER
-                                  ? freya_utf8_to_upper(codepoint)
-                                  : freya_utf8_to_lower(codepoint);
-            write += freya_utf8_encode(mapped, buffer + write);
-            at += step;
+        char *buffer;
+        /* Every mapping in freya_utf8_to_upper/to_lower keeps
+           the encoded byte length, so the result is exactly as
+           long as the receiver. */
+        result = freya_value_string_buffer(length, &buffer);
+        if (!freya_ascii_case(data, buffer, length,
+                              method == FREYA_CORE_STRING_UPPER)) {
+            size_t at = 0;
+            while (at < length) {
+                uint32_t codepoint = 0;
+                size_t step =
+                    freya_utf8_decode(data + at, length - at, &codepoint);
+                uint32_t mapped = method == FREYA_CORE_STRING_UPPER
+                                      ? freya_utf8_to_upper(codepoint)
+                                      : freya_utf8_to_lower(codepoint);
+                freya_utf8_encode(mapped, buffer + at);
+                at += step;
+            }
         }
-        result = freya_value_string(buffer, write);
-        free(buffer);
         break;
     }
     case FREYA_CORE_STRING_BYTE_LEN:

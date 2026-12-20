@@ -1,3 +1,4 @@
+#include "core/bytes.h"
 #include "core/utf8.h"
 #include "freya/value.h"
 #include "test_util.h"
@@ -275,10 +276,124 @@ static void test_utf8_count_kernel_differential(void) {
                                                sizeof pattern - 1));
 }
 
+/* The offset kernel and fallback must agree at every index,
+   including past the codepoint count, across block boundaries
+   and alignments. */
+static void test_utf8_offset_kernel_differential(void) {
+    static const char pattern[] =
+        "a\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80z\xc3\x9f";
+    char buffer[512];
+    size_t length;
+    size_t offset;
+    size_t index;
+    size_t i;
+    for (i = 0; i < sizeof buffer; i++) {
+        buffer[i] = pattern[i % (sizeof pattern - 1)];
+    }
+    for (offset = 0; offset < 8; offset++) {
+        for (length = 0; length < 200; length += 7) {
+            size_t count = freya_utf8_count_fallback(buffer + offset,
+                                                     length);
+            for (index = 0; index <= count + 2; index++) {
+                TEST_ASSERT_EQUAL_UINT(
+                    freya_utf8_offset_fallback(buffer + offset, length,
+                                               index),
+                    freya_utf8_offset(buffer + offset, length, index));
+            }
+        }
+    }
+    TEST_ASSERT_EQUAL_UINT(0, freya_utf8_offset("", 0, 0));
+    TEST_ASSERT_EQUAL_UINT((size_t)-1, freya_utf8_offset("", 0, 1));
+}
+
+/* The case kernel and fallback must agree on the all-ASCII
+   answer and, when ASCII, on every output byte, for both
+   directions and across block boundaries. */
+static void test_ascii_case_kernel_differential(void) {
+    static const char pattern[] = "aBcZz09!~`@[{";
+    char buffer[512];
+    char expected[512];
+    char actual[512];
+    size_t length;
+    size_t offset;
+    size_t i;
+    int upper;
+    for (i = 0; i < sizeof buffer; i++) {
+        buffer[i] = pattern[i % (sizeof pattern - 1)];
+    }
+    for (offset = 0; offset < 8; offset++) {
+        for (length = 0; length < 300; length++) {
+            for (upper = 0; upper <= 1; upper++) {
+                int expected_ok = freya_ascii_case_fallback(
+                    buffer + offset, expected, length, upper);
+                int actual_ok = freya_ascii_case(buffer + offset,
+                                                 actual, length, upper);
+                TEST_ASSERT_EQUAL_INT(expected_ok, actual_ok);
+                if (length > 0) {
+                    TEST_ASSERT_EQUAL_MEMORY(expected, actual, length);
+                }
+            }
+        }
+    }
+    /* A non-ASCII byte anywhere makes the answer 0. */
+    for (length = 0; length < 130; length++) {
+        size_t at;
+        for (at = 0; at < length; at++) {
+            buffer[at] = 'a';
+        }
+        if (length > 0) {
+            buffer[length - 1] = (char)-61; /* 0xC3 */
+        }
+        TEST_ASSERT_EQUAL_INT(
+            length == 0,
+            freya_ascii_case(buffer, actual, length, 1));
+        TEST_ASSERT_EQUAL_INT(
+            length == 0,
+            freya_ascii_case_fallback(buffer, expected, length, 1));
+    }
+}
+
+/* The pair kernel and fallback must agree on the first match
+   position for every gap and start, including no match. */
+static void test_find_pair_kernel_differential(void) {
+    static const char pattern[] = "aaab\"name\":aab";
+    char buffer[512];
+    size_t length;
+    size_t from;
+    size_t gap;
+    size_t i;
+    static const unsigned pairs[] = {
+        'a' | ('b' << 8), '"' | ('e' << 8), 'z' | ('z' << 8),
+        'a' | ('a' << 8), ':' | ('a' << 8),
+    };
+    size_t pair_index;
+    for (i = 0; i < sizeof buffer; i++) {
+        buffer[i] = pattern[i % (sizeof pattern - 1)];
+    }
+    for (pair_index = 0; pair_index < sizeof pairs / sizeof pairs[0];
+         pair_index++) {
+        for (length = 0; length < 200; length += 3) {
+            for (gap = 1; gap <= 9; gap++) {
+                for (from = 0; from < 40; from += 5) {
+                    TEST_ASSERT_EQUAL_UINT(
+                        freya_find_pair_fallback(buffer, length,
+                                                 pairs[pair_index],
+                                                 from, gap),
+                        freya_find_pair(buffer, length,
+                                        pairs[pair_index], from, gap));
+                }
+            }
+        }
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_vec_append);
     RUN_TEST(test_utf8_count_kernel_differential);
+    RUN_TEST(test_utf8_offset_kernel_differential);
+    RUN_TEST(test_ascii_case_kernel_differential);
+    RUN_TEST(test_find_pair_kernel_differential);
     RUN_TEST(test_adapter_chains);
     RUN_TEST(test_adapter_laziness_and_infinite);
     RUN_TEST(test_option_result_methods);

@@ -1089,50 +1089,51 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     }
 
     case FREYA_STD_STRING_REVERSE: {
-        /* Codepoint reverse in one pass over the bytes. */
         const char *data = args[0].string->data;
         size_t length = args[0].string->length;
-        char *out = (char *)malloc(length + 1);
-        size_t read_at = length;
-        size_t write_at = 0;
-        if (out == NULL) {
-            freya_value_release(args[0]);
-            freya_vm_push(vm, freya_value_string("", 0));
-            break;
-        }
-        while (read_at > 0) {
-            size_t start = read_at - 1;
-            while (start > 0 &&
-                   (data[start] & 0xC0) == 0x80) {
-                start--;
+        char *out;
+        FreyaValue result = freya_value_string_buffer(length, &out);
+        if (freya_utf8_is_ascii(data, length)) {
+            size_t at;
+            for (at = 0; at < length; at++) {
+                out[at] = data[length - 1 - at];
             }
-            memcpy(out + write_at, data + start, read_at - start);
-            write_at += read_at - start;
-            read_at = start;
+        } else {
+            /* Codepoint reverse: walk backwards over
+               continuation bytes to each codepoint start. */
+            size_t read_at = length;
+            size_t write_at = 0;
+            while (read_at > 0) {
+                size_t start = read_at - 1;
+                while (start > 0 &&
+                       ((unsigned char)data[start] & 0xC0) == 0x80) {
+                    start--;
+                }
+                memcpy(out + write_at, data + start, read_at - start);
+                write_at += read_at - start;
+                read_at = start;
+            }
         }
-        out[length] = '\0';
         freya_value_release(args[0]);
-        freya_vm_push(vm, freya_value_string(out, length));
-        free(out);
+        freya_vm_push(vm, result);
         break;
     }
     case FREYA_STD_STRING_COUNT: {
-        /* Non-overlapping occurrences; empty needle counts 0. */
+        /* Non-overlapping occurrences; empty needle counts 0.
+           The search is the shared substring finder, not a
+           memcmp at every byte offset. */
         const char *text = args[0].string->data;
         size_t text_length = args[0].string->length;
         const char *needle = args[1].string->data;
         size_t needle_length = args[1].string->length;
         int64_t count = 0;
-        size_t at = 0;
+        size_t from = 0;
+        size_t at;
         if (needle_length > 0) {
-            while (at + needle_length <= text_length) {
-                if (memcmp(text + at, needle, needle_length) ==
-                    0) {
-                    count++;
-                    at += needle_length;
-                } else {
-                    at++;
-                }
+            while (freya_vm_find_substring(text, text_length, needle,
+                                           needle_length, from, &at)) {
+                count++;
+                from = at + needle_length;
             }
         }
         freya_value_release(args[0]);

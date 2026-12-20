@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "core/alloc.h"
+#include "core/bytes.h"
 #include "core/utf8.h"
 #include "freya/gc.h"
 #include "freya/value.h"
@@ -123,16 +124,49 @@ int freya_vm_find_substring(const char *haystack,
     last_start = haystack_length - needle_length;
     if (from > last_start) return 0;
     pos = from;
-    while (pos <= last_start) {
-        const char *hit =
-            (const char *)memchr(haystack + pos, needle[0],
-                                 last_start - pos + 1);
-        if (hit == NULL) return 0;
-        if (memcmp(hit, needle, needle_length) == 0) {
-            *at_out = (size_t)(hit - haystack);
-            return 1;
+    /* memchr on the first byte is the fast path while that byte
+       is rare. When it is frequent but the needle is not (a
+       quote in JSON text, a run of the same byte), every hit is
+       a failed memcmp and the scan degrades toward quadratic.
+       Sixteen false hits inside 512 bytes switch the rest of
+       the search to the first/last pair filter, whose pair is
+       rare exactly when each byte alone is not. */
+    {
+        size_t false_hits = 0;
+        while (pos <= last_start) {
+            const char *hit =
+                (const char *)memchr(haystack + pos, needle[0],
+                                     last_start - pos + 1);
+            if (hit == NULL) return 0;
+            if (memcmp(hit, needle, needle_length) == 0) {
+                *at_out = (size_t)(hit - haystack);
+                return 1;
+            }
+            pos = (size_t)(hit - haystack) + 1;
+            if (needle_length >= 2 && ++false_hits == 16 &&
+                pos - from < 512) {
+                unsigned pair =
+                    (unsigned char)needle[0] |
+                    ((unsigned)(unsigned char)
+                         needle[needle_length - 1]
+                     << 8);
+                while (pos <= last_start) {
+                    size_t at = freya_find_pair(
+                        haystack, haystack_length, pair, pos,
+                        needle_length - 1);
+                    if (at == (size_t)-1 || at > last_start) {
+                        return 0;
+                    }
+                    if (memcmp(haystack + at, needle,
+                               needle_length) == 0) {
+                        *at_out = at;
+                        return 1;
+                    }
+                    pos = at + 1;
+                }
+                return 0;
+            }
         }
-        pos = (size_t)(hit - haystack) + 1;
     }
     return 0;
 }

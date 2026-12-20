@@ -217,7 +217,8 @@ void freya_vm_make_future(FreyaVm *vm, size_t index, size_t argc,
                           FreyaValue *closure_env) {
     const FreyaCompiledFunction *function = &vm->program->functions[index];
     FreyaValue future = future_new(FREYA_TYPE_FUTURE);
-    FreyaValue stack = freya_value_array(function->max_locals);
+    FreyaValue stack = freya_value_array_raw(function->max_locals);
+    size_t filled = argc;
     size_t i;
     memcpy(stack.array->items, vm->stack + vm->stack_count - argc,
            argc * sizeof *stack.array->items);
@@ -227,7 +228,12 @@ void freya_vm_make_future(FreyaVm *vm, size_t index, size_t argc,
             stack.array->items[argc + i] = freya_value_retain(
                 closure_env->array->items[i + 1]);
         }
+        filled += function->capture_count;
     }
+    /* Locals past the arguments and captures start void. */
+    memset(stack.array->items + filled, 0,
+           (function->max_locals - filled) *
+               sizeof *stack.array->items);
     future.array->items[FUT_STACK] = stack;
     future.array->items[FUT_STACK_COUNT] =
         freya_value_int((int64_t)function->max_locals);
@@ -723,6 +729,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     size_t saved_count;
     size_t saved_capacity;
     FreyaVmFrame *saved_frames;
+    size_t saved_frames_capacity;
     size_t saved_frame_count;
     size_t saved_depth;
     FreyaValue saved_result;
@@ -772,9 +779,17 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     saved_count = vm->stack_count;
     saved_capacity = vm->stack_capacity;
     saved_frame_count = vm->frame_count;
-    saved_frames = (FreyaVmFrame *)freya_vm_xrealloc(
-        NULL, (saved_frame_count == 0 ? 1 : saved_frame_count) *
-                  sizeof *saved_frames);
+    saved_frames = vm->poll_saved_frames;
+    saved_frames_capacity = vm->poll_saved_frames_capacity;
+    vm->poll_saved_frames = NULL;
+    vm->poll_saved_frames_capacity = 0;
+    if (saved_frames_capacity < saved_frame_count) {
+        saved_frames_capacity =
+            saved_frame_count == 0 ? 1 : saved_frame_count;
+        saved_frames = (FreyaVmFrame *)freya_vm_xrealloc(
+            saved_frames,
+            saved_frames_capacity * sizeof *saved_frames);
+    }
     memcpy(saved_frames, vm->frames,
            saved_frame_count * sizeof *saved_frames);
     saved_depth = vm->call_depth;
@@ -784,8 +799,15 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     stack_array = future.array->items[FUT_STACK];
     count = (size_t)future.array->items[FUT_STACK_COUNT].int_value;
     capacity = count < 256 ? 256 : count;
-    buffer = (FreyaValue *)freya_vm_xrealloc(
-        NULL, capacity * sizeof *buffer);
+    buffer = vm->poll_stack;
+    vm->poll_stack = NULL;
+    if (vm->poll_stack_capacity < capacity) {
+        buffer = (FreyaValue *)freya_vm_xrealloc(
+            buffer, capacity * sizeof *buffer);
+    } else {
+        capacity = vm->poll_stack_capacity;
+    }
+    vm->poll_stack_capacity = 0;
     memcpy(buffer, stack_array.array->items, count * sizeof *buffer);
     memset(stack_array.array->items, 0, count * sizeof *buffer);
     future.array->items[FUT_STACK] = freya_value_void();
@@ -879,7 +901,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
            a waiter, and enqueue the dependency. */
         FreyaValue awaited = vm->yield_value;
         FreyaValue suspended_stack =
-            freya_value_array(vm->stack_count);
+            freya_value_array_raw(vm->stack_count);
         memcpy(suspended_stack.array->items, vm->stack,
                vm->stack_count * sizeof *suspended_stack.array->items);
         future.array->items[FUT_STACK] = suspended_stack;
@@ -902,21 +924,16 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
                 waiters = freya_value_array(0);
                 awaited.array->items[FUT_WAITERS] = waiters;
             }
-            /* Append this future to the waiters array. */
-            {
-                FreyaValue grown =
-                    freya_value_array(waiters.array->length + 1);
-                memcpy(grown.array->items, waiters.array->items,
-                       waiters.array->length *
-                           sizeof *grown.array->items);
-                memset(waiters.array->items, 0,
-                       waiters.array->length *
-                           sizeof *waiters.array->items);
-                grown.array->items[waiters.array->length] =
-                    freya_value_retain(future);
-                awaited.array->items[FUT_WAITERS] = grown;
-                freya_value_release(waiters);
-            }
+            /* Append this future to the waiters array in place:
+               copying the array per waiter made many waiters on
+               one future quadratic. The array is owned by the
+               awaited future slot; reserve may move it, so the
+               slot is refreshed before the store. */
+            freya_value_array_reserve(&waiters,
+                                      waiters.array->length + 1);
+            awaited.array->items[FUT_WAITERS] = waiters;
+            waiters.array->items[waiters.array->length++] =
+                freya_value_retain(future);
             freya_vm_future_enqueue(vm, awaited);
         }
     } else if (vm->failed && !vm->exited) {
@@ -952,13 +969,23 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
         future_complete(vm, future, result);
     }
 
-    free(vm->stack);
+    if (vm->poll_stack == NULL) {
+        vm->poll_stack = vm->stack;
+        vm->poll_stack_capacity = vm->stack_capacity;
+    } else {
+        free(vm->stack);
+    }
     vm->stack = saved_stack;
     vm->stack_count = saved_count;
     vm->stack_capacity = saved_capacity;
     memcpy(vm->frames, saved_frames,
            saved_frame_count * sizeof *saved_frames);
-    free(saved_frames);
+    if (vm->poll_saved_frames == NULL) {
+        vm->poll_saved_frames = saved_frames;
+        vm->poll_saved_frames_capacity = saved_frames_capacity;
+    } else {
+        free(saved_frames);
+    }
     vm->frame_count = saved_frame_count;
     vm->call_depth = saved_depth;
     if (!vm->exited) {

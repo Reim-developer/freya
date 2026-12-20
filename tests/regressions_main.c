@@ -42,6 +42,8 @@ void test_regression_036_proxy_env_opt_in(void);
 void test_regression_037_http_full_response(void);
 void test_regression_038_no_proxy_ipv6_cidr(void);
 void test_regression_039_proxy_digest_challenge(void);
+void test_regression_040_trim_trailing_spaces(void);
+void test_regression_041_host_function_many_args(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -84,5 +86,7 @@ int main(void) {
     RUN_TEST(test_regression_037_http_full_response);
     RUN_TEST(test_regression_038_no_proxy_ipv6_cidr);
     RUN_TEST(test_regression_039_proxy_digest_challenge);
+    RUN_TEST(test_regression_040_trim_trailing_spaces);
+    RUN_TEST(test_regression_041_host_function_many_args);
     return UNITY_END();
 }
