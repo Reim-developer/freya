@@ -378,9 +378,9 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
    keeps float callbacks in the first eight slots. */
 #define CB_I int64_t
 #define CB_D double
-#define FREYA_CB_TRAMP(n, a, b, c, d)                                 \
-    static int64_t cb_i_##n##_##a##b##c##d(CB_##a t0, CB_##b t1,        \
-                                        CB_##c t2, CB_##d t3,        \
+#define FREYA_CB_TRAMP(n, p0, p1, p2, p3)                                 \
+    static int64_t cb_i_##n##_##p0##p1##p2##p3(CB_##p0 t0, CB_##p1 t1,        \
+                                        CB_##p2 t2, CB_##p3 t3,        \
                                         int64_t t4, int64_t t5) {   \
         int64_t ir[6] = {0, 0, 0, 0, t4, t5};                        \
         double fr[6] = {0, 0, 0, 0, 0, 0};                           \
@@ -390,8 +390,8 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
         memcpy(&ir[3], &t3, 8); memcpy(&fr[3], &t3, 8);                     \
         return callback_invoke(n, ir, fr).i;                         \
     }                                                                \
-    static double cb_d_##n##_##a##b##c##d(CB_##a t0, CB_##b t1,         \
-                                       CB_##c t2, CB_##d t3,         \
+    static double cb_d_##n##_##p0##p1##p2##p3(CB_##p0 t0, CB_##p1 t1,         \
+                                       CB_##p2 t2, CB_##p3 t3,         \
                                        int64_t t4, int64_t t5) {    \
         int64_t ir[6] = {0, 0, 0, 0, t4, t5};                        \
         double fr[6] = {0, 0, 0, 0, 0, 0};                           \
