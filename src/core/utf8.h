@@ -108,23 +108,15 @@ static inline size_t freya_utf8_encode(uint32_t codepoint, char *out) {
 size_t freya_utf8_count(const char *data, size_t length);
 size_t freya_utf8_count_fallback(const char *data, size_t length);
 
-/* Byte offset of the index-th codepoint, or length when index is
-   the codepoint count. Returns (size_t)-1 when out of range. */
-static inline size_t freya_utf8_offset(const char *data, size_t length,
-                                       size_t index) {
-    size_t at = 0;
-    size_t seen = 0;
-    while (at < length) {
-        uint32_t codepoint;
-        size_t step;
-        if (seen == index) return at;
-        step = freya_utf8_decode(data + at, length - at, &codepoint);
-        if (step == 0) return (size_t)-1;
-        at += step;
-        seen++;
-    }
-    return seen == index ? length : (size_t)-1;
-}
+/* Byte offset of the index-th codepoint, or length when index
+   is the codepoint count. Returns (size_t)-1 when index is past
+   the count. Input is valid UTF-8. Implemented by the assembly
+   kernels in src/core/asm/ where available and by the portable
+   fallback elsewhere; the two are differential-tested. */
+size_t freya_utf8_offset(const char *data, size_t length,
+                         size_t index);
+size_t freya_utf8_offset_fallback(const char *data, size_t length,
+                                  size_t index);
 
 static inline int freya_utf8_is_space(uint32_t codepoint) {
     return codepoint == ' ' || codepoint == '\t' ||

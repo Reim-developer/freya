@@ -1,5 +1,6 @@
 #include "vm/internal.h"
 
+#include "core/bytes.h"
 #include "core/utf8.h"
 
 #include <ctype.h>
@@ -824,22 +825,8 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
            the encoded byte length, so the result is exactly as
            long as the receiver. */
         result = freya_value_string_buffer(length, &buffer);
-        if (freya_utf8_is_ascii(data, length)) {
-            size_t at;
-            if (method == FREYA_CORE_STRING_UPPER) {
-                for (at = 0; at < length; at++) {
-                    unsigned char c = (unsigned char)data[at];
-                    buffer[at] =
-                        (char)(c >= 'a' && c <= 'z' ? c - 32 : c);
-                }
-            } else {
-                for (at = 0; at < length; at++) {
-                    unsigned char c = (unsigned char)data[at];
-                    buffer[at] =
-                        (char)(c >= 'A' && c <= 'Z' ? c + 32 : c);
-                }
-            }
-        } else {
+        if (!freya_ascii_case(data, buffer, length,
+                              method == FREYA_CORE_STRING_UPPER)) {
             size_t at = 0;
             while (at < length) {
                 uint32_t codepoint = 0;
