@@ -41,6 +41,8 @@ typedef int TestSocket;
 #include "mbedtls/pk.h"
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
+#include <brotli/encode.h>
+#include <zlib.h>
 #if defined(_MSC_VER)
 #pragma warning(pop)
 #endif
@@ -178,6 +180,10 @@ typedef struct {
        never fires but a total deadline must. */
     int response_delay_ms;
     int trickle;
+    /* Binary response for content-encoding tests: sent
+       verbatim instead of the scripted text response. */
+    const char *binary_response;
+    size_t binary_response_length;
 } TestServer;
 
 static void test_sleep_ms(int ms) {
@@ -536,6 +542,11 @@ static void serve_one_plain(TestServer *server, TestSocket client,
     capture_request(server, "\n=====\n", 7);
     if (server->responses != NULL) {
         response = server->responses[index];
+    }
+    if (server->binary_response != NULL) {
+        test_send_all(client, server->binary_response,
+                      server->binary_response_length);
+        return;
     }
     if (server->response_delay_ms > 0) {
         test_sleep_ms(server->response_delay_ms);
@@ -2398,6 +2409,136 @@ static void test_http_timeouts(void) {
                              result.output);
 }
 
+
+/* Builds one encoded response with the ecosystem encoders,
+   so the fixture is a real gzip/deflate/brotli stream. */
+static size_t build_encoded_response(char *out, size_t out_size,
+                                     const char *coding,
+                                     const char *payload,
+                                     int corrupt) {
+    unsigned char compressed[4096];
+    size_t compressed_length = 0;
+    int head_length;
+    if (strcmp(coding, "br") == 0) {
+        size_t length = sizeof compressed;
+        TEST_ASSERT_TRUE(BrotliEncoderCompress(
+            5, BROTLI_DEFAULT_WINDOW, BROTLI_MODE_GENERIC,
+            strlen(payload), (const uint8_t *)payload, &length,
+            compressed));
+        compressed_length = length;
+    } else {
+        z_stream stream;
+        memset(&stream, 0, sizeof stream);
+        TEST_ASSERT_EQUAL_INT(
+            Z_OK, deflateInit2(&stream, 6, Z_DEFLATED,
+                               strcmp(coding, "gzip") == 0
+                                   ? 15 + 16
+                                   : strcmp(coding, "deflate-raw") == 0
+                                         ? -15
+                                         : 15,
+                               8, Z_DEFAULT_STRATEGY));
+        stream.next_in = (Bytef *)payload;
+        stream.avail_in = (uInt)strlen(payload);
+        stream.next_out = compressed;
+        stream.avail_out = sizeof compressed;
+        TEST_ASSERT_EQUAL_INT(Z_STREAM_END,
+                              deflate(&stream, Z_FINISH));
+        compressed_length = sizeof compressed - stream.avail_out;
+        deflateEnd(&stream);
+    }
+    if (corrupt && compressed_length > 4) {
+        compressed[compressed_length / 2] ^= 0xFF;
+        compressed_length -= 2; /* truncated and damaged */
+    }
+    head_length = snprintf(
+        out, out_size,
+        "HTTP/1.1 200 OK\r\nContent-Encoding: %s\r\n"
+        "Content-Length: %zu\r\nConnection: close\r\n\r\n",
+        strcmp(coding, "deflate-raw") == 0 ? "deflate" : coding,
+        compressed_length);
+    TEST_ASSERT_TRUE(head_length > 0 &&
+                     (size_t)head_length + compressed_length <=
+                         out_size);
+    memcpy(out + head_length, compressed, compressed_length);
+    return (size_t)head_length + compressed_length;
+}
+
+static RunResult run_encoded(const char *coding,
+                             const char *accept, int corrupt,
+                             char *captured, size_t captured_size) {
+    RunningServer running;
+    static char response[8192];
+    size_t length = build_encoded_response(
+        response, sizeof response, coding,
+        "hello hello hello encoding", corrupt);
+    char source[4096];
+    RunResult result;
+    start_scripted(&running, 1, NULL);
+    running.server.binary_response = response;
+    running.server.binary_response_length = length;
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tmatch std.http_request(\"GET\", "
+             "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
+             "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"%s\", "
+             "\"\", \"\", false, []):\n"
+             "\t\tOk(body):\n"
+             "\t\t\tprint(body)\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(\"ERR:\" + message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n",
+             running.server.port, accept);
+    result = run_source(source);
+    join_server(&running);
+    snprintf(captured, captured_size, "%s",
+             running.server.captured);
+    return result;
+}
+
+static void test_http_content_encoding(void) {
+    static const char *const codings[] = {"gzip", "deflate",
+                                          "deflate-raw", "br"};
+    char captured[16384];
+    RunResult result;
+    size_t i;
+    for (i = 0; i < sizeof codings / sizeof codings[0]; i++) {
+        result = run_encoded(codings[i], "gzip, deflate, br", 0,
+                             captured, sizeof captured);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        TEST_ASSERT_EQUAL_STRING("hello hello hello encoding\n",
+                                 result.output);
+        TEST_ASSERT_NOT_NULL(strstr(
+            captured, "Accept-Encoding: gzip, deflate, br"));
+    }
+    /* Corrupt bodies are rejected, never partially decoded. */
+    result = run_encoded("gzip", "gzip", 1, captured,
+                         sizeof captured);
+    TEST_ASSERT_EQUAL_STRING(
+        "ERR:response content-encoding body is corrupt\n",
+        result.output);
+    result = run_encoded("br", "br", 1, captured, sizeof captured);
+    TEST_ASSERT_EQUAL_STRING(
+        "ERR:response content-encoding body is corrupt\n",
+        result.output);
+    /* A coding the caller did not accept is an error. */
+    result = run_encoded("br", "gzip", 0, captured,
+                         sizeof captured);
+    TEST_ASSERT_EQUAL_STRING(
+        "ERR:response content-encoding br was not accepted\n",
+        result.output);
+    /* No accept list sends no header and rejects encoding. */
+    result = run_encoded("gzip", "", 0, captured,
+                         sizeof captured);
+    TEST_ASSERT_EQUAL_STRING(
+        "ERR:response content-encoding gzip was not accepted\n",
+        result.output);
+    TEST_ASSERT_NULL(strstr(captured, "Accept-Encoding"));
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_https_get_ca_verified);
@@ -2428,5 +2569,6 @@ int main(void) {
     RUN_TEST(test_proxy_digest_auth);
     RUN_TEST(test_no_proxy_ipv6_and_all_proxy);
     RUN_TEST(test_http_timeouts);
+    RUN_TEST(test_http_content_encoding);
     return UNITY_END();
 }

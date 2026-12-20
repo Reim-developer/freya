@@ -275,6 +275,18 @@ int freya_http_tls_recv(FreyaHttpTls *tls, char *data,
                         size_t length);
 void freya_http_tls_free(FreyaHttpTls *tls);
 
+/* Content-encoding (vm_http_encoding.c): parses the
+   caller's accept_encoding list into a mask, and decodes a
+   response body per its Content-Encoding headers. A coding
+   outside the accepted mask, an unknown coding, and a
+   corrupt or truncated body are errors. */
+int freya_http_parse_accept_encoding(const char *text, int *mask_out,
+                                     const char **error_out);
+int freya_http_decode_body(char **headers, size_t header_count,
+                           int accepted_mask, char **body_io,
+                           size_t *length_io,
+                           const char **error_out);
+
 /* SOCKS5 handshake on an already connected socket to the
    proxy: greeting, username/password authentication when
    credentials are set (never a silent downgrade to

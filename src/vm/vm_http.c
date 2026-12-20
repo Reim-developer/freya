@@ -773,7 +773,8 @@ static int open_connection(const FreyaHttpRequest *request,
    HTTP proxy; Proxy-Authorization is added only on that
    plain-proxy hop, never inside a CONNECT tunnel, so proxy
    credentials cannot leak to the origin. */
-static char *build_request(const char *method, const FreyaUrl *url,
+static char *build_request(const FreyaHttpRequest *request,
+                           const char *method, const FreyaUrl *url,
                            const HeaderList *headers,
                            const char *body, size_t body_length,
                            const ProxyChoice *proxy,
@@ -811,6 +812,13 @@ static char *build_request(const char *method, const FreyaUrl *url,
     freya_http_buf_append_text(&buf, "\r\n");
     if (!freya_http_headers_has(headers, "accept")) {
         freya_http_buf_append_text(&buf, "Accept: */*\r\n");
+    }
+    if (request->accept_encoding != NULL &&
+        request->accept_encoding[0] != '\0' &&
+        !freya_http_headers_has(headers, "accept-encoding")) {
+        freya_http_buf_append_text(&buf, "Accept-Encoding: ");
+        freya_http_buf_append_text(&buf, request->accept_encoding);
+        freya_http_buf_append_text(&buf, "\r\n");
     }
     for (i = 0; i < headers->count; i++) {
         freya_http_buf_append_text(&buf, headers->items[i].name);
@@ -950,7 +958,8 @@ static void fetch_once(const FreyaHttpRequest *request,
             break;
         }
         if (opened > 0) {
-            request_text = build_request(method, url, headers, body,
+            request_text = build_request(request, method, url,
+                                         headers, body,
                                          body_length, &proxy,
                                          auth_value,
                                          &request_length);
@@ -1116,6 +1125,14 @@ static int validate_request(const FreyaHttpRequest *request,
         freya_http_headers_free(headers);
         return 0;
     }
+    {
+        int mask = 0;
+        if (!freya_http_parse_accept_encoding(
+                request->accept_encoding, &mask, error_out)) {
+            freya_http_headers_free(headers);
+            return 0;
+        }
+    }
     if (!request->use_cookie_jar && request->cookie_jar_count > 0) {
         *error_out = "cookie jar entries require the cookie "
                      "jar opt-in";
@@ -1170,6 +1187,8 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
     size_t visited_count = 0;
     int64_t followed = 0;
     HttpTiming timing;
+    int accepted_mask = 0;
+    size_t i;
 
     memset(result, 0, sizeof *result);
     timing.connect_timeout_ms = request->connect_timeout_ms > 0
@@ -1186,6 +1205,25 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
         result->error = freya_http_dup_error(error);
         return;
     }
+    {
+        const char *ignored = NULL;
+        accepted_mask = 0;
+        freya_http_parse_accept_encoding(request->accept_encoding,
+                                         &accepted_mask, &ignored);
+        /* A caller Accept-Encoding header overrides the
+           argument on the wire, so decoding follows it. */
+        for (i = 0; i < headers.count; i++) {
+            if (freya_http_text_equal_ci(headers.items[i].name,
+                                         "accept-encoding")) {
+                int header_mask = 0;
+                if (freya_http_parse_accept_encoding(
+                        headers.items[i].value, &header_mask,
+                        &ignored)) {
+                    accepted_mask = header_mask;
+                }
+            }
+        }
+    }
     current_url = freya_http_dup_text(request->url);
     method = freya_http_dup_text(request->method);
     body = freya_http_copy_range(request->body == NULL ? "" : request->body,
@@ -1198,14 +1236,14 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
     for (;;) {
         FreyaUrl url;
         HopResult hop;
+        char *key;
+        size_t i;
+        int seen = 0;
         if (freya_http_deadline_passed(&timing)) {
             result->error =
                 freya_http_dup_error("total timeout exceeded");
             goto done;
         }
-        char *key;
-        size_t i;
-        int seen = 0;
         if (!freya_http_parse_url(current_url, &url, &error)) {
             result->error = freya_http_dup_error(error);
             goto done;
@@ -1246,6 +1284,18 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
             freya_http_url_free(&url);
             result->error = hop.result.error;
             hop.result.error = NULL;
+            freya_http_hop_free(&hop);
+            goto done;
+        }
+        if (!freya_http_text_equal_ci(method, "HEAD") &&
+            hop.status != 204 && hop.status != 304 &&
+            !freya_http_decode_body(hop.result.headers,
+                                    hop.result.header_count,
+                                    accepted_mask, &hop.result.body,
+                                    &hop.result.body_length,
+                                    &error)) {
+            freya_http_url_free(&url);
+            result->error = freya_http_dup_error(error);
             freya_http_hop_free(&hop);
             goto done;
         }

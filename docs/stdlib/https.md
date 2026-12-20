@@ -101,12 +101,18 @@ verify detail in the message.
   fired. Values are capped at 600000 milliseconds.
 - A peer that aborts mid-handshake or mid-response is `Err`,
   never a process exit.
-- The client is HTTP/1.1 only; there is no HTTP/2. It sends
-  no `Accept-Encoding` and does not decode a
-  `Content-Encoding` body, keeps no cookie jar (pass `Cookie`
-  headers explicitly), and presents no client certificate, so
-  mutual TLS endpoints are out of reach. The inactivity
-  timeout is fixed; there is no timeout argument.
+- Content encoding is explicit: `accept_encoding` lists the
+  codings the caller accepts (`gzip`, `deflate`, `br`), the
+  client sends it as `Accept-Encoding` and returns the body
+  decoded through zlib and brotli. A coding outside the list,
+  an unknown coding, and a corrupt or truncated body are
+  `Err`; the decoded body is capped at 64 MiB like a plain
+  one. An empty `accept_encoding` sends no header and rejects
+  an encoded response. A caller `Accept-Encoding` header
+  overrides the argument on the wire, and decoding follows
+  it. Response headers are returned as received, so
+  `Content-Encoding` and `Content-Length` describe the wire
+  body, not the decoded one.
 
 ## Redirect policy
 
