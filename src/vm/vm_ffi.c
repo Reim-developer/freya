@@ -421,14 +421,14 @@ FREYA_CB_SLOT(5)
 FREYA_CB_SLOT(6)
 FREYA_CB_SLOT(7)
 #define FREYA_CB_ENTRY(n)                                            \
-    {cb_i_##n##_IIII, cb_i_##n##_IIID, cb_i_##n##_IIDI, cb_i_##n##_IIDD,  \
-     cb_i_##n##_IDII, cb_i_##n##_IDID, cb_i_##n##_IDDI, cb_i_##n##_IDDD,  \
-     cb_i_##n##_DIII, cb_i_##n##_DIID, cb_i_##n##_DIDI, cb_i_##n##_DIDD,  \
-     cb_i_##n##_DDII, cb_i_##n##_DDID, cb_i_##n##_DDDI, cb_i_##n##_DDDD}, \
-    {cb_d_##n##_IIII, cb_d_##n##_IIID, cb_d_##n##_IIDI, cb_d_##n##_IIDD,  \
-     cb_d_##n##_IDII, cb_d_##n##_IDID, cb_d_##n##_IDDI, cb_d_##n##_IDDD,  \
-     cb_d_##n##_DIII, cb_d_##n##_DIID, cb_d_##n##_DIDI, cb_d_##n##_DIDD,  \
-     cb_d_##n##_DDII, cb_d_##n##_DDID, cb_d_##n##_DDDI, cb_d_##n##_DDDD}
+    {(void *)cb_i_##n##_IIII, (void *)cb_i_##n##_IIID, (void *)cb_i_##n##_IIDI, (void *)cb_i_##n##_IIDD,  \
+     (void *)cb_i_##n##_IDII, (void *)cb_i_##n##_IDID, (void *)cb_i_##n##_IDDI, (void *)cb_i_##n##_IDDD,  \
+     (void *)cb_i_##n##_DIII, (void *)cb_i_##n##_DIID, (void *)cb_i_##n##_DIDI, (void *)cb_i_##n##_DIDD,  \
+     (void *)cb_i_##n##_DDII, (void *)cb_i_##n##_DDID, (void *)cb_i_##n##_DDDI, (void *)cb_i_##n##_DDDD}, \
+    {(void *)cb_d_##n##_IIII, (void *)cb_d_##n##_IIID, (void *)cb_d_##n##_IIDI, (void *)cb_d_##n##_IIDD,  \
+     (void *)cb_d_##n##_IDII, (void *)cb_d_##n##_IDID, (void *)cb_d_##n##_IDDI, (void *)cb_d_##n##_IDDD,  \
+     (void *)cb_d_##n##_DIII, (void *)cb_d_##n##_DIID, (void *)cb_d_##n##_DIDI, (void *)cb_d_##n##_DIDD,  \
+     (void *)cb_d_##n##_DDII, (void *)cb_d_##n##_DDID, (void *)cb_d_##n##_DDDI, (void *)cb_d_##n##_DDDD}
 static void *callback_trampolines_win[16][16] = {
     FREYA_CB_ENTRY(0), FREYA_CB_ENTRY(1), FREYA_CB_ENTRY(2),
     FREYA_CB_ENTRY(3), FREYA_CB_ENTRY(4), FREYA_CB_ENTRY(5),
