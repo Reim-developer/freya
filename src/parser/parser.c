@@ -5,11 +5,28 @@
 #include <stdlib.h>
 #include <string.h>
 
-void freya_parser_error_at(Parser *parser, FreyaSpan span, const char *message) {
-    if (!parser->failed) {
-        freya_diag_add(parser->arena, parser->diags, span, "%s", message);
-    }
+/* Syntax diagnostics per parse run. Past the cap the parser
+   keeps recovering silently so it always terminates, and
+   synchronization reports the cap once. */
+#define FREYA_PARSER_MAX_ERRORS 32
+
+int freya_parser_report_error(Parser *parser) {
     parser->failed = 1;
+    if (parser->suppress ||
+        parser->error_count >= FREYA_PARSER_MAX_ERRORS) {
+        parser->suppress = 1;
+        return 0;
+    }
+    parser->suppress = 1;
+    parser->error_count++;
+    return 1;
+}
+
+void freya_parser_error_at(Parser *parser, FreyaSpan span, const char *message) {
+    if (freya_parser_report_error(parser)) {
+        freya_diag_add_ex(parser->arena, parser->diags, span, message,
+                          NULL, "%s", message);
+    }
 }
 
 const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
@@ -17,13 +34,112 @@ const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
     if (check(parser, kind)) {
         return advance(parser);
     }
-    if (!parser->failed) {
-        freya_diag_add(parser->arena, parser->diags, peek(parser)->span,
-                       "expected %s, found %s", what,
-                       freya_token_kind_name(peek(parser)->kind));
+    if (freya_parser_report_error(parser)) {
+        char label[160];
+        snprintf(label, sizeof label, "expected %s", what);
+        freya_diag_add_ex(parser->arena, parser->diags,
+                          peek(parser)->span, label, NULL,
+                          "expected %s, found %s", what,
+                          freya_token_kind_name(peek(parser)->kind));
     }
-    parser->failed = 1;
     return peek(parser);
+}
+
+static void parser_note_error_cap(Parser *parser) {
+    if (parser->error_count >= FREYA_PARSER_MAX_ERRORS &&
+        !parser->cap_reported) {
+        parser->cap_reported = 1;
+        freya_diag_add_ex(
+            parser->arena, parser->diags, peek(parser)->span,
+            "further syntax errors are suppressed", NULL,
+            "too many syntax errors; further errors are "
+            "suppressed");
+    }
+}
+
+/* Member loops (struct, enum, trait, impl, class) have no
+   else/elif of their own: synchronize_line stopping at one
+   would loop forever on the same token, so member recovery
+   consumes it and resynchronizes at the next line. */
+void freya_parser_synchronize_member(Parser *parser) {
+    freya_parser_synchronize_line(parser);
+    if (check(parser, FREYA_TOK_ELSE) ||
+        check(parser, FREYA_TOK_ELIF)) {
+        advance(parser);
+        parser->suppress = 1;
+        freya_parser_synchronize_line(parser);
+    }
+}
+
+void freya_parser_synchronize_line(Parser *parser) {
+    parser_note_error_cap(parser);
+    while (!check(parser, FREYA_TOK_NEWLINE) &&
+           !check(parser, FREYA_TOK_END) &&
+           !check(parser, FREYA_TOK_ELIF) &&
+           !check(parser, FREYA_TOK_ELSE) &&
+           !check(parser, FREYA_TOK_EOF)) {
+        advance(parser);
+    }
+    if (check(parser, FREYA_TOK_NEWLINE)) {
+        skip_newlines(parser);
+    }
+    parser->pending_gt = 0;
+    if (!check(parser, FREYA_TOK_EOF)) {
+        parser->suppress = 0;
+    }
+}
+
+/* Whether the current token can start a top-level item, the
+   synchronization target after a failed declaration. A
+   declaration keyword inside a failed body is not a valid
+   statement starter, so stopping there loses nothing that
+   would have parsed. */
+static int at_item_starter(Parser *parser) {
+    switch (peek(parser)->kind) {
+    case FREYA_TOK_PUB:
+    case FREYA_TOK_FUNCTION:
+    case FREYA_TOK_STRUCT:
+    case FREYA_TOK_ENUM:
+    case FREYA_TOK_IMPL:
+    case FREYA_TOK_TRAIT:
+    case FREYA_TOK_TYPE:
+    case FREYA_TOK_CONST:
+    case FREYA_TOK_IMPORT:
+    case FREYA_TOK_USE:
+    case FREYA_TOK_GENERATOR:
+    case FREYA_TOK_ASYNC:
+    case FREYA_TOK_UNSAFE:
+    case FREYA_TOK_EOF:
+        return 1;
+    case FREYA_TOK_IDENT: {
+        const char *text = peek(parser)->text;
+        if (text != NULL &&
+            (strcmp(text, "class") == 0 ||
+             strcmp(text, "macro_rules") == 0 ||
+             strcmp(text, "template") == 0 ||
+             strcmp(text, "macro") == 0 ||
+             strcmp(text, "comptime") == 0 ||
+             strcmp(text, "test") == 0 ||
+             strcmp(text, "setup") == 0 ||
+             strcmp(text, "teardown") == 0)) {
+            return 1;
+        }
+        return freya_parser_at_macro_invocation(parser);
+    }
+    default:
+        return 0;
+    }
+}
+
+void freya_parser_synchronize_item(Parser *parser) {
+    parser_note_error_cap(parser);
+    while (!at_item_starter(parser)) {
+        advance(parser);
+    }
+    parser->pending_gt = 0;
+    if (!check(parser, FREYA_TOK_EOF)) {
+        parser->suppress = 0;
+    }
 }
 
 /* Consumes a '>' closing type arguments. A '>>' token closing two
@@ -98,12 +214,15 @@ void freya_parser_expect_statement_end(Parser *parser) {
         check(parser, FREYA_TOK_ELSE) || check(parser, FREYA_TOK_EOF)) {
         return;
     }
-    if (!parser->failed) {
-        freya_diag_add(parser->arena, parser->diags, peek(parser)->span,
-                       "expected a newline after the statement, found %s",
-                       freya_token_kind_name(peek(parser)->kind));
+    if (freya_parser_report_error(parser)) {
+        freya_diag_add_ex(parser->arena, parser->diags,
+                          peek(parser)->span,
+                          "expected a newline after the statement",
+                          NULL,
+                          "expected a newline after the statement, "
+                          "found %s",
+                          freya_token_kind_name(peek(parser)->kind));
     }
-    parser->failed = 1;
 }
 
 static FreyaStmt *parse_if(Parser *parser) {
@@ -177,6 +296,37 @@ static FreyaExpr *int_literal(Parser *parser, int64_t value,
                               FreyaSpan span) {
     FreyaExpr *expr = freya_parser_new_expr(parser, FREYA_EXPR_INT, span);
     expr->int_value = value;
+    return expr;
+}
+
+
+/* Wraps a cleanup expression in a synthesized void lambda so
+   defer and using capture locals exactly like a written
+   lambda, and the checker and compiler need no second
+   capture mechanism. The expression result is discarded. */
+static FreyaExpr *make_cleanup_lambda(Parser *parser,
+                                      FreyaExpr *cleanup,
+                                      FreyaSpan span) {
+    FreyaExpr *expr =
+        freya_parser_new_expr(parser, FREYA_EXPR_LAMBDA, span);
+    FreyaFunction *function = (FreyaFunction *)freya_arena_alloc(
+        parser->arena, sizeof *function);
+    FreyaStmt *body =
+        freya_parser_new_stmt(parser, FREYA_STMT_EXPR, span);
+    memset(function, 0, sizeof *function);
+    function->name = "<defer>";
+    function->span = span;
+    function->is_lambda = 1;
+    function->has_body = 1;
+    freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
+    freya_vec_init(&function->params, sizeof(FreyaParam));
+    freya_vec_init(&function->captures, sizeof(FreyaCapture));
+    freya_vec_init(&function->body, sizeof(FreyaStmt *));
+    function->return_type =
+        freya_parser_new_type(parser, FREYA_TYPE_VOID, span);
+    body->expr = cleanup;
+    FREYA_VEC_PUSH(parser->arena, &function->body, FreyaStmt *, body);
+    expr->lambda = function;
     return expr;
 }
 
@@ -281,6 +431,48 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         stmt->expr = freya_parser_parse_expr(parser);
         freya_parser_expect_statement_end(parser);
         return stmt;
+    case FREYA_TOK_DEFER:
+        advance(parser);
+        stmt = freya_parser_new_stmt(parser, FREYA_STMT_DEFER,
+                                     token->span);
+        stmt->expr = make_cleanup_lambda(
+            parser, freya_parser_parse_expr(parser), token->span);
+        freya_parser_expect_statement_end(parser);
+        return stmt;
+    case FREYA_TOK_USING: {
+        const FreyaToken *name;
+        FreyaExpr *receiver;
+        FreyaExpr *close_call;
+        advance(parser);
+        stmt = freya_parser_new_stmt(parser, FREYA_STMT_USING,
+                                     token->span);
+        name = freya_parser_expect(parser, FREYA_TOK_IDENT,
+                                   "a resource name after 'using'");
+        stmt->name = name->text;
+        freya_parser_expect(parser, FREYA_TOK_COLON,
+                            "':' after the resource name");
+        stmt->declared = freya_parser_parse_type(parser);
+        freya_parser_expect(parser, FREYA_TOK_ASSIGN,
+                            "'=' before the resource initializer");
+        skip_newlines(parser);
+        stmt->expr = freya_parser_parse_expr(parser);
+        freya_parser_expect(parser, FREYA_TOK_COLON,
+                            "':' after the resource initializer");
+        receiver = freya_parser_new_expr(parser, FREYA_EXPR_NAME,
+                                         token->span);
+        receiver->text = stmt->name;
+        close_call = freya_parser_new_expr(
+            parser, FREYA_EXPR_METHOD_CALL, token->span);
+        close_call->left = receiver;
+        close_call->text = "close";
+        stmt->target =
+            make_cleanup_lambda(parser, close_call, token->span);
+        freya_parser_parse_block(parser, &stmt->body);
+        freya_parser_expect(parser, FREYA_TOK_END,
+                            "'end' to close the using block");
+        freya_parser_expect_statement_end(parser);
+        return stmt;
+    }
     case FREYA_TOK_RETURN:
         advance(parser);
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_RETURN, token->span);
@@ -305,10 +497,11 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                 FreyaMatchArm arm = freya_parser_parse_match_arm(parser, 0);
                 FREYA_VEC_PUSH(parser->arena, &stmt->arms, FreyaMatchArm,
                                arm);
-                skip_newlines(parser);
-                if (parser->failed) {
-                    break;
+                if (parser->suppress) {
+                    freya_parser_synchronize_line(parser);
+                    continue;
                 }
+                skip_newlines(parser);
             }
             freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the match");
             freya_parser_expect_statement_end(parser);
@@ -403,14 +596,14 @@ void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
            !check(parser, FREYA_TOK_ELSE) && !check(parser, FREYA_TOK_EOF)) {
         FreyaStmt *stmt = freya_parser_parse_stmt(parser);
         FREYA_VEC_PUSH(parser->arena, body, FreyaStmt *, stmt);
-        if (parser->failed) {
-            /* Synchronize to the next line so parsing always terminates. */
-            while (!check(parser, FREYA_TOK_NEWLINE) &&
-                   !check(parser, FREYA_TOK_EOF)) {
-                advance(parser);
-            }
-            skip_newlines(parser);
-            return;
+        if (parser->suppress) {
+            /* Unrecovered error in this statement: synchronize
+               to the next line and keep parsing the block, so
+               later statements report their own errors. An
+               error a nested block already recovered from has
+               suppress clear and does not resynchronize here. */
+            freya_parser_synchronize_line(parser);
+            continue;
         }
         skip_newlines(parser);
     }
@@ -617,10 +810,10 @@ static void parse_struct_repr(Parser *parser, FreyaProgram *program,
         } else if (!check(parser, FREYA_TOK_END)) {
             freya_parser_expect(parser, FREYA_TOK_NEWLINE,
                    "a newline after the field declaration");
-            break;
         }
-        if (parser->failed) {
-            break;
+        if (parser->suppress) {
+            freya_parser_synchronize_member(parser);
+            continue;
         }
     }
     freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the struct declaration");
@@ -659,10 +852,10 @@ static void parse_enum(Parser *parser, FreyaProgram *program, int is_pub) {
         } else if (!check(parser, FREYA_TOK_END)) {
             freya_parser_expect(parser, FREYA_TOK_NEWLINE,
                    "a newline after the variant declaration");
-            break;
         }
-        if (parser->failed) {
-            break;
+        if (parser->suppress) {
+            freya_parser_synchronize_member(parser);
+            continue;
         }
     }
     freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the enum declaration");
@@ -691,6 +884,8 @@ static void parse_trait(Parser *parser, FreyaProgram *program,
         size_t saved_pos = parser->pos;
         size_t saved_diags = parser->diags->items.count;
         int saved_failed = parser->failed;
+        int saved_suppress = parser->suppress;
+        size_t saved_errors = parser->error_count;
         int saved_pending_gt = parser->pending_gt;
         FreyaVec supers;
         freya_vec_init(&supers, sizeof(FreyaBound));
@@ -702,13 +897,16 @@ static void parse_trait(Parser *parser, FreyaProgram *program,
                 break;
             }
         }
-        if (!parser->failed && check(parser, FREYA_TOK_COLON)) {
+        if (parser->error_count == saved_errors &&
+            check(parser, FREYA_TOK_COLON)) {
             advance(parser); /* ':' closing the supertrait list */
             decl.supertraits = supers;
         } else {
             parser->pos = saved_pos;
             parser->diags->items.count = saved_diags;
             parser->failed = saved_failed;
+            parser->suppress = saved_suppress;
+            parser->error_count = saved_errors;
             parser->pending_gt = saved_pending_gt;
         }
     }
@@ -719,12 +917,12 @@ static void parse_trait(Parser *parser, FreyaProgram *program,
                                1)) {
             freya_parser_error_at(parser, peek(parser)->span,
                      "a trait block may contain only function declarations");
-            break;
+        }
+        if (parser->suppress) {
+            freya_parser_synchronize_member(parser);
+            continue;
         }
         skip_newlines(parser);
-        if (parser->failed) {
-            break;
-        }
     }
     freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the trait declaration");
     FREYA_VEC_PUSH(parser->arena, &program->traits, FreyaTraitDecl, decl);
@@ -743,10 +941,13 @@ static void parse_impl(Parser *parser, FreyaProgram *program) {
         size_t saved_pos = parser->pos;
         size_t saved_diags = parser->diags->items.count;
         int saved_failed = parser->failed;
+        int saved_suppress = parser->suppress;
+        size_t saved_errors = parser->error_count;
         int saved_pending_gt = parser->pending_gt;
         FreyaBound bound;
         freya_parser_parse_trait_ref(parser, &bound);
-        if (!parser->failed && check(parser, FREYA_TOK_FOR)) {
+        if (parser->error_count == saved_errors &&
+            check(parser, FREYA_TOK_FOR)) {
             advance(parser); /* for */
             decl.trait_name = bound.trait_name;
             decl.trait_module_alias = bound.module_alias;
@@ -756,6 +957,8 @@ static void parse_impl(Parser *parser, FreyaProgram *program) {
             parser->pos = saved_pos;
             parser->diags->items.count = saved_diags;
             parser->failed = saved_failed;
+            parser->suppress = saved_suppress;
+            parser->error_count = saved_errors;
             parser->pending_gt = saved_pending_gt;
             decl.receiver = freya_parser_parse_type(parser);
         }
@@ -770,12 +973,12 @@ static void parse_impl(Parser *parser, FreyaProgram *program) {
         if (!parse_method_into(parser, &decl.methods, is_pub, 0)) {
             freya_parser_error_at(parser, peek(parser)->span,
                      "an impl block may contain only function declarations");
-            break;
+        }
+        if (parser->suppress) {
+            freya_parser_synchronize_member(parser);
+            continue;
         }
         skip_newlines(parser);
-        if (parser->failed) {
-            break;
-        }
     }
     freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the impl block");
     FREYA_VEC_PUSH(parser->arena, &program->impls, FreyaImplDecl, decl);
@@ -1082,17 +1285,16 @@ static void parse_class(Parser *parser, FreyaProgram *program,
             freya_parser_error_at(parser, peek(parser)->span,
                      "a class body may contain fields, methods, "
                      "static methods, properties, and a constructor");
-            break;
         }
         if (check(parser, FREYA_TOK_NEWLINE)) {
             skip_newlines(parser);
         } else if (!check(parser, FREYA_TOK_END)) {
             freya_parser_expect(parser, FREYA_TOK_NEWLINE,
                    "a newline after the class member");
-            break;
         }
-        if (parser->failed) {
-            break;
+        if (parser->suppress) {
+            freya_parser_synchronize_member(parser);
+            continue;
         }
     }
     freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the class declaration");
@@ -1367,6 +1569,9 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     parser.pos = 0;
     parser.diags = diags;
     parser.failed = 0;
+    parser.suppress = 0;
+    parser.cap_reported = 0;
+    parser.error_count = 0;
     parser.depth = 0;
     parser.pending_gt = 0;
     parser.no_struct_literal = 0;
@@ -1521,8 +1726,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 freya_parser_error_at(&parser, peek(&parser)->span,
                          "'function' after 'generator' in a generator "
                          "function declaration");
-                parser.failed = 1;
-                break;
             }
             parse_function_into(&parser, &result.program.functions,
                                 is_pub, 0, 1, 0);
@@ -1532,8 +1735,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 freya_parser_error_at(&parser, peek(&parser)->span,
                          "'function' after 'async' in an async "
                          "function declaration");
-                parser.failed = 1;
-                break;
             }
             parse_function_into(&parser, &result.program.functions,
                                 is_pub, 0, 0, 1);
@@ -1595,18 +1796,21 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         } else if (!is_pub && freya_parser_at_macro_invocation(&parser)) {
             freya_parser_parse_item_macro(&parser, &result.program);
         } else {
-            if (!parser.failed) {
-                freya_diag_add(
+            if (freya_parser_report_error(&parser)) {
+                freya_diag_add_ex(
                     arena, diags, peek(&parser)->span,
+                    "expected a declaration", NULL,
                     "expected an import, use, function, struct, class, enum, trait, type, const, test, setup, teardown, macro, template, or "
                     "impl declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }
-            parser.failed = 1;
             advance(&parser);
         }
-        if (parser.failed) {
-            break;
+        if (parser.suppress) {
+            /* Recover at the next declaration so one bad item
+               does not hide errors in the rest of the file. */
+            freya_parser_synchronize_item(&parser);
+            continue;
         }
         skip_newlines(&parser);
     }

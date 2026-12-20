@@ -34,13 +34,52 @@
  * call, so the caller frees its own tree afterwards. Results
  * are owned by the caller and freed the same way. A native
  * callback receives borrowed arguments and transfers ownership
- * of its result tree to the VM. */
+ * of its result tree to the VM.
+ *
+ * This header is the entire public C API, like Python.h: the
+ * headers under include/freya/ in the source tree are internal
+ * implementation headers, are not installed, and may change
+ * without notice. Only the declarations below are supported
+ * for embedders.
+ *
+ * Versioning: Freya follows semantic versioning. Before 1.0,
+ * minor releases may break this API; patch releases do not.
+ * From 1.0, breaking changes require a major release. The
+ * FREYA_VERSION_* macros name the header version;
+ * freya_embed_version reports the library version, and the
+ * two must agree in major and minor for a supported pairing.
+ * Struct layouts in this header are part of the API for the
+ * release that defines them; new fields are added only in a
+ * release that may break the API under the rule above. */
 
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define FREYA_VERSION_MAJOR 0
+#define FREYA_VERSION_MINOR 1
+#define FREYA_VERSION_PATCH 0
+
+/* Export annotation for the public API. Internal symbols are
+   not annotated and stay hidden in a shared-library build;
+   FREYA_STATIC_DEFINE silences the annotation for static
+   linking, and FREYA_BUILDING_LIBRARY marks the library's
+   own translation units. */
+#if defined(FREYA_STATIC_DEFINE)
+#define FREYA_API
+#elif defined(_WIN32)
+#if defined(FREYA_BUILDING_LIBRARY)
+#define FREYA_API __declspec(dllexport)
+#else
+#define FREYA_API __declspec(dllimport)
+#endif
+#elif defined(__GNUC__) || defined(__clang__)
+#define FREYA_API __attribute__((visibility("default")))
+#else
+#define FREYA_API
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -242,13 +281,13 @@ typedef int (*FreyaEmbedNative)(void *userdata,
                                 FreyaEmbedValue *result_out,
                                 char *error, size_t error_capacity);
 
-FreyaEmbedVm *freya_embed_create(const FreyaEmbedConfig *config);
-void freya_embed_destroy(FreyaEmbedVm *vm);
+FREYA_API FreyaEmbedVm *freya_embed_create(const FreyaEmbedConfig *config);
+FREYA_API void freya_embed_destroy(FreyaEmbedVm *vm);
 
 /* Registers a native function Freya code calls by name with
    the declared scalar signature; calls are type-checked like
    Freya functions. Register before loading source. */
-FreyaEmbedStatus freya_embed_register_native(
+FREYA_API FreyaEmbedStatus freya_embed_register_native(
     FreyaEmbedVm *vm, const char *name,
     const FreyaEmbedKind *param_kinds, size_t param_count,
     FreyaEmbedKind return_kind, FreyaEmbedNative callback,
@@ -258,33 +297,33 @@ FreyaEmbedStatus freya_embed_register_native(
    for example "fn(int[], Map<string, int>) -> Point". Types
    are checked like Freya declarations, and values cross as
    trees. Register before loading source. */
-FreyaEmbedStatus freya_embed_register_native_typed(
+FREYA_API FreyaEmbedStatus freya_embed_register_native_typed(
     FreyaEmbedVm *vm, const char *name, const char *signature,
     FreyaEmbedNative callback, void *userdata);
 
 /* Library version string, for example "0.1.0". */
-const char *freya_embed_version(void);
+FREYA_API const char *freya_embed_version(void);
 
 /* Loads and compiles source. name is the display path used in
    diagnostics and as the base for relative imports. Loading
    again replaces the program; native registrations persist. */
-FreyaEmbedStatus freya_embed_load_source(FreyaEmbedVm *vm,
+FREYA_API FreyaEmbedStatus freya_embed_load_source(FreyaEmbedVm *vm,
                                          const char *name,
                                          const char *source);
-FreyaEmbedStatus freya_embed_load_file(FreyaEmbedVm *vm,
+FREYA_API FreyaEmbedStatus freya_embed_load_file(FreyaEmbedVm *vm,
                                        const char *path);
 
 /* Calls an entry-module function by name. Argument kinds must
    match the declared parameters. On FREYA_EMBED_EXITED,
    *exit_code_out (when non-NULL) holds the std.exit code. */
-FreyaEmbedStatus freya_embed_call(FreyaEmbedVm *vm, const char *name,
+FREYA_API FreyaEmbedStatus freya_embed_call(FreyaEmbedVm *vm, const char *name,
                                   const FreyaEmbedValue *args,
                                   size_t argc,
                                   FreyaEmbedValue *result_out,
                                   int *exit_code_out);
 
 /* Runs main() when the loaded program declares one. */
-FreyaEmbedStatus freya_embed_run_main(FreyaEmbedVm *vm,
+FREYA_API FreyaEmbedStatus freya_embed_run_main(FreyaEmbedVm *vm,
                                       int *exit_code_out);
 
 /* Evaluates one expression against the loaded program and its
@@ -292,13 +331,13 @@ FreyaEmbedStatus freya_embed_run_main(FreyaEmbedVm *vm,
    is type-checked as int, float, bool, string, then void, in
    that order; the first type it checks as is the result kind.
    Only the evaluation runs, exactly once. */
-FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,
+FREYA_API FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,
                                   const char *expression,
                                   FreyaEmbedValue *result_out,
                                   int *exit_code_out);
 
 /* Message for the most recent FREYA_EMBED_ERROR, or "". */
-const char *freya_embed_last_error(const FreyaEmbedVm *vm);
+FREYA_API const char *freya_embed_last_error(const FreyaEmbedVm *vm);
 
 #ifdef __cplusplus
 }

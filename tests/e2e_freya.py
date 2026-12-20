@@ -535,7 +535,7 @@ for label, source, needle in [
 # field denial and serialization exclusion, and hostile unknown
 # names and shape mismatches as Err/None values.
 REFLECT_SOURCE = (
-    'import "std/reflect.frey" as reflect\n'
+    'import "std/reflect" as reflect\n'
     'trait Bump:\n'
     '\tfunction bump(var self: Self, by: int) -> int\n'
     'end\n'
@@ -1045,7 +1045,7 @@ with tempfile.TemporaryDirectory() as directory:
                               / "std_test.frey")], cwd=directory)
     check("std tests from foreign cwd", result.returncode == 0
           and result.stdout.endswith(
-              "89 passed, 0 failed, 0 skipped\n")
+              "90 passed, 0 failed, 0 skipped\n")
           and "FAILED" not in result.stdout,
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")

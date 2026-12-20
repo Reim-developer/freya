@@ -56,7 +56,8 @@ enum {
     GEN_FUNCTION = 3,
     GEN_IP = 4,
     GEN_STATE = 5,
-    GEN_SLOTS = 6
+    GEN_DEFERS = 6,
+    GEN_SLOTS = 7
 };
 
 enum { GEN_SUSPENDED = 0, GEN_RUNNING = 1, GEN_DONE = 2 };
@@ -98,6 +99,9 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     size_t saved_depth;
     FreyaValue saved_result;
     int saved_suspended;
+    FreyaValue *saved_defers;
+    size_t saved_defer_count;
+    size_t saved_defer_capacity;
     FreyaValue stack_array;
     size_t function_index;
     FreyaJitFrame jit_frame;
@@ -139,6 +143,29 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     saved_depth = vm->call_depth;
     saved_result = vm->result;
     saved_suspended = vm->suspended;
+    saved_defers = vm->defers;
+    saved_defer_count = vm->defer_count;
+    saved_defer_capacity = vm->defer_capacity;
+    vm->defers = NULL;
+    vm->defer_count = 0;
+    vm->defer_capacity = 0;
+    {
+        FreyaValue gen_defers = state->items[GEN_DEFERS];
+        if (gen_defers.kind == FREYA_TYPE_ARRAY &&
+            gen_defers.array->length > 0) {
+            size_t n = gen_defers.array->length;
+            vm->defers = (FreyaValue *)freya_vm_xrealloc(
+                NULL, n * sizeof *vm->defers);
+            memcpy(vm->defers, gen_defers.array->items,
+                   n * sizeof *vm->defers);
+            memset(gen_defers.array->items, 0,
+                   n * sizeof *vm->defers);
+            vm->defer_count = n;
+            vm->defer_capacity = n;
+        }
+        state->items[GEN_DEFERS] = freya_value_void();
+        freya_value_release(gen_defers);
+    }
 
     /* Move the suspended stack into a VM-owned buffer. The heap
        array shell is released with its items cleared, so ownership
@@ -246,6 +273,14 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
         state->items[GEN_IP] =
             freya_value_int((int64_t)vm->frames[0].ip);
         state->items[GEN_STATE] = freya_value_int(GEN_SUSPENDED);
+        if (vm->defer_count > 0) {
+            FreyaValue gen_defers =
+                freya_value_array_raw(vm->defer_count);
+            memcpy(gen_defers.array->items, vm->defers,
+                   vm->defer_count * sizeof *vm->defers);
+            state->items[GEN_DEFERS] = gen_defers;
+            vm->defer_count = 0;
+        }
         *out = vm->yield_value;
         vm->yield_value = freya_value_void();
         produced = 1;
@@ -255,6 +290,7 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
            temporaries; on return it is empty and the void result
            is released). The generator is done either way, so a
            later pull is None, never a resume of dead state. */
+        freya_vm_defer_run_all(vm);
         for (i = 0; i < vm->stack_count; i++) {
             freya_value_release(vm->stack[i]);
         }
@@ -277,5 +313,9 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     vm->call_depth = saved_depth;
     vm->result = saved_result;
     vm->suspended = saved_suspended;
+    free(vm->defers);
+    vm->defers = saved_defers;
+    vm->defer_count = saved_defer_count;
+    vm->defer_capacity = saved_defer_capacity;
     return produced;
 }

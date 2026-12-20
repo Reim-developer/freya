@@ -168,6 +168,30 @@ void *freya_arena_alloc(FreyaArena *arena, size_t size);
 char *freya_arena_strndup(FreyaArena *arena, const char *data, size_t length);
 char *freya_arena_strdup(FreyaArena *arena, const char *text);
 
+/* String interner: returns the canonical arena copy of
+   data[0..length), so equal byte strings interned in one
+   arena are the same pointer and name comparisons can test
+   pointer equality first. The lexer interns identifiers and
+   string literals, which repeat heavily in real programs:
+   one copy is stored instead of one per occurrence. The
+   returned text is NUL-terminated after length bytes (the
+   bytes themselves may contain NUL) and must be treated as
+   immutable, like every arena string. */
+const char *freya_arena_intern(FreyaArena *arena, const char *data,
+                               size_t length);
+
+/* Interner accounting for tests and embedders: requests is
+   every intern call, unique the distinct strings stored,
+   and bytes_saved the arena bytes duplicate requests did
+   not allocate (length + 1 each). */
+typedef struct {
+    size_t requests;
+    size_t unique;
+    size_t bytes_saved;
+} FreyaInternStats;
+
+FreyaInternStats freya_arena_intern_stats(const FreyaArena *arena);
+
 /* Growable vector backed by the arena. Growth allocates a fresh buffer and
    abandons the old one to the arena, which keeps ownership trivial. */
 typedef struct {
@@ -192,22 +216,58 @@ void *freya_vec_get(const FreyaVec *vec, size_t index);
         *slot_ = (value);                                                      \
     } while (0)
 
-/* Diagnostics: user-facing errors with source locations. */
+/* Diagnostics: user-facing errors with source locations.
+ * Rendering is Rust-style: the stable one-line header
+ * "file:line:column: error[CODE]: message" comes first, then,
+ * when the source text for the file is registered with the
+ * list, the offending source line with a caret span under it,
+ * an optional label after the carets, and an optional help
+ * line ("= help: ...", which is where did-you-mean
+ * suggestions live). The lexer registers every source it
+ * lexes, so parse, check, and runtime diagnostics for a
+ * loaded program all render with carets; a diagnostic whose
+ * source was never registered renders as the header alone. */
 typedef struct {
     FreyaSpan span;
     const char *file; /* defining module path, or NULL */
     char *message;
     const char *code; /* stable error code, e.g. "E0001" */
+    char *label;      /* text after the caret span, or NULL */
+    char *help;       /* suggestion line, or NULL */
 } FreyaDiag;
 
+/* One registered source text, keyed by file path (NULL keys
+   the anonymous source of a bare lex/parse/check call). The
+   text is an arena copy, so it outlives the caller's buffer. */
 typedef struct {
-    FreyaVec items; /* FreyaDiag */
+    const char *file;
+    const char *text;
+    size_t length;
+} FreyaDiagSource;
+
+typedef struct {
+    FreyaVec items;   /* FreyaDiag */
+    FreyaVec sources; /* FreyaDiagSource */
     const char *current_file; /* stamped onto new diagnostics */
 } FreyaDiagList;
 
 void freya_diag_init(FreyaDiagList *list);
+/* Registers source text for caret rendering under file (NULL
+   for the anonymous source). Registering the same file again
+   replaces its text, so a REPL re-lexing one name renders the
+   latest input. */
+void freya_diag_add_source(FreyaArena *arena, FreyaDiagList *list,
+                           const char *file, const char *source,
+                           size_t length);
 void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
                     const char *format, ...);
+/* freya_diag_add with an explicit caret label and help line;
+   either may be NULL. A "; did you mean 'x'?" tail in the
+   formatted message also becomes the help line when help is
+   NULL, so existing suggestion messages render both ways. */
+void freya_diag_add_ex(FreyaArena *arena, FreyaDiagList *list,
+                       FreyaSpan span, const char *label,
+                       const char *help, const char *format, ...);
 int freya_diag_has_errors(const FreyaDiagList *list);
 void freya_diag_print(const FreyaDiagList *list, const char *file_name,
                       FILE *out);

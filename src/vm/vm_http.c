@@ -10,10 +10,11 @@
  * std.https_get_ca, std.http_request, and
  * std.http_request_full.
  *
- * The client speaks HTTP/1.1 with "Connection: close",
- * decodes chunked transfer encoding, honors Content-Length,
- * caps the response at 64 MiB, and times out after 30 seconds
- * of socket inactivity. A final 404 body is Ok like any
+ * The client speaks HTTP/2 (nghttp2) and HTTP/1.1, decodes
+ * chunked transfer encoding and gzip/deflate/brotli content
+ * encoding (zlib/brotli), honors Content-Length, caps the
+ * response at 64 MiB, and enforces the caller's explicit
+ * connect, read, and total timeouts. A final 404 body is Ok like any
  * other body, and only transport, policy, and protocol
  * failures are Err; http_request_full additionally exposes
  * the final status and headers as typed values. Redirect
@@ -168,9 +169,24 @@ void freya_http_result_free(FreyaHttpResult *result) {
         free(result->headers[i]);
     }
     free(result->headers);
+    for (i = 0; i < result->cookie_count; i++) {
+        free(result->cookies[i]);
+    }
+    free(result->cookies);
+    free(result->version);
     free(result->body);
     free(result->error);
     memset(result, 0, sizeof *result);
+}
+
+int freya_http_deadline_passed(const HttpTiming *timing) {
+    return timing->deadline_ms > 0 &&
+           freya_net_now_ms() >= timing->deadline_ms;
+}
+
+const char *freya_http_timeout_message(int kind) {
+    return kind == 2 ? "total timeout exceeded"
+                     : "read timeout exceeded";
 }
 
 void freya_http_hop_free(HopResult *hop) {
@@ -336,6 +352,15 @@ void freya_http_parse_response(char *response, size_t length,
         }
         hop->status = status;
         hop->result.status = status;
+        hop->result.version = freya_http_dup_text(
+            memcmp(response + offset, "HTTP/1.0", 8) == 0
+                ? "HTTP/1.0"
+                : "HTTP/1.1");
+        if (hop->result.version == NULL) {
+            free(response);
+            hop->result.error = freya_http_dup_error("out of memory");
+            return;
+        }
         if (!collect_response_headers(response + offset,
                                       headers_end, hop)) {
             free(response);
@@ -446,7 +471,40 @@ int freya_http_response_reserve(char **buffer, size_t *capacity,
    the proxy TLS session when one is set, else the socket.
    The proxy session's own BIO does not come through here;
    it reads the socket directly (vm_http_tls.c). */
+int freya_http_conn_arm_timeout(Conn *conn) {
+    int64_t wait = conn->timing.read_timeout_ms;
+    if (conn->timing.deadline_ms > 0) {
+        int64_t left = conn->timing.deadline_ms - freya_net_now_ms();
+        if (left <= 0) {
+            conn->timed_out = 2;
+            return 0;
+        }
+        if (left < wait) {
+            wait = left;
+        }
+    }
+    if (wait > 0) {
+        freya_net_set_timeouts(conn->sock, wait);
+    }
+    return 1;
+}
+
+/* Records which timeout a failed socket operation hit: the
+   total deadline when it has passed, else read inactivity
+   when the socket reported a timeout. */
+static void conn_note_failure(Conn *conn) {
+    if (conn->timed_out != 0) {
+        return;
+    }
+    if (freya_http_deadline_passed(&conn->timing)) {
+        conn->timed_out = 2;
+    } else if (freya_net_last_timed_out()) {
+        conn->timed_out = 1;
+    }
+}
+
 int freya_http_conn_recv(Conn *conn, char *data, size_t length) {
+    int got;
     if (conn->pending_at < conn->pending_length) {
         size_t available = conn->pending_length - conn->pending_at;
         size_t take = available < length ? available : length;
@@ -454,18 +512,64 @@ int freya_http_conn_recv(Conn *conn, char *data, size_t length) {
         conn->pending_at += take;
         return (int)take;
     }
-    if (conn->tls != NULL) {
-        return freya_http_tls_recv(conn->tls, data, length);
+    if (!freya_http_conn_arm_timeout(conn)) {
+        return -1;
     }
-    return freya_net_recv(conn->sock, data, length);
+    got = conn->tls != NULL
+              ? freya_http_tls_recv(conn->tls, data, length)
+              : freya_net_recv(conn->sock, data, length);
+    if (got < 0) {
+        conn_note_failure(conn);
+    }
+    return got;
 }
 
 int freya_http_conn_send_all(Conn *conn, const char *data,
                              size_t length) {
-    if (conn->tls != NULL) {
-        return freya_http_tls_send_all(conn->tls, data, length);
+    int sent;
+    if (!freya_http_conn_arm_timeout(conn)) {
+        return 0;
     }
-    return freya_net_send_all(conn->sock, data, length);
+    sent = conn->tls != NULL
+               ? freya_http_tls_send_all(conn->tls, data, length)
+               : freya_net_send_all(conn->sock, data, length);
+    if (!sent) {
+        conn_note_failure(conn);
+    }
+    return sent;
+}
+
+int freya_http_conn_recv_some(Conn *conn, char *data,
+                              size_t length) {
+    int got;
+    if (conn->pending_at < conn->pending_length) {
+        size_t available = conn->pending_length - conn->pending_at;
+        size_t take = available < length ? available : length;
+        memcpy(data, conn->pending + conn->pending_at, take);
+        conn->pending_at += take;
+        return (int)take;
+    }
+    got = conn->tls != NULL
+              ? freya_http_tls_recv_some(conn->tls, data, length)
+              : freya_net_recv(conn->sock, data, length);
+    if (got < 0 && got != -2 &&
+        conn->tls == NULL && freya_net_last_would_block()) {
+        return -2;
+    }
+    return got;
+}
+
+int freya_http_conn_send_some(Conn *conn, const char *data,
+                              size_t length) {
+    int sent = conn->tls != NULL
+                   ? freya_http_tls_send_some(conn->tls, data,
+                                              length)
+                   : freya_net_send(conn->sock, data, length);
+    if (sent < 0 && sent != -2 && conn->tls == NULL &&
+        freya_net_last_would_block()) {
+        return -2;
+    }
+    return sent;
 }
 
 void freya_http_conn_close(Conn *conn) {
@@ -539,28 +643,33 @@ static int conn_read_headers(Conn *conn, char **block_out,
    with a malloc'd message in *error_out, and -1 when the
    proxy answered CONNECT with 407, with the challenge in
    *challenge_out (possibly NULL) for a Digest retry. */
-static int open_connection(const FreyaUrl *target,
+static int open_connection(const FreyaHttpRequest *request,
+                           const HttpTiming *timing,
+                           const FreyaUrl *target,
                            const ProxyChoice *proxy,
-                           const char *auth_value,
-                           const char *ca_pem, Conn *conn,
+                           const char *auth_value, Conn *conn,
                            char **challenge_out,
                            char **error_out) {
     const char *error = NULL;
+    int timed_out = 0;
     memset(conn, 0, sizeof *conn);
     conn->sock = FREYA_INVALID_SOCKET;
+    conn->timing = *timing;
     *challenge_out = NULL;
     if (proxy->kind == FREYA_PROXY_NONE) {
-        conn->sock =
-            freya_net_connect(target->host, target->port, &error);
+        conn->sock = freya_net_connect_timeout(
+            target->host, target->port, timing->connect_timeout_ms,
+            timing->deadline_ms, &error, &timed_out);
         if (conn->sock == FREYA_INVALID_SOCKET) {
             *error_out = freya_http_dup_error(error);
             return 0;
         }
         return 1;
     }
-    conn->sock =
-        freya_net_connect(proxy->proxy.host, proxy->proxy.port,
-                          &error);
+    conn->sock = freya_net_connect_timeout(
+        proxy->proxy.host, proxy->proxy.port,
+        timing->connect_timeout_ms, timing->deadline_ms, &error,
+        &timed_out);
     if (conn->sock == FREYA_INVALID_SOCKET) {
         StrBuf message;
         memset(&message, 0, sizeof message);
@@ -574,8 +683,13 @@ static int open_connection(const FreyaUrl *target,
         /* TLS to the proxy itself, verified against the
            proxy host. ca_pem, when given, is the trust root
            for every TLS layer of the request. */
-        conn->tls = freya_http_tls_connect(conn, proxy->proxy.host,
-                                           ca_pem, error_out);
+        {
+            static const char *proxy_alpn[] = {"http/1.1",
+                                                     NULL};
+            conn->tls = freya_http_tls_connect(
+                conn, proxy->proxy.host, request->ca_pem,
+                proxy_alpn, NULL, NULL, error_out);
+        }
         if (conn->tls == NULL) {
             freya_http_conn_close(conn);
             return 0;
@@ -594,47 +708,47 @@ static int open_connection(const FreyaUrl *target,
         return 1; /* plain proxy: absolute-form request follows */
     }
     {
-        StrBuf request;
+        StrBuf connect_request;
         char *block = NULL;
         size_t block_length = 0;
         int status = 0;
-        memset(&request, 0, sizeof request);
-        freya_http_buf_append_text(&request, "CONNECT ");
+        memset(&connect_request, 0, sizeof connect_request);
+        freya_http_buf_append_text(&connect_request, "CONNECT ");
         if (target->host_is_ipv6) {
-            freya_http_buf_append_text(&request, "[");
+            freya_http_buf_append_text(&connect_request, "[");
         }
-        freya_http_buf_append_text(&request, target->host);
+        freya_http_buf_append_text(&connect_request, target->host);
         if (target->host_is_ipv6) {
-            freya_http_buf_append_text(&request, "]");
+            freya_http_buf_append_text(&connect_request, "]");
         }
-        freya_http_buf_append_text(&request, ":");
-        freya_http_buf_append_int(&request, target->port);
-        freya_http_buf_append_text(&request, " HTTP/1.1\r\nHost: ");
+        freya_http_buf_append_text(&connect_request, ":");
+        freya_http_buf_append_int(&connect_request, target->port);
+        freya_http_buf_append_text(&connect_request, " HTTP/1.1\r\nHost: ");
         if (target->host_is_ipv6) {
-            freya_http_buf_append_text(&request, "[");
+            freya_http_buf_append_text(&connect_request, "[");
         }
-        freya_http_buf_append_text(&request, target->host);
+        freya_http_buf_append_text(&connect_request, target->host);
         if (target->host_is_ipv6) {
-            freya_http_buf_append_text(&request, "]");
+            freya_http_buf_append_text(&connect_request, "]");
         }
-        freya_http_buf_append_text(&request, ":");
-        freya_http_buf_append_int(&request, target->port);
-        freya_http_buf_append_text(&request, "\r\n");
+        freya_http_buf_append_text(&connect_request, ":");
+        freya_http_buf_append_int(&connect_request, target->port);
+        freya_http_buf_append_text(&connect_request, "\r\n");
         if (auth_value != NULL) {
-            freya_http_buf_append_text(&request, "Proxy-Authorization: ");
-            freya_http_buf_append_text(&request, auth_value);
-            freya_http_buf_append_text(&request, "\r\n");
+            freya_http_buf_append_text(&connect_request, "Proxy-Authorization: ");
+            freya_http_buf_append_text(&connect_request, auth_value);
+            freya_http_buf_append_text(&connect_request, "\r\n");
         }
-        freya_http_buf_append_text(&request, "\r\n");
-        if (request.failed ||
-            !freya_http_conn_send_all(conn, request.data,
-                                      request.length)) {
-            free(request.data);
+        freya_http_buf_append_text(&connect_request, "\r\n");
+        if (connect_request.failed ||
+            !freya_http_conn_send_all(conn, connect_request.data,
+                                      connect_request.length)) {
+            free(connect_request.data);
             freya_http_conn_close(conn);
             *error_out = freya_http_dup_error("proxy CONNECT send failed");
             return 0;
         }
-        free(request.data);
+        free(connect_request.data);
         if (!conn_read_headers(conn, &block, &block_length)) {
             freya_http_conn_close(conn);
             *error_out = freya_http_dup_error("proxy CONNECT failed");
@@ -696,7 +810,8 @@ static int open_connection(const FreyaUrl *target,
    HTTP proxy; Proxy-Authorization is added only on that
    plain-proxy hop, never inside a CONNECT tunnel, so proxy
    credentials cannot leak to the origin. */
-static char *build_request(const char *method, const FreyaUrl *url,
+static char *build_request(const FreyaHttpRequest *request,
+                           const char *method, const FreyaUrl *url,
                            const HeaderList *headers,
                            const char *body, size_t body_length,
                            const ProxyChoice *proxy,
@@ -734,6 +849,13 @@ static char *build_request(const char *method, const FreyaUrl *url,
     freya_http_buf_append_text(&buf, "\r\n");
     if (!freya_http_headers_has(headers, "accept")) {
         freya_http_buf_append_text(&buf, "Accept: */*\r\n");
+    }
+    if (request->accept_encoding != NULL &&
+        request->accept_encoding[0] != '\0' &&
+        !freya_http_headers_has(headers, "accept-encoding")) {
+        freya_http_buf_append_text(&buf, "Accept-Encoding: ");
+        freya_http_buf_append_text(&buf, request->accept_encoding);
+        freya_http_buf_append_text(&buf, "\r\n");
     }
     for (i = 0; i < headers->count; i++) {
         freya_http_buf_append_text(&buf, headers->items[i].name);
@@ -782,7 +904,10 @@ static void fetch_over(Conn *conn, FreyaHttpTls *origin_tls,
                : freya_http_conn_send_all(conn, request,
                                           request_length);
     if (!sent) {
-        hop->result.error = freya_http_dup_error("http send failed");
+        hop->result.error = freya_http_dup_error(
+            conn->timed_out != 0
+                ? freya_http_timeout_message(conn->timed_out)
+                : "http send failed");
         return;
     }
     for (;;) {
@@ -799,7 +924,10 @@ static void fetch_over(Conn *conn, FreyaHttpTls *origin_tls,
                                          8192);
         if (got < 0) {
             free(response);
-            hop->result.error = freya_http_dup_error("http read failed");
+            hop->result.error = freya_http_dup_error(
+                conn->timed_out != 0
+                    ? freya_http_timeout_message(conn->timed_out)
+                    : "http read failed");
             return;
         }
         if (got == 0) {
@@ -828,6 +956,7 @@ static void fetch_over(Conn *conn, FreyaHttpTls *origin_tls,
    answered is an error, never a body. SOCKS5 authentication
    happens inside its handshake and never reaches here. */
 static void fetch_once(const FreyaHttpRequest *request,
+                       const HttpTiming *timing,
                        const FreyaUrl *url, const char *method,
                        const HeaderList *headers, const char *body,
                        size_t body_length, HopResult *hop) {
@@ -836,8 +965,29 @@ static void fetch_once(const FreyaHttpRequest *request,
     char *auth_value = NULL;
     int digest_attempts = 0;
     memset(hop, 0, sizeof *hop);
+    if (request->client_cert_pem != NULL &&
+        request->client_cert_pem[0] != '\0' && !url->is_https) {
+        hop->result.error = freya_http_dup_error(
+            "a client certificate requires an https:// URL");
+        return;
+    }
     if (!freya_http_choose_proxy(request, url, &proxy, &error)) {
         hop->result.error = freya_http_dup_error(error);
+        return;
+    }
+    if (request->http_version == FREYA_HTTP_VERSION_2 &&
+        (proxy.kind == FREYA_PROXY_HTTP ||
+         proxy.kind == FREYA_PROXY_HTTPS) &&
+        !url->is_https) {
+        /* A plain HTTP proxy speaks HTTP/1.1 absolute-form;
+           requiring HTTP/2 there cannot be honored, and
+           silently downgrading would break the explicit
+           policy. Tunnel proxies (CONNECT, SOCKS) carry h2c
+           or origin TLS and are unaffected. */
+        freya_http_proxy_choice_free(&proxy);
+        hop->result.error = freya_http_dup_error(
+            "http_version 2 is not available through a plain "
+            "http proxy");
         return;
     }
     if (proxy.basic_value != NULL) {
@@ -858,38 +1008,77 @@ static void fetch_once(const FreyaHttpRequest *request,
             (proxy.kind == FREYA_PROXY_HTTP ||
              proxy.kind == FREYA_PROXY_HTTPS) &&
             !url->is_https;
-        int opened = open_connection(url, &proxy, auth_value,
-                                     request->ca_pem, &conn,
-                                     &challenge,
+        int opened = open_connection(request, timing, url, &proxy,
+                                     auth_value, &conn, &challenge,
                                      &hop->result.error);
         if (opened == 0) {
             free(challenge);
             break;
         }
         if (opened > 0) {
-            request_text = build_request(method, url, headers, body,
-                                         body_length, &proxy,
-                                         auth_value,
-                                         &request_length);
-            if (request_text == NULL) {
-                freya_http_conn_close(&conn);
-                hop->result.error =
-                    freya_http_dup_error("out of memory");
-                break;
-            }
+            request_text = NULL;
             if (url->is_https) {
+                static const char *alpn_auto[] = {
+                    "h2", "http/1.1", NULL};
+                static const char *alpn_11[] = {"http/1.1",
+                                                      NULL};
+                static const char *alpn_2[] = {"h2", NULL};
+                const char **alpn =
+                    request->http_version == FREYA_HTTP_VERSION_11
+                        ? alpn_11
+                        : request->http_version ==
+                                  FREYA_HTTP_VERSION_2
+                              ? alpn_2
+                              : alpn_auto;
                 origin_tls = freya_http_tls_connect(
-                    &conn, url->host, request->ca_pem,
-                    &hop->result.error);
+                    &conn, url->host, request->ca_pem, alpn,
+                    request->client_cert_pem,
+                    request->client_key_pem, &hop->result.error);
                 if (origin_tls == NULL) {
-                    free(request_text);
                     freya_http_conn_close(&conn);
                     break;
                 }
             }
-            fetch_over(&conn, origin_tls, method, request_text,
-                       request_length, hop);
-            free(request_text);
+            {
+                const char *alpn = origin_tls != NULL
+                                       ? freya_http_tls_alpn(
+                                             origin_tls)
+                                       : NULL;
+                int use_h2 =
+                    (alpn != NULL && strcmp(alpn, "h2") == 0) ||
+                    (!url->is_https &&
+                     request->http_version ==
+                         FREYA_HTTP_VERSION_2);
+                if (url->is_https &&
+                    request->http_version ==
+                        FREYA_HTTP_VERSION_2 &&
+                    !use_h2) {
+                    hop->result.error = freya_http_dup_error(
+                        "server did not negotiate http/2");
+                    freya_http_tls_free(origin_tls);
+                    freya_http_conn_close(&conn);
+                    break;
+                }
+                if (use_h2) {
+                    freya_http2_fetch(&conn, origin_tls, request,
+                                      url, method, headers, body,
+                                      body_length, hop);
+                } else {
+                    request_text = build_request(
+                        request, method, url, headers, body,
+                        body_length, &proxy, auth_value,
+                        &request_length);
+                    if (request_text == NULL) {
+                        hop->result.error =
+                            freya_http_dup_error("out of memory");
+                    } else {
+                        fetch_over(&conn, origin_tls, method,
+                                   request_text, request_length,
+                                   hop);
+                        free(request_text);
+                    }
+                }
+            }
             freya_http_tls_free(origin_tls);
             freya_http_conn_close(&conn);
             if (!(plain_proxy && hop->status == 407 &&
@@ -1013,6 +1202,40 @@ static int validate_request(const FreyaHttpRequest *request,
             return 0;
         }
     }
+    if (request->connect_timeout_ms < 0 ||
+        request->connect_timeout_ms > 600000 ||
+        request->read_timeout_ms < 0 ||
+        request->read_timeout_ms > 600000 ||
+        request->total_timeout_ms < 0 ||
+        request->total_timeout_ms > 600000) {
+        *error_out = "timeouts must be between 0 and 600000 "
+                     "milliseconds";
+        freya_http_headers_free(headers);
+        return 0;
+    }
+    if ((request->client_cert_pem == NULL ||
+         request->client_cert_pem[0] == '\0') !=
+        (request->client_key_pem == NULL ||
+         request->client_key_pem[0] == '\0')) {
+        *error_out = "client certificate and key must be "
+                     "given together";
+        freya_http_headers_free(headers);
+        return 0;
+    }
+    {
+        int mask = 0;
+        if (!freya_http_parse_accept_encoding(
+                request->accept_encoding, &mask, error_out)) {
+            freya_http_headers_free(headers);
+            return 0;
+        }
+    }
+    if (!request->use_cookie_jar && request->cookie_jar_count > 0) {
+        *error_out = "cookie jar entries require the cookie "
+                     "jar opt-in";
+        freya_http_headers_free(headers);
+        return 0;
+    }
     /* Credential shape is validated even when no proxy ends
        up chosen, so a malformed explicit credential is never
        silently ignored. */
@@ -1060,11 +1283,54 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
     char **visited = NULL;
     size_t visited_count = 0;
     int64_t followed = 0;
+    HttpTiming timing;
+    int accepted_mask = 0;
+    size_t i;
+    FreyaCookieJar *jar = NULL;
 
     memset(result, 0, sizeof *result);
+    timing.connect_timeout_ms = request->connect_timeout_ms > 0
+                                    ? request->connect_timeout_ms
+                                    : 30000;
+    timing.read_timeout_ms = request->read_timeout_ms > 0
+                                 ? request->read_timeout_ms
+                                 : 30000;
+    timing.deadline_ms = request->total_timeout_ms > 0
+                             ? freya_net_now_ms() +
+                                   request->total_timeout_ms
+                             : 0;
     if (!validate_request(request, &headers, &error)) {
         result->error = freya_http_dup_error(error);
         return;
+    }
+    {
+        const char *ignored = NULL;
+        accepted_mask = 0;
+        freya_http_parse_accept_encoding(request->accept_encoding,
+                                         &accepted_mask, &ignored);
+        /* A caller Accept-Encoding header overrides the
+           argument on the wire, so decoding follows it. */
+        for (i = 0; i < headers.count; i++) {
+            if (freya_http_text_equal_ci(headers.items[i].name,
+                                         "accept-encoding")) {
+                int header_mask = 0;
+                if (freya_http_parse_accept_encoding(
+                        headers.items[i].value, &header_mask,
+                        &ignored)) {
+                    accepted_mask = header_mask;
+                }
+            }
+        }
+    }
+    if (request->use_cookie_jar) {
+        jar = freya_http_cookie_jar_new(request->cookie_jar,
+                                        request->cookie_jar_count,
+                                        &error);
+        if (jar == NULL) {
+            result->error = freya_http_dup_error(error);
+            freya_http_headers_free(&headers);
+            return;
+        }
     }
     current_url = freya_http_dup_text(request->url);
     method = freya_http_dup_text(request->method);
@@ -1079,8 +1345,13 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
         FreyaUrl url;
         HopResult hop;
         char *key;
-        size_t i;
+        size_t hi;
         int seen = 0;
+        if (freya_http_deadline_passed(&timing)) {
+            result->error =
+                freya_http_dup_error("total timeout exceeded");
+            goto done;
+        }
         if (!freya_http_parse_url(current_url, &url, &error)) {
             result->error = freya_http_dup_error(error);
             goto done;
@@ -1091,8 +1362,8 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
             result->error = freya_http_dup_error("out of memory");
             goto done;
         }
-        for (i = 0; i < visited_count; i++) {
-            if (strcmp(visited[i], key) == 0) {
+        for (hi = 0; hi < visited_count; hi++) {
+            if (strcmp(visited[hi], key) == 0) {
                 seen = 1;
                 break;
             }
@@ -1115,14 +1386,111 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
             visited = grown;
             visited[visited_count++] = key;
         }
-        fetch_once(request, &url, method, &headers, body,
-                   body_length, &hop);
+        {
+            /* The jar Cookie header is per hop: it follows
+               domain and path matching for this URL, and a
+               caller Cookie header is kept and extended,
+               never replaced. It is restored after the hop
+               so redirects recompute it. */
+            char *cookie_value =
+                jar == NULL ? NULL
+                            : freya_http_cookie_jar_header(jar, &url);
+            long cookie_index = -1;
+            char *saved_cookie = NULL;
+            size_t h;
+            if (cookie_value != NULL) {
+                for (h = 0; h < headers.count; h++) {
+                    if (freya_http_text_equal_ci(
+                            headers.items[h].name, "cookie")) {
+                        cookie_index = (long)h;
+                        saved_cookie = headers.items[h].value;
+                        {
+                            StrBuf combined;
+                            memset(&combined, 0, sizeof combined);
+                            freya_http_buf_append_text(
+                                &combined, saved_cookie);
+                            freya_http_buf_append_text(&combined,
+                                                       "; ");
+                            freya_http_buf_append_text(
+                                &combined, cookie_value);
+                            headers.items[h].value =
+                                combined.failed ? NULL
+                                                : combined.data;
+                        }
+                        break;
+                    }
+                }
+                if (cookie_index < 0) {
+                    HttpHeader header;
+                    header.name = freya_http_dup_text("Cookie");
+                    header.value = cookie_value;
+                    cookie_value = NULL;
+                    if (header.name == NULL ||
+                        headers.count == headers.capacity) {
+                        size_t next = headers.capacity == 0
+                                          ? 8
+                                          : headers.capacity * 2;
+                        HttpHeader *grown = (HttpHeader *)realloc(
+                            headers.items,
+                            next * sizeof *grown);
+                        if (grown == NULL) {
+                            free(header.name);
+                            free(header.value);
+                            freya_http_url_free(&url);
+                            result->error = freya_http_dup_error(
+                                "out of memory");
+                            goto done;
+                        }
+                        headers.items = grown;
+                        headers.capacity = next;
+                    }
+                    cookie_index = (long)headers.count;
+                    headers.items[headers.count++] = header;
+                }
+            }
+            fetch_once(request, &timing, &url, method, &headers,
+                       body, body_length, &hop);
+            if (cookie_index >= 0) {
+                if (saved_cookie != NULL) {
+                    free(headers.items[cookie_index].value);
+                    headers.items[cookie_index].value =
+                        saved_cookie;
+                } else {
+                    free(headers.items[cookie_index].name);
+                    free(headers.items[cookie_index].value);
+                    memmove(&headers.items[cookie_index],
+                            &headers.items[cookie_index + 1],
+                            (headers.count -
+                             (size_t)cookie_index - 1) *
+                                sizeof *headers.items);
+                    headers.count--;
+                }
+            }
+            free(cookie_value);
+        }
         if (hop.result.error != NULL) {
             freya_http_url_free(&url);
             result->error = hop.result.error;
             hop.result.error = NULL;
             freya_http_hop_free(&hop);
             goto done;
+        }
+        if (!freya_http_text_equal_ci(method, "HEAD") &&
+            hop.status != 204 && hop.status != 304 &&
+            !freya_http_decode_body(hop.result.headers,
+                                    hop.result.header_count,
+                                    accepted_mask, &hop.result.body,
+                                    &hop.result.body_length,
+                                    &error)) {
+            freya_http_url_free(&url);
+            result->error = freya_http_dup_error(error);
+            freya_http_hop_free(&hop);
+            goto done;
+        }
+        if (jar != NULL) {
+            freya_http_cookie_jar_store_response(
+                jar, &url, hop.result.headers,
+                hop.result.header_count);
         }
         if (!status_is_redirect(hop.status) ||
             hop.location == NULL || request->max_redirects == 0) {
@@ -1135,6 +1503,14 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
             result->header_count = hop.result.header_count;
             result->body = hop.result.body;
             result->body_length = hop.result.body_length;
+            if (jar != NULL) {
+                result->cookies = freya_http_cookie_jar_entries(
+                    jar, &result->cookie_count);
+            }
+            result->version = hop.result.version;
+            hop.result.cookies = NULL;
+            hop.result.cookie_count = 0;
+            hop.result.version = NULL;
             hop.result.headers = NULL;
             hop.result.header_count = 0;
             hop.result.body = NULL;
@@ -1224,10 +1600,11 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
         }
     }
 done:
+    freya_http_cookie_jar_free(jar);
     {
-        size_t i;
-        for (i = 0; i < visited_count; i++) {
-            free(visited[i]);
+        size_t vi;
+        for (vi = 0; vi < visited_count; vi++) {
+            free(visited[vi]);
         }
         free(visited);
     }
@@ -1249,6 +1626,8 @@ void freya_vm_http_get_url(const char *url_text, const char *ca_pem,
     request.body = (char *)"";
     request.max_redirects = 0;
     request.ca_pem = (char *)ca_pem;
+    request.http_version = FREYA_HTTP_VERSION_AUTO;
+    request.accept_encoding = (char *)"gzip, deflate, br";
     /* A CA bundle with a plain http URL is an error on this
        legacy surface, exactly as before; http_request is the
        surface where a bundle may apply to a later https
@@ -1290,6 +1669,13 @@ void freya_http_request_free(FreyaHttpRequest *request) {
     free(request->proxy_url);
     free(request->proxy_username);
     free(request->proxy_password);
+    free(request->accept_encoding);
+    free(request->client_cert_pem);
+    free(request->client_key_pem);
+    for (i = 0; i < request->cookie_jar_count; i++) {
+        free(request->cookie_jar[i]);
+    }
+    free(request->cookie_jar);
     memset(request, 0, sizeof *request);
 }
 
@@ -1299,13 +1685,47 @@ void freya_http_request_free(FreyaHttpRequest *request) {
      0 method, 1 url, 2 headers (string[]), 3 body,
      4 max_redirects, 5 allow_https_downgrade, 6 ca_pem,
      7 proxy_url, 8 proxy_username, 9 proxy_password,
-     10 use_env_proxy. */
-#define FREYA_HTTP_REQUEST_ARGC 11
+     10 use_env_proxy, 11 connect_timeout_ms,
+     12 read_timeout_ms, 13 total_timeout_ms,
+     14 http_version ("auto", "1.1", or "2"),
+     15 accept_encoding, 16 client_cert_pem,
+     17 client_key_pem, 18 use_cookie_jar,
+     19 cookie_jar (string[]). */
+#define FREYA_HTTP_REQUEST_ARGC 20
+
+static int copy_string_array(FreyaValue value, char ***out,
+                             size_t *count_out,
+                             const char **error_out) {
+    size_t i;
+    *out = NULL;
+    *count_out = 0;
+    if (value.kind != FREYA_TYPE_ARRAY) {
+        *error_out = "http_request argument is not valid text";
+        return 0;
+    }
+    *count_out = value.array->length;
+    if (*count_out == 0) {
+        return 1;
+    }
+    *out = (char **)calloc(*count_out, sizeof **out);
+    if (*out == NULL) {
+        *error_out = "out of memory";
+        return 0;
+    }
+    for (i = 0; i < *count_out; i++) {
+        (*out)[i] = freya_net_string_copy(value.array->items[i]);
+        if ((*out)[i] == NULL) {
+            *error_out = "http_request argument is not valid text";
+            return 0;
+        }
+    }
+    return 1;
+}
 
 int freya_http_request_from_values(FreyaValue *args, size_t argc,
                                    FreyaHttpRequest *out,
                                    const char **error_out) {
-    size_t i;
+    char *version = NULL;
     memset(out, 0, sizeof *out);
     *error_out = NULL;
     if (argc != FREYA_HTTP_REQUEST_ARGC) {
@@ -1314,24 +1734,9 @@ int freya_http_request_from_values(FreyaValue *args, size_t argc,
     }
     out->method = freya_net_string_copy(args[0]);
     out->url = freya_net_string_copy(args[1]);
-    if (args[2].kind == FREYA_TYPE_ARRAY) {
-        out->header_count = args[2].array->length;
-        if (out->header_count > 0) {
-            out->headers = (char **)calloc(out->header_count,
-                                           sizeof *out->headers);
-            if (out->headers == NULL) {
-                *error_out = "out of memory";
-                goto fail;
-            }
-            for (i = 0; i < out->header_count; i++) {
-                out->headers[i] =
-                    freya_net_string_copy(args[2].array->items[i]);
-                if (out->headers[i] == NULL) {
-                    *error_out = "header is not valid text";
-                    goto fail;
-                }
-            }
-        }
+    if (!copy_string_array(args[2], &out->headers,
+                           &out->header_count, error_out)) {
+        goto fail;
     }
     if (args[3].kind == FREYA_TYPE_STRING) {
         /* The body is bytes: embedded NULs are data here,
@@ -1347,16 +1752,43 @@ int freya_http_request_from_values(FreyaValue *args, size_t argc,
     out->proxy_username = freya_net_string_copy(args[8]);
     out->proxy_password = freya_net_string_copy(args[9]);
     out->use_env_proxy = args[10].bool_value;
+    out->connect_timeout_ms = args[11].int_value;
+    out->read_timeout_ms = args[12].int_value;
+    out->total_timeout_ms = args[13].int_value;
+    version = freya_net_string_copy(args[14]);
+    out->accept_encoding = freya_net_string_copy(args[15]);
+    out->client_cert_pem = freya_net_string_copy(args[16]);
+    out->client_key_pem = freya_net_string_copy(args[17]);
+    out->use_cookie_jar = args[18].bool_value;
+    if (!copy_string_array(args[19], &out->cookie_jar,
+                           &out->cookie_jar_count, error_out)) {
+        goto fail;
+    }
     if (out->method == NULL || out->url == NULL ||
-        args[2].kind != FREYA_TYPE_ARRAY || out->body == NULL ||
-        out->ca_pem == NULL || out->proxy_url == NULL ||
-        out->proxy_username == NULL ||
-        out->proxy_password == NULL) {
+        out->body == NULL || out->ca_pem == NULL ||
+        out->proxy_url == NULL || out->proxy_username == NULL ||
+        out->proxy_password == NULL || version == NULL ||
+        out->accept_encoding == NULL ||
+        out->client_cert_pem == NULL ||
+        out->client_key_pem == NULL) {
         *error_out = "http_request argument is not valid text";
         goto fail;
     }
+    if (strcmp(version, "auto") == 0 || version[0] == '\0') {
+        out->http_version = FREYA_HTTP_VERSION_AUTO;
+    } else if (strcmp(version, "1.1") == 0) {
+        out->http_version = FREYA_HTTP_VERSION_11;
+    } else if (strcmp(version, "2") == 0) {
+        out->http_version = FREYA_HTTP_VERSION_2;
+    } else {
+        *error_out = "http_version must be \"auto\", \"1.1\", "
+                     "or \"2\"";
+        goto fail;
+    }
+    free(version);
     return 1;
 fail:
+    free(version);
     freya_http_request_free(out);
     return 0;
 }
@@ -1378,20 +1810,33 @@ FreyaValue freya_http_result_value(FreyaVm *vm, size_t enum_index,
         return value;
     }
     {
-        /* Ok((status, headers, body)): headers are
-           "Name: value" lines in wire order. */
-        FreyaValue tuple = freya_value_tuple(3);
+        /* Ok((status, headers, body, cookies, version)):
+           headers are "Name: value" lines in wire order,
+           cookies the updated jar entries, version the
+           negotiated protocol. */
+        FreyaValue tuple = freya_value_tuple(5);
         FreyaValue headers =
             freya_value_array(result->header_count);
+        FreyaValue cookies =
+            freya_value_array(result->cookie_count);
         size_t i;
         for (i = 0; i < result->header_count; i++) {
             headers.array->items[i] = freya_value_string(
                 result->headers[i], strlen(result->headers[i]));
         }
+        for (i = 0; i < result->cookie_count; i++) {
+            cookies.array->items[i] = freya_value_string(
+                result->cookies[i], strlen(result->cookies[i]));
+        }
         tuple.tuple_fields[0] = freya_value_int(result->status);
         tuple.tuple_fields[1] = headers;
         tuple.tuple_fields[2] =
             freya_value_string(result->body, result->body_length);
+        tuple.tuple_fields[3] = cookies;
+        tuple.tuple_fields[4] = freya_value_string(
+            result->version == NULL ? "HTTP/1.1" : result->version,
+            strlen(result->version == NULL ? "HTTP/1.1"
+                                           : result->version));
         value = freya_vm_result_value(vm, enum_index, 1, tuple);
         freya_http_result_free(result);
         return value;

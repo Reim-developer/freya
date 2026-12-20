@@ -7,7 +7,7 @@ primary mechanism; see [Native testing](../advanced/testing.md).
 This module is kept for programs already using the harness.
 
 ```text
-import "std/testing.frey" as testing
+import "std/testing" as testing
 ```
 
 ## Assertions with labels
@@ -36,7 +36,7 @@ and `summary(self) -> int`. The fields `passed` and `failed` are
 readable.
 
 ```freya run
-import "std/testing.frey" as testing
+import "std/testing" as testing
 
 function main() -> int:
     testing.assert_eq_int(42, 42, "answer")

@@ -1,15 +1,16 @@
 # std/json
 
 `JsonValue` helpers over the native `std.json_parse` and
-`std.json_stringify` primitives, written in Freya. The native
-hot path (yyjson) is declared for import in
-`std/json.typed.frey` as `parse` and `stringify`. JSON semantics
+`std.json_stringify` primitives, written in Freya, merged with
+the typed declaration of the native hot path (yyjson) as
+`parse` and `stringify`: one import, `std/json`, exposes both.
+JSON semantics
 (numbers as `float`, insertion order, strict parsing, the 128
 nesting cap) are specified in
 [The native std namespace](native.md#jsonvalue-and-json-semantics).
 
 ```text
-import "std/json.frey" as json
+import "std/json" as json
 ```
 
 ## Accessors
@@ -37,7 +38,7 @@ Each accessor returns an `Option`: the extracted value when the
 | `from_pairs(keys: string[], values: JsonValue[]) -> JsonValue` | Builds a `JsonValue` object from parallel key and value arrays. Later duplicate keys win, matching the parser. The shorter array bounds the pairs. |
 
 ```freya run
-import "std/json.frey" as json
+import "std/json" as json
 
 function main() -> void:
     let text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"

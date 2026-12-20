@@ -19,7 +19,8 @@ exits 0. Any other command line shape is a usage error: the usage
 text goes to stderr and the exit status is 2.
 
 The entry file extension is not enforced; any readable file is
-accepted. Import paths must end in `.frey`. `run`, `check`, and
+accepted. Imports name modules, not files (`import "std/strings"`);
+see [Modules](reference/modules.md#import-rules). `run`, `check`, and
 `disasm` all operate on the whole multi-file program. Diagnostics
 have the form `file:line:column: error: message`. Source files may
 carry LF, CRLF, or CR line endings, mixed in one file; see
@@ -250,7 +251,7 @@ archive (`bazel-bin/dist.tar.gz`) containing `bin/freya`, the
 static libraries under `lib/`, the public headers under
 `include/freya/`, and the Freya standard library under
 `share/freya/std/`, which is one of the locations
-`import "std/<name>.frey"` searches; see
+`import "std/<name>"` searches; see
 [Standard library overview](stdlib/index.md#resolution).
 
 ---

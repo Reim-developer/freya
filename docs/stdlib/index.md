@@ -15,7 +15,7 @@ Everything else is written in Freya and ships as source modules in
 the `std/` directory. Import one with a `std/` path:
 
 ```freya run
-import "std/collections.frey" as collections
+import "std/collections" as collections
 
 function main() -> void:
     var heap: collections.Heap<int> = collections.heap_new<int>()
@@ -32,19 +32,28 @@ everywhere in Freya: `heap.push<int>(3)`, not `heap.push(3)`.
 
 ## Resolution
 
-`import "std/<name>.frey"` searches, in order:
+`import "std/<name>"` names a standard library module; the
+extension is never written. The loader searches, in order:
 
-1. `$FREYA_STD/<name>.frey`, when `FREYA_STD` is set
-2. `<exe-dir>/../share/freya/std/<name>.frey` (the installed
-   layout: `bin/freya` with `share/freya/std/`, which is what
-   the `//:dist` distribution archive contains)
-3. `./std/<name>.frey` relative to the working directory
+1. `$FREYA_STD`, when `FREYA_STD` is set
+2. the executable directory layouts (`<exe-dir>/std`,
+   `<exe-dir>/../std`, and `<exe-dir>/../share/freya/std`, the
+   installed layout the `//:dist` distribution archive contains)
+3. `./std` relative to the working directory
 
-The first candidate that exists wins. The part after `std/` must
-stay inside the std directory: empty, `.`, and `..` components are
-an error, and a missing module is an error naming the searched
-locations, never a silent fallback to a relative file. Ordinary
-imports stay relative to the importing file.
+The first location holding the module wins whole. A module is
+`<name>.frey` merged with its typed companion
+`<name>.typed.frey` when both exist: the Freya implementation
+and the typed declaration of its native hot paths are one
+module, so `std/json` exposes the Freya helpers and the native
+`parse` and `stringify` together, and `std/https`, which is
+only a typed surface over the native client, imports the same
+way. A name defined in both files is an error. The part after
+`std/` must stay inside the std directory: empty, `.`, and `..`
+components are an error, and a missing module is an error
+naming the searched locations, never a silent fallback to a
+relative file. Ordinary imports stay relative to the importing
+file; see [Modules](../reference/modules.md#import-rules).
 
 ## Modules
 

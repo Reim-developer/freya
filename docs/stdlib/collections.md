@@ -3,7 +3,7 @@
 Collection algorithms and containers, written in Freya.
 
 ```text
-import "std/collections.frey" as collections
+import "std/collections" as collections
 ```
 
 ## Sorted-array search
@@ -44,7 +44,7 @@ compacts when the dead prefix grows past half of it.
 | `group_by<T, K: Hash>(xs: T[], key: fn(T) -> K) -> Map<K, T[]>` | Groups elements by a key function, preserving first-seen key order and element order within each group. |
 
 ```freya run
-import "std/collections.frey" as collections
+import "std/collections" as collections
 
 function main() -> void:
     let sorted: int[] = [1, 2, 2, 4]

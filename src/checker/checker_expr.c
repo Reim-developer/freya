@@ -618,8 +618,34 @@ static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
         }
     }
     if (variant == NULL) {
-        freya_checker_diag(checker, expr->span, "enum '%s' has no variant '%s'",
-             decl->name, expr->text);
+        const char *names[64];
+        size_t name_count = decl->variants.count < 64
+                                ? decl->variants.count
+                                : 64;
+        const char *suggestion;
+        size_t k;
+        for (k = 0; k < name_count; k++) {
+            names[k] = ((const FreyaEnumVariant *)freya_vec_get(
+                            &decl->variants, k))
+                           ->name;
+        }
+        suggestion = freya_checker_suggest_candidate(
+            expr->text, names, name_count);
+        if (suggestion != NULL) {
+            char help[192];
+            snprintf(help, sizeof help, "did you mean '%s'?",
+                     suggestion);
+            freya_checker_diag_ex(
+                checker, expr->span, "no such variant", help,
+                "enum '%s' has no variant '%s'; did you mean "
+                "'%s'?",
+                decl->name, expr->text, suggestion);
+        } else {
+            freya_checker_diag_ex(
+                checker, expr->span, "no such variant", NULL,
+                "enum '%s' has no variant '%s'", decl->name,
+                expr->text);
+        }
         for (i = 0; i < expr->args.count; i++) {
             freya_checker_check_expr(checker,
                        *(FreyaExpr **)freya_vec_get(&expr->args, i), NULL);
@@ -730,15 +756,20 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 const char *suggestion =
                     freya_checker_suggest_name(checker, expr->text);
                 if (suggestion != NULL) {
-                    freya_checker_diag(
+                    char help[192];
+                    snprintf(help, sizeof help,
+                             "did you mean '%s'?", suggestion);
+                    freya_checker_diag_ex(
                         checker, expr->span,
+                        "not found in this scope", help,
                         "unknown variable '%s'; did you mean "
                         "'%s'?",
                         expr->text, suggestion);
                 } else {
-                    freya_checker_diag(checker, expr->span,
-                                       "unknown variable '%s'",
-                                       expr->text);
+                    freya_checker_diag_ex(
+                        checker, expr->span,
+                        "not found in this scope", NULL,
+                        "unknown variable '%s'", expr->text);
                 }
             }
             result = freya_checker_error_type(checker, expr->span);
@@ -995,8 +1026,38 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 }
             }
             if (!found) {
-                freya_checker_diag(checker, expr->span, "struct '%s' has no field '%s'",
-                     base->struct_name, expr->text);
+                const char *names[64];
+                size_t name_count = 0;
+                const char *suggestion = NULL;
+                if (decl != NULL) {
+                    size_t k;
+                    name_count = decl->fields.count < 64
+                                     ? decl->fields.count
+                                     : 64;
+                    for (k = 0; k < name_count; k++) {
+                        names[k] =
+                            ((const FreyaStructField *)
+                                 freya_vec_get(&decl->fields, k))
+                                ->name;
+                    }
+                    suggestion = freya_checker_suggest_candidate(
+                        expr->text, names, name_count);
+                }
+                if (suggestion != NULL) {
+                    char help[192];
+                    snprintf(help, sizeof help,
+                             "did you mean '%s'?", suggestion);
+                    freya_checker_diag_ex(
+                        checker, expr->span, "no such field", help,
+                        "struct '%s' has no field '%s'; did you "
+                        "mean '%s'?",
+                        base->struct_name, expr->text, suggestion);
+                } else {
+                    freya_checker_diag_ex(
+                        checker, expr->span, "no such field", NULL,
+                        "struct '%s' has no field '%s'",
+                        base->struct_name, expr->text);
+                }
             }
         } else if (base->kind == FREYA_TYPE_DYN) {
             char name_buffer[160];

@@ -299,7 +299,7 @@ static void test_missing_import_is_diagnosed(void) {
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
-                                "cannot read imported module"));
+                                "cannot find module 'nope.frey'"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "main.frey:1:"));
 }
 
@@ -358,14 +358,24 @@ static void test_duplicate_alias_and_bad_path(void) {
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "imported twice"));
+    /* The extension may be omitted: an import names a
+       module, not a file. */
     write_file("main.frey",
                "import \"math\" as math\n"
                "function main() -> void:\n"
                "\tprint(math.add(1, 2))\n"
                "end\n");
     result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(0, result.status);
+    TEST_ASSERT_EQUAL_STRING("3\n", result.output);
+    write_file("main.frey",
+               "import \"math.txt\" as math\n"
+               "function main() -> void:\n"
+               "end\n");
+    result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "must end in .frey"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.diagnostics, "does not name a module"));
 }
 
 static void write_lib(void) {
@@ -508,6 +518,87 @@ static void test_plain_use_does_not_reexport(void) {
 }
 
 
+
+static void test_module_resolution_forms(void) {
+    ModuleResult result;
+    begin_case();
+    /* A typed companion merges into the module: one import
+       reaches both files, and every written form of the
+       name denotes the same module. */
+    write_file("helper.frey",
+               "pub function answer() -> int:\n"
+               "\treturn 40\n"
+               "end\n");
+    write_file("helper.typed.frey",
+               "pub function typed_answer() -> int:\n"
+               "\treturn 2\n"
+               "end\n");
+    write_file("main.frey",
+               "import \"helper\" as helper\n"
+               "import \"helper.frey\" as again\n"
+               "function main() -> void:\n"
+               "\tprint(helper.answer() + helper.typed_answer() +\n"
+               "\t      again.answer())\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("82\n", result.output);
+
+    /* A name defined in both merged files is ambiguous. */
+    write_file("helper.typed.frey",
+               "pub function answer() -> int:\n"
+               "\treturn 9\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "defined in both"));
+
+    /* A directory module imports by name, and a vendored
+       package resolves through vendor/<name>/lib.frey. */
+    begin_case();
+    make_dir("vendor");
+    make_dir("vendor/greeter");
+    write_file("vendor/greeter/lib.frey",
+               "pub function bonus() -> int:\n"
+               "\treturn 1\n"
+               "end\n");
+    make_dir("local");
+    write_file("local/lib.frey",
+               "pub function one() -> int:\n"
+               "\treturn 1\n"
+               "end\n");
+    write_file("main.frey",
+               "import \"greeter\" as greeter\n"
+               "import \"local\" as local\n"
+               "function main() -> void:\n"
+               "\tprint(greeter.bonus() + local.one())\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("2\n", result.output);
+
+    /* File and directory forms of one name are ambiguous,
+       and a missing module names the forms searched. */
+    write_file("local.frey",
+               "pub function two() -> int:\n"
+               "\treturn 2\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "ambiguous"));
+    write_file("main.frey",
+               "import \"nope\" as nope\n"
+               "function main() -> void:\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.diagnostics, "cannot find module 'nope'"));
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_diamond_imports_share_one_module);
@@ -522,5 +613,6 @@ int main(void) {
     RUN_TEST(test_pub_use_private_rejected);
     RUN_TEST(test_use_unknown_and_collision);
     RUN_TEST(test_plain_use_does_not_reexport);
+    RUN_TEST(test_module_resolution_forms);
     return UNITY_END();
 }

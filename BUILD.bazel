@@ -22,11 +22,16 @@ dependency order the architecture documents:
     freya (CLI)     -> freya_checker, freya_compiler, freya_loader,
                        freya_vm, freya_jit, freya_testing
 
-Public headers live in include/freya/ and are included as
-"freya/<name>.h" (the "include" entry in each library's includes).
-Internal headers stay under src/ and are included as e.g.
-"vm/internal.h"; the private -Isrc compile option resolves them
-without exporting the src/ include path to dependents. The VM/JIT
+The public C API is include/Freya.h alone, like Python.h:
+freya_embed is the only library target with public visibility,
+and the distribution archive installs only that header. The
+headers under include/freya/ are internal implementation
+headers shared between the libraries in this package; their
+targets keep the package-private default visibility, they are
+not installed, and they may change without notice. Internal
+headers under src/ are included as e.g. "vm/internal.h"; the
+private -Isrc compile option resolves them without exporting
+the src/ include path to dependents. The VM/JIT
 edge runs one way: JIT runtime helpers call VM opcode handlers,
 and the VM reaches native compilation only through the
 FreyaJitInterface table the embedder supplies, so freya_vm does
@@ -155,30 +160,35 @@ CORE_ASM = select({
         "src/core/asm/ascii_case_x86_64.S",
         "src/core/asm/find_pair_x86_64.S",
         "src/core/asm/utf8_count_x86_64.S",
+        "src/core/asm/utf8_is_ascii_x86_64.S",
         "src/core/asm/utf8_offset_x86_64.S",
     ],
     ":macos_x86_64": [
         "src/core/asm/ascii_case_x86_64.S",
         "src/core/asm/find_pair_x86_64.S",
         "src/core/asm/utf8_count_x86_64.S",
+        "src/core/asm/utf8_is_ascii_x86_64.S",
         "src/core/asm/utf8_offset_x86_64.S",
     ],
     ":linux_arm64": [
         "src/core/asm/ascii_case_arm64.S",
         "src/core/asm/find_pair_arm64.S",
         "src/core/asm/utf8_count_arm64.S",
+        "src/core/asm/utf8_is_ascii_arm64.S",
         "src/core/asm/utf8_offset_arm64.S",
     ],
     ":macos_arm64": [
         "src/core/asm/ascii_case_arm64.S",
         "src/core/asm/find_pair_arm64.S",
         "src/core/asm/utf8_count_arm64.S",
+        "src/core/asm/utf8_is_ascii_arm64.S",
         "src/core/asm/utf8_offset_arm64.S",
     ],
     ":windows_x86_64": [
         "src/core/asm/ascii_case_x86_64_masm.asm",
         "src/core/asm/find_pair_x86_64_masm.asm",
         "src/core/asm/utf8_count_x86_64_masm.asm",
+        "src/core/asm/utf8_is_ascii_x86_64_masm.asm",
         "src/core/asm/utf8_offset_x86_64_masm.asm",
     ],
     # Windows ARM64 takes the portable fallback: the Bazel MSVC
@@ -223,7 +233,6 @@ cc_library(
         "@platforms//os:windows": [],
         "//conditions:default": ["-lm"],
     }),
-    visibility = ["//visibility:public"],
     deps = [":freya_core_asm"],
 )
 
@@ -235,7 +244,6 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    visibility = ["//visibility:public"],
     deps = [":freya_core"],
 )
 
@@ -258,7 +266,6 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    visibility = ["//visibility:public"],
     deps = [":freya_lexer"],
 )
 
@@ -286,7 +293,6 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    visibility = ["//visibility:public"],
     deps = [":freya_parser"],
 )
 
@@ -304,7 +310,6 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    visibility = ["//visibility:public"],
     deps = [":freya_parser"],
 )
 
@@ -316,7 +321,6 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    visibility = ["//visibility:public"],
     deps = [
         ":freya_parser",
         ":freya_runtime",
@@ -341,7 +345,6 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    visibility = ["//visibility:public"],
     deps = [":freya_bytecode"],
 )
 
@@ -356,7 +359,6 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    visibility = ["//visibility:public"],
     deps = [
         ":freya_checker",
         ":freya_compiler",
@@ -372,7 +374,6 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    visibility = ["//visibility:public"],
     deps = [
         ":freya_comptime",
         ":freya_parser",
@@ -396,6 +397,9 @@ cc_library(
         "src/vm/vm_generator.c",
         "src/vm/vm_json.c",
         "src/vm/vm_http.c",
+        "src/vm/vm_http2.c",
+        "src/vm/vm_http_cookie.c",
+        "src/vm/vm_http_encoding.c",
         "src/vm/vm_http_proxy.c",
         "src/vm/vm_http_tls.c",
         "src/vm/vm_http_url.c",
@@ -414,7 +418,9 @@ cc_library(
         "src/vm/platform.h",
     ],
     copts = COPTS,
-    defines = DEFINES,
+    # nghttp2 is linked statically; without this its header
+    # declares dllimport functions on Windows.
+    defines = DEFINES + ["NGHTTP2_STATICLIB"],
     includes = ["include"],
     linkstatic = True,
     # dlopen and pthreads for the FFI and OS threads; both are
@@ -435,11 +441,14 @@ cc_library(
             "-lpthread",
         ],
     }),
-    visibility = ["//visibility:public"],
     deps = [
         ":freya_bytecode",
+        "@brotli//:brotlidec",
+        "@brotli//:brotlienc",
         "@mbedtls",
+        "@nghttp2//:nghttp2",
         "@yyjson",
+        "@zlib//:zlib",
     ],
 )
 
@@ -467,7 +476,6 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    visibility = ["//visibility:public"],
     deps = [":freya_vm"],
 )
 
@@ -505,7 +513,6 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    visibility = ["//visibility:public"],
     deps = [
         ":freya_checker",
         ":freya_compiler",
@@ -524,7 +531,9 @@ cc_library(
     srcs = ["src/embed/embed.c"],
     hdrs = ["include/Freya.h"],
     copts = COPTS,
-    defines = DEFINES,
+    # Static linking: FREYA_API expands to nothing for the
+    # library and its dependents instead of dllimport.
+    defines = DEFINES + ["FREYA_STATIC_DEFINE"],
     includes = ["include"],
     linkstatic = True,
     visibility = ["//visibility:public"],
@@ -540,10 +549,11 @@ cc_library(
 )
 
 # Every library, for the unit tests that link the whole
-# pipeline. The distribution archive ships only the public
-# libraries: freya_testing is private (its header is internal
-# and its visibility is the package default), so it is not
-# part of the embedder surface and stays out of dist_lib.
+# pipeline. The distribution archive ships the static
+# libraries as link inputs for freya_embed (freya_testing
+# stays out: it is the private test runner), but installs
+# only the public header; the internal libraries are not a
+# supported API surface.
 FREYA_LIBRARIES = [
     ":freya_bytecode",
     ":freya_checker",
@@ -619,9 +629,9 @@ pkg_files(
 
 pkg_files(
     name = "dist_include",
-    srcs = glob(["include/freya/*.h"]),
-    prefix = "include/freya",
-    strip_prefix = "include/freya",
+    srcs = ["include/Freya.h"],
+    prefix = "include",
+    strip_prefix = "include",
 )
 
 pkg_files(
@@ -739,11 +749,17 @@ UNITY_TESTS = [
         ],
         copts = COPTS,
         data = [":std_files"],
-        defines = DEFINES,
+        defines = DEFINES + ["NGHTTP2_STATICLIB"],
         linkopts = STACK_LINKOPTS,
         linkstatic = True,
         deps = FREYA_LIBRARIES + ["@unity"] + (
-            ["@mbedtls"] if test_name == "test_https" else []
+            [
+                "@brotli//:brotlidec",
+                "@brotli//:brotlienc",
+                "@mbedtls",
+                "@nghttp2//:nghttp2",
+                "@zlib//:zlib",
+            ] if test_name == "test_https" else []
         ),
     )
     for test_name in UNITY_TESTS

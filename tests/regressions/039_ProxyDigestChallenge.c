@@ -29,7 +29,7 @@ void test_regression_039_proxy_digest_challenge(void) {
              "\tprint(std.http_request(\"GET\", "
              "\"http://example.invalid/path\", [], \"\", 10, false, "
              "\"\", \"http://127.0.0.1:%d\", \"alice\", \"secret\", "
-             "false).unwrap_or(\"ERR\"))\n"
+             "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
              "end\n",
              proxy.port);
     result = run_source(source);

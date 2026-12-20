@@ -1,6 +1,6 @@
 // JsonValue helpers over the native std.json_parse and
 // std.json_stringify primitives, written in Freya.
-// Import with: import "std/json.frey" as json
+// Import with: import "std/json" as json
 
 pub function as_string(value: JsonValue) -> Option<string>:
 	match value:

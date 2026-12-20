@@ -1,15 +1,16 @@
 # HTTP and HTTPS
 
-The native client speaks HTTP/1.1. `std.http_request` returns
-the response body as a `Result<string, string>`;
-`std.http_request_full` returns the status, headers, and body
-as typed values. TLS is mbedTLS, linked through Bzlmod; it is
-never hand-rolled. Policy is explicit: redirects are followed
+The native client speaks HTTP/1.1 and HTTP/2.
+`std.http_request` returns the response body as a
+`Result<string, string>`; `std.http_request_full` returns
+the status, headers, body, cookies, and negotiated version
+as typed values. TLS is mbedTLS and HTTP/2 is nghttp2, both
+linked through Bzlmod; neither is hand-rolled. Policy is explicit: redirects are followed
 only when the caller asks with a budget, and a proxy is used
 only when the caller names one or opts into the environment.
 
 ```text
-import "std/https.typed.frey" as https
+import "std/https" as https
 ```
 
 ## Functions
@@ -21,22 +22,43 @@ import "std/https.typed.frey" as https
 | `std.https_get_ca(url, ca_pem)` | `Result<string, string>` | GET an `https://` URL verified against an explicit CA bundle in PEM form. |
 | `std.async_https_get(url)` | `Future<Result<string, string>>` | Async form of `std.https_get`; the fetch runs off the event loop. |
 | `std.async_https_get_ca(url, ca_pem)` | `Future<Result<string, string>>` | Async form of `std.https_get_ca`. |
-| `std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy)` | `Result<string, string>` | One request with explicit redirect and proxy policy; see below. |
+| `std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar)` | `Result<string, string>` | One request with explicit redirect and proxy policy; see below. |
 | `std.async_http_request(...)` | `Future<Result<string, string>>` | Async form of `std.http_request` with the same arguments; the whole redirect chain runs off the event loop. |
-| `std.http_request_full(...)` | `Result<(int, string[], string), string>` | The same arguments as `std.http_request`; `Ok` is `(status, headers, body)` for the final response. |
-| `std.async_http_request_full(...)` | `Future<Result<(int, string[], string), string>>` | Async form of `std.http_request_full`. |
+| `std.http_request_full(...)` | `Result<(int, string[], string, string[], string), string>` | The same arguments as `std.http_request`; `Ok` is `(status, headers, body, cookies, version)` for the final response. |
+| `std.async_http_request_full(...)` | `Future<Result<(int, string[], string, string[], string), string>>` | Async form of `std.http_request_full`. |
 
-The typed import surface in `std/https.typed.frey` exposes
+The typed import surface, imported as `std/https`, exposes
 `get`, `get_ca`, `get_async`, and `get_ca_async` for the GET
 forms, plus `request`, `request_async`, `get_follow`, and
 `get_follow_async`, whose policy arguments have names and
 defaults. `request_full` and `request_full_async` return an
-`https.HttpResponse` struct with `status`, `headers`, and
-`body` fields; `https.header(response, name)` returns the
+`https.HttpResponse` struct with `status`, `headers`, `body`,
+`cookies`, and `version` fields; `https.header(response, name)` returns the
 last value of a response header as an `Option<string>`, and
 `https.headers_all(response, name)` returns every value in
 wire order. `https.DEFAULT_MAX_REDIRECTS` is the default
 redirect budget, 10.
+
+## HTTP version
+
+`http_version` is explicit policy: `"auto"`, `"1.1"`, or
+`"2"`. In `auto`, an `https://` hop offers `h2` and
+`http/1.1` through ALPN and speaks whichever the server
+negotiates, and a plain `http://` hop speaks HTTP/1.1.
+`"1.1"` offers only `http/1.1`. `"2"` requires HTTP/2: over
+`https://` the server must negotiate `h2` through ALPN, and
+over plain `http://` the client speaks h2c with prior
+knowledge; a server that cannot do either is `Err`, never a
+silent downgrade. Through a `CONNECT` or SOCKS tunnel the
+same rules apply inside the tunnel. A plain HTTP proxy
+speaks HTTP/1.1 absolute-form, so `"2"` for an `http://`
+target through one is `Err`; `auto` uses HTTP/1.1 there.
+The negotiated version is the `version` field of the full
+response: `"HTTP/2"` or the HTTP/1.x status-line version.
+Redirect, cookie, and content-encoding policy apply
+identically on both versions, and response headers are
+returned as `Name: value` lines in wire order on both
+(lowercase names on HTTP/2, as sent).
 
 ## Certificate verification
 
@@ -63,6 +85,14 @@ is still verified against the origin host, never the proxy; an
 `https://` proxy's own certificate is verified against the
 proxy host. A verification failure is `Err` with the mbedTLS
 verify detail in the message.
+
+Mutual TLS is explicit: `client_cert_pem` and
+`client_key_pem` present a client certificate to the origin.
+Both must be given together, a malformed certificate or key
+is `Err`, and naming a client certificate for a plain
+`http://` hop is `Err` rather than silently ignoring it. The
+certificate is presented only to the origin, never to a
+proxy, so the credential cannot leak to an intermediary.
 
 ## Request and response semantics
 
@@ -91,16 +121,86 @@ verify detail in the message.
 - Chunked transfer encoding is decoded and `Content-Length` is
   honored. Interim 1xx responses are skipped. `HEAD`, 204, and
   304 responses have an empty body. The response is capped at
-  64 MiB and the socket times out after 30 seconds of
-  inactivity; both are `Err`.
+  64 MiB. Timeouts are explicit arguments:
+  `connect_timeout_ms` bounds establishing each connection,
+  `read_timeout_ms` bounds inactivity while sending and
+  receiving, and `total_timeout_ms` bounds the whole request
+  including redirects and proxy negotiation; 0 selects the
+  30 second default for connect and read and disables the
+  total deadline. A timeout is `Err` naming which deadline
+  fired. Values are capped at 600000 milliseconds.
 - A peer that aborts mid-handshake or mid-response is `Err`,
   never a process exit.
-- The client is HTTP/1.1 only; there is no HTTP/2. It sends
-  no `Accept-Encoding` and does not decode a
-  `Content-Encoding` body, keeps no cookie jar (pass `Cookie`
-  headers explicitly), and presents no client certificate, so
-  mutual TLS endpoints are out of reach. The inactivity
-  timeout is fixed; there is no timeout argument.
+- Content encoding is explicit: `accept_encoding` lists the
+  codings the caller accepts (`gzip`, `deflate`, `br`), the
+  client sends it as `Accept-Encoding` and returns the body
+  decoded through zlib and brotli. A coding outside the list,
+  an unknown coding, and a corrupt or truncated body are
+  `Err`; the decoded body is capped at 64 MiB like a plain
+  one. An empty `accept_encoding` sends no header and rejects
+  an encoded response. A caller `Accept-Encoding` header
+  overrides the argument on the wire, and decoding follows
+  it. Response headers are returned as received, so
+  `Content-Encoding` and `Content-Length` describe the wire
+  body, not the decoded one.
+
+## Sessions and verb helpers
+
+`https.session(...)` builds a `Session` naming the policy
+once: default headers, cookie jar, redirect budget, CA
+bundle, proxy, timeouts, HTTP version, content encoding,
+and client certificate, each an explicit named argument
+with the same defaults as `request`. Verb methods return
+the full `HttpResponse` and update the session cookie jar
+from every response, so a login flow is:
+
+```text
+var session: https.Session = https.session()
+let login: https.HttpResponse =
+    session.post_json(url, credentials).unwrap()
+let page: https.HttpResponse =
+    session.get(account_url).unwrap()
+```
+
+Methods are `get`, `head`, `delete`, `post`, `put`,
+`patch`, `post_json`, and `put_json`, plus `request` for
+any method. Per-request headers append after session
+headers. `post_json` and `put_json` stringify a
+`JsonValue` body and send `Content-Type: application/json`
+unless the caller named a content type;
+`https.response_json(response)` parses a response body as
+JSON, and `https.ok(response)` checks for a 2xx status.
+Module-level `https.post`, `https.put`, `https.patch`,
+`https.delete`, and `https.head` run one request through a
+fresh session with the named policy. `https.get` stays the
+body-only https form; `session.get` returns the full
+response. Nothing is persisted beyond the session value.
+
+## Cookie jar
+
+Cookies are explicit opt-in. With `use_cookie_jar` set, the
+`cookie_jar` entries are sent where they match and
+`request_full` returns the updated jar in the response
+`cookies` field; the caller owns persistence, and nothing is
+stored between requests implicitly. Passing entries without
+the opt-in is `Err`.
+
+One entry is one string in `Set-Cookie` shape:
+`name=value; Domain=example.com; Path=/app; Expires=1893456000;
+Secure; HttpOnly; HostOnly`, where `Expires` is unix seconds
+and `HostOnly` marks a cookie set without a `Domain`
+attribute. Matching follows RFC 6265: a `Domain` attribute
+must domain-match the request host or the cookie is refused,
+host-only cookies go only to the exact host, `Path` must
+path-match, `Secure` cookies travel only over `https`, and
+`Max-Age` takes precedence over `Expires`. Expired cookies
+are deleted from the jar and never sent; session cookies
+stay in the returned jar until the caller drops them.
+`Set-Cookie` is honored on every redirect hop, and the
+`Cookie` header is recomputed per hop, so a redirect to
+another origin never receives the first origin's cookies. A
+caller `Cookie` header is kept and extended with matching
+jar cookies, never replaced.
 
 ## Redirect policy
 
@@ -165,9 +265,12 @@ and the environment is not consulted.
   challenge, the request is retried once with a Digest
   response (MD5, MD5-sess, SHA-256, and SHA-256-sess, with
   `qop=auth` or no qop), and once more when the proxy reports
-  the nonce stale. There is no NTLM support: a proxy that
-  still answers 407 is `Err`
-  ("proxy authentication required (407)"). For SOCKS5 the
+  the nonce stale. There is no NTLM support: NTLM needs
+  MD4 and RC4, which the mbedTLS configuration linked here
+  does not provide, and hand-rolling legacy cryptography is
+  not an acceptable substitute; a proxy that offers only
+  NTLM, or still answers 407 after Basic and Digest, is
+  `Err` ("proxy authentication required (407)"). For SOCKS5 the
   credentials are the RFC 1929 username/password
   authentication, offered as the only method, so an
   authenticated request never silently downgrades to
@@ -199,7 +302,7 @@ and the environment is not consulted.
 ## Examples
 
 ```freya run
-import "std/https.typed.frey" as https
+import "std/https" as https
 
 async function fetch(url: string) -> Future<string>:
     let result: Result<string, string> =

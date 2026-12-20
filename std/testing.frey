@@ -1,5 +1,5 @@
 // Assertion and test-harness helpers, written in Freya.
-// Import with: import "std/testing.frey" as testing
+// Import with: import "std/testing" as testing
 //
 // Native testing (test "...": blocks, freya test, and the builtin
 // assert_eq/assert_ne/assert_true/assert_false) is the primary

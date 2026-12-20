@@ -194,6 +194,20 @@ typedef struct {
     FreyaHttpResult result;
 } HopResult;
 
+/* Per-request timing policy shared by every hop, proxy
+   negotiation attempt, and TLS layer. deadline_ms is on the
+   freya_net_now_ms scale, 0 for no total deadline. */
+typedef struct {
+    int64_t connect_timeout_ms;
+    int64_t read_timeout_ms;
+    int64_t deadline_ms;
+} HttpTiming;
+
+/* 0 when time remains, 2 when the total deadline passed. */
+int freya_http_deadline_passed(const HttpTiming *timing);
+/* Error text for a timeout kind: 1 read, 2 total. */
+const char *freya_http_timeout_message(int kind);
+
 void freya_http_hop_free(HopResult *hop);
 /* Turns a complete raw response into a hop outcome. Takes
    ownership of response in all cases. */
@@ -228,7 +242,21 @@ typedef struct {
     char *pending;
     size_t pending_length;
     size_t pending_at;
+    /* Timing for this connection and the first timeout that
+       fired on it: 1 read inactivity, 2 total deadline.
+       Every send/recv re-arms the socket timeout to the
+       smaller of the read timeout and the time left, so a
+       trickling peer cannot outlive the total deadline. */
+    HttpTiming timing;
+    int timed_out;
+    /* Set while the HTTP/2 loop owns the socket: would-block
+       is then flow control, not a timeout. */
+    int nonblocking;
 } Conn;
+
+/* Arms the socket timeout for the next send/recv. Returns 0
+   when the total deadline already passed. */
+int freya_http_conn_arm_timeout(Conn *conn);
 
 int freya_http_conn_recv(Conn *conn, char *data, size_t length);
 int freya_http_conn_send_all(Conn *conn, const char *data,
@@ -238,17 +266,77 @@ void freya_http_conn_close(Conn *conn);
 /* TLS handshake over conn with mandatory verification
    against host (SNI and hostname check share the name),
    trusting ca_pem when non-empty and the system roots
-   otherwise. Returns the session, or NULL with a malloc'd
-   message in *error_out. The session borrows conn; free it
-   before closing conn. */
+   otherwise. alpn is the NULL-terminated protocol list to
+   offer. client_cert_pem and client_key_pem, when both
+   non-empty, present a client certificate for mTLS; they
+   are passed only for origin TLS, never for a proxy, so
+   the credential cannot leak to an intermediary. Returns
+   the session, or NULL with a malloc'd message in
+   *error_out. The session borrows conn; free it before
+   closing conn. */
 FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
                                      const char *ca_pem,
+                                     const char **alpn,
+                                     const char *client_cert_pem,
+                                     const char *client_key_pem,
                                      char **error_out);
+/* Negotiated ALPN protocol, or NULL when none was chosen. */
+const char *freya_http_tls_alpn(FreyaHttpTls *tls);
+/* One nonblocking step: bytes moved, 0 on orderly close
+   (recv only), -2 would block, -1 error. */
+int freya_http_conn_send_some(Conn *conn, const char *data,
+                              size_t length);
+int freya_http_conn_recv_some(Conn *conn, char *data,
+                              size_t length);
+int freya_http_tls_send_some(FreyaHttpTls *tls, const char *data,
+                             size_t length);
+int freya_http_tls_recv_some(FreyaHttpTls *tls, char *data,
+                             size_t length);
 int freya_http_tls_send_all(FreyaHttpTls *tls, const char *data,
                             size_t length);
 int freya_http_tls_recv(FreyaHttpTls *tls, char *data,
                         size_t length);
 void freya_http_tls_free(FreyaHttpTls *tls);
+
+/* Content-encoding (vm_http_encoding.c): parses the
+   caller's accept_encoding list into a mask, and decodes a
+   response body per its Content-Encoding headers. A coding
+   outside the accepted mask, an unknown coding, and a
+   corrupt or truncated body are errors. */
+int freya_http_parse_accept_encoding(const char *text, int *mask_out,
+                                     const char **error_out);
+int freya_http_decode_body(char **headers, size_t header_count,
+                           int accepted_mask, char **body_io,
+                           size_t *length_io,
+                           const char **error_out);
+
+/* Cookie jar (vm_http_cookie.c), explicit opt-in: entries
+   in, updated entries out, nothing persisted implicitly. */
+typedef struct FreyaCookieJar FreyaCookieJar;
+
+FreyaCookieJar *freya_http_cookie_jar_new(char **entries,
+                                          size_t entry_count,
+                                          const char **error_out);
+void freya_http_cookie_jar_free(FreyaCookieJar *jar);
+void freya_http_cookie_jar_store_response(FreyaCookieJar *jar,
+                                          const FreyaUrl *url,
+                                          char **headers,
+                                          size_t header_count);
+/* Cookie header value for this hop, or NULL when nothing
+   matches. Caller frees. */
+char *freya_http_cookie_jar_header(FreyaCookieJar *jar,
+                                   const FreyaUrl *url);
+char **freya_http_cookie_jar_entries(FreyaCookieJar *jar,
+                                     size_t *count_out);
+
+/* HTTP/2 hop (vm_http2.c) over nghttp2. origin_tls is the
+   origin TLS session for https, NULL for h2c prior
+   knowledge on a plain or tunneled connection. */
+void freya_http2_fetch(Conn *conn, FreyaHttpTls *origin_tls,
+                       const FreyaHttpRequest *request,
+                       const FreyaUrl *url, const char *method,
+                       const HeaderList *headers, const char *body,
+                       size_t body_length, HopResult *hop);
 
 /* SOCKS5 handshake on an already connected socket to the
    proxy: greeting, username/password authentication when

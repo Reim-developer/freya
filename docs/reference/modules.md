@@ -24,7 +24,7 @@ end
 Then `main.frey`, in the same directory:
 
 ```freya run group=reference-modules file=main.frey
-import "containers.frey" as containers
+import "containers" as containers
 
 function main() -> void:
     let boxed: containers.Box<containers.Box<int>> =
@@ -38,11 +38,28 @@ end
 
 ## Import rules
 
-- The import path is relative to the directory of the importing
-  file and must end in `.frey`. Absolute paths are rejected. There
-  are no search paths and no package manager. The one exception is
-  `std/<name>.frey` standard library paths; see
-  [Standard library overview](../stdlib/index.md#resolution).
+- An import names a module, not a file: `import "containers" as
+  containers`, `import "std/strings" as strings`,
+  `import "greeter" as greeter`. The `.frey` extension may be
+  written or omitted; `import "containers.frey"` and
+  `import "containers"` resolve to the same module. Absolute
+  paths are rejected, and a final component carrying some other
+  extension does not name a module.
+- Resolution is deterministic. A relative name resolves beside
+  the importing file: `<name>.frey` merged with its typed
+  companion `<name>.typed.frey` when both exist (the companion
+  declares the native surface of the same module; a name defined
+  in both files is an error), or the directory module
+  `<name>/lib.frey` with its own optional companion. A file
+  module and a directory module of the same name in the same
+  place are ambiguous and an error naming both. When nothing
+  exists beside the importer, `vendor/` beside the importer and
+  each ancestor directory is searched the same way, so a
+  vendored package imports by name; a file beside the importer
+  shadows a vendored package of the same name. `std/<name>`
+  paths resolve against the standard library locations instead;
+  see [Standard library overview](../stdlib/index.md#resolution).
+  A missing module is an error naming the forms searched.
 - Declarations are private to their module by default.
   `pub function`, `pub struct`, `pub class`, `pub enum`, `pub type`,
   and `pub const` export a declaration, as do `pub generator
@@ -106,7 +123,7 @@ end
 `mid.frey` re-exports them:
 
 ```freya file group=reference-reexport file=mid.frey
-import "lib.frey" as lib
+import "lib" as lib
 
 pub use lib.add
 pub use lib.ANSWER
@@ -115,7 +132,7 @@ pub use lib.ANSWER
 `main.frey` reaches them through `mid`:
 
 ```freya run group=reference-reexport file=main.frey
-import "mid.frey" as mid
+import "mid" as mid
 
 use mid.add as sum
 

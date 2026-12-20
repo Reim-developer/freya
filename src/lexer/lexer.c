@@ -101,7 +101,8 @@ static const Keyword KEYWORDS[] = {
     {"trait", 5, FREYA_TOK_TRAIT}, {"yield", 5, FREYA_TOK_YIELD},
     {"generator", 9, FREYA_TOK_GENERATOR}, {"async", 5, FREYA_TOK_ASYNC},
     {"await", 5, FREYA_TOK_AWAIT}, {"extern", 6, FREYA_TOK_EXTERN},
-    {"unsafe", 6, FREYA_TOK_UNSAFE},
+    {"unsafe", 6, FREYA_TOK_UNSAFE}, {"defer", 5, FREYA_TOK_DEFER},
+    {"using", 5, FREYA_TOK_USING},
 };
 
 static void lex_ident(Lexer *lx) {
@@ -117,7 +118,7 @@ static void lex_ident(Lexer *lx) {
     memset(&token, 0, sizeof token);
     token.kind = FREYA_TOK_IDENT;
     token.span = span_at(lx, start, length);
-    token.text = freya_arena_strndup(lx->arena, lx->source + start, length);
+    token.text = freya_arena_intern(lx->arena, lx->source + start, length);
     for (i = 0; i < sizeof KEYWORDS / sizeof KEYWORDS[0]; i++) {
         if (KEYWORDS[i].length == length &&
             memcmp(KEYWORDS[i].word, lx->source + start, length) == 0) {
@@ -493,7 +494,7 @@ static void lex_string_chunk(Lexer *lx, int resume) {
     memset(&token, 0, sizeof token);
     token.kind = kind;
     token.span = span_at(lx, start, lx->pos - start);
-    token.text = freya_arena_strndup(
+    token.text = freya_arena_intern(
         lx->arena, bytes.items == NULL ? "" : (const char *)bytes.items,
         bytes.count);
     token.text_length = bytes.count;
@@ -547,6 +548,11 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
     lx.line_start = 0;
     lx.diags = diags;
     lx.interp_count = 0;
+    /* Register the source so every diagnostic for this file
+       (lex, parse, check, runtime) renders with a caret span.
+       The loader stamps current_file before lexing. */
+    freya_diag_add_source(arena, diags, diags->current_file, source,
+                          length);
     freya_vec_init(&lx.tokens, sizeof(FreyaToken));
 
     if (!freya_source_is_clean(source, length, &bad_offset)) {
@@ -725,7 +731,7 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "for", "in", "break", "continue", "return",
         "end", "true", "false", "and", "or",
         "not", "fn", "type", "const", "trait", "yield", "generator", "async",
-        "await", "extern", "unsafe", "':'", "','",
+        "await", "extern", "unsafe", "defer", "using", "':'", "','",
         "'.'", "'..'",
         "'('", "')'", "'['", "']'", "'{'",
         "'}'", "'->'", "'='", "'=='", "'!='",

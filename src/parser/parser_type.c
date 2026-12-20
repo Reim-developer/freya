@@ -295,6 +295,8 @@ int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out) {
     size_t saved_pos = parser->pos;
     size_t saved_diags = parser->diags->items.count;
     int saved_failed = parser->failed;
+    int saved_suppress = parser->suppress;
+    size_t saved_errors = parser->error_count;
     int saved_pending_gt = parser->pending_gt;
     FreyaVec args;
     freya_vec_init(&args, sizeof(FreyaType *));
@@ -318,6 +320,8 @@ int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out) {
         parser->pos = saved_pos;
         parser->diags->items.count = saved_diags;
         parser->failed = saved_failed;
+        parser->suppress = saved_suppress;
+        parser->error_count = saved_errors;
         parser->pending_gt = saved_pending_gt;
         return 0;
     }
@@ -336,6 +340,8 @@ int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out) {
         parser->pos = saved_pos;
         parser->diags->items.count = saved_diags;
         parser->failed = saved_failed;
+        parser->suppress = saved_suppress;
+        parser->error_count = saved_errors;
         parser->pending_gt = saved_pending_gt;
         return 0;
     }

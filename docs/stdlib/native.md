@@ -67,10 +67,10 @@ accepted for std functions.
 | `std.https_get_ca(url, ca_pem)` | `Result<string, string>` | Like `std.https_get`, verified against an explicit CA bundle in PEM form. |
 | `std.async_https_get(url)` | `Future<Result<string, string>>` | Async `std.https_get`; the fetch runs off the event loop. |
 | `std.async_https_get_ca(url, ca_pem)` | `Future<Result<string, string>>` | Async `std.https_get_ca`. |
-| `std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy)` | `Result<string, string>` | One HTTP/HTTPS request with explicit redirect and proxy policy. See [HTTP and HTTPS](https.md). |
+| `std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar)` | `Result<string, string>` | One HTTP/HTTPS request with explicit redirect and proxy policy. See [HTTP and HTTPS](https.md). |
 | `std.async_http_request(...)` | `Future<Result<string, string>>` | Async `std.http_request` with the same arguments. |
-| `std.http_request_full(...)` | `Result<(int, string[], string), string>` | The same arguments as `std.http_request`; `Ok` is `(status, headers, body)` for the final response. See [HTTP and HTTPS](https.md). |
-| `std.async_http_request_full(...)` | `Future<Result<(int, string[], string), string>>` | Async `std.http_request_full` with the same arguments. |
+| `std.http_request_full(...)` | `Result<(int, string[], string, string[], string), string>` | The same arguments as `std.http_request`; `Ok` is `(status, headers, body, cookies, version)` for the final response. See [HTTP and HTTPS](https.md). |
+| `std.async_http_request_full(...)` | `Future<Result<(int, string[], string, string[], string), string>>` | Async `std.http_request_full` with the same arguments. |
 
 Random is xorshift64* with a fixed default seed: an unseeded
 program draws the same sequence on every run, and
@@ -151,8 +151,8 @@ enum: `JsonValue::Null`, `JsonValue::Bool(bool)`,
   that preserves the semantics above. Parse failures are
   `Err("invalid JSON at byte N: ...")` with the byte offset of
   the failure, including invalid UTF-8. The typed surface for
-  import is `std/json.typed.frey` (`parse`, `stringify`); the
-  helpers in `std/json.frey` are written in Freya on top.
+  import is `std/json`, which merges the typed declaration
+  (`parse`, `stringify`) with the helpers written in Freya.
 
 ```freya run
 function main() -> void:

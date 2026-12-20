@@ -898,12 +898,13 @@ static FreyaExpr *parse_primary(Parser *parser) {
         return expr;
     }
     default:
-        if (!parser->failed) {
-            freya_diag_add(parser->arena, parser->diags, token->span,
-                           "expected an expression, found %s",
-                           freya_token_kind_name(token->kind));
+        if (freya_parser_report_error(parser)) {
+            freya_diag_add_ex(parser->arena, parser->diags,
+                              token->span, "expected an expression",
+                              NULL,
+                              "expected an expression, found %s",
+                              freya_token_kind_name(token->kind));
         }
-        parser->failed = 1;
         if (!check(parser, FREYA_TOK_EOF) &&
             !check(parser, FREYA_TOK_NEWLINE)) {
             advance(parser);

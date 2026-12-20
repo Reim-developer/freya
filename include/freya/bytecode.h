@@ -125,7 +125,9 @@
     X(YIELD, NONE)                                                            \
     X(MAKE_DYN, DYN)                                                          \
     X(CALL_DYN, DYN_CALL)                                                     \
-    X(AWAIT, NONE)
+    X(AWAIT, NONE)                                                            \
+    X(DEFER_PUSH, NONE)                                                       \
+    X(DEFER_RUN, U16)
 
 typedef enum {
 #define FREYA_OPCODE_ENUM(name, operand) FREYA_OPCODE_##name,

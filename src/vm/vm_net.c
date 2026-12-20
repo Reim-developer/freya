@@ -4,13 +4,17 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <ws2tcpip.h>
 #else
+#include <errno.h>
+#include <fcntl.h>
 #include <netdb.h>
+#include <poll.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -100,20 +104,254 @@ static void socket_forget(int64_t handle) {
     }
 }
 
-static void socket_set_timeouts(FreyaSocket sock, int timeout_ms) {
+void freya_net_set_timeouts(FreyaSocket sock, int64_t timeout_ms) {
+    int clamped = timeout_ms < 1 ? 1
+                  : timeout_ms > 3600000 ? 3600000
+                                         : (int)timeout_ms;
 #if defined(_WIN32)
-    DWORD value = (DWORD)timeout_ms;
+    DWORD value = (DWORD)clamped;
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (const char *)&value,
                sizeof value);
     setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, (const char *)&value,
                sizeof value);
 #else
     struct timeval value;
-    value.tv_sec = timeout_ms / 1000;
-    value.tv_usec = (timeout_ms % 1000) * 1000;
+    value.tv_sec = clamped / 1000;
+    value.tv_usec = (clamped % 1000) * 1000;
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &value, sizeof value);
     setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &value, sizeof value);
 #endif
+}
+
+int64_t freya_net_now_ms(void) {
+#if defined(_WIN32)
+    return (int64_t)GetTickCount64();
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+#endif
+}
+
+/* Thread-local: the async HTTP worker reports its own
+   timeouts without racing the event-loop thread. */
+static _Thread_local int net_last_timed_out;
+static _Thread_local int net_last_would_block;
+
+int freya_net_last_timed_out(void) {
+    return net_last_timed_out;
+}
+
+int freya_net_last_would_block(void) {
+    return net_last_would_block;
+}
+
+static int socket_error_is_timeout(void) {
+#if defined(_WIN32)
+    return WSAGetLastError() == WSAETIMEDOUT;
+#else
+    return errno == EAGAIN || errno == EWOULDBLOCK;
+#endif
+}
+
+static int socket_error_is_would_block(void) {
+#if defined(_WIN32)
+    return WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+    return errno == EAGAIN || errno == EWOULDBLOCK;
+#endif
+}
+
+int freya_net_set_nonblocking(FreyaSocket sock, int on);
+
+static int socket_set_nonblocking(FreyaSocket sock, int on) {
+#if defined(_WIN32)
+    u_long mode = on ? 1 : 0;
+    return ioctlsocket(sock, FIONBIO, &mode) == 0;
+#else
+    int flags = fcntl(sock, F_GETFL, 0);
+    if (flags < 0) {
+        return 0;
+    }
+    flags = on ? flags | O_NONBLOCK : flags & ~O_NONBLOCK;
+    return fcntl(sock, F_SETFL, flags) == 0;
+#endif
+}
+
+int freya_net_set_nonblocking(FreyaSocket sock, int on) {
+    return socket_set_nonblocking(sock, on);
+}
+
+int freya_net_wait(FreyaSocket sock, int want_write,
+                   int64_t timeout_ms) {
+    if (timeout_ms < 0) {
+        timeout_ms = 0;
+    }
+#if defined(_WIN32)
+    fd_set set;
+    struct timeval timeout;
+    int ready;
+    FD_ZERO(&set);
+    FD_SET(sock, &set);
+    timeout.tv_sec = (long)(timeout_ms / 1000);
+    timeout.tv_usec = (long)(timeout_ms % 1000) * 1000;
+    ready = select(0, want_write ? NULL : &set,
+                   want_write ? &set : NULL, NULL, &timeout);
+    if (ready == 0) {
+        return 0;
+    }
+    return ready > 0 ? 1 : -1;
+#else
+    struct pollfd pfd;
+    int ready;
+    pfd.fd = sock;
+    pfd.events = want_write ? POLLOUT : POLLIN;
+    pfd.revents = 0;
+    do {
+        ready = poll(&pfd, 1,
+                     timeout_ms > 3600000 ? 3600000
+                                           : (int)timeout_ms);
+    } while (ready < 0 && errno == EINTR);
+    if (ready == 0) {
+        return 0;
+    }
+    return ready > 0 ? 1 : -1;
+#endif
+}
+
+/* Waits for a nonblocking connect to finish, bounded by
+   wait_ms. Returns 1 connected, 0 failed, -1 timed out. */
+static int socket_wait_connected(FreyaSocket sock, int64_t wait_ms) {
+#if defined(_WIN32)
+    fd_set write_set;
+    fd_set error_set;
+    struct timeval timeout;
+    int ready;
+    FD_ZERO(&write_set);
+    FD_ZERO(&error_set);
+    FD_SET(sock, &write_set);
+    FD_SET(sock, &error_set);
+    timeout.tv_sec = (long)(wait_ms / 1000);
+    timeout.tv_usec = (long)(wait_ms % 1000) * 1000;
+    ready = select(0, NULL, &write_set, &error_set, &timeout);
+    if (ready == 0) {
+        return -1;
+    }
+    if (ready < 0 || FD_ISSET(sock, &error_set)) {
+        return 0;
+    }
+    return 1;
+#else
+    struct pollfd pfd;
+    int ready;
+    int error = 0;
+    socklen_t error_length = sizeof error;
+    pfd.fd = sock;
+    pfd.events = POLLOUT;
+    pfd.revents = 0;
+    do {
+        ready = poll(&pfd, 1, wait_ms > 3600000 ? 3600000
+                                                : (int)wait_ms);
+    } while (ready < 0 && errno == EINTR);
+    if (ready == 0) {
+        return -1;
+    }
+    if (ready < 0 ||
+        getsockopt(sock, SOL_SOCKET, SO_ERROR, &error,
+                   &error_length) != 0 ||
+        error != 0) {
+        return 0;
+    }
+    return 1;
+#endif
+}
+
+FreyaSocket freya_net_connect_timeout(const char *host, int port,
+                                      int64_t connect_timeout_ms,
+                                      int64_t deadline_ms,
+                                      const char **error_out,
+                                      int *timed_out_out) {
+    char port_text[16];
+    struct addrinfo hints;
+    struct addrinfo *addresses = NULL;
+    struct addrinfo *at;
+    FreyaSocket sock = FREYA_INVALID_SOCKET;
+    int64_t connect_deadline =
+        freya_net_now_ms() + connect_timeout_ms;
+    *timed_out_out = 0;
+    if (!freya_net_init()) {
+        *error_out = "cannot initialize networking";
+        return FREYA_INVALID_SOCKET;
+    }
+    snprintf(port_text, sizeof port_text, "%d", port);
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(host, port_text, &hints, &addresses) != 0) {
+        *error_out = "cannot resolve host";
+        return FREYA_INVALID_SOCKET;
+    }
+    for (at = addresses; at != NULL; at = at->ai_next) {
+        int64_t now = freya_net_now_ms();
+        int64_t wait = connect_deadline - now;
+        int total_first = 0;
+        int connected;
+        if (deadline_ms > 0 && deadline_ms - now < wait) {
+            wait = deadline_ms - now;
+            total_first = 1;
+        }
+        if (wait <= 0) {
+            *timed_out_out =
+                total_first ||
+                        (deadline_ms > 0 && deadline_ms <= now)
+                    ? 2
+                    : 1;
+            break;
+        }
+        sock = socket(at->ai_family, at->ai_socktype, at->ai_protocol);
+        if (sock == FREYA_INVALID_SOCKET) {
+            continue;
+        }
+        if (!socket_set_nonblocking(sock, 1)) {
+            freya_net_close(sock);
+            sock = FREYA_INVALID_SOCKET;
+            continue;
+        }
+        if (connect(sock, at->ai_addr, (int)at->ai_addrlen) == 0) {
+            connected = 1;
+        }
+#if defined(_WIN32)
+        else if (WSAGetLastError() == WSAEWOULDBLOCK) {
+            connected = socket_wait_connected(sock, wait);
+        }
+#else
+        else if (errno == EINPROGRESS) {
+            connected = socket_wait_connected(sock, wait);
+        }
+#endif
+        else {
+            connected = 0;
+        }
+        if (connected == 1 &&
+            socket_set_nonblocking(sock, 0)) {
+            break;
+        }
+        freya_net_close(sock);
+        sock = FREYA_INVALID_SOCKET;
+        if (connected < 0) {
+            *timed_out_out = total_first ? 2 : 1;
+            break;
+        }
+    }
+    freeaddrinfo(addresses);
+    if (sock == FREYA_INVALID_SOCKET) {
+        *error_out = *timed_out_out == 2
+                         ? "total timeout exceeded"
+                         : *timed_out_out == 1
+                               ? "connect timeout exceeded"
+                               : "connect failed";
+    }
+    return sock;
 }
 
 FreyaSocket freya_net_connect(const char *host, int port,
@@ -140,7 +378,7 @@ FreyaSocket freya_net_connect(const char *host, int port,
         if (sock == FREYA_INVALID_SOCKET) {
             continue;
         }
-        socket_set_timeouts(sock, FREYA_SOCKET_TIMEOUT_MS);
+        freya_net_set_timeouts(sock, FREYA_SOCKET_TIMEOUT_MS);
         if (connect(sock, at->ai_addr, (int)at->ai_addrlen) == 0) {
             break;
         }
@@ -204,9 +442,7 @@ int freya_net_send_all(FreyaSocket sock, const char *data,
     size_t sent = 0;
     while (sent < length) {
         size_t remaining = length - sent;
-        int chunk = (int)send(
-            sock, data + sent,
-            (int)(remaining > 65536 ? 65536 : remaining), 0);
+        int chunk = freya_net_send(sock, data + sent, remaining);
         if (chunk <= 0) {
             return 0;
         }
@@ -217,13 +453,19 @@ int freya_net_send_all(FreyaSocket sock, const char *data,
 
 int freya_net_send(FreyaSocket sock, const char *data,
                    size_t length) {
-    return (int)send(sock, data,
-                     (int)(length > 65536 ? 65536 : length), 0);
+    int sent = (int)send(sock, data,
+                         (int)(length > 65536 ? 65536 : length), 0);
+    net_last_timed_out = sent < 0 && socket_error_is_timeout();
+    net_last_would_block = sent < 0 && socket_error_is_would_block();
+    return sent;
 }
 
 int freya_net_recv(FreyaSocket sock, char *data, size_t length) {
-    return (int)recv(sock, data,
-                     (int)(length > 65536 ? 65536 : length), 0);
+    int got = (int)recv(sock, data,
+                        (int)(length > 65536 ? 65536 : length), 0);
+    net_last_timed_out = got < 0 && socket_error_is_timeout();
+    net_last_would_block = got < 0 && socket_error_is_would_block();
+    return got;
 }
 
 FreyaValue freya_net_err(FreyaVm *vm, size_t enum_index,

@@ -51,7 +51,9 @@ static size_t edit_distance(const char *a, const char *b) {
 const char *freya_checker_suggest_name(FreyaChecker *checker,
                                        const char *name) {
     const char *best = NULL;
-    size_t best_distance = 3;
+    /* A suggestion must be closer than the name is long, so a
+       one-letter typo never "suggests" an unrelated letter. */
+    size_t best_distance = strlen(name) < 3 ? strlen(name) : 3;
     size_t i;
     for (i = 0; i < checker->symbols.count; i++) {
         const FreyaCheckerSymbol *symbol =
@@ -84,6 +86,92 @@ const char *freya_checker_suggest_name(FreyaChecker *checker,
     return best;
 }
 
+const char *freya_checker_suggest_candidate(
+    const char *name, const char *const *candidates, size_t count) {
+    const char *best = NULL;
+    size_t best_distance;
+    size_t i;
+    if (name == NULL) {
+        return NULL;
+    }
+    best_distance = strlen(name) < 3 ? strlen(name) : 3;
+    for (i = 0; i < count; i++) {
+        size_t distance;
+        if (candidates[i] == NULL ||
+            strcmp(candidates[i], name) == 0) {
+            continue;
+        }
+        distance = edit_distance(name, candidates[i]);
+        if (distance < best_distance) {
+            best_distance = distance;
+            best = candidates[i];
+        }
+    }
+    return best;
+}
+
+const char *freya_checker_suggest_type(FreyaChecker *checker,
+                                       const char *name) {
+    static const char *const BUILTINS[] = {
+        "int", "float", "i32", "u32", "u64", "f32", "char",
+        "bool", "string", "void", "Option", "Result", "Map",
+        "Set", "Future", "Task", "Channel", "JoinHandle",
+    };
+    const char *best = freya_checker_suggest_candidate(
+        name, BUILTINS, sizeof BUILTINS / sizeof BUILTINS[0]);
+    size_t best_distance =
+        best != NULL ? edit_distance(name, best)
+                     : (strlen(name) < 3 ? strlen(name) : 3);
+    size_t i;
+    const FreyaVec *decls[4];
+    decls[0] = &checker->program->structs;
+    decls[1] = &checker->program->enums;
+    decls[2] = &checker->program->traits;
+    decls[3] = &checker->program->aliases;
+    for (i = 0; i < checker->program->structs.count; i++) {
+        const char *candidate =
+            ((const FreyaStructDecl *)freya_vec_get(decls[0], i))
+                ->name;
+        size_t distance =
+            candidate != NULL ? edit_distance(name, candidate) : 1000;
+        if (distance < best_distance) {
+            best_distance = distance;
+            best = candidate;
+        }
+    }
+    for (i = 0; i < checker->program->enums.count; i++) {
+        const char *candidate =
+            ((const FreyaEnumDecl *)freya_vec_get(decls[1], i))->name;
+        size_t distance =
+            candidate != NULL ? edit_distance(name, candidate) : 1000;
+        if (distance < best_distance) {
+            best_distance = distance;
+            best = candidate;
+        }
+    }
+    for (i = 0; i < checker->program->traits.count; i++) {
+        const char *candidate =
+            ((const FreyaTraitDecl *)freya_vec_get(decls[2], i))->name;
+        size_t distance =
+            candidate != NULL ? edit_distance(name, candidate) : 1000;
+        if (distance < best_distance) {
+            best_distance = distance;
+            best = candidate;
+        }
+    }
+    for (i = 0; i < checker->program->aliases.count; i++) {
+        const char *candidate =
+            ((const FreyaAliasDecl *)freya_vec_get(decls[3], i))->name;
+        size_t distance =
+            candidate != NULL ? edit_distance(name, candidate) : 1000;
+        if (distance < best_distance) {
+            best_distance = distance;
+            best = candidate;
+        }
+    }
+    return best;
+}
+
 void freya_checker_diag(FreyaChecker *checker, FreyaSpan span, const char *format, ...) {
     char buffer[512];
     va_list args;
@@ -93,14 +181,51 @@ void freya_checker_diag(FreyaChecker *checker, FreyaSpan span, const char *forma
     freya_diag_add(checker->arena, checker->diags, span, "%s", buffer);
 }
 
+void freya_checker_diag_ex(FreyaChecker *checker, FreyaSpan span,
+                           const char *label, const char *help,
+                           const char *format, ...) {
+    char buffer[512];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(buffer, sizeof buffer, format, args);
+    va_end(args);
+    freya_diag_add_ex(checker->arena, checker->diags, span, label,
+                      help, "%s", buffer);
+}
+
+/* Unknown-type diagnostic with a did-you-mean help line when
+   a declared or builtin type name is close. */
+static void diag_unknown_type(FreyaChecker *checker, FreyaSpan span,
+                              const char *name) {
+    const char *suggestion =
+        freya_checker_suggest_type(checker, name);
+    char help[192];
+    if (suggestion != NULL) {
+        snprintf(help, sizeof help, "did you mean '%s'?",
+                 suggestion);
+        freya_checker_diag_ex(checker, span, "unknown type", help,
+                              "unknown type '%s'; did you mean "
+                              "'%s'?",
+                              name, suggestion);
+    } else {
+        freya_checker_diag_ex(checker, span, "unknown type", NULL,
+                              "unknown type '%s'", name);
+    }
+}
+
 const FreyaFunction *freya_checker_find_function(const FreyaChecker *checker,
                                           const char *name) {
     size_t i;
+    if (name == NULL) {
+        return NULL;
+    }
     for (i = 0; i < checker->program->functions.count; i++) {
         const FreyaFunction *function =
             (const FreyaFunction *)freya_vec_get(
                 &checker->program->functions, i);
-        if (function->name != NULL && strcmp(function->name, name) == 0) {
+        if (function->name == name ||
+            (function->name != NULL && name != NULL &&
+             strcmp(function->name, name) == 0)) {
             return function;
         }
     }
@@ -116,7 +241,9 @@ const FreyaStructDecl *freya_checker_find_struct(const FreyaChecker *checker,
     for (i = 0; i < checker->program->structs.count; i++) {
         const FreyaStructDecl *decl = (const FreyaStructDecl *)freya_vec_get(
             &checker->program->structs, i);
-        if (decl->name != NULL && strcmp(decl->name, name) == 0) {
+        if (decl->name == name ||
+            (decl->name != NULL && name != NULL &&
+             strcmp(decl->name, name) == 0)) {
             return decl;
         }
     }
@@ -132,7 +259,9 @@ const FreyaEnumDecl *freya_checker_find_enum(const FreyaChecker *checker,
     for (i = 0; i < checker->program->enums.count; i++) {
         const FreyaEnumDecl *decl = (const FreyaEnumDecl *)freya_vec_get(
             &checker->program->enums, i);
-        if (decl->name != NULL && strcmp(decl->name, name) == 0) {
+        if (decl->name == name ||
+            (decl->name != NULL && name != NULL &&
+             strcmp(decl->name, name) == 0)) {
             return decl;
         }
     }
@@ -186,7 +315,9 @@ const FreyaConstDecl *freya_checker_find_const(const FreyaChecker *checker,
     for (i = 0; i < checker->program->constants.count; i++) {
         const FreyaConstDecl *decl = (const FreyaConstDecl *)freya_vec_get(
             &checker->program->constants, i);
-        if (decl->name != NULL && strcmp(decl->name, name) == 0) return decl;
+        if (decl->name == name ||
+            (decl->name != NULL && name != NULL &&
+             strcmp(decl->name, name) == 0)) return decl;
     }
     return NULL;
 }
@@ -384,8 +515,11 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
     }
     if (type->kind == FREYA_TYPE_PARAM) {
         if (!freya_checker_is_type_param(checker, type->struct_name)) {
-            freya_checker_diag(checker, type->span, "unknown type '%s'",
-                 type->struct_name == NULL ? "?" : type->struct_name);
+            diag_unknown_type(checker, type->span,
+                              type->struct_name == NULL
+                                  ? "?"
+                                  : type->struct_name);
+            type->kind = FREYA_TYPE_ERROR;
         }
         return;
     }
@@ -403,8 +537,11 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
         }
         decl = freya_checker_find_enum(checker, type->struct_name);
         if (decl == NULL) {
-            freya_checker_diag(checker, type->span, "unknown type '%s'",
-                 type->struct_name == NULL ? "?" : type->struct_name);
+            diag_unknown_type(checker, type->span,
+                              type->struct_name == NULL
+                                  ? "?"
+                                  : type->struct_name);
+            type->kind = FREYA_TYPE_ERROR;
             return;
         }
         if (decl->type_params.count == 0 && type->type_args.count > 0) {
@@ -464,9 +601,11 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
                     type->struct_name, type->struct_name,
                     type->struct_name);
             } else {
-                freya_checker_diag(checker, type->span,
-                                   "unknown type '%s'",
-                     type->struct_name == NULL ? "?" : type->struct_name);
+                diag_unknown_type(checker, type->span,
+                                  type->struct_name == NULL
+                                      ? "?"
+                                      : type->struct_name);
+                type->kind = FREYA_TYPE_ERROR;
             }
             return;
         }
@@ -540,7 +679,7 @@ const FreyaCheckerSymbol *freya_checker_find_symbol(const FreyaChecker *checker,
         const FreyaCheckerSymbol *symbol;
         i--;
         symbol = (const FreyaCheckerSymbol *)freya_vec_get(&checker->symbols, i);
-        if (strcmp(symbol->name, name) == 0) {
+        if (symbol->name == name || strcmp(symbol->name, name) == 0) {
             return symbol;
         }
     }

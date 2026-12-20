@@ -21,6 +21,9 @@
 /* JIT tiering: compile thresholds, eager main compilation,
    general-code invocation, and on-stack replacement transfer. */
 void freya_vm_unwind(FreyaVm *vm) {
+    /* Deferred cleanups run on every unwind path (runtime
+       error, panic, exit) before locals are released. */
+    freya_vm_defer_run_all(vm);
     while (vm->stack_count > 0) {
         freya_value_release(freya_vm_pop(vm));
     }

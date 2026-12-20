@@ -1,7 +1,7 @@
 // Lexical path utilities, written in Freya. Both "/" and "\\"
 // are treated as separators on input; join and normalize emit
 // "/". These functions never touch the filesystem.
-// Import with: import "std/path.frey" as path
+// Import with: import "std/path" as path
 
 function last_separator(text: string) -> int:
 	var found: int = -1

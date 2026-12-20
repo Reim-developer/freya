@@ -44,6 +44,13 @@ void test_regression_038_no_proxy_ipv6_cidr(void);
 void test_regression_039_proxy_digest_challenge(void);
 void test_regression_040_trim_trailing_spaces(void);
 void test_regression_041_host_function_many_args(void);
+void test_regression_042_caret_diagnostics(void);
+void test_regression_043_parser_error_recovery(void);
+void test_regression_044_cookie_jar_opt_in(void);
+void test_regression_045_defer_using_cleanup(void);
+void test_regression_045_defer_runs_on_panic(void);
+void test_regression_045_defer_runs_on_async_cancel(void);
+void test_regression_046_parser_member_recovery_progress(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -88,5 +95,12 @@ int main(void) {
     RUN_TEST(test_regression_039_proxy_digest_challenge);
     RUN_TEST(test_regression_040_trim_trailing_spaces);
     RUN_TEST(test_regression_041_host_function_many_args);
+    RUN_TEST(test_regression_042_caret_diagnostics);
+    RUN_TEST(test_regression_043_parser_error_recovery);
+    RUN_TEST(test_regression_044_cookie_jar_opt_in);
+    RUN_TEST(test_regression_045_defer_using_cleanup);
+    RUN_TEST(test_regression_045_defer_runs_on_panic);
+    RUN_TEST(test_regression_045_defer_runs_on_async_cancel);
+    RUN_TEST(test_regression_046_parser_member_recovery_progress);
     return UNITY_END();
 }

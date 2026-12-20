@@ -423,6 +423,7 @@ static void compile_function(Compiler *compiler,
     compiler->debug_local_capacity = 0;
     compiler->scope_depth = 0;
     compiler->loop_count = 0;
+    compiler->defer_depth = 0;
     compiler->current_is_method = function->is_method;
     for (i = 0; i < function->params.count; i++) {
         const FreyaParam *param =

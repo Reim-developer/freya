@@ -5,7 +5,7 @@ The core methods (`is_some`, `unwrap_or`, `expect`, `map`,
 `and_then`) are in [Core methods](core-methods.md#option-and-result).
 
 ```text
-import "std/option.frey" as option
+import "std/option" as option
 ```
 
 | Function | Semantics |
@@ -19,7 +19,7 @@ import "std/option.frey" as option
 | `transpose<T, E>(value: Option<Result<T, E>>) -> Result<Option<T>, E>` | `Some(Err(e))` becomes `Err(e)`; `None` becomes `Ok(None)`. |
 
 ```freya run
-import "std/option.frey" as option
+import "std/option" as option
 
 function main() -> void:
     print(option.zip<int, int>(Some(2), Some(3))

@@ -47,6 +47,8 @@ typedef enum {
     FREYA_TOK_AWAIT,
     FREYA_TOK_EXTERN,
     FREYA_TOK_UNSAFE,
+    FREYA_TOK_DEFER,
+    FREYA_TOK_USING,
     /* Symbols */
     FREYA_TOK_COLON,
     FREYA_TOK_COMMA,

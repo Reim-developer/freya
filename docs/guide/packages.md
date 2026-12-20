@@ -26,12 +26,15 @@ from them and may be committed or regenerated.
 Import a vendored package by its package name:
 
 ```text
-import "greeter/lib.frey" as g
+import "greeter" as g
 ```
 
 The loader searches `vendor/` beside the importing file and
 each ancestor directory, so nested modules resolve the same
-package.
+package. The package module is `vendor/greeter/lib.frey`
+(merged with `lib.typed.frey` when present); a submodule
+imports as `import "greeter/util" as util`. A file beside the
+importing file shadows a vendored package of the same name.
 
 Version constraints are exact (`"1.2.0"`), caret (`"^1.2.0"`,
 same major), tilde (`"~1.2.0"`, same major and minor),

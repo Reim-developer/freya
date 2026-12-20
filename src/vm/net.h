@@ -46,6 +46,30 @@ int freya_net_init(void);
 FreyaSocket freya_net_connect(const char *host, int port,
                               const char **error_out);
 
+/* Monotonic milliseconds for deadlines; never wall time, so
+   clock changes cannot extend or shorten a timeout. */
+int64_t freya_net_now_ms(void);
+
+/* Connects with an explicit connect timeout and an optional
+   total deadline (freya_net_now_ms scale, 0 for none): the
+   connect wait is bounded by whichever expires first, and
+   *timed_out_out reports 1 for the connect timeout and 2
+   for the total deadline when the wait expires. DNS
+   resolution itself is the system resolver's and is not
+   bounded; the deadline is checked again after it. */
+FreyaSocket freya_net_connect_timeout(const char *host, int port,
+                                      int64_t connect_timeout_ms,
+                                      int64_t deadline_ms,
+                                      const char **error_out,
+                                      int *timed_out_out);
+
+/* Sets the socket send/receive inactivity timeout. */
+void freya_net_set_timeouts(FreyaSocket sock, int64_t timeout_ms);
+
+/* Whether the last send/recv failure on this thread was an
+   inactivity timeout rather than a peer or network error. */
+int freya_net_last_timed_out(void);
+
 void freya_net_close(FreyaSocket sock);
 
 /* Resolves host to its first address for a SOCKS5 proxy
@@ -67,6 +91,19 @@ int freya_net_send(FreyaSocket sock, const char *data,
 
 /* One recv: bytes read, 0 on orderly close, -1 on error. */
 int freya_net_recv(FreyaSocket sock, char *data, size_t length);
+
+/* Nonblocking mode for the HTTP/2 event loop, which must
+   interleave nghttp2 send and recv without either blocking
+   the other. */
+int freya_net_set_nonblocking(FreyaSocket sock, int on);
+/* Whether the last send/recv failure on this thread was
+   would-block rather than a peer or network error. */
+int freya_net_last_would_block(void);
+/* Waits until sock is readable (want_write clear) or
+   writable, bounded by timeout_ms. Returns 1 ready, 0 on
+   timeout, -1 on error. */
+int freya_net_wait(FreyaSocket sock, int want_write,
+                   int64_t timeout_ms);
 
 /* Err variant of the Result enum at enum_index. */
 FreyaValue freya_net_err(FreyaVm *vm, size_t enum_index,
@@ -91,6 +128,17 @@ char *freya_net_string_copy(FreyaValue value);
  * environment proxy variables are read only when
  * use_env_proxy is set; ca_pem is NULL or empty for system
  * roots and applies to every https hop. */
+/* HTTP version policy: AUTO negotiates HTTP/2 over ALPN for
+   https and speaks HTTP/1.1 for plain http; HTTP11 pins
+   HTTP/1.1; HTTP2 requires HTTP/2 (ALPN for https, prior
+   knowledge for plain http) and fails rather than
+   downgrading. */
+typedef enum {
+    FREYA_HTTP_VERSION_AUTO,
+    FREYA_HTTP_VERSION_11,
+    FREYA_HTTP_VERSION_2
+} FreyaHttpVersion;
+
 typedef struct {
     char *method;
     char *url;
@@ -105,6 +153,30 @@ typedef struct {
     char *proxy_username;
     char *proxy_password;
     int use_env_proxy;
+    /* Timeouts in milliseconds. Connect and read bound
+       inactivity (0 selects the 30 second default); total
+       bounds the whole request including redirects and
+       proxy negotiation (0 disables it). */
+    int64_t connect_timeout_ms;
+    int64_t read_timeout_ms;
+    int64_t total_timeout_ms;
+    FreyaHttpVersion http_version;
+    /* Content codings the caller accepts, as written
+       ("gzip, deflate, br"); empty accepts none, so no
+       Accept-Encoding header is sent and an encoded
+       response is an error. */
+    char *accept_encoding;
+    /* Client certificate and key in PEM form for mTLS to
+       the origin; both empty for none. Never presented to
+       a proxy. */
+    char *client_cert_pem;
+    char *client_key_pem;
+    /* Cookie jar opt-in: when set, cookie_jar entries are
+       sent where they match and the updated jar returns in
+       the result. Nothing is persisted implicitly. */
+    int use_cookie_jar;
+    char **cookie_jar;
+    size_t cookie_jar_count;
 } FreyaHttpRequest;
 
 void freya_http_request_free(FreyaHttpRequest *request);
@@ -133,14 +205,21 @@ typedef struct {
     char *body;
     size_t body_length;
     char *error;
+    /* Updated cookie jar entries when the request opted in,
+       empty otherwise; and the negotiated protocol,
+       "HTTP/1.1" or "HTTP/2". */
+    char **cookies;
+    size_t cookie_count;
+    char *version;
 } FreyaHttpResult;
 
 void freya_http_result_free(FreyaHttpResult *result);
 
 /* Converts a finished result into the Freya Result value:
-   Ok(body), or Ok((status, headers, body)) when full is set
-   (std.http_request_full), and Err(message) on failure.
-   Consumes the result fields either way. */
+   Ok(body), or Ok((status, headers, body, cookies, version))
+   when full is set (std.http_request_full), and
+   Err(message) on failure. Consumes the result fields
+   either way. */
 FreyaValue freya_http_result_value(FreyaVm *vm, size_t enum_index,
                                    FreyaHttpResult *result,
                                    int full);

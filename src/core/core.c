@@ -13,8 +13,25 @@ struct FreyaArenaBlock {
     unsigned char data[1]; /* capacity bytes follow the header */
 };
 
+/* One interned string. Invariant: text is an arena copy of
+   length bytes plus a NUL, hash is the full hash of those
+   bytes, and an empty slot has text NULL. The table is
+   malloc'd (not arena) so growth frees the old table
+   instead of abandoning it; entries never move because
+   they point into arena blocks. */
+typedef struct {
+    const char *text;
+    size_t length;
+    uint64_t hash;
+} FreyaInternEntry;
+
 struct FreyaArena {
     struct FreyaArenaBlock *head;
+    FreyaInternEntry *intern_table;
+    size_t intern_capacity; /* power of two, 0 when empty */
+    size_t intern_count;
+    size_t intern_requests;
+    size_t intern_bytes_saved;
 };
 
 #define FREYA_ARENA_BLOCK_SIZE 65536
@@ -42,7 +59,7 @@ void *freya_xrealloc(void *ptr, size_t size) {
 
 FreyaArena *freya_arena_new(void) {
     FreyaArena *arena = (FreyaArena *)freya_xmalloc(sizeof *arena);
-    arena->head = NULL;
+    memset(arena, 0, sizeof *arena);
     return arena;
 }
 
@@ -57,6 +74,7 @@ void freya_arena_free(FreyaArena *arena) {
         free(block);
         block = next;
     }
+    free(arena->intern_table);
     free(arena);
 }
 
@@ -111,6 +129,115 @@ char *freya_arena_strndup(FreyaArena *arena, const char *data, size_t length) {
 
 char *freya_arena_strdup(FreyaArena *arena, const char *text) {
     return freya_arena_strndup(arena, text, strlen(text));
+}
+
+/* Word-at-a-time hash with a splitmix64 finalizer, the same
+   shape the collection hash uses: overlapping head/tail
+   loads cover short strings in two loads, and the finalizer
+   avalanches the low bits the table mask consumes. Loads
+   never read outside data[0..length). */
+static uint64_t intern_hash(const char *data, size_t length) {
+    uint64_t hash = UINT64_C(0xCBF29CE484222325) ^
+                    (uint64_t)length * UINT64_C(0x9E3779B97F4A7C15);
+    size_t at = 0;
+    while (at + 16 <= length) {
+        uint64_t first;
+        uint64_t second;
+        memcpy(&first, data + at, 8);
+        memcpy(&second, data + at + 8, 8);
+        hash ^= first + (hash << 6) + (hash >> 2);
+        hash ^= second + (hash << 6) + (hash >> 2);
+        at += 16;
+    }
+    if (length - at >= 8) {
+        uint64_t head;
+        uint64_t tail;
+        memcpy(&head, data + at, 8);
+        memcpy(&tail, data + length - 8, 8);
+        hash ^= head + (hash << 6) + (hash >> 2);
+        hash ^= tail;
+    } else if (length - at >= 4) {
+        uint32_t head;
+        uint32_t tail;
+        memcpy(&head, data + at, 4);
+        memcpy(&tail, data + length - 4, 4);
+        hash ^= ((uint64_t)head << 32) | tail;
+    } else if (length > at) {
+        hash ^= ((uint64_t)(unsigned char)data[at] << 16) |
+                ((uint64_t)(unsigned char)data[length - 1] << 8) |
+                (uint64_t)(unsigned char)data[(at + length) / 2];
+    }
+    hash ^= hash >> 30;
+    hash *= UINT64_C(0xBF58476D1CE4E5B9);
+    hash ^= hash >> 27;
+    hash *= UINT64_C(0x94D049BB133111EB);
+    hash ^= hash >> 31;
+    return hash;
+}
+
+static void intern_grow(FreyaArena *arena) {
+    size_t new_capacity =
+        arena->intern_capacity == 0 ? 256 : arena->intern_capacity * 2;
+    FreyaInternEntry *table = (FreyaInternEntry *)freya_xmalloc(
+        new_capacity * sizeof *table);
+    size_t i;
+    memset(table, 0, new_capacity * sizeof *table);
+    for (i = 0; i < arena->intern_capacity; i++) {
+        FreyaInternEntry entry = arena->intern_table[i];
+        size_t at;
+        if (entry.text == NULL) {
+            continue;
+        }
+        at = (size_t)entry.hash & (new_capacity - 1);
+        while (table[at].text != NULL) {
+            at = (at + 1) & (new_capacity - 1);
+        }
+        table[at] = entry;
+    }
+    free(arena->intern_table);
+    arena->intern_table = table;
+    arena->intern_capacity = new_capacity;
+}
+
+const char *freya_arena_intern(FreyaArena *arena, const char *data,
+                               size_t length) {
+    uint64_t hash;
+    size_t mask;
+    size_t at;
+    arena->intern_requests++;
+    /* Keep load under 70 percent so probe chains stay short
+       even for adversarial identifier sets. */
+    if ((arena->intern_count + 1) * 10 >=
+        arena->intern_capacity * 7) {
+        intern_grow(arena);
+    }
+    hash = intern_hash(data, length);
+    mask = arena->intern_capacity - 1;
+    at = (size_t)hash & mask;
+    for (;;) {
+        FreyaInternEntry *entry = &arena->intern_table[at];
+        if (entry->text == NULL) {
+            entry->text = freya_arena_strndup(arena, data, length);
+            entry->length = length;
+            entry->hash = hash;
+            arena->intern_count++;
+            return entry->text;
+        }
+        if (entry->hash == hash && entry->length == length &&
+            memcmp(entry->text, data, length) == 0) {
+            arena->intern_bytes_saved += length + 1;
+            return entry->text;
+        }
+        at = (at + 1) & mask;
+    }
+}
+
+FreyaInternStats freya_arena_intern_stats(const FreyaArena *arena) {
+    FreyaInternStats stats;
+    stats.requests = arena->intern_requests;
+    stats.unique = arena->intern_count;
+    stats.bytes_saved = arena->intern_bytes_saved;
+    return stats;
 }
 
 void freya_vec_init(FreyaVec *vec, size_t elem_size) {
@@ -183,44 +310,190 @@ void *freya_vec_get(const FreyaVec *vec, size_t index) {
 
 void freya_diag_init(FreyaDiagList *list) {
     freya_vec_init(&list->items, sizeof(FreyaDiag));
+    freya_vec_init(&list->sources, sizeof(FreyaDiagSource));
     list->current_file = NULL;
 }
 
-void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
-                    const char *format, ...) {
+void freya_diag_add_source(FreyaArena *arena, FreyaDiagList *list,
+                           const char *file, const char *source,
+                           size_t length) {
+    size_t i;
+    for (i = 0; i < list->sources.count; i++) {
+        FreyaDiagSource *entry =
+            (FreyaDiagSource *)freya_vec_get(&list->sources, i);
+        int same = (entry->file == NULL && file == NULL) ||
+                   (entry->file != NULL && file != NULL &&
+                    strcmp(entry->file, file) == 0);
+        if (same) {
+            if (entry->length == length &&
+                memcmp(entry->text, source, length) == 0) {
+                return; /* identical re-lex: keep the copy */
+            }
+            entry->text = freya_arena_strndup(arena, source, length);
+            entry->length = length;
+            return;
+        }
+    }
+    {
+        FreyaDiagSource entry;
+        entry.file = file;
+        entry.text = freya_arena_strndup(arena, source, length);
+        entry.length = length;
+        FREYA_VEC_PUSH(arena, &list->sources, FreyaDiagSource, entry);
+    }
+}
+
+/* Stable error codes by class; see docs/reference/errors.md. */
+static const char *diag_code_for(const char *buffer) {
+    if (strstr(buffer, "unknown") != NULL ||
+        strstr(buffer, "no function") != NULL ||
+        strstr(buffer, "no such") != NULL ||
+        strstr(buffer, "has no field") != NULL ||
+        strstr(buffer, "has no variant") != NULL ||
+        strstr(buffer, "has no method") != NULL) {
+        return "E0001";
+    }
+    if (strstr(buffer, "type mismatch") != NULL ||
+        strstr(buffer, "expected") != NULL) {
+        return "E0002";
+    }
+    if (strstr(buffer, "argument") != NULL) {
+        return "E0003";
+    }
+    if (strstr(buffer, "capability") != NULL ||
+        strstr(buffer, "sandbox") != NULL) {
+        return "E0005";
+    }
+    if (strstr(buffer, "unexpected") != NULL) {
+        return "E0004";
+    }
+    return "E0000";
+}
+
+static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
+                       FreyaSpan span, const char *label,
+                       const char *help, const char *format,
+                       va_list args) {
     char buffer[512];
-    va_list args;
     FreyaDiag diag;
-    va_start(args, format);
     vsnprintf(buffer, sizeof buffer, format, args);
-    va_end(args);
+    memset(&diag, 0, sizeof diag);
     diag.span = span;
     diag.file = list->current_file;
     diag.message = freya_arena_strdup(arena, buffer);
-    /* Stable error codes by class; see docs/reference/errors.md. */
-    if (strstr(buffer, "unknown") != NULL ||
-        strstr(buffer, "no function") != NULL ||
-        strstr(buffer, "no such") != NULL) {
-        diag.code = "E0001";
-    } else if (strstr(buffer, "type mismatch") != NULL ||
-               strstr(buffer, "expected") != NULL) {
-        diag.code = "E0002";
-    } else if (strstr(buffer, "argument") != NULL) {
-        diag.code = "E0003";
-    } else if (strstr(buffer, "capability") != NULL ||
-               strstr(buffer, "sandbox") != NULL) {
-        diag.code = "E0005";
-    } else if (strstr(buffer, "unexpected") != NULL ||
-               strstr(buffer, "expected '") != NULL) {
-        diag.code = "E0004";
+    diag.code = diag_code_for(buffer);
+    diag.label = label != NULL ? freya_arena_strdup(arena, label)
+                               : NULL;
+    if (help != NULL) {
+        diag.help = freya_arena_strdup(arena, help);
     } else {
-        diag.code = "E0000";
+        /* A "; did you mean 'x'?" tail becomes the help line,
+           so the suggestion renders in Rust position even
+           from call sites that only format a message. */
+        const char *tail = strstr(buffer, "; did you mean ");
+        if (tail != NULL) {
+            diag.help = freya_arena_strdup(arena, tail + 2);
+        }
     }
     FREYA_VEC_PUSH(arena, &list->items, FreyaDiag, diag);
 }
 
+void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
+                    const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    diag_add_v(arena, list, span, NULL, NULL, format, args);
+    va_end(args);
+}
+
+void freya_diag_add_ex(FreyaArena *arena, FreyaDiagList *list,
+                       FreyaSpan span, const char *label,
+                       const char *help, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    diag_add_v(arena, list, span, label, help, format, args);
+    va_end(args);
+}
+
 int freya_diag_has_errors(const FreyaDiagList *list) {
     return list->items.count > 0;
+}
+
+/* The registered source for file, or NULL. A diagnostic with
+   no file of its own falls back to the anonymous source and
+   then to the single registered source, which is the shape
+   of a bare lex/parse/check call in tests and embedders. */
+static const FreyaDiagSource *diag_source_for(
+    const FreyaDiagList *list, const char *file) {
+    size_t i;
+    for (i = 0; i < list->sources.count; i++) {
+        const FreyaDiagSource *entry =
+            (const FreyaDiagSource *)freya_vec_get(&list->sources, i);
+        if ((entry->file == NULL && file == NULL) ||
+            (entry->file != NULL && file != NULL &&
+             strcmp(entry->file, file) == 0)) {
+            return entry;
+        }
+    }
+    if (file == NULL && list->sources.count == 1) {
+        return (const FreyaDiagSource *)freya_vec_get(&list->sources,
+                                                      0);
+    }
+    return NULL;
+}
+
+/* Visual width of the byte range [start, end) of one source
+   line: tabs advance to the next multiple-of-four column and
+   every UTF-8 codepoint counts one column. Wide codepoints
+   therefore undercount, which only shifts the caret on lines
+   mixing them before the span; the span itself is exact in
+   bytes and the header column stays the byte column. */
+static size_t diag_visual_width(const char *line, size_t start,
+                                size_t end) {
+    size_t width = 0;
+    size_t i = start;
+    while (i < end) {
+        unsigned char c = (unsigned char)line[i];
+        if (c == '\t') {
+            width += 4 - (width % 4);
+            i++;
+        } else if ((c & 0xC0) == 0x80) {
+            i++; /* continuation byte: same codepoint */
+        } else {
+            width++;
+            i++;
+        }
+    }
+    return width;
+}
+
+/* Prints one source line with tabs expanded the same way
+   diag_visual_width measures them, so carets align. Control
+   bytes other than tab render as '?' rather than reaching
+   the terminal raw. */
+static void diag_print_line(FILE *out, const char *line, size_t start,
+                            size_t end) {
+    size_t width = 0;
+    size_t i;
+    for (i = start; i < end; i++) {
+        unsigned char c = (unsigned char)line[i];
+        if (c == '\t') {
+            size_t spaces = 4 - (width % 4);
+            size_t j;
+            for (j = 0; j < spaces; j++) {
+                fputc(' ', out);
+            }
+            width += spaces;
+        } else if (c < 0x20 || c == 0x7F) {
+            fputc('?', out);
+            width++;
+        } else {
+            fputc(c, out);
+            if ((c & 0xC0) != 0x80) {
+                width++;
+            }
+        }
+    }
 }
 
 void freya_diag_print(const FreyaDiagList *list, const char *file_name,
@@ -229,12 +502,124 @@ void freya_diag_print(const FreyaDiagList *list, const char *file_name,
     for (i = 0; i < list->items.count; i++) {
         const FreyaDiag *diag =
             (const FreyaDiag *)freya_vec_get(&list->items, i);
-        fprintf(out, "%s:%zu:%zu: error[%s]: %s\n",
-                diag->file != NULL ? diag->file : file_name,
-                diag->span.line,
-                diag->span.column,
+        const char *file =
+            diag->file != NULL ? diag->file : file_name;
+        const FreyaDiagSource *source =
+            diag_source_for(list, diag->file);
+        size_t gutter = 1;
+        size_t line_no = diag->span.line;
+        fprintf(out, "%s:%zu:%zu: error[%s]: %s\n", file,
+                diag->span.line, diag->span.column,
                 diag->code == NULL ? "E0000" : diag->code,
                 diag->message);
+        while (line_no >= 10) {
+            gutter++;
+            line_no /= 10;
+        }
+        if (source != NULL && diag->span.line >= 1) {
+            /* Locate the span's line by counting line breaks
+               (LF, CRLF, or CR, matching the lexer). The span
+               offset is authoritative when it lands on the
+               recorded line; the column is the fallback for
+               spans a macro expansion relocated. */
+            size_t at = 0;
+            size_t current = 1;
+            size_t line_start = 0;
+            size_t line_end;
+            size_t span_start;
+            size_t span_end;
+            size_t window_start;
+            size_t window_end;
+            size_t caret_col;
+            size_t caret_count;
+            size_t j;
+            while (current < diag->span.line && at < source->length) {
+                char c = source->text[at];
+                if (c == '\r' || c == '\n') {
+                    if (c == '\r' && at + 1 < source->length &&
+                        source->text[at + 1] == '\n') {
+                        at++;
+                    }
+                    at++;
+                    current++;
+                    line_start = at;
+                } else {
+                    at++;
+                }
+            }
+            if (current == diag->span.line) {
+                line_end = line_start;
+                while (line_end < source->length &&
+                       source->text[line_end] != '\r' &&
+                       source->text[line_end] != '\n') {
+                    line_end++;
+                }
+                if (diag->span.offset >= line_start &&
+                    diag->span.offset <= line_end) {
+                    span_start = diag->span.offset;
+                } else if (diag->span.column >= 1 &&
+                           line_start + diag->span.column - 1 <=
+                               line_end) {
+                    span_start =
+                        line_start + diag->span.column - 1;
+                } else {
+                    span_start = line_end;
+                }
+                span_end = span_start + diag->span.length;
+                if (span_end > line_end || span_end < span_start) {
+                    span_end = line_end;
+                }
+                /* A hostile or generated line is windowed
+                   around the span instead of dumped whole. */
+                window_start = line_start;
+                window_end = line_end;
+                if (line_end - line_start > 160) {
+                    window_start = span_start > line_start + 60
+                                       ? span_start - 60
+                                       : line_start;
+                    window_end = window_start + 160;
+                    if (window_end > line_end) {
+                        window_start = line_start;
+                window_end = line_end;
+                    }
+                }
+                fprintf(out, "%*s |\n", (int)gutter, "");
+                fprintf(out, "%zu | ", diag->span.line);
+                if (window_start > line_start) {
+                    fputs("...", out);
+                }
+                diag_print_line(out, source->text, window_start,
+                                window_end);
+                if (window_end < line_end) {
+                    fputs("...", out);
+                }
+                fputc('\n', out);
+                caret_col =
+                    (window_start > line_start ? 3 : 0) +
+                    diag_visual_width(source->text, window_start,
+                                      span_start);
+                caret_count = diag_visual_width(
+                    source->text, span_start, span_end);
+                if (caret_count == 0) {
+                    caret_count = 1;
+                }
+                fprintf(out, "%*s | ", (int)gutter, "");
+                for (j = 0; j < caret_col; j++) {
+                    fputc(' ', out);
+                }
+                for (j = 0; j < caret_count; j++) {
+                    fputc('^', out);
+                }
+                if (diag->label != NULL) {
+                    fprintf(out, " %s", diag->label);
+                }
+                fputc('\n', out);
+            }
+        }
+        if (diag->help != NULL) {
+            fprintf(out, "%*s = help: %s\n", (int)gutter, "",
+                    diag->help);
+        }
     }
 }
 

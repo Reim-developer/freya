@@ -1,5 +1,5 @@
 // Result combinators beyond the core methods, written in Freya.
-// Import with: import "std/result.frey" as result
+// Import with: import "std/result" as result
 
 pub function map_err<T, E, F>(value: Result<T, E>, f: fn(E) -> F) -> Result<T, F>:
 	match value:

@@ -22,6 +22,7 @@
 #include "mbedtls/entropy.h"
 #include "mbedtls/error.h"
 #include "mbedtls/net_sockets.h"
+#include "mbedtls/pk.h"
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
 #if defined(_MSC_VER)
@@ -125,6 +126,8 @@ struct FreyaHttpTls {
     mbedtls_entropy_context entropy;
     mbedtls_ctr_drbg_context drbg;
     mbedtls_x509_crt chain;
+    mbedtls_x509_crt client_cert;
+    mbedtls_pk_context client_key;
     mbedtls_ssl_config config;
     mbedtls_ssl_context ssl;
     Conn *conn;
@@ -140,15 +143,38 @@ static int tls_bio_send(void *context, const unsigned char *data,
         length = 65536;
     }
     if (tls->through_proxy) {
-        int sent = freya_http_tls_send_all(tls->conn->tls,
-                                           (const char *)data,
-                                           length);
-        return sent ? (int)length : MBEDTLS_ERR_NET_SEND_FAILED;
+        if (tls->conn->nonblocking) {
+            int sent = freya_http_tls_send_some(
+                tls->conn->tls, (const char *)data, length);
+            return sent == -2 ? MBEDTLS_ERR_SSL_WANT_WRITE : sent;
+        }
+        {
+            int sent = freya_http_tls_send_all(tls->conn->tls,
+                                               (const char *)data,
+                                               length);
+            return sent ? (int)length
+                        : MBEDTLS_ERR_NET_SEND_FAILED;
+        }
     }
     {
-        int sent = freya_net_send(tls->conn->sock,
-                                  (const char *)data, length);
+        int sent;
+        if (!freya_http_conn_arm_timeout(tls->conn)) {
+            return MBEDTLS_ERR_NET_SEND_FAILED;
+        }
+        sent = freya_net_send(tls->conn->sock,
+                              (const char *)data, length);
+        if (sent < 0 && tls->conn->nonblocking &&
+            freya_net_last_would_block()) {
+            return MBEDTLS_ERR_SSL_WANT_WRITE;
+        }
         if (sent < 0) {
+            if (tls->conn->timed_out == 0 &&
+                freya_http_deadline_passed(&tls->conn->timing)) {
+                tls->conn->timed_out = 2;
+            } else if (tls->conn->timed_out == 0 &&
+                       freya_net_last_timed_out()) {
+                tls->conn->timed_out = 1;
+            }
             return MBEDTLS_ERR_NET_SEND_FAILED;
         }
         return sent;
@@ -168,9 +194,30 @@ static int tls_bio_recv(void *context, unsigned char *data,
         conn->pending_at += take;
         got = (int)take;
     } else if (tls->through_proxy) {
-        got = freya_http_tls_recv(conn->tls, (char *)data, length);
+        got = conn->nonblocking
+                  ? freya_http_tls_recv_some(conn->tls,
+                                             (char *)data, length)
+                  : freya_http_tls_recv(conn->tls, (char *)data,
+                                        length);
+        if (got == -2) {
+            return MBEDTLS_ERR_SSL_WANT_READ;
+        }
     } else {
+        if (!freya_http_conn_arm_timeout(conn)) {
+            return MBEDTLS_ERR_NET_RECV_FAILED;
+        }
         got = freya_net_recv(conn->sock, (char *)data, length);
+        if (got < 0 && conn->nonblocking &&
+            freya_net_last_would_block()) {
+            return MBEDTLS_ERR_SSL_WANT_READ;
+        }
+        if (got < 0 && conn->timed_out == 0) {
+            if (freya_http_deadline_passed(&conn->timing)) {
+                conn->timed_out = 2;
+            } else if (freya_net_last_timed_out()) {
+                conn->timed_out = 1;
+            }
+        }
     }
     if (got < 0) {
         return MBEDTLS_ERR_NET_RECV_FAILED;
@@ -188,8 +235,10 @@ static char *tls_error(const char *what, int code) {
 
 FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
                                      const char *ca_pem,
+                                     const char **alpn,
+                                     const char *client_cert_pem,
+                                     const char *client_key_pem,
                                      char **error_out) {
-    static const char *alpn[] = {"http/1.1", NULL};
     FreyaHttpTls *tls =
         (FreyaHttpTls *)calloc(1, sizeof *tls);
     int code;
@@ -200,6 +249,8 @@ FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
     mbedtls_entropy_init(&tls->entropy);
     mbedtls_ctr_drbg_init(&tls->drbg);
     mbedtls_x509_crt_init(&tls->chain);
+    mbedtls_x509_crt_init(&tls->client_cert);
+    mbedtls_pk_init(&tls->client_key);
     mbedtls_ssl_config_init(&tls->config);
     mbedtls_ssl_init(&tls->ssl);
 
@@ -235,7 +286,40 @@ FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
                          &tls->drbg);
     mbedtls_ssl_conf_min_tls_version(&tls->config,
                                      MBEDTLS_SSL_VERSION_TLS1_2);
-    mbedtls_ssl_conf_alpn_protocols(&tls->config, alpn);
+    if (alpn != NULL) {
+        code = mbedtls_ssl_conf_alpn_protocols(&tls->config, alpn);
+        if (code != 0) {
+            *error_out = tls_error("https setup failed", code);
+            goto fail;
+        }
+    }
+    if (client_cert_pem != NULL && client_cert_pem[0] != '\0') {
+        if (mbedtls_x509_crt_parse(
+                &tls->client_cert,
+                (const unsigned char *)client_cert_pem,
+                strlen(client_cert_pem) + 1) != 0) {
+            *error_out = freya_http_dup_error(
+                "client certificate did not parse");
+            goto fail;
+        }
+        if (mbedtls_pk_parse_key(
+                &tls->client_key,
+                (const unsigned char *)client_key_pem,
+                strlen(client_key_pem) + 1, NULL, 0,
+                mbedtls_ctr_drbg_random, &tls->drbg) != 0) {
+            *error_out =
+                freya_http_dup_error("client key did not parse");
+            goto fail;
+        }
+        code = mbedtls_ssl_conf_own_cert(&tls->config,
+                                         &tls->client_cert,
+                                         &tls->client_key);
+        if (code != 0) {
+            *error_out = tls_error(
+                "client certificate and key do not match", code);
+            goto fail;
+        }
+    }
     code = mbedtls_ssl_setup(&tls->ssl, &tls->config);
     if (code != 0) {
         *error_out = tls_error("https setup failed", code);
@@ -273,6 +357,9 @@ FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
                          "https certificate verification failed: %s",
                          verify);
                 *error_out = freya_http_dup_error(buffer);
+            } else if (conn->timed_out != 0) {
+                *error_out = freya_http_dup_error(
+                    freya_http_timeout_message(conn->timed_out));
             } else {
                 *error_out = tls_error("https handshake failed",
                                        code);
@@ -290,6 +377,32 @@ FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
 fail:
     freya_http_tls_free(tls);
     return NULL;
+}
+
+int freya_http_tls_send_some(FreyaHttpTls *tls, const char *data,
+                             size_t length) {
+    int code = mbedtls_ssl_write(&tls->ssl,
+                                 (const unsigned char *)data,
+                                 length);
+    if (code == MBEDTLS_ERR_SSL_WANT_READ ||
+        code == MBEDTLS_ERR_SSL_WANT_WRITE) {
+        return -2;
+    }
+    return code < 0 ? -1 : code;
+}
+
+int freya_http_tls_recv_some(FreyaHttpTls *tls, char *data,
+                             size_t length) {
+    int code = mbedtls_ssl_read(&tls->ssl, (unsigned char *)data,
+                                length);
+    if (code == MBEDTLS_ERR_SSL_WANT_READ ||
+        code == MBEDTLS_ERR_SSL_WANT_WRITE) {
+        return -2;
+    }
+    if (code == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY) {
+        return 0;
+    }
+    return code < 0 ? -1 : code;
 }
 
 int freya_http_tls_send_all(FreyaHttpTls *tls, const char *data,
@@ -339,8 +452,14 @@ void freya_http_tls_free(FreyaHttpTls *tls) {
     }
     mbedtls_ssl_free(&tls->ssl);
     mbedtls_ssl_config_free(&tls->config);
+    mbedtls_pk_free(&tls->client_key);
+    mbedtls_x509_crt_free(&tls->client_cert);
     mbedtls_x509_crt_free(&tls->chain);
     mbedtls_ctr_drbg_free(&tls->drbg);
     mbedtls_entropy_free(&tls->entropy);
     free(tls);
+}
+
+const char *freya_http_tls_alpn(FreyaHttpTls *tls) {
+    return mbedtls_ssl_get_alpn_protocol(&tls->ssl);
 }

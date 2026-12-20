@@ -52,7 +52,7 @@ void test_regression_038_no_proxy_ipv6_cidr(void) {
                  "\tstd.env_set(\"no_proxy\", \"%s\")\n"
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://127.0.0.1:%d/\", [], \"\", 10, false, "
-                 "\"\", \"\", \"\", \"\", true)"
+                 "\"\", \"\", \"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
                  ".unwrap_or(\"ERR\"))\n"
                  "\tstd.env_set(\"HTTP_PROXY\", \"\")\n"
                  "\tstd.env_set(\"http_proxy\", \"\")\n"

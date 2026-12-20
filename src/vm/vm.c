@@ -76,6 +76,74 @@ void freya_vm_runtime_error_at(FreyaVm *vm, const FreyaCompiledFunction *functio
     vm->failed = 1;
 }
 
+
+static void defer_push(FreyaVm *vm, FreyaValue closure) {
+    if (vm->defer_count == vm->defer_capacity) {
+        vm->defer_capacity =
+            vm->defer_capacity == 0 ? 8 : vm->defer_capacity * 2;
+        vm->defers = (FreyaValue *)freya_vm_xrealloc(
+            vm->defers, vm->defer_capacity * sizeof *vm->defers);
+    }
+    vm->defers[vm->defer_count++] = closure;
+}
+
+void freya_vm_defer_run(FreyaVm *vm, size_t count, FreyaSpan span) {
+    int had_failure = vm->failed;
+    size_t diags_before = vm->diags->items.count;
+    FreyaValue preserved = freya_value_void();
+    int have_preserved = vm->stack_count > 0;
+    if (count > vm->defer_count) {
+        count = vm->defer_count;
+    }
+    if (have_preserved) {
+        preserved = freya_vm_pop(vm);
+    }
+    while (count > 0) {
+        FreyaValue closure = vm->defers[--vm->defer_count];
+        size_t stop = vm->frame_count;
+        count--;
+        if (had_failure) {
+            /* Cleanup runs during unwind, but its own failure
+               never replaces the original diagnostic. */
+            vm->failed = 0;
+        }
+        freya_vm_push(vm, closure);
+        freya_vm_call_value(vm, 0, span);
+        freya_vm_execute(vm, stop);
+        if (vm->stack_count > 0 && vm->frame_count == stop) {
+            freya_value_release(freya_vm_pop(vm));
+        }
+        if (had_failure) {
+            vm->failed = 1;
+            vm->diags->items.count = diags_before;
+        } else if (vm->failed) {
+            /* First cleanup failure propagates; remaining
+               cleanups still run, suppressed like unwind. */
+            had_failure = 1;
+            diags_before = vm->diags->items.count;
+        }
+        if (vm->exited) {
+            break;
+        }
+    }
+    if (have_preserved) {
+        freya_vm_push(vm, preserved);
+    }
+}
+
+void freya_vm_defer_run_all(FreyaVm *vm) {
+    FreyaSpan span = freya_span_make(0, 0, 0, 0);
+    if (vm->frame_count > 0) {
+        const FreyaChunk *chunk =
+            &vm->frames[vm->frame_count - 1].function->chunk;
+        size_t ip = vm->frames[vm->frame_count - 1].ip;
+        if (ip > 0 && ip <= chunk->count) {
+            span = chunk->spans[ip - 1];
+        }
+    }
+    freya_vm_defer_run(vm, vm->defer_count, span);
+}
+
 uint16_t freya_vm_read_u16(const FreyaChunk *chunk, size_t *ip) {
     uint16_t value = (uint16_t)(chunk->code[*ip] |
                                 ((uint16_t)chunk->code[*ip + 1] << 8));
@@ -870,6 +938,13 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                 vm->yield_value = freya_vm_pop(vm);
                 vm->suspended = 1;
             }
+            break;
+        case FREYA_OPCODE_DEFER_PUSH:
+            defer_push(vm, freya_vm_pop(vm));
+            break;
+        case FREYA_OPCODE_DEFER_RUN:
+            freya_vm_defer_run(
+                vm, freya_vm_read_u16(chunk, &frame->ip), span);
             break;
         case FREYA_OPCODE_COUNT:
         default:

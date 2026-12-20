@@ -441,8 +441,8 @@ static FreyaValue hex_value(const unsigned char *bytes,
 void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                        size_t enum_index, FreyaSpan span) {
     /* Sized for the widest std signature, std.http_request
-       with its eleven explicit policy arguments. */
-    FreyaValue args[11];
+       with its twenty explicit policy arguments. */
+    FreyaValue args[20];
     size_t i;
     for (i = argc; i > 0; i--) {
         args[i - 1] = freya_vm_pop(vm);
@@ -1050,7 +1050,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_ASYNC_HTTP_REQUEST_FULL: {
         /* Aux is the argument list itself: [url, ca_pem] for
            the legacy GET forms (an empty ca_pem means system
-           roots), or the eleven http_request arguments, plus
+           roots), or the twenty http_request arguments, plus
            a trailing full-result flag for
            async_http_request_full. The fetch runs on a worker
            thread (vm_async.c), so the event loop never blocks

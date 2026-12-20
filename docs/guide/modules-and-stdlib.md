@@ -25,7 +25,7 @@ end
 Then `main.frey`, in the same directory:
 
 ```freya run group=guide-modules file=main.frey
-import "math.frey" as math
+import "math" as math
 
 use math.add as sum
 
@@ -43,10 +43,13 @@ end
 `use math.add as sum` binds one imported declaration under a local
 name. `pub use` also re-exports it, so importers reach it through
 this module; re-exporting a private declaration is an error, because
-visibility never widens. Import paths are relative to the importing
-file and must end in `.frey`. Import cycles are an error naming the
-cycle. Each file is loaded and checked once, however many modules
-import it. The exact rules are in
+visibility never widens. An import names a module, not a file:
+`import "math" as math` and `import "std/strings" as strings`,
+with no extension to write and no typed companion to know about;
+the loader merges a module's Freya implementation with the typed
+declaration of its native surface. Import cycles are an error
+naming the cycle. Each module is loaded and checked once, however
+many modules import it. The exact rules are in
 [Modules](../reference/modules.md).
 
 ## The native std namespace
@@ -88,11 +91,11 @@ Everything else is written in Freya and ships as source modules in
 the `std/` directory, imported with a `std/` path:
 
 ```freya run
-import "std/collections.frey" as collections
-import "std/strings.frey" as strings
-import "std/math.frey" as math
-import "std/iter.frey" as iter
-import "std/path.frey" as path
+import "std/collections" as collections
+import "std/strings" as strings
+import "std/math" as math
+import "std/iter" as iter
+import "std/path" as path
 
 function main() -> void:
     var heap: collections.Heap<int> = collections.heap_new<int>()
@@ -128,7 +131,7 @@ enum. Parsing returns a `Result`; stringifying is compact and
 preserves object insertion order.
 
 ```freya run
-import "std/json.frey" as json
+import "std/json" as json
 
 function main() -> void:
     let text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"

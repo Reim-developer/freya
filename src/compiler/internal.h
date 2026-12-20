@@ -31,6 +31,7 @@ typedef struct {
     size_t continue_target; /* SIZE_MAX when not yet known */
     size_t locals_mark;     /* locals declared before the loop body */
     size_t break_locals_mark; /* locals released by break */
+    size_t defer_mark; /* defers registered before the loop body */
 } Loop;
 
 typedef struct {
@@ -55,6 +56,7 @@ typedef struct {
     int current_is_method;
     size_t loop_count;
     size_t loop_capacity;
+    size_t defer_depth; /* cleanups registered in this function */
     int failed;
 } Compiler;
 

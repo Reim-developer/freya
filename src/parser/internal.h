@@ -26,7 +26,17 @@ typedef struct {
     size_t count;
     size_t pos;
     FreyaDiagList *diags;
-    int failed;
+    int failed; /* sticky: any syntax error in this parse */
+    /* Error recovery state. suppress is set by the first
+       diagnostic of a construct and cleared only at a
+       synchronization point (statement line, declaration
+       member line, or next top-level item), so one mistake
+       reports once and the next construct reports its own.
+       error_count caps the run; past the cap diagnostics are
+       suppressed and one note says so. */
+    int suppress;
+    int cap_reported;
+    size_t error_count;
     int depth;
     int pending_gt; /* second '>' of a '>>' split in type arguments */
     int no_struct_literal; /* match scrutinee: { opens the arms */
@@ -76,6 +86,20 @@ static inline void skip_newlines(Parser *parser) {
 /* Diagnostics and node constructors (parser.c). */
 void freya_parser_error_at(Parser *parser, FreyaSpan span,
                            const char *message);
+/* Claims the diagnostic slot for one syntax error: returns 1
+   when the caller should add its diagnostic, 0 when an
+   earlier error in the same construct (or the error cap)
+   suppresses it. Sets failed and suppress either way. */
+int freya_parser_report_error(Parser *parser);
+/* Synchronization points. synchronize_line skips to the next
+   newline (consuming it) or to end/elif/else/EOF, then
+   clears suppress unless EOF was reached, so a missing 'end'
+   at EOF does not cascade. synchronize_item skips to the
+   next top-level declaration starter. Both always make
+   progress or stop at a token the caller consumes. */
+void freya_parser_synchronize_line(Parser *parser);
+void freya_parser_synchronize_member(Parser *parser);
+void freya_parser_synchronize_item(Parser *parser);
 const FreyaToken *freya_parser_expect(Parser *parser,
                                       FreyaTokenKind kind,
                                       const char *what);

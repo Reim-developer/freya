@@ -6,7 +6,7 @@ the generator is not cryptographic. The native primitives are in
 [The native std namespace](native.md#functions).
 
 ```text
-import "std/random.frey" as random
+import "std/random" as random
 ```
 
 | Function | Semantics |
@@ -17,7 +17,7 @@ import "std/random.frey" as random
 | `boolean() -> bool` | A uniformly chosen boolean. |
 
 ```freya run
-import "std/random.frey" as random
+import "std/random" as random
 
 function main() -> void:
     std.random_seed(42)

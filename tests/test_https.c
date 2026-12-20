@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -40,6 +41,14 @@ typedef int TestSocket;
 #include "mbedtls/pk.h"
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
+#include <brotli/encode.h>
+#if defined(_WIN32)
+/* nghttp2.h uses ssize_t, which MSVC does not provide. */
+#include <stddef.h>
+typedef ptrdiff_t ssize_t;
+#endif
+#include <nghttp2/nghttp2.h>
+#include <zlib.h>
 #if defined(_MSC_VER)
 #pragma warning(pop)
 #endif
@@ -145,6 +154,176 @@ static const char TEST_SERVER_KEY[] =
     "D/pFHUUQifCAueYIsrVz8vI=\n"
     "-----END PRIVATE KEY-----\n";
 
+
+/* Test-only mTLS material: a CA, a localhost server cert,
+   a client cert signed by the CA, and a self-signed client
+   cert the server must reject. The keys protect nothing. */
+static const char TEST_MTLS_CA_PEM[] =
+    "-----BEGIN CERTIFICATE-----\n"
+    "MIIDGzCCAgOgAwIBAgIUYwwoCpTZWRkU+NkfCpCPxxlkCfUwDQYJKoZIhvcNAQEL\n"
+    "BQAwHTEbMBkGA1UEAwwSRnJleWEgbVRMUyBUZXN0IENBMB4XDTI2MTIyMDEwNDEy\n"
+    "MVoXDTM2MTIxNzEwNDEyMVowHTEbMBkGA1UEAwwSRnJleWEgbVRMUyBUZXN0IENB\n"
+    "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApwTQ7ltdecZyYaGeU7vD\n"
+    "LqNQZTGRV5HKoPeBrA0emD3bvGprHbaVJc8fo0HoXAIF0GTPlSef3N0wXE7ZKYwg\n"
+    "Qnf5UDA7GUICN2d8ezlCK6Yg+itph6DQ1C+xKMq5IIrzd99Z651/KKDJbUnViCOe\n"
+    "Mq9yd/Dah8zy6/jbQqr4YupG8AzsxjhFWZhwhhnsM8K3EFVsgpmhJPS/RusPmwUj\n"
+    "Sx6UejpWzELNbdGNpvZrADXqy4p0vFAPGiReIDtk46OUYOVJpnVShVMHkJ5hh+BQ\n"
+    "rkm49NgEgQsxeijF5r7OfFl2yUe4whGnKgy02LUPLgDoN3dApycRsiTjmkkVS/BE\n"
+    "bQIDAQABo1MwUTAdBgNVHQ4EFgQUzzmRGWwsbhqcnpTcB5DrlxX6g00wHwYDVR0j\n"
+    "BBgwFoAUzzmRGWwsbhqcnpTcB5DrlxX6g00wDwYDVR0TAQH/BAUwAwEB/zANBgkq\n"
+    "hkiG9w0BAQsFAAOCAQEASJB26VnPnlPey5DLy4+cZFIO+4LQ5FJyJU3QzDvw0OG4\n"
+    "eYH4XIBAKOzdwkVRArb6habIPSZkyghgnGAVff8SLPXUI0/euXAAE555q+D/DqXw\n"
+    "x1yCtxZFy2KRyUBqCsCjmavokn5hjpKHzXZLb0Q8vDL8LZZl7wCVu36qVFZIaQGF\n"
+    "0hGFCjECg25tMmRaAZ0wloqtLCF9amKuVVh8icrJag7KlBxFUhRMTAUEXpYxbUsR\n"
+    "HxTg7ay4ZlkG51aCh6m38OsNtPzq0foW4GWObE5Bc7fyR0Z0j9ilpTcZ3G7jqWqK\n"
+    "CarZNJOyJpLrDJpMXEGZVHYr+TkFk4lZS4uWqegv8w==\n"
+    "-----END CERTIFICATE-----\n";
+static const char TEST_MTLS_SERVER_PEM[] =
+    "-----BEGIN CERTIFICATE-----\n"
+    "MIIDHTCCAgWgAwIBAgIUaNx51IitNQjfHbvV5BF5bHFeVOUwDQYJKoZIhvcNAQEL\n"
+    "BQAwHTEbMBkGA1UEAwwSRnJleWEgbVRMUyBUZXN0IENBMB4XDTI2MTIyMDEwNDEy\n"
+    "MloXDTM2MTIxNzEwNDEyMlowFDESMBAGA1UEAwwJbG9jYWxob3N0MIIBIjANBgkq\n"
+    "hkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAstTZxL7A95imJu39DtgDXlDkSGzU5DEh\n"
+    "Fem5RUVL3nJ8w3BKvLy85AooA1NuXoJ3x+3hs2CE2SafV194QnobO/70RymEJN8M\n"
+    "BBrwT1PZ14SZAXy5iD/1LbZ9SnPn9NEDFJFUD3kzoqd9Uhvf2RYBMA9/0iDbCQCu\n"
+    "k7JnUnHoP80xtM52H2U+Dl5WY6fR5gn8T4DbA42xeTMdtoh6ZsEebJi+9PxJpswM\n"
+    "4JNblZ+UFt1FawjNR+CHqh5+cjy6g7dDGzIIqIC+Tk4lF+raWeu/9tg7X8o9l1aM\n"
+    "8iM98RAmw5dIpxF0VatBERhbBGpfbR9OrKQdnT3kbhEewdP5vgiv8wIDAQABo14w\n"
+    "XDAaBgNVHREEEzARgglsb2NhbGhvc3SHBH8AAAEwHQYDVR0OBBYEFFLAgRA/ewZe\n"
+    "h/nW8343s075Ak3SMB8GA1UdIwQYMBaAFM85kRlsLG4anJ6U3AeQ65cV+oNNMA0G\n"
+    "CSqGSIb3DQEBCwUAA4IBAQCiQljFCbPz/1wRONVRaZ4KWxOIuq3CYRDiARg6FqW8\n"
+    "E+JDt32qeY4UPhS0asEWrmb66BDvDdBbd8wECFi8FrCbuPGpetBk6XSI/SLOw4Ng\n"
+    "12lF/dMwgyIgFTFhLCsw4+A9ghYioIhB0vTv2v85/zqQ0XkL0AU2zQRnKVO3qsrk\n"
+    "tJ8jH49HKL+mcDuDFyIx7Dh6bkG1AkdAqjvuvbn5D5G9VL+QhO+26BUxx4FIDzL+\n"
+    "E7spFxgYE3Z6tBicVG1jOgcGfBdr4AdnkoodPN6Zg3R80ahfcGmiNt3X1J+Ud3O5\n"
+    "mC6Fdi+lBrg/tPFC3g+1/+VuGSLJuRqm7hFZ0vxlVTOl\n"
+    "-----END CERTIFICATE-----\n";
+static const char TEST_MTLS_SERVER_KEY[] =
+    "-----BEGIN PRIVATE KEY-----\n"
+    "MIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQCy1NnEvsD3mKYm\n"
+    "7f0O2ANeUORIbNTkMSEV6blFRUvecnzDcEq8vLzkCigDU25egnfH7eGzYITZJp9X\n"
+    "X3hCehs7/vRHKYQk3wwEGvBPU9nXhJkBfLmIP/Uttn1Kc+f00QMUkVQPeTOip31S\n"
+    "G9/ZFgEwD3/SINsJAK6TsmdSceg/zTG0znYfZT4OXlZjp9HmCfxPgNsDjbF5Mx22\n"
+    "iHpmwR5smL70/EmmzAzgk1uVn5QW3UVrCM1H4IeqHn5yPLqDt0MbMgiogL5OTiUX\n"
+    "6tpZ67/22Dtfyj2XVozyIz3xECbDl0inEXRVq0ERGFsEal9tH06spB2dPeRuER7B\n"
+    "0/m+CK/zAgMBAAECggEATPINozxqXf5120FCRa1HQcEvgEQnk+nZsQqIN5h57QQ4\n"
+    "z4TU+4GACuSd09SFpC+h50ng96P7dU3LeLYw0fWlGzr3k1j3LUA1dNy8cn2DOVqp\n"
+    "1Px7/fZ7AYjIPw1BDFMUbribQS8muwEzCG3K8qanqyy4FEsjw6th8lXsZApz4mMp\n"
+    "GTQzDGnpLk1PiMJZV1S/5L9/e6pNHvZcGXvaKXIXbDElh4q37ug86cqpv5ofT5zt\n"
+    "mLNFEmpfvVCz+3obxpJxSosF+wtlaVMSn5Gj1R/Yb7o+eDMiLSPBStKyJUl2aUn5\n"
+    "ViLhrGXJKFjR+VwMlPW/OTmi4K9Dny2nog2L/O9bPQKBgQDdSwJkmURwV6IUli0h\n"
+    "b8TaShW7y9bvSO8gr0WMbKaB1oI06QK5EifudMcH3sM9ohGztG9ypxpOSwsAeEe0\n"
+    "s7DhV9ijphuWOPJJ+sGki9G0LAdJFIlwl0TeQ334Cx763gBxU1WbSh4RICZMBK9F\n"
+    "YI0+4uwT4IxhY0wDaBUZYuh3BQKBgQDO4P6/MvgvfeiaOgEyBi1RZbcNacilJzJD\n"
+    "FqsICeOf2PEEC+QSV831bnB2GerXZokFm7Ne2jW9CP1kb9vWL2bRyGTcSVzlQlfI\n"
+    "4OLuDQAgW+JoO7SMVzpRfaBZJjnWqBMJ0hhsSWdX0mM0nTOkXCP+B9p4yprbtleK\n"
+    "SIt1v1FMlwKBgB0uQPiHBXFS/Pp9+yGHnYuzbT5AWO1gzreepSspQKOqZ60WdNd2\n"
+    "v3FAUOaGx3QfJPpvdqrFwkBEwQSk17/KWi686MJbqxOaGskKmfJaxaJek+9dF+qS\n"
+    "5+/vMnM89C7ci25mMMmzcleLx8EKdRpO6xE51yuf1qMY9vMUDIQ2eLUJAoGAbZfn\n"
+    "nCZGL/KFbF5aD8QR8dLufB6T+lmfWMcDZ8jFWwKz+y7JbaYyJ1iQHyBvthhNcjkf\n"
+    "dpomabP/eFuBnB+UWoHMXJ5IpfLVSkdIME+Wx42ljQ5EASycalsgvNlxPnPfUg6I\n"
+    "faUNKAr+HvtARkvBjWtfoynBi683BLyVlJT7XpUCgYBmoDunnffbFvx/YeLiybbC\n"
+    "w7Nghixg2RKxte39nlTK4X9RHJ1aQOA/cdvRJDnyAneqynqOYEkdzWYxJPok1WdH\n"
+    "I9oPh2X1yOqLvka2LyXcEQFad+uRPcqQoaaQn4Ehg/iXLzrVRRzHGKPpfUOzI9IW\n"
+    "bGVS/LJoWHC2ycFupBNR0g==\n"
+    "-----END PRIVATE KEY-----\n";
+static const char TEST_MTLS_CLIENT_PEM[] =
+    "-----BEGIN CERTIFICATE-----\n"
+    "MIICuzCCAaMCFGjcedSIrTUI3x271eQReWxxXlTmMA0GCSqGSIb3DQEBCwUAMB0x\n"
+    "GzAZBgNVBAMMEkZyZXlhIG1UTFMgVGVzdCBDQTAeFw0yNjEyMjAxMDQxMjJaFw0z\n"
+    "NjEyMTcxMDQxMjJaMBcxFTATBgNVBAMMDGZyZXlhLWNsaWVudDCCASIwDQYJKoZI\n"
+    "hvcNAQEBBQADggEPADCCAQoCggEBAKPEaDxdmVv71TOOdY6nkzvwuOEqFpUSqEtv\n"
+    "aoiZ+AMgGncgo+rbeN0RGNvQrWRdn+53bbxGU4BE3PM7iwHK1K4MAO3gaceFODSJ\n"
+    "ve0mwSJ43B1gZpbVH2l3cbqDkzoaYA5BKNHQDzNM1WiPS5ynDXgUf9zluj7M5a5C\n"
+    "9fLnDOtX0dqqLYOu/PPh3wjimAoKW1/H2ih/el/pKS9oh6f8qSyG+Gwh7A3iXx/p\n"
+    "tw/GvypF68csIFeEtv7+mso/znTsgYc/atn987JLfPalRz1iDGz4BumoE91j3eiK\n"
+    "EWlW6isRhhgfMNEcuOWtADu4yEh1y8CkgZAgIXnfeDsX/a9fshECAwEAATANBgkq\n"
+    "hkiG9w0BAQsFAAOCAQEAOya0psknXvz/ji4oIcVvOBxbQy4VvLm3xM8eVfmK2Tzj\n"
+    "XQgBqqFIVB4zmLEgOWfxKukenIQNPqZKq7FjbSj14xH6nURUxbV0Z0ceL5XziHx7\n"
+    "hNFURwwQobWBCMNQMbJxmVD6GgrvOnGDPwwv7DNophTdKiO6iSsWyIyJ287SD59D\n"
+    "PVzBa5lNCBtmn8iUo+RQ2U+f5WE6AZnAPeW9Rq/tzcHk8D5oMH2e+yIkAS90q9MF\n"
+    "ifue6ptbAfgYmhNlUAM8sZO+wQwq8VNNu8wHuyZGVZ+dmI/tHkJJggAW+3cLyOXv\n"
+    "YrM3KqlhLGxNp/atc3hMmU2jL7W05b+JPil6C1dz6g==\n"
+    "-----END CERTIFICATE-----\n";
+static const char TEST_MTLS_CLIENT_KEY[] =
+    "-----BEGIN PRIVATE KEY-----\n"
+    "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCjxGg8XZlb+9Uz\n"
+    "jnWOp5M78LjhKhaVEqhLb2qImfgDIBp3IKPq23jdERjb0K1kXZ/ud228RlOARNzz\n"
+    "O4sBytSuDADt4GnHhTg0ib3tJsEieNwdYGaW1R9pd3G6g5M6GmAOQSjR0A8zTNVo\n"
+    "j0ucpw14FH/c5bo+zOWuQvXy5wzrV9Haqi2Drvzz4d8I4pgKCltfx9oof3pf6Skv\n"
+    "aIen/KkshvhsIewN4l8f6bcPxr8qRevHLCBXhLb+/prKP8507IGHP2rZ/fOyS3z2\n"
+    "pUc9Ygxs+AbpqBPdY93oihFpVuorEYYYHzDRHLjlrQA7uMhIdcvApIGQICF533g7\n"
+    "F/2vX7IRAgMBAAECggEAC/VQDTRieeqCL3EUGXYYFLTnsx1hJ8KEgnmgxFfF2eiS\n"
+    "ticugPxEr5PLhmWO+7iwcHfNDgXum/urTKGI7XkTnZ/nw3bzEmwiZge21CXTzYIY\n"
+    "xJZg91uZnxhnOBDag9AgOno8klGIgpz2KlvoUAiMvbt1eLpXprVMgjSGhBWmBls1\n"
+    "4xDQycMi/d5qHlyv6yufwaDY4L8Nktd8oLwB4vbvFPs3KxLyEm2s7Xp0RmbCdMEp\n"
+    "OLuwnmJKAWA1AT+9OxOT3yiKsIbvRM4jkgL6cnz4xBy0mFj9+LnGFB9X8Ny1Ycyi\n"
+    "ucbOzsfW4blGQ1BqOdetXxwmlEMi9NqUwhpuTFr79wKBgQDM9nYDtrbhLI41VH5B\n"
+    "i7ZOzoocAWiXD8kRqLpqdR+en2e/0/aZCBrsEMe9Q96mPd7rw131/VBoFn9mGXKX\n"
+    "4OzeSwue/LKIRqlyy59P1f2shlrZQp5+dQKvU7ixMgZ5O0MtDTi9aNZHa1QGjO/t\n"
+    "QB81P7LJI/EA+OFgYlVxBcpYnwKBgQDMi+ZIULsw4c/TSDxPAwUsuyYf2y8M8AuU\n"
+    "BhIyVKe0S5Mi94trjoaRWxM5b7umk8gfEweFGkGN3OdkwhgbcHYhthhckIXR+/DD\n"
+    "oH7d/t4JBUSiFNTEXVi2prdSB2bJ+ofkxqpl8tiOVcaBxOUt1DZtDnbAjviTwlyB\n"
+    "dm0YuT4HTwKBgAxTQdOFWEgAKukQFKuSYDsq9mkquIRlAZ1bPSKLuoQKZ+3ELE8V\n"
+    "irDpbWl3PFtY2x/oVq0lN4Ga4LxeCWMStovDjYZZAc9qGGR71C+z2ZZXWf04oVlP\n"
+    "ZgLvEOsu6+68XpTF98SEGmafEKV4MjFdKsND+ldYHvUFAmCOaT7rrzhXAoGADptO\n"
+    "7osVUwBNHwFhjSLiE7epmUzFp17c9M0aL43sC+v5rd2Pjza2VVrznH5mIBcdi1qI\n"
+    "hvDBDahgvck+f3cgeHfQdYu8gqpDHzUu2huBL5O4uvpR11PzKdft72Wn6XSCj8vA\n"
+    "D1ewLzng2xN8ajFlUZRe1pFfHu4aPQR/9ewEifECgYEAty1tiH6vmahRfrrdKUzt\n"
+    "dYBvUY2cZclLQGVrjYNrYm2FnjnfoVEufc1PmHp79FAAoDGAGzbXOUcB89ijvsoG\n"
+    "wtKJ+a1/NvqihiCuAGJ+EaQR3G9LXptFXJ7i/hG9bnuvwVy/1ojJqFdvxwkgvJe0\n"
+    "wAV5R2wMqFqDo9iH83BfwLs=\n"
+    "-----END PRIVATE KEY-----\n";
+static const char TEST_MTLS_OTHER_PEM[] =
+    "-----BEGIN CERTIFICATE-----\n"
+    "MIIDDzCCAfegAwIBAgIUDvYcX+H+8JF3t9RlpMptSH4kvaMwDQYJKoZIhvcNAQEL\n"
+    "BQAwFzEVMBMGA1UEAwwMb3RoZXItY2xpZW50MB4XDTI2MTIyMDEwNDEyM1oXDTM2\n"
+    "MTIxNzEwNDEyM1owFzEVMBMGA1UEAwwMb3RoZXItY2xpZW50MIIBIjANBgkqhkiG\n"
+    "9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmLL0CeDL5p+T+inr0lAvJCXGoEImsJnYc9BY\n"
+    "pktRM1HXfwgjQkhObx8cl3+7x6YjLuILTIsioMXH6L9ufGLe7hkzw4BfLZjsv7Fj\n"
+    "rWLGwpAgPD2mMTGi/uwYWpcefnDkpDXSeItNrCxJqKCNimY6xTiIZD1bf0yB9qbu\n"
+    "PP+4//0GM+RReBscMAmZe3NKDFSFku342/H+kCAVpzTsdk3K6L6zFR/t+XLVNk0i\n"
+    "qbyy0Ug/xGYZQ3UbAqcidv4AX9egJO+cyld1nUXooDbKxlb/35uCxIK977oEmG6T\n"
+    "pLSYwmn3zSlw/4VYLllnUOPkf+BH3AUtwKl7SBxCb/NeSd7R2wIDAQABo1MwUTAd\n"
+    "BgNVHQ4EFgQUkl1VNYBwTkY7s3QyUuSKhML7XxkwHwYDVR0jBBgwFoAUkl1VNYBw\n"
+    "TkY7s3QyUuSKhML7XxkwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOC\n"
+    "AQEATJPLzBhbj2YL5k1QDmvOoB1eBne4UR/nd6Aq8xbIqA2h7MqvVU8cmDdKS7I+\n"
+    "BhE1Cs7FyAYX7/1iB55ZL2ROZyQuUK0P3wWCL47fiSRS9ARNQ140j3TJSl7K2Fww\n"
+    "/P0awluyMJO5olShMn7+mW2t2LCjLZY/ukBo71JIiRFLz47481G5kVf9eK+oQ9JW\n"
+    "BeUiU56bmjkRDd5V/pxRmQDfjYU2p3ReZv3DFxPvI9Rq/IXtO7Ns8uLH1Q2wlBoa\n"
+    "fGnIyFohAif/iRIVSbBzOvbFZHhPvy6sNoqiXiDUp7Pxs3vtb3ExPyeL1VhEM/2L\n"
+    "BEHGj1/OKT3BbKfpaXpg9b86EA==\n"
+    "-----END CERTIFICATE-----\n";
+static const char TEST_MTLS_OTHER_KEY[] =
+    "-----BEGIN PRIVATE KEY-----\n"
+    "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCYsvQJ4Mvmn5P6\n"
+    "KevSUC8kJcagQiawmdhz0FimS1EzUdd/CCNCSE5vHxyXf7vHpiMu4gtMiyKgxcfo\n"
+    "v258Yt7uGTPDgF8tmOy/sWOtYsbCkCA8PaYxMaL+7Bhalx5+cOSkNdJ4i02sLEmo\n"
+    "oI2KZjrFOIhkPVt/TIH2pu48/7j//QYz5FF4GxwwCZl7c0oMVIWS7fjb8f6QIBWn\n"
+    "NOx2TcrovrMVH+35ctU2TSKpvLLRSD/EZhlDdRsCpyJ2/gBf16Ak75zKV3WdReig\n"
+    "NsrGVv/fm4LEgr3vugSYbpOktJjCaffNKXD/hVguWWdQ4+R/4EfcBS3AqXtIHEJv\n"
+    "815J3tHbAgMBAAECggEAMko9tUMj5ECKK8nCsPFXlUAbuowO0frZHstvZtVHWO+L\n"
+    "WXsEob/OlSpZ8EtRPN+qlrY7omnwbaK1xCHH8Y9efGwwcCLHNe03i6qQeXoem9V7\n"
+    "yFtFcM44MFzxaGR81oe3xZ00RB8c5adwWukFtJ8Wm/2SbfEHQVWhN+qia9SMyUG5\n"
+    "jxm6bUACn28cb38/T2GbGkM8eb4b5ErHD0UXUYSbcGUCPTXUh0rdA378QhB+UwjO\n"
+    "Q1vazEVedEWR+02Cd0qOnCX25FmtsDOeaXe+APNM2/nstBU4XdA23fsHuS1VnIzu\n"
+    "uJgWCRCda058LpA9g12sZErSNIqNeh7lCUvoNXwAAQKBgQDLpSGkvkLnAz4cFK3L\n"
+    "ez+pdHL0ifvXYuBvriKSSo6YcZD9hYA8rEaxfx4OFEV6TGP+0RU4R2RmD5Od7kJ+\n"
+    "KXOHQK1Ngp9QIPZ/Ivfl/o6FNAiHCnxQgoCB0Ow2aqWDAPHq4PmSAmS/EtXT5qs8\n"
+    "1fPmCBa3p8HfVHWwNBQ9JoDoAQKBgQC/9NFdISVBhEIlLMDDqMq5oUB83C2wWiUi\n"
+    "uPmanUcb0tUOKEsI0dQ5jwAFMzQJmqFwcEEmWBoRcWpbuSFAfrqP/N/5AIx5oFnd\n"
+    "qcTIZsuKnpbdk6swqgoDRnFoLv4FIOSntaRn/Tz8mG5sKuFoPNzS6FdTwaYdUdHZ\n"
+    "TPCSCPBZ2wKBgAPXNW8592EL+pvk9/IifOzhOVnLUGibgMgabKR9q3rMiYN+hRCf\n"
+    "3yVx1EtHrpfD4Q7pOpE5J3eVS59q4u4mMfuXCK2xjPeh54Q2UJ6R0nZIqPCDDh0m\n"
+    "mO3Z1tqf4Ec8OVPIsmxCh0vjOw0oCIq5LkRkWqlUDJ/9o8qS8N7GXyABAoGBAJtA\n"
+    "2WzneAiLfiwvDCG0DXMiFtRmCJYP8uUokskY2ACK/0MaF8YkX+/F1xBdn4L9DAGy\n"
+    "6R6oNz1Qa+OP0nMljKMUtdnhNbzRkp2Tx9MGQS32orLH0rfjb4HCocrP5ygiuI1k\n"
+    "fnqU+ZSbfQQDkpgKUdhLjwXxI/emy4Fjl1el3y/tAoGAYQgH0PK/le63nMQVwWGT\n"
+    "WifInFQeNb8RZzIiKmTtrkhN0SKZLgEC94TfJDzEGbdh7OmPYGkGt51PTnjz4CNM\n"
+    "2BmzoaBxiWWDE4U8Dl7QWg6sS9fn97khTy1YPNMQl/L3khtLiIUx4ifTPQqUdqzm\n"
+    "2gUdf8I60X7WqcCF7yAFYb8=\n"
+    "-----END PRIVATE KEY-----\n";
+
 typedef struct {
     TestSocket listener;
     int port;
@@ -172,7 +351,33 @@ typedef struct {
     int socks_method_reply;
     int socks_auth_status;
     int socks_reply_code;
+    /* Timeout modes: delay before the plain response, or
+       trickle it one byte at a time so read inactivity
+       never fires but a total deadline must. */
+    int response_delay_ms;
+    int trickle;
+    /* Binary response for content-encoding tests: sent
+       verbatim instead of the scripted text response. */
+    const char *binary_response;
+    size_t binary_response_length;
+    /* mTLS mode: present the mTLS server cert and require a
+       client certificate signed by the mTLS CA. */
+    int require_client_cert;
+    /* HTTP/2 mode: nghttp2 server, h2c prior knowledge on a
+       plain socket or ALPN h2 inside TLS. */
+    int use_h2;
 } TestServer;
+
+static void test_sleep_ms(int ms) {
+#if defined(_WIN32)
+    Sleep((DWORD)ms);
+#else
+    struct timespec delay;
+    delay.tv_sec = ms / 1000;
+    delay.tv_nsec = (long)(ms % 1000) * 1000000L;
+    nanosleep(&delay, NULL);
+#endif
+}
 
 static void capture_request(TestServer *server, const char *data,
                             size_t length) {
@@ -319,10 +524,14 @@ static int test_ssl_write_all(mbedtls_ssl_context *ssl,
     return 1;
 }
 
+static void serve_h2_session(TestServer *server, TestSocket client,
+                             mbedtls_ssl_context *ssl);
+
 static void serve_one_tls(TestServer *server, TestSocket client) {
     mbedtls_entropy_context entropy;
     mbedtls_ctr_drbg_context drbg;
     mbedtls_x509_crt cert;
+    mbedtls_x509_crt client_ca;
     mbedtls_pk_context key;
     mbedtls_ssl_config config;
     mbedtls_ssl_context ssl;
@@ -331,6 +540,7 @@ static void serve_one_tls(TestServer *server, TestSocket client) {
     mbedtls_entropy_init(&entropy);
     mbedtls_ctr_drbg_init(&drbg);
     mbedtls_x509_crt_init(&cert);
+    mbedtls_x509_crt_init(&client_ca);
     mbedtls_pk_init(&key);
     mbedtls_ssl_config_init(&config);
     mbedtls_ssl_init(&ssl);
@@ -338,18 +548,45 @@ static void serve_one_tls(TestServer *server, TestSocket client) {
                               (const unsigned char *)"freya-test",
                               10) != 0 ||
         mbedtls_x509_crt_parse(
-            &cert, (const unsigned char *)TEST_SERVER_PEM,
-            strlen(TEST_SERVER_PEM) + 1) != 0 ||
+            &cert,
+            (const unsigned char *)(server->require_client_cert
+                                        ? TEST_MTLS_SERVER_PEM
+                                        : TEST_SERVER_PEM),
+            strlen(server->require_client_cert
+                       ? TEST_MTLS_SERVER_PEM
+                       : TEST_SERVER_PEM) +
+                1) != 0 ||
         mbedtls_pk_parse_key(
-            &key, (const unsigned char *)TEST_SERVER_KEY,
-            strlen(TEST_SERVER_KEY) + 1, NULL, 0,
-            mbedtls_ctr_drbg_random, &drbg) != 0 ||
+            &key,
+            (const unsigned char *)(server->require_client_cert
+                                        ? TEST_MTLS_SERVER_KEY
+                                        : TEST_SERVER_KEY),
+            strlen(server->require_client_cert
+                       ? TEST_MTLS_SERVER_KEY
+                       : TEST_SERVER_KEY) +
+                1,
+            NULL, 0, mbedtls_ctr_drbg_random, &drbg) != 0 ||
         mbedtls_ssl_config_defaults(&config, MBEDTLS_SSL_IS_SERVER,
                                     MBEDTLS_SSL_TRANSPORT_STREAM,
                                     MBEDTLS_SSL_PRESET_DEFAULT) != 0) {
         goto done;
     }
     mbedtls_ssl_conf_rng(&config, mbedtls_ctr_drbg_random, &drbg);
+    if (server->use_h2) {
+        static const char *alpn[] = {"h2", "http/1.1", NULL};
+        mbedtls_ssl_conf_alpn_protocols(&config, alpn);
+    }
+    if (server->require_client_cert) {
+        if (mbedtls_x509_crt_parse(
+                &client_ca,
+                (const unsigned char *)TEST_MTLS_CA_PEM,
+                strlen(TEST_MTLS_CA_PEM) + 1) != 0) {
+            goto done;
+        }
+        mbedtls_ssl_conf_ca_chain(&config, &client_ca, NULL);
+        mbedtls_ssl_conf_authmode(&config,
+                                  MBEDTLS_SSL_VERIFY_REQUIRED);
+    }
     if (mbedtls_ssl_conf_own_cert(&config, &cert, &key) != 0 ||
         mbedtls_ssl_setup(&ssl, &config) != 0) {
         goto done;
@@ -357,6 +594,10 @@ static void serve_one_tls(TestServer *server, TestSocket client) {
     mbedtls_ssl_set_bio(&ssl, &client, tls_send, tls_recv, NULL);
     if (mbedtls_ssl_handshake(&ssl) != 0) {
         goto done; /* wrong-CA clients abort here; expected */
+    }
+    if (server->use_h2) {
+        serve_h2_session(server, client, &ssl);
+        goto done;
     }
     (void)server;
     while (used + 1 < sizeof request) {
@@ -469,6 +710,7 @@ done:
     mbedtls_ssl_free(&ssl);
     mbedtls_ssl_config_free(&config);
     mbedtls_pk_free(&key);
+    mbedtls_x509_crt_free(&client_ca);
     mbedtls_x509_crt_free(&cert);
     mbedtls_ctr_drbg_free(&drbg);
     mbedtls_entropy_free(&entropy);
@@ -519,6 +761,24 @@ static void serve_one_plain(TestServer *server, TestSocket client,
     capture_request(server, "\n=====\n", 7);
     if (server->responses != NULL) {
         response = server->responses[index];
+    }
+    if (server->binary_response != NULL) {
+        test_send_all(client, server->binary_response,
+                      server->binary_response_length);
+        return;
+    }
+    if (server->response_delay_ms > 0) {
+        test_sleep_ms(server->response_delay_ms);
+    }
+    if (server->trickle) {
+        size_t i;
+        for (i = 0; response[i] != '\0'; i++) {
+            if (!test_send_all(client, response + i, 1)) {
+                return;
+            }
+            test_sleep_ms(30);
+        }
+        return;
     }
     test_send_all(client, response, strlen(response));
 }
@@ -745,6 +1005,245 @@ static void serve_connect_relay(TestServer *server,
     test_close(origin);
 }
 
+
+typedef struct {
+    TestServer *server;
+    TestSocket client;
+    mbedtls_ssl_context *ssl;
+    int32_t stream_id;
+    int responded;
+    size_t body_at;
+} H2TestState;
+
+static ssize_t h2_test_send(nghttp2_session *session,
+                            const uint8_t *data, size_t length,
+                            int flags, void *user_data) {
+    H2TestState *state = (H2TestState *)user_data;
+    int ok;
+    (void)session;
+    (void)flags;
+    ok = state->ssl != NULL
+             ? test_ssl_write_all(state->ssl, (const char *)data,
+                                  length)
+             : test_send_all(state->client, (const char *)data,
+                             length);
+    return ok ? (ssize_t)length : NGHTTP2_ERR_CALLBACK_FAILURE;
+}
+
+static ssize_t h2_test_recv(nghttp2_session *session, uint8_t *data,
+                            size_t length, int flags,
+                            void *user_data) {
+    H2TestState *state = (H2TestState *)user_data;
+    int got;
+    (void)session;
+    (void)flags;
+    if (state->ssl != NULL) {
+        got = mbedtls_ssl_read(state->ssl, data, length);
+        if (got == MBEDTLS_ERR_SSL_WANT_READ ||
+            got == MBEDTLS_ERR_SSL_WANT_WRITE) {
+            return NGHTTP2_ERR_WOULDBLOCK;
+        }
+    } else {
+        got = (int)recv(state->client, (char *)data, (int)length, 0);
+        if (got < 0) {
+            int would_block;
+#if defined(_WIN32)
+            would_block = WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+            would_block = errno == EAGAIN || errno == EWOULDBLOCK;
+#endif
+            if (would_block) {
+                return NGHTTP2_ERR_WOULDBLOCK;
+            }
+        }
+    }
+    if (got < 0) {
+        return NGHTTP2_ERR_CALLBACK_FAILURE;
+    }
+    if (got == 0) {
+        return NGHTTP2_ERR_EOF;
+    }
+    return got;
+}
+
+static int h2_test_on_header(nghttp2_session *session,
+                             const nghttp2_frame *frame,
+                             const uint8_t *name, size_t name_length,
+                             const uint8_t *value,
+                             size_t value_length, uint8_t flags,
+                             void *user_data) {
+    H2TestState *state = (H2TestState *)user_data;
+    (void)session;
+    (void)flags;
+    if (frame->hd.type == NGHTTP2_HEADERS) {
+        state->stream_id = frame->hd.stream_id;
+        capture_request(state->server, (const char *)name,
+                        name_length);
+        capture_request(state->server, ": ", 2);
+        capture_request(state->server, (const char *)value,
+                        value_length);
+        capture_request(state->server, "\n", 1);
+    }
+    return 0;
+}
+
+static int h2_test_on_data(nghttp2_session *session, uint8_t flags,
+                           int32_t stream_id, const uint8_t *data,
+                           size_t length, void *user_data) {
+    H2TestState *state = (H2TestState *)user_data;
+    (void)session;
+    (void)flags;
+    (void)stream_id;
+    capture_request(state->server, (const char *)data, length);
+    return 0;
+}
+
+static ssize_t h2_test_read_body(nghttp2_session *session,
+                                 int32_t stream_id, uint8_t *data,
+                                 size_t length, uint32_t *flags,
+                                 nghttp2_data_source *source,
+                                 void *user_data) {
+    static const char body[] = "hello h2";
+    H2TestState *state = (H2TestState *)user_data;
+    size_t remaining = (sizeof body - 1) - state->body_at;
+    size_t take = remaining < length ? remaining : length;
+    (void)session;
+    (void)stream_id;
+    (void)source;
+    memcpy(data, body + state->body_at, take);
+    state->body_at += take;
+    if (state->body_at >= sizeof body - 1) {
+        *flags |= NGHTTP2_DATA_FLAG_EOF;
+    }
+    return (ssize_t)take;
+}
+
+static int h2_test_on_frame(nghttp2_session *session,
+                            const nghttp2_frame *frame,
+                            void *user_data) {
+    H2TestState *state = (H2TestState *)user_data;
+    if (!state->responded &&
+        (frame->hd.flags & NGHTTP2_FLAG_END_STREAM) != 0 &&
+        (frame->hd.type == NGHTTP2_HEADERS ||
+         frame->hd.type == NGHTTP2_DATA)) {
+        static const nghttp2_nv headers[] = {
+            {(uint8_t *)":status", (uint8_t *)"200", 7, 3,
+             NGHTTP2_NV_FLAG_NONE},
+            {(uint8_t *)"content-type", (uint8_t *)"text/plain",
+             12, 10, NGHTTP2_NV_FLAG_NONE},
+            {(uint8_t *)"set-cookie",
+             (uint8_t *)"h2cookie=1; Path=/", 10, 18,
+             NGHTTP2_NV_FLAG_NONE},
+            {(uint8_t *)"content-length", (uint8_t *)"8", 14, 1,
+             NGHTTP2_NV_FLAG_NONE},
+        };
+        nghttp2_data_provider provider;
+        provider.source.ptr = state;
+        provider.read_callback = h2_test_read_body;
+        if (nghttp2_submit_response(session, frame->hd.stream_id,
+                                    headers, 4, &provider) == 0) {
+            state->responded = 1;
+        }
+    }
+    return 0;
+}
+
+static void serve_h2_session(TestServer *server, TestSocket client,
+                             mbedtls_ssl_context *ssl) {
+    H2TestState state;
+    nghttp2_session_callbacks *callbacks = NULL;
+    nghttp2_session *session = NULL;
+    int rounds = 0;
+    memset(&state, 0, sizeof state);
+    state.server = server;
+    state.client = client;
+    state.ssl = ssl;
+    if (nghttp2_session_callbacks_new(&callbacks) != 0) {
+        return;
+    }
+    nghttp2_session_callbacks_set_send_callback(callbacks,
+                                                h2_test_send);
+    nghttp2_session_callbacks_set_recv_callback(callbacks,
+                                                h2_test_recv);
+    nghttp2_session_callbacks_set_on_header_callback(
+        callbacks, h2_test_on_header);
+    nghttp2_session_callbacks_set_on_data_chunk_recv_callback(
+        callbacks, h2_test_on_data);
+    nghttp2_session_callbacks_set_on_frame_recv_callback(
+        callbacks, h2_test_on_frame);
+    if (nghttp2_session_server_new3(&session, callbacks, &state,
+                                    NULL, NULL) != 0) {
+        nghttp2_session_callbacks_del(callbacks);
+        return;
+    }
+    nghttp2_session_callbacks_del(callbacks);
+    test_set_nonblocking(client);
+    nghttp2_submit_settings(session, NGHTTP2_FLAG_NONE, NULL, 0);
+    while (rounds++ < 1000 &&
+           (nghttp2_session_want_read(session) ||
+            nghttp2_session_want_write(session))) {
+        fd_set readable;
+        struct timeval timeout;
+        if (nghttp2_session_send(session) != 0) {
+            break;
+        }
+        if (state.responded &&
+            !nghttp2_session_want_write(session)) {
+            break;
+        }
+        if (nghttp2_session_recv(session) != 0) {
+            break;
+        }
+        if (state.responded) {
+            continue; /* flush the response before waiting */
+        }
+        FD_ZERO(&readable);
+        FD_SET(client, &readable);
+        timeout.tv_sec = 10;
+        timeout.tv_usec = 0;
+#if defined(_WIN32)
+        if (select(0, &readable, NULL, NULL, &timeout) <= 0) {
+            break;
+        }
+#else
+        if (select(client + 1, &readable, NULL, NULL, &timeout) <=
+            0) {
+            break;
+        }
+#endif
+    }
+    /* Graceful close: GOAWAY, flush, then drain until the
+       client closes. Closing with unread client frames queued
+       makes Windows send RST, which can destroy the response
+       before the client reads it. */
+    nghttp2_submit_goaway(session, NGHTTP2_FLAG_NONE, 0,
+                          NGHTTP2_NO_ERROR, NULL, 0);
+    nghttp2_session_send(session);
+    for (rounds = 0; rounds < 20; rounds++) {
+        fd_set readable;
+        struct timeval timeout;
+        FD_ZERO(&readable);
+        FD_SET(client, &readable);
+        timeout.tv_sec = 0;
+        timeout.tv_usec = 100000;
+#if defined(_WIN32)
+        if (select(0, &readable, NULL, NULL, &timeout) <= 0) {
+            break;
+        }
+#else
+        if (select(client + 1, &readable, NULL, NULL, &timeout) <=
+            0) {
+            break;
+        }
+#endif
+        if (nghttp2_session_recv(session) != 0) {
+            break;
+        }
+        nghttp2_session_send(session);
+    }
+    nghttp2_session_del(session);
+}
+
 #if defined(_WIN32)
 static DWORD WINAPI server_main(LPVOID argument)
 #else
@@ -762,6 +1261,8 @@ static void *server_main(void *argument)
             serve_socks(server, client);
         } else if (server->use_tls) {
             serve_one_tls(server, client);
+        } else if (server->use_h2) {
+            serve_h2_session(server, client, NULL);
         } else if (server->relay_port != 0) {
             serve_connect_relay(server, client);
         } else {
@@ -786,8 +1287,10 @@ typedef struct {
 #endif
 } RunningServer;
 
-static void start_server(RunningServer *running, int use_tls,
-                         int connections, const char *response) {
+static void start_server_ex(RunningServer *running, int use_tls,
+                            int connections,
+                            const char *response, int use_h2,
+                            int require_client_cert) {
     struct sockaddr_in address;
     socklen_t address_length = sizeof address;
 #if defined(_WIN32)
@@ -796,6 +1299,8 @@ static void start_server(RunningServer *running, int use_tls,
 #endif
     memset(running, 0, sizeof *running);
     running->server.use_tls = use_tls;
+    running->server.use_h2 = use_h2;
+    running->server.require_client_cert = require_client_cert;
     running->server.connections = connections;
     running->server.response = response;
     running->server.listener = socket(AF_INET, SOCK_STREAM, 0);
@@ -825,6 +1330,11 @@ static void start_server(RunningServer *running, int use_tls,
         0, pthread_create(&running->thread, NULL, server_main,
                           &running->server));
 #endif
+}
+
+static void start_server(RunningServer *running, int use_tls,
+                         int connections, const char *response) {
+    start_server_ex(running, use_tls, connections, response, 0, 0);
 }
 
 static void start_scripted(RunningServer *running, int connections,
@@ -1095,7 +1605,7 @@ static RunResult run_redirect(const char *method, const char *path,
              "function main() -> void:\n"
              "\tmatch std.http_request(\"%s\", "
              "\"http://127.0.0.1:%d%s\", %s, \"%s\", %d, false, "
-             "\"\", \"\", \"\", \"\", false):\n"
+             "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tOk(body):\n"
              "\t\t\tprint(body)\n"
              "\t\tend\n"
@@ -1138,7 +1648,7 @@ static void test_redirect_chain_relative_and_absolute(void) {
              "function main() -> void:\n"
              "\tprint(std.http_request(\"GET\", "
              "\"http://127.0.0.1:%d/a/b/start\", [], \"\", 10, "
-             "false, \"\", \"\", \"\", \"\", false)"
+             "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
              ".unwrap_or(\"ERR\"))\n"
              "end\n",
              running.server.port);
@@ -1245,7 +1755,7 @@ static void test_redirect_cross_host_strips_credentials(void) {
              "\"http://127.0.0.1:%d/start\", "
              "[\"Authorization: Bearer secret\", "
              "\"Cookie: session=abc\", \"X-Test: yes\"], \"\", 10, "
-             "false, \"\", \"\", \"\", \"\", false)"
+             "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
              ".unwrap_or(\"ERR\"))\n"
              "end\n",
              running.server.port);
@@ -1278,7 +1788,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
                  "function main() -> void:\n"
                  "\tmatch std.http_request(\"GET\", "
                  "\"http://127.0.0.1:%d/loop\", [], \"\", 10, "
-                 "false, \"\", \"\", \"\", \"\", false):\n"
+                 "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -1309,7 +1819,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
                  "function main() -> void:\n"
                  "\tmatch std.http_request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 1, false, "
-                 "\"\", \"\", \"\", \"\", false):\n"
+                 "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -1338,7 +1848,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
                  "function main() -> void:\n"
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 0, false, "
-                 "\"\", \"\", \"\", \"\", false)"
+                 "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
                  ".unwrap_or(\"ERR\"))\n"
                  "end\n",
                  running.server.port);
@@ -1362,7 +1872,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
                  "function main() -> void:\n"
                  "\tmatch std.http_request(\"GET\", "
                  "\"http://127.0.0.1:%d/a\", [], \"\", 10, "
-                 "false, \"\", \"\", \"\", \"\", false):\n"
+                 "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -1411,7 +1921,7 @@ static void test_redirect_downgrade_policy(void) {
                  "\tlet ca: string = \"%s\"\n"
                  "\tmatch std.http_request(\"GET\", "
                  "\"https://localhost:%d/start\", [], \"\", 10, %s, "
-                 "ca, \"\", \"\", \"\", false):\n"
+                 "ca, \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(body)\n"
                  "\t\tend\n"
@@ -1449,7 +1959,7 @@ static void test_proxy_plain_and_auth(void) {
              "\tprint(std.http_request(\"GET\", "
              "\"http://example.invalid:8080/path?q=1\", [], \"\", "
              "10, false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
-             "\"secret\", false).unwrap_or(\"ERR\"))\n"
+             "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
              "end\n",
              proxy.server.port);
     result = run_source(source);
@@ -1486,7 +1996,7 @@ static void test_proxy_auth_failure_407(void) {
                  "\tmatch std.http_request(\"GET\", "
                  "\"http://example.invalid/\", [], \"\", 10, false, "
                  "\"\", \"http://127.0.0.1:%d\", \"alice\", "
-                 "\"wrong\", false):\n"
+                 "\"wrong\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -1516,7 +2026,7 @@ static void test_proxy_auth_failure_407(void) {
                  "\tmatch std.http_request(\"GET\", "
                  "\"https://example.invalid/\", [], \"\", 10, "
                  "false, \"\", \"http://127.0.0.1:%d\", \"\", \"\", "
-                 "false):\n"
+                 "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -1548,7 +2058,7 @@ static void test_proxy_connect_tls_tunnel(void) {
              "\tprint(std.http_request(\"GET\", "
              "\"https://localhost:%d/hello\", [], \"\", 10, false, "
              "ca, \"http://127.0.0.1:%d\", \"alice\", \"secret\", "
-             "false).unwrap_or(\"ERR\"))\n"
+             "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
              "end\n",
              ca, origin.server.port, proxy.server.port);
     result = run_source(source);
@@ -1616,7 +2126,7 @@ static void test_proxy_env_opt_in_and_no_proxy(void) {
                  "\tstd.env_set(\"no_proxy\", \"%s\")\n"
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://127.0.0.1:%d/\", [], \"\", 10, false, "
-                 "\"\", \"\", \"\", \"\", %s)"
+                 "\"\", \"\", \"\", \"\", %s, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
                  ".unwrap_or(\"ERR\"))\n"
                  "\tstd.env_set(\"HTTP_PROXY\", \"\")\n"
                  "\tstd.env_set(\"http_proxy\", \"\")\n"
@@ -1659,7 +2169,7 @@ static void test_async_http_request_redirect(void) {
              "\tlet result: Result<string, string> = await "
              "std.async_http_request(\"GET\", "
              "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
-             "\"\", \"\", \"\", \"\", false)\n"
+             "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])\n"
              "\treturn result.unwrap_or(\"ERR\")\n"
              "end\n"
              "function main() -> void:\n"
@@ -1680,39 +2190,39 @@ static void test_http_request_validation(void) {
         "function main() -> void:\n"
         "\tprint(std.http_request(\"BAD METHOD\", "
         "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
-        "\"\", \"\", false).is_err())\n"
+        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[\"Host: evil\"], \"\", 10, false, \"\", \"\", \"\", \"\", "
-        "false).is_err())\n"
+        "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[\"Proxy-Authorization: Basic x\"], \"\", 10, false, "
-        "\"\", \"\", \"\", \"\", false).is_err())\n"
+        "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", -1, false, \"\", \"\", \"\", \"\", false)"
+        "[], \"\", -1, false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
         ".is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", 101, false, \"\", \"\", \"\", \"\", false)"
+        "[], \"\", 101, false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
         ".is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", "
-        "\"http://user:pass@127.0.0.1:8080\", \"\", \"\", false)"
+        "\"http://user:pass@127.0.0.1:8080\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
         ".is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"gopher://127.0.0.1:70\", "
-        "\"\", \"\", false).is_err())\n"
+        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", "
-        "\"socks5://user:pass@127.0.0.1:1080\", \"\", \"\", false)"
+        "\"socks5://user:pass@127.0.0.1:1080\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
         ".is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"socks5h://127.0.0.1/path\", "
-        "\"\", \"\", false).is_err())\n"
+        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"http://127.0.0.1:8080\", "
-        "\"\", \"secret\", false).is_err())\n"
+        "\"\", \"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"127.0.0.1:8080\", \"\", "
-        "\"\", false).is_err())\n"
+        "\"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
@@ -1765,7 +2275,7 @@ static void test_explicit_proxy_precedence(void) {
              "\tprint(std.http_request(\"GET\", "
              "\"http://example.invalid/\", [], \"\", 10, "
              "false, \"\", \"http://127.0.0.1:%d\", \"\", "
-             "\"\", true).unwrap_or(\"ERR\"))\n"
+             "\"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
              "\tstd.env_set(\"NO_PROXY\", \"\")\n"
              "\tstd.env_set(\"no_proxy\", \"\")\n"
              "end\n",
@@ -1790,7 +2300,7 @@ static void test_env_proxy_userinfo_rejected(void) {
         "\tstd.env_set(\"no_proxy\", \"\")\n"
         "\tmatch std.http_request(\"GET\", "
         "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
-        "\"\", \"\", true):\n"
+        "\"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
         "\t\tOk(body):\n"
         "\t\t\tprint(\"unexpected ok\")\n"
         "\t\tend\n"
@@ -1826,10 +2336,10 @@ static void test_http_request_full_native(void) {
              "async function fetch() -> Future<string>:\n"
              "\tmatch await std.async_http_request_full(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
-             "\"\", \"\", \"\", false):\n"
+             "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tOk(parts):\n"
              "\t\t\tlet (status: int, headers: string[], "
-             "body: string) = parts\n"
+             "body: string, cookies: string[], version: string) = parts\n"
              "\t\t\treturn \"{status}:{body}\"\n"
              "\t\tend\n"
              "\t\tErr(message):\n"
@@ -1840,10 +2350,10 @@ static void test_http_request_full_native(void) {
              "function main() -> void:\n"
              "\tmatch std.http_request_full(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
-             "\"\", \"\", \"\", false):\n"
+             "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tOk(parts):\n"
              "\t\t\tlet (status: int, headers: string[], "
-             "body: string) = parts\n"
+             "body: string, cookies: string[], version: string) = parts\n"
              "\t\t\tprint(status)\n"
              "\t\t\tprint(len(headers))\n"
              "\t\t\tprint(headers[0])\n"
@@ -1892,7 +2402,7 @@ static void test_socks5h_remote_dns_auth(void) {
              "\tprint(std.http_request(\"GET\", "
              "\"http://example.invalid/path\", [], \"\", 10, false, "
              "\"\", \"socks5h://127.0.0.1:%d\", \"alice\", "
-             "\"secret\", false).unwrap_or(\"ERR\"))\n"
+             "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
              "end\n",
              proxy.server.port);
     result = run_source(source);
@@ -1934,7 +2444,7 @@ static void test_socks5_local_dns_tls(void) {
              "\tlet ca: string = \"%s\"\n"
              "\tprint(std.http_request(\"GET\", "
              "\"https://localhost:%d/hello\", [], \"\", 10, false, "
-             "ca, \"socks5://127.0.0.1:%d\", \"\", \"\", false)"
+             "ca, \"socks5://127.0.0.1:%d\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
              ".unwrap_or(\"ERR\"))\n"
              "end\n",
              ca, origin.server.port, proxy.server.port);
@@ -1986,7 +2496,7 @@ static void test_socks5_auth_failures(void) {
                  "\tmatch std.http_request(\"GET\", "
                  "\"http://example.invalid/\", [], \"\", 10, false, "
                  "\"\", \"socks5h://127.0.0.1:%d\", \"%s\", \"%s\", "
-                 "false):\n"
+                 "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -2024,7 +2534,7 @@ static void test_https_proxy_absolute_and_connect(void) {
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://example.invalid/path\", [], \"\", 10, "
                  "false, ca, \"https://localhost:%d\", \"alice\", "
-                 "\"secret\", false).unwrap_or(\"ERR\"))\n"
+                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
                  "end\n",
                  ca, proxy.server.port);
         result = run_source(source);
@@ -2052,7 +2562,7 @@ static void test_https_proxy_absolute_and_connect(void) {
                  "\tprint(std.http_request(\"GET\", "
                  "\"https://localhost:%d/hello\", [], \"\", 10, "
                  "false, ca, \"https://localhost:%d\", \"alice\", "
-                 "\"secret\", false).unwrap_or(\"ERR\"))\n"
+                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
                  "end\n",
                  ca, origin.server.port, proxy.server.port);
         result = run_source(source);
@@ -2116,7 +2626,7 @@ static void test_proxy_digest_auth(void) {
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://example.invalid/path\", [], \"\", 10, "
                  "false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
-                 "\"secret\", false).unwrap_or(\"ERR\"))\n"
+                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
                  "end\n",
                  proxy.server.port);
         result = run_source(source);
@@ -2166,7 +2676,7 @@ static void test_proxy_digest_auth(void) {
                  "\tmatch std.http_request(\"GET\", "
                  "\"https://example.invalid/\", [], \"\", 10, "
                  "false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
-                 "\"secret\", false):\n"
+                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
                  "\t\tOk(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tend\n"
@@ -2232,7 +2742,7 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
                  "\tstd.env_set(\"no_proxy\", \"%s\")\n"
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://[::1]:%d/\", [], \"\", 10, false, \"\", "
-                 "\"\", \"\", \"\", true).unwrap_or(\"ERR\"))\n"
+                 "\"\", \"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).unwrap_or(\"ERR\"))\n"
                  "\tstd.env_set(\"HTTP_PROXY\", \"\")\n"
                  "\tstd.env_set(\"http_proxy\", \"\")\n"
                  "\tstd.env_set(\"NO_PROXY\", \"\")\n"
@@ -2291,7 +2801,7 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
                  "\tstd.env_set(\"no_proxy\", \"\")\n"
                  "\tprint(std.http_request(\"GET\", "
                  "\"http://example.invalid/\", [], \"\", 10, false, "
-                 "\"\", \"\", \"\", \"\", true)"
+                 "\"\", \"\", \"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
                  ".unwrap_or(\"ERR\"))\n"
                  "\tstd.env_set(\"ALL_PROXY\", \"\")\n"
                  "\tstd.env_set(\"all_proxy\", \"\")\n"
@@ -2303,6 +2813,457 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
         join_server(&proxy);
         join_server(&origin);
         TEST_ASSERT_EQUAL_STRING("via socks\n", result.output);
+    }
+}
+
+
+static void test_http_timeouts(void) {
+    RunningServer running;
+    const char *responses[1];
+    char source[4096];
+    RunResult result;
+    responses[0] =
+        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
+        "Connection: close\r\n\r\nok";
+    /* Read inactivity: the server answers after 2 seconds,
+       the read timeout is 200 ms. */
+    start_scripted(&running, 1, responses);
+    running.server.response_delay_ms = 2000;
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tmatch std.http_request(\"GET\", "
+             "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
+             "\"\", \"\", \"\", false, 5000, 200, 0, \"auto\", \"\", "
+             "\"\", \"\", false, []):\n"
+             "\t\tOk(body):\n"
+             "\t\t\tprint(body)\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(\"ERR:\" + message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("ERR:read timeout exceeded\n",
+                             result.output);
+
+    /* Total deadline: bytes trickle in, resetting the read
+       timeout, but the total budget still fires. */
+    start_scripted(&running, 1, responses);
+    running.server.trickle = 1;
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tmatch std.http_request(\"GET\", "
+             "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
+             "\"\", \"\", \"\", false, 5000, 5000, 300, \"auto\", "
+             "\"\", \"\", \"\", false, []):\n"
+             "\t\tOk(body):\n"
+             "\t\t\tprint(body)\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(\"ERR:\" + message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("ERR:total timeout exceeded\n",
+                             result.output);
+}
+
+
+/* Builds one encoded response with the ecosystem encoders,
+   so the fixture is a real gzip/deflate/brotli stream. */
+static size_t build_encoded_response(char *out, size_t out_size,
+                                     const char *coding,
+                                     const char *payload,
+                                     int corrupt) {
+    unsigned char compressed[4096];
+    size_t compressed_length = 0;
+    int head_length;
+    if (strcmp(coding, "br") == 0) {
+        size_t length = sizeof compressed;
+        TEST_ASSERT_TRUE(BrotliEncoderCompress(
+            5, BROTLI_DEFAULT_WINDOW, BROTLI_MODE_GENERIC,
+            strlen(payload), (const uint8_t *)payload, &length,
+            compressed));
+        compressed_length = length;
+    } else {
+        z_stream stream;
+        memset(&stream, 0, sizeof stream);
+        TEST_ASSERT_EQUAL_INT(
+            Z_OK, deflateInit2(&stream, 6, Z_DEFLATED,
+                               strcmp(coding, "gzip") == 0
+                                   ? 15 + 16
+                                   : strcmp(coding, "deflate-raw") == 0
+                                         ? -15
+                                         : 15,
+                               8, Z_DEFAULT_STRATEGY));
+        stream.next_in = (Bytef *)payload;
+        stream.avail_in = (uInt)strlen(payload);
+        stream.next_out = compressed;
+        stream.avail_out = sizeof compressed;
+        TEST_ASSERT_EQUAL_INT(Z_STREAM_END,
+                              deflate(&stream, Z_FINISH));
+        compressed_length = sizeof compressed - stream.avail_out;
+        deflateEnd(&stream);
+    }
+    if (corrupt && compressed_length > 4) {
+        compressed[compressed_length / 2] ^= 0xFF;
+        compressed_length -= 2; /* truncated and damaged */
+    }
+    head_length = snprintf(
+        out, out_size,
+        "HTTP/1.1 200 OK\r\nContent-Encoding: %s\r\n"
+        "Content-Length: %zu\r\nConnection: close\r\n\r\n",
+        strcmp(coding, "deflate-raw") == 0 ? "deflate" : coding,
+        compressed_length);
+    TEST_ASSERT_TRUE(head_length > 0 &&
+                     (size_t)head_length + compressed_length <=
+                         out_size);
+    memcpy(out + head_length, compressed, compressed_length);
+    return (size_t)head_length + compressed_length;
+}
+
+static RunResult run_encoded(const char *coding,
+                             const char *accept, int corrupt,
+                             char *captured, size_t captured_size) {
+    RunningServer running;
+    static char response[8192];
+    size_t length = build_encoded_response(
+        response, sizeof response, coding,
+        "hello hello hello encoding", corrupt);
+    char source[4096];
+    RunResult result;
+    start_scripted(&running, 1, NULL);
+    running.server.binary_response = response;
+    running.server.binary_response_length = length;
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tmatch std.http_request(\"GET\", "
+             "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
+             "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"%s\", "
+             "\"\", \"\", false, []):\n"
+             "\t\tOk(body):\n"
+             "\t\t\tprint(body)\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(\"ERR:\" + message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n",
+             running.server.port, accept);
+    result = run_source(source);
+    join_server(&running);
+    snprintf(captured, captured_size, "%s",
+             running.server.captured);
+    return result;
+}
+
+static void test_http_content_encoding(void) {
+    static const char *const codings[] = {"gzip", "deflate",
+                                          "deflate-raw", "br"};
+    char captured[16384];
+    RunResult result;
+    size_t i;
+    for (i = 0; i < sizeof codings / sizeof codings[0]; i++) {
+        result = run_encoded(codings[i], "gzip, deflate, br", 0,
+                             captured, sizeof captured);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        TEST_ASSERT_EQUAL_STRING("hello hello hello encoding\n",
+                                 result.output);
+        TEST_ASSERT_NOT_NULL(strstr(
+            captured, "Accept-Encoding: gzip, deflate, br"));
+    }
+    /* Corrupt bodies are rejected, never partially decoded. */
+    result = run_encoded("gzip", "gzip", 1, captured,
+                         sizeof captured);
+    TEST_ASSERT_EQUAL_STRING(
+        "ERR:response content-encoding body is corrupt\n",
+        result.output);
+    result = run_encoded("br", "br", 1, captured, sizeof captured);
+    TEST_ASSERT_EQUAL_STRING(
+        "ERR:response content-encoding body is corrupt\n",
+        result.output);
+    /* A coding the caller did not accept is an error. */
+    result = run_encoded("br", "gzip", 0, captured,
+                         sizeof captured);
+    TEST_ASSERT_EQUAL_STRING(
+        "ERR:response content-encoding br was not accepted\n",
+        result.output);
+    /* No accept list sends no header and rejects encoding. */
+    result = run_encoded("gzip", "", 0, captured,
+                         sizeof captured);
+    TEST_ASSERT_EQUAL_STRING(
+        "ERR:response content-encoding gzip was not accepted\n",
+        result.output);
+    TEST_ASSERT_NULL(strstr(captured, "Accept-Encoding"));
+}
+
+
+static void test_http_cookie_jar(void) {
+    RunningServer running;
+    const char *responses[2];
+    char source[8192];
+    RunResult result;
+    responses[0] =
+        "HTTP/1.1 302 Found\r\nLocation: /next\r\n"
+        "Set-Cookie: session=abc; Path=/; HttpOnly\r\n"
+        "Set-Cookie: evil=1; Domain=example.com; Path=/\r\n"
+        "Content-Length: 0\r\nConnection: close\r\n\r\n";
+    responses[1] =
+        "HTTP/1.1 200 OK\r\n"
+        "Set-Cookie: theme=dark; Path=/app; Max-Age=3600\r\n"
+        "Set-Cookie: session=; Path=/; Max-Age=0\r\n"
+        "Content-Length: 2\r\nConnection: close\r\n\r\nok";
+    start_scripted(&running, 2, responses);
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tmatch std.http_request_full(\"GET\", "
+             "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
+             "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", "
+             "\"\", \"\", true, []):\n"
+             "\t\tOk(parts):\n"
+             "\t\t\tlet (status: int, headers: string[], "
+             "body: string, cookies: string[], "
+             "version: string) = parts\n"
+             "\t\t\tprint(body)\n"
+             "\t\t\tfor entry: string in cookies:\n"
+             "\t\t\t\tprint(entry)\n"
+             "\t\t\tend\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(\"ERR:\" + message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    /* The session cookie was sent on the redirect hop, the
+       foreign-domain cookie was refused, the deletion
+       removed the session cookie, and the returned jar
+       holds only the theme cookie with its path. */
+    TEST_ASSERT_NOT_NULL(
+        strstr(running.server.captured, "Cookie: session=abc"));
+    TEST_ASSERT_NULL(strstr(running.server.captured, "evil"));
+    TEST_ASSERT_NOT_NULL(strstr(result.output, "ok\n"));
+    TEST_ASSERT_NOT_NULL(strstr(result.output, "theme=dark"));
+    TEST_ASSERT_NOT_NULL(strstr(result.output, "Path=/app"));
+    TEST_ASSERT_NULL(strstr(result.output, "session"));
+
+    /* Caller-supplied entries match by domain, path, and
+       Secure; entries without the opt-in are an error. */
+    {
+        const char *one[1];
+        one[0] = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
+                 "Connection: close\r\n\r\nok";
+        start_scripted(&running, 1, one);
+        snprintf(
+            source, sizeof source,
+            "function main() -> void:\n"
+            "\tprint(std.http_request(\"GET\", "
+            "\"http://127.0.0.1:%d/app/page\", [], \"\", 0, "
+            "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, "
+            "\"auto\", \"\", \"\", \"\", true, ["
+            "\"good=1; Domain=127.0.0.1; Path=/\", "
+            "\"wrong=1; Domain=example.com; Path=/\", "
+            "\"pathy=1; Domain=127.0.0.1; Path=/app\", "
+            "\"elsewhere=1; Domain=127.0.0.1; Path=/other\", "
+            "\"secret=1; Domain=127.0.0.1; Path=/; Secure\", "
+            "\"stale=1; Domain=127.0.0.1; Path=/; "
+            "Expires=1000000000\""
+            "]).unwrap_or(\"ERR\"))\n"
+            "end\n",
+            running.server.port);
+        result = run_source(source);
+        join_server(&running);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        TEST_ASSERT_EQUAL_STRING("ok\n", result.output);
+        TEST_ASSERT_NOT_NULL(strstr(
+            running.server.captured,
+            "Cookie: pathy=1; good=1"));
+        TEST_ASSERT_NULL(strstr(running.server.captured,
+                                "wrong"));
+        TEST_ASSERT_NULL(strstr(running.server.captured,
+                                "elsewhere"));
+        TEST_ASSERT_NULL(strstr(running.server.captured,
+                                "secret"));
+        TEST_ASSERT_NULL(strstr(running.server.captured,
+                                "stale"));
+    }
+}
+
+
+static RunResult run_mtls(const char *client_pem,
+                          const char *client_key) {
+    RunningServer running;
+    char *ca = escaped(TEST_MTLS_CA_PEM);
+    char *cert = escaped(client_pem);
+    char *key = escaped(client_key);
+    static char source[32768];
+    RunResult result;
+    start_server_ex(&running, 1, 1,
+                    "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n"
+                    "Connection: close\r\n\r\nmtls", 0, 1);
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tlet ca: string = \"%s\"\n"
+             "\tlet cert: string = \"%s\"\n"
+             "\tlet key: string = \"%s\"\n"
+             "\tmatch std.http_request(\"GET\", "
+             "\"https://localhost:%d/\", [], \"\", 0, false, ca, "
+             "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", "
+             "cert, key, false, []):\n"
+             "\t\tOk(body):\n"
+             "\t\t\tprint(body)\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(\"ERR:\" + message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n",
+             ca, cert, key, running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    free(ca);
+    free(cert);
+    free(key);
+    return result;
+}
+
+static void test_http_mtls(void) {
+    RunResult result;
+    /* The CA-signed client certificate is accepted. */
+    result = run_mtls(TEST_MTLS_CLIENT_PEM, TEST_MTLS_CLIENT_KEY);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("mtls\n", result.output);
+    /* No client certificate is rejected by the server. */
+    result = run_mtls("", "");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_NOT_NULL(strstr(result.output, "ERR:"));
+    /* A self-signed client certificate is rejected. */
+    result = run_mtls(TEST_MTLS_OTHER_PEM, TEST_MTLS_OTHER_KEY);
+    TEST_ASSERT_NOT_NULL(strstr(result.output, "ERR:"));
+    /* A malformed certificate is an explicit error. */
+    result = run_mtls("not a pem", TEST_MTLS_CLIENT_KEY);
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.output, "client certificate did not parse"));
+}
+
+
+static void test_http2_h2c_and_alpn(void) {
+    RunningServer running;
+    char source[8192];
+    RunResult result;
+    /* h2c prior knowledge with the version required. */
+    start_server_ex(&running, 0, 1, "", 1, 0);
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tmatch std.http_request_full(\"POST\", "
+             "\"http://127.0.0.1:%d/submit?x=1\", "
+             "[\"X-Test: yes\"], \"payload\", 0, false, \"\", "
+             "\"\", \"\", \"\", false, 0, 0, 0, \"2\", \"\", "
+             "\"\", \"\", true, []):\n"
+             "\t\tOk(parts):\n"
+             "\t\t\tlet (status: int, headers: string[], "
+             "body: string, cookies: string[], "
+             "version: string) = parts\n"
+             "\t\t\tprint(version)\n"
+             "\t\t\tprint(body)\n"
+             "\t\t\tfor entry: string in cookies:\n"
+             "\t\t\t\tprint(entry)\n"
+             "\t\t\tend\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(\"ERR:\" + message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.output, "HTTP/2\n"), result.output);
+    TEST_ASSERT_NOT_NULL(strstr(result.output, "hello h2\n"));
+    TEST_ASSERT_NOT_NULL(strstr(result.output, "h2cookie=1"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(running.server.captured, ":method: POST"));
+    TEST_ASSERT_NOT_NULL(strstr(running.server.captured,
+                                ":path: /submit?x=1"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(running.server.captured, "x-test: yes"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(running.server.captured, "payload"));
+
+    /* Requiring HTTP/2 against an HTTP/1.1-only https server
+       is an error, never a silent downgrade. */
+    {
+        char *ca = escaped(TEST_CA_PEM);
+        start_server(&running, 1, 1, CHUNKED_RESPONSE);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tlet ca: string = \"%s\"\n"
+                 "\tprint(std.http_request(\"GET\", "
+                 "\"https://localhost:%d/\", [], \"\", 0, false, "
+                 "ca, \"\", \"\", \"\", false, 0, 0, 0, \"2\", "
+                 "\"\", \"\", \"\", false, [])"
+                 ".unwrap_or(\"ERR\"))\n"
+                 "end\n",
+                 ca, running.server.port);
+        result = run_source(source);
+        join_server(&running);
+        free(ca);
+        TEST_ASSERT_EQUAL_STRING("ERR\n", result.output);
+    }
+
+    /* ALPN negotiates h2 inside TLS in auto mode. */
+    {
+        char *ca = escaped(TEST_CA_PEM);
+        start_server_ex(&running, 1, 1, "", 1, 0);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tlet ca: string = \"%s\"\n"
+                 "\tmatch std.http_request_full(\"GET\", "
+                 "\"https://localhost:%d/\", [], \"\", 0, false, "
+                 "ca, \"\", \"\", \"\", false, 0, 0, 0, \"auto\", "
+                 "\"\", \"\", \"\", false, []):\n"
+                 "\t\tOk(parts):\n"
+                 "\t\t\tlet (status: int, headers: string[], "
+                 "body: string, cookies: string[], "
+                 "version: string) = parts\n"
+                 "\t\t\tprint(version)\n"
+                 "\t\t\tprint(body)\n"
+                 "\t\tend\n"
+                 "\t\tErr(message):\n"
+                 "\t\t\tprint(\"ERR:\" + message)\n"
+                 "\t\tend\n"
+                 "\tend\n"
+                 "end\n",
+                 ca, running.server.port);
+        result = run_source(source);
+        join_server(&running);
+        free(ca);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        TEST_ASSERT_NOT_NULL(strstr(result.output, "HTTP/2\n"));
+        TEST_ASSERT_NOT_NULL(strstr(result.output, "hello h2\n"));
+        TEST_ASSERT_NOT_NULL(strstr(running.server.captured,
+                                    ":scheme: https"));
     }
 }
 
@@ -2335,5 +3296,10 @@ int main(void) {
     RUN_TEST(test_https_proxy_absolute_and_connect);
     RUN_TEST(test_proxy_digest_auth);
     RUN_TEST(test_no_proxy_ipv6_and_all_proxy);
+    RUN_TEST(test_http_timeouts);
+    RUN_TEST(test_http_content_encoding);
+    RUN_TEST(test_http_cookie_jar);
+    RUN_TEST(test_http_mtls);
+    RUN_TEST(test_http2_h2c_and_alpn);
     return UNITY_END();
 }

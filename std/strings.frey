@@ -1,6 +1,6 @@
 // String utilities, written in Freya. All operations are
 // codepoint-based, matching the core string semantics.
-// Import with: import "std/strings.frey" as strings
+// Import with: import "std/strings" as strings
 
 // Pads on the left with the pad string (repeated, then truncated)
 // until the result has at least width codepoints. An empty pad

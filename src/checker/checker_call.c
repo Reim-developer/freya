@@ -432,7 +432,22 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
     {
         const FreyaFunction *function = freya_checker_find_function(checker, name);
         if (function == NULL) {
-            freya_checker_diag(checker, expr->span, "unknown function '%s'", name);
+            const char *suggestion =
+                freya_checker_suggest_name(checker, name);
+            if (suggestion != NULL) {
+                char help[192];
+                snprintf(help, sizeof help, "did you mean '%s'?",
+                         suggestion);
+                freya_checker_diag_ex(
+                    checker, expr->span, "not found in this scope",
+                    help,
+                    "unknown function '%s'; did you mean '%s'?",
+                    name, suggestion);
+            } else {
+                freya_checker_diag_ex(
+                    checker, expr->span, "not found in this scope",
+                    NULL, "unknown function '%s'", name);
+            }
             for (i = 0; i < expr->args.count; i++) {
                 freya_checker_check_expr(checker,
                            *(FreyaExpr **)freya_vec_get(&expr->args, i),
