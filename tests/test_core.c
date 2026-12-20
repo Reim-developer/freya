@@ -296,7 +296,7 @@ static void test_utf8_is_ascii_kernel_differential(void) {
         }
     }
     for (i = 0; i < 300; i++) {
-        buffer[i] = (char)0xC3;
+        buffer[i] = (char)(unsigned char)0xC3;
         TEST_ASSERT_EQUAL_INT(
             freya_utf8_is_ascii_fallback(buffer, 300),
             freya_utf8_is_ascii(buffer, 300));

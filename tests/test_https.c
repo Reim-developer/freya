@@ -1259,8 +1259,10 @@ typedef struct {
 #endif
 } RunningServer;
 
-static void start_server(RunningServer *running, int use_tls,
-                         int connections, const char *response) {
+static void start_server_ex(RunningServer *running, int use_tls,
+                            int connections,
+                            const char *response, int use_h2,
+                            int require_client_cert) {
     struct sockaddr_in address;
     socklen_t address_length = sizeof address;
 #if defined(_WIN32)
@@ -1269,6 +1271,8 @@ static void start_server(RunningServer *running, int use_tls,
 #endif
     memset(running, 0, sizeof *running);
     running->server.use_tls = use_tls;
+    running->server.use_h2 = use_h2;
+    running->server.require_client_cert = require_client_cert;
     running->server.connections = connections;
     running->server.response = response;
     running->server.listener = socket(AF_INET, SOCK_STREAM, 0);
@@ -1298,6 +1302,11 @@ static void start_server(RunningServer *running, int use_tls,
         0, pthread_create(&running->thread, NULL, server_main,
                           &running->server));
 #endif
+}
+
+static void start_server(RunningServer *running, int use_tls,
+                         int connections, const char *response) {
+    start_server_ex(running, use_tls, connections, response, 0, 0);
 }
 
 static void start_scripted(RunningServer *running, int connections,
@@ -3077,10 +3086,9 @@ static RunResult run_mtls(const char *client_pem,
     char *key = escaped(client_key);
     static char source[32768];
     RunResult result;
-    start_server(&running, 1, 1,
-                 "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n"
-                 "Connection: close\r\n\r\nmtls");
-    running.server.require_client_cert = 1;
+    start_server_ex(&running, 1, 1,
+                    "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n"
+                    "Connection: close\r\n\r\nmtls", 0, 1);
     snprintf(source, sizeof source,
              "function main() -> void:\n"
              "\tlet ca: string = \"%s\"\n"
@@ -3134,8 +3142,7 @@ static void test_http2_h2c_and_alpn(void) {
     char source[8192];
     RunResult result;
     /* h2c prior knowledge with the version required. */
-    start_server(&running, 0, 1, "");
-    running.server.use_h2 = 1;
+    start_server_ex(&running, 0, 1, "", 1, 0);
     snprintf(source, sizeof source,
              "function main() -> void:\n"
              "\tmatch std.http_request_full(\"POST\", "
@@ -3199,8 +3206,7 @@ static void test_http2_h2c_and_alpn(void) {
     /* ALPN negotiates h2 inside TLS in auto mode. */
     {
         char *ca = escaped(TEST_CA_PEM);
-        start_server(&running, 1, 1, "");
-        running.server.use_h2 = 1;
+        start_server_ex(&running, 1, 1, "", 1, 0);
         snprintf(source, sizeof source,
                  "function main() -> void:\n"
                  "\tlet ca: string = \"%s\"\n"
