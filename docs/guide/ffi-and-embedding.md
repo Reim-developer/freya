@@ -42,9 +42,31 @@ The type mapping is exact, with no implicit conversions:
 | `ptr` | `void *` |
 | `void` return | `void` |
 
-At most 6 parameters, at most 2 of them `float`/`f32`, no
-variadic functions, and no struct, array, or enum parameters;
-the checker rejects those declarations. A `string` argument is
+At most 12 parameters, at most 8 of them `float`/`f32`, and no
+struct, array, or enum parameters; the checker rejects those
+declarations. A variadic C function ends its parameter list
+with `...`:
+
+```freya check
+unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
+
+function main() -> void:
+    let buf: ptr = unsafe std.ffi_alloc(128)
+    let written: i32 = unsafe sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
+    print(written)
+    unsafe std.ffi_free(buf)
+end
+```
+
+On Windows the C runtime inlines `sprintf`, so declare an
+exported variadic function such as `wsprintfA` from
+`user32.dll` instead.
+
+Variadic arguments are scalar C types checked at the call,
+with C default promotions: `f32` promotes to `double`, and
+narrower integers travel in a 64-bit slot, so the declared
+format or signature must still match what the C function
+expects. Named arguments are not accepted at an extern call. A `string` argument is
 borrowed for the call only; a Freya string containing a NUL
 byte is a runtime error rather than a truncated C string. A
 `string` return is copied out of a borrowed `const char *` the

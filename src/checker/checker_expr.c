@@ -472,9 +472,84 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
                 "boundary",
                 name, name);
         }
-        freya_checker_normalize_args(checker, expr, &function->params, 0,
-                                     &function->type_params,
-                                     &expr->type_args, "function", name);
+        if (function->is_extern_variadic) {
+            /* Fixed parameters check against their declared
+               types; the variadic tail accepts scalar C types
+               with default promotions (f32 promotes to double
+               at the boundary). Named arguments have no C
+               meaning here. */
+            size_t fixed = function->params.count;
+            size_t int_count = 0;
+            size_t float_count = 0;
+            freya_checker_reject_named_args(checker, expr,
+                                            "an extern function");
+            if (expr->args.count < fixed) {
+                freya_checker_diag(
+                    checker, expr->span,
+                    "extern function '%s' expects at least %zu "
+                    "argument(s), found %zu",
+                    name, fixed, expr->args.count);
+            }
+            if (expr->args.count > 8) {
+                freya_checker_diag(
+                    checker, expr->span,
+                    "variadic extern call to '%s' has %zu "
+                    "arguments; the FFI supports at most 8",
+                    name, expr->args.count);
+            }
+            for (i = 0; i < expr->args.count; i++) {
+                FreyaExpr *arg =
+                    *(FreyaExpr **)freya_vec_get(&expr->args, i);
+                FreyaType *actual;
+                if (i < fixed) {
+                    const FreyaParam *param =
+                        (const FreyaParam *)freya_vec_get(
+                            &function->params, i);
+                    actual = freya_checker_check_expr(
+                        checker, arg, param->type);
+                    freya_checker_expect_type(
+                        checker, arg->span, param->type, actual,
+                        "argument type mismatch");
+                } else {
+                    actual = freya_checker_check_expr(checker, arg,
+                                                      NULL);
+                    if (!freya_checker_extern_type_ok(actual, 0) ||
+                        actual->kind == FREYA_TYPE_FUNCTION) {
+                        char name_buffer[160];
+                        freya_checker_diag(
+                            checker, arg->span,
+                            "variadic argument to '%s' has type "
+                            "%s, which has no C ABI mapping; use "
+                            "int, i32, u32, u64, float, f32, "
+                            "bool, char, string, or ptr",
+                            name,
+                            freya_type_name(actual, name_buffer,
+                                            sizeof name_buffer));
+                    }
+                }
+                if (actual->kind == FREYA_TYPE_FLOAT ||
+                    actual->kind == FREYA_TYPE_F32) {
+                    float_count++;
+                } else {
+                    int_count++;
+                }
+            }
+            if (int_count > 12 || float_count > 8) {
+                freya_checker_diag(
+                    checker, expr->span,
+                    "extern call to '%s' has %zu integer-class "
+                    "and %zu float-class arguments; the FFI "
+                    "supports at most 12 integer-class "
+                    "and 8 float-class",
+                    name, int_count, float_count);
+            }
+        } else {
+            freya_checker_normalize_args(checker, expr,
+                                         &function->params, 0,
+                                         &function->type_params,
+                                         &expr->type_args,
+                                         "function", name);
+        }
         if (function->type_params.count > 0 &&
             expr->type_args.count == function->type_params.count) {
             return freya_checker_substitute_type(checker, function->return_type,
