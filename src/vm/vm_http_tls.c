@@ -110,12 +110,14 @@ static int load_trust_roots(mbedtls_x509_crt *chain,
    the config, chain, and drbg; freya_http_tls_free releases
    them in reverse order. The Conn is borrowed, not owned.
 
-   Layer invariant: through_proxy is captured when the
-   session starts. A proxy session (through_proxy 0) speaks
-   to the raw socket only; an origin session nested in a
-   proxy session (through_proxy 1) speaks through the proxy
-   session, draining Conn pending bytes first because those
-   are origin ciphertext overread past the CONNECT response.
+   Layer invariant: through_proxy and drain_pending are
+   captured when the session starts. A proxy session speaks
+   to the raw socket only and never drains pending, because
+   pending bytes are origin-layer bytes overread past the
+   CONNECT response. An origin session drains pending first
+   (the same overread, through a plain CONNECT tunnel or a
+   proxy TLS session alike), then speaks through the proxy
+   session when one is set and the raw socket otherwise.
    The BIO must never dispatch on conn->tls at call time:
    once the proxy session is installed there, its own BIO
    would recurse into itself. */
@@ -127,6 +129,7 @@ struct FreyaHttpTls {
     mbedtls_ssl_context ssl;
     Conn *conn;
     int through_proxy;
+    int drain_pending;
     int established;
 };
 
@@ -157,16 +160,17 @@ static int tls_bio_recv(void *context, unsigned char *data,
     FreyaHttpTls *tls = (FreyaHttpTls *)context;
     Conn *conn = tls->conn;
     int got;
-    if (!tls->through_proxy) {
-        got = freya_net_recv(conn->sock, (char *)data, length);
-    } else if (conn->pending_at < conn->pending_length) {
+    if (tls->drain_pending &&
+        conn->pending_at < conn->pending_length) {
         size_t available = conn->pending_length - conn->pending_at;
         size_t take = available < length ? available : length;
         memcpy(data, conn->pending + conn->pending_at, take);
         conn->pending_at += take;
         got = (int)take;
-    } else {
+    } else if (tls->through_proxy) {
         got = freya_http_tls_recv(conn->tls, (char *)data, length);
+    } else {
+        got = freya_net_recv(conn->sock, (char *)data, length);
     }
     if (got < 0) {
         return MBEDTLS_ERR_NET_RECV_FAILED;
@@ -247,6 +251,12 @@ FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
     }
     tls->conn = conn;
     tls->through_proxy = conn->tls != NULL;
+    /* Pending is set only by the CONNECT header read, which
+       happens before an origin session starts and after a
+       proxy session starts, so this snapshot separates the
+       two layers exactly. */
+    tls->drain_pending =
+        tls->through_proxy || conn->pending_length > 0;
     mbedtls_ssl_set_bio(&tls->ssl, tls, tls_bio_send, tls_bio_recv,
                         NULL);
     while ((code = mbedtls_ssl_handshake(&tls->ssl)) != 0) {
