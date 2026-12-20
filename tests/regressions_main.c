@@ -36,6 +36,9 @@ void test_regression_030_quote_literal_text(void);
 void test_regression_031_random_bytes_hex(void);
 void test_regression_032_http_url_validation(void);
 void test_regression_033_bounded_channel_scheduler(void);
+void test_regression_034_last_header_value(void);
+void test_regression_035_redirect_credential_strip(void);
+void test_regression_036_proxy_env_opt_in(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -72,5 +75,8 @@ int main(void) {
     RUN_TEST(test_regression_031_random_bytes_hex);
     RUN_TEST(test_regression_032_http_url_validation);
     RUN_TEST(test_regression_033_bounded_channel_scheduler);
+    RUN_TEST(test_regression_034_last_header_value);
+    RUN_TEST(test_regression_035_redirect_credential_strip);
+    RUN_TEST(test_regression_036_proxy_env_opt_in);
     return UNITY_END();
 }

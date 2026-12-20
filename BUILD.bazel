@@ -721,6 +721,7 @@ cc_test(
     name = "test_regressions",
     srcs = [
         "tests/regressions_main.c",
+        "tests/regressions/http_server.h",
         "tests/test_util.h",
     ] + glob(["tests/regressions/*.c"]),
     copts = COPTS,
