@@ -118,7 +118,8 @@ test "frequencies":
 end
 
 test "group_by":
-	let groups: Map<int, int[]> = collections.group_by<int, int>([1, 2, 3, 4], fn(n: int) -> int => n % 2)
+	let groups: Map<int, int[]> =
+		collections.group_by<int, int>([1, 2, 3, 4], fn(n: int) -> int => n % 2)
 	assert_eq(len(groups.get(0).unwrap_or([])), 2)
 end
 
@@ -229,7 +230,8 @@ end
 // option and result
 
 test "option zip":
-	assert_eq(option.zip<int, int>(Some(2), Some(3)).map(fn(pair: (int, int)) -> int => pair.0 * pair.1).unwrap_or(0), 6)
+	assert_eq(option.zip<int, int>(Some(2), Some(3))
+		.map(fn(pair: (int, int)) -> int => pair.0 * pair.1).unwrap_or(0), 6)
 end
 
 test "option flatten":
@@ -249,7 +251,8 @@ test "option transpose err":
 end
 
 test "result map_err":
-	assert_eq(result.unwrap_or_else<int, string>(result.map_err<int, string, string>(Err("bad"), fn(e: string) -> string => e + "!"), fn(e: string) -> int => len(e)), 4)
+	assert_eq(result.unwrap_or_else<int, string>(result.map_err<int, string, string>(Err("bad"),
+		fn(e: string) -> string => e + "!"), fn(e: string) -> int => len(e)), 4)
 end
 
 test "result collect":
@@ -267,15 +270,21 @@ end
 // iter
 
 test "take_while":
-	assert_eq(iter.take_while<int>((0..100).map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 4).sum(), 6)
+	assert_eq(iter
+		.take_while<int>((0..100).map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 4).sum(),
+		6)
 end
 
 test "drop_while":
-	assert_eq(iter.drop_while<int>([1, 2, 9, 1].map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 5).sum(), 10)
+	assert_eq(iter
+		.drop_while<int>([1, 2, 9, 1].map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 5)
+		.sum(), 10)
 end
 
 test "scan":
-	assert_eq(iter.scan<int, int>([1, 2, 3].map(fn(x: int) -> int => x), 0, fn(acc: int, x: int) -> int => acc + x).collect()[2], 6)
+	assert_eq(iter
+		.scan<int, int>([1, 2, 3].map(fn(x: int) -> int => x), 0, fn(acc: int, x: int) -> int =>
+		acc + x).collect()[2], 6)
 end
 
 test "range_step":
@@ -495,13 +504,20 @@ test "https session defaults and json helpers":
 	assert_eq(session.total_timeout_ms, 5000)
 	assert_eq(len(session.cookies), 0)
 	assert_eq(len(session.headers), 1)
-	let response: https.HttpResponse = https.HttpResponse { status: 200, headers: [], body: "{{\"answer\":42}", cookies: [], version: "HTTP/2" }
+	let response: https.HttpResponse =
+		https.HttpResponse { status: 200, headers: [], body: "{{\"answer\":42}", cookies: [],
+		version: "HTTP/2" }
 	assert_true(https.ok(response))
-	assert_eq(json.as_number(json.get(https.response_json(response).unwrap_or(JsonValue::Null), "answer").unwrap_or(JsonValue::Null)).unwrap_or(0.0), 42.0)
+	assert_eq(json
+		.as_number(json.get(https.response_json(response).unwrap_or(JsonValue::Null), "answer")
+		.unwrap_or(JsonValue::Null)).unwrap_or(0.0), 42.0)
 end
 
 test "https response header helpers":
-	let response: https.HttpResponse = https.HttpResponse { status: 404, headers: ["X-Tag: one", "Content-Type: text/plain", "X-Tag: two"], body: "missing", cookies: [], version: "HTTP/1.1" }
+	let response: https.HttpResponse =
+		https.HttpResponse { status: 404,
+		headers: ["X-Tag: one", "Content-Type: text/plain", "X-Tag: two"], body: "missing",
+		cookies: [], version: "HTTP/1.1" }
 	assert_eq(response.status, 404)
 	assert_eq(response.body, "missing")
 	assert_eq(https.header(response, "x-tag").unwrap_or("none"), "two")
