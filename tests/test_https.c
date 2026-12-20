@@ -2539,6 +2539,103 @@ static void test_http_content_encoding(void) {
     TEST_ASSERT_NULL(strstr(captured, "Accept-Encoding"));
 }
 
+
+static void test_http_cookie_jar(void) {
+    RunningServer running;
+    const char *responses[2];
+    char source[8192];
+    RunResult result;
+    responses[0] =
+        "HTTP/1.1 302 Found\r\nLocation: /next\r\n"
+        "Set-Cookie: session=abc; Path=/; HttpOnly\r\n"
+        "Set-Cookie: evil=1; Domain=example.com; Path=/\r\n"
+        "Content-Length: 0\r\nConnection: close\r\n\r\n";
+    responses[1] =
+        "HTTP/1.1 200 OK\r\n"
+        "Set-Cookie: theme=dark; Path=/app; Max-Age=3600\r\n"
+        "Set-Cookie: session=; Path=/; Max-Age=0\r\n"
+        "Content-Length: 2\r\nConnection: close\r\n\r\nok";
+    start_scripted(&running, 2, responses);
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tmatch std.http_request_full(\"GET\", "
+             "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
+             "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", "
+             "\"\", \"\", true, []):\n"
+             "\t\tOk(parts):\n"
+             "\t\t\tlet (status: int, headers: string[], "
+             "body: string, cookies: string[], "
+             "version: string) = parts\n"
+             "\t\t\tprint(body)\n"
+             "\t\t\tfor entry: string in cookies:\n"
+             "\t\t\t\tprint(entry)\n"
+             "\t\t\tend\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(\"ERR:\" + message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    /* The session cookie was sent on the redirect hop, the
+       foreign-domain cookie was refused, the deletion
+       removed the session cookie, and the returned jar
+       holds only the theme cookie with its path. */
+    TEST_ASSERT_NOT_NULL(
+        strstr(running.server.captured, "Cookie: session=abc"));
+    TEST_ASSERT_NULL(strstr(running.server.captured, "evil"));
+    TEST_ASSERT_NOT_NULL(strstr(result.output, "ok\n"));
+    TEST_ASSERT_NOT_NULL(strstr(result.output, "theme=dark"));
+    TEST_ASSERT_NOT_NULL(strstr(result.output, "Path=/app"));
+    TEST_ASSERT_NULL(strstr(result.output, "session"));
+
+    /* Caller-supplied entries match by domain, path, and
+       Secure; entries without the opt-in are an error. */
+    {
+        const char *one[1];
+        one[0] = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
+                 "Connection: close\r\n\r\nok";
+        start_scripted(&running, 1, one);
+        snprintf(
+            source, sizeof source,
+            "function main() -> void:\n"
+            "\tprint(std.http_request(\"GET\", "
+            "\"http://127.0.0.1:%d/app/page\", [], \"\", 0, "
+            "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, "
+            "\"auto\", \"\", \"\", \"\", true, ["
+            "\"good=1; Domain=127.0.0.1; Path=/\", "
+            "\"wrong=1; Domain=example.com; Path=/\", "
+            "\"pathy=1; Domain=127.0.0.1; Path=/app\", "
+            "\"elsewhere=1; Domain=127.0.0.1; Path=/other\", "
+            "\"secret=1; Domain=127.0.0.1; Path=/; Secure\", "
+            "\"stale=1; Domain=127.0.0.1; Path=/; "
+            "Expires=1000000000\""
+            "]).unwrap_or(\"ERR\"))\n"
+            "end\n",
+            running.server.port);
+        result = run_source(source);
+        join_server(&running);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        TEST_ASSERT_EQUAL_STRING("ok\n", result.output);
+        TEST_ASSERT_NOT_NULL(strstr(
+            running.server.captured,
+            "Cookie: pathy=1; good=1"));
+        TEST_ASSERT_NULL(strstr(running.server.captured,
+                                "wrong"));
+        TEST_ASSERT_NULL(strstr(running.server.captured,
+                                "elsewhere"));
+        TEST_ASSERT_NULL(strstr(running.server.captured,
+                                "secret"));
+        TEST_ASSERT_NULL(strstr(running.server.captured,
+                                "stale"));
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_https_get_ca_verified);
@@ -2570,5 +2667,6 @@ int main(void) {
     RUN_TEST(test_no_proxy_ipv6_and_all_proxy);
     RUN_TEST(test_http_timeouts);
     RUN_TEST(test_http_content_encoding);
+    RUN_TEST(test_http_cookie_jar);
     return UNITY_END();
 }

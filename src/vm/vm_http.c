@@ -1189,6 +1189,7 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
     HttpTiming timing;
     int accepted_mask = 0;
     size_t i;
+    FreyaCookieJar *jar = NULL;
 
     memset(result, 0, sizeof *result);
     timing.connect_timeout_ms = request->connect_timeout_ms > 0
@@ -1222,6 +1223,16 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
                     accepted_mask = header_mask;
                 }
             }
+        }
+    }
+    if (request->use_cookie_jar) {
+        jar = freya_http_cookie_jar_new(request->cookie_jar,
+                                        request->cookie_jar_count,
+                                        &error);
+        if (jar == NULL) {
+            result->error = freya_http_dup_error(error);
+            freya_http_headers_free(&headers);
+            return;
         }
     }
     current_url = freya_http_dup_text(request->url);
@@ -1278,8 +1289,88 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
             visited = grown;
             visited[visited_count++] = key;
         }
-        fetch_once(request, &timing, &url, method, &headers, body,
-                   body_length, &hop);
+        {
+            /* The jar Cookie header is per hop: it follows
+               domain and path matching for this URL, and a
+               caller Cookie header is kept and extended,
+               never replaced. It is restored after the hop
+               so redirects recompute it. */
+            char *cookie_value =
+                jar == NULL ? NULL
+                            : freya_http_cookie_jar_header(jar, &url);
+            long cookie_index = -1;
+            char *saved_cookie = NULL;
+            size_t h;
+            if (cookie_value != NULL) {
+                for (h = 0; h < headers.count; h++) {
+                    if (freya_http_text_equal_ci(
+                            headers.items[h].name, "cookie")) {
+                        cookie_index = (long)h;
+                        saved_cookie = headers.items[h].value;
+                        {
+                            StrBuf combined;
+                            memset(&combined, 0, sizeof combined);
+                            freya_http_buf_append_text(
+                                &combined, saved_cookie);
+                            freya_http_buf_append_text(&combined,
+                                                       "; ");
+                            freya_http_buf_append_text(
+                                &combined, cookie_value);
+                            headers.items[h].value =
+                                combined.failed ? NULL
+                                                : combined.data;
+                        }
+                        break;
+                    }
+                }
+                if (cookie_index < 0) {
+                    HttpHeader header;
+                    header.name = freya_http_dup_text("Cookie");
+                    header.value = cookie_value;
+                    cookie_value = NULL;
+                    if (header.name == NULL ||
+                        headers.count == headers.capacity) {
+                        size_t next = headers.capacity == 0
+                                          ? 8
+                                          : headers.capacity * 2;
+                        HttpHeader *grown = (HttpHeader *)realloc(
+                            headers.items,
+                            next * sizeof *grown);
+                        if (grown == NULL) {
+                            free(header.name);
+                            free(header.value);
+                            freya_http_url_free(&url);
+                            result->error = freya_http_dup_error(
+                                "out of memory");
+                            goto done;
+                        }
+                        headers.items = grown;
+                        headers.capacity = next;
+                    }
+                    cookie_index = (long)headers.count;
+                    headers.items[headers.count++] = header;
+                }
+            }
+            fetch_once(request, &timing, &url, method, &headers,
+                       body, body_length, &hop);
+            if (cookie_index >= 0) {
+                if (saved_cookie != NULL) {
+                    free(headers.items[cookie_index].value);
+                    headers.items[cookie_index].value =
+                        saved_cookie;
+                } else {
+                    free(headers.items[cookie_index].name);
+                    free(headers.items[cookie_index].value);
+                    memmove(&headers.items[cookie_index],
+                            &headers.items[cookie_index + 1],
+                            (headers.count -
+                             (size_t)cookie_index - 1) *
+                                sizeof *headers.items);
+                    headers.count--;
+                }
+            }
+            free(cookie_value);
+        }
         if (hop.result.error != NULL) {
             freya_http_url_free(&url);
             result->error = hop.result.error;
@@ -1299,6 +1390,11 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
             freya_http_hop_free(&hop);
             goto done;
         }
+        if (jar != NULL) {
+            freya_http_cookie_jar_store_response(
+                jar, &url, hop.result.headers,
+                hop.result.header_count);
+        }
         if (!status_is_redirect(hop.status) ||
             hop.location == NULL || request->max_redirects == 0) {
             /* Final response. max_redirects == 0 is the
@@ -1310,8 +1406,10 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
             result->header_count = hop.result.header_count;
             result->body = hop.result.body;
             result->body_length = hop.result.body_length;
-            result->cookies = hop.result.cookies;
-            result->cookie_count = hop.result.cookie_count;
+            if (jar != NULL) {
+                result->cookies = freya_http_cookie_jar_entries(
+                    jar, &result->cookie_count);
+            }
             result->version = hop.result.version;
             hop.result.cookies = NULL;
             hop.result.cookie_count = 0;
@@ -1405,6 +1503,7 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
         }
     }
 done:
+    freya_http_cookie_jar_free(jar);
     {
         size_t i;
         for (i = 0; i < visited_count; i++) {

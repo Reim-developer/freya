@@ -114,6 +114,32 @@ verify detail in the message.
   `Content-Encoding` and `Content-Length` describe the wire
   body, not the decoded one.
 
+## Cookie jar
+
+Cookies are explicit opt-in. With `use_cookie_jar` set, the
+`cookie_jar` entries are sent where they match and
+`request_full` returns the updated jar in the response
+`cookies` field; the caller owns persistence, and nothing is
+stored between requests implicitly. Passing entries without
+the opt-in is `Err`.
+
+One entry is one string in `Set-Cookie` shape:
+`name=value; Domain=example.com; Path=/app; Expires=1893456000;
+Secure; HttpOnly; HostOnly`, where `Expires` is unix seconds
+and `HostOnly` marks a cookie set without a `Domain`
+attribute. Matching follows RFC 6265: a `Domain` attribute
+must domain-match the request host or the cookie is refused,
+host-only cookies go only to the exact host, `Path` must
+path-match, `Secure` cookies travel only over `https`, and
+`Max-Age` takes precedence over `Expires`. Expired cookies
+are deleted from the jar and never sent; session cookies
+stay in the returned jar until the caller drops them.
+`Set-Cookie` is honored on every redirect hop, and the
+`Cookie` header is recomputed per hop, so a redirect to
+another origin never receives the first origin's cookies. A
+caller `Cookie` header is kept and extended with matching
+jar cookies, never replaced.
+
 ## Redirect policy
 
 `std.http_request` follows 301, 302, 303, 307, and 308

@@ -287,6 +287,25 @@ int freya_http_decode_body(char **headers, size_t header_count,
                            size_t *length_io,
                            const char **error_out);
 
+/* Cookie jar (vm_http_cookie.c), explicit opt-in: entries
+   in, updated entries out, nothing persisted implicitly. */
+typedef struct FreyaCookieJar FreyaCookieJar;
+
+FreyaCookieJar *freya_http_cookie_jar_new(char **entries,
+                                          size_t entry_count,
+                                          const char **error_out);
+void freya_http_cookie_jar_free(FreyaCookieJar *jar);
+void freya_http_cookie_jar_store_response(FreyaCookieJar *jar,
+                                          const FreyaUrl *url,
+                                          char **headers,
+                                          size_t header_count);
+/* Cookie header value for this hop, or NULL when nothing
+   matches. Caller frees. */
+char *freya_http_cookie_jar_header(FreyaCookieJar *jar,
+                                   const FreyaUrl *url);
+char **freya_http_cookie_jar_entries(FreyaCookieJar *jar,
+                                     size_t *count_out);
+
 /* SOCKS5 handshake on an already connected socket to the
    proxy: greeting, username/password authentication when
    credentials are set (never a silent downgrade to
