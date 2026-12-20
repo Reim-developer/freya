@@ -342,7 +342,7 @@ static void test_ascii_case_kernel_differential(void) {
             buffer[at] = 'a';
         }
         if (length > 0) {
-            buffer[length - 1] = (char)0xC3;
+            buffer[length - 1] = (char)-61; /* 0xC3 */
         }
         TEST_ASSERT_EQUAL_INT(
             length == 0,

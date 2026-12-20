@@ -49,6 +49,6 @@ void test_regression_041_host_function_many_args(void) {
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
                           freya_embed_call(vm, "f", NULL, 0, &result,
                                            NULL));
-    TEST_ASSERT_EQUAL_INT64(210, result.int_value);
+    TEST_ASSERT_EQUAL_INT(210, (int)result.int_value);
     freya_embed_destroy(vm);
 }
