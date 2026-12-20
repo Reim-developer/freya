@@ -292,12 +292,12 @@ void freya_http2_fetch(Conn *conn, FreyaHttpTls *origin_tls,
     do {                                                               \
         if (nv_count == nv_capacity) {                                 \
             size_t next = nv_capacity == 0 ? 16 : nv_capacity * 2;     \
-            nghttp2_nv *grown = (nghttp2_nv *)realloc(                 \
-                nva, next * sizeof *grown);                            \
-            if (grown == NULL) {                                       \
+            nghttp2_nv *nv_grown = (nghttp2_nv *)realloc(              \
+                nva, next * sizeof *nv_grown);                         \
+            if (nv_grown == NULL) {                                    \
                 goto oom;                                              \
             }                                                          \
-            nva = grown;                                               \
+            nva = nv_grown;                                            \
             nv_capacity = next;                                        \
         }                                                              \
         nva[nv_count].name = (uint8_t *)(name_text);                   \
