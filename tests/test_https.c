@@ -1333,6 +1333,67 @@ static void test_content_length_last_header(void) {
     TEST_ASSERT_EQUAL_STRING("hello\n", result.output);
 }
 
+static void test_explicit_proxy_precedence(void) {
+    /* An explicit proxy wins over a hostile environment:
+       NO_PROXY=* must not bypass a named proxy, even with
+       use_env_proxy set. The typed surface over this call is
+       exercised by examples/https.frey. */
+    RunningServer proxy;
+    const char *responses[1];
+    char source[4096];
+    RunResult result;
+    responses[0] =
+        "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
+        "Connection: close\r\n\r\nvia proxy";
+    start_scripted(&proxy, 1, responses);
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tstd.env_set(\"NO_PROXY\", \"*\")\n"
+             "\tstd.env_set(\"no_proxy\", \"*\")\n"
+             "\tprint(std.http_request(\"GET\", "
+             "\"http://example.invalid/\", [], \"\", 10, "
+             "false, \"\", \"http://127.0.0.1:%d\", \"\", "
+             "\"\", true).unwrap_or(\"ERR\"))\n"
+             "\tstd.env_set(\"NO_PROXY\", \"\")\n"
+             "\tstd.env_set(\"no_proxy\", \"\")\n"
+             "end\n",
+             proxy.server.port);
+    result = run_source(source);
+    join_server(&proxy);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("via proxy\n", result.output);
+}
+
+static void test_env_proxy_userinfo_rejected(void) {
+    /* Credentials in an environment proxy value are never
+       picked up silently. */
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tstd.env_set(\"HTTP_PROXY\", "
+        "\"http://user:pass@127.0.0.1:8080\")\n"
+        "\tstd.env_set(\"http_proxy\", "
+        "\"http://user:pass@127.0.0.1:8080\")\n"
+        "\tstd.env_set(\"NO_PROXY\", \"\")\n"
+        "\tstd.env_set(\"no_proxy\", \"\")\n"
+        "\tmatch std.http_request(\"GET\", "
+        "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
+        "\"\", \"\", true):\n"
+        "\t\tOk(body):\n"
+        "\t\t\tprint(\"unexpected ok\")\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message.contains(\"explicitly\"))\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tstd.env_set(\"HTTP_PROXY\", \"\")\n"
+        "\tstd.env_set(\"http_proxy\", \"\")\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("true\n", result.output);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_https_get_ca_verified);
@@ -1353,5 +1414,7 @@ int main(void) {
     RUN_TEST(test_async_http_request_redirect);
     RUN_TEST(test_http_request_validation);
     RUN_TEST(test_content_length_last_header);
+    RUN_TEST(test_explicit_proxy_precedence);
+    RUN_TEST(test_env_proxy_userinfo_rejected);
     return UNITY_END();
 }
