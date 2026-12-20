@@ -112,7 +112,8 @@ the path. The build is C11. Dependencies are declared in
 rules_python (the end-to-end and documentation test drivers run
 on a hermetic Python), rules_pkg (the distribution archive),
 platforms, hermetic_cc_toolchain (cross-compilation, below),
-yyjson (the native JSON parser and stringifier), and Unity, the
+yyjson (the native JSON parser and stringifier), mbedTLS (TLS),
+nghttp2 (HTTP/2), zlib and brotli (content encoding), and Unity, the
 C test framework, as a pinned archive.
 
 Named configurations live in `.bazelrc`:

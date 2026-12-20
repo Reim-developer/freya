@@ -46,6 +46,7 @@ void test_regression_040_trim_trailing_spaces(void);
 void test_regression_041_host_function_many_args(void);
 void test_regression_042_caret_diagnostics(void);
 void test_regression_043_parser_error_recovery(void);
+void test_regression_044_cookie_jar_opt_in(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -92,5 +93,6 @@ int main(void) {
     RUN_TEST(test_regression_041_host_function_many_args);
     RUN_TEST(test_regression_042_caret_diagnostics);
     RUN_TEST(test_regression_043_parser_error_recovery);
+    RUN_TEST(test_regression_044_cookie_jar_opt_in);
     return UNITY_END();
 }
