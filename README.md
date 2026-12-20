@@ -42,7 +42,7 @@ build dependencies. Linux, macOS, and Windows are supported on
 x86-64 and ARM64 with GCC, Clang, or MSVC. `bazel build //:dist`
 produces a distribution archive (`bazel-bin/dist.tar.gz`) with
 `bin/freya`, the static libraries under `lib/`, the public
-headers under `include/freya/`, and the standard library under
+public header `include/Freya.h`, and the standard library under
 `share/freya/std/`.
 
 ## Documentation

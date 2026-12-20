@@ -209,7 +209,11 @@ pointer remains the program's responsibility.
 
 ## Embedding Freya in a C host
 
-The public header is `<Freya.h>`. A host creates a VM,
+The public header is `<Freya.h>`, and it is the entire
+public C API, like `Python.h`: the `freya_embed` Bazel target
+is the supported dependency, and the internal headers in the
+source tree are not installed and may change without notice.
+A host creates a VM,
 registers native functions Freya code calls by name, loads
 source, and calls functions.
 Every failure is a status value plus a message from
@@ -285,6 +289,39 @@ takes a full signature such as
 loaded program, and `freya_embed_version` reports the library
 version. A VM is used from one thread at a time; distinct VMs
 on distinct threads are independent.
+
+
+## Embedding API reference
+
+Every public declaration lives in `<Freya.h>` under the
+`freya_embed_` / `FREYA_EMBED_` names; nothing else is
+supported API. The surface is:
+
+| Declaration | Purpose |
+| --- | --- |
+| `FreyaEmbedVm` | Opaque host VM handle. |
+| `FreyaEmbedConfig` | Explicit capabilities, instruction budget, memory cap, JIT switch, and output stream. |
+| `FREYA_EMBED_CAP_*` | Capability bits for the config mask. |
+| `FreyaEmbedStatus` | `FREYA_EMBED_OK`, `FREYA_EMBED_ERROR`, `FREYA_EMBED_EXITED`. |
+| `FreyaEmbedKind` | Value kinds crossing the boundary. |
+| `FreyaEmbedValue` | Owned value tree; constructors `freya_embed_void`, `freya_embed_int`, `freya_embed_float`, `freya_embed_bool`, `freya_embed_string`, `freya_embed_array`, `freya_embed_tuple`, `freya_embed_map`, `freya_embed_struct`, released by `freya_embed_value_free`. |
+| `FreyaEmbedNative` | Native callback signature. |
+| `freya_embed_create` / `freya_embed_destroy` | VM lifecycle. |
+| `freya_embed_register_native` | Register a native function with scalar kinds. |
+| `freya_embed_register_native_typed` | Register a native function with a full Freya signature. |
+| `freya_embed_load_source` / `freya_embed_load_file` | Load and compile a program. |
+| `freya_embed_call` | Call an entry-module function by name. |
+| `freya_embed_run_main` | Run `main()` when declared. |
+| `freya_embed_eval` | Evaluate one expression against the loaded program. |
+| `freya_embed_last_error` | Message for the most recent error. |
+| `freya_embed_version` | Library version string. |
+| `FREYA_VERSION_MAJOR` / `MINOR` / `PATCH` | Header version macros. |
+
+Versioning follows semantic versioning: before 1.0, minor
+releases may break this API and patch releases do not; from
+1.0, breaking changes require a major release. The header
+version macros and `freya_embed_version` must agree in major
+and minor for a supported pairing.
 
 ---
 
