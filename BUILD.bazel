@@ -782,6 +782,24 @@ py_test(
     main = "tests/docs_check.py",
 )
 
+# Benchmark programs must run and print their checksums. Speed
+# is never asserted: shared CI machines cannot measure it
+# honestly. See docs/advanced/benchmarks.md.
+py_test(
+    name = "benchmark_checksums",
+    srcs = ["benchmarks/run.py"],
+    args = [
+        "--freya",
+        "$(rootpath :freya)",
+        "--runs",
+        "1",
+        "--warmup",
+        "0",
+    ],
+    data = [":freya"] + glob(["benchmarks/*.frey"]),
+    main = "benchmarks/run.py",
+)
+
 # Real LSP client harness over stdio.
 py_test(
     name = "lsp_harness",

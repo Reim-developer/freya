@@ -1,0 +1,24 @@
+// String workload: build, join, split, search, replace, and
+// reverse over a few thousand words. Prints a checksum so the
+// runner can prove the work happened.
+function main() -> void:
+	var words: string[] = []
+	var i: int = 0
+	while i < 4000:
+		words.push("word{i}-freya-benchmark")
+		i = i + 1
+	end
+	var total: int = 0
+	var round: int = 0
+	while round < 20:
+		let joined: string = words.join(",")
+		let parts: string[] = joined.split(",")
+		total = total + len(parts) + len(joined)
+		total = total + std.string_count(joined, "freya")
+		let replaced: string = joined.replace("freya", "FREYA")
+		total = total + len(replaced.upper())
+		total = total + len(std.string_reverse(parts[round]))
+		round = round + 1
+	end
+	print(total)
+end

@@ -279,4 +279,4 @@ function's own chunk layout and calls its callees normally.
 
 ---
 
-Previous: [Bytecode reference](bytecode.md)
+Previous: [Bytecode reference](bytecode.md) | Next: [Benchmarks](benchmarks.md)

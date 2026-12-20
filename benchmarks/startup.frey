@@ -1,0 +1,7 @@
+// Startup workload: the smallest useful program. The runner
+// times whole-process runs of this file, so the number covers
+// process start, lexing, parsing, checking, compiling, and
+// running main.
+function main() -> void:
+	print("ready")
+end

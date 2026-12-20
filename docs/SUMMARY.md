@@ -62,3 +62,4 @@
 - [Native testing](advanced/testing.md)
 - [Bytecode reference](advanced/bytecode.md)
 - [Baseline JIT](advanced/jit.md)
+- [Benchmarks](advanced/benchmarks.md)
