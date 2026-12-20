@@ -797,6 +797,7 @@ py_test(
         "0",
     ],
     data = [":freya"] + glob(["benchmarks/*.frey"]),
+    legacy_create_init = 0,
     main = "benchmarks/run.py",
 )
 

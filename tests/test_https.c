@@ -23,12 +23,22 @@ typedef int TestSocket;
 #define TEST_INVALID_SOCKET (-1)
 #endif
 
+#if defined(_MSC_VER)
+/* mbedTLS PSA headers use a zero-sized array member, which
+   MSVC reports as C4200 under /W4; the warning is in the
+   third-party header, not in this file. */
+#pragma warning(push)
+#pragma warning(disable : 4200)
+#endif
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/entropy.h"
 #include "mbedtls/net_sockets.h"
 #include "mbedtls/pk.h"
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
 void setUp(void) {}
 void tearDown(void) {}
@@ -322,7 +332,9 @@ static void start_server(RunningServer *running, int use_tls,
                      TEST_INVALID_SOCKET);
     memset(&address, 0, sizeof address);
     address.sin_family = AF_INET;
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    /* 127.0.0.1; INADDR_LOOPBACK is not exposed by every
+       platform header set. */
+    address.sin_addr.s_addr = htonl(0x7f000001u);
     address.sin_port = 0;
     TEST_ASSERT_EQUAL_INT(
         0, bind(running->server.listener,

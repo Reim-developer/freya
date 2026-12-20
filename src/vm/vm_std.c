@@ -6,10 +6,20 @@
 #include "vm/net.h"
 #include "vm/platform.h"
 
+#if defined(_MSC_VER)
+/* mbedTLS PSA headers use a zero-sized array member, which
+   MSVC reports as C4200 under /W4; the warning is in the
+   third-party header, not in this file. */
+#pragma warning(push)
+#pragma warning(disable : 4200)
+#endif
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/entropy.h"
 #include "mbedtls/md.h"
 #include "mbedtls/sha256.h"
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
 #include <errno.h>
 #include <stdlib.h>
