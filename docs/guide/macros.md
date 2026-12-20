@@ -1,44 +1,39 @@
 # Macros
 
-Declarative macros follow the Rust `macro_rules` model: a set
-of matcher/transcriber rules over token trees, never textual
-substitution. A macro is declared with `macro_rules!` and
-invoked as `name!(...)` in expression or statement position,
-with `()`, `[]`, or `{}` delimiters.
+Freya has three macro forms, and every invocation is written
+`name!(...)` (or `alias.name!(...)` across modules), so an
+expansion is always visible at the call site. A macro expands
+in expression, statement, item, type, and pattern position.
 
-```freya run
-macro_rules! twice:
-    ($e:expr) => { $e + $e }
-end
+- `macro_rules!` declares matcher/transcriber rules over token
+  trees, after Rust.
+- `template` declares a typed macro: parameters are fragments
+  spliced by name or typed values evaluated once, after Nim
+  templates.
+- `macro` declares an AST macro: ordinary Freya code running
+  at compile time over `Ast` nodes, with `quote` and unquote,
+  after Nim macros.
 
-macro_rules! sum:
-    () => { 0 }
-    ($first:expr $(, $rest:expr)*) => { $first + sum!($($rest),*) }
-end
+`macro_rules!` remains fully supported alongside the other
+forms; the three are complementary, not successive versions
+of one mechanism.
 
-function main() -> void:
-    print(twice!(21))
-    print(sum!(1, 2, 3, 4))
-end
-// output:
-// 42
-// 10
-```
+## Declarative macros
 
-## Matchers and fragments
+A matcher is a token sequence. Literal tokens match
+themselves. `$name:kind` captures a fragment: `expr` (an
+expression), `ident` (one identifier), `ty` (a type),
+`literal` (one literal token), `tt` (one token tree), `stmt`
+(one statement), or `pat` (one pattern). Fragments are
+validated by parsing them as that kind, so a matcher never
+captures half an expression. `$$` matches and emits a literal
+`$`.
 
-A matcher is a token sequence. Literal tokens match themselves.
-`$name:kind` captures a fragment: `expr` (an expression),
-`ident` (one identifier), `ty` (a type), `literal` (one literal
-token), `tt` (one token tree), or `stmt` (one statement).
-Fragments are validated by parsing them as that kind, so a
-matcher never captures half an expression. `$$` matches and
-emits a literal `$`.
-
-Repetition is `$( pattern )sep?quantifier`, where the separator
-is one optional token and the quantifier is `*` (zero or more),
-`+` (one or more), or `?` (zero or one). Repetitions nest, and
-the transcriber repeats a group once per captured iteration:
+Repetition is `$( pattern )sep?quantifier`, where the
+separator is one optional token and the quantifier is `*`
+(zero or more), `+` (one or more), or `?` (zero or one).
+Repetitions nest, and the transcriber repeats a group once
+per captured iteration:
 
 ```freya run
 macro_rules! grid:
@@ -57,25 +52,199 @@ Rules are tried in order; the first whose matcher matches the
 whole invocation wins. When none matches, the error is
 `no rule of macro 'name' matches this invocation` at the
 invocation span. An unknown name is `unknown macro 'name'`.
-Expansion is bounded: nesting deeper than 64 (a recursive macro
-with no base case) is an error naming the macro, as are an
-unknown `$name` in a transcriber and an expansion that does
-not parse as an expression or as statements.
+Expansion is bounded: nesting deeper than 64 (a recursive
+macro with no base case) is an error naming the macro, as are
+an unknown `$name` in a transcriber and an expansion that
+does not parse in the invocation position.
+
+## Templates
+
+A template parameter is either a fragment kind (`expr`,
+`ident`, `ty`, `stmt`, `literal`, `tt`, `pat`), spliced at
+each use of its name in the body, or a real type, in which
+case the argument is evaluated once and type-checked against
+that type. A trailing parameter may be variadic with `...`:
+a variadic fragment splices as an array literal, and a
+variadic typed parameter binds as an array of its type.
+
+```freya run
+template twice(x: int) -> int:
+    return x + x
+end
+
+template sum_all(values: int...) -> int:
+    var total: int = 0
+    for v: int in values:
+        total += v
+    end
+    return total
+end
+
+function main() -> void:
+    print(twice!(21))
+    print(sum_all!(1, 2, 3, 4))
+end
+// output:
+// 42
+// 10
+```
+
+A template with a return type expands to a value; `return`
+in its body yields that value. A template without one
+expands to statements in statement position, or to
+declarations in item position when its parameters are
+fragments. A statement template preserves the caller's
+`return`, `break`, and `continue`. The body must not rebind
+a parameter name with `let`, `var`, or `for`; substitution
+is by name, so a shadowing binding would be ambiguous, and
+the error says so.
+
+```freya run
+template make_getter(name: ident, value: expr):
+    function name() -> int:
+        return value
+    end
+end
+
+make_getter!(answer, 42)
+
+function main() -> void:
+    print(answer())
+end
+// output:
+// 42
+```
+
+## AST macros
+
+An AST macro parameter has kind `ast` (or `ast...` for an
+array of nodes) and receives the invocation argument as an
+`Ast` node; the body returns an `Ast`, which is converted
+back to tokens and parsed in the invocation position. The
+body is ordinary Freya code - loops, branches, and helper
+functions all work - running at compile time in a sandbox:
+no file, environment, FFI, thread, stdin, or exit access, an
+instruction budget, and a memory cap. A body that exceeds a
+limit is a diagnostic at the invocation, never a hung build.
+
+`Ast` is a struct with fields `kind: string`, `text: string`,
+`children: Ast[]`, `line: int`, `col: int`, and
+`origin: int`. An argument that parses as a supported
+expression arrives structured - kinds include `int`, `float`,
+`string`, `bool`, `ident`, `binary`, `unary`, `call`,
+`method`, `field`, `index`, `array`, `tuple`, `range`,
+`ternary`, `struct`, `try`, `await`, and `unsafe` - and any
+other argument arrives as a `tokens` node whose children are
+`token` nodes, preserved exactly. The constructors
+`ast_ident`, `ast_int`, `ast_string`, `ast_bool`,
+`ast_binary`, `ast_unary`, `ast_call`, `ast_field`,
+`ast_index`, `ast_array`, `ast_block`, `ast_items`,
+`ast_tokens`, `ast_token`, `ast_join`, and `ast_node` build
+nodes directly.
+
+`quote(expr)` builds an `Ast` from source. Inside a quote,
+`$(expr)` and `$name` unquote: they splice an `Ast` value.
+`quote_block:` ... `end` builds a statement sequence,
+`quote_item:` ... `end` a declaration sequence, and
+`quote_type(...)` and `quote_pattern(...)` build a type and
+a pattern. An unquote outside a quote form is an error.
+
+```freya run
+comptime function double_node(node: Ast) -> Ast:
+    return quote($(node) + $(node))
+end
+
+macro doubled(node: ast) -> ast:
+    return double_node(node)
+end
+
+macro make_fn(name: ast, value: ast) -> ast:
+    return quote_item:
+        function $(name)() -> int:
+            return $(value)
+        end
+    end
+end
+
+make_fn!(answer, 42)
+
+function main() -> void:
+    print(doubled!(21))
+    print(answer())
+end
+// output:
+// 42
+// 42
+```
+
+A `comptime function` is a helper callable only from AST
+macro bodies and other comptime functions, never at runtime;
+calling one from ordinary code is an unknown-function error.
+Comptime helpers belong to the module that defines them, and
+a cross-module AST macro carries its defining module's
+helpers with it.
+
+Two host functions are available in every macro body.
+`ast_gensym(prefix)` returns a fresh identifier name that no
+source code can spell, for names that must not collide with
+anything. `ast_error(message)` fails expansion with that
+message as a diagnostic at the invocation span. Errors in
+the body itself - a type error, a runtime failure, a
+malformed returned node - are likewise reported at the
+invocation, naming the macro.
+
+## Item, type, and pattern position
+
+All three forms expand beyond expression and statement
+position. An item invocation stands at top level and expands
+to zero or more declarations; a type invocation appears
+where a type is written, including before an array suffix;
+a pattern invocation appears where a match pattern is
+written. A macro generated by an item macro is usable later
+in the same module under its written name.
+
+```freya run
+macro_rules! int_type:
+    () => { int }
+end
+
+macro_rules! some_pat:
+    ($n:ident) => { Some($n) }
+end
+
+function main() -> void:
+    let x: int_type!() = 7
+    print(x)
+    match Some(9):
+        some_pat!(v):
+            print(v)
+        end
+        None:
+            print(0)
+        end
+    end
+end
+// output:
+// 7
+// 9
+```
 
 ## Hygiene
 
-Identifiers the transcriber introduces are hygienic: a `let`,
-`var`, `for` variable, lambda parameter, or pattern binding
-written in the transcriber is renamed per expansion, so it
-cannot capture or be captured by call-site names. Captured
-fragments keep their call-site meaning.
+Identifiers a macro introduces are hygienic: a `let`, `var`,
+`for` variable, lambda parameter, or pattern binding written
+in a transcriber, template body, or quote is renamed per
+expansion, so it cannot capture or be captured by call-site
+names. Captured fragments and unquoted nodes keep their
+call-site meaning. Item names are not hygienic - a generated
+function keeps its written name, which is what makes item
+macros useful - so use `ast_gensym` when a generated name
+must be private.
 
 ```freya run
-macro_rules! with_temp:
-    ($e:expr) => { (fn() -> int:
-        let temp: int = $e
-        return temp * 2
-    end)() }
+template with_temp(e: expr) -> int:
+    let temp: int = e
+    return temp * 2
 end
 
 function main() -> void:
@@ -88,21 +257,23 @@ end
 // 100
 ```
 
-Free identifiers in a transcriber - names the macro body uses
-but does not bind - resolve at the call site, in the caller's
+Free identifiers in a macro body - names the body uses but
+does not bind - resolve at the call site, in the caller's
 module. This is a deliberate difference from Rust, where they
-resolve at the definition site; write macros whose helpers are
-passed in or fully qualified when that matters.
+resolve at the definition site; write macros whose helpers
+are passed in or fully qualified when that matters. AST
+macro bodies are the exception: they run in their defining
+module's comptime scope, so their helpers resolve there.
 
 ## Macros across modules
 
-`pub macro_rules!` exports a macro. It is invoked through the
-import alias, `alias.name!(...)`, or brought into scope with
-`use`. A private macro invoked from another module is an
-error. Expansion happens per module before name resolution, so
-an expansion is checked and compiled exactly like source
-written at the call site. Macros expand in expression and
-statement position only; there are no item macros.
+`pub macro_rules!`, `pub template`, and `pub macro` export a
+macro. It is invoked through the import alias,
+`alias.name!(...)`, or brought into scope with `use`. A
+private macro invoked from another module is an error.
+Expansion happens per module before name resolution, so an
+expansion is checked and compiled exactly like source
+written at the call site.
 
 ---
 

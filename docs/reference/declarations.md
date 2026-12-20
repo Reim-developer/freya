@@ -94,8 +94,10 @@ an `unsafe` expression, and the signature restrictions and type
 mapping are specified in
 [FFI and embedding](../guide/ffi-and-embedding.md). A macro
 declaration is `macro_rules! name:` followed by
-matcher/transcriber rules and `end`; see
-[Macros](../guide/macros.md).
+matcher/transcriber rules and `end`, `template name(params)`
+with an optional `-> type`, or `macro name(params: ast) -> ast`;
+a `comptime function` is callable only from AST macro bodies.
+See [Macros](../guide/macros.md).
 
 A generator function is declared `generator function` (optionally
 `pub`, and generic, with default, named, and variadic parameters

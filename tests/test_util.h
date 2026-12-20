@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "freya/checker.h"
+#include "freya/comptime.h"
 #include "freya/core.h"
 #include "freya/compiler.h"
 #include "freya/jit.h"
@@ -32,6 +33,7 @@ static inline RunResult run_source_options(const char *source,
     long size;
     memset(&result, 0, sizeof result);
     freya_diag_init(&diags);
+    freya_comptime_register();
     lexed = freya_lex(arena, source, strlen(source), &diags);
     parsed = freya_parse(arena, &lexed, &diags);
     if (!freya_diag_has_errors(&diags)) {

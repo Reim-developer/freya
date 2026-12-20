@@ -96,8 +96,7 @@ the `freya fmt`, `freya repl`, and `freya debug` commands; see the
   `?` are the explicit forms.
 - Generators take no sent-back value and have no `yield`
   delegation syntax or generator methods; async functions are
-  the readiness-driven suspension mechanism, and macros expand
-  in expression and statement position only, never as items.
+  the readiness-driven suspension mechanism.
 
 ---
 

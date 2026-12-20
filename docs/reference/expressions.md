@@ -259,8 +259,8 @@ and its type is `T`. `unsafe expr` marks the FFI boundary: an
 extern call or an `std.ffi_*` pointer operation is a type error
 outside it, and the expression itself has the operand's type.
 A macro invocation `name!(...)` (or `alias.name!(...)`) is
-expanded before name resolution; in statement position it may
-expand to statements. See [Async and await](../guide/async.md),
+expanded before name resolution; macros also expand in
+statement, item, type, and pattern position. See [Async and await](../guide/async.md),
 [FFI and embedding](../guide/ffi-and-embedding.md), and
 [Macros](../guide/macros.md).
 

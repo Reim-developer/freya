@@ -11,7 +11,8 @@ int freya_type_equal(const FreyaType *a, const FreyaType *b) {
     if (a->kind == FREYA_TYPE_ARRAY || a->kind == FREYA_TYPE_ITERATOR ||
         a->kind == FREYA_TYPE_CELL || a->kind == FREYA_TYPE_FUTURE ||
         a->kind == FREYA_TYPE_TASK || a->kind == FREYA_TYPE_CHANNEL ||
-        a->kind == FREYA_TYPE_JOIN_HANDLE) {
+        a->kind == FREYA_TYPE_JOIN_HANDLE ||
+        a->kind == FREYA_TYPE_CALLBACK) {
         return freya_type_equal(a->elem, b->elem);
     }
     if (a->kind == FREYA_TYPE_TUPLE) {
@@ -89,13 +90,16 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     case FREYA_TYPE_FUTURE:
     case FREYA_TYPE_TASK:
     case FREYA_TYPE_CHANNEL:
+    case FREYA_TYPE_CALLBACK:
     case FREYA_TYPE_JOIN_HANDLE: {
         char inner[128];
         const char *name = type->kind == FREYA_TYPE_ITERATOR ? "Iterator"
                            : type->kind == FREYA_TYPE_FUTURE ? "Future"
                            : type->kind == FREYA_TYPE_TASK ? "Task"
                            : type->kind == FREYA_TYPE_CHANNEL ? "Channel"
-                                                              : "JoinHandle";
+                           : type->kind == FREYA_TYPE_CALLBACK
+                               ? "Callback"
+                               : "JoinHandle";
         freya_type_name(type->elem, inner, sizeof inner);
         snprintf(buffer, size, "%s<%s>", name, inner); break;
     }
@@ -217,13 +221,16 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
     case FREYA_TYPE_FUTURE:
     case FREYA_TYPE_TASK:
     case FREYA_TYPE_CHANNEL:
+    case FREYA_TYPE_CALLBACK:
     case FREYA_TYPE_JOIN_HANDLE: {
         char inner[256];
         const char *name = type->kind == FREYA_TYPE_ITERATOR ? "Iterator"
                            : type->kind == FREYA_TYPE_FUTURE ? "Future"
                            : type->kind == FREYA_TYPE_TASK ? "Task"
                            : type->kind == FREYA_TYPE_CHANNEL ? "Channel"
-                                                              : "JoinHandle";
+                           : type->kind == FREYA_TYPE_CALLBACK
+                               ? "Callback"
+                               : "JoinHandle";
         freya_type_mangled_name(type->elem, inner, sizeof inner);
         snprintf(buffer, size, "%s<%s>", name, inner);
         break;

@@ -142,7 +142,7 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "of data\n"),
                        ("async.frey", "242\n"),
                        ("ffi.frey", "42\n5\n1234\n"),
-                       ("macros.frey", "42\n10\n"),
+                       ("macros.frey", "10\n42\n42\n42\n"),
                        ("threads.frey", "150\n"),
                        ("patterns.frey",
                         "zero\nbig\nsmall\ninner none\nnone\n"

@@ -524,6 +524,7 @@ static void compile_pattern_test(Compiler *compiler,
     case FREYA_PATTERN_WILDCARD:
     case FREYA_PATTERN_BINDING:
     case FREYA_PATTERN_NAME:
+    case FREYA_PATTERN_MACRO: /* expanded before checking */
         break;
     case FREYA_PATTERN_AT:
         compile_pattern_test(compiler, pattern->sub, scrutinee_slot,

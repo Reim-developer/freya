@@ -300,7 +300,22 @@ static int space_between(const FreyaToken *tokens, size_t count,
         (prev == FREYA_TOK_RPAREN || prev == FREYA_TOK_RBRACKET ||
          prev == FREYA_TOK_RBRACE)) {
         /* Repetition quantifier when the group it closes was
-           opened right after a '$'. */
+           opened right after a '$'. Inside a quote, the same
+           shape is an unquote operand: a following operand
+           means the sign is a binary operator, not a
+           quantifier, and takes spaces. */
+        if (at + 1 < count) {
+            FreyaTokenKind next = tokens[at + 1].kind;
+            if (next == FREYA_TOK_IDENT || next == FREYA_TOK_INT ||
+                next == FREYA_TOK_FLOAT ||
+                next == FREYA_TOK_STRING ||
+                next == FREYA_TOK_LPAREN ||
+                next == FREYA_TOK_LBRACKET ||
+                next == FREYA_TOK_DOLLAR ||
+                next == FREYA_TOK_TRUE || next == FREYA_TOK_FALSE) {
+                return 1;
+            }
+        }
         int depth = 0;
         size_t j = at;
         while (j-- > 0) {

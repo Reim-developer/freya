@@ -144,6 +144,180 @@ static void test_tt_fragment(void) {
         "30\n");
 }
 
+static void test_template_typed_and_fragment(void) {
+    expect_output(
+        "template twice(x: int) -> int:\n"
+        "\treturn x + x\n"
+        "end\n"
+        "template with_temp(e: expr) -> int:\n"
+        "\tlet temp: int = e\n"
+        "\treturn temp * 2\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tlet temp: int = 100\n"
+        "\tprint(twice!(21))\n"
+        "\tprint(with_temp!(temp + 1))\n"
+        "\tprint(temp)\n"
+        "end\n",
+        "42\n202\n100\n");
+    /* A typed parameter type-checks its argument. */
+    expect_error(
+        "template twice(x: int) -> int:\n"
+        "\treturn x + x\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(twice!(\"nope\"))\n"
+        "end\n",
+        "expected int, found string");
+}
+
+static void test_template_variadic_and_statement(void) {
+    expect_output(
+        "template sum_all(values: int...) -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tfor v: int in values:\n"
+        "\t\ttotal += v\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "template add_to(target: expr, amount: int):\n"
+        "\ttarget += amount\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(sum_all!(1, 2, 3, 4))\n"
+        "\tvar total: int = 10\n"
+        "\tadd_to!(total, 5)\n"
+        "\tprint(total)\n"
+        "end\n",
+        "10\n15\n");
+}
+
+static void test_item_type_pattern_positions(void) {
+    expect_output(
+        "template make_getter(name: ident, value: expr):\n"
+        "\tfunction name() -> int:\n"
+        "\t\treturn value\n"
+        "\tend\n"
+        "end\n"
+        "macro_rules! int_type:\n"
+        "\t() => { int }\n"
+        "end\n"
+        "macro_rules! some_pat:\n"
+        "\t($n:ident) => { Some($n) }\n"
+        "end\n"
+        "template vec_of(t: ty):\n"
+        "\tt[]\n"
+        "end\n"
+        "make_getter!(answer, 42)\n"
+        "function main() -> void:\n"
+        "\tprint(answer())\n"
+        "\tlet x: int_type!() = 7\n"
+        "\tprint(x)\n"
+        "\tlet xs: vec_of!(int) = [1, 2]\n"
+        "\tprint(xs[0] + xs[1])\n"
+        "\tmatch Some(9):\n"
+        "\t\tsome_pat!(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(0)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "42\n7\n3\n9\n");
+}
+
+static void test_ast_macro_quote_and_comptime(void) {
+    expect_output(
+        "comptime function double_node(node: Ast) -> Ast:\n"
+        "\treturn quote($(node) + $(node))\n"
+        "end\n"
+        "macro twice(node: ast) -> ast:\n"
+        "\treturn double_node(node)\n"
+        "end\n"
+        "macro sum_list(items: ast...) -> ast:\n"
+        "\tvar total: Ast = ast_int(0)\n"
+        "\tfor item: Ast in items:\n"
+        "\t\ttotal = ast_binary(\"+\", total, item)\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(twice!(21))\n"
+        "\tprint(sum_list!(1, 2, 3, 4))\n"
+        "end\n",
+        "42\n10\n");
+    /* Comptime helpers are not runtime functions. */
+    expect_error(
+        "comptime function helper(x: int) -> int:\n"
+        "\treturn x + 1\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(helper(1))\n"
+        "end\n",
+        "unknown function 'helper'");
+}
+
+static void test_ast_macro_gensym_and_items(void) {
+    expect_output(
+        "macro with_temp(node: ast) -> ast:\n"
+        "\tlet name: string = ast_gensym(\"tmp\")\n"
+        "\treturn quote_block:\n"
+        "\t\tlet $(ast_ident(name)): int = $(node)\n"
+        "\t\tprint($(ast_ident(name)) + 1)\n"
+        "\tend\n"
+        "end\n"
+        "macro make_fn(name: ast, value: ast) -> ast:\n"
+        "\treturn quote_item:\n"
+        "\t\tfunction $(name)() -> int:\n"
+        "\t\t\treturn $(value)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n"
+        "make_fn!(answer, 42)\n"
+        "function main() -> void:\n"
+        "\tlet tmp: int = 100\n"
+        "\twith_temp!(tmp)\n"
+        "\tprint(tmp)\n"
+        "\tprint(answer())\n"
+        "end\n",
+        "101\n100\n42\n");
+}
+
+static void test_ast_macro_errors(void) {
+    expect_error(
+        "macro bad(node: ast) -> ast:\n"
+        "\tast_error(\"wrong shape\")\n"
+        "\treturn node\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(bad!(1))\n"
+        "end\n",
+        "wrong shape");
+    expect_error(
+        "macro broken(node: ast) -> ast:\n"
+        "\treturn ast_node(\"nonsense\", \"\", [])\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(broken!(1))\n"
+        "end\n",
+        "unknown Ast kind");
+    /* Compile-time evaluation is sandboxed and budgeted: an
+       endless macro body is a diagnostic, not a hung build. */
+    expect_error(
+        "macro spin(node: ast) -> ast:\n"
+        "\tvar x: int = 0\n"
+        "\twhile true:\n"
+        "\t\tx += 1\n"
+        "\tend\n"
+        "\treturn node\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(spin!(1))\n"
+        "end\n",
+        "instruction budget");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_expression_macro);
@@ -153,5 +327,11 @@ int main(void) {
     RUN_TEST(test_statement_macro_and_fragments);
     RUN_TEST(test_expansion_errors);
     RUN_TEST(test_tt_fragment);
+    RUN_TEST(test_template_typed_and_fragment);
+    RUN_TEST(test_template_variadic_and_statement);
+    RUN_TEST(test_item_type_pattern_positions);
+    RUN_TEST(test_ast_macro_quote_and_comptime);
+    RUN_TEST(test_ast_macro_gensym_and_items);
+    RUN_TEST(test_ast_macro_errors);
     return UNITY_END();
 }

@@ -1,9 +1,12 @@
 #include "freya/parser.h"
 
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* Declarative macro expansion (macro_rules, after Rust).
+/* Macro expansion: macro_rules (after Rust), templates and
+ * AST macros (after Nim), in expression, statement, item,
+ * type, and pattern position.
  *
  * A rule matcher is a token tree: literal tokens, fragment
  * captures ($name:expr, :ident, :ty, :literal, :tt, :stmt),
@@ -42,7 +45,8 @@ typedef enum {
     FRAG_TY,
     FRAG_LITERAL,
     FRAG_TT,
-    FRAG_STMT
+    FRAG_STMT,
+    FRAG_PAT
 } FragKind;
 
 typedef struct {
@@ -241,6 +245,10 @@ static int fragment_valid(Matcher *matcher, FragKind kind,
                                      &scratch, &stmt);
         break;
     }
+    case FRAG_PAT:
+        ok = freya_parse_pattern_tokens(matcher->arena, tokens,
+                                        count, &scratch) != NULL;
+        break;
     default:
         ok = 1;
         break;
@@ -382,6 +390,8 @@ static int parse_frag_kind(const char *name, FragKind *kind_out) {
         *kind_out = FRAG_TT;
     } else if (strcmp(name, "stmt") == 0) {
         *kind_out = FRAG_STMT;
+    } else if (strcmp(name, "pat") == 0) {
+        *kind_out = FRAG_PAT;
     } else {
         return 0;
     }
@@ -500,7 +510,7 @@ static int match_seq(Matcher *matcher, const FreyaToken *pattern,
             matcher->failed = 1;
             snprintf(matcher->message, sizeof matcher->message,
                      "expected $name:expr, :ident, :ty, :literal, "
-                     ":tt, or :stmt in macro matcher");
+                     ":tt, :stmt, or :pat in macro matcher");
             return 0;
         }
         binding = binding_for(matcher, name, kind);
@@ -1080,10 +1090,36 @@ static size_t shadow_pattern(Hygiene *hygiene,
     return pushed;
 }
 
+/* Renames macro-introduced identifiers inside a nested macro
+   invocation's argument tokens, so a template's typed
+   parameter or local can be passed to another macro. */
+static void rename_macro_tokens(Hygiene *hygiene,
+                                const void *tokens, size_t count) {
+    FreyaToken *mutable_tokens = (FreyaToken *)(uintptr_t)tokens;
+    size_t i;
+    for (i = 0; i < count; i++) {
+        if (mutable_tokens[i].kind == FREYA_TOK_IDENT &&
+            mutable_tokens[i].span.macro_origin == hygiene->origin &&
+            mutable_tokens[i].text != NULL &&
+            !(i > 0 && mutable_tokens[i - 1].kind == FREYA_TOK_DOT)) {
+            const char *renamed =
+                hygiene_renamed(hygiene, mutable_tokens[i].text);
+            if (renamed != NULL) {
+                mutable_tokens[i].text = renamed;
+                mutable_tokens[i].text_length = strlen(renamed);
+            }
+        }
+    }
+}
+
 static void rename_expr(Hygiene *hygiene, FreyaExpr *expr) {
     size_t i;
     if (expr == NULL) {
         return;
+    }
+    if (expr->kind == FREYA_EXPR_MACRO_CALL) {
+        rename_macro_tokens(hygiene, expr->macro_tokens,
+                            expr->macro_token_count);
     }
     if (expr->kind == FREYA_EXPR_NAME &&
         expr->span.macro_origin == hygiene->origin) {
@@ -1140,6 +1176,10 @@ static void rename_stmt(Hygiene *hygiene, FreyaStmt *stmt) {
     size_t i;
     if (stmt == NULL) {
         return;
+    }
+    if (stmt->kind == FREYA_STMT_MACRO_CALL) {
+        rename_macro_tokens(hygiene, stmt->macro_tokens,
+                            stmt->macro_token_count);
     }
     rename_expr(hygiene, stmt->expr);
     rename_expr(hygiene, stmt->target);
@@ -1242,6 +1282,570 @@ static void apply_hygiene(Expand *expand, int origin,
     free((void *)hygiene.shadowed);
 }
 
+
+/* Template and AST macro expansion, and the invocation
+   contexts beyond expression and statement position. */
+
+typedef enum {
+    MACRO_CTX_EXPR,
+    MACRO_CTX_STMT,
+    MACRO_CTX_ITEM,
+    MACRO_CTX_TYPE,
+    MACRO_CTX_PATTERN
+} MacroContext;
+
+static FreyaMacroEvaluator macro_evaluator;
+
+void freya_set_macro_evaluator(FreyaMacroEvaluator evaluator) {
+    macro_evaluator = evaluator;
+}
+
+static FreyaToken synth_token(FreyaTokenKind kind, const char *text,
+                              FreyaSpan span, int origin) {
+    FreyaToken token;
+    memset(&token, 0, sizeof token);
+    token.kind = kind;
+    token.text = text;
+    token.text_length = text == NULL ? 0 : strlen(text);
+    token.span = span;
+    token.span.macro_origin = origin;
+    return token;
+}
+
+/* Serializes a type back to tokens, for typed template
+   parameter bindings. The type was parsed from the template
+   declaration, so every form here round-trips. */
+static void emit_type_tokens(Emit *emit, const FreyaType *type,
+                             FreyaSpan span, int origin) {
+    size_t i;
+    switch (type->kind) {
+    case FREYA_TYPE_VOID:
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, "void", span, origin));
+        break;
+    case FREYA_TYPE_INT:
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, "int", span, origin));
+        break;
+    case FREYA_TYPE_FLOAT:
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, "float", span, origin));
+        break;
+    case FREYA_TYPE_I32:
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, "i32", span, origin));
+        break;
+    case FREYA_TYPE_U32:
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, "u32", span, origin));
+        break;
+    case FREYA_TYPE_U64:
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, "u64", span, origin));
+        break;
+    case FREYA_TYPE_F32:
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, "f32", span, origin));
+        break;
+    case FREYA_TYPE_CHAR:
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, "char", span, origin));
+        break;
+    case FREYA_TYPE_BOOL:
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, "bool", span, origin));
+        break;
+    case FREYA_TYPE_STRING:
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, "string", span, origin));
+        break;
+    case FREYA_TYPE_RANGE:
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, "range", span, origin));
+        break;
+    case FREYA_TYPE_PTR:
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, "ptr", span, origin));
+        break;
+    case FREYA_TYPE_ARRAY:
+        emit_type_tokens(emit, type->elem, span, origin);
+        emit_token(emit, synth_token(FREYA_TOK_LBRACKET, NULL, span, origin));
+        emit_token(emit, synth_token(FREYA_TOK_RBRACKET, NULL, span, origin));
+        break;
+    case FREYA_TYPE_ITERATOR:
+    case FREYA_TYPE_FUTURE:
+    case FREYA_TYPE_TASK:
+    case FREYA_TYPE_CHANNEL:
+    case FREYA_TYPE_JOIN_HANDLE:
+    case FREYA_TYPE_CALLBACK: {
+        const char *name =
+            type->kind == FREYA_TYPE_ITERATOR ? "Iterator"
+            : type->kind == FREYA_TYPE_FUTURE ? "Future"
+            : type->kind == FREYA_TYPE_TASK ? "Task"
+            : type->kind == FREYA_TYPE_CHANNEL ? "Channel"
+            : type->kind == FREYA_TYPE_JOIN_HANDLE ? "JoinHandle"
+                                                   : "Callback";
+        emit_token(emit, synth_token(FREYA_TOK_IDENT, name, span, origin));
+        emit_token(emit, synth_token(FREYA_TOK_LT, NULL, span, origin));
+        emit_type_tokens(emit, type->elem, span, origin);
+        emit_token(emit, synth_token(FREYA_TOK_GT, NULL, span, origin));
+        break;
+    }
+    case FREYA_TYPE_FUNCTION:
+        emit_token(emit, synth_token(FREYA_TOK_FN, NULL, span, origin));
+        emit_token(emit, synth_token(FREYA_TOK_LPAREN, NULL, span, origin));
+        for (i = 0; i < type->params.count; i++) {
+            if (i > 0) {
+                emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+            }
+            emit_type_tokens(emit,
+                             *(FreyaType *const *)freya_vec_get(
+                                 &type->params, i),
+                             span, origin);
+        }
+        emit_token(emit, synth_token(FREYA_TOK_RPAREN, NULL, span, origin));
+        emit_token(emit, synth_token(FREYA_TOK_ARROW, NULL, span, origin));
+        emit_type_tokens(emit, type->return_type, span, origin);
+        break;
+    case FREYA_TYPE_TUPLE:
+        emit_token(emit, synth_token(FREYA_TOK_LPAREN, NULL, span, origin));
+        for (i = 0; i < type->params.count; i++) {
+            if (i > 0) {
+                emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+            }
+            emit_type_tokens(emit,
+                             *(FreyaType *const *)freya_vec_get(
+                                 &type->params, i),
+                             span, origin);
+        }
+        if (type->params.count == 1) {
+            emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+        }
+        emit_token(emit, synth_token(FREYA_TOK_RPAREN, NULL, span, origin));
+        break;
+    case FREYA_TYPE_DYN:
+    default: {
+        if (type->kind == FREYA_TYPE_DYN) {
+            emit_token(emit, synth_token(FREYA_TOK_IDENT, "dyn", span, origin));
+        }
+        if (type->module_alias != NULL) {
+            emit_token(emit, synth_token(FREYA_TOK_IDENT,
+                                         type->module_alias, span,
+                                         origin));
+            emit_token(emit, synth_token(FREYA_TOK_DOT, NULL, span, origin));
+        }
+        emit_token(emit, synth_token(FREYA_TOK_IDENT,
+                                     type->struct_name == NULL
+                                         ? "int"
+                                         : type->struct_name,
+                                     span, origin));
+        if (type->type_args.count > 0) {
+            emit_token(emit, synth_token(FREYA_TOK_LT, NULL, span, origin));
+            for (i = 0; i < type->type_args.count; i++) {
+                if (i > 0) {
+                    emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+                }
+                emit_type_tokens(emit,
+                                 *(FreyaType *const *)freya_vec_get(
+                                     &type->type_args, i),
+                                 span, origin);
+            }
+            emit_token(emit, synth_token(FREYA_TOK_GT, NULL, span, origin));
+        }
+        break;
+    }
+    }
+}
+
+/* One invocation argument: a token slice of the input. */
+typedef struct {
+    const FreyaToken *tokens;
+    size_t count;
+} MacroArg;
+
+/* Splits invocation input at top-level commas. Returns the
+   argument count, or (size_t)-1 after recording a diagnostic
+   in emit. Empty input is zero arguments; one trailing comma
+   is allowed. */
+static size_t split_macro_args(const FreyaToken *input,
+                               size_t input_count, MacroArg *args,
+                               size_t args_capacity, Emit *emit) {
+    size_t count = 0;
+    size_t start = 0;
+    size_t i;
+    int depth = 0;
+    int any = 0;
+    for (i = 0; i < input_count; i++) {
+        if (input[i].kind != FREYA_TOK_NEWLINE) {
+            any = 1;
+            break;
+        }
+    }
+    if (!any) {
+        return 0;
+    }
+    for (i = 0; i <= input_count; i++) {
+        int at_end = i == input_count;
+        if (!at_end && is_open(input[i].kind)) {
+            depth++;
+        } else if (!at_end && is_close(input[i].kind)) {
+            depth--;
+        }
+        if (at_end ||
+            (depth == 0 && input[i].kind == FREYA_TOK_COMMA)) {
+            size_t begin = start;
+            size_t end = i;
+            while (begin < end &&
+                   input[begin].kind == FREYA_TOK_NEWLINE) {
+                begin++;
+            }
+            while (end > begin &&
+                   input[end - 1].kind == FREYA_TOK_NEWLINE) {
+                end--;
+            }
+            if (begin == end && at_end && count > 0) {
+                break; /* trailing comma */
+            }
+            if (count >= args_capacity) {
+                emit->failed = 1;
+                snprintf(emit->message, sizeof emit->message,
+                         "too many macro arguments");
+                return (size_t)-1;
+            }
+            args[count].tokens = input + begin;
+            args[count].count = end - begin;
+            count++;
+            start = i + 1;
+        }
+    }
+    return count;
+}
+
+static int fragment_arg_valid(Expand *expand, const char *kind,
+                              MacroArg arg) {
+    FreyaDiagList scratch;
+    int ok = 1;
+    freya_diag_init(&scratch);
+    if (strcmp(kind, "expr") == 0) {
+        ok = freya_parse_expr_tokens(expand->arena, arg.tokens,
+                                     arg.count, &scratch) != NULL;
+    } else if (strcmp(kind, "ty") == 0) {
+        ok = freya_parse_type_tokens(expand->arena, arg.tokens,
+                                     arg.count, &scratch) != NULL;
+    } else if (strcmp(kind, "pat") == 0) {
+        ok = freya_parse_pattern_tokens(expand->arena, arg.tokens,
+                                        arg.count, &scratch) != NULL;
+    } else if (strcmp(kind, "stmt") == 0) {
+        FreyaStmt *stmt = NULL;
+        ok = freya_parse_stmt_tokens(expand->arena, arg.tokens,
+                                     arg.count, &scratch, &stmt);
+    } else if (strcmp(kind, "ident") == 0) {
+        ok = arg.count == 1 &&
+             arg.tokens[0].kind == FREYA_TOK_IDENT;
+    } else if (strcmp(kind, "literal") == 0) {
+        ok = arg.count == 1 &&
+             (arg.tokens[0].kind == FREYA_TOK_INT ||
+              arg.tokens[0].kind == FREYA_TOK_FLOAT ||
+              arg.tokens[0].kind == FREYA_TOK_STRING ||
+              arg.tokens[0].kind == FREYA_TOK_CHAR ||
+              arg.tokens[0].kind == FREYA_TOK_TRUE ||
+              arg.tokens[0].kind == FREYA_TOK_FALSE);
+    }
+    return ok;
+}
+
+/* Emits the template body with fragment parameters spliced.
+   Typed parameter names stay for the binding the caller emits.
+   A fragment parameter name after a dot (a field or method
+   name) or before a colon in a struct literal is not a use. */
+static void emit_template_body(Expand *expand,
+                               const FreyaMacroDecl *decl,
+                               const MacroArg *args, size_t arg_count,
+                               Emit *emit, FreyaSpan span,
+                               int origin) {
+    const FreyaToken *body = (const FreyaToken *)decl->body;
+    size_t i;
+    size_t fixed = decl->params.count;
+    int variadic = 0;
+    if (fixed > 0) {
+        const FreyaMacroParam *last =
+            (const FreyaMacroParam *)freya_vec_get(&decl->params,
+                                                   fixed - 1);
+        variadic = last->is_variadic;
+        if (variadic) {
+            fixed--;
+        }
+    }
+    for (i = 0; i < decl->body_count && !emit->failed; i++) {
+        const FreyaToken *token = &body[i];
+        size_t p;
+        int spliced = 0;
+        if (token->kind == FREYA_TOK_IDENT && token->text != NULL &&
+            !(i > 0 && body[i - 1].kind == FREYA_TOK_DOT) &&
+            !(i + 1 < decl->body_count &&
+              body[i + 1].kind == FREYA_TOK_COLON && i > 0 &&
+              (body[i - 1].kind == FREYA_TOK_LBRACE ||
+               body[i - 1].kind == FREYA_TOK_COMMA))) {
+            for (p = 0; p < decl->params.count; p++) {
+                const FreyaMacroParam *param =
+                    (const FreyaMacroParam *)freya_vec_get(
+                        &decl->params, p);
+                size_t a;
+                if (param->fragment_kind == NULL ||
+                    strcmp(param->name, token->text) != 0) {
+                    continue;
+                }
+                if (param->is_variadic) {
+                    /* A variadic fragment parameter splices as
+                       an array literal of its arguments. */
+                    emit_token(emit, synth_token(FREYA_TOK_LBRACKET,
+                                                 NULL, span, origin));
+                    for (a = fixed; a < arg_count; a++) {
+                        size_t k;
+                        if (a > fixed) {
+                            emit_token(emit, synth_token(
+                                                 FREYA_TOK_COMMA,
+                                                 NULL, span, origin));
+                        }
+                        for (k = 0; k < args[a].count; k++) {
+                            emit_token(emit, args[a].tokens[k]);
+                        }
+                    }
+                    emit_token(emit, synth_token(FREYA_TOK_RBRACKET,
+                                                 NULL, span, origin));
+                } else {
+                    size_t k;
+                    for (k = 0; k < args[p].count; k++) {
+                        emit_token(emit, args[p].tokens[k]);
+                    }
+                }
+                spliced = 1;
+                break;
+            }
+        }
+        if (!spliced) {
+            FreyaToken copy = *token;
+            copy.span.macro_origin = origin;
+            emit_token(emit, copy);
+        }
+    }
+    (void)expand;
+}
+
+/* Expands one template invocation into emitted tokens. */
+static int expand_template(Expand *expand,
+                           const FreyaMacroDecl *decl,
+                           const FreyaToken *input,
+                           size_t input_count, FreyaSpan span,
+                           MacroContext context, Emit *emit,
+                           int origin) {
+    MacroArg args[64];
+    size_t arg_count;
+    size_t fixed = decl->params.count;
+    size_t i;
+    int variadic = 0;
+    int has_typed = 0;
+    int returns_value = decl->return_type != NULL &&
+                        decl->return_type->kind != FREYA_TYPE_VOID;
+    memset(emit, 0, sizeof *emit);
+    arg_count = split_macro_args(input, input_count, args, 64, emit);
+    if (arg_count == (size_t)-1) {
+        return 0;
+    }
+    if (fixed > 0) {
+        const FreyaMacroParam *last =
+            (const FreyaMacroParam *)freya_vec_get(&decl->params,
+                                                   fixed - 1);
+        variadic = last->is_variadic;
+        if (variadic) {
+            fixed--;
+        }
+    }
+    if (arg_count < fixed || (!variadic && arg_count > fixed)) {
+        emit->failed = 1;
+        snprintf(emit->message, sizeof emit->message,
+                 "template '%s' expects %s%zu argument(s), got %zu",
+                 decl->name, variadic ? "at least " : "", fixed,
+                 arg_count);
+        return 0;
+    }
+    for (i = 0; i < decl->params.count; i++) {
+        const FreyaMacroParam *param =
+            (const FreyaMacroParam *)freya_vec_get(&decl->params, i);
+        if (param->fragment_kind == NULL) {
+            has_typed = 1;
+        }
+        if (param->fragment_kind != NULL &&
+            strcmp(param->fragment_kind, "ast") != 0) {
+            size_t begin = param->is_variadic ? fixed : i;
+            size_t end = param->is_variadic ? arg_count : i + 1;
+            size_t a;
+            for (a = begin; a < end; a++) {
+                if (!fragment_arg_valid(expand,
+                                        param->fragment_kind,
+                                        args[a])) {
+                    emit->failed = 1;
+                    snprintf(emit->message, sizeof emit->message,
+                             "argument for template parameter '%s' "
+                             "is not a valid %s",
+                             param->name, param->fragment_kind);
+                    return 0;
+                }
+            }
+        }
+    }
+    /* The body must not rebind a parameter name: substitution
+       is by name, so a shadowing binding would be ambiguous. */
+    {
+        const FreyaToken *body = (const FreyaToken *)decl->body;
+        for (i = 0; i + 1 < decl->body_count; i++) {
+            if ((body[i].kind == FREYA_TOK_LET ||
+                 body[i].kind == FREYA_TOK_VAR ||
+                 body[i].kind == FREYA_TOK_FOR) &&
+                body[i + 1].kind == FREYA_TOK_IDENT) {
+                size_t p;
+                for (p = 0; p < decl->params.count; p++) {
+                    const FreyaMacroParam *param =
+                        (const FreyaMacroParam *)freya_vec_get(
+                            &decl->params, p);
+                    if (strcmp(param->name, body[i + 1].text) == 0) {
+                        emit->failed = 1;
+                        snprintf(emit->message, sizeof emit->message,
+                                 "template body rebinds parameter "
+                                 "'%s'; rename the local",
+                                 param->name);
+                        return 0;
+                    }
+                }
+            }
+        }
+    }
+    if (context == MACRO_CTX_EXPR && !returns_value) {
+        emit->failed = 1;
+        snprintf(emit->message, sizeof emit->message,
+                 "template '%s' returns no value; invoke it in "
+                 "statement position or declare a return type",
+                 decl->name);
+        return 0;
+    }
+    if ((context == MACRO_CTX_ITEM || context == MACRO_CTX_TYPE ||
+         context == MACRO_CTX_PATTERN) &&
+        has_typed) {
+        emit->failed = 1;
+        snprintf(emit->message, sizeof emit->message,
+                 "template '%s' has typed parameters, which have "
+                 "no value in this position; use fragment "
+                 "parameters here",
+                 decl->name);
+        return 0;
+    }
+    if (context == MACRO_CTX_EXPR ||
+        (context == MACRO_CTX_STMT && returns_value)) {
+        /* Value template: an immediately applied lambda binds
+           typed parameters once, type-checks them, and gives
+           the body its own scope; return yields the value. */
+        size_t typed_index = 0;
+        emit_token(emit, synth_token(FREYA_TOK_LPAREN, NULL, span, origin));
+        emit_token(emit, synth_token(FREYA_TOK_FN, NULL, span, origin));
+        emit_token(emit, synth_token(FREYA_TOK_LPAREN, NULL, span, origin));
+        for (i = 0; i < decl->params.count; i++) {
+            const FreyaMacroParam *param =
+                (const FreyaMacroParam *)freya_vec_get(&decl->params,
+                                                       i);
+            if (param->fragment_kind != NULL) {
+                continue;
+            }
+            if (typed_index++ > 0) {
+                emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+            }
+            emit_token(emit, synth_token(FREYA_TOK_IDENT, param->name,
+                                         span, origin));
+            emit_token(emit, synth_token(FREYA_TOK_COLON, NULL, span, origin));
+            emit_type_tokens(emit, param->type, span, origin);
+            if (param->is_variadic) {
+                emit_token(emit, synth_token(FREYA_TOK_LBRACKET, NULL, span, origin));
+                emit_token(emit, synth_token(FREYA_TOK_RBRACKET, NULL, span, origin));
+            }
+        }
+        emit_token(emit, synth_token(FREYA_TOK_RPAREN, NULL, span, origin));
+        emit_token(emit, synth_token(FREYA_TOK_ARROW, NULL, span, origin));
+        emit_type_tokens(emit, decl->return_type, span, origin);
+        emit_token(emit, synth_token(FREYA_TOK_COLON, NULL, span, origin));
+        emit_token(emit, synth_token(FREYA_TOK_NEWLINE, NULL, span, origin));
+        emit_template_body(expand, decl, args, arg_count, emit, span,
+                           origin);
+        emit_token(emit, synth_token(FREYA_TOK_NEWLINE, NULL, span, origin));
+        emit_token(emit, synth_token(FREYA_TOK_END, NULL, span, origin));
+        emit_token(emit, synth_token(FREYA_TOK_RPAREN, NULL, span, origin));
+        emit_token(emit, synth_token(FREYA_TOK_LPAREN, NULL, span, origin));
+        typed_index = 0;
+        for (i = 0; i < decl->params.count; i++) {
+            const FreyaMacroParam *param =
+                (const FreyaMacroParam *)freya_vec_get(&decl->params,
+                                                       i);
+            size_t a;
+            size_t k;
+            if (param->fragment_kind != NULL) {
+                continue;
+            }
+            if (typed_index++ > 0) {
+                emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+            }
+            if (param->is_variadic) {
+                emit_token(emit, synth_token(FREYA_TOK_LBRACKET, NULL, span, origin));
+                for (a = fixed; a < arg_count; a++) {
+                    if (a > fixed) {
+                        emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+                    }
+                    for (k = 0; k < args[a].count; k++) {
+                        emit_token(emit, args[a].tokens[k]);
+                    }
+                }
+                emit_token(emit, synth_token(FREYA_TOK_RBRACKET, NULL, span, origin));
+            } else {
+                for (k = 0; k < args[i].count; k++) {
+                    emit_token(emit, args[i].tokens[k]);
+                }
+            }
+        }
+        emit_token(emit, synth_token(FREYA_TOK_RPAREN, NULL, span, origin));
+        return !emit->failed;
+    }
+    if (context == MACRO_CTX_STMT && has_typed) {
+        /* Statement template with typed parameters: bind each
+           once with a hygienic let, then splice the body so
+           return, break, and continue keep caller meaning. */
+        for (i = 0; i < decl->params.count; i++) {
+            const FreyaMacroParam *param =
+                (const FreyaMacroParam *)freya_vec_get(&decl->params,
+                                                       i);
+            size_t a;
+            size_t k;
+            if (param->fragment_kind != NULL) {
+                continue;
+            }
+            emit_token(emit, synth_token(FREYA_TOK_LET, NULL, span, origin));
+            emit_token(emit, synth_token(FREYA_TOK_IDENT, param->name,
+                                         span, origin));
+            emit_token(emit, synth_token(FREYA_TOK_COLON, NULL, span, origin));
+            emit_type_tokens(emit, param->type, span, origin);
+            if (param->is_variadic) {
+                emit_token(emit, synth_token(FREYA_TOK_LBRACKET, NULL, span, origin));
+                emit_token(emit, synth_token(FREYA_TOK_RBRACKET, NULL, span, origin));
+            }
+            emit_token(emit, synth_token(FREYA_TOK_ASSIGN, NULL, span, origin));
+            if (param->is_variadic) {
+                emit_token(emit, synth_token(FREYA_TOK_LBRACKET, NULL, span, origin));
+                for (a = fixed; a < arg_count; a++) {
+                    if (a > fixed) {
+                        emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+                    }
+                    for (k = 0; k < args[a].count; k++) {
+                        emit_token(emit, args[a].tokens[k]);
+                    }
+                }
+                emit_token(emit, synth_token(FREYA_TOK_RBRACKET, NULL, span, origin));
+            } else {
+                for (k = 0; k < args[i].count; k++) {
+                    emit_token(emit, args[i].tokens[k]);
+                }
+            }
+            emit_token(emit, synth_token(FREYA_TOK_NEWLINE, NULL, span, origin));
+        }
+    }
+    emit_template_body(expand, decl, args, arg_count, emit, span,
+                       origin);
+    return !emit->failed;
+}
+
 static const FreyaMacroDecl *find_macro(Expand *expand,
                                         const char *name) {
     size_t i;
@@ -1251,6 +1855,18 @@ static const FreyaMacroDecl *find_macro(Expand *expand,
                 &expand->registry->macros, i);
         if (strcmp(decl->name, name) == 0) {
             return decl;
+        }
+    }
+    /* A macro generated by an item macro in this module is
+       usable in this module under its written name. */
+    if (expand->program != expand->registry) {
+        for (i = 0; i < expand->program->macros.count; i++) {
+            const FreyaMacroDecl *decl =
+                (const FreyaMacroDecl *)freya_vec_get(
+                    &expand->program->macros, i);
+            if (strcmp(decl->name, name) == 0) {
+                return decl;
+            }
         }
     }
     return NULL;
@@ -1283,7 +1899,8 @@ static int expand_invocation(Expand *expand, const char *alias,
                              const char *written_name,
                              const FreyaToken *input,
                              size_t input_count, FreyaSpan span,
-                             Emit *emit, int *origin_out) {
+                             MacroContext context, Emit *emit,
+                             int *origin_out) {
     const char *name = written_name;
     const FreyaMacroDecl *decl;
     if (expand->resolver != NULL) {
@@ -1306,6 +1923,42 @@ static int expand_invocation(Expand *expand, const char *alias,
                     "macro '%s' invocation has too many tokens",
                     display_name(name));
         return 0;
+    }
+    if (decl->kind == FREYA_MACRO_TEMPLATE) {
+        int origin = expand->next_origin++;
+        *origin_out = origin;
+        if (!expand_template(expand, decl, input, input_count, span,
+                             context, emit, origin)) {
+            expand_diag_detail(expand, span, name, emit->message);
+            free(emit->tokens);
+            emit->tokens = NULL;
+            return 0;
+        }
+        return 1;
+    }
+    if (decl->kind == FREYA_MACRO_AST) {
+        int origin = expand->next_origin++;
+        *origin_out = origin;
+        memset(emit, 0, sizeof *emit);
+        if (macro_evaluator == NULL) {
+            expand_diag_detail(
+                expand, span, name,
+                "AST macro evaluation is not registered in this "
+                "embedder; load the program through the module "
+                "loader or register freya_set_macro_evaluator");
+            return 0;
+        }
+        if (!macro_evaluator(expand->arena, decl, expand->registry,
+                             input, input_count, span, origin,
+                             expand->diags, &emit->tokens,
+                             &emit->count)) {
+            expand->failed = 1;
+            free(emit->tokens);
+            emit->tokens = NULL;
+            return 0;
+        }
+        emit->capacity = emit->count;
+        return 1;
     }
     for (rule_index = 0; rule_index < decl->rules.count;
          rule_index++) {
@@ -1372,11 +2025,153 @@ static void expand_expr(Expand *expand, FreyaExpr **slot, int depth);
 static void expand_stmts(Expand *expand, FreyaVec *body, int depth);
 static void expand_stmt(Expand *expand, FreyaStmt *stmt, int depth);
 
+
+static void expand_type(Expand *expand, FreyaType **slot, int depth);
+static void expand_pattern(Expand *expand, FreyaPattern **slot,
+                           int depth);
+
+static void expand_type(Expand *expand, FreyaType **slot, int depth) {
+    FreyaType *type = *slot;
+    size_t i;
+    if (type == NULL || expand->failed) {
+        return;
+    }
+    if (type->kind == FREYA_TYPE_MACRO) {
+        Emit emit;
+        int origin = 0;
+        FreyaType *expanded;
+        FreyaDiagList scratch;
+        if (depth >= FREYA_MACRO_MAX_DEPTH) {
+            expand_diag(expand, type->span,
+                        "macro '%s' expansion nested too deeply "
+                        "(recursive macro?)",
+                        display_name(type->macro_name));
+            return;
+        }
+        if (!expand_invocation(
+                expand, type->macro_module_alias, type->macro_name,
+                (const FreyaToken *)type->macro_tokens,
+                type->macro_token_count, type->span, MACRO_CTX_TYPE,
+                &emit, &origin)) {
+            return;
+        }
+        freya_diag_init(&scratch);
+        expanded = freya_parse_type_tokens(expand->arena, emit.tokens,
+                                           emit.count, &scratch);
+        if (expanded == NULL) {
+            expand_diag(expand, type->span,
+                        "expansion of macro '%s' is not a valid type",
+                        display_name(type->macro_name));
+            free(emit.tokens);
+            return;
+        }
+        free(emit.tokens);
+        *slot = expanded;
+        expand_type(expand, slot, depth + 1);
+        return;
+    }
+    expand_type(expand, &type->elem, depth);
+    expand_type(expand, &type->return_type, depth);
+    for (i = 0; i < type->type_args.count; i++) {
+        expand_type(expand,
+                    (FreyaType **)freya_vec_get(&type->type_args, i),
+                    depth);
+    }
+    for (i = 0; i < type->params.count; i++) {
+        expand_type(expand,
+                    (FreyaType **)freya_vec_get(&type->params, i),
+                    depth);
+    }
+}
+
+static void expand_pattern(Expand *expand, FreyaPattern **slot,
+                           int depth) {
+    FreyaPattern *pattern = *slot;
+    size_t i;
+    if (pattern == NULL || expand->failed) {
+        return;
+    }
+    if (pattern->kind == FREYA_PATTERN_MACRO) {
+        Emit emit;
+        int origin = 0;
+        FreyaPattern *expanded;
+        FreyaDiagList scratch;
+        if (depth >= FREYA_MACRO_MAX_DEPTH) {
+            expand_diag(expand, pattern->span,
+                        "macro '%s' expansion nested too deeply "
+                        "(recursive macro?)",
+                        display_name(pattern->name));
+            return;
+        }
+        if (!expand_invocation(
+                expand, pattern->module_alias, pattern->name,
+                (const FreyaToken *)pattern->macro_tokens,
+                pattern->macro_token_count, pattern->span,
+                MACRO_CTX_PATTERN, &emit, &origin)) {
+            return;
+        }
+        freya_diag_init(&scratch);
+        expanded = freya_parse_pattern_tokens(
+            expand->arena, emit.tokens, emit.count, &scratch);
+        if (expanded == NULL) {
+            expand_diag(expand, pattern->span,
+                        "expansion of macro '%s' is not a valid "
+                        "pattern",
+                        display_name(pattern->name));
+            free(emit.tokens);
+            return;
+        }
+        free(emit.tokens);
+        /* Pattern bindings the macro introduced are hygienic,
+           exactly as in expression position. */
+        {
+            FreyaVec body;
+            FreyaStmt *holder;
+            freya_vec_init(&body, sizeof(FreyaStmt *));
+            holder = (FreyaStmt *)freya_arena_alloc(
+                expand->arena, sizeof *holder);
+            memset(holder, 0, sizeof *holder);
+            holder->kind = FREYA_STMT_MATCH;
+            freya_vec_init(&holder->branches, sizeof(FreyaBranch));
+            freya_vec_init(&holder->body, sizeof(FreyaStmt *));
+            freya_vec_init(&holder->arms, sizeof(FreyaMatchArm));
+            freya_vec_init(&holder->type_args, sizeof(FreyaType *));
+            freya_vec_init(&holder->bindings, sizeof(FreyaBinding));
+            {
+                FreyaMatchArm arm;
+                memset(&arm, 0, sizeof arm);
+                arm.pattern = expanded;
+                freya_vec_init(&arm.body, sizeof(FreyaStmt *));
+                FREYA_VEC_PUSH(expand->arena, &holder->arms,
+                               FreyaMatchArm, arm);
+            }
+            FREYA_VEC_PUSH(expand->arena, &body, FreyaStmt *, holder);
+            apply_hygiene(expand, origin, NULL, &body);
+        }
+        *slot = expanded;
+        expand_pattern(expand, slot, depth + 1);
+        return;
+    }
+    expand_pattern(expand, &pattern->sub, depth);
+    for (i = 0; i < pattern->fields.count; i++) {
+        FreyaPatternField *field = (FreyaPatternField *)freya_vec_get(
+            &pattern->fields, i);
+        expand_pattern(expand, &field->pattern, depth);
+    }
+    for (i = 0; i < pattern->elems.count; i++) {
+        expand_pattern(
+            expand,
+            (FreyaPattern **)freya_vec_get(&pattern->elems, i),
+            depth);
+    }
+}
+
 static void expand_arms(Expand *expand, FreyaVec *arms, int depth) {
     size_t i;
     for (i = 0; i < arms->count; i++) {
         FreyaMatchArm *arm =
             (FreyaMatchArm *)freya_vec_get(arms, i);
+        expand_pattern(expand, &arm->pattern, depth);
         expand_expr(expand, &arm->guard, depth);
         expand_expr(expand, &arm->value, depth);
         expand_stmts(expand, &arm->body, depth);
@@ -1404,8 +2199,8 @@ static void expand_expr(Expand *expand, FreyaExpr **slot, int depth) {
         if (!expand_invocation(
                 expand, expr->module_alias, expr->text,
                 (const FreyaToken *)expr->macro_tokens,
-                expr->macro_token_count, expr->span, &emit,
-                &origin)) {
+                expr->macro_token_count, expr->span, MACRO_CTX_EXPR,
+                &emit, &origin)) {
             return;
         }
         freya_diag_init(&scratch);
@@ -1433,6 +2228,11 @@ static void expand_expr(Expand *expand, FreyaExpr **slot, int depth) {
     }
     expand_expr(expand, &expr->left, depth);
     expand_expr(expand, &expr->right, depth);
+    for (i = 0; i < expr->type_args.count; i++) {
+        expand_type(expand,
+                    (FreyaType **)freya_vec_get(&expr->type_args, i),
+                    depth);
+    }
     for (i = 0; i < expr->args.count; i++) {
         expand_expr(expand,
                     (FreyaExpr **)freya_vec_get(&expr->args, i),
@@ -1448,8 +2248,10 @@ static void expand_expr(Expand *expand, FreyaExpr **slot, int depth) {
         for (i = 0; i < expr->lambda->params.count; i++) {
             FreyaParam *param = (FreyaParam *)freya_vec_get(
                 &expr->lambda->params, i);
+            expand_type(expand, &param->type, depth);
             expand_expr(expand, &param->default_value, depth);
         }
+        expand_type(expand, &expr->lambda->return_type, depth);
         expand_stmts(expand, &expr->lambda->body, depth);
     }
 }
@@ -1458,6 +2260,17 @@ static void expand_stmt(Expand *expand, FreyaStmt *stmt, int depth) {
     size_t i;
     if (stmt == NULL || expand->failed) {
         return;
+    }
+    expand_type(expand, &stmt->declared, depth);
+    for (i = 0; i < stmt->bindings.count; i++) {
+        FreyaBinding *binding =
+            (FreyaBinding *)freya_vec_get(&stmt->bindings, i);
+        expand_type(expand, &binding->type, depth);
+    }
+    for (i = 0; i < stmt->type_args.count; i++) {
+        expand_type(expand,
+                    (FreyaType **)freya_vec_get(&stmt->type_args, i),
+                    depth);
     }
     expand_expr(expand, &stmt->expr, depth);
     expand_expr(expand, &stmt->target, depth);
@@ -1499,8 +2312,8 @@ static void expand_stmts(Expand *expand, FreyaVec *body, int depth) {
             if (!expand_invocation(
                     expand, stmt->macro_module_alias, stmt->name,
                     (const FreyaToken *)stmt->macro_tokens,
-                    stmt->macro_token_count, stmt->span, &emit,
-                    &origin)) {
+                    stmt->macro_token_count, stmt->span,
+                    MACRO_CTX_STMT, &emit, &origin)) {
                 break;
             }
             freya_diag_init(&scratch);
@@ -1572,9 +2385,141 @@ static void expand_function(Expand *expand, FreyaFunction *function) {
     for (i = 0; i < function->params.count; i++) {
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&function->params, i);
+        expand_type(expand, &param->type, 0);
         expand_expr(expand, &param->default_value, 0);
     }
+    expand_type(expand, &function->return_type, 0);
     expand_stmts(expand, &function->body, 0);
+}
+
+/* Merges declarations an item macro generated into the host
+   program. Imports and use bindings cannot be generated: a
+   macro must not smuggle module structure past the loader. */
+static void merge_generated_items(Expand *expand,
+                                  FreyaProgram *generated,
+                                  FreyaSpan span, int origin) {
+    FreyaProgram *program = expand->program;
+    size_t i;
+    size_t j;
+    if (generated->imports.count > 0 || generated->uses.count > 0) {
+        expand_diag(expand, span,
+                    "macro '%s' expansion may not declare imports "
+                    "or use bindings",
+                    "item");
+        return;
+    }
+    for (i = 0; i < generated->functions.count; i++) {
+        FreyaFunction *function = (FreyaFunction *)freya_vec_get(
+            &generated->functions, i);
+        apply_hygiene(expand, origin, NULL, &function->body);
+        FREYA_VEC_PUSH(expand->arena, &program->functions,
+                       FreyaFunction, *function);
+    }
+    for (i = 0; i < generated->structs.count; i++) {
+        FREYA_VEC_PUSH(expand->arena, &program->structs,
+                       FreyaStructDecl,
+                       *(FreyaStructDecl *)freya_vec_get(
+                           &generated->structs, i));
+    }
+    for (i = 0; i < generated->enums.count; i++) {
+        FREYA_VEC_PUSH(expand->arena, &program->enums, FreyaEnumDecl,
+                       *(FreyaEnumDecl *)freya_vec_get(
+                           &generated->enums, i));
+    }
+    for (i = 0; i < generated->impls.count; i++) {
+        FreyaImplDecl *impl = (FreyaImplDecl *)freya_vec_get(
+            &generated->impls, i);
+        for (j = 0; j < impl->methods.count; j++) {
+            FreyaFunction *method = (FreyaFunction *)freya_vec_get(
+                &impl->methods, j);
+            apply_hygiene(expand, origin, NULL, &method->body);
+        }
+        FREYA_VEC_PUSH(expand->arena, &program->impls, FreyaImplDecl,
+                       *impl);
+    }
+    for (i = 0; i < generated->traits.count; i++) {
+        FREYA_VEC_PUSH(expand->arena, &program->traits,
+                       FreyaTraitDecl,
+                       *(FreyaTraitDecl *)freya_vec_get(
+                           &generated->traits, i));
+    }
+    for (i = 0; i < generated->aliases.count; i++) {
+        FREYA_VEC_PUSH(expand->arena, &program->aliases,
+                       FreyaAliasDecl,
+                       *(FreyaAliasDecl *)freya_vec_get(
+                           &generated->aliases, i));
+    }
+    for (i = 0; i < generated->constants.count; i++) {
+        FREYA_VEC_PUSH(expand->arena, &program->constants,
+                       FreyaConstDecl,
+                       *(FreyaConstDecl *)freya_vec_get(
+                           &generated->constants, i));
+    }
+    for (i = 0; i < generated->macros.count; i++) {
+        FREYA_VEC_PUSH(expand->arena, &program->macros,
+                       FreyaMacroDecl,
+                       *(FreyaMacroDecl *)freya_vec_get(
+                           &generated->macros, i));
+    }
+    for (i = 0; i < generated->comptime_functions.count; i++) {
+        FREYA_VEC_PUSH(expand->arena, &program->comptime_functions,
+                       FreyaComptimeDecl,
+                       *(FreyaComptimeDecl *)freya_vec_get(
+                           &generated->comptime_functions, i));
+    }
+    for (i = 0; i < generated->item_macros.count; i++) {
+        FreyaItemMacro *item = (FreyaItemMacro *)freya_vec_get(
+            &generated->item_macros, i);
+        item->depth++;
+        FREYA_VEC_PUSH(expand->arena, &program->item_macros,
+                       FreyaItemMacro, *item);
+    }
+}
+
+static void expand_item_macros(Expand *expand) {
+    size_t at = 0;
+    while (at < expand->program->item_macros.count &&
+           !expand->failed) {
+        FreyaItemMacro item = *(FreyaItemMacro *)freya_vec_get(
+            &expand->program->item_macros, at++);
+        Emit emit;
+        int origin = 0;
+        FreyaProgram generated;
+        FreyaDiagList scratch;
+        if (item.depth >= FREYA_MACRO_MAX_DEPTH) {
+            expand_diag(expand, item.span,
+                        "macro '%s' expansion nested too deeply "
+                        "(recursive macro?)",
+                        display_name(item.name));
+            return;
+        }
+        if (!expand_invocation(
+                expand, item.module_alias, item.name,
+                (const FreyaToken *)item.tokens, item.token_count,
+                item.span, MACRO_CTX_ITEM, &emit, &origin)) {
+            return;
+        }
+        freya_diag_init(&scratch);
+        if (!freya_parse_items_tokens(expand->arena, emit.tokens,
+                                      emit.count, &scratch,
+                                      &generated)) {
+            expand_diag(expand, item.span,
+                        "expansion of macro '%s' is not valid "
+                        "declarations",
+                        display_name(item.name));
+            if (scratch.items.count > 0) {
+                FreyaDiag *diag = (FreyaDiag *)freya_vec_get(
+                    &scratch.items, 0);
+                freya_diag_add(expand->arena, expand->diags,
+                               diag->span, "%s", diag->message);
+            }
+            free(emit.tokens);
+            return;
+        }
+        free(emit.tokens);
+        merge_generated_items(expand, &generated, item.span, origin);
+    }
+    expand->program->item_macros.count = 0;
 }
 
 int freya_expand_macros_with(FreyaArena *arena, FreyaProgram *program,
@@ -1593,6 +2538,42 @@ int freya_expand_macros_with(FreyaArena *arena, FreyaProgram *program,
     expand.resolver_context = resolver_context;
     expand.diags = diags;
     expand.next_origin = 1;
+    expand_item_macros(&expand);
+    for (i = 0; i < program->aliases.count && !expand.failed; i++) {
+        FreyaAliasDecl *decl =
+            (FreyaAliasDecl *)freya_vec_get(&program->aliases, i);
+        expand_type(&expand, &decl->type, 0);
+    }
+    for (i = 0; i < program->structs.count && !expand.failed; i++) {
+        FreyaStructDecl *decl =
+            (FreyaStructDecl *)freya_vec_get(&program->structs, i);
+        for (j = 0; j < decl->fields.count && !expand.failed; j++) {
+            FreyaStructField *field = (FreyaStructField *)
+                freya_vec_get(&decl->fields, j);
+            expand_type(&expand, &field->type, 0);
+        }
+    }
+    for (i = 0; i < program->enums.count && !expand.failed; i++) {
+        FreyaEnumDecl *decl =
+            (FreyaEnumDecl *)freya_vec_get(&program->enums, i);
+        for (j = 0; j < decl->variants.count && !expand.failed; j++) {
+            FreyaEnumVariant *variant = (FreyaEnumVariant *)
+                freya_vec_get(&decl->variants, j);
+            expand_type(&expand, &variant->payload, 0);
+        }
+    }
+    for (i = 0; i < program->impls.count && !expand.failed; i++) {
+        FreyaImplDecl *impl =
+            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
+        expand_type(&expand, &impl->receiver, 0);
+        for (j = 0; j < impl->trait_args.count && !expand.failed;
+             j++) {
+            expand_type(&expand,
+                        (FreyaType **)freya_vec_get(
+                            &impl->trait_args, j),
+                        0);
+        }
+    }
     for (i = 0; i < program->functions.count && !expand.failed;
          i++) {
         expand_function(
@@ -1623,6 +2604,7 @@ int freya_expand_macros_with(FreyaArena *arena, FreyaProgram *program,
          i++) {
         FreyaConstDecl *decl = (FreyaConstDecl *)freya_vec_get(
             &program->constants, i);
+        expand_type(&expand, &decl->type, 0);
         expand_expr(&expand, &decl->value, 0);
     }
     return !expand.failed;

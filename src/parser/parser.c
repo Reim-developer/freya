@@ -288,6 +288,9 @@ static void parse_macro_decl(Parser *parser, FreyaProgram *program,
     const FreyaToken *name;
     memset(&decl, 0, sizeof decl);
     decl.is_pub = is_pub;
+    decl.kind = FREYA_MACRO_RULES;
+    freya_vec_init(&decl.params, sizeof(FreyaMacroParam));
+    freya_vec_init(&decl.comptime_helpers, sizeof(FreyaComptimeDecl));
     advance(parser); /* macro_rules */
     expect(parser, FREYA_TOK_BANG, "'!' after macro_rules");
     name = expect(parser, FREYA_TOK_IDENT, "a macro name");
@@ -337,6 +340,393 @@ static void parse_macro_decl(Parser *parser, FreyaProgram *program,
                    decl);
 }
 
+static FreyaType *parse_type(Parser *parser);
+
+/* Templates, AST macros, and comptime functions (after Nim).
+ *
+ *   template name(x: expr, y: int, rest: expr...) -> int:
+ *       body statements; return gives the value
+ *   end
+ *   macro name(node: ast) -> ast:
+ *       body statements running at compile time; return an Ast
+ *   end
+ *   comptime function helper(x: int) -> int:
+ *       body statements, callable only from AST macros
+ *   end
+ *
+ * template, macro, and comptime are contextual: they introduce
+ * a declaration only in declaration position in these forms and
+ * remain ordinary identifiers elsewhere. The body is stored as
+ * a token slice; expansion (src/parser/macro.c) substitutes
+ * template parameters and the compile-time evaluator
+ * (src/comptime/macro_eval.c) runs AST macro bodies. */
+
+/* Whether the fn token at pos opens a lambda body (fn(...) ->
+   T: ... end) rather than a function type (fn(...) -> T). */
+static int fn_opens_lambda(const Parser *parser, size_t pos) {
+    size_t i = pos + 1;
+    int depth = 0;
+    if (i >= parser->count ||
+        parser->tokens[i].kind != FREYA_TOK_LPAREN) {
+        return 0;
+    }
+    for (; i < parser->count; i++) {
+        FreyaTokenKind kind = parser->tokens[i].kind;
+        if (kind == FREYA_TOK_LPAREN || kind == FREYA_TOK_LBRACKET ||
+            kind == FREYA_TOK_LBRACE) {
+            depth++;
+        } else if (kind == FREYA_TOK_RPAREN ||
+                   kind == FREYA_TOK_RBRACKET ||
+                   kind == FREYA_TOK_RBRACE) {
+            depth--;
+            if (depth == 0) {
+                i++;
+                break;
+            }
+        }
+    }
+    if (i < parser->count &&
+        parser->tokens[i].kind == FREYA_TOK_ARROW) {
+        i++;
+        depth = 0;
+        for (; i < parser->count; i++) {
+            FreyaTokenKind kind = parser->tokens[i].kind;
+            if (kind == FREYA_TOK_LPAREN ||
+                kind == FREYA_TOK_LBRACKET ||
+                kind == FREYA_TOK_LBRACE ||
+                kind == FREYA_TOK_LT) {
+                depth++;
+            } else if (kind == FREYA_TOK_RPAREN ||
+                       kind == FREYA_TOK_RBRACKET ||
+                       kind == FREYA_TOK_RBRACE ||
+                       kind == FREYA_TOK_GT) {
+                if (depth == 0) {
+                    return 0;
+                }
+                depth--;
+            } else if (depth == 0 && kind == FREYA_TOK_COLON) {
+                return 1;
+            } else if (depth == 0 &&
+                       (kind == FREYA_TOK_NEWLINE ||
+                        kind == FREYA_TOK_COMMA ||
+                        kind == FREYA_TOK_ASSIGN ||
+                        kind == FREYA_TOK_EOF)) {
+                return 0;
+            }
+        }
+        return 0;
+    }
+    return i < parser->count &&
+           parser->tokens[i].kind == FREYA_TOK_COLON;
+}
+
+/* Whether the token at pos opens a block closed by end. The
+   body collector counts these against end tokens; every end in
+   a well-formed body closes exactly one opener. */
+static int token_opens_block(const Parser *parser, size_t pos) {
+    const FreyaToken *token = &parser->tokens[pos];
+    switch (token->kind) {
+    case FREYA_TOK_FUNCTION:
+    case FREYA_TOK_STRUCT:
+    case FREYA_TOK_ENUM:
+    case FREYA_TOK_IMPL:
+    case FREYA_TOK_TRAIT:
+    case FREYA_TOK_IF:
+    case FREYA_TOK_WHILE:
+    case FREYA_TOK_FOR:
+    case FREYA_TOK_MATCH:
+        return 1;
+    case FREYA_TOK_FN:
+        return fn_opens_lambda(parser, pos);
+    case FREYA_TOK_IDENT:
+        if (token->text == NULL) {
+            return 0;
+        }
+        if (strcmp(token->text, "class") == 0 ||
+            strcmp(token->text, "macro_rules") == 0) {
+            return 1;
+        }
+        /* template/macro/comptime declarations and quote_block /
+           quote_item forms open an end block when followed by a
+           name or colon. */
+        if ((strcmp(token->text, "template") == 0 ||
+             strcmp(token->text, "macro") == 0 ||
+             strcmp(token->text, "comptime") == 0) &&
+            pos + 1 < parser->count &&
+            parser->tokens[pos + 1].kind == FREYA_TOK_IDENT) {
+            return 1;
+        }
+        if ((strcmp(token->text, "quote_block") == 0 ||
+             strcmp(token->text, "quote_item") == 0) &&
+            pos + 1 < parser->count &&
+            parser->tokens[pos + 1].kind == FREYA_TOK_COLON) {
+            return 1;
+        }
+        if ((strcmp(token->text, "test") == 0 ||
+             strcmp(token->text, "setup") == 0 ||
+             strcmp(token->text, "teardown") == 0) &&
+            pos + 1 < parser->count &&
+            (parser->tokens[pos + 1].kind == FREYA_TOK_STRING ||
+             parser->tokens[pos + 1].kind == FREYA_TOK_COLON)) {
+            return 1;
+        }
+        return 0;
+    default:
+        return 0;
+    }
+}
+
+/* Collects body tokens up to the end that closes the current
+   declaration, consuming that end. The colon opening the body
+   must already be consumed. */
+static const FreyaToken *collect_body_tokens(Parser *parser,
+                                             size_t *count_out,
+                                             FreyaSpan span,
+                                             const char *what) {
+    size_t start = parser->pos;
+    size_t i;
+    int depth = 0;
+    FreyaToken *copy;
+    skip_newlines(parser);
+    start = parser->pos;
+    while (!check(parser, FREYA_TOK_EOF)) {
+        if (check(parser, FREYA_TOK_END) && depth == 0) {
+            break;
+        }
+        if (token_opens_block(parser, parser->pos)) {
+            depth++;
+        } else if (check(parser, FREYA_TOK_END)) {
+            depth--;
+        }
+        advance(parser);
+    }
+    if (check(parser, FREYA_TOK_EOF)) {
+        error_at(parser, span, what);
+        *count_out = 0;
+        return NULL;
+    }
+    copy = (FreyaToken *)freya_arena_alloc(
+        parser->arena,
+        (parser->pos - start == 0 ? 1 : parser->pos - start) *
+            sizeof *copy);
+    for (i = start; i < parser->pos; i++) {
+        copy[i - start] = parser->tokens[i];
+    }
+    *count_out = parser->pos - start;
+    advance(parser); /* end */
+    return copy;
+}
+
+static int is_fragment_kind(const char *text) {
+    static const char *const kinds[] = {"expr", "ident", "ty",
+                                        "stmt", "literal", "tt",
+                                        "pat"};
+    size_t i;
+    for (i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
+        if (strcmp(text, kinds[i]) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Parses (name: kind-or-type, ...) for a template or AST macro.
+   For an AST macro every parameter must be ast or ast... . */
+static void parse_macro_params(Parser *parser, FreyaMacroDecl *decl,
+                               int is_ast_macro) {
+    expect(parser, FREYA_TOK_LPAREN,
+           "'(' after the macro or template name");
+    skip_newlines(parser);
+    if (!check(parser, FREYA_TOK_RPAREN)) {
+        for (;;) {
+            FreyaMacroParam param;
+            const FreyaToken *name;
+            memset(&param, 0, sizeof param);
+            name = expect(parser, FREYA_TOK_IDENT,
+                          "a parameter name");
+            param.name = name->text;
+            param.span = name->span;
+            expect(parser, FREYA_TOK_COLON,
+                   "':' after the parameter name");
+            skip_newlines(parser);
+            if (is_ast_macro) {
+                const FreyaToken *kind = expect(
+                    parser, FREYA_TOK_IDENT,
+                    "'ast' as the macro parameter type");
+                if (kind->text == NULL ||
+                    strcmp(kind->text, "ast") != 0) {
+                    error_at(parser, kind->span,
+                             "AST macro parameters have type ast; "
+                             "typed values belong in a template");
+                }
+                param.fragment_kind = "ast";
+            } else if (check(parser, FREYA_TOK_IDENT) &&
+                       peek(parser)->text != NULL &&
+                       is_fragment_kind(peek(parser)->text) &&
+                       peek_at(parser, 1)->kind != FREYA_TOK_DOT &&
+                       peek_at(parser, 1)->kind != FREYA_TOK_LT &&
+                       peek_at(parser, 1)->kind !=
+                           FREYA_TOK_LBRACKET) {
+                param.fragment_kind = advance(parser)->text;
+            } else {
+                param.type = parse_type(parser);
+            }
+            if (match(parser, FREYA_TOK_ELLIPSIS)) {
+                param.is_variadic = 1;
+            }
+            FREYA_VEC_PUSH(parser->arena, &decl->params,
+                           FreyaMacroParam, param);
+            skip_newlines(parser);
+            if (!match(parser, FREYA_TOK_COMMA)) {
+                break;
+            }
+            skip_newlines(parser);
+            if (check(parser, FREYA_TOK_RPAREN)) {
+                break;
+            }
+        }
+    }
+    skip_newlines(parser);
+    expect(parser, FREYA_TOK_RPAREN,
+           "')' after the parameter list");
+    {
+        size_t i;
+        for (i = 0; i + 1 < decl->params.count; i++) {
+            const FreyaMacroParam *param =
+                (const FreyaMacroParam *)freya_vec_get(
+                    &decl->params, i);
+            if (param->is_variadic) {
+                error_at(parser, param->span,
+                         "only the last parameter may be variadic "
+                         "(...)");
+            }
+        }
+    }
+}
+
+static void parse_template_decl(Parser *parser,
+                                FreyaProgram *program, int is_pub,
+                                int is_ast_macro) {
+    FreyaMacroDecl decl;
+    const FreyaToken *name;
+    memset(&decl, 0, sizeof decl);
+    decl.is_pub = is_pub;
+    decl.kind = is_ast_macro ? FREYA_MACRO_AST : FREYA_MACRO_TEMPLATE;
+    freya_vec_init(&decl.rules, sizeof(FreyaMacroRule));
+    freya_vec_init(&decl.params, sizeof(FreyaMacroParam));
+    freya_vec_init(&decl.comptime_helpers, sizeof(FreyaComptimeDecl));
+    advance(parser); /* template or macro */
+    name = expect(parser, FREYA_TOK_IDENT,
+                  is_ast_macro ? "a macro name" : "a template name");
+    decl.name = name->text;
+    decl.span = name->span;
+    parse_macro_params(parser, &decl, is_ast_macro);
+    if (match(parser, FREYA_TOK_ARROW)) {
+        if (is_ast_macro) {
+            const FreyaToken *ret = expect(
+                parser, FREYA_TOK_IDENT,
+                "'ast' as the macro return type");
+            if (ret->text == NULL || strcmp(ret->text, "ast") != 0) {
+                error_at(parser, ret->span,
+                         "an AST macro returns ast");
+            }
+        } else {
+            decl.return_type = parse_type(parser);
+        }
+    } else if (is_ast_macro) {
+        error_at(parser, name->span,
+                 "an AST macro declares -> ast");
+    }
+    expect(parser, FREYA_TOK_COLON,
+           "':' after the macro or template signature");
+    decl.body = collect_body_tokens(
+        parser, &decl.body_count, decl.span,
+        is_ast_macro ? "unterminated macro body; expected 'end'"
+                     : "unterminated template body; expected 'end'");
+    FREYA_VEC_PUSH(parser->arena, &program->macros, FreyaMacroDecl,
+                   decl);
+}
+
+/* comptime function name(...): the declaration tokens are
+   stored whole (without the comptime keyword) for the
+   compile-time evaluator. */
+static void parse_comptime_decl(Parser *parser,
+                                FreyaProgram *program, int is_pub) {
+    FreyaComptimeDecl decl;
+    size_t start;
+    size_t i;
+    int depth = 0;
+    FreyaToken *copy;
+    memset(&decl, 0, sizeof decl);
+    decl.is_pub = is_pub;
+    advance(parser); /* comptime */
+    if (!check(parser, FREYA_TOK_FUNCTION)) {
+        error_at(parser, peek(parser)->span,
+                 "'function' after 'comptime'");
+        return;
+    }
+    start = parser->pos;
+    decl.span = peek(parser)->span;
+    /* Name is the identifier after function. */
+    if (peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+        decl.name = peek_at(parser, 1)->text;
+    } else {
+        error_at(parser, peek(parser)->span,
+                 "a comptime function name");
+        decl.name = "";
+    }
+    while (!check(parser, FREYA_TOK_EOF)) {
+        if (token_opens_block(parser, parser->pos)) {
+            depth++;
+        } else if (check(parser, FREYA_TOK_END)) {
+            depth--;
+            advance(parser);
+            if (depth == 0) {
+                break;
+            }
+            continue;
+        }
+        advance(parser);
+    }
+    if (depth != 0) {
+        error_at(parser, decl.span,
+                 "unterminated comptime function; expected 'end'");
+    }
+    copy = (FreyaToken *)freya_arena_alloc(
+        parser->arena,
+        (parser->pos - start == 0 ? 1 : parser->pos - start) *
+            sizeof *copy);
+    for (i = start; i < parser->pos; i++) {
+        copy[i - start] = parser->tokens[i];
+    }
+    decl.tokens = copy;
+    decl.token_count = parser->pos - start;
+    FREYA_VEC_PUSH(parser->arena, &program->comptime_functions,
+                   FreyaComptimeDecl, decl);
+}
+
+/* Macro invocation in item position: name!(...) at top level
+   expands to declarations. */
+static void parse_item_macro(Parser *parser, FreyaProgram *program) {
+    const FreyaToken *first = advance(parser);
+    FreyaItemMacro item;
+    memset(&item, 0, sizeof item);
+    item.span = first->span;
+    if (match(parser, FREYA_TOK_DOT)) {
+        item.module_alias = first->text;
+        item.name = expect(parser, FREYA_TOK_IDENT,
+                           "a macro name after '.'")
+                        ->text;
+    } else {
+        item.name = first->text;
+    }
+    expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
+    item.tokens =
+        collect_delimited(parser, &item.token_count, first->span);
+    FREYA_VEC_PUSH(parser->arena, &program->item_macros,
+                   FreyaItemMacro, item);
+}
+
 typedef struct {
     const char *name;
     FreyaTypeKind kind;
@@ -353,6 +743,36 @@ static const BuiltinType BUILTIN_TYPES[] = {
 
 static FreyaType *parse_type(Parser *parser) {
     const FreyaToken *name;
+    if (at_macro_invocation(parser)) {
+        /* Macro invocation in type position: name!(...) expands
+           to a type before checking. An array suffix may follow
+           the invocation, as after any other type. */
+        const FreyaToken *first = advance(parser);
+        FreyaType *type = new_type(parser, FREYA_TYPE_MACRO,
+                                   first->span);
+        if (match(parser, FREYA_TOK_DOT)) {
+            type->macro_module_alias = first->text;
+            type->macro_name =
+                expect(parser, FREYA_TOK_IDENT,
+                       "a macro name after '.'")
+                    ->text;
+        } else {
+            type->macro_name = first->text;
+        }
+        expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
+        type->macro_tokens = collect_delimited(
+            parser, &type->macro_token_count, first->span);
+        while (check(parser, FREYA_TOK_LBRACKET)) {
+            FreyaSpan array_span = advance(parser)->span;
+            FreyaType *array;
+            expect(parser, FREYA_TOK_RBRACKET,
+                   "']' after '[' in array type");
+            array = new_type(parser, FREYA_TYPE_ARRAY, array_span);
+            array->elem = type;
+            type = array;
+        }
+        return type;
+    }
     if (check(parser, FREYA_TOK_LPAREN)) {
         FreyaType *type;
         FreyaSpan span = advance(parser)->span;
@@ -532,6 +952,7 @@ static FreyaType *parse_type(Parser *parser) {
         type = collection;
     } else if (name->text != NULL &&
         (strcmp(name->text, "Iterator") == 0 ||
+         strcmp(name->text, "Callback") == 0 ||
          strcmp(name->text, "Future") == 0 ||
          strcmp(name->text, "Task") == 0 ||
          strcmp(name->text, "Channel") == 0 ||
@@ -539,6 +960,8 @@ static FreyaType *parse_type(Parser *parser) {
         type->module_alias == NULL && check(parser, FREYA_TOK_LT)) {
         FreyaTypeKind kind = strcmp(name->text, "Iterator") == 0
                                  ? FREYA_TYPE_ITERATOR
+                             : strcmp(name->text, "Callback") == 0
+                                 ? FREYA_TYPE_CALLBACK
                              : strcmp(name->text, "Future") == 0
                                  ? FREYA_TYPE_FUTURE
                              : strcmp(name->text, "Task") == 0
@@ -934,6 +1357,26 @@ static FreyaPattern *parse_struct_pattern_fields(Parser *parser,
 static FreyaPattern *parse_pattern(Parser *parser) {
     const FreyaToken *token = peek(parser);
     FreyaPattern *pattern;
+    if (at_macro_invocation(parser)) {
+        /* Macro invocation in pattern position: name!(...)
+           expands to a pattern before checking. */
+        const FreyaToken *first = advance(parser);
+        pattern = new_pattern(parser, FREYA_PATTERN_MACRO,
+                              first->span);
+        if (match(parser, FREYA_TOK_DOT)) {
+            pattern->module_alias = first->text;
+            pattern->name =
+                expect(parser, FREYA_TOK_IDENT,
+                       "a macro name after '.'")
+                    ->text;
+        } else {
+            pattern->name = first->text;
+        }
+        expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
+        pattern->macro_tokens = collect_delimited(
+            parser, &pattern->macro_token_count, first->span);
+        return pattern;
+    }
     if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
         error_at(parser, token->span, "pattern is nested too deeply");
         advance(parser);
@@ -3300,6 +3743,9 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     freya_vec_init(&result.program.aliases, sizeof(FreyaAliasDecl));
     freya_vec_init(&result.program.constants, sizeof(FreyaConstDecl));
     freya_vec_init(&result.program.macros, sizeof(FreyaMacroDecl));
+    freya_vec_init(&result.program.item_macros, sizeof(FreyaItemMacro));
+    freya_vec_init(&result.program.comptime_functions,
+                   sizeof(FreyaComptimeDecl));
     {
         /* Builtin Option<T>: Some(T) | None. Declared here so every
            module sees the same generic enum; the loader keeps one
@@ -3481,11 +3927,27 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         } else if (check(&parser, FREYA_TOK_IDENT) &&
                    strcmp(peek(&parser)->text, "macro_rules") == 0) {
             parse_macro_decl(&parser, &result.program, is_pub);
+        } else if (check(&parser, FREYA_TOK_IDENT) &&
+                   strcmp(peek(&parser)->text, "template") == 0 &&
+                   peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
+                   peek_at(&parser, 2)->kind == FREYA_TOK_LPAREN) {
+            parse_template_decl(&parser, &result.program, is_pub, 0);
+        } else if (check(&parser, FREYA_TOK_IDENT) &&
+                   strcmp(peek(&parser)->text, "macro") == 0 &&
+                   peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
+                   peek_at(&parser, 2)->kind == FREYA_TOK_LPAREN) {
+            parse_template_decl(&parser, &result.program, is_pub, 1);
+        } else if (check(&parser, FREYA_TOK_IDENT) &&
+                   strcmp(peek(&parser)->text, "comptime") == 0 &&
+                   peek_at(&parser, 1)->kind == FREYA_TOK_FUNCTION) {
+            parse_comptime_decl(&parser, &result.program, is_pub);
+        } else if (!is_pub && at_macro_invocation(&parser)) {
+            parse_item_macro(&parser, &result.program);
         } else {
             if (!parser.failed) {
                 freya_diag_add(
                     arena, diags, peek(&parser)->span,
-                    "expected an import, use, function, struct, class, enum, trait, type, const, test, setup, teardown, or "
+                    "expected an import, use, function, struct, class, enum, trait, type, const, test, setup, teardown, macro, template, or "
                     "impl declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }
@@ -3585,4 +4047,76 @@ int freya_parse_stmt_tokens(FreyaArena *arena,
     *stmt_out = parse_stmt(&parser);
     skip_newlines(&parser);
     return !parser.failed && check(&parser, FREYA_TOK_EOF);
+}
+
+FreyaPattern *freya_parse_pattern_tokens(FreyaArena *arena,
+                                        const FreyaToken *tokens,
+                                        size_t count,
+                                        FreyaDiagList *diags) {
+    FreyaToken *copy;
+    Parser parser = slice_parser(arena, tokens, count, diags, &copy);
+    FreyaPattern *pattern;
+    skip_newlines(&parser);
+    pattern = parse_pattern(&parser);
+    skip_newlines(&parser);
+    if (parser.failed || !check(&parser, FREYA_TOK_EOF)) {
+        return NULL;
+    }
+    return pattern;
+}
+
+int freya_parse_items_tokens(FreyaArena *arena,
+                             const FreyaToken *tokens, size_t count,
+                             FreyaDiagList *diags,
+                             FreyaProgram *program_out) {
+    FreyaToken *copy = (FreyaToken *)freya_arena_alloc(
+        arena, (count + 1) * sizeof *copy);
+    FreyaLexResult lexed;
+    FreyaParseResult parsed;
+    size_t i;
+    size_t kept;
+    memcpy(copy, tokens, count * sizeof *copy);
+    memset(&copy[count], 0, sizeof copy[count]);
+    copy[count].kind = FREYA_TOK_EOF;
+    copy[count].span =
+        count > 0 ? tokens[count - 1].span : freya_span_make(0, 0, 1, 1);
+    freya_vec_init(&lexed.tokens, sizeof(FreyaToken));
+    for (i = 0; i <= count; i++) {
+        FREYA_VEC_PUSH(arena, &lexed.tokens, FreyaToken, copy[i]);
+    }
+    parsed = freya_parse(arena, &lexed, diags);
+    *program_out = parsed.program;
+    /* The fragment parse inserted the builtin declarations;
+       the host program already has them, so drop the copies. */
+    kept = 0;
+    for (i = 0; i < program_out->enums.count; i++) {
+        FreyaEnumDecl *decl = (FreyaEnumDecl *)freya_vec_get(
+            &program_out->enums, i);
+        if (!decl->is_builtin) {
+            *(FreyaEnumDecl *)freya_vec_get(&program_out->enums,
+                                            kept++) = *decl;
+        }
+    }
+    program_out->enums.count = kept;
+    kept = 0;
+    for (i = 0; i < program_out->structs.count; i++) {
+        FreyaStructDecl *decl = (FreyaStructDecl *)freya_vec_get(
+            &program_out->structs, i);
+        if (!decl->is_builtin) {
+            *(FreyaStructDecl *)freya_vec_get(
+                &program_out->structs, kept++) = *decl;
+        }
+    }
+    program_out->structs.count = kept;
+    kept = 0;
+    for (i = 0; i < program_out->traits.count; i++) {
+        FreyaTraitDecl *decl = (FreyaTraitDecl *)freya_vec_get(
+            &program_out->traits, i);
+        if (!decl->is_builtin) {
+            *(FreyaTraitDecl *)freya_vec_get(&program_out->traits,
+                                             kept++) = *decl;
+        }
+    }
+    program_out->traits.count = kept;
+    return !freya_diag_has_errors(diags);
 }
