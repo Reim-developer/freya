@@ -43,8 +43,35 @@ The type mapping is exact, with no implicit conversions:
 | `void` return | `void` |
 
 At most 12 parameters, at most 8 of them `float`/`f32`, and no
-struct, array, or enum parameters; the checker rejects those
-declarations. A variadic C function ends its parameter list
+array or enum parameters; the checker rejects those
+declarations. A struct passes by value only when it is
+declared `repr(c)`, which fixes its field layout to C rules
+and restricts fields to scalar, `ptr`, and nested `repr(c)`
+struct types, at most 16 bytes in total:
+
+```freya run
+repr(c) struct DivResult:
+    quot: i32
+    rem: i32
+end
+
+unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
+
+function main() -> void:
+    let d: DivResult = unsafe c_div(i32(17), i32(5))
+    print(d.quot)
+    print(d.rem)
+end
+// output:
+// 3
+// 2
+```
+
+An ordinary struct has no C layout guarantee and is rejected
+at an extern boundary. Declare the fields exactly as the C
+struct declares them, including widths: `long` is 64-bit on
+POSIX and 32-bit on Windows, so a struct mirroring `ldiv_t`
+differs by platform. A variadic C function ends its parameter list
 with `...`:
 
 ```freya check
