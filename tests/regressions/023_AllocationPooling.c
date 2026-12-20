@@ -1,0 +1,190 @@
+#include "unity.h"
+#include "../test_util.h"
+
+#include "freya/gc.h"
+#include "freya/value.h"
+
+/* Regression: small short-lived heap objects (enum payloads,
+   struct and tuple field arrays, array-like objects including
+   maps and generator state, small strings) are pooled in bounded
+   free lists per size class and reused instead of returning to
+   malloc every iteration. Pooling must be invisible: pooled
+   storage holds no owned references, headers and GC state are
+   reinitialized on reuse, the live-object count returns to
+   baseline, and objects above the largest pool class, growth
+   out of a pooled object (string append, array reserve, map
+   insert), and cycle collection into the pools all behave
+   exactly as unpooled allocation did. */
+
+static void expect_pooled(const char *source, const char *output) {
+    size_t baseline = freya_runtime_live_objects();
+    RunResult jit =
+        run_source_options(source, 1, FREYA_JIT_DEFAULT_THRESHOLD);
+    RunResult plain = run_source_options(source, 0, 1);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(output, jit.output);
+    TEST_ASSERT_EQUAL_INT(plain.status, jit.status);
+    TEST_ASSERT_EQUAL_STRING(plain.output, jit.output);
+    TEST_ASSERT_EQUAL_STRING(plain.diagnostics, jit.diagnostics);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(
+        baseline, freya_runtime_live_objects(),
+        "heap objects leaked through allocation pools");
+}
+
+void test_regression_023_allocation_pooling(void) {
+    /* Churn every pooled shape in one loop, then reuse the same
+       pools in a second run of the same program shape. */
+    expect_pooled(
+        "enum Shape:\n"
+        "\tCircle(int)\n"
+        "\tSquare(int)\n"
+        "end\n"
+        "struct Point:\n"
+        "\tx: int\n"
+        "\ty: int\n"
+        "\tname: string\n"
+        "end\n"
+        "generator function gen(n: int) -> Iterator<int>:\n"
+        "\tfor i: int in 0..n:\n"
+        "\t\tyield i % 7\n"
+        "\tend\n"
+        "end\n"
+        "function helper() -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..20000:\n"
+        "\t\tlet s: Shape = i % 2 == 0 ? Shape::Circle(i % 5) : Shape::Square(i % 3)\n"
+        "\t\ttotal += match s { Circle(r) => r, Square(q) => q }\n"
+        "\t\tlet p: Point = Point { x: i % 7, y: i % 11, name: \"pt\" }\n"
+        "\t\tlet q: Point = p\n"
+        "\t\ttotal += q.x + q.y + len(q.name)\n"
+        "\t\tlet t: (int, string) = (i % 13, \"tu\")\n"
+        "\t\ttotal += t.0 + len(t.1)\n"
+        "\t\tvar m: Map<string, int> = Map<string, int> { \"a\": i % 7 }\n"
+        "\t\tm.insert(\"b\", i % 11)\n"
+        "\t\ttotal += m.get(\"a\").unwrap_or(0) + m.get(\"b\").unwrap_or(0)\n"
+        "\t\tlet text: string = \"fre\" + \"ya\"\n"
+        "\t\ttotal += len(text)\n"
+        "\t\tfor v: int in gen(3):\n"
+        "\t\t\ttotal += v\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(helper())\n"
+        "end\n",
+        "709955\n");
+
+    /* Growth out of pooled storage: a pooled small string
+       appended past its class, a pooled array reserved past its
+       class, and a pooled map grown by inserts. The grown
+       objects are then dropped and smaller ones allocated again,
+       so stale capacity or contents would show. */
+    expect_pooled(
+        "function helper() -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..2000:\n"
+        "\t\tvar s: string = \"x\"\n"
+        "\t\tfor j: int in 0..300:\n"
+        "\t\t\ts += \"y\"\n"
+        "\t\tend\n"
+        "\t\ttotal += len(s)\n"
+        "\t\tvar xs: int[] = [1]\n"
+        "\t\tfor j: int in 0..200:\n"
+        "\t\t\txs.push(j)\n"
+        "\t\tend\n"
+        "\t\ttotal += len(xs) + xs[200]\n"
+        "\t\tvar m: Map<int, int> = Map<int, int> {}\n"
+        "\t\tfor j: int in 0..100:\n"
+        "\t\t\tm.insert(j, j * 2)\n"
+        "\t\tend\n"
+        "\t\ttotal += len(m) + m.get(99).unwrap_or(0)\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(helper())\n"
+        "end\n",
+        "1998000\n");
+
+    /* Objects above the largest pool class take the malloc path
+       and still return the live count to baseline. */
+    expect_pooled(
+        "struct Wide:\n"
+        "\ta: int\n"
+        "\tb: int\n"
+        "\tc: int\n"
+        "\td: int\n"
+        "\te: int\n"
+        "\tf: int\n"
+        "\tg: int\n"
+        "\th: int\n"
+        "\ti: int\n"
+        "\tj: int\n"
+        "\tk: int\n"
+        "\tl: int\n"
+        "\tm: int\n"
+        "\tn: int\n"
+        "\to: int\n"
+        "\tp: int\n"
+        "\tq: int\n"
+        "end\n"
+        "function helper() -> int:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..5000:\n"
+        "\t\tlet w: Wide = Wide { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, j: 10, k: 11, l: 12, m: 13, n: 14, o: 15, p: 16, q: i % 7 }\n"
+        "\t\tvar xs: int[] = []\n"
+        "\t\tfor j: int in 0..100:\n"
+        "\t\t\txs.push(j)\n"
+        "\t\tend\n"
+        "\t\tvar s: string = \"\"\n"
+        "\t\tfor j: int in 0..40:\n"
+        "\t\t\ts += \"0123456789\"\n"
+        "\t\tend\n"
+        "\t\ttotal += w.q + len(xs) + len(s)\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(helper())\n"
+        "end\n",
+        "2514995\n");
+
+    /* Cycle collection into the pools under aggressive GC:
+       collected arrays and field storage are pooled and reused
+       by later iterations, reachable cycles survive, and the
+       live count returns to baseline. */
+    {
+        const char *source =
+            "struct Node:\n"
+            "\titems: Node[]\n"
+            "\tvalue: int\n"
+            "end\n"
+            "function helper() -> int:\n"
+            "\tvar keep: Node[] = [Node { items: [], value: 7 }]\n"
+            "\tkeep[0].items = keep\n"
+            "\tvar total: int = 0\n"
+            "\tfor i: int in 0..5000:\n"
+            "\t\tvar nodes: Node[] = [Node { items: [], value: i }]\n"
+            "\t\tnodes[0].items = nodes\n"
+            "\t\ttotal += nodes[0].items[0].value\n"
+            "\tend\n"
+            "\treturn total + keep[0].items[0].value\n"
+            "end\n"
+            "function main() -> void:\n"
+            "\tprint(helper())\n"
+            "end\n";
+        size_t baseline = freya_runtime_live_objects();
+        size_t previous = freya_gc_set_root_threshold(1);
+        RunResult jit =
+            run_source_options(source, 1, FREYA_JIT_DEFAULT_THRESHOLD);
+        freya_gc_set_root_threshold(previous);
+        RunResult plain = run_source_options(source, 0, 1);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
+        TEST_ASSERT_EQUAL_STRING("12497507\n", jit.output);
+        TEST_ASSERT_EQUAL_STRING(plain.output, jit.output);
+        TEST_ASSERT_EQUAL_UINT_MESSAGE(
+            baseline, freya_runtime_live_objects(),
+            "heap objects leaked through GC pooling");
+    }
+}

@@ -344,9 +344,91 @@ static int try_hot_update(Gen *gen, const FreyaChunk *chunk,
     return 1;
 }
 
+/* OSR entry block, mirroring emit_osr_entry in jit.c: the
+   context osr_offset selector (loop head plus one, at offset 48)
+   is nonzero and x1 points at every local slot followed by the
+   operand-stack slots at the loop head. The selector is cleared
+   before anything can call out. Each loop head gets a dispatch
+   comparison and a stub copying the operand slots at that
+   head's proven depth, then branching to the head. A selector
+   matching no head cannot occur; it falls through to offset 0. */
+static int emit_osr_entry(Gen *gen,
+                          const FreyaCompiledFunction *function,
+                          const FreyaChunk *chunk,
+                          const int16_t *slot_reg,
+                          const int32_t *depths) {
+    uint8_t *is_head =
+        (uint8_t *)malloc(chunk->count == 0 ? 1 : chunk->count);
+    size_t *stub_patches;
+    size_t head_count = 0;
+    size_t scan;
+    size_t i;
+    if (is_head == NULL) {
+        return 0;
+    }
+    freya_jit_back_edge_targets(chunk, is_head);
+    for (scan = 0; scan < chunk->count; scan++) {
+        if (is_head[scan]) {
+            head_count++;
+        }
+    }
+    stub_patches = (size_t *)malloc(
+        (head_count == 0 ? 1 : head_count) * sizeof *stub_patches);
+    if (stub_patches == NULL) {
+        free(is_head);
+        return 0;
+    }
+    freya_a64_ldr(gen, 10, CTX, 48);
+    freya_a64_str(gen, 31, CTX, 48); /* clear the selector */
+    for (i = 0; i < function->max_locals; i++) {
+        freya_a64_ldr(gen, 9, 1, (uint32_t)(i * 8));
+        if (slot_reg[i] >= 0) {
+            freya_a64_mov_reg(gen, 22 + slot_reg[i], 9);
+        } else {
+            freya_a64_str(gen, 9, LOCALS, (uint32_t)(i * 8));
+        }
+    }
+    freya_a64_add_imm(gen, TOP, LOCALS, function->max_locals * 8, 9);
+    head_count = 0;
+    for (scan = 0; scan < chunk->count; scan++) {
+        if (!is_head[scan]) {
+            continue;
+        }
+        freya_a64_mov_imm64(gen, 11, scan + 1);
+        freya_a64_cmp_reg(gen, 10, 11);
+        stub_patches[head_count++] =
+            freya_a64_b_cond(gen, FREYA_A64_EQ);
+    }
+    freya_a64_b_to(gen, 0); /* unreachable selector */
+    head_count = 0;
+    for (scan = 0; scan < chunk->count; scan++) {
+        long depth;
+        long j;
+        if (!is_head[scan]) {
+            continue;
+        }
+        freya_a64_patch_here(gen, stub_patches[head_count++]);
+        depth = depths[scan] < 0 ? 0 : depths[scan];
+        for (j = 0; j < depth; j++) {
+            freya_a64_ldr(
+                gen, 9, 1,
+                (uint32_t)((function->max_locals + (size_t)j) * 8));
+            freya_a64_str(gen, 9, TOP, (uint32_t)(j * 8));
+        }
+        if (depth > 0) {
+            freya_a64_add_imm(gen, TOP, TOP, (uint64_t)depth * 8, 11);
+        }
+        freya_a64_b_to(gen, scan);
+    }
+    free(stub_patches);
+    free(is_head);
+    return 1;
+}
+
 FreyaJitCode *freya_jit_compile_scalar_arm64(
     const FreyaCompiledProgram *program, size_t function_index,
-    size_t max_stack, const FreyaJitInlined *inlined) {
+    size_t max_stack, const FreyaJitInlined *inlined,
+    const int32_t *osr_depths) {
     const FreyaCompiledFunction *function =
         inlined != NULL ? &inlined->function
                         : &program->functions[function_index];
@@ -355,6 +437,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
     size_t frame_bytes;
     size_t ip = 0;
     size_t i;
+    size_t osr_patch = 0; /* cbnz to the OSR entry, if emitted */
     FreyaJitCode *code;
     uint8_t *is_target;
     int16_t *slot_reg = (int16_t *)malloc(
@@ -393,6 +476,13 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
     freya_a64_stp(&gen, 29, 30, SP, 0);
     freya_a64_mov_reg(&gen, CTX, 0);
     freya_a64_add_imm(&gen, LOCALS, SP, 64, 9);
+    if (osr_depths != NULL && chunk->count > 0) {
+        /* OSR selector: nonzero enters at a loop head through
+           the emit_osr_entry block after the ordinary
+           initialization; zero is an ordinary call. */
+        freya_a64_ldr(&gen, 9, CTX, 48);
+        osr_patch = freya_a64_cbnz(&gen, 9);
+    }
     for (i = 0; i < function->arity; i++) {
         freya_a64_ldr(&gen, 9, 1, (uint32_t)(i * 8));
         if (slot_reg[i] >= 0) {
@@ -409,6 +499,18 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
         }
     }
     freya_a64_add_imm(&gen, TOP, LOCALS, function->max_locals * 8, 9);
+    if (osr_depths != NULL && chunk->count > 0) {
+        size_t body_patch = freya_a64_b_local(&gen);
+        freya_a64_patch_here(&gen, osr_patch);
+        if (!emit_osr_entry(&gen, function, chunk, slot_reg,
+                            osr_depths)) {
+            freya_jit_codegen_free(&gen);
+            free(slot_reg);
+            free(is_target);
+            return NULL;
+        }
+        freya_a64_patch_here(&gen, body_patch);
+    }
 
     while (ip < chunk->count) {
         FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];

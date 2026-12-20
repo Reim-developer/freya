@@ -133,6 +133,18 @@ typedef enum {
     FREYA_OPCODE_COUNT
 } FreyaOpcode;
 
+/* The four jump opcodes, each carrying an i32 offset relative to
+   the next instruction. One definition for every consumer that
+   scans chunks for control flow: the VM back-edge counter and
+   eager-main scan, JIT eligibility, inlining, and the OSR loop
+   head dispatch. A negative offset is a loop back edge. */
+static inline int freya_opcode_is_jump(FreyaOpcode opcode) {
+    return opcode == FREYA_OPCODE_JUMP ||
+           opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
+           opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
+           opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP;
+}
+
 typedef enum {
     FREYA_BUILTIN_PRINT,
     FREYA_BUILTIN_LEN,

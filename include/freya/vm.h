@@ -20,11 +20,17 @@
    return-convention table in freya/core.h. */
 
 /* Baseline JIT: a function compiles to native code once its call
-   count reaches the threshold. Main is the exception: it is
-   entered once, so its count never reaches the threshold, and a
-   main containing a loop (a backward jump) compiles eagerly on
-   entry instead. A main with no loop, and every cold function,
-   stays on the VM and pays no JIT cost. */
+   count reaches the threshold. Two loop cases reach native code
+   without repeated calls. Main is entered once, so a main
+   containing a loop (a backward jump) compiles eagerly on entry
+   instead. Any other function whose loop back edge is taken the
+   threshold number of times while one call is still running on
+   the VM tiers up mid-execution (on-stack replacement): the VM
+   compiles the function and transfers the live frame - locals
+   and operand stack - into the native frame at the loop head, so
+   a hot loop in a helper called once does not stay on the VM for
+   the whole program. A main with no loop, and every cold
+   function, stays on the VM and pays no JIT cost. */
 #define FREYA_JIT_DEFAULT_THRESHOLD 32
 
 
@@ -53,14 +59,25 @@ typedef enum {
 /* Shared with generated code; field offsets are part of the
    codegen contract: vm at 0, error_code at 8, error_function at
    12, error_offset at 16, depth_ptr at 24, scalar_entries at 32,
-   jit_calls_ptr at 40. Scalar generated code calls an already
-   compiled scalar callee directly through scalar_entries (one
-   FreyaJitEntry per function, NULL until compiled) after checking
-   and accounting the shared call depth through depth_ptr, exactly
-   as the call helper does; uncompiled callees still go through
-   the helper, which counts calls and compiles hot functions.
-   jit_calls_ptr, when non-NULL, counts native entries for the
-   run statistics. */
+   jit_calls_ptr at 40, osr_offset at 48. Scalar generated code
+   calls an already compiled scalar callee directly through
+   scalar_entries (one FreyaJitEntry per function, NULL until
+   compiled) after checking and accounting the shared call depth
+   through depth_ptr, exactly as the call helper does; uncompiled
+   callees still go through the helper, which counts calls and
+   compiles hot functions. jit_calls_ptr, when non-NULL, counts
+   native entries for the run statistics.
+
+   osr_offset is the on-stack-replacement entry selector for the
+   scalar path: 0 for an ordinary call, otherwise the bytecode
+   offset of the loop head to enter at, plus one (so a loop head
+   at offset 0 is representable). The VM sets it immediately
+   before entering scalar code compiled for OSR, with the
+   argument array holding every local slot followed by the
+   operand-stack slots at the loop head; the generated prologue
+   reads and clears it before any call, so a nested scalar call
+   can never observe a stale selector. Invariant: osr_offset is
+   0 whenever generated code is not in its prologue. */
 typedef struct {
     void *vm;
     int error_code;
@@ -69,6 +86,7 @@ typedef struct {
     size_t *depth_ptr;
     void **scalar_entries;
     size_t *jit_calls_ptr;
+    size_t osr_offset;
 } FreyaJitContext;
 
 typedef int64_t (*FreyaJitEntry)(FreyaJitContext *context,
@@ -95,8 +113,9 @@ typedef struct {
     /* Generator state-machine fields (general path only).
        resume_offset is the bytecode offset native code dispatches
        to on entry: 0 for an ordinary call or a generator's first
-       pull, otherwise the offset just after the YIELD that
-       suspended it. suspended and yield_value are set by the
+       pull, the offset just after the YIELD that suspended a
+       generator, or the loop-head offset of an on-stack
+       replacement transfer. suspended and yield_value are set by the
        YIELD helper when a pull returns a value; the locals and
        operand slots below sp stay in the heap buffer and become
        the suspended generator's owned stack. Field offsets:
@@ -114,6 +133,14 @@ typedef struct FreyaJitCode FreyaJitCode;
 typedef struct {
     FreyaJitCode *(*compile)(const FreyaCompiledProgram *program,
                              size_t function_index);
+    /* Compiles code the VM may also enter mid-execution at a loop
+       head (on-stack replacement). The bytecode-to-native mapping
+       is the function's own chunk with no inlining transform, so
+       a live VM frame transfers slot for slot. May be NULL, in
+       which case the VM never tiers a running frame up; ordinary
+       call-count compilation is unaffected. */
+    FreyaJitCode *(*compile_osr)(const FreyaCompiledProgram *program,
+                                 size_t function_index);
     FreyaJitKind (*code_kind)(const FreyaJitCode *code);
     FreyaJitEntry (*code_entry)(const FreyaJitCode *code);
     FreyaJitGeneralEntry (*code_general_entry)(

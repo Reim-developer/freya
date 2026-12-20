@@ -50,6 +50,8 @@ _Static_assert(offsetof(FreyaJitContext, scalar_entries) == 32,
                "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, jit_calls_ptr) == 40,
                "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, osr_offset) == 48,
+               "ctx layout");
 #endif /* FREYA_JIT_SUPPORTED */
 
 /* Slot stores void or store the new value before releasing the old

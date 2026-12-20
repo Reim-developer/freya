@@ -94,10 +94,14 @@ FreyaJitCode *freya_jit_compile_general(
     size_t max_stack, const int32_t *depths);
 #endif
 #if FREYA_JIT_ARM64
-/* Scalar-path ARM64 codegen; the caller proved eligibility. */
+/* Scalar-path ARM64 codegen; the caller proved eligibility.
+   osr_depths is NULL for ordinary compilation, otherwise the
+   proven operand depth per bytecode offset for the on-stack
+   replacement prologue entry (inlining is then disabled). */
 FreyaJitCode *freya_jit_compile_scalar_arm64(
     const FreyaCompiledProgram *program, size_t function_index,
-    size_t max_stack, const FreyaJitInlined *inlined);
+    size_t max_stack, const FreyaJitInlined *inlined,
+    const int32_t *osr_depths);
 #endif
 
 #endif

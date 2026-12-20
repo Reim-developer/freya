@@ -145,19 +145,21 @@ static void collect_value_contents(FreyaValue value) {
             collect_value_contents(value.struct_fields[i]);
         }
         cycle_objects_collected++;
-        freya_runtime_free_object(value.struct_fields);
+        freya_runtime_pool_slots(value.struct_fields,
+                                     value.struct_decl->fields.count);
     }
     if (value.kind == FREYA_TYPE_TUPLE) {
         for (i = 0; i < value.tuple_length; i++) {
             collect_value_contents(value.tuple_fields[i]);
         }
         cycle_objects_collected++;
-        freya_runtime_free_object(value.tuple_fields);
+        freya_runtime_pool_slots(value.tuple_fields,
+                                     value.tuple_length);
     }
     if (value.kind == FREYA_TYPE_ENUM) {
         collect_value_contents(*value.enum_payload);
         cycle_objects_collected++;
-        freya_runtime_free_object(value.enum_payload);
+        freya_runtime_pool_slots(value.enum_payload, 1);
     }
 }
 
@@ -228,7 +230,7 @@ void freya_gc_collect(void) {
         }
         node->gc_color = FREYA_GC_BLACK;
         cycle_objects_collected++;
-        freya_runtime_free_object(node);
+        freya_runtime_pool_array(node);
     }
     free(gray.items);
     free(work.items);

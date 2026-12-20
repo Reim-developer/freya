@@ -24,6 +24,8 @@ void test_regression_018_generator_cycle_threshold(void);
 void test_regression_019_overwrite_cycle_edge(void);
 void test_regression_020_copy_on_write_growth(void);
 void test_regression_021_jit_loop_in_main(void);
+void test_regression_022_osr_loop_in_helper(void);
+void test_regression_023_allocation_pooling(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -48,5 +50,7 @@ int main(void) {
     RUN_TEST(test_regression_019_overwrite_cycle_edge);
     RUN_TEST(test_regression_020_copy_on_write_growth);
     RUN_TEST(test_regression_021_jit_loop_in_main);
+    RUN_TEST(test_regression_022_osr_loop_in_helper);
+    RUN_TEST(test_regression_023_allocation_pooling);
     return UNITY_END();
 }

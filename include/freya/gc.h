@@ -39,6 +39,15 @@
  * edge that trial deletion subtracts a second time, collecting a
  * cycle that is still live through another reference.
  *
+ * Dead storage may be pooled for reuse (see value.c). A pooled
+ * array is never a possible root and carries no color or trial
+ * state into its next life: the release path removes it from
+ * the roots buffer before pooling, collected white arrays were
+ * removed when the collector took its snapshot, and reuse
+ * reinitializes every header field. No allocation runs inside a
+ * collection, so pooled storage is never handed out while the
+ * collector still walks the subgraph it came from.
+ *
  * Collection runs automatically when the possible-roots buffer
  * reaches the root threshold (default 256), or after an
  * allocation interval while roots are pending (4096 allocations,

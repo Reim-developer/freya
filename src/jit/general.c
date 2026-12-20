@@ -555,25 +555,57 @@ FreyaJitCode *freya_jit_compile_general(
 #endif
     EMIT(&gen, 0x4d, 0x8b, 0x75, 0x00); /* mov r14, [r13] */
     EMIT(&gen, 0x4d, 0x8b, 0x65, 0x08); /* mov r12, [r13+8] */
-    if (function->is_generator) {
-        /* Resume dispatch: a suspended generator re-enters here
-           with resume_offset set to the instruction after the
-           YIELD that suspended it; the first pull has offset 0
-           and falls through. The heap slots already hold the
-           locals and operand stack exactly as the suspending
-           pull left them. */
+    {
+        /* Resume dispatch: entry at a bytecode offset other than
+           0. A suspended generator re-enters with resume_offset
+           set to the instruction after the YIELD that suspended
+           it, and an on-stack replacement transfer enters at a
+           loop head (a backward-jump target) with the live VM
+           frame copied into the heap slots. An ordinary call and
+           a generator's first pull have offset 0 and fall
+           through; a loop head at offset 0 needs no dispatch
+           entry for the same reason. Invariant: the VM only ever
+           passes 0, a post-YIELD offset, or a loop head here, and
+           the slots below sp hold the locals and operand stack
+           at exactly the proven depth of that offset, as owned
+           references. */
+        uint8_t *is_head = (uint8_t *)malloc(
+            chunk->count == 0 ? 1 : chunk->count);
         size_t scan = 0;
+        if (is_head == NULL) {
+            free(is_target);
+            freya_jit_codegen_free(&gen);
+            return NULL;
+        }
+        freya_jit_back_edge_targets(chunk, is_head);
         while (scan < chunk->count) {
-            if ((FreyaOpcode)chunk->code[scan] ==
-                FREYA_OPCODE_YIELD) {
+            /* Two entry kinds share the dispatch: a loop head at
+               scan, and a generator resume at scan + 1 after a
+               YIELD at scan. They are distinct offsets, so each
+               gets its own comparison. */
+            size_t resumes[2];
+            size_t resume_count = 0;
+            size_t r;
+            if (scan > 0 && is_head[scan]) {
+                resumes[resume_count++] = scan;
+            }
+            if (function->is_generator &&
+                (FreyaOpcode)chunk->code[scan] ==
+                    FREYA_OPCODE_YIELD &&
+                scan + 1 < chunk->count) {
+                resumes[resume_count++] = scan + 1;
+            }
+            for (r = 0; r < resume_count; r++) {
+                size_t resume = resumes[r];
                 EMIT(&gen, 0x49, 0x81, 0x7d, 0x60);
                 /* cmp qword [r13+96], resume */
-                freya_emit_u32(&gen.code, (uint32_t)(scan + 1));
+                freya_emit_u32(&gen.code, (uint32_t)resume);
                 EMIT(&gen, 0x0f, 0x84); /* je resume */
-                freya_jit_emit_jump_to(&gen, scan + 1);
+                freya_jit_emit_jump_to(&gen, resume);
             }
             scan += freya_bytecode_instruction_length(chunk, scan);
         }
+        free(is_head);
     }
 
     while (ip < chunk->count) {

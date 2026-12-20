@@ -159,13 +159,25 @@ static FreyaJitKind jit_code_kind(const Vm *vm,
 
 /* Compiles one function to native code, recording the outcome so
    a declined function is never retried. The caller has checked
-   that the JIT is enabled and an interface was supplied. */
-static void jit_compile(Vm *vm, size_t index) {
+   that the JIT is enabled and an interface was supplied. With
+   osr set, compilation goes through compile_osr so the code may
+   be entered at a loop head with a live frame; general code may
+   always be entered that way (its resume dispatch is part of
+   every general compilation), while ordinary scalar code may
+   not, because it may carry the inlining transform. */
+static void jit_compile_osr(Vm *vm, size_t index, int osr) {
     if (vm->jit_state[index] != 0) {
         return;
     }
-    vm->jit_codes[index] = vm->options.jit->compile(vm->program, index);
+    vm->jit_codes[index] =
+        osr && vm->options.jit->compile_osr != NULL
+            ? vm->options.jit->compile_osr(vm->program, index)
+            : vm->options.jit->compile(vm->program, index);
     vm->jit_state[index] = vm->jit_codes[index] != NULL ? 1 : 2;
+    vm->jit_osr_ready[index] =
+        vm->jit_codes[index] != NULL &&
+        (osr || jit_code_kind(vm, vm->jit_codes[index]) ==
+                    FREYA_JIT_GENERAL);
     if (jit_code_kind(vm, vm->jit_codes[index]) == FREYA_JIT_SCALAR) {
         FreyaJitEntry entry = vm->options.jit->code_entry(vm->jit_codes[index]);
         memcpy(&vm->jit_scalar_entries[index], &entry, sizeof entry);
@@ -173,6 +185,10 @@ static void jit_compile(Vm *vm, size_t index) {
     if (vm->jit_codes[index] != NULL && vm->stats != NULL) {
         vm->stats->jit_compiled++;
     }
+}
+
+static void jit_compile(Vm *vm, size_t index) {
+    jit_compile_osr(vm, index, 0);
 }
 
 void freya_vm_maybe_compile(Vm *vm, size_t index) {
@@ -197,10 +213,7 @@ static int chunk_has_backward_jump(const FreyaChunk *chunk) {
             return 0;
         }
         opcode = (FreyaOpcode)chunk->code[offset];
-        if ((opcode == FREYA_OPCODE_JUMP ||
-             opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
-             opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
-             opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) &&
+        if (freya_opcode_is_jump(opcode) &&
             freya_bytecode_read_i32(chunk, offset + 1) < 0) {
             return 1;
         }
@@ -285,6 +298,45 @@ int64_t freya_vm_invoke_native(Vm *vm, size_t index, const int64_t *args) {
    valid. On failure every slot below the frame top is still an
    owned value exactly once (helpers restore that invariant), so
    releasing the buffer contents is the exact cleanup. */
+/* Recycled general-path frame buffers. General calls are
+   frequent and the buffer contents are fully reinitialized by
+   the caller (locals written or copied in, operand slots written
+   before they are read), so a pooled buffer needs no clearing.
+   Nested general frames hold distinct buffers; the pool only
+   holds buffers of returned frames, at most eight, so retained
+   memory is bounded by eight frame buffers. */
+static FreyaValue *jit_frame_buffer_acquire(Vm *vm, size_t capacity,
+                                            size_t *capacity_out) {
+    size_t i;
+    for (i = 0; i < vm->jit_frame_pool_count; i++) {
+        if (vm->jit_frame_pool_capacity[i] >= capacity) {
+            FreyaValue *slots = vm->jit_frame_pool[i];
+            *capacity_out = vm->jit_frame_pool_capacity[i];
+            vm->jit_frame_pool_count--;
+            vm->jit_frame_pool[i] =
+                vm->jit_frame_pool[vm->jit_frame_pool_count];
+            vm->jit_frame_pool_capacity[i] =
+                vm->jit_frame_pool_capacity[vm->jit_frame_pool_count];
+            return slots;
+        }
+    }
+    *capacity_out = capacity;
+    return (FreyaValue *)freya_vm_xrealloc(
+        NULL, capacity * sizeof(FreyaValue));
+}
+
+static void jit_frame_buffer_release(Vm *vm, FreyaValue *slots,
+                                     size_t capacity) {
+    if (vm->jit_frame_pool_count < 8) {
+        vm->jit_frame_pool[vm->jit_frame_pool_count] = slots;
+        vm->jit_frame_pool_capacity[vm->jit_frame_pool_count] =
+            capacity;
+        vm->jit_frame_pool_count++;
+    } else {
+        free(slots);
+    }
+}
+
 FREYA_CALLS_GENERATED_CODE
 static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
                                  FreyaValue *closure_env,
@@ -302,29 +354,7 @@ static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
     size_t i;
     FreyaValue result = freya_value_void();
     memset(&frame, 0, sizeof frame);
-    /* Recycle a pooled frame buffer when one fits: general calls
-       are frequent and the buffer contents are fully reinitialized
-       below (locals zeroed, arguments and captures moved in,
-       operand slots written before they are read). Nested general
-       calls hold distinct buffers; the pool only holds buffers of
-       returned frames. */
-    frame.slots = NULL;
-    for (i = 0; i < vm->jit_frame_pool_count; i++) {
-        if (vm->jit_frame_pool_capacity[i] >= capacity) {
-            frame.slots = vm->jit_frame_pool[i];
-            capacity = vm->jit_frame_pool_capacity[i];
-            vm->jit_frame_pool_count--;
-            vm->jit_frame_pool[i] =
-                vm->jit_frame_pool[vm->jit_frame_pool_count];
-            vm->jit_frame_pool_capacity[i] =
-                vm->jit_frame_pool_capacity[vm->jit_frame_pool_count];
-            break;
-        }
-    }
-    if (frame.slots == NULL) {
-        frame.slots = (FreyaValue *)freya_vm_xrealloc(
-            NULL, capacity * sizeof *frame.slots);
-    }
+    frame.slots = jit_frame_buffer_acquire(vm, capacity, &capacity);
     frame.capacity = capacity;
     frame.locals = callee->max_locals;
     frame.function_index = index;
@@ -378,14 +408,7 @@ static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
             freya_value_release(frame.result);
         }
     }
-    if (vm->jit_frame_pool_count < 8) {
-        vm->jit_frame_pool[vm->jit_frame_pool_count] = frame.slots;
-        vm->jit_frame_pool_capacity[vm->jit_frame_pool_count] =
-            frame.capacity;
-        vm->jit_frame_pool_count++;
-    } else {
-        free(frame.slots);
-    }
+    jit_frame_buffer_release(vm, frame.slots, frame.capacity);
     vm->stack = saved_stack;
     vm->stack_count = saved_count - argc;
     vm->stack_capacity = saved_capacity;
@@ -393,6 +416,226 @@ static FreyaValue invoke_general(Vm *vm, size_t index, size_t argc,
     vm->call_depth = saved_depth;
     freya_vm_translate_jit_error(vm);
     return result;
+}
+
+/* On-stack replacement: a frame running on the VM whose loop
+   back edge has been taken the threshold number of times tiers
+   up mid-execution. The live frame - locals and operand stack
+   at the loop head - transfers into native code, which then
+   runs the function to its return (or failure) exactly as if
+   the call had entered native code at the loop head. There is
+   no deoptimization back to the VM.
+
+   Ownership invariants, per path:
+   - General: the copied slots are the same owned references the
+     VM frame held, moved into a heap frame buffer that becomes
+     the VM stack for the duration, with the VM frame rebased to
+     0. Caller frames below stay in the saved stack buffer,
+     inactive and immovable while native code runs, so a
+     writeback pointer into a caller local stays valid. The
+     saved stack count truncates to the frame base before entry,
+     so the stale copies above it are never released twice: on
+     return the buffer contents are released by the return
+     helper, on failure every slot below the frame top is still
+     owned exactly once and is released here.
+   - Scalar: locals and operand slots are scalars (eligibility
+     proved no heap references, captures, or cells), so the
+     transfer copies bit patterns into the argument array and
+     the context osr_offset selector picks the loop head. The VM
+     slots are released after native code returns; for scalars
+     that is a no-op, and it keeps the ownership accounting
+     exact if a slot ever held more.
+   Either way the frame is popped and its result pushed (or
+   recorded as the run result for the outermost frame), exactly
+   as the RETURN opcode does, and a recorded JIT error becomes
+   the same diagnostic the VM path would have produced. */
+
+/* Pops the transferred frame and delivers its result. The
+   caller has restored vm->stack to the saved buffer and
+   frame_count/call_depth to the values including this frame. */
+static void osr_finish_frame(Vm *vm, size_t base, FreyaValue result) {
+    vm->stack_count = base;
+    vm->frame_count--;
+    vm->call_depth--;
+    if (vm->frame_count == 0) {
+        vm->result = result;
+    } else {
+        freya_vm_push(vm, result);
+    }
+}
+
+FREYA_CALLS_GENERATED_CODE
+static void osr_transfer_general(Vm *vm, size_t index, size_t target) {
+    const FreyaCompiledFunction *function =
+        &vm->program->functions[index];
+    Frame *frame = &vm->frames[vm->frame_count - 1];
+    size_t base = frame->base;
+    size_t copied = vm->stack_count - base;
+    size_t capacity = function->max_locals +
+                      vm->options.jit->code_max_stack(
+                          vm->jit_codes[index]) +
+                      64;
+    FreyaValue *saved_stack = vm->stack;
+    size_t saved_capacity = vm->stack_capacity;
+    size_t saved_frames = vm->frame_count;
+    size_t saved_depth = vm->call_depth;
+    FreyaValue *writeback_value = frame->writeback_value;
+    FreyaJitFrame jit_frame;
+    FreyaValue result = freya_value_void();
+    size_t i;
+    if (capacity < copied + 64) {
+        capacity = copied + 64;
+    }
+    if (writeback_value == NULL &&
+        frame->writeback_slot != (size_t)-1 && saved_frames > 1) {
+        writeback_value =
+            &saved_stack[vm->frames[saved_frames - 2].base +
+                         frame->writeback_slot];
+    }
+    memset(&jit_frame, 0, sizeof jit_frame);
+    jit_frame.slots = jit_frame_buffer_acquire(vm, capacity, &capacity);
+    jit_frame.capacity = capacity;
+    jit_frame.locals = function->max_locals;
+    jit_frame.function_index = index;
+    jit_frame.writeback_value = writeback_value;
+    jit_frame.result = freya_value_void();
+    jit_frame.yield_value = freya_value_void();
+    jit_frame.count_ptr = &vm->stack_count;
+    jit_frame.resume_offset = target;
+    memcpy(jit_frame.slots, saved_stack + base,
+           copied * sizeof *jit_frame.slots);
+    jit_frame.sp = jit_frame.slots + copied;
+    vm->stack = jit_frame.slots;
+    vm->stack_count = copied;
+    vm->stack_capacity = capacity;
+    frame->base = 0;
+    frame->ip = target;
+    frame->writeback_slot = (size_t)-1;
+    frame->writeback_value = NULL;
+    if (vm->stats != NULL) {
+        vm->stats->jit_calls++;
+    }
+    vm->options.jit->code_general_entry(vm->jit_codes[index])(
+        &vm->jit_ctx, &jit_frame);
+    if (jit_frame.returned && !vm->failed) {
+        result = jit_frame.result;
+    } else {
+        size_t owned = (size_t)(jit_frame.sp - jit_frame.slots);
+        for (i = 0; i < owned; i++) {
+            freya_value_release(jit_frame.slots[i]);
+        }
+        if (jit_frame.returned) {
+            freya_value_release(jit_frame.result);
+        }
+        if (jit_frame.suspended) {
+            /* Unreachable: only generator bodies yield, and they
+               never transfer. Release to keep ownership exact. */
+            freya_value_release(jit_frame.yield_value);
+        }
+    }
+    jit_frame_buffer_release(vm, jit_frame.slots, jit_frame.capacity);
+    vm->stack = saved_stack;
+    vm->stack_capacity = saved_capacity;
+    vm->frame_count = saved_frames;
+    vm->call_depth = saved_depth;
+    freya_vm_translate_jit_error(vm);
+    osr_finish_frame(vm, base, result);
+}
+
+FREYA_CALLS_GENERATED_CODE
+static void osr_transfer_scalar(Vm *vm, size_t index, size_t target) {
+    const FreyaCompiledFunction *function =
+        &vm->program->functions[index];
+    Frame *frame = &vm->frames[vm->frame_count - 1];
+    size_t base = frame->base;
+    size_t copied = vm->stack_count - base;
+    int64_t small[64];
+    int64_t *args = copied <= 64
+                        ? small
+                        : (int64_t *)freya_vm_xrealloc(
+                              NULL, copied * sizeof *args);
+    FreyaJitEntry entry =
+        vm->options.jit->code_entry(vm->jit_codes[index]);
+    int64_t bits;
+    FreyaValue result;
+    size_t i;
+    for (i = 0; i < copied; i++) {
+        args[i] = vm->options.jit->value_bits(vm->stack[base + i]);
+    }
+    /* The selector is read and cleared by the generated
+       prologue before any call, so nested scalar calls observe
+       an ordinary entry. The frame already counts toward the
+       call depth, so entry does not adjust it. */
+    vm->jit_ctx.osr_offset = target + 1;
+    if (vm->stats != NULL) {
+        vm->stats->jit_calls++;
+    }
+    bits = entry(&vm->jit_ctx, args);
+    vm->jit_ctx.osr_offset = 0;
+    if (args != small) {
+        free(args);
+    }
+    freya_vm_translate_jit_error(vm);
+    for (i = base; i < vm->stack_count; i++) {
+        FreyaValue old = vm->stack[i];
+        vm->stack[i] = freya_value_void();
+        freya_value_release(old);
+    }
+    result = vm->failed
+                 ? freya_value_void()
+                 : vm->options.jit->bits_value(function->return_kind,
+                                               bits);
+    osr_finish_frame(vm, base, result);
+}
+
+/* Back-edge hook, called from the jump opcodes after a taken
+   backward jump has updated the frame ip to the loop head.
+   Counts the back edge and, at the threshold, compiles the
+   function for OSR and transfers the live frame. Frames that
+   cannot transfer finish on the VM: generator bodies (they tier
+   up on pulls), the REPL session chunk (its locals are
+   extracted on return), scalar frames with captures or a
+   writeback target (the scalar entry has nowhere to put them),
+   and any frame while a debugger hook is installed (line events
+   only fire for VM frames). --no-jit and a missing compile_osr
+   keep every frame on the VM exactly as before. */
+static void osr_back_edge(Vm *vm, int32_t jump) {
+    Frame *frame;
+    const FreyaCompiledFunction *function;
+    size_t index;
+    if (jump >= 0 || !vm->options.jit_enabled ||
+        vm->options.jit == NULL ||
+        vm->options.jit->compile_osr == NULL ||
+        vm->options.debug_hook != NULL || vm->frame_count == 0) {
+        return;
+    }
+    frame = &vm->frames[vm->frame_count - 1];
+    function = frame->function;
+    if (function->is_generator ||
+        (vm->session_frame && vm->frame_count == 1)) {
+        return;
+    }
+    index = (size_t)(function - vm->program->functions);
+    if (vm->jit_state[index] == 2 ||
+        (vm->jit_state[index] == 1 && !vm->jit_osr_ready[index])) {
+        return; /* declined, or compiled without OSR entry */
+    }
+    if (++vm->back_edge_counts[index] < vm->options.jit_threshold) {
+        return;
+    }
+    if (vm->jit_state[index] == 0) {
+        jit_compile_osr(vm, index, 1);
+    }
+    if (vm->jit_codes[index] == NULL || !vm->jit_osr_ready[index]) {
+        return;
+    }
+    if (jit_code_kind(vm, vm->jit_codes[index]) == FREYA_JIT_GENERAL) {
+        osr_transfer_general(vm, index, frame->ip);
+    } else if (function->capture_count == 0 &&
+               frame->writeback_slot == (size_t)-1 &&
+               frame->writeback_value == NULL) {
+        osr_transfer_scalar(vm, index, frame->ip);
+    }
 }
 
 /* Called from generated code for every Freya call. Hot callees run
@@ -857,6 +1100,7 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_JUMP: {
             int32_t jump = read_i32(chunk, &frame->ip);
             frame->ip = (size_t)((int64_t)frame->ip + jump);
+            osr_back_edge(vm, jump);
             break;
         }
         case FREYA_OPCODE_JUMP_IF_FALSE: {
@@ -864,6 +1108,7 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
             FreyaValue condition = freya_vm_pop(vm);
             if (!condition.bool_value) {
                 frame->ip = (size_t)((int64_t)frame->ip + jump);
+                osr_back_edge(vm, jump);
             }
             break;
         }
@@ -871,6 +1116,7 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
             int32_t jump = read_i32(chunk, &frame->ip);
             if (!vm->stack[vm->stack_count - 1].bool_value) {
                 frame->ip = (size_t)((int64_t)frame->ip + jump);
+                osr_back_edge(vm, jump);
             }
             break;
         }
@@ -878,6 +1124,7 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
             int32_t jump = read_i32(chunk, &frame->ip);
             if (vm->stack[vm->stack_count - 1].bool_value) {
                 frame->ip = (size_t)((int64_t)frame->ip + jump);
+                osr_back_edge(vm, jump);
             }
             break;
         }
@@ -1126,6 +1373,14 @@ static void vm_init(Vm *vm, FreyaArena *arena,
         NULL, (program->function_count == 0 ? 1
                                             : program->function_count) *
                   sizeof *vm->jit_state);
+    vm->back_edge_counts = (size_t *)freya_vm_xrealloc(
+        NULL, (program->function_count == 0 ? 1
+                                            : program->function_count) *
+                  sizeof *vm->back_edge_counts);
+    vm->jit_osr_ready = (uint8_t *)freya_vm_xrealloc(
+        NULL, (program->function_count == 0 ? 1
+                                            : program->function_count) *
+                  sizeof *vm->jit_osr_ready);
     /* Zero bytes are 0 counts, NULL code pointers, and state 0. */
     memset(vm->call_counts, 0,
            program->function_count * sizeof *vm->call_counts);
@@ -1135,6 +1390,10 @@ static void vm_init(Vm *vm, FreyaArena *arena,
            program->function_count * sizeof *vm->jit_scalar_entries);
     memset(vm->jit_state, 0,
            program->function_count * sizeof *vm->jit_state);
+    memset(vm->back_edge_counts, 0,
+           program->function_count * sizeof *vm->back_edge_counts);
+    memset(vm->jit_osr_ready, 0,
+           program->function_count * sizeof *vm->jit_osr_ready);
     vm->jit_ctx.depth_ptr = &vm->call_depth;
     vm->jit_ctx.scalar_entries = vm->jit_scalar_entries;
     vm->jit_ctx.jit_calls_ptr =
@@ -1221,6 +1480,8 @@ static void vm_finish(Vm *vm) {
     free(vm->jit_codes);
     free(vm->jit_scalar_entries);
     free(vm->jit_state);
+    free(vm->jit_osr_ready);
+    free(vm->back_edge_counts);
     free(vm->call_counts);
     free(vm->stack);
     /* Final collection: unreachable cycles dropped by the program are
