@@ -31,6 +31,9 @@ int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err);
    lockfile freya.lock, dependencies vendored into vendor/. */
 int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err);
 
+/* freya lsp: language server over stdio. */
+int freya_lsp_command(FILE *in, FILE *out, FILE *err);
+
 /* freya repl: an interactive session reading Freya from in and
    writing results to out. Declarations and bindings persist
    across inputs; a bare expression prints its value. Multiline
