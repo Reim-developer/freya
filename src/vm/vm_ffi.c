@@ -379,7 +379,7 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
 #define CB_I int64_t
 #define CB_D double
 #define FREYA_CB_TRAMP(n, a, b, c, d)                                 \
-    static int64_t cb_i_##n##a##b##c##d(CB_##a t0, CB_##b t1,        \
+    static int64_t cb_i_##n##_##a##b##c##d(CB_##a t0, CB_##b t1,        \
                                         CB_##c t2, CB_##d t3,        \
                                         int64_t t4, int64_t t5) {   \
         int64_t ir[6] = {0, 0, 0, 0, t4, t5};                        \
@@ -390,7 +390,7 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
         memcpy(&ir[3], &t3, 8); memcpy(&fr[3], &t3, 8);                     \
         return callback_invoke(n, ir, fr).i;                         \
     }                                                                \
-    static double cb_d_##n##a##b##c##d(CB_##a t0, CB_##b t1,         \
+    static double cb_d_##n##_##a##b##c##d(CB_##a t0, CB_##b t1,         \
                                        CB_##c t2, CB_##d t3,         \
                                        int64_t t4, int64_t t5) {    \
         int64_t ir[6] = {0, 0, 0, 0, t4, t5};                        \
@@ -419,14 +419,14 @@ FREYA_CB_SLOT(5)
 FREYA_CB_SLOT(6)
 FREYA_CB_SLOT(7)
 #define FREYA_CB_ENTRY(n)                                            \
-    {cb_i_##n##IIII, cb_i_##n##IIID, cb_i_##n##IIDI, cb_i_##n##IIDD,  \
-     cb_i_##n##IDII, cb_i_##n##IDID, cb_i_##n##IDDI, cb_i_##n##IDDD,  \
-     cb_i_##n##DIII, cb_i_##n##DIID, cb_i_##n##DIDI, cb_i_##n##DIDD,  \
-     cb_i_##n##DDII, cb_i_##n##DDID, cb_i_##n##DDDI, cb_i_##n##DDDD}, \
-    {cb_d_##n##IIII, cb_d_##n##IIID, cb_d_##n##IIDI, cb_d_##n##IIDD,  \
-     cb_d_##n##IDII, cb_d_##n##IDID, cb_d_##n##IDDI, cb_d_##n##IDDD,  \
-     cb_d_##n##DIII, cb_d_##n##DIID, cb_d_##n##DIDI, cb_d_##n##DIDD,  \
-     cb_d_##n##DDII, cb_d_##n##DDID, cb_d_##n##DDDI, cb_d_##n##DDDD}
+    {cb_i_##n##_IIII, cb_i_##n##_IIID, cb_i_##n##_IIDI, cb_i_##n##_IIDD,  \
+     cb_i_##n##_IDII, cb_i_##n##_IDID, cb_i_##n##_IDDI, cb_i_##n##_IDDD,  \
+     cb_i_##n##_DIII, cb_i_##n##_DIID, cb_i_##n##_DIDI, cb_i_##n##_DIDD,  \
+     cb_i_##n##_DDII, cb_i_##n##_DDID, cb_i_##n##_DDDI, cb_i_##n##_DDDD}, \
+    {cb_d_##n##_IIII, cb_d_##n##_IIID, cb_d_##n##_IIDI, cb_d_##n##_IIDD,  \
+     cb_d_##n##_IDII, cb_d_##n##_IDID, cb_d_##n##_IDDI, cb_d_##n##_IDDD,  \
+     cb_d_##n##_DIII, cb_d_##n##_DIID, cb_d_##n##_DIDI, cb_d_##n##_DIDD,  \
+     cb_d_##n##_DDII, cb_d_##n##_DDID, cb_d_##n##_DDDI, cb_d_##n##_DDDD}
 static void *callback_trampolines_win[8][2][16] = {
     FREYA_CB_ENTRY(0), FREYA_CB_ENTRY(1), FREYA_CB_ENTRY(2),
     FREYA_CB_ENTRY(3), FREYA_CB_ENTRY(4), FREYA_CB_ENTRY(5),
