@@ -18,7 +18,7 @@
    the same thread. Allocation failure inside a run is fatal to
    the process unless the embedding memory cap intercepts it;
    see the return-convention table in freya/core.h and
-   freya/freya.h. */
+   Freya.h. */
 
 /* Baseline JIT: a function compiles to native code once its call
    count reaches the threshold. Two loop cases reach native code
@@ -308,5 +308,14 @@ int freya_vm_call_function(FreyaArena *arena,
                            FreyaValue *result_out);
 
 void freya_disasm(const FreyaCompiledProgram *program, FILE *out);
+
+/* Map construction and inspection for the embedding layer.
+   Insert takes ownership of key and value. Entries are
+   key/value pairs in insertion order. */
+FreyaValue freya_vm_map_new(void);
+void freya_vm_map_insert_owned(FreyaValue *map, FreyaValue key,
+                               FreyaValue value);
+size_t freya_vm_map_count(const FreyaValue *map);
+const FreyaValue *freya_vm_map_entries(const FreyaValue *map);
 
 #endif

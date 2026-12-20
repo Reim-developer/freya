@@ -1,5 +1,5 @@
-#ifndef FREYA_FREYA_H
-#define FREYA_FREYA_H
+#ifndef FREYA_H
+#define FREYA_H
 
 /* Public embedding API.
  *
@@ -18,24 +18,29 @@
  * at its call site. The instruction budget counts bytecode
  * instructions and disables the JIT for the run, so native
  * loops cannot bypass it. The memory cap bounds accounted live
- * heap bytes; exceeding it poisons the VM, which must then be
- * destroyed and recreated, because the heap may be mid-update
- * when the cap fires. Budget and capability failures are
- * ordinary runtime errors and leave the VM usable.
+ * heap bytes; exceeding it unwinds the call, releases its
+ * heap, and leaves the VM usable for the next call. Budget
+ * and capability failures are ordinary runtime errors.
  *
  * Threading: a VM is used from one thread at a time. Freya
  * threads spawned inside a program run on their own heaps;
  * see the guide. Distinct VMs on distinct threads are
  * independent.
  *
- * Values crossing the boundary are scalars: void, int, float,
- * bool, and string. A string argument is borrowed for the
- * call; a string result is owned by the VM and stays valid
- * until the next call or destroy. */
+ * Values crossing the boundary are trees: void, int, float,
+ * bool, string, array, map, struct, and tuple. Constructors
+ * allocate an owned tree; release it with
+ * freya_embed_value_free. Arguments are borrowed for the
+ * call, so the caller frees its own tree afterwards. Results
+ * are owned by the caller and freed the same way. A native
+ * callback receives borrowed arguments and transfers ownership
+ * of its result tree to the VM. */
 
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -54,16 +59,28 @@ typedef enum {
     FREYA_EMBED_INT,
     FREYA_EMBED_FLOAT,
     FREYA_EMBED_BOOL,
-    FREYA_EMBED_STRING
+    FREYA_EMBED_STRING,
+    FREYA_EMBED_ARRAY,
+    FREYA_EMBED_MAP,
+    FREYA_EMBED_STRUCT,
+    FREYA_EMBED_TUPLE
 } FreyaEmbedKind;
 
-typedef struct {
+typedef struct FreyaEmbedValue FreyaEmbedValue;
+struct FreyaEmbedValue {
     FreyaEmbedKind kind;
     int64_t int_value;
     double float_value;
     int bool_value;
-    const char *string_value; /* borrowed; see ownership above */
-} FreyaEmbedValue;
+    const char *string_value; /* owned copy in a constructed
+                                 tree; borrowed in callback args */
+    FreyaEmbedValue *items;   /* array/tuple elements, struct
+                                 fields, map values */
+    FreyaEmbedValue *keys;    /* map keys, parallel to items */
+    const char **field_names; /* struct field names */
+    const char *type_name;    /* struct type name */
+    size_t count;
+};
 
 static inline FreyaEmbedValue freya_embed_void(void) {
     FreyaEmbedValue value;
@@ -72,6 +89,11 @@ static inline FreyaEmbedValue freya_embed_void(void) {
     value.float_value = 0;
     value.bool_value = 0;
     value.string_value = NULL;
+    value.items = NULL;
+    value.keys = NULL;
+    value.field_names = NULL;
+    value.type_name = NULL;
+    value.count = 0;
     return value;
 }
 
@@ -96,11 +118,95 @@ static inline FreyaEmbedValue freya_embed_bool(int boolean) {
     return value;
 }
 
+static inline char *freya_embed_duplicate(const char *text) {
+    size_t length = strlen(text == NULL ? "" : text) + 1;
+    char *copy = (char *)malloc(length);
+    if (copy != NULL) {
+        memcpy(copy, text == NULL ? "" : text, length);
+    }
+    return copy;
+}
+
 static inline FreyaEmbedValue freya_embed_string(const char *text) {
     FreyaEmbedValue value = freya_embed_void();
     value.kind = FREYA_EMBED_STRING;
-    value.string_value = text;
+    value.string_value = freya_embed_duplicate(text);
     return value;
+}
+
+static inline FreyaEmbedValue freya_embed_array(
+    FreyaEmbedValue *items, size_t count) {
+    FreyaEmbedValue value = freya_embed_void();
+    value.kind = FREYA_EMBED_ARRAY;
+    value.items = items;
+    value.count = count;
+    return value;
+}
+
+static inline FreyaEmbedValue freya_embed_tuple(
+    FreyaEmbedValue *items, size_t count) {
+    FreyaEmbedValue value = freya_embed_array(items, count);
+    value.kind = FREYA_EMBED_TUPLE;
+    return value;
+}
+
+static inline FreyaEmbedValue freya_embed_map(
+    FreyaEmbedValue *keys, FreyaEmbedValue *values, size_t count) {
+    FreyaEmbedValue value = freya_embed_void();
+    value.kind = FREYA_EMBED_MAP;
+    value.keys = keys;
+    value.items = values;
+    value.count = count;
+    return value;
+}
+
+static inline FreyaEmbedValue freya_embed_struct(
+    const char *type_name, const char **field_names,
+    FreyaEmbedValue *fields, size_t count) {
+    FreyaEmbedValue value = freya_embed_void();
+    size_t i;
+    value.kind = FREYA_EMBED_STRUCT;
+    value.type_name = freya_embed_duplicate(type_name);
+    value.items = fields;
+    value.count = count;
+    if (field_names != NULL && count > 0) {
+        value.field_names =
+            (const char **)malloc(count * sizeof *value.field_names);
+        if (value.field_names != NULL) {
+            for (i = 0; i < count; i++) {
+                value.field_names[i] =
+                    freya_embed_duplicate(field_names[i]);
+            }
+        }
+    }
+    return value;
+}
+
+/* Releases an owned value tree. Safe on a void value and on
+   a tree whose children were transferred away only when the
+   caller first detached them. */
+static inline void freya_embed_value_free(FreyaEmbedValue *value) {
+    size_t i;
+    if (value == NULL) {
+        return;
+    }
+    free((void *)value->string_value);
+    free((void *)value->type_name);
+    for (i = 0; i < value->count; i++) {
+        if (value->items != NULL) {
+            freya_embed_value_free(&value->items[i]);
+        }
+        if (value->keys != NULL) {
+            freya_embed_value_free(&value->keys[i]);
+        }
+        if (value->field_names != NULL) {
+            free((void *)value->field_names[i]);
+        }
+    }
+    free(value->items);
+    free(value->keys);
+    free((void *)value->field_names);
+    *value = freya_embed_void();
 }
 
 /* Capability bits for FreyaEmbedConfig.capabilities. */
@@ -147,6 +253,17 @@ FreyaEmbedStatus freya_embed_register_native(
     FreyaEmbedKind return_kind, FreyaEmbedNative callback,
     void *userdata);
 
+/* Registers a native function with a full Freya signature,
+   for example "fn(int[], Map<string, int>) -> Point". Types
+   are checked like Freya declarations, and values cross as
+   trees. Register before loading source. */
+FreyaEmbedStatus freya_embed_register_native_typed(
+    FreyaEmbedVm *vm, const char *name, const char *signature,
+    FreyaEmbedNative callback, void *userdata);
+
+/* Library version string, for example "0.1.0". */
+const char *freya_embed_version(void);
+
 /* Loads and compiles source. name is the display path used in
    diagnostics and as the base for relative imports. Loading
    again replaces the program; native registrations persist. */
@@ -170,7 +287,7 @@ FreyaEmbedStatus freya_embed_run_main(FreyaEmbedVm *vm,
                                       int *exit_code_out);
 
 /* Evaluates one expression against the loaded program and its
-   native functions, returning a scalar result. The expression
+   native functions. The expression
    is type-checked as int, float, bool, string, then void, in
    that order; the first type it checks as is the result kind.
    Only the evaluation runs, exactly once. */
