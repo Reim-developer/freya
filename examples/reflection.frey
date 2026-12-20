@@ -4,6 +4,8 @@
 // class fields are listed in metadata but never read or
 // serialized. Run with: freya run examples/reflection.frey
 
+import "std/json" as json
+
 import "std/reflect" as reflect
 
 trait Named:
@@ -60,7 +62,7 @@ function main() -> void:
 	print(reflect.type_name<Item>(item))
 	match reflect.get_field<Item>(item, "secret"):
 		Ok(value):
-			print(std.json_stringify(value))
+			print(json.stringify(value))
 		end
 		Err(message):
 			print(message)
@@ -69,7 +71,7 @@ function main() -> void:
 	var shown: dyn Tagged = item
 	match reflect.call_dyn<dyn Tagged>(shown, "tag", []):
 		Ok(value):
-			print(std.json_stringify(value))
+			print(json.stringify(value))
 		end
 		Err(message):
 			print(message)
@@ -78,7 +80,7 @@ function main() -> void:
 	let config: Config = Config { host: "localhost", port: 8080, tags: ["a", "b"] }
 	match reflect.to_json<Config>(config):
 		Ok(value):
-			print(std.json_stringify(value))
+			print(json.stringify(value))
 			match reflect.from_json<Config>(value):
 				Ok(back):
 					print(back.host)

@@ -41,14 +41,15 @@ static void test_env_and_args(void) {
 
 static void test_random_deterministic(void) {
     RunResult result = run_source(
+        "import \"std/random\" as random\n"
         "function main() -> void:\n"
-        "\tstd.random_seed(42)\n"
-        "\tprint(std.random_int(1, 100))\n"
-        "\tprint(std.random_int(1, 100))\n"
-        "\tstd.random_seed(42)\n"
-        "\tprint(std.random_int(1, 100))\n"
-        "\tprint(std.random_int(1, 100))\n"
-        "\tprint(std.random_int(7, 7))\n"
+        "\trandom.seed(42)\n"
+        "\tprint(random.int(1, 100))\n"
+        "\tprint(random.int(1, 100))\n"
+        "\trandom.seed(42)\n"
+        "\tprint(random.int(1, 100))\n"
+        "\tprint(random.int(1, 100))\n"
+        "\tprint(random.int(7, 7))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     /* Same seed, same sequence; exact values pin the algorithm. */
@@ -57,10 +58,11 @@ static void test_random_deterministic(void) {
 
 static void test_time_and_sleep(void) {
     RunResult result = run_source(
+        "import \"std/time\" as time\n"
         "function main() -> void:\n"
-        "\tlet start: float = std.time_now()\n"
-        "\tstd.sleep_ms(1)\n"
-        "\tprint(std.time_now() >= start)\n"
+        "\tlet start: float = time.now()\n"
+        "\ttime.sleep_ms(1)\n"
+        "\tprint(time.now() >= start)\n"
         "\tprint(start > 1000000000.0)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
@@ -69,8 +71,9 @@ static void test_time_and_sleep(void) {
 
 static void test_file_error_is_result(void) {
     RunResult result = run_source(
+        "import \"std/fs\" as fs\n"
         "function main() -> void:\n"
-        "\tmatch std.read_file(\"/nonexistent/freya-test-file\"):\n"
+        "\tmatch fs.read(\"/nonexistent/freya-test-file\"):\n"
         "\t\tOk(content):\n"
         "\t\t\tprint(content)\n"
         "\t\tend\n"
@@ -124,13 +127,14 @@ static void test_text_file_functions_jit_and_vm_agree(void) {
        on the new std ids and their Result shapes. The paths do not
        exist, so every call is an Err on every platform. */
     const char *source =
+        "import \"std/fs\" as fs\n"
         "function probe() -> int:\n"
         "\tvar total: int = 0\n"
         "\tfor i: int in 0..200:\n"
-        "\t\tif std.read_text_file(\"/nonexistent/freya-text\").is_err():\n"
+        "\t\tif fs.read_text(\"/nonexistent/freya-text\").is_err():\n"
         "\t\t\ttotal += 1\n"
         "\t\tend\n"
-        "\t\tif std.write_text_file(\"/nonexistent/freya-text\", \"x\\n\").is_err():\n"
+        "\t\tif fs.write_text(\"/nonexistent/freya-text\", \"x\\n\").is_err():\n"
         "\t\t\ttotal += 1\n"
         "\t\tend\n"
         "\tend\n"

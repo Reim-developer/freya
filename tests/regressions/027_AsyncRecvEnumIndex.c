@@ -1,24 +1,25 @@
 #include "unity.h"
 #include "../test_util.h"
 
-/* Regression: CALL_STD for std.async_recv and
-   std.async_read_file looked the result enum up by the bare
+/* Regression: CALL_STD for async.recv and
+   fs.read_async looked the result enum up by the bare
    name "Option"/"Result", but the declaration carries the
    monomorphized instantiation name, so the enum index was the
    0xFFFF sentinel and completing the future read out of
    bounds. The index comes from the Future element type. */
 void test_regression_027_async_recv_enum_index(void) {
     RunResult result = run_source(
+        "import \"std/async\" as async\n"
         "async function produce(ch: Channel<int>) -> "
         "Future<void>:\n"
-        "\tawait std.async_sleep(1)\n"
+        "\tawait async.sleep(1)\n"
         "\tch.send(7)\n"
         "\tch.close()\n"
         "end\n"
         "async function run() -> Future<void>:\n"
         "\tlet ch: Channel<int> = std.channel<int>(0)\n"
         "\tlet task: Task<void> = std.spawn(produce(ch))\n"
-        "\tmatch await std.async_recv(ch):\n"
+        "\tmatch await async.recv<int>(ch):\n"
         "\t\tSome(v):\n"
         "\t\t\tprint(v)\n"
         "\t\tend\n"

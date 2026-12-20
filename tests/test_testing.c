@@ -1,7 +1,7 @@
 #include "freya/checker.h"
 #include "freya/compiler.h"
 #include "freya/jit.h"
-#include "freya/lexer.h"
+#include "freya/loader.h"
 #include "freya/parser.h"
 #include "test_util.h"
 #include "unity.h"
@@ -20,7 +20,6 @@ static size_t run_tests(const char *source, int *statuses,
                         size_t diagnostics_size) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
-    FreyaLexResult lexed;
     FreyaParseResult parsed;
     FreyaCompiledProgram *compiled;
     FreyaCheckOptions check_options;
@@ -32,8 +31,10 @@ static size_t run_tests(const char *source, int *statuses,
     output[0] = '\0';
     diagnostics[0] = '\0';
     freya_diag_init(&diags);
-    lexed = freya_lex(arena, source, strlen(source), &diags);
-    parsed = freya_parse(arena, &lexed, &diags);
+    memset(&parsed, 0, sizeof parsed);
+    (void)freya_load_program_source(arena, "test.frey", source,
+                                    strlen(source), &parsed.program,
+                                    &diags);
     check_options.include_tests = 1;
     check_options.entry_tests_only = 0;
     check_options.require_main = 0;
@@ -183,18 +184,19 @@ static void test_setup_and_teardown(void) {
     char output[1024];
     char diagnostics[1024];
     size_t count = run_tests(
+        "import \"std/random\" as random\n"
         "setup:\n"
         "\tprint(\"setup\")\n"
-        "\tstd.random_seed(7)\n"
+        "\trandom.seed(7)\n"
         "end\n"
         "teardown:\n"
         "\tprint(\"teardown\")\n"
         "end\n"
         "test \"seeded\":\n"
-        "\tprint(std.random_int(0, 1000000))\n"
+        "\tprint(random.int(0, 1000000))\n"
         "end\n"
         "test \"seeded again\":\n"
-        "\tprint(std.random_int(0, 1000000))\n"
+        "\tprint(random.int(0, 1000000))\n"
         "end\n",
         statuses, 4, output, sizeof output, diagnostics,
         sizeof diagnostics);

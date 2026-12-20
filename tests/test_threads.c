@@ -309,9 +309,10 @@ static void test_nontransferable_rejected_statically(void) {
         "end\n",
         "cannot carry Future values");
     expect_error(
+        "import \"std/async\" as async\n"
         "function main() -> void:\n"
         "\tlet handle: JoinHandle<Future<int>> = std.thread_spawn(fn() -> Future<int>:\n"
-        "\t\treturn std.async_sleep(1)\n"
+        "\t\treturn async.sleep(1)\n"
         "\tend)\n"
         "\tprint(handle.is_done())\n"
         "end\n",

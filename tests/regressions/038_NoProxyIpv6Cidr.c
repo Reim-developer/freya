@@ -41,23 +41,25 @@ void test_regression_038_no_proxy_ipv6_cidr(void) {
         TEST_ASSERT_TRUE(regression_server_start(
             &proxy, via_proxy ? 1 : 0, proxy_responses));
         snprintf(source, sizeof source,
+                 "import \"std/env\" as env\n"
+                 "import \"std/https\" as https\n"
                  "function main() -> void:\n"
-                 "\tstd.env_set(\"HTTP_PROXY\", "
+                 "\tenv.set(\"HTTP_PROXY\", "
                  "\"http://127.0.0.1:%d\")\n"
-                 "\tstd.env_set(\"http_proxy\", "
+                 "\tenv.set(\"http_proxy\", "
                  "\"http://127.0.0.1:%d\")\n"
-                 "\tstd.env_set(\"ALL_PROXY\", \"\")\n"
-                 "\tstd.env_set(\"all_proxy\", \"\")\n"
-                 "\tstd.env_set(\"NO_PROXY\", \"%s\")\n"
-                 "\tstd.env_set(\"no_proxy\", \"%s\")\n"
-                 "\tprint(std.http_request(\"GET\", "
+                 "\tenv.set(\"ALL_PROXY\", \"\")\n"
+                 "\tenv.set(\"all_proxy\", \"\")\n"
+                 "\tenv.set(\"NO_PROXY\", \"%s\")\n"
+                 "\tenv.set(\"no_proxy\", \"%s\")\n"
+                 "\tprint(https.request(\"GET\", "
                  "\"http://127.0.0.1:%d/\", [], \"\", 10, false, "
                  "\"\", \"\", \"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
                  ".unwrap_or(\"ERR\"))\n"
-                 "\tstd.env_set(\"HTTP_PROXY\", \"\")\n"
-                 "\tstd.env_set(\"http_proxy\", \"\")\n"
-                 "\tstd.env_set(\"NO_PROXY\", \"\")\n"
-                 "\tstd.env_set(\"no_proxy\", \"\")\n"
+                 "\tenv.set(\"HTTP_PROXY\", \"\")\n"
+                 "\tenv.set(\"http_proxy\", \"\")\n"
+                 "\tenv.set(\"NO_PROXY\", \"\")\n"
+                 "\tenv.set(\"no_proxy\", \"\")\n"
                  "end\n",
                  proxy.port, proxy.port, cases[i].no_proxy,
                  cases[i].no_proxy, origin.port);

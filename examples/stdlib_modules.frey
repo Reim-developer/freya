@@ -1,10 +1,14 @@
-// Standard library modules written in Freya, imported from std/.
+// Standard library modules, imported from std/. Algorithms
+// are Freya; native hot paths sit behind typed module surfaces.
 // Run with: freya run examples/stdlib_modules.frey
 import "std/collections" as collections
 import "std/strings" as strings
 import "std/math" as math
 import "std/iter" as iter
 import "std/path" as path
+import "std/crypto" as crypto
+import "std/env" as env
+import "std/time" as time
 
 function main() -> void:
 	var heap: collections.Heap<int> = collections.heap_new<int>()
@@ -16,4 +20,9 @@ function main() -> void:
 	print(math.gcd(48, 36))
 	print(iter.range_step(0, 10, 3).sum())
 	print(path.normalize("a/./b/../c"))
+	print(len(crypto.sha256("freya")))
+	env.set("FREYA_EXAMPLE_MODE", "on")
+	print(std.env("FREYA_EXAMPLE_MODE").unwrap_or("off"))
+	print(time.format_duration_ms(125000))
+	print(strings.from_bytes([104, 105]).unwrap_or("?"))
 end

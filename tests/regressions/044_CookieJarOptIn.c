@@ -24,15 +24,18 @@ void test_regression_044_cookie_jar_opt_in(void) {
         "Connection: close\r\n\r\nok";
     TEST_ASSERT_TRUE(regression_server_start(&server, 2, responses));
     snprintf(source, sizeof source,
+             "import \"std/https\" as https\n"
              "function main() -> void:\n"
-             "\tmatch std.http_request_full(\"GET\", "
+             "\tmatch https.request_full(\"GET\", "
              "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", "
              "\"\", \"\", true, []):\n"
              "\t\tOk(parts):\n"
-             "\t\t\tlet (status: int, headers: string[], "
-             "body: string, cookies: string[], "
-             "version: string) = parts\n"
+             "\t\t\tlet status: int = parts.status\n"
+             "\t\t\tlet headers: string[] = parts.headers\n"
+             "\t\t\tlet body: string = parts.body\n"
+             "\t\t\tlet cookies: string[] = parts.cookies\n"
+             "\t\t\tlet version: string = parts.version\n"
              "\t\t\tprint(body)\n"
              "\t\t\tprint(cookies[0])\n"
              "\t\tend\n"

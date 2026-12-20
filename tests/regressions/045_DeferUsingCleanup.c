@@ -75,17 +75,18 @@ void test_regression_045_defer_runs_on_panic(void) {
 
 void test_regression_045_defer_runs_on_async_cancel(void) {
     RunResult result = run_source(
+        "import \"std/async\" as async\n"
         "async function slow() -> Future<int>:\n"
         "\tdefer print(\"cleanup slow\")\n"
-        "\tawait std.async_sleep(10000)\n"
+        "\tawait async.sleep(10000)\n"
         "\treturn 1\n"
         "end\n"
         "async function run() -> Future<void>:\n"
         "\tdefer print(\"cleanup run\")\n"
         "\tlet task: Task<int> = std.spawn(slow())\n"
-        "\tawait std.async_sleep(10)\n"
+        "\tawait async.sleep(10)\n"
         "\tprint(task.cancel())\n"
-        "\tawait std.async_sleep(10)\n"
+        "\tawait async.sleep(10)\n"
         "end\n"
         "function main() -> void:\n"
         "\tstd.block_on(run())\n"

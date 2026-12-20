@@ -32,14 +32,15 @@ void test_regression_035_redirect_credential_strip(void) {
              "Content-Length: 0\r\n\r\n",
              server.port);
     snprintf(source, sizeof source,
+             "import \"std/https\" as https\n"
              "function main() -> void:\n"
-             "\tprint(std.http_request(\"GET\", "
+             "\tprint(https.request(\"GET\", "
              "\"http://127.0.0.1:%d/start\", "
              "[\"Authorization: Bearer secret\", "
              "\"Cookie: session=abc\", \"X-Test: yes\"], \"\", 10, "
              "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
              ".unwrap_or(\"ERR\"))\n"
-             "\tmatch std.http_request(\"GET\", "
+             "\tmatch https.request(\"GET\", "
              "\"http://127.0.0.1:%d/loop\", [], \"\", 10, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tOk(body):\n"

@@ -2,14 +2,16 @@
 // only inside an unsafe expression.
 // Run with: freya run examples/ffi.frey
 
+import "std/ffi" as ffi
+
 unsafe extern function labs(x: int) -> int from "c" symbol "labs"
 unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
 
 function main() -> void:
 	print(unsafe labs(-42))
 	print(unsafe c_strlen("hello"))
-	let p: ptr = unsafe std.ffi_alloc(8)
-	unsafe std.ffi_write_int(p, 1234)
-	print(unsafe std.ffi_read_int(p))
-	unsafe std.ffi_free(p)
+	let p: ptr = unsafe ffi.alloc(8)
+	unsafe ffi.write_int(p, 1234)
+	print(unsafe ffi.read_int(p))
+	unsafe ffi.free(p)
 end

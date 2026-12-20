@@ -7,7 +7,7 @@
 
 /* Regression: the HTTP result exposed only the body, so a
    caller could not see the status or response headers at
-   all. std.http_request_full returns them as typed values,
+   all. https.request_full returns them as typed values,
    duplicates preserved, and a 404 is Ok. */
 void test_regression_037_http_full_response(void) {
     RegressionServer server;
@@ -20,14 +20,17 @@ void test_regression_037_http_full_response(void) {
         "Connection: close\r\n\r\nmissing";
     TEST_ASSERT_TRUE(regression_server_start(&server, 1, responses));
     snprintf(source, sizeof source,
+             "import \"std/https\" as https\n"
              "function main() -> void:\n"
-             "\tmatch std.http_request_full(\"GET\", "
+             "\tmatch https.request_full(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
              "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tOk(parts):\n"
-             "\t\t\tlet (status: int, headers: string[], "
-             "body: string, cookies: string[], "
-             "version: string) = parts\n"
+             "\t\t\tlet status: int = parts.status\n"
+             "\t\t\tlet headers: string[] = parts.headers\n"
+             "\t\t\tlet body: string = parts.body\n"
+             "\t\t\tlet cookies: string[] = parts.cookies\n"
+             "\t\t\tlet version: string = parts.version\n"
              "\t\t\tprint(status)\n"
              "\t\t\tprint(len(headers))\n"
              "\t\t\tprint(headers[0])\n"

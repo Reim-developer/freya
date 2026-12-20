@@ -2,6 +2,8 @@
 // Run the program:  freya run examples/testing.frey
 // Run the tests:    freya test examples/testing.frey
 
+import "std/random" as random
+
 function clamp(value: int, low: int, high: int) -> int:
 	if value < low:
 		return low
@@ -17,7 +19,7 @@ function main() -> void:
 end
 
 setup:
-	std.random_seed(42)
+	random.seed(42)
 end
 
 test "clamp inside range":
@@ -34,7 +36,7 @@ test "clamp above range":
 end
 
 test "seeded random is reproducible":
-	assert_true(std.random_int(0, 1000000) >= 0)
+	assert_true(random.int(0, 1000000) >= 0)
 end
 
 test "not yet" skip:

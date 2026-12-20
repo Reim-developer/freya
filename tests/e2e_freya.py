@@ -535,6 +535,7 @@ for label, source, needle in [
 # field denial and serialization exclusion, and hostile unknown
 # names and shape mismatches as Err/None values.
 REFLECT_SOURCE = (
+    'import "std/json" as json\n'
     'import "std/reflect" as reflect\n'
     'trait Bump:\n'
     '\tfunction bump(var self: Self, by: int) -> int\n'
@@ -588,7 +589,7 @@ REFLECT_SOURCE = (
     '\tvar counter: Counter = Counter::new(1, 9)\n'
     '\tmatch reflect.get_field<Counter>(counter, "secret"):\n'
     '\t\tOk(v):\n'
-    '\t\t\tprint(std.json_stringify(v))\n'
+    '\t\t\tprint(json.stringify(v))\n'
     '\t\tend\n'
     '\t\tErr(m):\n'
     '\t\t\tprint(m)\n'
@@ -596,7 +597,7 @@ REFLECT_SOURCE = (
     '\tend\n'
     '\tmatch reflect.get_field<Counter>(counter, "nope"):\n'
     '\t\tOk(v):\n'
-    '\t\t\tprint(std.json_stringify(v))\n'
+    '\t\t\tprint(json.stringify(v))\n'
     '\t\tend\n'
     '\t\tErr(m):\n'
     '\t\t\tprint(m)\n'
@@ -604,7 +605,7 @@ REFLECT_SOURCE = (
     '\tend\n'
     '\tmatch reflect.to_json<Counter>(counter):\n'
     '\t\tOk(v):\n'
-    '\t\t\tprint(std.json_stringify(v))\n'
+    '\t\t\tprint(json.stringify(v))\n'
     '\t\tend\n'
     '\t\tErr(m):\n'
     '\t\t\tprint(m)\n'
@@ -614,7 +615,7 @@ REFLECT_SOURCE = (
     '\tprint(reflect.type_name<dyn Bump>(dyn_counter))\n'
     '\tmatch reflect.call_dyn<dyn Bump>(dyn_counter, "bump", [JsonValue::Number(5.0)]):\n'
     '\t\tOk(v):\n'
-    '\t\t\tprint(std.json_stringify(v))\n'
+    '\t\t\tprint(json.stringify(v))\n'
     '\t\tend\n'
     '\t\tErr(m):\n'
     '\t\t\tprint(m)\n'
@@ -622,7 +623,7 @@ REFLECT_SOURCE = (
     '\tend\n'
     '\tmatch reflect.call_dyn<dyn Bump>(dyn_counter, "bump", [JsonValue::Number(1.0)]):\n'
     '\t\tOk(v):\n'
-    '\t\t\tprint(std.json_stringify(v))\n'
+    '\t\t\tprint(json.stringify(v))\n'
     '\t\tend\n'
     '\t\tErr(m):\n'
     '\t\t\tprint(m)\n'
@@ -630,7 +631,7 @@ REFLECT_SOURCE = (
     '\tend\n'
     '\tmatch reflect.call_dyn<dyn Bump>(dyn_counter, "nope", []):\n'
     '\t\tOk(v):\n'
-    '\t\t\tprint(std.json_stringify(v))\n'
+    '\t\t\tprint(json.stringify(v))\n'
     '\t\tend\n'
     '\t\tErr(m):\n'
     '\t\t\tprint(m)\n'
@@ -818,6 +819,8 @@ check("example reexport", result.returncode == 0
 with tempfile.TemporaryDirectory() as directory:
     data_path = str(Path(directory) / "data.txt")
     source = (
+        "import \"std/fs\" as fs\n"
+        "import \"std/io\" as io\n"
         "function main() -> void:\n"
         "\tprint(len(std.args()))\n"
         "\tprint(std.args()[0])\n"
@@ -829,7 +832,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\t\t\tprint(\"missing\")\n"
         "\t\tend\n"
         "\tend\n"
-        "\tmatch std.read_line():\n"
+        "\tmatch io.read_line():\n"
         "\t\tSome(line):\n"
         "\t\t\tprint(line)\n"
         "\t\tend\n"
@@ -837,7 +840,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\t\t\tprint(\"eof\")\n"
         "\t\tend\n"
         "\tend\n"
-        f"\tmatch std.write_file({freya_string_literal(data_path)}, \"payload\\n\"):\n"
+        f"\tmatch fs.write({freya_string_literal(data_path)}, \"payload\\n\"):\n"
         "\t\tOk(n):\n"
         "\t\t\tprint(n)\n"
         "\t\tend\n"
@@ -845,7 +848,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        f"\tmatch std.read_file({freya_string_literal(data_path)}):\n"
+        f"\tmatch fs.read({freya_string_literal(data_path)}):\n"
         "\t\tOk(content):\n"
         "\t\t\tprint(content)\n"
         "\t\tend\n"
@@ -853,7 +856,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        "\tmatch std.read_file(\"/nonexistent/freya-e2e\"):\n"
+        "\tmatch fs.read(\"/nonexistent/freya-e2e\"):\n"
         "\t\tOk(content):\n"
         "\t\t\tprint(content)\n"
         "\t\tend\n"
@@ -896,13 +899,14 @@ with tempfile.TemporaryDirectory() as directory:
     text_path = str(Path(directory) / "text.txt")
     content = "a\\r\\nb\\nc\\rd"
     source = (
+        "import \"std/fs\" as fs\n"
         "function main() -> void:\n"
-        f"\tprint(std.write_file({freya_string_literal(exact_path)}, \"{content}\").unwrap_or(-1))\n"
-        f"\tprint(std.read_file({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"{content}\")\n"
-        f"\tprint(std.read_text_file({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n"
-        f"\tprint(std.write_text_file({freya_string_literal(text_path)}, \"{content}\").unwrap_or(-1))\n"
-        f"\tprint(std.read_file({freya_string_literal(text_path)}).unwrap_or(\"?\") == \"a\\r\\nb\\r\\nc\\rd\")\n"
-        f"\tprint(std.read_text_file({freya_string_literal(text_path)}).unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n"
+        f"\tprint(fs.write({freya_string_literal(exact_path)}, \"{content}\").unwrap_or(-1))\n"
+        f"\tprint(fs.read({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"{content}\")\n"
+        f"\tprint(fs.read_text({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n"
+        f"\tprint(fs.write_text({freya_string_literal(text_path)}, \"{content}\").unwrap_or(-1))\n"
+        f"\tprint(fs.read({freya_string_literal(text_path)}).unwrap_or(\"?\") == \"a\\r\\nb\\r\\nc\\rd\")\n"
+        f"\tprint(fs.read_text({freya_string_literal(text_path)}).unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n"
         "end\n")
     with tempfile.NamedTemporaryFile("w", suffix=".frey",
                                      encoding="utf-8",
@@ -933,17 +937,18 @@ check("print exact bytes, LF terminator",
       done.returncode == 0 and done.stdout == b"a\r\nb\n",
       f"rc={done.returncode} out={done.stdout!r} err={done.stderr!r}")
 
-# read_line accepts LF, CRLF, and CR terminators, a final line
+# io.read_line accepts LF, CRLF, and CR terminators, a final line
 # without one, and reports end of input as None.
 with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                  delete=False) as handle:
     handle.write(
+        "import \"std/io\" as io\n"
         "function main() -> void:\n"
-        "\tprint(std.read_line().unwrap_or(\"<eof>\"))\n"
-        "\tprint(std.read_line().unwrap_or(\"<eof>\"))\n"
-        "\tprint(std.read_line().unwrap_or(\"<eof>\"))\n"
-        "\tprint(std.read_line().unwrap_or(\"<eof>\"))\n"
-        "\tprint(std.read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(io.read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(io.read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(io.read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(io.read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(io.read_line().unwrap_or(\"<eof>\"))\n"
         "end\n")
     path = handle.name
 done = subprocess.run([FREYA, "run", path],
@@ -1037,7 +1042,7 @@ check("disasm fib", result.returncode == 0
 # hostile std import paths.
 result = run(["run", str(EXAMPLES / "stdlib_modules.frey")])
 check("example stdlib_modules", result.returncode == 0
-      and result.stdout == "9\n00042\n12\n18\na/c\n",
+      and result.stdout == "9\n00042\n12\n18\na/c\n64\non\n2m 05s\nhi\n",
       f"rc={result.returncode} out={result.stdout!r} "
       f"err={result.stderr!r}")
 with tempfile.TemporaryDirectory() as directory:
@@ -1045,7 +1050,7 @@ with tempfile.TemporaryDirectory() as directory:
                               / "std_test.frey")], cwd=directory)
     check("std tests from foreign cwd", result.returncode == 0
           and result.stdout.endswith(
-              "90 passed, 0 failed, 0 skipped\n")
+              "100 passed, 0 failed, 0 skipped\n")
           and "FAILED" not in result.stdout,
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
@@ -1225,10 +1230,11 @@ with tempfile.NamedTemporaryFile("wb", suffix=".bin", delete=False) as handle:
     handle.write(b"hello \xff\xfe")
     bad_data = handle.name
 result = program(
+    "import \"std/fs\" as fs\n"
     "function main() -> void:\n"
-    f"\tprint(std.read_file({freya_string_literal(bad_data)}).is_err())\n"
+    f"\tprint(fs.read({freya_string_literal(bad_data)}).is_err())\n"
     "end\n")
-check("read_file invalid utf-8", result.returncode == 0
+check("fs.read invalid utf-8", result.returncode == 0
       and result.stdout == "true\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 

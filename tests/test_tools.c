@@ -407,10 +407,11 @@ static void test_repl_errors_do_not_commit(void) {
 /* Appends one x to a file and prints the new length, so a
    replayed input is visible in both the file and the output. */
 static const char *repl_append_x_decl =
+    "import \"std/fs\" as fs\n"
     "function append_x(path: string) -> void:\n"
-    "\tlet old: string = std.read_file(path).unwrap_or(\"\")\n"
+    "\tlet old: string = fs.read(path).unwrap_or(\"\")\n"
     "\tlet written: Result<int, string> = "
-    "std.write_file(path, old + \"x\")\n"
+    "fs.write(path, old + \"x\")\n"
     "\tmatch written:\n"
     "\t\tOk(count):\n"
     "\t\t\tprint(count)\n"
@@ -474,7 +475,8 @@ static void test_repl_side_effect_runs_once(void) {
 }
 
 static void test_repl_read_line_runs_once(void) {
-    expect_repl("let s: Option<string> = std.read_line()\n"
+    expect_repl("import \"std/io\" as io\n"
+                "let s: Option<string> = io.read_line()\n"
                 "hello from stdin\n"
                 "match s:\n"
                 "\tSome(value):\n"
