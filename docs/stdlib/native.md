@@ -62,11 +62,13 @@ accepted for std functions.
 | `std.tcp_read(socket, max)` | `Result<string, string>` | Up to `max` bytes; empty at end of stream. |
 | `std.tcp_write(socket, text)` | `Result<int, string>` | Bytes sent. |
 | `std.tcp_close(socket)` | `void` | Closes a socket handle; closing twice is a no-op. |
-| `std.http_get(url)` | `Result<string, string>` | HTTP/1.1 GET body for an `http://` or `https://` URL. |
+| `std.http_get(url)` | `Result<string, string>` | HTTP/1.1 GET body for an `http://` or `https://` URL; redirects are not followed. |
 | `std.https_get(url)` | `Result<string, string>` | GET an `https://` URL with certificate verification always required, against the system root store or `SSL_CERT_FILE`. See [HTTP and HTTPS](https.md). |
 | `std.https_get_ca(url, ca_pem)` | `Result<string, string>` | Like `std.https_get`, verified against an explicit CA bundle in PEM form. |
 | `std.async_https_get(url)` | `Future<Result<string, string>>` | Async `std.https_get`; the fetch runs off the event loop. |
 | `std.async_https_get_ca(url, ca_pem)` | `Future<Result<string, string>>` | Async `std.https_get_ca`. |
+| `std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy)` | `Result<string, string>` | One HTTP/HTTPS request with explicit redirect and proxy policy. See [HTTP and HTTPS](https.md). |
+| `std.async_http_request(...)` | `Future<Result<string, string>>` | Async `std.http_request` with the same arguments. |
 
 Random is xorshift64* with a fixed default seed: an unseeded
 program draws the same sequence on every run, and

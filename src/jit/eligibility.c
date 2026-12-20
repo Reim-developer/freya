@@ -101,6 +101,9 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
         return argc == 0;
     case FREYA_STD_REFLECT_CALL_DYN:
         return argc == 3;
+    case FREYA_STD_HTTP_REQUEST:
+    case FREYA_STD_ASYNC_HTTP_REQUEST:
+        return argc == 11;
     case FREYA_STD_REFLECT_GET_FIELD:
         return argc == 2;
     case FREYA_STD_WRITE_FILE:

@@ -51,14 +51,16 @@ the caller behind other runnable tasks. Timers
 file reads and writes (`std.async_read_file(path)`, completing
 with `Result<string, string>`; `std.async_write_file(path,
 text)`, completing with `Result<int, string>`, the byte count),
-and HTTPS fetches (`std.async_https_get(url)` and
-`std.async_https_get_ca(url, ca_pem)`, completing with
+and HTTP/HTTPS fetches (`std.async_https_get(url)`,
+`std.async_https_get_ca(url, ca_pem)`, and
+`std.async_http_request(...)` with its explicit redirect and
+proxy policy, completing with
 `Result<string, string>`; see
 [HTTP and HTTPS](../stdlib/https.md)) are the readiness
-sources. File and HTTPS work runs on a worker thread, so the
+sources. File and HTTP work runs on a worker thread, so the
 loop never blocks on it. The loop parks on a reactor
 condition until a readiness signal or the nearest timer
-deadline; channel, file, and HTTPS completion signal it, so waiting
+deadline; channel, file, and HTTP completion signal it, so waiting
 costs no polling. Async lambdas use the same form:
 `async fn(x: int) -> Future<int>: ... end`.
 

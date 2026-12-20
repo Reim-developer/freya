@@ -440,22 +440,23 @@ static void *file_read_main(void *argument) {
     return NULL;
 }
 
-/* HTTPS worker: like the file worker, the blocking fetch runs
+/* HTTP worker: like the file worker, the blocking fetch runs
    on its own thread and completion broadcasts on the reactor,
-   so awaiting std.async_https_get never blocks the event loop.
-   The worker touches only this state, never Freya values. */
+   so awaiting std.async_https_get or std.async_http_request
+   never blocks the event loop. The request is converted from
+   Freya values on the polling thread; the worker touches only
+   this state, never Freya values. */
 typedef struct {
     FreyaMutex mutex;
     int done;
-    char *url;
-    char *ca_pem; /* NULL for system roots */
+    FreyaHttpRequest request;
     FreyaHttpResult result;
 } HttpsState;
 
 static void *https_get_main(void *argument) {
     HttpsState *state = (HttpsState *)argument;
     FreyaHttpResult result;
-    freya_vm_http_get_url(state->url, state->ca_pem, &result);
+    freya_vm_http_request(&state->request, &result);
     freya_mutex_lock(&state->mutex);
     state->result = result;
     state->done = 1;
@@ -608,29 +609,75 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
             (size_t)future.array->items[FUT_ENUM_INDEX].int_value;
         int done;
         if (aux.kind == FREYA_TYPE_ARRAY) {
-            /* First poll starts the worker. Aux is [url, ca];
-               an empty ca string means system roots. */
+            /* First poll starts the worker. Aux is [url, ca]
+               for the legacy GET forms (an empty ca string
+               means system roots) or the eleven http_request
+               arguments. */
             FreyaThread thread;
-            FreyaValue url = aux.array->items[0];
-            FreyaValue ca = aux.array->items[1];
+            const char *error = NULL;
             state = (HttpsState *)freya_xrealloc(NULL, sizeof *state);
             memset(state, 0, sizeof *state);
             freya_mutex_init(&state->mutex);
-            state->url =
-                (char *)freya_xrealloc(NULL, url.string->length + 1);
-            memcpy(state->url, url.string->data,
-                   url.string->length + 1);
-            if (ca.string->length > 0) {
-                state->ca_pem = (char *)freya_xrealloc(
-                    NULL, ca.string->length + 1);
-                memcpy(state->ca_pem, ca.string->data,
-                       ca.string->length + 1);
+            if (aux.array->length == 2) {
+                FreyaValue url = aux.array->items[0];
+                FreyaValue ca = aux.array->items[1];
+                /* The legacy async forms are https-only, like
+                   their synchronous counterparts. */
+                if (url.string->length < 8 ||
+                    memcmp(url.string->data, "https://", 8) != 0) {
+                    const char *text =
+                        "https_get requires an https:// URL; "
+                        "use std.http_get for plain HTTP";
+                    FreyaValue message =
+                        freya_value_string(text, strlen(text));
+                    freya_mutex_destroy(&state->mutex);
+                    free(state);
+                    future_complete(
+                        vm, future,
+                        freya_value_enum(
+                            vm->program->enums[enum_index], 1,
+                            message));
+                    future.array->items[FUT_AUX] =
+                        freya_value_void();
+                    freya_value_release(aux);
+                    return 1;
+                }
+                state->request.method =
+                    (char *)freya_xrealloc(NULL, 4);
+                memcpy(state->request.method, "GET", 4);
+                state->request.url = (char *)freya_xrealloc(
+                    NULL, url.string->length + 1);
+                memcpy(state->request.url, url.string->data,
+                       url.string->length + 1);
+                state->request.body =
+                    (char *)freya_xrealloc(NULL, 1);
+                state->request.body[0] = '\0';
+                if (ca.string->length > 0) {
+                    state->request.ca_pem = (char *)freya_xrealloc(
+                        NULL, ca.string->length + 1);
+                    memcpy(state->request.ca_pem, ca.string->data,
+                           ca.string->length + 1);
+                }
+            } else if (!freya_http_request_from_values(
+                           aux.array->items, aux.array->length,
+                           &state->request, &error)) {
+                FreyaValue message =
+                    freya_value_string(error, strlen(error));
+                freya_mutex_destroy(&state->mutex);
+                free(state);
+                future_complete(
+                    vm, future,
+                    freya_value_enum(
+                        vm->program->enums[enum_index], 1, message));
+                future.array->items[FUT_AUX] = freya_value_void();
+                freya_value_release(aux);
+                return 1;
             }
             future.array->items[FUT_AUX] = freya_value_ptr(state);
             freya_value_release(aux);
             if (!freya_thread_start(&thread, https_get_main, state)) {
                 future_fail(vm, future,
-                            "could not start an https thread", 0);
+                            "could not start an http thread", 0);
                 return 1;
             }
 #if !defined(_WIN32)
@@ -664,8 +711,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         }
         free(state->result.body);
         free(state->result.error);
-        free(state->url);
-        free(state->ca_pem);
+        freya_http_request_free(&state->request);
         freya_mutex_destroy(&state->mutex);
         free(state);
         future.array->items[FUT_AUX] = freya_value_void();

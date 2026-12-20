@@ -216,7 +216,11 @@ typedef enum {
     FREYA_STD_HTTPS_GET,
     FREYA_STD_HTTPS_GET_CA,
     FREYA_STD_ASYNC_HTTPS_GET,
-    FREYA_STD_ASYNC_HTTPS_GET_CA
+    FREYA_STD_ASYNC_HTTPS_GET_CA,
+    /* Redirect-following, proxy-aware request (vm_http.c).
+       Appended for the same bytecode-numbering reason. */
+    FREYA_STD_HTTP_REQUEST,
+    FREYA_STD_ASYNC_HTTP_REQUEST
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of
