@@ -44,11 +44,7 @@ typedef int TestSocket;
 #pragma warning(pop)
 #endif
 
-void setUp(void) {
-    static int test_number;
-    fprintf(stderr, "https test %d\n", ++test_number);
-    fflush(stderr);
-}
+void setUp(void) {}
 void tearDown(void) {}
 
 /* Local HTTP/HTTPS servers on 127.0.0.1 with an ephemeral port.
@@ -1810,141 +1806,31 @@ static void test_env_proxy_userinfo_rejected(void) {
     TEST_ASSERT_EQUAL_STRING("true\n", result.output);
 }
 
-static void test_http_response_header_helpers(void) {
-    /* header and headers_all over a manually built response:
-       last value wins, duplicates keep wire order, absent
-       names are None. */
-    RunResult result = run_source(
-        "import \"std/https.typed.frey\" as https\n"
-        "function main() -> void:\n"
-        "\tlet response: https.HttpResponse = https.HttpResponse "
-        "{ status: 404, headers: [\"X-Tag: one\", "
-        "\"Content-Type: text/plain\", \"X-Tag: two\"], "
-        "body: \"missing\" }\n"
-        "\tprint(response.status)\n"
-        "\tprint(https.header(response, \"x-tag\")"
-        ".unwrap_or(\"none\"))\n"
-        "\tprint(len(https.headers_all(response, \"X-Tag\")))\n"
-        "\tprint(https.header(response, \"absent\").is_none())\n"
-        "end\n");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING("404\ntwo\n2\ntrue\n", result.output);
-}
-
-static void test_http_response_result_wrap(void) {
-    /* Result<HttpResponse, string> construction and match,
-       without a network. */
-    RunResult result = run_source(
-        "import \"std/https.typed.frey\" as https\n"
-        "function wrap() -> Result<https.HttpResponse, string>:\n"
-        "\treturn Ok(https.HttpResponse { status: 200, "
-        "headers: [], body: \"ok\" })\n"
-        "end\n"
-        "function main() -> void:\n"
-        "\tmatch wrap():\n"
-        "\t\tOk(response):\n"
-        "\t\t\tprint(response.status)\n"
-        "\t\t\tprint(response.body)\n"
-        "\t\tend\n"
-        "\t\tErr(message):\n"
-        "\t\t\tprint(message)\n"
-        "\t\tend\n"
-        "\tend\n"
-        "end\n");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING("200\nok\n", result.output);
-}
-
-static void test_http_request_typed(void) {
-    /* The typed body-only request against a local origin. */
-    RunningServer running;
-    const char *responses[1];
-    char source[4096];
-    RunResult result;
-    responses[0] =
-        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
-        "Connection: close\r\n\r\nok";
-    start_scripted(&running, 1, responses);
-    snprintf(source, sizeof source,
-             "import \"std/https.typed.frey\" as https\n"
-             "function main() -> void:\n"
-             "\tprint(https.request(\"GET\", "
-             "\"http://127.0.0.1:%d/x\", [])"
-             ".unwrap_or(\"ERR\"))\n"
-             "end\n",
-             running.server.port);
-    result = run_source(source);
-    join_server(&running);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING("ok\n", result.output);
-}
-
-static void test_http_request_full_typed(void) {
+static void test_http_request_full_native(void) {
     /* Status, duplicate headers in wire order, and body as
-       typed values, through the native tuple and the typed
-       HttpResponse surface; a 404 is Ok. */
+       typed values from the native full forms, sync and
+       async; a 404 is Ok. The typed HttpResponse surface
+       over the same values is covered in std_test.frey,
+       because run_source does not load std imports. */
     RunningServer running;
-    const char *responses[1];
+    const char *responses[2];
     char source[8192];
     RunResult result;
     responses[0] =
         "HTTP/1.1 404 Not Found\r\nX-Tag: one\r\n"
         "Content-Type: text/plain\r\nX-Tag: two\r\n"
         "Content-Length: 7\r\nConnection: close\r\n\r\nmissing";
-    start_scripted(&running, 1, responses);
+    responses[1] = responses[0];
+    start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import \"std/https.typed.frey\" as https\n"
-             "function main() -> void:\n"
-             "\tmatch https.request_full(\"GET\", "
-             "\"http://127.0.0.1:%d/x\", []):\n"
-             "\t\tOk(response):\n"
-             "\t\t\tprint(response.status)\n"
-             "\t\t\tprint(response.body)\n"
-             "\t\t\tprint(https.header(response, \"x-tag\")"
-             ".unwrap_or(\"none\"))\n"
-             "\t\t\tprint(len(https.headers_all(response, "
-             "\"X-Tag\")))\n"
-             "\t\t\tprint(https.header(response, "
-             "\"content-type\").unwrap_or(\"none\"))\n"
-             "\t\t\tprint(https.header(response, \"absent\")"
-             ".is_none())\n"
-             "\t\tend\n"
-             "\t\tErr(message):\n"
-             "\t\t\tprint(message)\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
-             running.server.port);
-    result = run_source(source);
-    join_server(&running);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING(
-        "404\nmissing\ntwo\n2\ntext/plain\ntrue\n",
-        result.output);
-}
-
-static void test_http_request_full_async(void) {
-    /* The async full form completes with the same typed
-       values, through the typed surface. */
-    RunningServer running;
-    const char *responses[1];
-    char source[8192];
-    RunResult result;
-    responses[0] =
-        "HTTP/1.1 404 Not Found\r\nX-Tag: one\r\n"
-        "Content-Length: 7\r\nConnection: close\r\n\r\nmissing";
-    start_scripted(&running, 1, responses);
-    snprintf(source, sizeof source,
-             "import \"std/https.typed.frey\" as https\n"
              "async function fetch() -> Future<string>:\n"
-             "\tmatch await https.request_full_async(\"GET\", "
-             "\"http://127.0.0.1:%d/x\", []):\n"
-             "\t\tOk(response):\n"
-             "\t\t\treturn \"{response.status}:{response.body}\"\n"
+             "\tmatch await std.async_http_request_full(\"GET\", "
+             "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
+             "\"\", \"\", \"\", false):\n"
+             "\t\tOk(parts):\n"
+             "\t\t\tlet (status: int, headers: string[], "
+             "body: string) = parts\n"
+             "\t\t\treturn \"{status}:{body}\"\n"
              "\t\tend\n"
              "\t\tErr(message):\n"
              "\t\t\treturn message\n"
@@ -1952,14 +1838,32 @@ static void test_http_request_full_async(void) {
              "\tend\n"
              "end\n"
              "function main() -> void:\n"
+             "\tmatch std.http_request_full(\"GET\", "
+             "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
+             "\"\", \"\", \"\", false):\n"
+             "\t\tOk(parts):\n"
+             "\t\t\tlet (status: int, headers: string[], "
+             "body: string) = parts\n"
+             "\t\t\tprint(status)\n"
+             "\t\t\tprint(len(headers))\n"
+             "\t\t\tprint(headers[0])\n"
+             "\t\t\tprint(headers[2])\n"
+             "\t\t\tprint(body)\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(message)\n"
+             "\t\tend\n"
+             "\tend\n"
              "\tprint(std.block_on(fetch()))\n"
              "end\n",
-             running.server.port);
+             running.server.port, running.server.port);
     result = run_source(source);
-    join_server(&running);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING("404:missing\n", result.output);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_STRING(
+        "404\n5\nX-Tag: one\nX-Tag: two\nmissing\n404:missing\n",
+        result.output);
 }
 
 static void test_socks5h_remote_dns_auth(void) {
@@ -1992,10 +1896,10 @@ static void test_socks5h_remote_dns_auth(void) {
              "end\n",
              proxy.server.port);
     result = run_source(source);
-    join_server(&proxy);
-    join_server(&origin);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
+    join_server(&proxy);
+    join_server(&origin);
     TEST_ASSERT_EQUAL_STRING("via socks\n", result.output);
     TEST_ASSERT_EQUAL_MEMORY(expected_greeting,
                              proxy.server.captured, 3);
@@ -2094,9 +1998,9 @@ static void test_socks5_auth_failures(void) {
                  proxy.server.port, cases[i].username,
                  cases[i].password, cases[i].needle);
         result = run_source(source);
-        join_server(&proxy);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
+        join_server(&proxy);
         TEST_ASSERT_EQUAL_STRING("true\n", result.output);
     }
 }
@@ -2124,9 +2028,9 @@ static void test_https_proxy_absolute_and_connect(void) {
                  "end\n",
                  ca, proxy.server.port);
         result = run_source(source);
-        join_server(&proxy);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
+        join_server(&proxy);
         TEST_ASSERT_EQUAL_STRING("via proxy\n", result.output);
         TEST_ASSERT_NOT_NULL(strstr(
             proxy.server.captured,
@@ -2152,10 +2056,10 @@ static void test_https_proxy_absolute_and_connect(void) {
                  "end\n",
                  ca, origin.server.port, proxy.server.port);
         result = run_source(source);
-        join_server(&proxy);
-        join_server(&origin);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
+        join_server(&proxy);
+        join_server(&origin);
         TEST_ASSERT_EQUAL_STRING("hello https\n", result.output);
         TEST_ASSERT_NOT_NULL(
             strstr(proxy.server.captured, "CONNECT localhost:"));
@@ -2216,9 +2120,9 @@ static void test_proxy_digest_auth(void) {
                  "end\n",
                  proxy.server.port);
         result = run_source(source);
-        join_server(&proxy);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
+        join_server(&proxy);
         TEST_ASSERT_EQUAL_STRING("via proxy\n", result.output);
         TEST_ASSERT_NOT_NULL(strstr(
             proxy.server.captured,
@@ -2356,9 +2260,9 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
                 test_close(wake);
             }
         }
-        join_server(&origin);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
+        join_server(&origin);
         TEST_ASSERT_EQUAL_STRING(
             cases[i].via_proxy ? "via proxy\n" : "direct\n",
             result.output);
@@ -2394,10 +2298,10 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
                  "end\n",
                  proxy.server.port, proxy.server.port);
         result = run_source(source);
-        join_server(&proxy);
-        join_server(&origin);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
+        join_server(&proxy);
+        join_server(&origin);
         TEST_ASSERT_EQUAL_STRING("via socks\n", result.output);
     }
 }
@@ -2424,11 +2328,7 @@ int main(void) {
     RUN_TEST(test_content_length_last_header);
     RUN_TEST(test_explicit_proxy_precedence);
     RUN_TEST(test_env_proxy_userinfo_rejected);
-    RUN_TEST(test_http_response_header_helpers);
-    RUN_TEST(test_http_response_result_wrap);
-    RUN_TEST(test_http_request_typed);
-    RUN_TEST(test_http_request_full_typed);
-    RUN_TEST(test_http_request_full_async);
+    RUN_TEST(test_http_request_full_native);
     RUN_TEST(test_socks5h_remote_dns_auth);
     RUN_TEST(test_socks5_local_dns_tls);
     RUN_TEST(test_socks5_auth_failures);
