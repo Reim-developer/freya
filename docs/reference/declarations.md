@@ -84,8 +84,10 @@ parameters cannot have defaults or be variadic.
 An async function is declared `async function`, must return
 `Future<T>`, and produces a `T` from `return`; calling one
 creates a future and runs no body code. Async lambdas are
-`async fn(params) -> Future<T>: block end`. There are no async
-methods. See [Async and await](../guide/async.md).
+`async fn(params) -> Future<T>: block end`, and methods in
+impl, class, and trait declarations may be async, capturing
+`self` by value at the call. See
+[Async and await](../guide/async.md).
 
 An extern declaration,
 `unsafe extern function name(params) -> type from "library" symbol "symbol"`,

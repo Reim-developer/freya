@@ -687,6 +687,32 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_vm_push(vm, freya_vm_future_primitive(vm, 4, args[0],
                                                     enum_index));
         break;
+    case FREYA_STD_ASYNC_SEND: {
+        /* Aux is [channel, value], retained until the send
+           lands or the channel closes. */
+        FreyaValue aux = freya_value_array(2);
+        aux.array->items[0] = args[0];
+        aux.array->items[1] = args[1];
+        freya_vm_push(vm, freya_vm_future_primitive(vm, 5, aux,
+                                                    enum_index));
+        break;
+    }
+    case FREYA_STD_ASYNC_WRITE_FILE: {
+        FreyaValue aux;
+        if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
+                                     "std.async_write_file")) {
+            freya_value_release(args[0]);
+            freya_value_release(args[1]);
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
+        aux = freya_value_array(2);
+        aux.array->items[0] = args[0];
+        aux.array->items[1] = args[1];
+        freya_vm_push(vm, freya_vm_future_primitive(vm, 6, aux,
+                                                    enum_index));
+        break;
+    }
     case FREYA_STD_FFI_NULL:
     case FREYA_STD_FFI_ALLOC:
     case FREYA_STD_FFI_FREE:

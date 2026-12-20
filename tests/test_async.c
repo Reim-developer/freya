@@ -258,6 +258,140 @@ static void test_gc_pressure_and_cycles(void) {
                                    "async heap objects leaked");
 }
 
+static void test_async_methods(void) {
+    expect_output(
+        "struct Counter:\n"
+        "\tvalue: int\n"
+        "end\n"
+        "impl Counter:\n"
+        "\tasync function doubled(self: Counter) -> Future<int>:\n"
+        "\t\tawait std.async_sleep(1)\n"
+        "\t\treturn self.value * 2\n"
+        "\tend\n"
+        "end\n"
+        "class Greeter:\n"
+        "\tname: string\n"
+        "\tpub init(name: string):\n"
+        "\t\tself.name = name\n"
+        "\tend\n"
+        "\tpub async function greet(self: Self) -> Future<string>:\n"
+        "\t\tawait std.async_yield()\n"
+        "\t\treturn self.name\n"
+        "\tend\n"
+        "end\n"
+        "async function run() -> Future<void>:\n"
+        "\tlet counter: Counter = Counter { value: 21 }\n"
+        "\tprint(await counter.doubled())\n"
+        "\tlet greeter: Greeter = Greeter::new(\"freya\")\n"
+        "\tprint(await greeter.greet())\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tstd.block_on(run())\n"
+        "end\n",
+        "42\nfreya\n");
+}
+
+static void test_async_send_backpressure(void) {
+    /* A bounded channel: the second async_send parks until a
+       receive frees the slot, then completes with true. */
+    expect_output(
+        "async function run() -> Future<void>:\n"
+        "\tlet channel: Channel<int> = std.channel<int>(1)\n"
+        "\tprint(await std.async_send(channel, 7))\n"
+        "\tlet sender: Task<bool> = std.spawn(std.async_send(channel, 8))\n"
+        "\tmatch await std.async_recv(channel):\n"
+        "\t\tSome(value):\n"
+        "\t\t\tprint(value)\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(-1)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tprint(await sender)\n"
+        "\tmatch await std.async_recv(channel):\n"
+        "\t\tSome(value):\n"
+        "\t\t\tprint(value)\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(-1)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tstd.block_on(run())\n"
+        "end\n",
+        "true\n7\ntrue\n8\n");
+    expect_error(
+        "async function run() -> Future<void>:\n"
+        "\tlet channel: Channel<int> = std.channel<int>(1)\n"
+        "\tprint(await std.async_send(channel, \"nope\"))\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tstd.block_on(run())\n"
+        "end\n",
+        "async_send value type mismatch");
+}
+
+static void test_async_write_then_read_file(void) {
+    expect_output(
+        "async function run() -> Future<void>:\n"
+        "\tmatch await std.async_write_file(\"freya-async-test.txt\", \"hello async\"):\n"
+        "\t\tOk(bytes):\n"
+        "\t\t\tprint(bytes)\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tmatch await std.async_read_file(\"freya-async-test.txt\"):\n"
+        "\t\tOk(text):\n"
+        "\t\t\tprint(text)\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tstd.block_on(run())\n"
+        "end\n",
+        "11\nhello async\n");
+    remove("freya-async-test.txt");
+}
+
+static void test_channel_wake_from_thread(void) {
+    /* The parked loop wakes on the reactor signal from the
+       producer thread, not on a polling interval. */
+    expect_output(
+        "async function waiter(channel: Channel<int>) -> Future<int>:\n"
+        "\tmatch await std.async_recv(channel):\n"
+        "\t\tSome(value):\n"
+        "\t\t\treturn value\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\treturn -1\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tlet channel: Channel<int> = std.channel<int>(0)\n"
+        "\tlet producer: JoinHandle<bool> = std.thread_spawn(fn() -> bool:\n"
+        "\t\tstd.sleep_ms(50)\n"
+        "\t\treturn channel.send(99)\n"
+        "\tend)\n"
+        "\tprint(std.block_on(waiter(channel)))\n"
+        "\tmatch producer.join():\n"
+        "\t\tOk(sent):\n"
+        "\t\t\tprint(sent)\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "99\ntrue\n");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_await_sleep_and_spawn);
@@ -271,5 +405,9 @@ int main(void) {
     RUN_TEST(test_channel_async_recv);
     RUN_TEST(test_jit_differential);
     RUN_TEST(test_gc_pressure_and_cycles);
+    RUN_TEST(test_async_methods);
+    RUN_TEST(test_async_send_backpressure);
+    RUN_TEST(test_async_write_then_read_file);
+    RUN_TEST(test_channel_wake_from_thread);
     return UNITY_END();
 }

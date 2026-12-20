@@ -612,6 +612,63 @@ int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
     state->count++;
     freya_cond_signal(&state->not_empty);
     freya_mutex_unlock(&state->mutex);
+    freya_vm_reactor_signal();
+    return 1;
+}
+
+int freya_vm_channel_try_send(FreyaVm *vm, FreyaValue channel,
+                              FreyaValue value, FreyaSpan span) {
+    ChannelState *state = channel_of(channel);
+    Serial *node;
+    freya_mutex_lock(&state->mutex);
+    if (state->closed) {
+        freya_mutex_unlock(&state->mutex);
+        return -1;
+    }
+    if (state->capacity > 0 &&
+        (int64_t)state->count >= state->capacity) {
+        freya_mutex_unlock(&state->mutex);
+        return 0;
+    }
+    freya_mutex_unlock(&state->mutex);
+    node = serialize_or_error(vm, value, span);
+    if (node == NULL) {
+        return -1;
+    }
+    freya_mutex_lock(&state->mutex);
+    if (state->closed) {
+        freya_mutex_unlock(&state->mutex);
+        serial_dispose(node);
+        return -1;
+    }
+    if (state->capacity > 0 &&
+        (int64_t)state->count >= state->capacity) {
+        freya_mutex_unlock(&state->mutex);
+        serial_dispose(node);
+        return 0;
+    }
+    if (state->count == state->queue_capacity) {
+        size_t grown = state->queue_capacity == 0
+                           ? 16
+                           : state->queue_capacity * 2;
+        Serial **queue =
+            (Serial **)freya_xrealloc(NULL, grown * sizeof *queue);
+        size_t i;
+        for (i = 0; i < state->count; i++) {
+            queue[i] = state->queue[(state->head + i) %
+                                    state->queue_capacity];
+        }
+        free(state->queue);
+        state->queue = queue;
+        state->queue_capacity = grown;
+        state->head = 0;
+    }
+    state->queue[(state->head + state->count) %
+                 state->queue_capacity] = node;
+    state->count++;
+    freya_cond_signal(&state->not_empty);
+    freya_mutex_unlock(&state->mutex);
+    freya_vm_reactor_signal();
     return 1;
 }
 
@@ -632,6 +689,9 @@ static Serial *channel_pop(ChannelState *state, int blocking,
     }
     *closed_out = state->closed;
     freya_mutex_unlock(&state->mutex);
+    if (node != NULL) {
+        freya_vm_reactor_signal();
+    }
     return node;
 }
 
@@ -682,6 +742,7 @@ void freya_vm_channel_close(FreyaValue channel) {
     freya_cond_broadcast(&state->not_empty);
     freya_cond_broadcast(&state->not_full);
     freya_mutex_unlock(&state->mutex);
+    freya_vm_reactor_signal();
 }
 
 int freya_vm_channel_is_closed(FreyaValue channel) {

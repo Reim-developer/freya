@@ -42,16 +42,28 @@ was never spawned schedules it the same way.
 Scheduling is cooperative and single-threaded: a task runs until
 it awaits something incomplete, completes, or fails. `await`
 on an already-completed future does not suspend.
-`std.async_yield()` completes on the next poll, which requeues
+`std.async_yield()` completes on the next turn, which requeues
 the caller behind other runnable tasks. Timers
-(`std.async_sleep(ms)`), channel receives
-(`std.async_recv(channel)`, completing with `Option<T>`), and
-file reads (`std.async_read_file(path)`, completing with
-`Result<string, string>`) are the readiness sources; the loop
-sleeps until the nearest timer deadline and polls channel and
-file readiness. Async lambdas use the same form:
-`async fn(x: int) -> Future<int>: ... end`. There are no async
-methods; an async function or lambda is the unit.
+(`std.async_sleep(ms)`), channel receives and sends
+(`std.async_recv(channel)`, completing with `Option<T>`;
+`std.async_send(channel, value)`, completing with `bool` -
+`false` when the channel closed before the send landed), and
+file reads and writes (`std.async_read_file(path)`, completing
+with `Result<string, string>`; `std.async_write_file(path,
+text)`, completing with `Result<int, string>`, the byte count)
+are the readiness sources. The loop parks on a reactor
+condition until a readiness signal or the nearest timer
+deadline; channel and file completion signal it, so waiting
+costs no polling. Async lambdas use the same form:
+`async fn(x: int) -> Future<int>: ... end`.
+
+Methods can be async in impl blocks, class bodies (including
+`static async function`), and trait declarations:
+`async function name(self: Self) -> Future<T>: ... end`.
+Calling one creates the future without running the body, and
+`self` is captured by value at the call, so the future may
+outlive the receiver expression; mutations of `self` inside
+the body do not write back to the caller.
 
 ## Errors and cancellation
 

@@ -2894,6 +2894,22 @@ static void parse_function_into(Parser *parser, FreyaVec *out,
     FREYA_VEC_PUSH(parser->arena, out, FreyaFunction, function);
 }
 
+/* One method declaration: an optional async prefix, then a
+   function. An async method returns Future<T> like an async
+   function; self is captured by value at the call, so the
+   future may outlive the receiver expression and mutations
+   of self inside the body do not write back to the caller. */
+static int parse_method_into(Parser *parser, FreyaVec *out,
+                             int is_pub, int allow_signature_only) {
+    int is_async = match(parser, FREYA_TOK_ASYNC);
+    if (!check(parser, FREYA_TOK_FUNCTION)) {
+        return 0;
+    }
+    parse_function_into(parser, out, is_pub, allow_signature_only,
+                        0, is_async);
+    return 1;
+}
+
 /* unsafe extern function name(params) -> type from "library"
    symbol "c_name"
    The declaration is the named unsafe boundary: the signature is
@@ -3078,12 +3094,12 @@ static void parse_trait(Parser *parser, FreyaProgram *program,
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
         int method_pub = match(parser, FREYA_TOK_PUB);
-        if (!check(parser, FREYA_TOK_FUNCTION)) {
+        if (!parse_method_into(parser, &decl.methods, method_pub,
+                               1)) {
             error_at(parser, peek(parser)->span,
                      "a trait block may contain only function declarations");
             break;
         }
-        parse_function_into(parser, &decl.methods, method_pub, 1, 0, 0);
         skip_newlines(parser);
         if (parser->failed) {
             break;
@@ -3130,12 +3146,11 @@ static void parse_impl(Parser *parser, FreyaProgram *program) {
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
         int is_pub = match(parser, FREYA_TOK_PUB);
-        if (!check(parser, FREYA_TOK_FUNCTION)) {
+        if (!parse_method_into(parser, &decl.methods, is_pub, 0)) {
             error_at(parser, peek(parser)->span,
                      "an impl block may contain only function declarations");
             break;
         }
-        parse_function_into(parser, &decl.methods, is_pub, 0, 0, 0);
         skip_newlines(parser);
         if (parser->failed) {
             break;
@@ -3330,9 +3345,10 @@ static void parse_class(Parser *parser, FreyaProgram *program,
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
         int member_pub = match(parser, FREYA_TOK_PUB);
         if (member_is(parser, "static") &&
-            peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION) {
+            (peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION ||
+             peek_at(parser, 1)->kind == FREYA_TOK_ASYNC)) {
             advance(parser); /* static */
-            parse_function_into(parser, &impl.methods, member_pub, 0, 0, 0);
+            parse_method_into(parser, &impl.methods, member_pub, 0);
             last_method(&impl.methods)->is_class_member = 1;
             last_method(&impl.methods)->is_static = 1;
             rewrite_self_signature(parser, last_method(&impl.methods),
@@ -3422,8 +3438,10 @@ static void parse_class(Parser *parser, FreyaProgram *program,
             }
             FREYA_VEC_PUSH(parser->arena, &impl.methods, FreyaFunction,
                            function);
-        } else if (check(parser, FREYA_TOK_FUNCTION)) {
-            parse_function_into(parser, &impl.methods, member_pub, 0, 0, 0);
+        } else if (check(parser, FREYA_TOK_FUNCTION) ||
+                   (check(parser, FREYA_TOK_ASYNC) &&
+                    peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION)) {
+            parse_method_into(parser, &impl.methods, member_pub, 0);
             last_method(&impl.methods)->is_class_member = 1;
             rewrite_self_signature(parser, last_method(&impl.methods),
                                    &decl);
