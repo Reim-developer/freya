@@ -7,21 +7,28 @@ named on the command line; it imports other modules with `import`.
 A module is a sequence of imports and declarations. There are no
 top-level statements. Execution starts at `main` in the entry
 module, which must take no parameters, must not be generic, and
-must return `void` or `int`. An `int` result becomes the process
+must return `void` or `int`, and must not be async or extern. An `int` result becomes the process
 exit status. A `main` in an imported module is an ordinary
 function, never an entry point.
 
 ```text
 module      = { import | declaration | test-block } ;
 import      = "import" string-literal "as" ident ;
-declaration = [ "pub" ] ( function | generator-function | struct
-            | class | enum | trait | alias | const )
+declaration = [ "pub" ] ( function | generator-function
+            | async-function | extern-function | macro-decl
+            | struct | class | enum | trait | alias | const )
             | impl | use ;
 use         = [ "pub" ] "use" ident "." ident [ "as" ident ] ;
 test-block  = "test" string-literal [ "skip" ] ":" block "end"
             | "setup" ":" block "end"
             | "teardown" ":" block "end" ;
 generator-function = "generator" function ;
+async-function = "async" function ;
+extern-function = "unsafe" "extern" "function" ident
+              "(" [ params ] ")" "->" type
+              "from" string-literal "symbol" string-literal ;
+macro-decl = "macro_rules" "!" ident ":"
+              { matcher "=>" transcriber } "end" ;
 alias       = "type" ident "=" type ;
 const       = "const" ident ":" type "=" [ "-" ] literal ;
 function    = "function" ident [ type-params ]
@@ -73,6 +80,22 @@ trailing positional arguments into an `int[]` local. It may follow
 defaulted parameters, cannot itself have a default, and cannot be
 passed by name. `self` cannot have a default or be variadic. Lambda
 parameters cannot have defaults or be variadic.
+
+An async function is declared `async function`, must return
+`Future<T>`, and produces a `T` from `return`; calling one
+creates a future and runs no body code. Async lambdas are
+`async fn(params) -> Future<T>: block end`. There are no async
+methods. See [Async and await](../guide/async.md).
+
+An extern declaration,
+`unsafe extern function name(params) -> type from "library" symbol "symbol"`,
+names a C function with no body. Every call site must be inside
+an `unsafe` expression, and the signature restrictions and type
+mapping are specified in
+[FFI and embedding](../guide/ffi-and-embedding.md). A macro
+declaration is `macro_rules! name:` followed by
+matcher/transcriber rules and `end`; see
+[Macros](../guide/macros.md).
 
 A generator function is declared `generator function` (optionally
 `pub`, and generic, with default, named, and variadic parameters

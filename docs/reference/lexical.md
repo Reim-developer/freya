@@ -37,7 +37,11 @@ type, or module alias. The words `test`, `setup`, `teardown`, and
 `skip` are recognized only in test-block position and remain
 ordinary identifiers elsewhere, so `function test(n: int) -> int:`
 and `let skip: int = 1` keep working. The words `generator` and
-`yield` are reserved.
+`yield` are reserved, as are `async`, `await`, `extern`, and
+`unsafe`. `macro_rules` is contextual: it introduces a macro
+declaration only in declaration position before `!`, and remains
+an ordinary identifier elsewhere. The `$` token and the `!`
+token appear only in macro declarations and invocations.
 
 The names `Option`, `Result`, `Pair`, `Iterator`, `Map`, `Set`,
 `JsonValue`, `Some`, `None`, `Ok`, and `Err` are reserved for the

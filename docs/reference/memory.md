@@ -98,11 +98,18 @@ end
 # 499500
 ```
 
-Reference counting and cycle collection are single-threaded.
-Execution is single-threaded; no atomic counting is implied.
-Generators suspend and resume cooperatively on the same thread and
-share this model. Dropping a suspended generator releases its
-locals deterministically when the last reference goes away.
+Reference counting and cycle collection are per-thread and
+non-atomic. Each OS thread owns an isolated heap; values cross
+threads only as deep copies, so no count is ever shared. The
+exceptions are channels, whose synchronized queue is shared by
+design, and `ptr` values, which cross as raw addresses inside
+the unsafe boundary. Generators and futures suspend and resume
+cooperatively on their owning thread and share this model:
+a suspended future's locals are part of the heap graph, cycles
+through waiters are collected, and dropping a suspended
+generator or future releases its locals deterministically when
+the last reference goes away. See
+[Threads and channels](../guide/threads-and-channels.md).
 
 The ownership discipline at the bytecode level is specified in
 [Bytecode reference](../advanced/bytecode.md#machine-model), and

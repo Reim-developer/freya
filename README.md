@@ -54,7 +54,9 @@ standard library reference, and advanced chapters. Start at the
 - [Guide](docs/guide/getting-started.md) - learn Freya in reading
   order: values and control flow, functions and closures, structs,
   enums, and pattern matching, generics and traits, iterators and
-  generators, errors and testing, modules and the standard library.
+  generators, async and await, threads and channels, macros, FFI
+  and embedding, errors and testing, modules and the standard
+  library.
 - [Language reference](docs/reference/lexical.md) - lexical
   structure, types, expressions, statements, declarations, generics,
   traits, classes, modules, memory, errors, and builtins.

@@ -10,6 +10,10 @@
 - [Structs, enums, and pattern matching](guide/data-types.md)
 - [Generics and traits](guide/generics-and-traits.md)
 - [Iterators and generators](guide/iterators-and-generators.md)
+- [Async and await](guide/async.md)
+- [Threads and channels](guide/threads-and-channels.md)
+- [Macros](guide/macros.md)
+- [FFI and embedding](guide/ffi-and-embedding.md)
 - [Errors and testing](guide/errors-and-testing.md)
 - [Modules and the standard library](guide/modules-and-stdlib.md)
 

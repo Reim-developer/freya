@@ -1,0 +1,186 @@
+# FFI and embedding
+
+## Calling C from Freya
+
+An `extern` declaration names a C function with an explicit
+Freya signature, a library, and a symbol. It has no body, and
+every call site must be inside an `unsafe` expression: the
+unsafe boundary is named, never implied.
+
+```freya run
+unsafe extern function labs(x: int) -> int from "c" symbol "labs"
+unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
+
+function main() -> void:
+    print(unsafe labs(-42))
+    print(unsafe c_strlen("hello"))
+end
+# output:
+# 42
+# 5
+```
+
+The library `"c"` is the process C library. Any other name is
+passed to the platform loader as written (`dlopen` /
+`LoadLibrary`). Loading is lazy, at the first call; a missing
+library or symbol is a runtime error at that call, not a crash.
+The declared signature is trusted, never verified against the
+real function: a wrong declaration is undefined behavior, as in
+C. That is what `unsafe` marks.
+
+The type mapping is exact, with no implicit conversions:
+
+| Freya | C |
+| --- | --- |
+| `int` | `int64_t` |
+| `i32`, `u32`, `u64` | the exact-width integer |
+| `float` | `double` |
+| `f32` | `float` |
+| `bool` | `_Bool` |
+| `char` | `uint32_t` (one Unicode scalar) |
+| `string` | borrowed `const char *`, NUL-terminated |
+| `ptr` | `void *` |
+| `void` return | `void` |
+
+At most 6 parameters, at most 2 of them `float`/`f32`, no
+variadic functions, and no struct, array, or enum parameters;
+the checker rejects those declarations. A `string` argument is
+borrowed for the call only; a Freya string containing a NUL
+byte is a runtime error rather than a truncated C string. A
+`string` return is copied out of a borrowed `const char *` the
+C side keeps owning - it is never freed by Freya - and a null
+return is a runtime error.
+
+### Callbacks: C calling Freya
+
+A parameter of function type `fn(...) -> T` passes a Freya
+closure as a C function pointer, so C code can call back during
+the extern call:
+
+```freya run
+unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+
+function main() -> void:
+    let p: ptr = unsafe std.ffi_alloc(40)
+    var values: int[] = [5, 2, 9, 1, 7]
+    for i: int in 0..5:
+        unsafe std.ffi_write_int(unsafe std.ffi_ptr_add(p, i * 8), values[i])
+    end
+    unsafe c_qsort(p, u64(5), u64(8), fn(a: ptr, b: ptr) -> int:
+        let x: int = unsafe std.ffi_read_int(a)
+        let y: int = unsafe std.ffi_read_int(b)
+        if x < y:
+            return -1
+        end
+        if x > y:
+            return 1
+        end
+        return 0
+    end)
+    for i: int in 0..5:
+        print(unsafe std.ffi_read_int(unsafe std.ffi_ptr_add(p, i * 8)))
+    end
+    unsafe std.ffi_free(p)
+end
+# output:
+# 1
+# 2
+# 5
+# 7
+# 9
+```
+
+Callback parameters and results are integer-class, `string`,
+or `ptr`; float callback arguments are rejected by the checker.
+The function pointer is valid only for the duration of the
+extern call - storing it for later (an `atexit` handler) is
+undefined behavior. A runtime error inside a callback returns
+0 to C and propagates as the extern call's error afterwards.
+
+### Pointer primitives
+
+`std.ffi_alloc(bytes)` returns zeroed memory the program owns
+and must release with `std.ffi_free`; sizes outside
+1 byte to 256 MiB are runtime errors. `std.ffi_ptr_add`,
+`std.ffi_read_int` / `std.ffi_write_int`,
+`std.ffi_read_float` / `std.ffi_write_float`, and
+`std.ffi_read_byte` / `std.ffi_write_byte` operate on `ptr`
+values; every one requires `unsafe`, and a null dereference is
+a runtime error, never a crash. `std.ffi_null()` and
+`std.ffi_is_null(p)` need no unsafe block. A wild non-null
+pointer remains the program's responsibility.
+
+## Embedding Freya in a C host
+
+The public header is `freya/freya.h`. A host creates a VM,
+registers native functions Freya code calls by name with
+declared scalar signatures, loads source, and calls functions.
+Every failure is a status value plus a message from
+`freya_embed_last_error`; the embedding layer never exits the
+process on a Freya error.
+
+```c
+#include <stdio.h>
+#include "freya/freya.h"
+
+static int host_add(void *userdata, const FreyaEmbedValue *args,
+                    size_t argc, FreyaEmbedValue *result_out,
+                    char *error, size_t error_capacity) {
+    *result_out =
+        freya_embed_int(args[0].int_value + args[1].int_value);
+    return 0;
+}
+
+int main(void) {
+    FreyaEmbedConfig config;
+    FreyaEmbedVm *vm;
+    FreyaEmbedKind params[2] = {FREYA_EMBED_INT, FREYA_EMBED_INT};
+    FreyaEmbedValue args[1] = {freya_embed_int(20)};
+    FreyaEmbedValue result;
+    config.capabilities = 0; /* no file, env, FFI, threads */
+    config.instruction_budget = 1000000;
+    config.memory_cap = 16 * 1024 * 1024;
+    config.jit_enabled = 1;
+    config.output = stdout;
+    vm = freya_embed_create(&config);
+    freya_embed_register_native(vm, "host_add", params, 2,
+                                FREYA_EMBED_INT, host_add, NULL);
+    freya_embed_load_source(
+        vm, "example.frey",
+        "function compute(x: int) -> int:\n"
+        "\treturn host_add(x, 22)\n"
+        "end\n");
+    freya_embed_call(vm, "compute", args, 1, &result, NULL);
+    printf("%lld\n", (long long)result.int_value); /* 42 */
+    freya_embed_destroy(vm);
+    return 0;
+}
+```
+
+This program is `examples/embedding/main.c`, built and run in
+CI. The sandbox is explicit in `FreyaEmbedConfig`:
+
+- `capabilities` is a mask of `FREYA_EMBED_CAP_FILE`,
+  `FREYA_EMBED_CAP_ENV`, `FREYA_EMBED_CAP_EXIT`,
+  `FREYA_EMBED_CAP_FFI`, `FREYA_EMBED_CAP_THREAD`, and
+  `FREYA_EMBED_CAP_STDIN`. An omitted capability makes the
+  corresponding std operation a runtime error at its call
+  site. A NULL config grants everything, like the CLI.
+- `instruction_budget` counts bytecode instructions and
+  disables the JIT for the run, so native loops cannot bypass
+  the count. Exceeding it is an ordinary runtime error.
+- `memory_cap` bounds accounted live heap bytes. Exceeding it
+  poisons the VM, which must be destroyed and recreated,
+  because the heap may be mid-update when the cap fires.
+
+Values crossing the boundary are scalars: void, int, float,
+bool, and string. A string result is owned by the VM and valid
+until the next call or destroy. `freya_embed_eval` evaluates
+one expression against the loaded program. A VM is used from
+one thread at a time; distinct VMs on distinct threads are
+independent.
+
+---
+
+Previous: [Macros](macros.md) |
+Next: [Errors and testing](errors-and-testing.md)

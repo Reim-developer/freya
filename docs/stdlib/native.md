@@ -30,7 +30,23 @@ accepted for std functions.
 | `std.reflect_get_field(value, name)` | `Result<JsonValue, string>` | Public field by name. Private class fields are `Err`; reflection does not bypass visibility. |
 | `std.reflect_call_dyn(value, name, args)` | `Result<JsonValue, string>` | Trait method of a `dyn` value by name, with `JsonValue` arguments. |
 | `std.reflect_to_json(value)` | `Result<JsonValue, string>` | Serialize a value by reflection. |
-| `std.reflect_from_json<T>(value)` | `Result<T, string>` | Deserialize a `JsonValue` into `T` by reflection. The one generic std function. |
+| `std.reflect_from_json<T>(value)` | `Result<T, string>` | Deserialize a `JsonValue` into `T` by reflection. One of two generic std functions; `std.channel<T>` is the other. |
+| `std.async_sleep(ms)` | `Future<void>` | Timer future; completes after at least `ms` milliseconds on the event loop. |
+| `std.async_yield()` | `Future<void>` | Completes on the next poll, requeueing the caller behind other runnable tasks. |
+| `std.spawn(future)` | `Task<T>` | Schedules a future on the event loop. Tasks run only while `std.block_on` drives the loop. |
+| `std.block_on(future)` | `T` | Drives the event loop until the future or task completes; re-raises its error. A type error inside an async function. |
+| `std.channel<T>(capacity)` | `Channel<T>` | Message queue; capacity 0 is unbounded, positive capacity blocks `send` while full. |
+| `std.thread_spawn(closure)` | `JoinHandle<T>` | Runs the closure on a new OS thread with an isolated heap; captures are deep-copied. |
+| `std.async_recv(channel)` | `Future<Option<T>>` | Completes with the next message, or `None` when closed and drained, without blocking the loop. |
+| `std.async_read_file(path)` | `Future<Result<string, string>>` | Reads the whole file off the event loop; same result contract as `std.read_file`. |
+| `std.ffi_null()` | `ptr` | The null pointer. Needs no `unsafe`. |
+| `std.ffi_is_null(p)` | `bool` | Whether `p` is null. Needs no `unsafe`. |
+| `std.ffi_alloc(bytes)` | `ptr` | Zeroed owned memory, 1 byte to 256 MiB; other sizes are runtime errors. Requires `unsafe`. |
+| `std.ffi_free(p)` | `void` | Releases `std.ffi_alloc` memory. Requires `unsafe`. |
+| `std.ffi_ptr_add(p, offset)` | `ptr` | Byte offset from `p`; null base is a runtime error. Requires `unsafe`. |
+| `std.ffi_read_int(p)` / `std.ffi_write_int(p, v)` | `int` / `void` | 8-byte integer at `p`; null is a runtime error. Requires `unsafe`. |
+| `std.ffi_read_float(p)` / `std.ffi_write_float(p, v)` | `float` / `void` | 8-byte float at `p`; null is a runtime error. Requires `unsafe`. |
+| `std.ffi_read_byte(p)` / `std.ffi_write_byte(p, v)` | `int` / `void` | One byte at `p`; null is a runtime error. Requires `unsafe`. |
 
 Random is xorshift64* with a fixed default seed: an unseeded
 program draws the same sequence on every run, and

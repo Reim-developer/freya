@@ -248,6 +248,23 @@ end
 # 42
 ```
 
+## Futures, tasks, channels, and join handles
+
+| Method | Type | Semantics |
+| --- | --- | --- |
+| `future.is_done()` | `bool` | Completed, failed, or cancelled. |
+| `task.is_done()` | `bool` | As `future.is_done()`. |
+| `task.cancel()` | `bool` | Requests cooperative cancellation; `false` when already done or already requested. |
+| `channel.send(value)` | `bool` | Deep-copies the value into the queue, blocking while a bounded queue is full; `false` when closed. |
+| `channel.recv()` | `Option<T>` | Blocks for the next message; `None` when closed and drained. |
+| `channel.try_recv()` | `Option<T>` | Never blocks; `None` when empty or closed and drained. |
+| `channel.close()` | `void` | Closes the channel and wakes every waiter; queued messages still drain. |
+| `channel.is_closed()` | `bool` | Whether `close` has run. |
+| `handle.join()` | `Result<T, string>` | Waits for the thread; `Err` carries its error, a second join, or its `std.exit` code. |
+
+See [Async and await](../guide/async.md) and
+[Threads and channels](../guide/threads-and-channels.md).
+
 ---
 
 Previous: [The native std namespace](native.md) | Next: [std/collections](collections.md)

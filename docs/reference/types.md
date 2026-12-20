@@ -39,6 +39,11 @@ base-type  = "void" | "int" | "float" | "i32" | "u32" | "u64"
            | ident "." ident [ type-args ]
            | "fn" "(" [ type { "," type } ] ")" "->" type
            | "Iterator" "<" type ">"
+           | "Future" "<" type ">"
+           | "Task" "<" type ">"
+           | "Channel" "<" type ">"
+           | "JoinHandle" "<" type ">"
+           | "ptr"
            | "Map" "<" type "," type ">"
            | "Set" "<" type ">"
            | "dyn" ident [ "." ident ] [ type-args ]
@@ -157,6 +162,18 @@ UTF-8 there is a runtime error naming the source.
 - `Option<T>`, `Result<T, E>`, `Pair<A, B>`, and `JsonValue` are
   builtin. `Pair` is a generic struct with fields `first` and
   `second`.
+- `Future<T>` is a suspended async computation producing a `T`;
+  `Task<T>` is a future scheduled on the event loop by
+  `std.spawn`. Both are shared references to one computation.
+  See [Async and await](../guide/async.md).
+- `Channel<T>` is a handle to a synchronized message queue,
+  shared by every copy of the handle, including across threads.
+  `JoinHandle<T>` owns one spawned thread's result. See
+  [Threads and channels](../guide/threads-and-channels.md).
+- `ptr` is an opaque C pointer for the FFI boundary. It supports
+  no arithmetic in Freya; `std.ffi_ptr_add` inside `unsafe` is
+  the explicit form. See
+  [FFI and embedding](../guide/ffi-and-embedding.md).
 
 ## Equality and comparison
 

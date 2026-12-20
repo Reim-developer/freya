@@ -1,0 +1,105 @@
+# Async and await
+
+An `async function` declares a return type of `Future<T>` and
+produces a `T` from its `return` statements, the same convention
+generators use with `Iterator<T>`. Calling it does not run the
+body; it creates a future. Inside an async function, `await`
+suspends until a `Future<T>` or `Task<T>` completes and evaluates
+to its `T`. Outside one, `std.block_on` drives a future to
+completion and returns its value.
+
+```freya run
+async function fetch(x: int) -> Future<int>:
+    await std.async_sleep(1)
+    return x * 2
+end
+
+async function both() -> Future<int>:
+    let a: int = await fetch(21)
+    let task: Task<int> = std.spawn(fetch(100))
+    let b: int = await task
+    return a + b
+end
+
+function main() -> void:
+    print(std.block_on(both()))
+end
+# output:
+# 242
+```
+
+## Spawning and the event loop
+
+`std.spawn(future)` turns a future into a `Task<T>`: the same
+computation, scheduled on the event loop. Tasks run only while a
+`std.block_on` call is driving the loop; there is no background
+thread quietly finishing work after `main` returns. A spawned
+task nobody awaits still runs while the loop is driven for other
+work, and a task still pending when the outermost `block_on`
+returns is dropped, releasing its locals. Awaiting a future that
+was never spawned schedules it the same way.
+
+Scheduling is cooperative and single-threaded: a task runs until
+it awaits something incomplete, completes, or fails. `await`
+on an already-completed future does not suspend.
+`std.async_yield()` completes on the next poll, which requeues
+the caller behind other runnable tasks. Timers
+(`std.async_sleep(ms)`), channel receives
+(`std.async_recv(channel)`, completing with `Option<T>`), and
+file reads (`std.async_read_file(path)`, completing with
+`Result<string, string>`) are the readiness sources; the loop
+sleeps until the nearest timer deadline and polls channel and
+file readiness. Async lambdas use the same form:
+`async fn(x: int) -> Future<int>: ... end`. There are no async
+methods; an async function or lambda is the unit.
+
+## Errors and cancellation
+
+A runtime error inside a task is captured into its future and
+re-raised at the `await` or `block_on` that observes it, with
+the original location. `std.exit` is not captured; it ends the
+program.
+
+`task.cancel()` requests cooperative cancellation and returns
+whether this call made the request: `false` when the task is
+already done or cancellation was already requested. Cancellation
+is delivered at the next await point; awaiting a cancelled task
+fails with `task cancelled`. Code between await points always
+runs to the next suspension, so cancellation never interrupts a
+half-updated structure. `task.is_done()` and
+`future.is_done()` report completion without suspending.
+
+```freya run
+async function slow() -> Future<int>:
+    await std.async_sleep(10000)
+    return 1
+end
+
+async function run() -> Future<void>:
+    let task: Task<int> = std.spawn(slow())
+    print(task.cancel())
+    print(task.cancel())
+end
+
+function main() -> void:
+    std.block_on(run())
+end
+# output:
+# true
+# false
+```
+
+A wait cycle with no readiness source - a task awaiting itself,
+directly or through others - is an `async deadlock` runtime
+error, never a spin. Waiting on a channel is not a deadlock: a
+send from another thread can satisfy it.
+
+`await` outside an async function and `std.block_on` inside one
+are type errors; the diagnostic names the form to use instead.
+`main` cannot be async; drive the entry future with
+`std.block_on`.
+
+---
+
+Previous: [Iterators and generators](iterators-and-generators.md) |
+Next: [Threads and channels](threads-and-channels.md)

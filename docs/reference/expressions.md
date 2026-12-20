@@ -18,7 +18,8 @@ shift       = additive { ( "<<" | ">>" ) additive } ;
 additive    = multiplicative { ( "+" | "-" ) multiplicative } ;
 multiplicative = power { ( "*" | "/" | "%" | "//" ) power } ;
 power       = unary [ "**" power ] ;
-unary       = ( "-" | "+" | "~" | "not" ) unary | postfix ;
+unary       = ( "-" | "+" | "~" | "not" | "await" | "unsafe" )
+              unary | postfix ;
 postfix     = primary { "(" [ args ] ")" | "[" expr "]"
               | "[" [ expr ] ".." [ expr ] "]" | "." ident
               | "." int-literal
@@ -42,13 +43,19 @@ primary     = int-literal | float-literal | string-literal
             | "match" expr "{" match-arm { "," match-arm } "}"
             | "[" [ expr { "," expr } ] "]"
             | lambda
+            | ident "!" macro-delimited
+            | ident "." ident "!" macro-delimited
             | "(" expr ")"
             | "(" expr "," [ expr { "," expr } [ "," ] ] ")" ;
 match-arm   = pattern [ "if" expr ] "=>" expr ;
 lambda      = "fn" "(" [ params ] ")" "->" type
               ( "=>" expr | ":" block "end" )
             | "generator" "fn" "(" [ params ] ")" "->" type
+              ":" block "end"
+            | "async" "fn" "(" [ params ] ")" "->" type
               ":" block "end" ;
+macro-delimited = "(" tokens ")" | "[" tokens "]"
+            | "{" tokens "}" ;
 field-inits = ident ":" expr { "," ident ":" expr } ;
 args        = arg { "," arg } ;
 arg         = [ ident ":" ] expr ;
@@ -241,6 +248,19 @@ anywhere an expression may, including mid-expression. The early
 return releases locals and operand temporaries and performs
 `var self` write-back exactly like an explicit `return`. `?` cannot
 appear in a generator.
+
+## Await, unsafe, and macro invocation
+
+`await expr` is a unary operator, valid only inside an async
+function or lambda; its operand is a `Future<T>` or `Task<T>`
+and its type is `T`. `unsafe expr` marks the FFI boundary: an
+extern call or an `std.ffi_*` pointer operation is a type error
+outside it, and the expression itself has the operand's type.
+A macro invocation `name!(...)` (or `alias.name!(...)`) is
+expanded before name resolution; in statement position it may
+expand to statements. See [Async and await](../guide/async.md),
+[FFI and embedding](../guide/ffi-and-embedding.md), and
+[Macros](../guide/macros.md).
 
 ## Deliberately absent operators
 

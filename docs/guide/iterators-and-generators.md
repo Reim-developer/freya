@@ -130,12 +130,14 @@ collected like any other cycle. A runtime error inside a generator
 propagates to the pull that resumed it, with the location inside
 the generator.
 
-Generators are cooperative and single-threaded: there is no async,
-no value sent back into a generator, and no delegation syntax.
+Generators are cooperative: no value is sent back into a
+generator, and there is no delegation syntax. For suspension
+driven by readiness - timers, channels, file reads - see
+[Async and await](async.md).
 Compose with `for` and adapters instead. The
 [std/iter](../stdlib/iter.md) module builds `take_while`, `scan`,
 `range_step`, `repeat`, and `cycle` as generators.
 
 ---
 
-Previous: [Generics and traits](generics-and-traits.md) | Next: [Errors and testing](errors-and-testing.md)
+Previous: [Generics and traits](generics-and-traits.md) | Next: [Async and await](async.md)

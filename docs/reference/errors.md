@@ -91,13 +91,13 @@ the `freya fmt`, `freya repl`, and `freya debug` commands; see the
 
 ## Deliberately absent
 
-- Async, concurrency, threads, and FFI are out of scope for this
-  version. Generators are the cooperative, single-threaded
-  suspension mechanism; there is no value sent back into a
-  generator, no `yield` delegation syntax, and no generator methods.
-- There is no package manager or LSP, and no macros, class
-  inheritance, exceptions, or null: `Option` and `Result` with
-  `match` and `?` are the explicit forms.
+- There is no package manager or LSP, and no class inheritance,
+  exceptions, or null: `Option` and `Result` with `match` and
+  `?` are the explicit forms.
+- Generators take no sent-back value and have no `yield`
+  delegation syntax or generator methods; async functions are
+  the readiness-driven suspension mechanism, and macros expand
+  in expression and statement position only, never as items.
 
 ---
 
