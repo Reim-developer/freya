@@ -1025,7 +1025,18 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
     if (receiver->kind == FREYA_TYPE_CHANNEL) {
         FreyaType *inner = receiver->elem;
         if (strcmp(name, "send") == 0) {
+            const char *blocked;
             if (!arity(checker, expr, 1)) return 1;
+            blocked = freya_checker_nontransferable_kind(inner);
+            if (blocked != NULL) {
+                freya_checker_diag(
+                    checker, expr->span,
+                    "a %s value cannot be sent between threads; "
+                    "it names suspended execution in one heap - "
+                    "send data, a closure, a channel, or a join "
+                    "handle instead",
+                    blocked);
+            }
             arg_type(checker, expr, 0, inner);
             expr->core_method = FREYA_CORE_CHANNEL_SEND;
             *result_out = bool_type;
@@ -1083,4 +1094,45 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         return 1;
     }
     return 0;
+}
+
+const char *freya_checker_nontransferable_kind(const FreyaType *type) {
+    size_t i;
+    const char *found;
+    if (type == NULL) {
+        return NULL;
+    }
+    switch (type->kind) {
+    case FREYA_TYPE_FUTURE:
+        return "Future";
+    case FREYA_TYPE_TASK:
+        return "Task";
+    case FREYA_TYPE_ITERATOR:
+        return "Iterator";
+    case FREYA_TYPE_CALLBACK:
+        return "Callback";
+    default:
+        break;
+    }
+    if (type->elem != NULL) {
+        found = freya_checker_nontransferable_kind(type->elem);
+        if (found != NULL) {
+            return found;
+        }
+    }
+    if (type->return_type != NULL &&
+        type->kind != FREYA_TYPE_FUNCTION) {
+        found = freya_checker_nontransferable_kind(type->return_type);
+        if (found != NULL) {
+            return found;
+        }
+    }
+    for (i = 0; i < type->type_args.count; i++) {
+        found = freya_checker_nontransferable_kind(
+            *(FreyaType *const *)freya_vec_get(&type->type_args, i));
+        if (found != NULL) {
+            return found;
+        }
+    }
+    return NULL;
 }

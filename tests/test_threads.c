@@ -234,6 +234,90 @@ static void test_try_recv_and_close(void) {
         "false\ntrue\nfalse\n");
 }
 
+static void test_join_handle_crosses_by_reference(void) {
+    /* A join handle sent over a channel joins from the
+       receiving thread; the native state is shared, the
+       result still deep-copies back. */
+    expect_output(
+        "function main() -> void:\n"
+        "\tlet worker: JoinHandle<int> = std.thread_spawn(fn() -> int:\n"
+        "\t\treturn 42\n"
+        "\tend)\n"
+        "\tlet channel: Channel<JoinHandle<int>> = std.channel<JoinHandle<int>>(1)\n"
+        "\tprint(channel.send(worker))\n"
+        "\tlet joiner: JoinHandle<int> = std.thread_spawn(fn() -> int:\n"
+        "\t\tmatch channel.recv():\n"
+        "\t\t\tSome(handle):\n"
+        "\t\t\t\tmatch handle.join():\n"
+        "\t\t\t\t\tOk(value):\n"
+        "\t\t\t\t\t\treturn value\n"
+        "\t\t\t\t\tend\n"
+        "\t\t\t\t\tErr(message):\n"
+        "\t\t\t\t\t\treturn -1\n"
+        "\t\t\t\t\tend\n"
+        "\t\t\t\tend\n"
+        "\t\t\tend\n"
+        "\t\t\tNone:\n"
+        "\t\t\t\treturn -2\n"
+        "\t\t\tend\n"
+        "\t\tend\n"
+        "\tend)\n"
+        "\tmatch joiner.join():\n"
+        "\t\tOk(value):\n"
+        "\t\t\tprint(value)\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "true\n42\n");
+}
+
+static void test_flat_scalar_array_crossing(void) {
+    expect_output(
+        "function main() -> void:\n"
+        "\tlet channel: Channel<float[]> = std.channel<float[]>(1)\n"
+        "\tvar xs: float[] = []\n"
+        "\tvar i: int = 0\n"
+        "\twhile i < 1000:\n"
+        "\t\txs.push(1.5)\n"
+        "\t\ti += 1\n"
+        "\tend\n"
+        "\tprint(channel.send(xs))\n"
+        "\tmatch channel.recv():\n"
+        "\t\tSome(ys):\n"
+        "\t\t\tprint(ys[999] + 0.5)\n"
+        "\t\t\tprint(len(ys))\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(-1)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "true\n2\n1000\n");
+}
+
+static void test_nontransferable_rejected_statically(void) {
+    expect_error(
+        "async function f() -> Future<int>:\n"
+        "\treturn 1\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tlet ch: Channel<Future<int>> = std.channel<Future<int>>(0)\n"
+        "\tprint(ch.send(f()))\n"
+        "end\n",
+        "cannot carry Future values");
+    expect_error(
+        "function main() -> void:\n"
+        "\tlet handle: JoinHandle<Future<int>> = std.thread_spawn(fn() -> Future<int>:\n"
+        "\t\treturn std.async_sleep(1)\n"
+        "\tend)\n"
+        "\tprint(handle.is_done())\n"
+        "end\n",
+        "cannot return a Future");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_spawn_join_value);
@@ -244,5 +328,8 @@ int main(void) {
     RUN_TEST(test_deep_copy_isolation);
     RUN_TEST(test_future_cannot_cross);
     RUN_TEST(test_try_recv_and_close);
+    RUN_TEST(test_join_handle_crosses_by_reference);
+    RUN_TEST(test_flat_scalar_array_crossing);
+    RUN_TEST(test_nontransferable_rejected_statically);
     return UNITY_END();
 }

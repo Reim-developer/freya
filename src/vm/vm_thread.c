@@ -24,9 +24,14 @@
  * walks its value into a plain C tree, the receiver materializes
  * a fresh value in its own heap. Sharing and cycles inside one
  * copied graph are preserved through a memo table. Futures,
- * tasks, join handles, and iterators (including generators)
- * cannot cross: they name suspended execution in one heap.
- * Channels cross by reference, increfing the native queue. A
+ * tasks, and iterators (including generators) cannot cross:
+ * they name suspended execution in one heap, and the checker
+ * rejects them statically when the type is known. Channels
+ * and join handles cross by reference, increfing the native
+ * state; joining a transferred handle from another thread is
+ * safe, and a second join reports the already-joined error.
+ * A flat array of one scalar kind crosses as one memcpy
+ * buffer instead of a node per element. A
  * ptr crosses as the raw address; dereferencing it on another
  * thread is the caller's unsafe responsibility.
  *
@@ -48,8 +53,10 @@ struct Serial {
     Serial **items;
     const void *decl; /* struct/enum declaration, read-only */
     size_t variant;
-    void *native; /* channel queue, increfed */
+    void *native; /* channel queue or join state, increfed */
     size_t id;    /* memo id for array-like sharing */
+    int flat_kind; /* scalar kind when bytes holds a flat
+                      array of length elements, else 0 */
 };
 
 typedef struct {
@@ -105,6 +112,8 @@ static void channel_retain(ChannelState *channel) {
 }
 
 static void serial_dispose(Serial *node);
+typedef struct JoinState JoinState;
+static void join_release(JoinState *join);
 
 static void channel_release(ChannelState *channel) {
     size_t i;
@@ -143,7 +152,8 @@ static void serial_clear_native(Serial *node) {
     while (count > 0) {
         Serial *current = work[--count];
         size_t i;
-        if (current->kind == FREYA_TYPE_CHANNEL) {
+        if (current->kind == FREYA_TYPE_CHANNEL ||
+            current->kind == FREYA_TYPE_JOIN_HANDLE) {
             current->native = NULL;
         }
         for (i = 0; i < current->length && current->items != NULL;
@@ -178,6 +188,11 @@ static void serial_dispose(Serial *node) {
             channel_release((ChannelState *)current->native);
             current->native = NULL;
         }
+        if (current->kind == FREYA_TYPE_JOIN_HANDLE &&
+            current->native != NULL) {
+            join_release((JoinState *)current->native);
+            current->native = NULL;
+        }
         for (i = 0; i < current->length && current->items != NULL;
              i++) {
             if (count == capacity) {
@@ -193,7 +208,7 @@ static void serial_dispose(Serial *node) {
 }
 
 /* Native join state. */
-typedef struct JoinState {
+struct JoinState {
     FreyaMutex mutex;
     FreyaCond done_cond;
     FreyaThread thread;
@@ -203,7 +218,7 @@ typedef struct JoinState {
     Serial *result;
     char *error; /* malloc'd, or NULL on success */
     size_t refcount;
-} JoinState;
+};
 
 static void join_release(JoinState *join) {
     int last;
@@ -222,6 +237,12 @@ static void join_release(JoinState *join) {
     freya_cond_destroy(&join->done_cond);
     freya_mutex_destroy(&join->mutex);
     free(join);
+}
+
+static void join_retain(JoinState *join) {
+    freya_mutex_lock(&join->mutex);
+    join->refcount++;
+    freya_mutex_unlock(&join->mutex);
 }
 
 /* Pool hook: identify channel and join-handle objects by the
@@ -350,6 +371,14 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
         node->native = channel;
         return node;
     }
+    case FREYA_TYPE_JOIN_HANDLE: {
+        JoinState *join =
+            (JoinState *)freya_value_as_ptr(value.array->items[0]);
+        node = serial_new(value.kind);
+        join_retain(join);
+        node->native = join;
+        return node;
+    }
     case FREYA_TYPE_ARRAY:
     case FREYA_TYPE_FUNCTION:
     case FREYA_TYPE_CELL:
@@ -381,6 +410,50 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
         state->nodes[state->count] = node;
         state->count++;
         node->length = value.array->length;
+        if (value.kind == FREYA_TYPE_ARRAY && node->length > 0) {
+            /* Flat fast path: one scalar kind throughout
+               crosses as a single buffer of 64-bit slots. */
+            FreyaTypeKind flat = value.array->items[0].kind;
+            int flat_ok = flat == FREYA_TYPE_INT ||
+                          flat == FREYA_TYPE_I32 ||
+                          flat == FREYA_TYPE_U32 ||
+                          flat == FREYA_TYPE_U64 ||
+                          flat == FREYA_TYPE_FLOAT ||
+                          flat == FREYA_TYPE_F32 ||
+                          flat == FREYA_TYPE_BOOL ||
+                          flat == FREYA_TYPE_CHAR;
+            if (flat_ok) {
+                size_t k;
+                for (k = 1; k < node->length; k++) {
+                    if (value.array->items[k].kind != flat) {
+                        flat_ok = 0;
+                        break;
+                    }
+                }
+            }
+            if (flat_ok) {
+                uint64_t *slots = (uint64_t *)freya_xrealloc(
+                    NULL, node->length * sizeof *slots);
+                size_t k;
+                for (k = 0; k < node->length; k++) {
+                    FreyaValue item = value.array->items[k];
+                    if (flat == FREYA_TYPE_FLOAT ||
+                        flat == FREYA_TYPE_F32) {
+                        memcpy(&slots[k], &item.float_value,
+                               sizeof slots[k]);
+                    } else if (flat == FREYA_TYPE_U64) {
+                        slots[k] = item.uint_value;
+                    } else if (flat == FREYA_TYPE_BOOL) {
+                        slots[k] = (uint64_t)item.bool_value;
+                    } else {
+                        slots[k] = (uint64_t)item.int_value;
+                    }
+                }
+                node->flat_kind = (int)flat;
+                node->bytes = (char *)slots;
+                return node;
+            }
+        }
         node->items = (Serial **)freya_xrealloc(
             NULL, (node->length == 0 ? 1 : node->length) *
                       sizeof *node->items);
@@ -397,8 +470,8 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
                  "data, strings, closures, or channels instead",
                  value.kind == FREYA_TYPE_FUTURE ? "Future"
                  : value.kind == FREYA_TYPE_TASK ? "Task"
-                 : value.kind == FREYA_TYPE_JOIN_HANDLE
-                     ? "JoinHandle"
+                 : value.kind == FREYA_TYPE_CALLBACK
+                     ? "Callback"
                      : "iterator");
         return serial_new(FREYA_TYPE_VOID);
     }
@@ -446,6 +519,10 @@ static FreyaValue materialize_value(MaterializeState *state,
            materialized heap value takes it over. */
         return native_handle_value(FREYA_TYPE_CHANNEL, node->native,
                                    FREYA_NATIVE_CHANNEL_TAG);
+    case FREYA_TYPE_JOIN_HANDLE:
+        return native_handle_value(FREYA_TYPE_JOIN_HANDLE,
+                                   node->native,
+                                   FREYA_NATIVE_JOIN_TAG);
     case FREYA_TYPE_ARRAY:
     case FREYA_TYPE_FUNCTION:
     case FREYA_TYPE_CELL:
@@ -471,6 +548,26 @@ static FreyaValue materialize_value(MaterializeState *state,
             state->count = node->id;
         }
         state->values[node->id - 1] = freya_value_retain(value);
+        if (node->flat_kind != 0) {
+            const uint64_t *slots = (const uint64_t *)node->bytes;
+            for (i = 0; i < node->length; i++) {
+                FreyaValue item = freya_value_void();
+                item.kind = (FreyaTypeKind)node->flat_kind;
+                if (item.kind == FREYA_TYPE_FLOAT ||
+                    item.kind == FREYA_TYPE_F32) {
+                    memcpy(&item.float_value, &slots[i],
+                           sizeof item.float_value);
+                } else if (item.kind == FREYA_TYPE_U64) {
+                    item.uint_value = slots[i];
+                } else if (item.kind == FREYA_TYPE_BOOL) {
+                    item.bool_value = (int)slots[i];
+                } else {
+                    item.int_value = (int64_t)slots[i];
+                }
+                value.array->items[i] = item;
+            }
+            return value;
+        }
         for (i = 0; i < node->length; i++) {
             value.array->items[i] =
                 materialize_value(state, node->items[i]);
