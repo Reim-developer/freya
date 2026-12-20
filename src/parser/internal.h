@@ -1,0 +1,128 @@
+#ifndef FREYA_PARSER_INTERNAL_H
+#define FREYA_PARSER_INTERNAL_H
+
+#include "freya/parser.h"
+
+/* Parser internals shared by the translation units that split
+   the recursive descent parser by responsibility:
+     parser.c            statements, declarations, entry points
+     parser_expr.c       expressions, patterns, match arms
+     parser_type.c       type syntax and type arguments
+     parser_macro_decl.c macro/template/comptime declarations
+   Cursor helpers are inline here; everything else is declared
+   below with a freya_parser_ prefix so no generic names leak
+   into the static library symbol table. */
+
+/* Each nesting level recurses through the whole precedence chain
+   (parse_expr down to parse_primary), so the depth limit is also
+   a stack budget: 256 levels overflow the 1 MiB default Windows
+   stack in test_hostile, while 64 stays well inside it on every
+   platform and is far beyond hand-written nesting. */
+#define FREYA_MAX_EXPR_DEPTH 64
+
+typedef struct {
+    FreyaArena *arena;
+    const FreyaToken *tokens;
+    size_t count;
+    size_t pos;
+    FreyaDiagList *diags;
+    int failed;
+    int depth;
+    int pending_gt; /* second '>' of a '>>' split in type arguments */
+    int no_struct_literal; /* match scrutinee: { opens the arms */
+    int no_range; /* slice bounds: .. separates the bounds */
+    size_t test_count; /* internal names for test/setup/teardown */
+} Parser;
+
+static inline const FreyaToken *peek(const Parser *parser) {
+    return &parser->tokens[parser->pos];
+}
+
+static inline const FreyaToken *peek_at(const Parser *parser,
+                                        size_t ahead) {
+    size_t pos = parser->pos + ahead;
+    if (pos >= parser->count) {
+        pos = parser->count - 1;
+    }
+    return &parser->tokens[pos];
+}
+
+static inline const FreyaToken *advance(Parser *parser) {
+    const FreyaToken *token = &parser->tokens[parser->pos];
+    if (parser->pos + 1 < parser->count) {
+        parser->pos++;
+    }
+    return token;
+}
+
+static inline int check(const Parser *parser, FreyaTokenKind kind) {
+    return peek(parser)->kind == kind;
+}
+
+static inline int match(Parser *parser, FreyaTokenKind kind) {
+    if (check(parser, kind)) {
+        advance(parser);
+        return 1;
+    }
+    return 0;
+}
+
+static inline void skip_newlines(Parser *parser) {
+    while (check(parser, FREYA_TOK_NEWLINE)) {
+        advance(parser);
+    }
+}
+
+/* Diagnostics and node constructors (parser.c). */
+void freya_parser_error_at(Parser *parser, FreyaSpan span,
+                           const char *message);
+const FreyaToken *freya_parser_expect(Parser *parser,
+                                      FreyaTokenKind kind,
+                                      const char *what);
+int freya_parser_expect_gt(Parser *parser);
+FreyaExpr *freya_parser_new_expr(Parser *parser, FreyaExprKind kind,
+                                 FreyaSpan span);
+FreyaStmt *freya_parser_new_stmt(Parser *parser, FreyaStmtKind kind,
+                                 FreyaSpan span);
+FreyaType *freya_parser_new_type(Parser *parser, FreyaTypeKind kind,
+                                 FreyaSpan span);
+void freya_parser_expect_statement_end(Parser *parser);
+FreyaStmt *freya_parser_parse_stmt(Parser *parser);
+void freya_parser_parse_block(Parser *parser, FreyaVec *body);
+
+/* Expressions and patterns (parser_expr.c). */
+FreyaExpr *freya_parser_parse_expr(Parser *parser);
+FreyaExpr *freya_parser_parse_binary(Parser *parser,
+                                     int min_precedence);
+FreyaExpr *freya_parser_parse_conditional_no_range(Parser *parser);
+FreyaExpr *freya_parser_parse_postfix(Parser *parser);
+FreyaPattern *freya_parser_parse_pattern(Parser *parser);
+FreyaMatchArm freya_parser_parse_match_arm(Parser *parser,
+                                           int is_expr);
+
+/* Types (parser_type.c). */
+FreyaType *freya_parser_parse_type(Parser *parser);
+int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out);
+void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound);
+void freya_parser_parse_type_params(Parser *parser, FreyaVec *out);
+
+/* Macro, template, and comptime declarations
+   (parser_macro_decl.c). */
+const FreyaToken *freya_parser_collect_delimited(Parser *parser,
+                                           size_t *count_out,
+                                           FreyaSpan span);
+int freya_parser_at_macro_invocation(const Parser *parser);
+FreyaExpr *freya_parser_parse_macro_call_expr(Parser *parser);
+FreyaStmt *freya_parser_parse_macro_call_stmt(Parser *parser);
+void freya_parser_parse_macro_decl(Parser *parser,
+                                   FreyaProgram *program, int is_pub);
+void freya_parser_parse_template_decl(Parser *parser,
+                                      FreyaProgram *program,
+                                      int is_pub, int is_ast_macro);
+void freya_parser_parse_comptime_decl(Parser *parser,
+                                      FreyaProgram *program,
+                                      int is_pub);
+void freya_parser_parse_item_macro(Parser *parser,
+                                   FreyaProgram *program);
+
+#endif

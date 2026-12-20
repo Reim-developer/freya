@@ -104,4 +104,42 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
     const int32_t *osr_depths);
 #endif
 
+/* Integer/bool comparison classification shared by every
+   codegen, and the x86-64 condition codes for it: setcc forms
+   materialize the comparison, inverse jcc forms branch when it
+   is false. The default arm is GE in both tables. */
+static inline int freya_jit_is_int_compare(FreyaOpcode opcode) {
+    return (opcode >= FREYA_OPCODE_EQ_INT &&
+            opcode <= FREYA_OPCODE_GE_INT) ||
+           opcode == FREYA_OPCODE_EQ_BOOL ||
+           opcode == FREYA_OPCODE_NE_BOOL;
+}
+
+static inline uint8_t freya_jit_x86_compare_setcc(FreyaOpcode opcode) {
+    switch (opcode) {
+    case FREYA_OPCODE_EQ_INT:
+    case FREYA_OPCODE_EQ_BOOL: return 0x94; /* sete */
+    case FREYA_OPCODE_NE_INT:
+    case FREYA_OPCODE_NE_BOOL: return 0x95; /* setne */
+    case FREYA_OPCODE_LT_INT: return 0x9c;  /* setl */
+    case FREYA_OPCODE_LE_INT: return 0x9e;  /* setle */
+    case FREYA_OPCODE_GT_INT: return 0x9f;  /* setg */
+    default: return 0x9d;                   /* setge */
+    }
+}
+
+static inline uint8_t
+freya_jit_x86_compare_inverse_jcc(FreyaOpcode opcode) {
+    switch (opcode) {
+    case FREYA_OPCODE_EQ_INT:
+    case FREYA_OPCODE_EQ_BOOL: return 0x85; /* jne */
+    case FREYA_OPCODE_NE_INT:
+    case FREYA_OPCODE_NE_BOOL: return 0x84; /* je */
+    case FREYA_OPCODE_LT_INT: return 0x8d;  /* jge */
+    case FREYA_OPCODE_LE_INT: return 0x8f;  /* jg */
+    case FREYA_OPCODE_GT_INT: return 0x8e;  /* jle */
+    default: return 0x8c;                   /* jl, for GE */
+    }
+}
+
 #endif

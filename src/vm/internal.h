@@ -16,6 +16,25 @@ typedef struct {
     FreyaValue *writeback_value;
 } FreyaVmFrame;
 
+/* Async channel waiters for one channel: FIFO queues of owned
+   send/recv primitive futures that proved not ready. They wait
+   here, not in the run queue, so block_on rechecks only the
+   head of each direction instead of polling every waiter on
+   every turn. The queues live in the VM, never in the shared
+   channel state, so no Freya value is touched off its thread;
+   cross-thread readiness arrives through the reactor. */
+typedef struct {
+    void *channel;
+    FreyaValue *senders;
+    size_t send_head;
+    size_t send_count;
+    size_t send_capacity;
+    FreyaValue *receivers;
+    size_t recv_head;
+    size_t recv_count;
+    size_t recv_capacity;
+} FreyaChannelWaiters;
+
 typedef struct {
     FreyaArena *arena;
     const FreyaCompiledProgram *program;
@@ -84,6 +103,9 @@ typedef struct {
     size_t run_queue_count;
     size_t run_queue_capacity;
     size_t run_queue_head;
+    FreyaChannelWaiters *channel_waiters;
+    size_t channel_waiter_count;
+    size_t channel_waiter_capacity;
     int session_frame;
     FreyaValue *session_locals;
     size_t session_local_count;
@@ -177,6 +199,42 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
                                FreyaValue text);
 FreyaValue freya_vm_json_stringify(FreyaVm *vm, FreyaValue value,
                                    FreyaSpan span);
+/* Result/Option constructors: variant 0 is Ok/Some, variant 1
+   is Err/None, matching the builtin enum declarations. One
+   definition for every std/core surface; argument order is
+   (vm, enum_index, ok_or_some, payload) everywhere. */
+static inline FreyaValue freya_vm_result_value(FreyaVm *vm,
+                                               size_t enum_index,
+                                               int ok,
+                                               FreyaValue payload) {
+    return freya_value_enum(vm->program->enums[enum_index],
+                            ok ? 0 : 1, payload);
+}
+static inline FreyaValue freya_vm_option_value(FreyaVm *vm,
+                                               size_t enum_index,
+                                               int some,
+                                               FreyaValue payload) {
+    return freya_value_enum(vm->program->enums[enum_index],
+                            some ? 0 : 1, payload);
+}
+FreyaValue freya_vm_make_iterator_state(FreyaIteratorKind kind,
+                                        size_t slots);
+int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator,
+                           FreyaSpan span, FreyaValue *out);
+/* JIT tiering and OSR transfer (vm_jit_tier.c). */
+void freya_vm_unwind(FreyaVm *vm);
+FreyaJitKind freya_vm_jit_code_kind(const FreyaVm *vm,
+                                    const FreyaJitCode *code);
+void freya_vm_jit_compile_main_eagerly(FreyaVm *vm, size_t index);
+FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index,
+                                   size_t argc,
+                                   FreyaValue *closure_env,
+                                   size_t writeback_slot,
+                                   FreyaValue *writeback_value);
+void freya_vm_osr_back_edge(FreyaVm *vm, int32_t jump);
+void freya_vm_runtime_error_at(FreyaVm *vm,
+                               const FreyaCompiledFunction *function,
+                               FreyaSpan span, const char *message);
 void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                        size_t enum_index, FreyaSpan span);
 /* Controlled reflection primitives; see vm_reflect.c. Args are
@@ -292,6 +350,10 @@ int freya_vm_channel_try_send(FreyaVm *vm, FreyaValue channel,
    spurious wakeups across VMs are harmless because each loop
    rechecks its own readiness before waiting again. */
 void freya_vm_reactor_signal(void);
+/* Identity of the shared channel state behind a handle, for
+   scheduler bookkeeping. Handles copied across threads wrap the
+   same state, so identity is the state, not the handle array. */
+void *freya_vm_channel_identity(FreyaValue channel);
 void freya_vm_channel_close(FreyaValue channel);
 int freya_vm_channel_is_closed(FreyaValue channel);
 FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,

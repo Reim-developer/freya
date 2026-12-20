@@ -1,0 +1,671 @@
+#include "checker/internal.h"
+
+/* Statement checking: assignments, control flow, blocks. */
+FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
+                             FreyaType *expected);
+
+/* Checks an assignment target and returns its type. */
+static FreyaType *check_target(FreyaChecker *checker, FreyaExpr *target) {
+    FreyaExpr *root = target;
+    const FreyaCheckerSymbol *symbol;
+    while (root->kind == FREYA_EXPR_FIELD ||
+           root->kind == FREYA_EXPR_INDEX) {
+        root = root->left;
+    }
+    if (root->kind != FREYA_EXPR_NAME) {
+        freya_checker_diag(checker, target->span,
+             "the left side of an assignment must start from a variable");
+    }
+    if (root->kind == FREYA_EXPR_NAME) {
+        symbol = freya_checker_lookup_symbol(checker, root->text);
+        if (symbol != NULL && !symbol->mutable) {
+            freya_checker_diag(checker, target->span,
+                 "cannot assign to '%s' because it is immutable; "
+                 "declare it with var to allow assignment",
+                 root->text);
+        }
+    }
+    {
+        FreyaType *type = freya_checker_check_expr(checker, target, NULL);
+        FreyaExpr *step = target;
+        while (step->kind == FREYA_EXPR_FIELD ||
+               step->kind == FREYA_EXPR_INDEX) {
+            if (step->kind == FREYA_EXPR_INDEX &&
+                step->left->type != NULL &&
+                step->left->type->kind == FREYA_TYPE_STRING) {
+                freya_checker_diag(checker, step->span,
+                     "cannot assign to a string element; strings are "
+                     "immutable");
+            }
+            step = step->left;
+        }
+        return type;
+    }
+}
+
+/* Returns 1 when the block definitely returns on every path. */
+static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
+    size_t i;
+    switch (stmt->kind) {
+    case FREYA_STMT_LET:
+    case FREYA_STMT_VAR: {
+        FreyaType *actual;
+        if (stmt->bindings.count > 0) {
+            FreyaType *expected = NULL;
+            int all_named = 1;
+            for (i = 0; i < stmt->bindings.count; i++) {
+                FreyaBinding *binding =
+                    (FreyaBinding *)freya_vec_get(&stmt->bindings, i);
+                if (binding->name == NULL) {
+                    all_named = 0;
+                } else {
+                    freya_checker_validate_type(checker, binding->type, 0,
+                                                "a variable");
+                }
+            }
+            if (all_named) {
+                expected = freya_checker_make_type(
+                    checker, FREYA_TYPE_TUPLE, stmt->span);
+                for (i = 0; i < stmt->bindings.count; i++) {
+                    FreyaBinding *binding =
+                        (FreyaBinding *)freya_vec_get(&stmt->bindings, i);
+                    FREYA_VEC_PUSH(checker->arena, &expected->params,
+                                   FreyaType *, binding->type);
+                }
+            }
+            actual = freya_checker_check_expr(checker, stmt->expr, expected);
+            if (actual->kind != FREYA_TYPE_TUPLE &&
+                actual->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, stmt->expr->span,
+                    "destructuring requires a tuple value, found %s",
+                    freya_type_name(actual, name_buffer,
+                                    sizeof name_buffer));
+            } else if (actual->kind == FREYA_TYPE_TUPLE &&
+                       actual->params.count != stmt->bindings.count) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, stmt->span,
+                    "destructuring %zu binding(s) from a tuple of %zu "
+                    "element(s) (%s): arity mismatch",
+                    stmt->bindings.count, actual->params.count,
+                    freya_type_name(actual, name_buffer,
+                                    sizeof name_buffer));
+            }
+            for (i = 0; i < stmt->bindings.count; i++) {
+                FreyaBinding *binding =
+                    (FreyaBinding *)freya_vec_get(&stmt->bindings, i);
+                if (binding->name == NULL) {
+                    continue;
+                }
+                if (actual->kind == FREYA_TYPE_TUPLE &&
+                    i < actual->params.count) {
+                    freya_checker_expect_type(
+                        checker, binding->span, binding->type,
+                        *(FreyaType **)freya_vec_get(&actual->params, i),
+                        "destructured element type mismatch");
+                }
+                freya_checker_declare_symbol_flag(
+                    checker, binding->name, binding->type,
+                    stmt->kind == FREYA_STMT_VAR, binding->span,
+                    &binding->is_captured);
+            }
+            return 0;
+        }
+        int recursive = stmt->kind == FREYA_STMT_VAR &&
+                        stmt->expr->kind == FREYA_EXPR_LAMBDA;
+        freya_checker_validate_type(checker, stmt->declared, 0, "a variable");
+        if (recursive) {
+            freya_checker_declare_symbol_flag(
+                checker, stmt->name, stmt->declared, 1, stmt->span,
+                &stmt->is_captured);
+        }
+        actual = freya_checker_check_expr(checker, stmt->expr, stmt->declared);
+        freya_checker_expect_type(checker, stmt->expr->span, stmt->declared, actual,
+                    "initializer type mismatch");
+        if (!recursive) {
+            freya_checker_declare_symbol_flag(
+                checker, stmt->name, stmt->declared,
+                stmt->kind == FREYA_STMT_VAR, stmt->span, &stmt->is_captured);
+        }
+        return 0;
+    }
+    case FREYA_STMT_ASSIGN: {
+        FreyaType *target_type = NULL;
+        FreyaType *actual;
+        int target_checked = 0;
+        if (stmt->target->kind == FREYA_EXPR_FIELD &&
+            stmt->target->text != NULL) {
+            /* Field and property assignment share one receiver
+               check. A property assignment desugars to the setter
+               method call; compound assignment to a property is
+               rejected explicitly rather than read-modify-write
+               through getter and setter. */
+            FreyaType *base = freya_checker_check_expr(
+                checker, stmt->target->left, NULL);
+            if (base->kind == FREYA_TYPE_STRUCT) {
+                const FreyaStructDecl *decl =
+                    freya_checker_find_struct(checker,
+                                              base->struct_name);
+                const FreyaStructField *field = NULL;
+                size_t f;
+                if (decl != NULL) {
+                    for (f = 0; f < decl->fields.count; f++) {
+                        const FreyaStructField *candidate =
+                            (const FreyaStructField *)freya_vec_get(
+                                &decl->fields, f);
+                        if (strcmp(candidate->name,
+                                   stmt->target->text) == 0) {
+                            field = candidate;
+                        }
+                    }
+                }
+                if (decl != NULL && field != NULL) {
+                    FreyaExpr *root = stmt->target;
+                    if (decl->is_class &&
+                        !freya_checker_member_accessible(
+                            checker, decl->name, field->is_pub)) {
+                        freya_checker_diag_private_member(
+                            checker, stmt->target->span, "field",
+                            decl->name, field->name);
+                    }
+                    while (root->kind == FREYA_EXPR_FIELD ||
+                           root->kind == FREYA_EXPR_INDEX) {
+                        root = root->left;
+                    }
+                    if (root->kind != FREYA_EXPR_NAME) {
+                        freya_checker_diag(
+                            checker, stmt->target->span,
+                            "the left side of an assignment must "
+                            "start from a variable");
+                    } else {
+                        const FreyaCheckerSymbol *symbol =
+                            freya_checker_lookup_symbol(checker,
+                                                        root->text);
+                        if (symbol != NULL && !symbol->mutable) {
+                            freya_checker_diag(
+                                checker, stmt->target->span,
+                                "cannot assign to '%s' because it "
+                                "is immutable; declare it with var "
+                                "to allow assignment",
+                                root->text);
+                        }
+                    }
+                    target_type = field->type;
+                    if (decl->type_params.count > 0 &&
+                        base->type_args.count ==
+                            decl->type_params.count) {
+                        target_type = freya_checker_substitute_type(
+                            checker, target_type, &decl->type_params,
+                            &base->type_args);
+                    }
+                    stmt->target->type = target_type;
+                    target_checked = 1;
+                } else if (decl != NULL && decl->is_class) {
+                    FreyaMethodMatch getter;
+                    FreyaMethodMatch setter;
+                    char setter_name[256];
+                    int has_getter = freya_checker_find_method(
+                                         checker, base,
+                                         stmt->target->text,
+                                         &getter) &&
+                                     getter.method->is_property &&
+                                     !getter.method->is_property_setter;
+                    snprintf(setter_name, sizeof setter_name,
+                             "$set$%s", stmt->target->text);
+                    {
+                        int has_setter = freya_checker_find_method(
+                                             checker, base,
+                                             setter_name, &setter) &&
+                                         setter.method
+                                             ->is_property_setter;
+                        if (has_getter || has_setter) {
+                            if (stmt->is_compound) {
+                                freya_checker_diag(
+                                    checker, stmt->span,
+                                    "compound assignment to property "
+                                    "'%s' is not supported; write "
+                                    "the explicit assignment through "
+                                    "the getter and setter",
+                                    stmt->target->text);
+                                freya_checker_check_expr(
+                                    checker, stmt->expr, NULL);
+                                return 0;
+                            }
+                            if (!has_setter) {
+                                freya_checker_diag(
+                                    checker, stmt->span,
+                                    "property '%s' of class '%s' "
+                                    "is read-only; it declares a "
+                                    "getter but no setter",
+                                    stmt->target->text, decl->name);
+                                freya_checker_check_expr(
+                                    checker, stmt->expr, NULL);
+                                return 0;
+                            }
+                            {
+                                FreyaExpr *call = (FreyaExpr *)
+                                    freya_arena_alloc(
+                                        checker->arena, sizeof *call);
+                                size_t k;
+                                memset(call, 0, sizeof *call);
+                                call->kind = FREYA_EXPR_METHOD_CALL;
+                                call->span = stmt->span;
+                                call->text = freya_arena_strdup(
+                                    checker->arena, setter_name);
+                                call->left = stmt->target->left;
+                                freya_vec_init(&call->args,
+                                               sizeof(FreyaExpr *));
+                                freya_vec_init(&call->fields,
+                                               sizeof(FreyaFieldInit));
+                                freya_vec_init(&call->type_args,
+                                               sizeof(FreyaType *));
+                                freya_vec_init(&call->arms,
+                                               sizeof(FreyaMatchArm));
+                                freya_vec_init(&call->captures,
+                                               sizeof(FreyaCapture));
+                                freya_vec_init(&call->arg_names,
+                                               sizeof(const char *));
+                                freya_vec_init(&call->interp_parts,
+                                               sizeof(FreyaInterpPart));
+                                freya_vec_init(
+                                    &call->dyn_vtable,
+                                    sizeof(FreyaDynVtableEntry));
+                                call->core_method = -1;
+                                call->variant_index = (size_t)-1;
+                                FREYA_VEC_PUSH(checker->arena,
+                                               &call->args,
+                                               FreyaExpr *,
+                                               stmt->expr);
+                                FREYA_VEC_PUSH(checker->arena,
+                                               &call->arg_names,
+                                               const char *, NULL);
+                                for (k = 0;
+                                     k < base->type_args.count; k++) {
+                                    FREYA_VEC_PUSH(
+                                        checker->arena,
+                                        &call->type_args, FreyaType *,
+                                        *(FreyaType **)freya_vec_get(
+                                            &base->type_args, k));
+                                }
+                                stmt->kind = FREYA_STMT_EXPR;
+                                stmt->expr = call;
+                                stmt->target = NULL;
+                                freya_checker_check_method_call_receiver(
+                                    checker, call, base);
+                                call->type =
+                                    freya_checker_make_type(
+                                        checker, FREYA_TYPE_VOID,
+                                        stmt->span);
+                                return 0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (!target_checked) {
+            target_type = check_target(checker, stmt->target);
+        }
+        if (stmt->is_compound) {
+            /* ++/-- on a float target steps by 1.0. */
+            if ((stmt->op == FREYA_OP_ADD || stmt->op == FREYA_OP_SUB) &&
+                stmt->expr->kind == FREYA_EXPR_INT &&
+                stmt->expr->int_value == 1 &&
+                freya_kind_is_numeric(target_type->kind) &&
+                target_type->kind != FREYA_TYPE_INT) {
+                if (freya_kind_is_float(target_type->kind)) {
+                    stmt->expr->kind = FREYA_EXPR_FLOAT;
+                    stmt->expr->float_value = 1.0;
+                }
+                stmt->expr->literal_kind = target_type->kind;
+                stmt->expr->uint_value = 1;
+            }
+            actual = freya_checker_check_expr(checker, stmt->expr, NULL);
+            {
+                const char *trait_name = NULL;
+                const char *method_name = NULL;
+                FreyaTraitMethodMatch tmatch;
+                if ((target_type->kind == FREYA_TYPE_STRUCT ||
+                     target_type->kind == FREYA_TYPE_ENUM ||
+                     target_type->kind == FREYA_TYPE_PARAM) &&
+                    freya_type_equal(target_type, actual) &&
+                    freya_checker_operator_trait(stmt->op, &trait_name,
+                                                 &method_name) &&
+                    freya_checker_find_trait_method_in(
+                        checker, target_type, trait_name, method_name,
+                        &tmatch)) {
+                    stmt->trait_name = trait_name;
+                    if (tmatch.impl != NULL) {
+                        char receiver_name[512];
+                        char buffer[768];
+                        freya_type_mangled_name(tmatch.impl->receiver,
+                                                receiver_name,
+                                                sizeof receiver_name);
+                        snprintf(buffer, sizeof buffer, "%s.%s.%s",
+                                 receiver_name, trait_name,
+                                 method_name);
+                        stmt->resolved_name = freya_arena_strdup(
+                            checker->arena, buffer);
+                        stmt->type_args.count = 0;
+                        if (tmatch.impl->type_params.count > 0) {
+                            size_t k;
+                            for (k = 0;
+                                 k < target_type->type_args.count; k++) {
+                                FREYA_VEC_PUSH(
+                                    checker->arena, &stmt->type_args,
+                                    FreyaType *,
+                                    *(FreyaType **)freya_vec_get(
+                                        &target_type->type_args, k));
+                            }
+                        }
+                    }
+                } else {
+                    FreyaType *combined =
+                        freya_checker_binary_result_type(
+                            checker, stmt->op, target_type, actual,
+                            stmt->span);
+                    freya_checker_expect_type(
+                        checker, stmt->span, target_type, combined,
+                        "compound assignment type mismatch");
+                }
+            }
+        } else {
+            actual = freya_checker_check_expr(checker, stmt->expr, target_type);
+            freya_checker_expect_type(checker, stmt->expr->span, target_type, actual,
+                        "assignment type mismatch");
+        }
+        return 0;
+    }
+    case FREYA_STMT_MATCH: {
+        FreyaType *scrutinee = freya_checker_check_expr(checker, stmt->expr, NULL);
+        int all_return = 0;
+        freya_checker_check_match_arms(checker, scrutinee, &stmt->arms, NULL, 0,
+                         stmt->span, &all_return);
+        return all_return;
+    }
+    case FREYA_STMT_EXPR:
+        freya_checker_check_expr(checker, stmt->expr, NULL);
+        /* std.exit diverges: the path never falls through. */
+        return stmt->expr->kind == FREYA_EXPR_CALL &&
+               stmt->expr->std_id == FREYA_STD_EXIT;
+    case FREYA_STMT_IF: {
+        int all_return = 1;
+        int has_else = 0;
+        for (i = 0; i < stmt->branches.count; i++) {
+            FreyaBranch *branch =
+                (FreyaBranch *)freya_vec_get(&stmt->branches, i);
+            size_t mark;
+            int branch_returns;
+            if (branch->condition != NULL) {
+                FreyaType *condition =
+                    freya_checker_check_expr(checker, branch->condition, NULL);
+                if (condition->kind != FREYA_TYPE_BOOL &&
+                    condition->kind != FREYA_TYPE_ERROR) {
+                    freya_checker_diag(checker, branch->condition->span,
+                         "if condition must be bool");
+                }
+            } else {
+                has_else = 1;
+            }
+            mark = freya_checker_scope_enter(checker);
+            branch_returns = freya_checker_check_block(checker, &branch->body);
+            freya_checker_scope_leave(checker, mark);
+            if (!branch_returns) {
+                all_return = 0;
+            }
+        }
+        return has_else && all_return;
+    }
+    case FREYA_STMT_WHILE: {
+        FreyaType *condition = freya_checker_check_expr(checker, stmt->expr, NULL);
+        size_t mark;
+        if (condition->kind != FREYA_TYPE_BOOL &&
+            condition->kind != FREYA_TYPE_ERROR) {
+            freya_checker_diag(checker, stmt->expr->span,
+                 "while condition must be bool");
+        }
+        mark = freya_checker_scope_enter(checker);
+        checker->loop_depth++;
+        freya_checker_check_block(checker, &stmt->body);
+        checker->loop_depth--;
+        freya_checker_scope_leave(checker, mark);
+        return 0;
+    }
+    case FREYA_STMT_FOR: {
+        FreyaType *iterable;
+        FreyaType *elem = NULL;
+        size_t mark;
+        freya_checker_validate_type(checker, stmt->declared, 0, "a loop variable");
+        iterable = freya_checker_check_expr(checker, stmt->expr, NULL);
+        stmt->iterable_kind = FREYA_ITERABLE_NONE;
+        if (iterable->kind == FREYA_TYPE_ARRAY) {
+            stmt->iterable_kind = FREYA_ITERABLE_ARRAY;
+            elem = iterable->elem;
+        } else if (iterable->kind == FREYA_TYPE_STRING) {
+            stmt->iterable_kind = FREYA_ITERABLE_STRING;
+            elem = freya_checker_make_type(checker, FREYA_TYPE_CHAR, stmt->span);
+        } else if (iterable->kind == FREYA_TYPE_MAP &&
+                   iterable->type_args.count == 2) {
+            FreyaType *tuple = freya_checker_make_type(
+                checker, FREYA_TYPE_TUPLE, stmt->span);
+            stmt->iterable_kind = FREYA_ITERABLE_ARRAY;
+            FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                           *(FreyaType **)freya_vec_get(
+                               &iterable->type_args, 0));
+            FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                           *(FreyaType **)freya_vec_get(
+                               &iterable->type_args, 1));
+            elem = tuple;
+        } else if (iterable->kind == FREYA_TYPE_SET &&
+                   iterable->type_args.count == 1) {
+            stmt->iterable_kind = FREYA_ITERABLE_ARRAY;
+            elem = *(FreyaType **)freya_vec_get(&iterable->type_args,
+                                                0);
+        } else if (iterable->kind == FREYA_TYPE_RANGE) {
+            stmt->iterable_kind = FREYA_ITERABLE_RANGE;
+            elem = freya_checker_make_type(checker, FREYA_TYPE_INT, stmt->span);
+        } else if (iterable->kind == FREYA_TYPE_ITERATOR) {
+            stmt->iterable_kind = FREYA_ITERABLE_ADAPTER;
+            elem = iterable->elem;
+        } else if (iterable->kind == FREYA_TYPE_DYN &&
+                   freya_checker_dyn_iterator_elem(
+                       checker, iterable, &elem, &stmt->dyn_slot)) {
+            stmt->iterable_kind = FREYA_ITERABLE_DYN;
+            if (stmt->expr->kind == FREYA_EXPR_NAME) {
+                const FreyaCheckerSymbol *symbol =
+                    freya_checker_lookup_symbol(checker,
+                                                stmt->expr->text);
+                if (symbol != NULL && !symbol->mutable) {
+                    freya_checker_diag(
+                        checker, stmt->expr->span,
+                        "iterator '%s' is immutable but its next "
+                        "method takes var self; declare it with var",
+                        stmt->expr->text);
+                }
+            }
+        } else if (iterable->kind == FREYA_TYPE_STRUCT ||
+                   iterable->kind == FREYA_TYPE_ENUM ||
+                   iterable->kind == FREYA_TYPE_PARAM) {
+            FreyaTraitMethodMatch tmatch;
+            if (!freya_checker_find_trait_method_in(
+                    checker, iterable, "Iterator", "next", &tmatch)) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, stmt->expr->span,
+                    "type %s is not iterable: it has no impl of "
+                    "trait Iterator<Item>%s",
+                    freya_type_name(iterable, name_buffer,
+                                    sizeof name_buffer),
+                    iterable->kind == FREYA_TYPE_PARAM
+                        ? "; add an Iterator<Item> bound"
+                        : "");
+            } else {
+                stmt->iterable_kind = FREYA_ITERABLE_USER;
+                stmt->trait_name = "Iterator";
+                if (tmatch.trait_args.count == 1) {
+                    elem = *(FreyaType **)freya_vec_get(
+                        &tmatch.trait_args, 0);
+                }
+                if (tmatch.impl != NULL) {
+                    char receiver_name[512];
+                    char buffer[768];
+                    freya_type_mangled_name(tmatch.impl->receiver,
+                                            receiver_name,
+                                            sizeof receiver_name);
+                    snprintf(buffer, sizeof buffer,
+                             "%s.Iterator.next", receiver_name);
+                    stmt->resolved_name =
+                        freya_arena_strdup(checker->arena, buffer);
+                    stmt->type_args.count = 0;
+                    if (tmatch.impl->type_params.count > 0) {
+                        size_t k;
+                        for (k = 0; k < iterable->type_args.count; k++) {
+                            FREYA_VEC_PUSH(
+                                checker->arena, &stmt->type_args,
+                                FreyaType *,
+                                *(FreyaType **)freya_vec_get(
+                                    &iterable->type_args, k));
+                        }
+                        freya_checker_check_bounds(
+                            checker, &tmatch.impl->type_params,
+                            &stmt->type_args, stmt->expr->span,
+                            receiver_name);
+                    }
+                }
+                /* next takes var self: a named iterator must be
+                   mutable so it advances in place; a temporary is
+                   owned by the loop. */
+                if (stmt->expr->kind == FREYA_EXPR_NAME) {
+                    const FreyaCheckerSymbol *symbol =
+                        freya_checker_lookup_symbol(checker,
+                                                    stmt->expr->text);
+                    if (symbol != NULL && !symbol->mutable) {
+                        freya_checker_diag(
+                            checker, stmt->expr->span,
+                            "iterator '%s' is immutable but its next "
+                            "method takes var self; declare it with var",
+                            stmt->expr->text);
+                    }
+                }
+            }
+        } else if (iterable->kind != FREYA_TYPE_ERROR) {
+            char name_buffer[160];
+            freya_checker_diag(checker, stmt->expr->span,
+                 "for loop requires an array, string, range, "
+                 "Iterator<T>, or iterator value, found %s",
+                 freya_type_name(iterable, name_buffer,
+                                 sizeof name_buffer));
+        }
+        if (elem != NULL) {
+            freya_checker_expect_type(checker, stmt->declared->span, elem,
+                        stmt->declared, "loop variable type mismatch");
+        }
+        mark = freya_checker_scope_enter(checker);
+        freya_checker_declare_symbol(checker, stmt->name, stmt->declared, 0, stmt->span);
+        checker->loop_depth++;
+        freya_checker_check_block(checker, &stmt->body);
+        checker->loop_depth--;
+        freya_checker_scope_leave(checker, mark);
+        return 0;
+    }
+    case FREYA_STMT_BREAK:
+        if (checker->loop_depth == 0) {
+            freya_checker_diag(checker, stmt->span, "break outside a loop");
+        }
+        return 0;
+    case FREYA_STMT_CONTINUE:
+        if (checker->loop_depth == 0) {
+            freya_checker_diag(checker, stmt->span, "continue outside a loop");
+        }
+        return 0;
+    case FREYA_STMT_MACRO_CALL:
+        freya_checker_diag(checker, stmt->span,
+                           "macro invocation was not expanded");
+        return 0;
+    case FREYA_STMT_YIELD:
+        if (checker->yield_type == NULL) {
+            freya_checker_diag(
+                checker, stmt->span,
+                "yield outside a generator function or generator "
+                "lambda; declare it with 'generator function' (or "
+                "'generator fn') returning Iterator<T>");
+            freya_checker_check_expr(checker, stmt->expr, NULL);
+        } else {
+            FreyaType *actual = freya_checker_check_expr(
+                checker, stmt->expr, checker->yield_type);
+            freya_checker_expect_type(checker, stmt->expr->span,
+                                      checker->yield_type, actual,
+                                      "yield type mismatch");
+        }
+        return 0;
+    case FREYA_STMT_RETURN:
+        if (checker->current_is_constructor) {
+            /* The synthesized epilogue returns self; a written
+               return would either duplicate it or replace the
+               constructed value. Bare return is also rejected so
+               the body reads as initialization only. The
+               synthesized return is checked with the flag cleared
+               by check_function_body marking: see below. */
+            freya_checker_diag(
+                checker, stmt->span,
+                "a constructor body must not return; it initializes "
+                "self, which is returned implicitly");
+            if (stmt->expr != NULL) {
+                freya_checker_check_expr(checker, stmt->expr, NULL);
+            }
+            return 1;
+        }
+        if (checker->yield_type != NULL) {
+            /* Generator: bare return ends iteration; a value is
+               produced with yield, never returned. */
+            if (stmt->expr != NULL) {
+                freya_checker_diag(
+                    checker, stmt->span,
+                    "a generator cannot return a value; use 'yield "
+                    "value' to produce elements and bare 'return' to "
+                    "end iteration");
+                freya_checker_check_expr(checker, stmt->expr, NULL);
+            }
+            return 1;
+        }
+        if (checker->return_type->kind == FREYA_TYPE_VOID) {
+            if (stmt->expr != NULL) {
+                freya_checker_diag(checker, stmt->span,
+                     "function '%s' returns void and cannot return a value",
+                     checker->function_name);
+                freya_checker_check_expr(checker, stmt->expr, NULL);
+            }
+        } else {
+            if (stmt->expr == NULL) {
+                char name_buffer[160];
+                freya_checker_diag(checker, stmt->span,
+                     "function '%s' must return a value of type %s",
+                     checker->function_name,
+                     freya_type_name(checker->return_type, name_buffer,
+                                     sizeof name_buffer));
+            } else {
+                FreyaType *actual =
+                    freya_checker_check_expr(checker, stmt->expr, checker->return_type);
+                freya_checker_expect_type(checker, stmt->expr->span, checker->return_type,
+                            actual, "return type mismatch");
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+
+int freya_checker_check_block(FreyaChecker *checker, FreyaVec *body) {
+    int definitely_returns = 0;
+    size_t i;
+    for (i = 0; i < body->count; i++) {
+        FreyaStmt *stmt = *(FreyaStmt **)freya_vec_get(body, i);
+        if (check_stmt(checker, stmt)) {
+            definitely_returns = 1;
+        }
+    }
+    return definitely_returns;
+}
+

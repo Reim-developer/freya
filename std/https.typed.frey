@@ -1,0 +1,31 @@
+// Typed surface for the native HTTPS client.
+//
+// The standard library follows the Python hybrid model:
+// algorithms and high-level API live in Freya, while the TLS
+// hot path is native C (mbedTLS) exposed through a typed stub
+// like this one. Certificate verification is always required;
+// there is no insecure mode. Import with:
+// import "std/https.typed.frey" as https
+
+// GET an https:// URL, verified against the system root store
+// (or the file named by SSL_CERT_FILE when set).
+pub function get(url: string) -> Result<string, string>:
+	return std.https_get(url)
+end
+
+// GET an https:// URL, verified against an explicit CA bundle
+// in PEM form, for private PKI and local test servers.
+pub function get_ca(url: string, ca_pem: string) -> Result<string, string>:
+	return std.https_get_ca(url, ca_pem)
+end
+
+// Async form of get: the fetch runs off the event loop and the
+// future completes with the same Result.
+pub async function get_async(url: string) -> Future<Result<string, string>>:
+	return await std.async_https_get(url)
+end
+
+// Async form of get_ca.
+pub async function get_ca_async(url: string, ca_pem: string) -> Future<Result<string, string>>:
+	return await std.async_https_get_ca(url, ca_pem)
+end

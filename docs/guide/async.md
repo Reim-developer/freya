@@ -50,10 +50,15 @@ the caller behind other runnable tasks. Timers
 `false` when the channel closed before the send landed), and
 file reads and writes (`std.async_read_file(path)`, completing
 with `Result<string, string>`; `std.async_write_file(path,
-text)`, completing with `Result<int, string>`, the byte count)
-are the readiness sources. The loop parks on a reactor
+text)`, completing with `Result<int, string>`, the byte count),
+and HTTPS fetches (`std.async_https_get(url)` and
+`std.async_https_get_ca(url, ca_pem)`, completing with
+`Result<string, string>`; see
+[HTTP and HTTPS](../stdlib/https.md)) are the readiness
+sources. File and HTTPS work runs on a worker thread, so the
+loop never blocks on it. The loop parks on a reactor
 condition until a readiness signal or the nearest timer
-deadline; channel and file completion signal it, so waiting
+deadline; channel, file, and HTTPS completion signal it, so waiting
 costs no polling. Async lambdas use the same form:
 `async fn(x: int) -> Future<int>: ... end`.
 

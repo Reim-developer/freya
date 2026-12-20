@@ -113,13 +113,6 @@ static int int_compare_cond(FreyaOpcode opcode) {
     }
 }
 
-static int is_int_compare(FreyaOpcode opcode) {
-    return (opcode >= FREYA_OPCODE_EQ_INT &&
-            opcode <= FREYA_OPCODE_GE_INT) ||
-           opcode == FREYA_OPCODE_EQ_BOOL ||
-           opcode == FREYA_OPCODE_NE_BOOL;
-}
-
 /* Branch to a bytecode target when the condition is false. */
 static void emit_branch_if_false(Gen *gen, int cond, size_t target) {
     size_t over_pos = freya_a64_b_cond(gen, cond);
@@ -154,7 +147,7 @@ static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
         return 0;
     }
     opcode = (FreyaOpcode)chunk->code[*ip];
-    if (is_int_compare(opcode) &&
+    if (freya_jit_is_int_compare(opcode) &&
         ((constant.kind == FREYA_TYPE_BOOL) ==
          (opcode == FREYA_OPCODE_EQ_BOOL ||
           opcode == FREYA_OPCODE_NE_BOOL))) {

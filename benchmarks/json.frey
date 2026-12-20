@@ -1,0 +1,27 @@
+// JSON workload: parse and stringify a generated array of
+// objects, the shape of a typical API response. Prints a
+// checksum of the round-tripped lengths.
+function main() -> void:
+	var parts: string[] = []
+	var i: int = 0
+	while i < 1000:
+		parts.push("{{\"id\": {i}, \"name\": \"item-{i}\", \"price\": {i}.5, \"tags\": [\"a\", \"b\"], \"active\": true}")
+		i = i + 1
+	end
+	let payload: string = "[" + parts.join(",") + "]"
+	var total: int = 0
+	var round: int = 0
+	while round < 30:
+		match std.json_parse(payload):
+			Ok(value):
+				total = total + len(std.json_stringify(value))
+			end
+			Err(message):
+				print(message)
+				return
+			end
+		end
+		round = round + 1
+	end
+	print(total)
+end

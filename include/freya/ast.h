@@ -210,7 +210,13 @@ typedef enum {
     FREYA_STD_TCP_CLOSE,
     FREYA_STD_HTTP_GET,
     FREYA_STD_STRING_REVERSE,
-    FREYA_STD_STRING_COUNT
+    FREYA_STD_STRING_COUNT,
+    /* HTTPS client (vm_net.c). Appended after the original ids
+       so existing bytecode keeps its std id numbering. */
+    FREYA_STD_HTTPS_GET,
+    FREYA_STD_HTTPS_GET_CA,
+    FREYA_STD_ASYNC_HTTPS_GET,
+    FREYA_STD_ASYNC_HTTPS_GET_CA
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of

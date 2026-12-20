@@ -53,16 +53,20 @@ accepted for std functions.
 | `std.fs_read_dir(path)` | `Result<string[], string>` | Entry names, excluding dot entries. |
 | `std.env_set(name, value)` | `void` | Sets an environment variable for this process. |
 | `std.process_run(command)` | `Result<int, string>` | Runs a shell command; `Ok` is the system status. |
-| `std.crypto_sha256(text)` | `string` | SHA-256 digest as lowercase hex. |
+| `std.crypto_sha256(text)` | `string` | SHA-256 digest as lowercase hex, computed by mbedTLS. |
 | `std.crypto_hmac_sha256(key, text)` | `string` | HMAC-SHA-256 as lowercase hex. |
-| `std.random_bytes(count)` | `string` | Cryptographic random bytes as lowercase hex, from the OS source where available. |
+| `std.random_bytes(count)` | `string` | Cryptographic random bytes as lowercase hex, from the mbedTLS entropy source. Failure is a runtime error, never a seeded-PRNG fallback. |
 | `std.tcp_connect(host, port)` | `Result<int, string>` | TCP connection; `Ok` is a socket handle. |
 | `std.tcp_listen(port)` | `Result<int, string>` | Listening socket handle on all interfaces. |
 | `std.tcp_accept(listener)` | `Result<int, string>` | Next connection handle; blocks. |
 | `std.tcp_read(socket, max)` | `Result<string, string>` | Up to `max` bytes; empty at end of stream. |
 | `std.tcp_write(socket, text)` | `Result<int, string>` | Bytes sent. |
 | `std.tcp_close(socket)` | `void` | Closes a socket handle; closing twice is a no-op. |
-| `std.http_get(url)` | `Result<string, string>` | HTTP/1.1 GET body for an `http://` URL. HTTPS needs a TLS library through the FFI; the error says so. |
+| `std.http_get(url)` | `Result<string, string>` | HTTP/1.1 GET body for an `http://` or `https://` URL. |
+| `std.https_get(url)` | `Result<string, string>` | GET an `https://` URL with certificate verification always required, against the system root store or `SSL_CERT_FILE`. See [HTTP and HTTPS](https.md). |
+| `std.https_get_ca(url, ca_pem)` | `Result<string, string>` | Like `std.https_get`, verified against an explicit CA bundle in PEM form. |
+| `std.async_https_get(url)` | `Future<Result<string, string>>` | Async `std.https_get`; the fetch runs off the event loop. |
+| `std.async_https_get_ca(url, ca_pem)` | `Future<Result<string, string>>` | Async `std.https_get_ca`. |
 
 Random is xorshift64* with a fixed default seed: an unseeded
 program draws the same sequence on every run, and

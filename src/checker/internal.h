@@ -98,6 +98,10 @@ size_t freya_checker_scope_enter(FreyaChecker *checker);
 void freya_checker_scope_leave(FreyaChecker *checker, size_t mark);
 FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
                                     FreyaType *expected);
+FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
+                                    FreyaType *expected);
+FreyaType *freya_checker_check_method_call(FreyaChecker *checker,
+                                           FreyaExpr *expr);
 int freya_checker_check_block(FreyaChecker *checker, FreyaVec *body);
 FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
                                             FreyaType *left,

@@ -6,7 +6,8 @@
  * Freya string is; the kernel never reads outside data[0..length).
  *
  * ABI: System V AMD64 (Linux, macOS). rdi = data, rsi = length,
- * rax = count. Only caller-saved registers (rax, rcx, rdx, xmm0-3)
+ * rax = count. Only caller-saved registers (rax, rcx, rdx, r8,
+ * xmm0-3)
  * are touched; no stack use, no calls. SSE2 only, which is part of
  * the x86-64 baseline; the bit count is a SWAR sequence because
  * POPCNT is not.

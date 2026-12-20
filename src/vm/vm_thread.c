@@ -671,6 +671,10 @@ static ChannelState *channel_of(FreyaValue channel) {
     return (ChannelState *)freya_value_as_ptr(channel.array->items[0]);
 }
 
+void *freya_vm_channel_identity(FreyaValue channel) {
+    return (void *)channel_of(channel);
+}
+
 int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
                           FreyaValue value, FreyaSpan span) {
     ChannelState *state = channel_of(channel);
@@ -792,12 +796,6 @@ static Serial *channel_pop(ChannelState *state, int blocking,
     return node;
 }
 
-static FreyaValue option_value(FreyaVm *vm, size_t enum_index,
-                               FreyaValue payload, int some) {
-    return freya_value_enum(vm->program->enums[enum_index],
-                            some ? 0 : 1, payload);
-}
-
 FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
                                  size_t enum_index, int blocking,
                                  FreyaSpan span) {
@@ -806,12 +804,12 @@ FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
     (void)span;
     node = channel_pop(channel_of(channel), blocking, &closed);
     if (node == NULL) {
-        return option_value(vm, enum_index, freya_value_void(), 0);
+        return freya_vm_option_value(vm, enum_index, 0, freya_value_void());
     }
     {
         FreyaValue value = materialize_root(node);
         /* Channel refs moved into the materialized value. */
-        FreyaValue result = option_value(vm, enum_index, value, 1);
+        FreyaValue result = freya_vm_option_value(vm, enum_index, 1, value);
         /* Clear native refs in the tree before freeing it. */
         serial_clear_native(node);
         serial_free(node);

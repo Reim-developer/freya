@@ -46,6 +46,7 @@
 - [std/result](stdlib/result.md)
 - [std/iter](stdlib/iter.md)
 - [std/json](stdlib/json.md)
+- [HTTP and HTTPS](stdlib/https.md)
 - [std/reflect](stdlib/reflect.md)
 - [std/path](stdlib/path.md)
 - [std/random](stdlib/random.md)
@@ -61,3 +62,4 @@
 - [Native testing](advanced/testing.md)
 - [Bytecode reference](advanced/bytecode.md)
 - [Baseline JIT](advanced/jit.md)
+- [Benchmarks](advanced/benchmarks.md)
