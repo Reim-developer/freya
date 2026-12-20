@@ -1294,7 +1294,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_RANDOM_BYTES: {
         int64_t count = args[0].int_value;
         unsigned char *bytes;
-        size_t i;
+        size_t k;
         if (count < 0 || count > 1048576) {
             freya_vm_runtime_error(
                 vm, span,
@@ -1314,8 +1314,8 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                 }
             }
             if (source == NULL) {
-                for (i = 0; i < (size_t)count; i++) {
-                    bytes[i] = (unsigned char)random_next(vm);
+                for (k = 0; i < (size_t)count; i++) {
+                    bytes[k] = (unsigned char)random_next(vm);
                 }
             }
         }
