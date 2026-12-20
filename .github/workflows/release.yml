@@ -88,10 +88,10 @@ jobs:
           "$bin" run examples/hello.frey
           "$bin" run examples/fib.frey
           "$bin" run examples/generators.frey
-          tar -czf bazel-bin/dist.tar.gz -C "$work" "$root"
+          tar -czf "freya-${{ matrix.slug }}.tar.gz" -C "$work" "$root"
       - name: Name artifact
         shell: bash
-        run: cp bazel-bin/dist.tar.gz "freya-${{ matrix.slug }}.tar.gz"
+        run: if [ ! -f "freya-${{ matrix.slug }}.tar.gz" ]; then cp bazel-bin/dist.tar.gz "freya-${{ matrix.slug }}.tar.gz"; fi
       - uses: actions/upload-artifact@v7
         with:
           name: freya-${{ matrix.slug }}
@@ -115,7 +115,7 @@ jobs:
               packaging/macos/build-pkg.sh "$root" "$version" .
               ;;
             windows-*)
-              dotnet tool install --global wix || true
+              dotnet tool install --global wix --version 5.0.2 || true
               export PATH="$PATH:$HOME/.dotnet/tools"
               wix build packaging/windows/freya.wxs \
                 -d Version="$version" -d DistRoot="$root" \
