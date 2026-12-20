@@ -2122,7 +2122,8 @@ static int evaluate_macro(FreyaArena *arena,
                                         function_index, call_args,
                                         param_count, &result);
         eval_depth--;
-        call_args = NULL; /* consumed by the VM */
+        free(call_args); /* values consumed by the VM */
+        call_args = NULL;
         if (status != 0) {
             if (scratch.items.count > 0) {
                 const FreyaDiag *diag = (const FreyaDiag *)
