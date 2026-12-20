@@ -1,0 +1,248 @@
+#include "test_util.h"
+#include "unity.h"
+
+void setUp(void) {}
+void tearDown(void) {}
+
+static void expect_output(const char *source, const char *output) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(output, result.output);
+}
+
+static void expect_error(const char *source, const char *needle) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.diagnostics, needle),
+                                 result.diagnostics);
+}
+
+static void test_spawn_join_value(void) {
+    expect_output(
+        "function main() -> void:\n"
+        "\tlet handle: JoinHandle<int> = std.thread_spawn("
+        "fn() -> int:\n"
+        "\t\treturn 40 + 2\n"
+        "\tend)\n"
+        "\tmatch handle.join():\n"
+        "\t\tOk(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tErr(e):\n"
+        "\t\t\tprint(e)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "42\n");
+}
+
+static void test_thread_error_is_value(void) {
+    expect_output(
+        "function main() -> void:\n"
+        "\tlet handle: JoinHandle<int> = std.thread_spawn("
+        "fn() -> int:\n"
+        "\t\tlet xs: int[] = [1]\n"
+        "\t\treturn xs[7]\n"
+        "\tend)\n"
+        "\tmatch handle.join():\n"
+        "\t\tOk(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tErr(e):\n"
+        "\t\t\tprint(\"err\")\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tmatch handle.join():\n"
+        "\t\tOk(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tErr(e):\n"
+        "\t\t\tprint(e)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "err\njoin handle was already joined\n");
+}
+
+static void test_channel_across_threads(void) {
+    expect_output(
+        "function main() -> void:\n"
+        "\tlet ch: Channel<int> = std.channel<int>(0)\n"
+        "\tlet handle: JoinHandle<int> = std.thread_spawn("
+        "fn() -> int:\n"
+        "\t\tvar total: int = 0\n"
+        "\t\tfor i: int in 0..5:\n"
+        "\t\t\tmatch ch.recv():\n"
+        "\t\t\t\tSome(v):\n"
+        "\t\t\t\t\ttotal += v\n"
+        "\t\t\t\tend\n"
+        "\t\t\t\tNone:\n"
+        "\t\t\t\t\ttotal += 0\n"
+        "\t\t\t\tend\n"
+        "\t\t\tend\n"
+        "\t\tend\n"
+        "\t\treturn total\n"
+        "\tend)\n"
+        "\tfor i: int in 1..6:\n"
+        "\t\tch.send(i * 10)\n"
+        "\tend\n"
+        "\tmatch handle.join():\n"
+        "\t\tOk(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tErr(e):\n"
+        "\t\t\tprint(e)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "150\n");
+}
+
+static void test_bounded_channel_backpressure(void) {
+    /* Capacity 2 with a slow consumer: every send eventually
+       lands, in order, and close drains to None. */
+    expect_output(
+        "function main() -> void:\n"
+        "\tlet ch: Channel<int> = std.channel<int>(2)\n"
+        "\tlet handle: JoinHandle<int> = std.thread_spawn("
+        "fn() -> int:\n"
+        "\t\tvar total: int = 0\n"
+        "\t\tvar open: bool = true\n"
+        "\t\twhile open:\n"
+        "\t\t\tmatch ch.recv():\n"
+        "\t\t\t\tSome(v):\n"
+        "\t\t\t\t\ttotal += v\n"
+        "\t\t\t\tend\n"
+        "\t\t\t\tNone:\n"
+        "\t\t\t\t\topen = false\n"
+        "\t\t\t\tend\n"
+        "\t\t\tend\n"
+        "\t\tend\n"
+        "\t\treturn total\n"
+        "\tend)\n"
+        "\tfor i: int in 0..100:\n"
+        "\t\tch.send(i)\n"
+        "\tend\n"
+        "\tch.close()\n"
+        "\tprint(ch.send(1))\n"
+        "\tprint(ch.is_closed())\n"
+        "\tmatch handle.join():\n"
+        "\t\tOk(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tErr(e):\n"
+        "\t\t\tprint(e)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "false\ntrue\n4950\n");
+}
+
+static void test_many_producers(void) {
+    expect_output(
+        "function main() -> void:\n"
+        "\tlet ch: Channel<int> = std.channel<int>(16)\n"
+        "\tvar handles: JoinHandle<void>[] = []\n"
+        "\tfor p: int in 0..8:\n"
+        "\t\tlet base: int = p * 1000\n"
+        "\t\thandles.push(std.thread_spawn(fn() -> void:\n"
+        "\t\t\tfor i: int in 0..250:\n"
+        "\t\t\t\tch.send(base + i)\n"
+        "\t\t\tend\n"
+        "\t\tend))\n"
+        "\tend\n"
+        "\tvar total: int = 0\n"
+        "\tvar count: int = 0\n"
+        "\tfor i: int in 0..2000:\n"
+        "\t\tmatch ch.recv():\n"
+        "\t\t\tSome(v):\n"
+        "\t\t\t\ttotal += v\n"
+        "\t\t\t\tcount += 1\n"
+        "\t\t\tend\n"
+        "\t\t\tNone:\n"
+        "\t\t\t\tcount += 0\n"
+        "\t\t\tend\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tfor handle: JoinHandle<void> in handles:\n"
+        "\t\thandle.join()\n"
+        "\tend\n"
+        "\tprint(count)\n"
+        "\tprint(total)\n"
+        "end\n",
+        "2000\n7249000\n");
+}
+
+static void test_deep_copy_isolation(void) {
+    /* Values cross threads as deep copies: mutating the
+       received array cannot touch the sender's. */
+    expect_output(
+        "function main() -> void:\n"
+        "\tlet ch: Channel<int[]> = std.channel<int[]>(0)\n"
+        "\tlet mine: int[] = [1, 2, 3]\n"
+        "\tlet handle: JoinHandle<int> = std.thread_spawn("
+        "fn() -> int:\n"
+        "\t\tmatch ch.recv():\n"
+        "\t\t\tSome(received):\n"
+        "\t\t\t\tvar xs: int[] = received\n"
+        "\t\t\t\txs[0] = 99\n"
+        "\t\t\t\treturn xs[0]\n"
+        "\t\t\tend\n"
+        "\t\t\tNone:\n"
+        "\t\t\t\treturn -1\n"
+        "\t\t\tend\n"
+        "\t\tend\n"
+        "\tend)\n"
+        "\tch.send(mine)\n"
+        "\tmatch handle.join():\n"
+        "\t\tOk(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tErr(e):\n"
+        "\t\t\tprint(e)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tprint(mine[0])\n"
+        "end\n",
+        "99\n1\n");
+}
+
+static void test_future_cannot_cross(void) {
+    expect_error(
+        "async function f() -> Future<int>:\n"
+        "\treturn 1\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tlet ch: Channel<Future<int>> = "
+        "std.channel<Future<int>>(0)\n"
+        "\tprint(ch.send(f()))\n"
+        "end\n",
+        "cannot");
+}
+
+static void test_try_recv_and_close(void) {
+    expect_output(
+        "function main() -> void:\n"
+        "\tlet ch: Channel<int> = std.channel<int>(0)\n"
+        "\tprint(ch.try_recv().is_some())\n"
+        "\tch.send(7)\n"
+        "\tprint(ch.try_recv().is_some())\n"
+        "\tch.close()\n"
+        "\tprint(ch.recv().is_some())\n"
+        "end\n",
+        "false\ntrue\nfalse\n");
+}
+
+int main(void) {
+    UNITY_BEGIN();
+    RUN_TEST(test_spawn_join_value);
+    RUN_TEST(test_thread_error_is_value);
+    RUN_TEST(test_channel_across_threads);
+    RUN_TEST(test_bounded_channel_backpressure);
+    RUN_TEST(test_many_producers);
+    RUN_TEST(test_deep_copy_isolation);
+    RUN_TEST(test_future_cannot_cross);
+    RUN_TEST(test_try_recv_and_close);
+    return UNITY_END();
+}

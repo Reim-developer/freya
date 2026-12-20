@@ -98,7 +98,9 @@ static const Keyword KEYWORDS[] = {
     {"fn", FREYA_TOK_FN},             {"type", FREYA_TOK_TYPE},
     {"const", FREYA_TOK_CONST},       {"use", FREYA_TOK_USE},
     {"trait", FREYA_TOK_TRAIT}, {"yield", FREYA_TOK_YIELD},
-    {"generator", FREYA_TOK_GENERATOR},
+    {"generator", FREYA_TOK_GENERATOR}, {"async", FREYA_TOK_ASYNC},
+    {"await", FREYA_TOK_AWAIT}, {"extern", FREYA_TOK_EXTERN},
+    {"unsafe", FREYA_TOK_UNSAFE},
 };
 
 static void lex_ident(Lexer *lx) {
@@ -528,6 +530,7 @@ static const Symbol SYMBOLS[] = {
     {"?", FREYA_TOK_QUESTION}, {"&", FREYA_TOK_AMP},
     {"|", FREYA_TOK_PIPE}, {"^", FREYA_TOK_CARET},
     {"~", FREYA_TOK_TILDE}, {"@", FREYA_TOK_AT},
+    {"$", FREYA_TOK_DOLLAR}, {"!", FREYA_TOK_BANG},
 };
 
 FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
@@ -663,7 +666,8 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "var", "if", "elif", "else", "while",
         "for", "in", "break", "continue", "return",
         "end", "true", "false", "and", "or",
-        "not", "fn", "type", "const", "trait", "yield", "generator", "':'", "','",
+        "not", "fn", "type", "const", "trait", "yield", "generator", "async",
+        "await", "extern", "unsafe", "':'", "','",
         "'.'", "'..'",
         "'('", "')'", "'['", "']'", "'{'",
         "'}'", "'->'", "'='", "'=='", "'!='",
@@ -675,7 +679,7 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "'*='", "'/='", "'%='", "'&='", "'|='",
         "'^='", "'<<='", "'>>='", "'**='", "'//='",
         "'...'", "'@'", "'use'", "string interpolation", "string interpolation",
-        "string interpolation",
+        "string interpolation", "'$'", "'!'",
     };
     if ((size_t)kind < sizeof NAMES / sizeof NAMES[0]) {
         return NAMES[kind];

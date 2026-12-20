@@ -275,6 +275,49 @@ static int space_between(const FreyaToken *tokens, size_t count,
         (prev == FREYA_TOK_COMMA || prev == FREYA_TOK_LBRACE)) {
         return 1; /* rest pattern: { x, .. } */
     }
+    /* Macro forms hug: name!(...), macro_rules! name, $name,
+       $(...)*, and the fragment colon in $name:expr. */
+    if (cur == FREYA_TOK_BANG && prev == FREYA_TOK_IDENT) {
+        return 0;
+    }
+    if (prev == FREYA_TOK_BANG &&
+        (cur == FREYA_TOK_LPAREN || cur == FREYA_TOK_LBRACKET ||
+         cur == FREYA_TOK_LBRACE)) {
+        return 0;
+    }
+    if (prev == FREYA_TOK_DOLLAR) {
+        return 0;
+    }
+    if (prev == FREYA_TOK_COLON && at >= 3 &&
+        tokens[at - 3].kind == FREYA_TOK_DOLLAR) {
+        return 0; /* fragment kind: $name:expr */
+    }
+    if ((cur == FREYA_TOK_STAR || cur == FREYA_TOK_PLUS ||
+         cur == FREYA_TOK_QUESTION) &&
+        prev == FREYA_TOK_COMMA) {
+        return 0; /* repetition separator: $($e),* */
+    }
+    if ((cur == FREYA_TOK_STAR || cur == FREYA_TOK_PLUS ||
+         cur == FREYA_TOK_QUESTION) &&
+        (prev == FREYA_TOK_RPAREN || prev == FREYA_TOK_RBRACKET ||
+         prev == FREYA_TOK_RBRACE)) {
+        /* Repetition quantifier when the group it closes was
+           opened right after a '$'. */
+        int depth = 0;
+        size_t j = at;
+        while (j-- > 0) {
+            if (is_close_bracket(tokens[j].kind)) {
+                depth++;
+            } else if (is_open_bracket(tokens[j].kind)) {
+                depth--;
+                if (depth == 0) {
+                    return !(j > 0 &&
+                             tokens[j - 1].kind ==
+                                 FREYA_TOK_DOLLAR);
+                }
+            }
+        }
+    }
     /* No space before closers, separators, and postfix forms. */
     if (cur == FREYA_TOK_RBRACE) {
         return prev != FREYA_TOK_LBRACE;

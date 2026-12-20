@@ -43,6 +43,10 @@ typedef enum {
     FREYA_TOK_TRAIT,
     FREYA_TOK_YIELD,
     FREYA_TOK_GENERATOR,
+    FREYA_TOK_ASYNC,
+    FREYA_TOK_AWAIT,
+    FREYA_TOK_EXTERN,
+    FREYA_TOK_UNSAFE,
     /* Symbols */
     FREYA_TOK_COLON,
     FREYA_TOK_COMMA,
@@ -98,7 +102,9 @@ typedef enum {
     FREYA_TOK_USE,
     FREYA_TOK_INTERP_START,
     FREYA_TOK_INTERP_MID,
-    FREYA_TOK_INTERP_END
+    FREYA_TOK_INTERP_END,
+    FREYA_TOK_DOLLAR,
+    FREYA_TOK_BANG
 } FreyaTokenKind;
 
 typedef struct {

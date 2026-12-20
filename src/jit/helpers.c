@@ -386,6 +386,47 @@ int freya_jit_op_yield(FreyaJitContext *context, FreyaJitFrame *frame,
     return helper_finish(vm, frame);
 }
 
+/* Await, mirroring the VM AWAIT handler: ready pushes the
+   result and native execution continues; failed records the
+   stored error; pending suspends with the future as the yield
+   value and a nonzero return so native code exits through its
+   epilogue with locals and operands owned in the buffer. */
+int freya_jit_op_await(FreyaJitContext *context, FreyaJitFrame *frame,
+                       uint64_t packed, int offset) {
+    FreyaVm *vm = helper_vm(context);
+    FreyaValue future = freya_vm_pop(vm);
+    int64_t state = future.array->items[0].int_value;
+    if (state == 3) {
+        freya_vm_push(vm,
+                      freya_value_retain(future.array->items[5]));
+        freya_value_release(future);
+        return helper_finish(vm, frame);
+    }
+    if (state == 4 || state == 5) {
+        char message[512];
+        FreyaValue error = future.array->items[5];
+        if (error.kind == FREYA_TYPE_STRING) {
+            size_t length = error.string->length;
+            if (length >= sizeof message) {
+                length = sizeof message - 1;
+            }
+            memcpy(message, error.string->data, length);
+            message[length] = '\0';
+        } else {
+            memcpy(message, "task cancelled", 15);
+        }
+        freya_value_release(future);
+        freya_vm_runtime_error(vm, helper_span(vm, frame, offset),
+                               message);
+        return helper_finish(vm, frame);
+    }
+    frame->yield_value = future;
+    frame->resume_offset = (size_t)packed;
+    frame->suspended = 1;
+    (void)helper_finish(vm, frame);
+    return 1;
+}
+
 /* Specialized stack-top helpers; see jit.h. These mirror the
    shared VM handlers for the same opcodes without the dispatch,
    span, and stack synchronization the general helpers need. */

@@ -169,6 +169,12 @@ int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
    return, leaving locals and operand slots owned in the buffer. */
 int freya_jit_op_yield(FreyaJitContext *context, FreyaJitFrame *frame,
                        uint64_t packed, int offset);
+/* AWAIT: packed is the resume offset. A ready future pushes its
+   result and returns 0 so native code continues; a pending one
+   records suspension like YIELD and returns nonzero; a failed
+   one records the runtime error and returns nonzero. */
+int freya_jit_op_await(FreyaJitContext *context, FreyaJitFrame *frame,
+                       uint64_t packed, int offset);
 /* Specialized helpers for operations that cannot fail and never
    grow the stack: generated code passes its operand-stack top
    pointer directly, with no stack-count synchronization, span

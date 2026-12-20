@@ -211,6 +211,7 @@ cc_library(
 cc_library(
     name = "freya_parser",
     srcs = [
+        "src/parser/macro.c",
         "src/parser/parser.c",
         "src/parser/type.c",
     ],
@@ -317,22 +318,38 @@ cc_library(
     srcs = [
         "src/vm/disasm.c",
         "src/vm/vm.c",
+        "src/vm/vm_async.c",
         "src/vm/vm_collection.c",
         "src/vm/vm_core.c",
+        "src/vm/vm_ffi.c",
+        "src/vm/vm_ffi_dispatch.inc",
         "src/vm/vm_generator.c",
         "src/vm/vm_json.c",
         "src/vm/vm_ops.c",
         "src/vm/vm_reflect.c",
         "src/vm/vm_std.c",
+        "src/vm/vm_thread.c",
     ],
     hdrs = [
         "include/freya/vm.h",
         "src/vm/internal.h",
+        "src/vm/platform.h",
     ],
     copts = COPTS,
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
+    # dlopen and pthreads for the FFI and OS threads; both are
+    # in libc on current glibc and macOS, and the flags are
+    # harmless there. Windows uses LoadLibrary and Win32
+    # threads from kernel32, linked by default.
+    linkopts = select({
+        "@platforms//os:windows": [],
+        "//conditions:default": [
+            "-ldl",
+            "-lpthread",
+        ],
+    }),
     visibility = ["//visibility:public"],
     deps = [
         ":freya_bytecode",
@@ -411,6 +428,27 @@ cc_library(
     ],
 )
 
+# Public embedding API: host VM, native registration, sandbox.
+cc_library(
+    name = "freya_embed",
+    srcs = ["src/embed/embed.c"],
+    hdrs = ["include/freya/freya.h"],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":freya_checker",
+        ":freya_compiler",
+        ":freya_jit",
+        ":freya_loader",
+        ":freya_parser",
+        ":freya_runtime",
+        ":freya_vm",
+    ],
+)
+
 # Every library, for the unit tests that link the whole
 # pipeline. The distribution archive ships only the public
 # libraries: freya_testing is private (its header is internal
@@ -421,6 +459,7 @@ FREYA_LIBRARIES = [
     ":freya_checker",
     ":freya_compiler",
     ":freya_core",
+    ":freya_embed",
     ":freya_jit",
     ":freya_lexer",
     ":freya_loader",
@@ -456,6 +495,18 @@ cc_binary(
         ":freya_tools",
         ":freya_vm",
     ],
+)
+
+# C embedding example, built and run as a test so the public
+# header and sandbox defaults stay verified.
+cc_test(
+    name = "embedding_example",
+    srcs = ["examples/embedding/main.c"],
+    copts = COPTS,
+    defines = DEFINES,
+    linkopts = STACK_LINKOPTS,
+    linkstatic = True,
+    deps = [":freya_embed"],
 )
 
 # Distribution archive: the installed layout the loader already
@@ -554,10 +605,13 @@ cc_binary(
 # sources exercise the whole pipeline through the public headers.
 UNITY_TESTS = [
     "test_arguments",
+    "test_async",
     "test_checker",
     "test_closures",
     "test_collections",
     "test_core",
+    "test_embedding",
+    "test_ffi",
     "test_gc",
     "test_generators",
     "test_generics",
@@ -565,6 +619,7 @@ UNITY_TESTS = [
     "test_interpolation",
     "test_iterators",
     "test_jit",
+    "test_macros",
     "test_json",
     "test_lexer",
     "test_modules",
@@ -575,6 +630,7 @@ UNITY_TESTS = [
     "test_propagation",
     "test_stdlib",
     "test_testing",
+    "test_threads",
     "test_tools",
     "test_traits",
     "test_tuples",

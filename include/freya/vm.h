@@ -1,23 +1,24 @@
 #ifndef FREYA_VM_H
 #define FREYA_VM_H
 
+#include <setjmp.h>
 #include <stddef.h>
 #include <stdio.h>
 
 #include "freya/core.h"
 #include "freya/bytecode.h"
 
-/* One VM per process at a time. Execution is single-threaded:
-   reference counts are non-atomic and the cycle collector and
-   runtime counters are process-global state (see freya/value.h
-   and freya/gc.h), so a freya_vm_run / freya_vm_run_test call
-   must not run concurrently with, or re-enter from a callback
-   into, another VM run in the same process, on any thread.
-   Sequential runs in one process are fine and are how the
-   test runner executes a suite; embedders that need parallel
-   or isolated execution run one process per VM. Allocation
-   failure inside a run is fatal to the process; see the
-   return-convention table in freya/core.h. */
+/* Execution model: each OS thread owns an isolated heap.
+   Reference counts are non-atomic and the cycle collector,
+   pools, and runtime counters are thread-local (see
+   freya/value.h and freya/gc.h), so concurrent VM runs on
+   different threads are safe exactly when no FreyaValue crosses
+   between them except through the channel deep-copy boundary.
+   A single VM run must not re-enter itself from a callback on
+   the same thread. Allocation failure inside a run is fatal to
+   the process unless the embedding memory cap intercepts it;
+   see the return-convention table in freya/core.h and
+   freya/freya.h. */
 
 /* Baseline JIT: a function compiles to native code once its call
    count reaches the threshold. Two loop cases reach native code
@@ -178,6 +179,33 @@ typedef struct {
 typedef int (*FreyaDebugHook)(void *userdata,
                               const FreyaDebugEvent *event);
 
+/* Capability gates for sandboxed embedding. A zero mask in
+   FreyaVmOptions means every capability is granted (the CLI);
+   the embedding API always passes an explicit mask. */
+enum {
+    FREYA_CAP_FILE = 1u << 0,   /* std file IO, async_read_file */
+    FREYA_CAP_ENV = 1u << 1,    /* std.env, std.args */
+    FREYA_CAP_EXIT = 1u << 2,   /* std.exit */
+    FREYA_CAP_FFI = 1u << 3,    /* extern calls, ffi pointers */
+    FREYA_CAP_THREAD = 1u << 4, /* std.thread_spawn */
+    FREYA_CAP_STDIN = 1u << 5,  /* std.read_line */
+    FREYA_CAP_ALL = (1u << 6) - 1
+};
+
+/* Host function table for the embedding API. The callback
+   receives borrowed argument values and writes an owned result;
+   returning nonzero with a message in error makes the call a
+   runtime error at the call site, never a process exit. */
+typedef int (*FreyaHostCallback)(void *userdata,
+                                 const FreyaValue *args, size_t argc,
+                                 FreyaValue *result, char *error,
+                                 size_t error_capacity);
+typedef struct {
+    const char *name;
+    FreyaHostCallback callback;
+    void *userdata;
+} FreyaHostFunction;
+
 typedef struct {
     int jit_enabled;
     size_t jit_threshold;
@@ -195,6 +223,24 @@ typedef struct {
        passes its session input, so a read_line in an input
        consumes the next line of that same stream. */
     FILE *input;
+    /* Sandbox limits, 0 for unlimited. The instruction budget
+       counts bytecode instructions; setting it disables the JIT
+       for the run so native loops cannot bypass the count. The
+       memory cap bounds accounted live heap bytes on this
+       thread (see freya/value.h). */
+    size_t instruction_budget;
+    size_t memory_cap;
+    unsigned capabilities; /* 0 means FREYA_CAP_ALL */
+    const FreyaHostFunction *host_functions;
+    size_t host_function_count;
+    /* Memory-cap recovery, for the embedding layer:
+       freya_vm_call_function arms setjmp on this buffer when
+       non-NULL, and a cap breach longjmps back into it, which
+       unwinds and finishes the VM before returning 1 with a
+       diagnostic and *memory_cap_exceeded set. Without it a
+       cap breach is fatal like OOM. */
+    jmp_buf *memory_cap_jump;
+    int *memory_cap_exceeded;
 } FreyaVmOptions;
 
 typedef struct {
@@ -248,6 +294,19 @@ int freya_vm_run_session_chunk(FreyaArena *arena,
                                size_t *local_count);
 
 /* Writes a deterministic bytecode listing. */
+/* Runs one compiled function by index with owned argument
+   values (consumed) in a fresh VM on this thread. On success
+   *result_out holds the owned result; on failure it is void and
+   a diagnostic is appended. Returns 0 on success, 1 on a
+   runtime error, or the std.exit code. Used by the embedding
+   API and by thread entry points. */
+int freya_vm_call_function(FreyaArena *arena,
+                           const FreyaCompiledProgram *program,
+                           FreyaDiagList *diags, FILE *out,
+                           FreyaVmOptions options, size_t function_index,
+                           FreyaValue *args, size_t argc,
+                           FreyaValue *result_out);
+
 void freya_disasm(const FreyaCompiledProgram *program, FILE *out);
 
 #endif

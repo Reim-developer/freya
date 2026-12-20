@@ -147,6 +147,196 @@ static FreyaType *new_type(Parser *parser, FreyaTypeKind kind,
     return type;
 }
 
+
+/* Declarative macros (macro_rules). A declaration stores each
+   rule's matcher and transcriber as token slices; an invocation
+   stores its argument tokens. Neither is expanded here: the
+   loader first qualifies names across modules, then
+   freya_expand_macros (src/parser/macro.c) matches token trees
+   and parses the transcribed tokens. Expansion is therefore
+   structural, never textual, and a macro may be invoked before
+   its declaration in the same module. */
+
+static void expect_statement_end(Parser *parser);
+
+static int is_open_delimiter(FreyaTokenKind kind) {
+    return kind == FREYA_TOK_LPAREN || kind == FREYA_TOK_LBRACKET ||
+           kind == FREYA_TOK_LBRACE;
+}
+
+static FreyaTokenKind close_delimiter(FreyaTokenKind kind) {
+    return kind == FREYA_TOK_LPAREN    ? FREYA_TOK_RPAREN
+           : kind == FREYA_TOK_LBRACKET ? FREYA_TOK_RBRACKET
+                                        : FREYA_TOK_RBRACE;
+}
+
+/* Consumes a balanced delimiter group starting at the current
+   token and returns the tokens inside it, copied to the arena.
+   Newlines are kept: they separate statements in a transcriber
+   or a stmt fragment. The matcher skips them, so layout never
+   affects matching. */
+static const FreyaToken *collect_delimited(Parser *parser,
+                                           size_t *count_out,
+                                           FreyaSpan span) {
+    FreyaTokenKind open = peek(parser)->kind;
+    FreyaTokenKind close = close_delimiter(open);
+    size_t start;
+    size_t depth = 0;
+    size_t i;
+    size_t kept = 0;
+    FreyaToken *copy;
+    advance(parser); /* open */
+    start = parser->pos;
+    while (!check(parser, FREYA_TOK_EOF)) {
+        FreyaTokenKind kind = peek(parser)->kind;
+        if (is_open_delimiter(kind)) {
+            depth++;
+        } else if (kind == FREYA_TOK_RPAREN ||
+                   kind == FREYA_TOK_RBRACKET ||
+                   kind == FREYA_TOK_RBRACE) {
+            if (depth == 0) {
+                if (kind != close) {
+                    error_at(parser, peek(parser)->span,
+                             "mismatched delimiter in macro tokens");
+                }
+                break;
+            }
+            depth--;
+        }
+        advance(parser);
+    }
+    if (check(parser, FREYA_TOK_EOF)) {
+        error_at(parser, span, "unterminated macro token group");
+    } else {
+        advance(parser); /* close */
+    }
+    copy = (FreyaToken *)freya_arena_alloc(
+        parser->arena,
+        (parser->pos - start == 0 ? 1 : parser->pos - start) *
+            sizeof *copy);
+    for (i = start; i + 1 < parser->pos; i++) {
+        copy[kept++] = parser->tokens[i];
+    }
+    *count_out = kept;
+    return copy;
+}
+
+/* name!(...) or alias.name!(...) ahead of the cursor. */
+static int at_macro_invocation(const Parser *parser) {
+    if (!check(parser, FREYA_TOK_IDENT)) {
+        return 0;
+    }
+    if (peek_at(parser, 1)->kind == FREYA_TOK_BANG &&
+        is_open_delimiter(peek_at(parser, 2)->kind)) {
+        return 1;
+    }
+    return peek_at(parser, 1)->kind == FREYA_TOK_DOT &&
+           peek_at(parser, 2)->kind == FREYA_TOK_IDENT &&
+           peek_at(parser, 3)->kind == FREYA_TOK_BANG &&
+           is_open_delimiter(peek_at(parser, 4)->kind);
+}
+
+static FreyaExpr *parse_macro_call_expr(Parser *parser) {
+    const FreyaToken *first = advance(parser); /* name or alias */
+    FreyaExpr *expr = new_expr(parser, FREYA_EXPR_MACRO_CALL,
+                               first->span);
+    if (match(parser, FREYA_TOK_DOT)) {
+        expr->module_alias = first->text;
+        expr->text = expect(parser, FREYA_TOK_IDENT,
+                            "a macro name after '.'")
+                         ->text;
+    } else {
+        expr->text = first->text;
+    }
+    expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
+    expr->macro_tokens =
+        collect_delimited(parser, &expr->macro_token_count,
+                          first->span);
+    return expr;
+}
+
+static FreyaStmt *parse_macro_call_stmt(Parser *parser) {
+    const FreyaToken *first = advance(parser);
+    FreyaStmt *stmt = new_stmt(parser, FREYA_STMT_MACRO_CALL,
+                               first->span);
+    if (match(parser, FREYA_TOK_DOT)) {
+        stmt->macro_module_alias = first->text;
+        stmt->name = expect(parser, FREYA_TOK_IDENT,
+                            "a macro name after '.'")
+                         ->text;
+    } else {
+        stmt->name = first->text;
+    }
+    expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
+    stmt->macro_tokens =
+        collect_delimited(parser, &stmt->macro_token_count,
+                          first->span);
+    expect_statement_end(parser);
+    return stmt;
+}
+
+/* macro_rules! name:
+       (matcher) => { transcriber }
+       (matcher) => { transcriber }
+   end
+   Rules are separated by commas or newlines. The matcher
+   delimiter may be (), [], or {}; the transcriber delimiter
+   likewise. */
+static void parse_macro_decl(Parser *parser, FreyaProgram *program,
+                             int is_pub) {
+    FreyaMacroDecl decl;
+    const FreyaToken *name;
+    memset(&decl, 0, sizeof decl);
+    decl.is_pub = is_pub;
+    advance(parser); /* macro_rules */
+    expect(parser, FREYA_TOK_BANG, "'!' after macro_rules");
+    name = expect(parser, FREYA_TOK_IDENT, "a macro name");
+    decl.name = name->text;
+    decl.span = name->span;
+    freya_vec_init(&decl.rules, sizeof(FreyaMacroRule));
+    expect(parser, FREYA_TOK_COLON, "':' after the macro name");
+    skip_newlines(parser);
+    while (!check(parser, FREYA_TOK_END) &&
+           !check(parser, FREYA_TOK_EOF)) {
+        FreyaMacroRule rule;
+        memset(&rule, 0, sizeof rule);
+        rule.span = peek(parser)->span;
+        if (!is_open_delimiter(peek(parser)->kind)) {
+            error_at(parser, peek(parser)->span,
+                     "expected a macro rule matcher in (), [], or {}");
+            break;
+        }
+        rule.matcher =
+            collect_delimited(parser, &rule.matcher_count, rule.span);
+        skip_newlines(parser);
+        expect(parser, FREYA_TOK_FAT_ARROW,
+               "'=>' between a macro matcher and transcriber");
+        skip_newlines(parser);
+        if (!is_open_delimiter(peek(parser)->kind)) {
+            error_at(parser, peek(parser)->span,
+                     "expected a macro transcriber in (), [], or {}");
+            break;
+        }
+        rule.transcriber = collect_delimited(
+            parser, &rule.transcriber_count, rule.span);
+        FREYA_VEC_PUSH(parser->arena, &decl.rules, FreyaMacroRule,
+                       rule);
+        skip_newlines(parser);
+        match(parser, FREYA_TOK_COMMA);
+        skip_newlines(parser);
+        if (parser->failed) {
+            break;
+        }
+    }
+    if (decl.rules.count == 0 && !parser->failed) {
+        error_at(parser, decl.span,
+                 "macro_rules declaration has no rules");
+    }
+    expect(parser, FREYA_TOK_END, "'end' to close macro_rules");
+    FREYA_VEC_PUSH(parser->arena, &program->macros, FreyaMacroDecl,
+                   decl);
+}
+
 typedef struct {
     const char *name;
     FreyaTypeKind kind;
@@ -158,7 +348,7 @@ static const BuiltinType BUILTIN_TYPES[] = {
     {"string", FREYA_TYPE_STRING}, {"range", FREYA_TYPE_RANGE},
     {"i32", FREYA_TYPE_I32},       {"u32", FREYA_TYPE_U32},
     {"u64", FREYA_TYPE_U64},       {"f32", FREYA_TYPE_F32},
-    {"char", FREYA_TYPE_CHAR},
+    {"char", FREYA_TYPE_CHAR},   {"ptr", FREYA_TYPE_PTR},
 };
 
 static FreyaType *parse_type(Parser *parser) {
@@ -340,9 +530,23 @@ static FreyaType *parse_type(Parser *parser) {
         skip_newlines(parser);
         expect_gt(parser);
         type = collection;
-    } else if (name->text != NULL && strcmp(name->text, "Iterator") == 0 &&
+    } else if (name->text != NULL &&
+        (strcmp(name->text, "Iterator") == 0 ||
+         strcmp(name->text, "Future") == 0 ||
+         strcmp(name->text, "Task") == 0 ||
+         strcmp(name->text, "Channel") == 0 ||
+         strcmp(name->text, "JoinHandle") == 0) &&
         type->module_alias == NULL && check(parser, FREYA_TOK_LT)) {
-        FreyaType *iterator = new_type(parser, FREYA_TYPE_ITERATOR, name->span);
+        FreyaTypeKind kind = strcmp(name->text, "Iterator") == 0
+                                 ? FREYA_TYPE_ITERATOR
+                             : strcmp(name->text, "Future") == 0
+                                 ? FREYA_TYPE_FUTURE
+                             : strcmp(name->text, "Task") == 0
+                                 ? FREYA_TYPE_TASK
+                             : strcmp(name->text, "Channel") == 0
+                                 ? FREYA_TYPE_CHANNEL
+                                 : FREYA_TYPE_JOIN_HANDLE;
+        FreyaType *iterator = new_type(parser, kind, name->span);
         advance(parser);
         skip_newlines(parser);
         parser->depth++;
@@ -1047,7 +1251,7 @@ static FreyaExpr *parse_match_expr(Parser *parser, FreyaSpan span) {
 }
 
 static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
-                               int is_generator) {
+                               int is_generator, int is_async) {
     FreyaExpr *expr = new_expr(parser, FREYA_EXPR_LAMBDA, span);
     FreyaFunction *function =
         (FreyaFunction *)freya_arena_alloc(parser->arena, sizeof *function);
@@ -1056,6 +1260,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
     function->span = span;
     function->is_lambda = 1;
     function->is_generator = is_generator;
+    function->is_async = is_async;
     function->has_body = 1;
     freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
     freya_vec_init(&function->params, sizeof(FreyaParam));
@@ -1106,6 +1311,12 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
                      "('generator fn(...) -> Iterator<T>:' ... 'end') "
                      "with yield statements");
         }
+        if (is_async) {
+            error_at(parser, span,
+                     "an async lambda must use a block body "
+                     "('async fn(...) -> Future<T>:' ... 'end') "
+                     "with await expressions");
+        }
         skip_newlines(parser);
         parser->depth++;
         stmt->expr = parse_expr(parser);
@@ -1155,12 +1366,17 @@ static FreyaExpr *parse_primary(Parser *parser) {
     switch (token->kind) {
     case FREYA_TOK_FN:
         advance(parser);
-        return parse_lambda(parser, token->span, 0);
+        return parse_lambda(parser, token->span, 0, 0);
     case FREYA_TOK_GENERATOR:
         advance(parser);
         expect(parser, FREYA_TOK_FN,
                "'fn' after 'generator' in a generator lambda");
-        return parse_lambda(parser, token->span, 1);
+        return parse_lambda(parser, token->span, 1, 0);
+    case FREYA_TOK_ASYNC:
+        advance(parser);
+        expect(parser, FREYA_TOK_FN,
+               "'fn' after 'async' in an async lambda");
+        return parse_lambda(parser, token->span, 0, 1);
     case FREYA_TOK_MATCH:
         advance(parser);
         return parse_match_expr(parser, token->span);
@@ -1325,6 +1541,9 @@ static FreyaExpr *parse_primary(Parser *parser) {
         return expr;
     }
     case FREYA_TOK_IDENT: {
+        if (at_macro_invocation(parser)) {
+            return parse_macro_call_expr(parser);
+        }
         advance(parser);
         if (strcmp(token->text, "Some") == 0 ||
             strcmp(token->text, "None") == 0 ||
@@ -1608,6 +1827,23 @@ static FreyaExpr *parse_power(Parser *parser) {
 }
 
 static FreyaExpr *parse_unary(Parser *parser) {
+    if (check(parser, FREYA_TOK_AWAIT) ||
+        check(parser, FREYA_TOK_UNSAFE)) {
+        /* await binds like a unary operator: await f() + 1 is
+           (await f()) + 1, and await (a + b) awaits the sum.
+           unsafe marks the FFI boundary at the call site:
+           unsafe labs(-5). */
+        const FreyaToken *token = advance(parser);
+        FreyaExpr *expr = new_expr(
+            parser,
+            token->kind == FREYA_TOK_AWAIT ? FREYA_EXPR_AWAIT
+                                           : FREYA_EXPR_UNSAFE,
+            token->span);
+        parser->depth++;
+        expr->left = parse_unary(parser);
+        parser->depth--;
+        return expr;
+    }
     /* Fold -literal so the minimum values -9223372036854775808 and
        -2147483648i32 are literals, not negations of an out-of-range
        positive literal. Exponent and method-call postfix keep the
@@ -1900,6 +2136,9 @@ static FreyaExpr *int_literal(Parser *parser, int64_t value,
 static FreyaStmt *parse_stmt(Parser *parser) {
     const FreyaToken *token = peek(parser);
     FreyaStmt *stmt;
+    if (at_macro_invocation(parser)) {
+        return parse_macro_call_stmt(parser);
+    }
     switch (token->kind) {
     case FREYA_TOK_LET:
     case FREYA_TOK_VAR: {
@@ -2172,7 +2411,7 @@ static void parse_params(Parser *parser, FreyaVec *params) {
 
 static void parse_function_into(Parser *parser, FreyaVec *out,
                                 int is_pub, int allow_signature_only,
-                                int is_generator) {
+                                int is_generator, int is_async) {
     FreyaSpan span = advance(parser)->span; /* function */
     const FreyaToken *name =
         expect(parser, FREYA_TOK_IDENT, "a function name");
@@ -2182,6 +2421,7 @@ static void parse_function_into(Parser *parser, FreyaVec *out,
     function.span = span;
     function.is_pub = is_pub;
     function.is_generator = is_generator;
+    function.is_async = is_async;
     function.has_body = 1;
     parse_type_params(parser, &function.type_params);
     freya_vec_init(&function.params, sizeof(FreyaParam));
@@ -2199,6 +2439,63 @@ static void parse_function_into(Parser *parser, FreyaVec *out,
         expect(parser, FREYA_TOK_END, "'end' to close the function");
     }
     FREYA_VEC_PUSH(parser->arena, out, FreyaFunction, function);
+}
+
+/* unsafe extern function name(params) -> type from "library"
+   symbol "c_name"
+   The declaration is the named unsafe boundary: the signature is
+   trusted, never verified against the C library, and every call
+   site must be written inside an unsafe expression. There is no
+   body; the library is loaded lazily at the first call. */
+static void parse_extern_function(Parser *parser, FreyaProgram *program,
+                                  int is_pub) {
+    FreyaSpan span = advance(parser)->span; /* unsafe */
+    const FreyaToken *name;
+    const FreyaToken *library;
+    const FreyaToken *symbol;
+    FreyaFunction function;
+    expect(parser, FREYA_TOK_EXTERN, "'extern' after 'unsafe'");
+    expect(parser, FREYA_TOK_FUNCTION,
+           "'function' after 'unsafe extern'");
+    name = expect(parser, FREYA_TOK_IDENT, "a function name");
+    memset(&function, 0, sizeof function);
+    function.name = name->text;
+    function.span = span;
+    function.is_pub = is_pub;
+    function.is_extern = 1;
+    function.has_body = 0;
+    freya_vec_init(&function.type_params, sizeof(FreyaTypeParam));
+    freya_vec_init(&function.params, sizeof(FreyaParam));
+    freya_vec_init(&function.captures, sizeof(FreyaCapture));
+    freya_vec_init(&function.body, sizeof(FreyaStmt *));
+    parse_params(parser, &function.params);
+    expect(parser, FREYA_TOK_ARROW, "'->' before the return type");
+    function.return_type = parse_type(parser);
+    if (!(check(parser, FREYA_TOK_IDENT) &&
+          strcmp(peek(parser)->text, "from") == 0)) {
+        error_at(parser, peek(parser)->span,
+                 "expected 'from' and a library name after the "
+                 "extern return type, as in from \"c\" symbol "
+                 "\"labs\"");
+    } else {
+        advance(parser);
+    }
+    library = expect(parser, FREYA_TOK_STRING,
+                     "a library name string after 'from'");
+    function.extern_library = library->text;
+    if (!(check(parser, FREYA_TOK_IDENT) &&
+          strcmp(peek(parser)->text, "symbol") == 0)) {
+        error_at(parser, peek(parser)->span,
+                 "expected 'symbol' and a C symbol name after the "
+                 "extern library");
+    } else {
+        advance(parser);
+    }
+    symbol = expect(parser, FREYA_TOK_STRING,
+                    "a C symbol name string after 'symbol'");
+    function.extern_symbol = symbol->text;
+    FREYA_VEC_PUSH(parser->arena, &program->functions, FreyaFunction,
+                   function);
 }
 
 static void parse_struct(Parser *parser, FreyaProgram *program,
@@ -2333,7 +2630,7 @@ static void parse_trait(Parser *parser, FreyaProgram *program,
                      "a trait block may contain only function declarations");
             break;
         }
-        parse_function_into(parser, &decl.methods, method_pub, 1, 0);
+        parse_function_into(parser, &decl.methods, method_pub, 1, 0, 0);
         skip_newlines(parser);
         if (parser->failed) {
             break;
@@ -2385,7 +2682,7 @@ static void parse_impl(Parser *parser, FreyaProgram *program) {
                      "an impl block may contain only function declarations");
             break;
         }
-        parse_function_into(parser, &decl.methods, is_pub, 0, 0);
+        parse_function_into(parser, &decl.methods, is_pub, 0, 0, 0);
         skip_newlines(parser);
         if (parser->failed) {
             break;
@@ -2582,7 +2879,7 @@ static void parse_class(Parser *parser, FreyaProgram *program,
         if (member_is(parser, "static") &&
             peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION) {
             advance(parser); /* static */
-            parse_function_into(parser, &impl.methods, member_pub, 0, 0);
+            parse_function_into(parser, &impl.methods, member_pub, 0, 0, 0);
             last_method(&impl.methods)->is_class_member = 1;
             last_method(&impl.methods)->is_static = 1;
             rewrite_self_signature(parser, last_method(&impl.methods),
@@ -2673,7 +2970,7 @@ static void parse_class(Parser *parser, FreyaProgram *program,
             FREYA_VEC_PUSH(parser->arena, &impl.methods, FreyaFunction,
                            function);
         } else if (check(parser, FREYA_TOK_FUNCTION)) {
-            parse_function_into(parser, &impl.methods, member_pub, 0, 0);
+            parse_function_into(parser, &impl.methods, member_pub, 0, 0, 0);
             last_method(&impl.methods)->is_class_member = 1;
             rewrite_self_signature(parser, last_method(&impl.methods),
                                    &decl);
@@ -2992,6 +3289,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     freya_vec_init(&result.program.traits, sizeof(FreyaTraitDecl));
     freya_vec_init(&result.program.aliases, sizeof(FreyaAliasDecl));
     freya_vec_init(&result.program.constants, sizeof(FreyaConstDecl));
+    freya_vec_init(&result.program.macros, sizeof(FreyaMacroDecl));
     {
         /* Builtin Option<T>: Some(T) | None. Declared here so every
            module sees the same generic enum; the loader keeps one
@@ -3132,10 +3430,23 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 break;
             }
             parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 1);
+                                is_pub, 0, 1, 0);
+        } else if (check(&parser, FREYA_TOK_ASYNC)) {
+            advance(&parser);
+            if (!check(&parser, FREYA_TOK_FUNCTION)) {
+                error_at(&parser, peek(&parser)->span,
+                         "'function' after 'async' in an async "
+                         "function declaration");
+                parser.failed = 1;
+                break;
+            }
+            parse_function_into(&parser, &result.program.functions,
+                                is_pub, 0, 0, 1);
+        } else if (check(&parser, FREYA_TOK_UNSAFE)) {
+            parse_extern_function(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_FUNCTION)) {
             parse_function_into(&parser, &result.program.functions,
-                                is_pub, 0, 0);
+                                is_pub, 0, 0, 0);
         } else if (check(&parser, FREYA_TOK_STRUCT)) {
             parse_struct(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
@@ -3157,6 +3468,9 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             parse_test_block(&parser, &result.program, test_kind);
         } else if (check(&parser, FREYA_TOK_USE)) {
             parse_use(&parser, &result.program, is_pub);
+        } else if (check(&parser, FREYA_TOK_IDENT) &&
+                   strcmp(peek(&parser)->text, "macro_rules") == 0) {
+            parse_macro_decl(&parser, &result.program, is_pub);
         } else {
             if (!parser.failed) {
                 freya_diag_add(
@@ -3174,4 +3488,91 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         skip_newlines(&parser);
     }
     return result;
+}
+
+/* Token-slice sub-parsers for macro expansion. Each appends an
+   EOF token to a copy of the slice, parses one construct, and
+   succeeds only when the whole slice is consumed. Diagnostics
+   go to the caller's list; fragment matching passes a scratch
+   list and discards it on failure. */
+static Parser slice_parser(FreyaArena *arena, const FreyaToken *tokens,
+                           size_t count, FreyaDiagList *diags,
+                           FreyaToken **copy_out) {
+    Parser parser;
+    FreyaToken *copy = (FreyaToken *)freya_arena_alloc(
+        arena, (count + 1) * sizeof *copy);
+    memcpy(copy, tokens, count * sizeof *copy);
+    memset(&copy[count], 0, sizeof copy[count]);
+    copy[count].kind = FREYA_TOK_EOF;
+    copy[count].span =
+        count > 0 ? tokens[count - 1].span : freya_span_make(0, 0, 1, 1);
+    memset(&parser, 0, sizeof parser);
+    parser.arena = arena;
+    parser.tokens = copy;
+    parser.count = count + 1;
+    parser.diags = diags;
+    *copy_out = copy;
+    return parser;
+}
+
+FreyaExpr *freya_parse_expr_tokens(FreyaArena *arena,
+                                   const FreyaToken *tokens,
+                                   size_t count,
+                                   FreyaDiagList *diags) {
+    FreyaToken *copy;
+    Parser parser = slice_parser(arena, tokens, count, diags, &copy);
+    FreyaExpr *expr;
+    skip_newlines(&parser);
+    expr = parse_expr(&parser);
+    skip_newlines(&parser);
+    if (parser.failed || !check(&parser, FREYA_TOK_EOF)) {
+        return NULL;
+    }
+    return expr;
+}
+
+FreyaType *freya_parse_type_tokens(FreyaArena *arena,
+                                   const FreyaToken *tokens,
+                                   size_t count,
+                                   FreyaDiagList *diags) {
+    FreyaToken *copy;
+    Parser parser = slice_parser(arena, tokens, count, diags, &copy);
+    FreyaType *type;
+    skip_newlines(&parser);
+    type = parse_type(&parser);
+    skip_newlines(&parser);
+    if (parser.failed || !check(&parser, FREYA_TOK_EOF)) {
+        return NULL;
+    }
+    return type;
+}
+
+int freya_parse_stmts_tokens(FreyaArena *arena,
+                             const FreyaToken *tokens, size_t count,
+                             FreyaDiagList *diags, FreyaVec *body_out) {
+    FreyaToken *copy;
+    Parser parser = slice_parser(arena, tokens, count, diags, &copy);
+    freya_vec_init(body_out, sizeof(FreyaStmt *));
+    skip_newlines(&parser);
+    while (!check(&parser, FREYA_TOK_EOF)) {
+        FreyaStmt *stmt = parse_stmt(&parser);
+        FREYA_VEC_PUSH(arena, body_out, FreyaStmt *, stmt);
+        skip_newlines(&parser);
+        if (parser.failed) {
+            return 0;
+        }
+    }
+    return !parser.failed;
+}
+
+int freya_parse_stmt_tokens(FreyaArena *arena,
+                            const FreyaToken *tokens, size_t count,
+                            FreyaDiagList *diags,
+                            FreyaStmt **stmt_out) {
+    FreyaToken *copy;
+    Parser parser = slice_parser(arena, tokens, count, diags, &copy);
+    skip_newlines(&parser);
+    *stmt_out = parse_stmt(&parser);
+    skip_newlines(&parser);
+    return !parser.failed && check(&parser, FREYA_TOK_EOF);
 }

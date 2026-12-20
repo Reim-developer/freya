@@ -140,6 +140,10 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "[1,2.5,true,null]}\n\"freya\"\n"
                         "invalid JSON at byte 3: unexpected end "
                         "of data\n"),
+                       ("async.frey", "242\n"),
+                       ("ffi.frey", "42\n5\n1234\n"),
+                       ("macros.frey", "42\n10\n"),
+                       ("threads.frey", "150\n"),
                        ("patterns.frey",
                         "zero\nbig\nsmall\ninner none\nnone\n"
                         "named\n7\nmid\nnegative\n1\nyes\n18\n"

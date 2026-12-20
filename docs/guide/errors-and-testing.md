@@ -148,4 +148,4 @@ The full list of runtime error conditions is in
 
 ---
 
-Previous: [Iterators and generators](iterators-and-generators.md) | Next: [Modules and the standard library](modules-and-stdlib.md)
+Previous: [FFI and embedding](ffi-and-embedding.md) | Next: [Modules and the standard library](modules-and-stdlib.md)

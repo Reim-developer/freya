@@ -1053,6 +1053,19 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
         size_t enum_index = 0xFFFFu;
         if (expr->std_id == FREYA_STD_REFLECT_FROM_JSON) {
             enum_index = reflect_descriptor_index(compiler, expr);
+        } else if (expr->std_id == FREYA_STD_ASYNC_READ_FILE ||
+                   expr->std_id == FREYA_STD_ASYNC_RECV) {
+            /* The result enum is the Future element type; its
+               declaration name is the monomorphized
+               instantiation, not the bare "Result"/"Option". */
+            if (expr->type != NULL && expr->type->elem != NULL &&
+                expr->type->elem->kind == FREYA_TYPE_ENUM) {
+                int found = find_enum_index(
+                    compiler, expr->type->elem->struct_name);
+                if (found >= 0) {
+                    enum_index = (size_t)found;
+                }
+            }
         } else if (expr->type != NULL &&
                    expr->type->kind == FREYA_TYPE_ENUM) {
             int found = find_enum_index(compiler, expr->type->struct_name);
@@ -1561,6 +1574,20 @@ static void compile_expr(Compiler *compiler, FreyaExpr *expr) {
         }
         break;
     }
+    case FREYA_EXPR_AWAIT:
+        compile_expr(compiler, expr->left);
+        emit_op(compiler, FREYA_OPCODE_AWAIT, expr->span);
+        break;
+    case FREYA_EXPR_UNSAFE:
+        /* The boundary is a checker concept; no bytecode. */
+        compile_expr(compiler, expr->left);
+        break;
+    case FREYA_EXPR_MACRO_CALL:
+        /* Expansion runs before checking; reaching the compiler
+           means a pipeline skipped it. Emit void rather than
+           crash; the checker already diagnosed it. */
+        emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
+        break;
     case FREYA_EXPR_TRY: {
         /* Evaluate the operand once into a hidden local. Some/Ok
            yields the payload; None/Err constructs the enclosing
@@ -2532,6 +2559,9 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
         compile_expr(compiler, stmt->expr);
         emit_op(compiler, FREYA_OPCODE_YIELD, stmt->span);
         break;
+    case FREYA_STMT_MACRO_CALL:
+        /* See FREYA_EXPR_MACRO_CALL: diagnosed by the checker. */
+        break;
     case FREYA_STMT_RETURN:
         if (stmt->expr != NULL) {
             compile_expr(compiler, stmt->expr);
@@ -2564,8 +2594,16 @@ static void compile_function(Compiler *compiler,
     out->file = function->file;
     out->arity = function->params.count;
     out->capture_count = function->captures.count;
-    out->return_kind = function->return_type->kind;
+    out->return_kind =
+        function->is_async &&
+                function->return_type->kind == FREYA_TYPE_FUTURE
+            ? function->return_type->elem->kind
+            : function->return_type->kind;
     out->is_generator = function->is_generator;
+    out->is_async = function->is_async;
+    out->is_extern = function->is_extern;
+    out->is_host = function->is_host;
+    out->decl = function;
     out->param_kinds = (FreyaTypeKind *)freya_xrealloc(
         NULL, (out->arity == 0 ? 1 : out->arity) * sizeof *out->param_kinds);
     for (i = 0; i < function->params.count; i++) {

@@ -138,10 +138,17 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     slow[2] = freya_a64_b_cond(gen, FREYA_A64_EQ);
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_RANGE);
     range_done = freya_a64_b_cond(gen, FREYA_A64_EQ);
-    freya_a64_ldr(gen, 10, TOP, 8);
-    freya_a64_ldr(gen, 11, 10, 0);
-    freya_a64_add_imm(gen, 11, 11, 1, 17);
-    freya_a64_str(gen, 11, 10, 0);
+    /* ptr is a scalar above the heap kinds: retaining must
+       not touch the raw C address in the payload. */
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PTR);
+    {
+        size_t ptr_done = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_ldr(gen, 10, TOP, 8);
+        freya_a64_ldr(gen, 11, 10, 0);
+        freya_a64_add_imm(gen, 11, 11, 1, 17);
+        freya_a64_str(gen, 11, 10, 0);
+        freya_a64_patch_here(gen, ptr_done);
+    }
     freya_a64_patch_here(gen, range_done);
     freya_a64_patch_here(gen, done);
     freya_a64_add_imm(gen, TOP, TOP, 32, 17);
@@ -521,9 +528,12 @@ FreyaJitCode *freya_jit_compile_general(
             if (scan > 0 && is_head[scan]) {
                 resumes[resume_count++] = scan;
             }
-            if (function->is_generator &&
-                (FreyaOpcode)chunk->code[scan] ==
-                    FREYA_OPCODE_YIELD &&
+            if (((function->is_generator &&
+                  (FreyaOpcode)chunk->code[scan] ==
+                      FREYA_OPCODE_YIELD) ||
+                 (function->is_async &&
+                  (FreyaOpcode)chunk->code[scan] ==
+                      FREYA_OPCODE_AWAIT)) &&
                 scan + 1 < chunk->count) {
                 resumes[resume_count++] = scan + 1;
             }
@@ -998,6 +1008,12 @@ FreyaJitCode *freya_jit_compile_general(
                              (uint64_t)(offset + 1), offset, locals,
                              depth);
             freya_a64_b_to(&gen, SIZE_MAX);
+            break;
+        case FREYA_OPCODE_AWAIT:
+            /* Ready continues, pending suspends; see general.c. */
+            emit_helper_call(&gen, (uintptr_t)&freya_jit_op_await,
+                             (uint64_t)(offset + 1), offset, locals,
+                             depth);
             break;
         case FREYA_OPCODE_CALL:
         case FREYA_OPCODE_CALL_METHOD: {

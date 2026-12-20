@@ -9,7 +9,9 @@ int freya_type_equal(const FreyaType *a, const FreyaType *b) {
         return 0;
     }
     if (a->kind == FREYA_TYPE_ARRAY || a->kind == FREYA_TYPE_ITERATOR ||
-        a->kind == FREYA_TYPE_CELL) {
+        a->kind == FREYA_TYPE_CELL || a->kind == FREYA_TYPE_FUTURE ||
+        a->kind == FREYA_TYPE_TASK || a->kind == FREYA_TYPE_CHANNEL ||
+        a->kind == FREYA_TYPE_JOIN_HANDLE) {
         return freya_type_equal(a->elem, b->elem);
     }
     if (a->kind == FREYA_TYPE_TUPLE) {
@@ -83,10 +85,21 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     case FREYA_TYPE_BOOL: snprintf(buffer, size, "bool"); break;
     case FREYA_TYPE_STRING: snprintf(buffer, size, "string"); break;
     case FREYA_TYPE_RANGE: snprintf(buffer, size, "range"); break;
-    case FREYA_TYPE_ITERATOR: {
-        char inner[128]; freya_type_name(type->elem, inner, sizeof inner);
-        snprintf(buffer, size, "Iterator<%s>", inner); break;
+    case FREYA_TYPE_ITERATOR:
+    case FREYA_TYPE_FUTURE:
+    case FREYA_TYPE_TASK:
+    case FREYA_TYPE_CHANNEL:
+    case FREYA_TYPE_JOIN_HANDLE: {
+        char inner[128];
+        const char *name = type->kind == FREYA_TYPE_ITERATOR ? "Iterator"
+                           : type->kind == FREYA_TYPE_FUTURE ? "Future"
+                           : type->kind == FREYA_TYPE_TASK ? "Task"
+                           : type->kind == FREYA_TYPE_CHANNEL ? "Channel"
+                                                              : "JoinHandle";
+        freya_type_name(type->elem, inner, sizeof inner);
+        snprintf(buffer, size, "%s<%s>", name, inner); break;
     }
+    case FREYA_TYPE_PTR: snprintf(buffer, size, "ptr"); break;
     case FREYA_TYPE_TUPLE: {
         size_t used; size_t i; char inner[128];
         snprintf(buffer, size, "(");
@@ -200,12 +213,22 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
         snprintf(buffer, size, "%s[]", inner);
         break;
     }
-    case FREYA_TYPE_ITERATOR: {
+    case FREYA_TYPE_ITERATOR:
+    case FREYA_TYPE_FUTURE:
+    case FREYA_TYPE_TASK:
+    case FREYA_TYPE_CHANNEL:
+    case FREYA_TYPE_JOIN_HANDLE: {
         char inner[256];
+        const char *name = type->kind == FREYA_TYPE_ITERATOR ? "Iterator"
+                           : type->kind == FREYA_TYPE_FUTURE ? "Future"
+                           : type->kind == FREYA_TYPE_TASK ? "Task"
+                           : type->kind == FREYA_TYPE_CHANNEL ? "Channel"
+                                                              : "JoinHandle";
         freya_type_mangled_name(type->elem, inner, sizeof inner);
-        snprintf(buffer, size, "Iterator<%s>", inner);
+        snprintf(buffer, size, "%s<%s>", name, inner);
         break;
     }
+    case FREYA_TYPE_PTR: snprintf(buffer, size, "ptr"); break;
     case FREYA_TYPE_TUPLE: {
         char inner[256]; size_t j;
         snprintf(buffer, size, "(");

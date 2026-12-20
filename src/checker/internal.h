@@ -25,6 +25,8 @@ typedef struct {
     int loop_depth;
     FreyaType *return_type;
     FreyaType *yield_type; /* non-NULL inside a generator body */
+    int in_async;  /* inside an async function or async lambda */
+    int in_unsafe; /* inside an unsafe expression (FFI boundary) */
     const char *function_name;
     const FreyaVec *type_params;
     const FreyaVec *extra_type_params;
@@ -71,6 +73,7 @@ FreyaType *freya_checker_function_type(FreyaChecker *checker,
                                       const FreyaFunction *function,
                                       const FreyaVec *type_args);
 FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr);
+int freya_checker_extern_type_ok(const FreyaType *type, int is_return);
 FreyaType *freya_checker_check_function_ref(FreyaChecker *checker, FreyaExpr *expr);
 int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                                     FreyaType *receiver, FreyaType **result_out);

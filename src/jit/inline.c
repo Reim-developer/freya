@@ -125,7 +125,9 @@ static int callee_inlinable(const FreyaCompiledProgram *program,
         return 0;
     }
     callee = &program->functions[callee_index];
-    if (callee->is_generator || callee->arity != argc ||
+    if (callee->is_generator || callee->is_async ||
+        callee->is_extern || callee->is_host ||
+        callee->arity != argc ||
         callee->capture_count != 0 ||
         callee->chunk.count > FREYA_JIT_INLINE_MAX_CALLEE_BYTES ||
         callee->max_locals > FREYA_JIT_INLINE_MAX_CALLEE_LOCALS) {

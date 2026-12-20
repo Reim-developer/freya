@@ -20,7 +20,7 @@ static int assertable_type(FreyaChecker *checker, const FreyaType *type,
         freya_kind_is_numeric(type->kind) ||
         type->kind == FREYA_TYPE_BOOL ||
         type->kind == FREYA_TYPE_STRING ||
-        type->kind == FREYA_TYPE_CHAR ||
+        type->kind == FREYA_TYPE_CHAR || type->kind == FREYA_TYPE_PTR ||
         type->kind == FREYA_TYPE_RANGE) {
         return 1;
     }
@@ -464,6 +464,14 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
         }
         freya_checker_check_bounds(checker, &function->type_params,
                                    &expr->type_args, expr->span, name);
+        if (function->is_extern && !checker->in_unsafe) {
+            freya_checker_diag(
+                checker, expr->span,
+                "call to extern function '%s' is outside an unsafe "
+                "expression; write unsafe %s(...) at the FFI "
+                "boundary",
+                name, name);
+        }
         freya_checker_normalize_args(checker, expr, &function->params, 0,
                                      &function->type_params,
                                      &expr->type_args, "function", name);
@@ -1535,6 +1543,46 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
     case FREYA_EXPR_LAMBDA:
         result = freya_checker_check_lambda(checker, expr);
         break;
+    case FREYA_EXPR_AWAIT: {
+        FreyaType *operand =
+            freya_checker_check_expr(checker, expr->left, NULL);
+        if (!checker->in_async) {
+            freya_checker_diag(
+                checker, expr->span,
+                "await outside an async function or async lambda; "
+                "declare it with 'async function' (or 'async fn') "
+                "returning Future<T>, or drive the future with "
+                "std.block_on");
+        }
+        if (operand->kind == FREYA_TYPE_FUTURE ||
+            operand->kind == FREYA_TYPE_TASK) {
+            result = operand->elem;
+        } else {
+            if (operand->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span,
+                    "await requires a Future<T> or Task<T> operand, "
+                    "found %s",
+                    freya_type_name(operand, name_buffer,
+                                    sizeof name_buffer));
+            }
+            result = freya_checker_error_type(checker, expr->span);
+        }
+        break;
+    }
+    case FREYA_EXPR_MACRO_CALL:
+        freya_checker_diag(checker, expr->span,
+                           "macro invocation was not expanded");
+        result = freya_checker_error_type(checker, expr->span);
+        break;
+    case FREYA_EXPR_UNSAFE: {
+        int saved_unsafe = checker->in_unsafe;
+        checker->in_unsafe = 1;
+        result = freya_checker_check_expr(checker, expr->left, expected);
+        checker->in_unsafe = saved_unsafe;
+        break;
+    }
     case FREYA_EXPR_FUNCTION_REF:
         result = freya_checker_check_function_ref(checker, expr);
         break;

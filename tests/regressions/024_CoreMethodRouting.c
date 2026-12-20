@@ -1,0 +1,27 @@
+#include "unity.h"
+#include "../test_util.h"
+
+/* Regression: core methods appended after the collection range
+   (Task/Future/Channel/JoinHandle) were routed to the
+   collection handler by a >= comparison, returning void where
+   an Option payload was expected. Channel send/recv and task
+   cancel must reach their own handlers. */
+void test_regression_024_core_method_routing(void) {
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tlet ch: Channel<int> = std.channel<int>(0)\n"
+        "\tprint(ch.send(7))\n"
+        "\tmatch ch.recv():\n"
+        "\t\tSome(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(\"none\")\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tprint(ch.is_closed())\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("true\n7\nfalse\n", result.output);
+}

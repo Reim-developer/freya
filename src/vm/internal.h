@@ -62,12 +62,38 @@ typedef struct {
     /* Session chunk run (freya_vm_run_session_chunk): the sole
        frame's locals are extracted here on return instead of
        being released, so the caller keeps its bindings. */
+    /* Sandbox: remaining bytecode instructions (SIZE_MAX when
+       unlimited) and the resolved capability mask. */
+    size_t budget_remaining;
+    unsigned capabilities;
+    /* Async event loop: FIFO of owned Future/Task values ready
+       to poll. Spawned tasks and awaited futures enter here;
+       block_on drives it. */
+    void **ffi_handles;
+    char **ffi_names;
+    size_t ffi_count;
+    size_t ffi_capacity;
+    /* Owned values held in C locals by opcode handlers (popped
+       operands). A memory-cap longjmp abandons those locals, so
+       handlers register them here and recovery releases them;
+       normal handler exit unregisters without releasing. */
+    FreyaValue *cap_roots;
+    size_t cap_root_count;
+    size_t cap_root_capacity;
+    FreyaValue *run_queue;
+    size_t run_queue_count;
+    size_t run_queue_capacity;
+    size_t run_queue_head;
     int session_frame;
     FreyaValue *session_locals;
     size_t session_local_count;
 } FreyaVm;
 
 void *freya_vm_xrealloc(void *ptr, size_t size);
+void freya_vm_cap_roots_push(FreyaVm *vm, const FreyaValue *values,
+                             size_t count);
+void freya_vm_cap_roots_pop(FreyaVm *vm, size_t count);
+void freya_vm_cap_roots_clear(FreyaVm *vm, size_t count);
 void freya_vm_ensure_stack(FreyaVm *vm, size_t extra);
 /* Operand-stack push/pop are inline: they run per bytecode
    instruction. Growth is the slow path in vm.c. */
@@ -220,6 +246,57 @@ void freya_vm_op_store_path(FreyaVm *vm, size_t base,
                             size_t steps_offset, uint16_t root_slot,
                             uint16_t step_count, FreyaSpan span);
 void freya_vm_op_collection_compare(FreyaVm *vm, FreyaOpcode opcode);
+int freya_vm_has_capability(FreyaVm *vm, unsigned capability,
+                            FreyaSpan span, const char *what);
+/* Async runtime (vm_async.c): future creation, the event loop,
+   spawn/block_on, cancellation, and core-method support. */
+void freya_vm_make_future(FreyaVm *vm, size_t index, size_t argc,
+                          FreyaValue *closure_env);
+FreyaValue freya_vm_future_primitive(FreyaVm *vm, int primitive,
+                                     FreyaValue aux, size_t enum_index);
+FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
+                             FreyaSpan span);
+FreyaValue freya_vm_spawn(FreyaVm *vm, FreyaValue future, FreyaSpan span);
+int freya_vm_future_is_done(FreyaValue future);
+int freya_vm_task_cancel(FreyaVm *vm, FreyaValue task);
+void freya_vm_future_enqueue(FreyaVm *vm, FreyaValue future);
+/* FFI (vm_ffi.c) and host dispatch: consume argc owned args on
+   top of the stack, push one owned result. */
+void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
+                          FreyaSpan span);
+void freya_vm_call_host(FreyaVm *vm, size_t index, size_t argc,
+                        FreyaSpan span);
+FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
+                                  FreyaValue *args, FreyaSpan span);
+void freya_vm_ffi_finish(FreyaVm *vm);
+/* Threads and channels (vm_thread.c). */
+FreyaValue freya_vm_channel_new(FreyaVm *vm, int64_t capacity,
+                                FreyaSpan span);
+int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
+                          FreyaValue value, FreyaSpan span);
+FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
+                                 size_t enum_index, int blocking,
+                                 FreyaSpan span);
+int freya_vm_channel_try_recv_value(FreyaVm *vm, FreyaValue channel,
+                                    FreyaValue *out, int *closed);
+void freya_vm_channel_close(FreyaValue channel);
+int freya_vm_channel_is_closed(FreyaValue channel);
+FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,
+                                 FreyaSpan span);
+FreyaValue freya_vm_join_handle_join(FreyaVm *vm, FreyaValue handle,
+                                     size_t enum_index, FreyaSpan span);
+void freya_vm_register_native_finalizers(void);
+int freya_vm_call_closure(FreyaArena *arena,
+                          const FreyaCompiledProgram *program,
+                          FreyaDiagList *diags, FILE *out,
+                          FreyaVmOptions options, FreyaValue closure,
+                          FreyaValue *result_out);
+/* Deep copy across the thread boundary; returns void and records
+   an error for values that cannot cross (futures, generators,
+   join handles). Consumes nothing; result is owned and belongs
+   to the calling thread's heap. */
+FreyaValue freya_vm_deep_copy(FreyaVm *vm, FreyaValue value,
+                              FreyaSpan span);
 /* Generator creation/resume; see vm_generator.c for the state layout.
    Make consumes argc owned args on top of the stack (plus retained
    captures from closure_env) and pushes the Iterator value. Next

@@ -53,7 +53,7 @@ int32_t freya_jit_read_i32(const FreyaChunk *chunk, size_t offset) {
 #if FREYA_JIT_SUPPORTED
 
 static int valid_kind(FreyaTypeKind kind, int allow_void) {
-    return kind <= FREYA_TYPE_CELL && (allow_void || kind != FREYA_TYPE_VOID);
+    return kind <= FREYA_TYPE_PTR && (allow_void || kind != FREYA_TYPE_VOID);
 }
 
 static int builtin_argc_ok(uint8_t builtin, uint8_t argc) {
@@ -96,6 +96,8 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_ARGS:
     case FREYA_STD_TIME_NOW:
     case FREYA_STD_REFLECT_TYPE_NAMES:
+    case FREYA_STD_ASYNC_YIELD:
+    case FREYA_STD_FFI_NULL:
         return argc == 0;
     case FREYA_STD_REFLECT_CALL_DYN:
         return argc == 3;
@@ -104,6 +106,10 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_WRITE_FILE:
     case FREYA_STD_WRITE_TEXT_FILE:
     case FREYA_STD_RANDOM_INT:
+    case FREYA_STD_FFI_PTR_ADD:
+    case FREYA_STD_FFI_WRITE_INT:
+    case FREYA_STD_FFI_WRITE_FLOAT:
+    case FREYA_STD_FFI_WRITE_BYTE:
         return argc == 2;
     case FREYA_STD_READ_FILE:
     case FREYA_STD_READ_TEXT_FILE:
@@ -118,6 +124,19 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_REFLECT_TYPE_NAME:
     case FREYA_STD_REFLECT_TO_JSON:
     case FREYA_STD_REFLECT_FROM_JSON:
+    case FREYA_STD_ASYNC_SLEEP:
+    case FREYA_STD_SPAWN:
+    case FREYA_STD_BLOCK_ON:
+    case FREYA_STD_CHANNEL:
+    case FREYA_STD_THREAD_SPAWN:
+    case FREYA_STD_ASYNC_RECV:
+    case FREYA_STD_ASYNC_READ_FILE:
+    case FREYA_STD_FFI_ALLOC:
+    case FREYA_STD_FFI_FREE:
+    case FREYA_STD_FFI_READ_INT:
+    case FREYA_STD_FFI_READ_FLOAT:
+    case FREYA_STD_FFI_READ_BYTE:
+    case FREYA_STD_FFI_IS_NULL:
         return argc == 1;
     case FREYA_STD_NONE:
         return 0;
@@ -145,6 +164,9 @@ static int core_method_aux_ok(const FreyaCompiledProgram *program,
     case FREYA_CORE_MAP_GET:
     case FREYA_CORE_MAP_INSERT:
     case FREYA_CORE_MAP_REMOVE:
+    case FREYA_CORE_CHANNEL_RECV:
+    case FREYA_CORE_CHANNEL_TRY_RECV:
+    case FREYA_CORE_JOIN_HANDLE_JOIN:
         return aux < program->enum_count;
     case FREYA_CORE_ITER_SUM_INT:
         return aux == FREYA_TYPE_INT || aux == FREYA_TYPE_I32 ||
@@ -152,7 +174,7 @@ static int core_method_aux_ok(const FreyaCompiledProgram *program,
     case FREYA_CORE_ITER_SUM_FLOAT:
         return aux == FREYA_TYPE_FLOAT || aux == FREYA_TYPE_F32;
     default:
-        return method <= FREYA_CORE_COLLECTION_CLEAR;
+        return method <= FREYA_CORE_JOIN_HANDLE_JOIN;
     }
 }
 
@@ -590,6 +612,13 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         need = 1;
         delta = -1;
         break;
+    case FREYA_OPCODE_AWAIT:
+        if (analyze->scalar_only || !function->is_async) {
+            return 0;
+        }
+        need = 1;
+        delta = 0;
+        break;
     default:
         return 0;
     }
@@ -612,7 +641,8 @@ static int analyze_path(const FreyaCompiledProgram *program,
     size_t max_depth = 0;
     size_t ip;
     int ok = 0;
-    if ((scalar_only && function->is_generator) ||
+    if ((scalar_only && (function->is_generator || function->is_async)) ||
+        function->is_extern || function->is_host ||
         function->arity > 1024 ||
         function->capture_count > 1024 ||
         function->arity + function->capture_count >

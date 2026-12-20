@@ -124,7 +124,8 @@
     X(CALL_STD, STD)                                                          \
     X(YIELD, NONE)                                                            \
     X(MAKE_DYN, DYN)                                                          \
-    X(CALL_DYN, DYN_CALL)
+    X(CALL_DYN, DYN_CALL)                                                     \
+    X(AWAIT, NONE)
 
 typedef enum {
 #define FREYA_OPCODE_ENUM(name, operand) FREYA_OPCODE_##name,
@@ -221,6 +222,12 @@ typedef struct {
     FreyaTypeKind *param_kinds; /* arity entries, owned */
     FreyaTypeKind return_kind;
     int is_generator; /* calling creates a generator, body deferred */
+    int is_async; /* calling creates a Future, body deferred */
+    int is_extern; /* FFI declaration, no chunk body */
+    int is_host;   /* embedding host function, no chunk body */
+    /* Borrowed declaration for extern/host signature detail;
+       the AST outlives the compiled program. */
+    const FreyaFunction *decl;
     size_t max_locals;
     FreyaDebugLocal *debug_locals; /* owned, debug_local_count entries */
     size_t debug_local_count;

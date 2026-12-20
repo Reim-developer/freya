@@ -611,7 +611,7 @@ static void osr_back_edge(Vm *vm, int32_t jump) {
     }
     frame = &vm->frames[vm->frame_count - 1];
     function = frame->function;
-    if (function->is_generator ||
+    if (function->is_generator || function->is_async ||
         (vm->session_frame && vm->frame_count == 1)) {
         return;
     }
@@ -657,6 +657,33 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
         context->error_function = caller_index;
         context->error_offset = call_offset;
         return 0;
+    }
+    if (callee->is_extern || callee->is_host) {
+        /* No native code exists for a C or host callee: enter
+           through the VM, which performs the FFI or host call
+           and pushes the scalar result. */
+        FreyaValue result;
+        FreyaSpan span = vm->program->functions[caller_index]
+                             .chunk.spans[call_offset];
+        for (i = 0; i < callee->arity; i++) {
+            freya_vm_push(vm, vm->options.jit->bits_value(
+                                  callee->param_kinds[i], args[i]));
+        }
+        if (!freya_vm_enter_function(vm, (size_t)callee_index,
+                                     callee->arity, NULL,
+                                     (size_t)-1, NULL, span)) {
+            context->error_code = FREYA_JIT_ERROR_VM_FAILED;
+            return 0;
+        }
+        result = freya_vm_pop(vm);
+        if (vm->failed) {
+            context->error_code = FREYA_JIT_ERROR_VM_FAILED;
+            freya_value_release(result);
+            return 0;
+        }
+        bits = vm->options.jit->value_bits(result);
+        freya_value_release(result);
+        return bits;
     }
     vm->call_counts[callee_index]++;
     freya_vm_maybe_compile(vm, (size_t)callee_index);
@@ -726,6 +753,21 @@ int freya_vm_enter_function(Vm *vm, size_t index, size_t argc,
         return 0;
     }
     vm->call_counts[index]++;
+    if (callee->is_async) {
+        /* Calling an async function never runs its body: it
+           packages arguments and captures as a pending Future.
+           The body runs when the event loop polls it. */
+        freya_vm_make_future(vm, index, argc, closure_env);
+        return 1;
+    }
+    if (callee->is_extern) {
+        freya_vm_call_extern(vm, index, argc, span);
+        return 1;
+    }
+    if (callee->is_host) {
+        freya_vm_call_host(vm, index, argc, span);
+        return 1;
+    }
     if (callee->is_generator) {
         /* Calling a generator never runs its body: it packages
            the arguments (and captures) as a suspended Iterator
@@ -833,6 +875,21 @@ static inline void exec_call(Vm *vm, Frame *frame,
 }
 
 
+int freya_vm_has_capability(Vm *vm, unsigned capability, FreyaSpan span,
+                            const char *what) {
+    if ((vm->capabilities & capability) != 0) {
+        return 1;
+    }
+    {
+        char message[192];
+        snprintf(message, sizeof message,
+                 "%s is disabled by the embedding capability sandbox",
+                 what);
+        freya_vm_runtime_error(vm, span, message);
+    }
+    return 0;
+}
+
 void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
     while (vm->frame_count > stop_frame_count && !vm->failed &&
            !vm->suspended) {
@@ -873,6 +930,15 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
             chunk = &frame->function->chunk;
             offset = frame->ip;
             span = chunk->spans[offset];
+        }
+        if (vm->budget_remaining != (size_t)-1) {
+            if (vm->budget_remaining == 0) {
+                freya_vm_runtime_error(
+                    vm, span,
+                    "instruction budget exceeded (embedding sandbox)");
+                return;
+            }
+            vm->budget_remaining--;
         }
         opcode = (FreyaOpcode)chunk->code[frame->ip++];
         switch (opcode) {
@@ -1312,6 +1378,52 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
             frame->ip += (size_t)steps * 3;
             break;
         }
+        case FREYA_OPCODE_AWAIT: {
+            FreyaValue future = freya_vm_pop(vm);
+            if (vm->frame_count != 1 || !frame->function->is_async) {
+                freya_value_release(future);
+                freya_vm_runtime_error(vm, span,
+                                       "await outside an async function");
+            } else if (future.kind != FREYA_TYPE_FUTURE &&
+                       future.kind != FREYA_TYPE_TASK) {
+                freya_value_release(future);
+                freya_vm_runtime_error(vm, span,
+                                       "await of a non-future value");
+            } else {
+                int64_t state = future.array->items[0].int_value;
+                if (state == 3) { /* ready */
+                    FreyaValue result =
+                        freya_value_retain(future.array->items[5]);
+                    freya_value_release(future);
+                    freya_vm_push(vm, result);
+                } else if (state == 4 || state == 5) {
+                    /* Failed or cancelled: re-raise at the await
+                       point with the stored message. */
+                    char message[512];
+                    FreyaValue error = future.array->items[5];
+                    if (error.kind == FREYA_TYPE_STRING) {
+                        size_t length = error.string->length;
+                        if (length >= sizeof message) {
+                            length = sizeof message - 1;
+                        }
+                        memcpy(message, error.string->data, length);
+                        message[length] = '\0';
+                    } else {
+                        snprintf(message, sizeof message,
+                                 "awaited task was cancelled");
+                    }
+                    freya_value_release(future);
+                    freya_vm_runtime_error(vm, span, message);
+                    freya_vm_push(vm, freya_value_void());
+                } else {
+                    /* Suspend: the poll wrapper records the wait
+                       and resumes with the result pushed. */
+                    vm->yield_value = future;
+                    vm->suspended = 1;
+                }
+            }
+            break;
+        }
         case FREYA_OPCODE_YIELD:
             if (vm->frame_count != 1 ||
                 !frame->function->is_generator) {
@@ -1339,6 +1451,46 @@ void freya_vm_execute(Vm *vm, size_t stop_frame_count) {
    or setup + test + teardown for a native test. Each test gets a
    fresh VM, so no state (stack, RNG, JIT call counts, failure
    flags) leaks between tests. */
+/* Memory-cap handler: longjmp to the recovery point armed by
+   freya_vm_call_function, which unwinds and finishes the VM.
+   The heap graph is consistent at the breach (the allocation
+   that crossed the cap was not linked in), so unwinding is
+   safe; the embedding VM is still poisoned afterwards because
+   accounted bytes no longer describe the heap exactly. */
+static void memory_cap_handler(void *userdata) {
+    longjmp(*(jmp_buf *)userdata, 1);
+}
+
+void freya_vm_cap_roots_push(FreyaVm *vm, const FreyaValue *values,
+                             size_t count) {
+    size_t i;
+    if (vm->cap_root_count + count > vm->cap_root_capacity) {
+        vm->cap_root_capacity =
+            (vm->cap_root_count + count) * 2 + 8;
+        vm->cap_roots = (FreyaValue *)freya_vm_xrealloc(
+            vm->cap_roots,
+            vm->cap_root_capacity * sizeof *vm->cap_roots);
+    }
+    for (i = 0; i < count; i++) {
+        vm->cap_roots[vm->cap_root_count++] = values[i];
+    }
+}
+
+void freya_vm_cap_roots_pop(FreyaVm *vm, size_t count) {
+    vm->cap_root_count -= count;
+}
+
+/* Marks the top count roots released, so recovery does not
+   release them again when a later release in the same handler
+   triggers the cap. */
+void freya_vm_cap_roots_clear(FreyaVm *vm, size_t count) {
+    size_t i;
+    for (i = 0; i < count; i++) {
+        vm->cap_roots[vm->cap_root_count - count + i] =
+            freya_value_void();
+    }
+}
+
 static void vm_init(Vm *vm, FreyaArena *arena,
                     const FreyaCompiledProgram *program,
                     FreyaDiagList *diags, FILE *out,
@@ -1394,6 +1546,23 @@ static void vm_init(Vm *vm, FreyaArena *arena,
            program->function_count * sizeof *vm->back_edge_counts);
     memset(vm->jit_osr_ready, 0,
            program->function_count * sizeof *vm->jit_osr_ready);
+    vm->capabilities = options.capabilities == 0
+                           ? FREYA_CAP_ALL
+                           : options.capabilities;
+    vm->budget_remaining = options.instruction_budget == 0
+                               ? (size_t)-1
+                               : options.instruction_budget;
+    if (options.instruction_budget != 0) {
+        /* Native loops do not count instructions; a budgeted
+           run stays on the bytecode VM so the cap is exact. */
+        vm->options.jit_enabled = 0;
+    }
+    freya_runtime_set_memory_cap(options.memory_cap);
+    if (options.memory_cap_jump != NULL) {
+        freya_runtime_set_memory_cap_handler(memory_cap_handler,
+                                             options.memory_cap_jump);
+    }
+    freya_vm_register_native_finalizers();
     vm->jit_ctx.depth_ptr = &vm->call_depth;
     vm->jit_ctx.scalar_entries = vm->jit_scalar_entries;
     vm->jit_ctx.jit_calls_ptr =
@@ -1483,7 +1652,20 @@ static void vm_finish(Vm *vm) {
     free(vm->jit_osr_ready);
     free(vm->back_edge_counts);
     free(vm->call_counts);
+    {
+        size_t q;
+        for (q = vm->run_queue_head; q < vm->run_queue_count; q++) {
+            freya_value_release(vm->run_queue[q]);
+        }
+        free(vm->run_queue);
+    }
     free(vm->stack);
+    free(vm->cap_roots);
+    freya_vm_ffi_finish(vm);
+    if (vm->options.memory_cap_jump != NULL) {
+        freya_runtime_set_memory_cap_handler(NULL, NULL);
+    }
+    freya_runtime_set_memory_cap(0);
     /* Final collection: unreachable cycles dropped by the program are
        reclaimed before exit, on success and error paths alike. */
     freya_gc_collect();
@@ -1630,6 +1812,104 @@ int freya_vm_run_test(FreyaArena *arena,
                 }
             }
         }
+    }
+    vm_finish(&vm);
+    return status;
+}
+
+int freya_vm_call_function(FreyaArena *arena,
+                           const FreyaCompiledProgram *program,
+                           FreyaDiagList *diags, FILE *out,
+                           FreyaVmOptions options, size_t function_index,
+                           FreyaValue *args, size_t argc,
+                           FreyaValue *result_out) {
+    Vm vm;
+    int status;
+    size_t i;
+    *result_out = freya_value_void();
+    if (function_index >= program->function_count) {
+        for (i = 0; i < argc; i++) {
+            freya_value_release(args[i]);
+        }
+        freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+                       "no such function");
+        return 1;
+    }
+    vm_init(&vm, arena, program, diags, out, options, NULL);
+    if (options.memory_cap_jump != NULL &&
+        setjmp(*options.memory_cap_jump) != 0) {
+        if (options.memory_cap_exceeded != NULL) {
+            *options.memory_cap_exceeded = 1;
+        }
+        while (vm.cap_root_count > 0) {
+            freya_value_release(
+                vm.cap_roots[--vm.cap_root_count]);
+        }
+        unwind(&vm);
+        freya_value_release(vm.result);
+        vm_finish(&vm);
+        freya_runtime_reset_accounting();
+        freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+                       "memory cap exceeded");
+        return 1;
+    }
+    for (i = 0; i < argc; i++) {
+        freya_vm_push(&vm, args[i]);
+    }
+    if (!freya_vm_enter_function(&vm, function_index, argc, NULL,
+                                 (size_t)-1, NULL,
+                                 freya_span_make(0, 0, 1, 1))) {
+        for (i = 0; i < argc; i++) {
+            freya_value_release(freya_vm_pop(&vm));
+        }
+    } else if (vm.frame_count > 0) {
+        freya_vm_execute(&vm, 0);
+    }
+    if (vm.failed) {
+        unwind(&vm);
+        status = vm.exited ? vm.exit_code : 1;
+        freya_value_release(vm.result);
+    } else {
+        status = 0;
+        *result_out = vm.stack_count > 0 ? freya_vm_pop(&vm)
+                                         : vm.result;
+        vm.result = freya_value_void();
+    }
+    vm_finish(&vm);
+    return status;
+}
+
+int freya_vm_call_closure(FreyaArena *arena,
+                          const FreyaCompiledProgram *program,
+                          FreyaDiagList *diags, FILE *out,
+                          FreyaVmOptions options, FreyaValue closure,
+                          FreyaValue *result_out) {
+    Vm vm;
+    int status;
+    size_t index;
+    *result_out = freya_value_void();
+    if (closure.kind != FREYA_TYPE_FUNCTION) {
+        freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
+                       "thread entry is not a closure");
+        return 1;
+    }
+    index = (size_t)closure.array->items[0].int_value;
+    vm_init(&vm, arena, program, diags, out, options, NULL);
+    if (!freya_vm_enter_function(&vm, index, 0, &closure, (size_t)-1,
+                                 NULL, freya_span_make(0, 0, 1, 1))) {
+        /* Depth failure already recorded. */
+    } else if (vm.frame_count > 0) {
+        freya_vm_execute(&vm, 0);
+    }
+    if (vm.failed) {
+        unwind(&vm);
+        status = vm.exited ? vm.exit_code : 1;
+        freya_value_release(vm.result);
+    } else {
+        status = 0;
+        *result_out = vm.stack_count > 0 ? freya_vm_pop(&vm)
+                                         : vm.result;
+        vm.result = freya_value_void();
     }
     vm_finish(&vm);
     return status;
