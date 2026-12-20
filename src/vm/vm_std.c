@@ -1262,7 +1262,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         unsigned char digest[32];
         unsigned char *inner;
         unsigned char *outer;
-        size_t i;
+        size_t k;
         memset(key_block, 0, sizeof key_block);
         if (args[0].string->length > 64) {
             sha256((const unsigned char *)args[0].string->data,
@@ -1271,9 +1271,9 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
             memcpy(key_block, args[0].string->data,
                    args[0].string->length);
         }
-        for (i = 0; i < 64; i++) {
-            inner_pad[i] = (unsigned char)(key_block[i] ^ 0x36);
-            outer_pad[i] = (unsigned char)(key_block[i] ^ 0x5c);
+        for (k = 0; k < 64; k++) {
+            inner_pad[k] = (unsigned char)(key_block[k] ^ 0x36);
+            outer_pad[k] = (unsigned char)(key_block[k] ^ 0x5c);
         }
         inner = (unsigned char *)malloc(64 + args[1].string->length);
         memcpy(inner, inner_pad, 64);
