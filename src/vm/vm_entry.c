@@ -222,6 +222,8 @@ static void vm_finish(FreyaVm *vm) {
         }
         free(vm->run_queue);
     }
+    free(vm->poll_stack);
+    free(vm->poll_saved_frames);
     {
         size_t w;
         for (w = 0; w < vm->channel_waiter_count; w++) {

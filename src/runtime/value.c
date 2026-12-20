@@ -436,6 +436,22 @@ FreyaValue freya_value_array(size_t length) {
     return freya_value_array_with_capacity(length, length);
 }
 
+FreyaValue freya_value_array_raw(size_t length) {
+    FreyaValue value = freya_value_void();
+    size_t capacity;
+    FreyaArray *array = pool_alloc_array(length, &capacity);
+    array->refcount = 1;
+    array->length = length;
+    array->capacity = capacity;
+    array->gc_trial = 0;
+    array->gc_color = FREYA_GC_BLACK;
+    array->gc_buffered = 0;
+    value.kind = FREYA_TYPE_ARRAY;
+    value.array = array;
+    freya_gc_on_allocation();
+    return value;
+}
+
 void freya_value_array_reserve(FreyaValue *value, size_t min_capacity) {
     FreyaArray *array = value->array;
     size_t capacity;

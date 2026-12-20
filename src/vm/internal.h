@@ -85,9 +85,6 @@ typedef struct {
        unlimited) and the resolved capability mask. */
     size_t budget_remaining;
     unsigned capabilities;
-    /* Async event loop: FIFO of owned Future/Task values ready
-       to poll. Spawned tasks and awaited futures enter here;
-       block_on drives it. */
     void **ffi_handles;
     char **ffi_names;
     size_t ffi_count;
@@ -99,10 +96,22 @@ typedef struct {
     FreyaValue *cap_roots;
     size_t cap_root_count;
     size_t cap_root_capacity;
+    /* Async event loop: FIFO of owned Future/Task values ready
+       to poll. Spawned tasks and awaited futures enter here;
+       block_on drives it. */
     FreyaValue *run_queue;
     size_t run_queue_count;
     size_t run_queue_capacity;
     size_t run_queue_head;
+    /* Recycled poll_frame scratch: the operand-stack buffer a
+       resumed frame runs on and the saved-frames copy. A poll
+       takes each buffer (leaving NULL) and returns it at the
+       end, so a nested block_on poll allocates its own and the
+       outer poll frees instead of overwriting the cache. */
+    FreyaValue *poll_stack;
+    size_t poll_stack_capacity;
+    FreyaVmFrame *poll_saved_frames;
+    size_t poll_saved_frames_capacity;
     FreyaChannelWaiters *channel_waiters;
     size_t channel_waiter_count;
     size_t channel_waiter_capacity;

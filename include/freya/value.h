@@ -175,6 +175,11 @@ FreyaValue freya_value_string_buffer(size_t length, char **data_out);
 FreyaValue freya_value_string_concat(const FreyaValue *left,
                                      const FreyaValue *right);
 FreyaValue freya_value_array(size_t length); /* elements are void */
+/* Array whose length slots are uninitialized: the caller stores
+   every slot before the value escapes or any allocation can
+   collect. For suspended-stack snapshots that memcpy over the
+   whole array, where zeroing first is pure waste. */
+FreyaValue freya_value_array_raw(size_t length);
 /* Array of length void elements with room for capacity elements
    (capacity is raised to length when smaller). */
 FreyaValue freya_value_array_with_capacity(size_t length,
