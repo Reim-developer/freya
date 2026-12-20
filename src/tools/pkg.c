@@ -1,4 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
+#if defined(_WIN32)
+#define strtok_r strtok_s
+#endif
 #include "freya/tools.h"
 
 #include <ctype.h>
