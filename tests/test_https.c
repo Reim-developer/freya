@@ -42,6 +42,11 @@ typedef int TestSocket;
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
 #include <brotli/encode.h>
+#if defined(_WIN32)
+/* nghttp2.h uses ssize_t, which MSVC does not provide. */
+#include <stddef.h>
+typedef ptrdiff_t ssize_t;
+#endif
 #include <nghttp2/nghttp2.h>
 #include <zlib.h>
 #if defined(_MSC_VER)

@@ -7,6 +7,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(_WIN32)
+/* nghttp2.h uses ssize_t, which MSVC does not provide. */
+#include <stddef.h>
+typedef ptrdiff_t ssize_t;
+#endif
 #include <nghttp2/nghttp2.h>
 
 /* HTTP/2 client over nghttp2: framing, HPACK, flow control,

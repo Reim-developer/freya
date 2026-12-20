@@ -418,7 +418,9 @@ cc_library(
         "src/vm/platform.h",
     ],
     copts = COPTS,
-    defines = DEFINES,
+    # nghttp2 is linked statically; without this its header
+    # declares dllimport functions on Windows.
+    defines = DEFINES + ["NGHTTP2_STATICLIB"],
     includes = ["include"],
     linkstatic = True,
     # dlopen and pthreads for the FFI and OS threads; both are
@@ -747,7 +749,7 @@ UNITY_TESTS = [
         ],
         copts = COPTS,
         data = [":std_files"],
-        defines = DEFINES,
+        defines = DEFINES + ["NGHTTP2_STATICLIB"],
         linkopts = STACK_LINKOPTS,
         linkstatic = True,
         deps = FREYA_LIBRARIES + ["@unity"] + (
