@@ -189,7 +189,8 @@ enum {
     FREYA_CAP_FFI = 1u << 3,    /* extern calls, ffi pointers */
     FREYA_CAP_THREAD = 1u << 4, /* std.thread_spawn */
     FREYA_CAP_STDIN = 1u << 5,  /* std.read_line */
-    FREYA_CAP_ALL = (1u << 6) - 1
+    FREYA_CAP_NET = 1u << 6,    /* std.tcp_*, std.http_get */
+    FREYA_CAP_ALL = (1u << 7) - 1
 };
 
 /* Host function table for the embedding API. The callback

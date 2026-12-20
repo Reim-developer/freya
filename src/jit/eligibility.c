@@ -112,6 +112,11 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_FFI_WRITE_INT:
     case FREYA_STD_FFI_WRITE_FLOAT:
     case FREYA_STD_FFI_WRITE_BYTE:
+    case FREYA_STD_ENV_SET:
+    case FREYA_STD_CRYPTO_HMAC_SHA256:
+    case FREYA_STD_TCP_CONNECT:
+    case FREYA_STD_TCP_READ:
+    case FREYA_STD_TCP_WRITE:
         return argc == 2;
     case FREYA_STD_READ_FILE:
     case FREYA_STD_READ_TEXT_FILE:
@@ -140,6 +145,17 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_FFI_READ_BYTE:
     case FREYA_STD_FFI_IS_NULL:
     case FREYA_STD_FFI_CALLBACK:
+    case FREYA_STD_FS_EXISTS:
+    case FREYA_STD_FS_REMOVE:
+    case FREYA_STD_FS_MKDIR:
+    case FREYA_STD_FS_READ_DIR:
+    case FREYA_STD_PROCESS_RUN:
+    case FREYA_STD_CRYPTO_SHA256:
+    case FREYA_STD_RANDOM_BYTES:
+    case FREYA_STD_TCP_LISTEN:
+    case FREYA_STD_TCP_ACCEPT:
+    case FREYA_STD_TCP_CLOSE:
+    case FREYA_STD_HTTP_GET:
         return argc == 1;
     case FREYA_STD_NONE:
         return 0;
