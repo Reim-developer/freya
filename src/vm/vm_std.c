@@ -1052,19 +1052,19 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
            fetch runs on a worker thread (vm_async.c), so the
            event loop never blocks on the network. */
         FreyaValue aux;
-        size_t i;
+        size_t arg_index;
         if (!freya_vm_has_capability(vm, FREYA_CAP_NET, span,
                                      "std async networking")) {
-            for (i = 0; i < argc; i++) {
-                freya_value_release(args[i]);
+            for (arg_index = 0; arg_index < argc; arg_index++) {
+                freya_value_release(args[arg_index]);
             }
             freya_vm_push(vm, freya_value_void());
             break;
         }
         if (id == FREYA_STD_ASYNC_HTTP_REQUEST) {
             aux = freya_value_array(argc);
-            for (i = 0; i < argc; i++) {
-                aux.array->items[i] = args[i];
+            for (arg_index = 0; arg_index < argc; arg_index++) {
+                aux.array->items[arg_index] = args[arg_index];
             }
         } else {
             aux = freya_value_array(2);
