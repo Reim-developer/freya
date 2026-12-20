@@ -11,7 +11,10 @@ dependency order the architecture documents:
                        heap values reference AST declarations)
     freya_bytecode  -> freya_parser, freya_runtime
     freya_compiler  -> freya_bytecode
-    freya_loader    -> freya_parser       (module loading)
+    freya_comptime  -> freya_checker, freya_compiler, freya_vm
+                       (AST macro evaluation at compile time)
+    freya_loader    -> freya_parser, freya_comptime
+                       (module loading; registers the evaluator)
     freya_vm        -> freya_bytecode
     freya_jit       -> freya_vm
     freya_testing   -> freya_checker, freya_compiler, freya_loader,
@@ -301,6 +304,25 @@ cc_library(
     deps = [":freya_bytecode"],
 )
 
+# AST macro evaluation: runs macro bodies at compile time in a
+# sandboxed VM and registers itself with the parser hook, so
+# the parser never depends on the checker, compiler, or VM.
+cc_library(
+    name = "freya_comptime",
+    srcs = ["src/comptime/macro_eval.c"],
+    hdrs = ["include/freya/comptime.h"],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":freya_checker",
+        ":freya_compiler",
+        ":freya_vm",
+    ],
+)
+
 cc_library(
     name = "freya_loader",
     srcs = ["src/module/loader.c"],
@@ -310,7 +332,10 @@ cc_library(
     includes = ["include"],
     linkstatic = True,
     visibility = ["//visibility:public"],
-    deps = [":freya_parser"],
+    deps = [
+        ":freya_comptime",
+        ":freya_parser",
+    ],
 )
 
 cc_library(
@@ -458,6 +483,7 @@ FREYA_LIBRARIES = [
     ":freya_bytecode",
     ":freya_checker",
     ":freya_compiler",
+    ":freya_comptime",
     ":freya_core",
     ":freya_embed",
     ":freya_jit",

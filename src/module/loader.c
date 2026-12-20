@@ -18,6 +18,7 @@
 #endif
 
 #include "core/alloc.h"
+#include "freya/comptime.h"
 #include "freya/lexer.h"
 #include "freya/parser.h"
 
@@ -1556,6 +1557,10 @@ static int load_program_common(FreyaArena *arena,
     freya_vec_init(&program_out->aliases, sizeof(FreyaAliasDecl));
     freya_vec_init(&program_out->constants, sizeof(FreyaConstDecl));
     freya_vec_init(&program_out->macros, sizeof(FreyaMacroDecl));
+    freya_vec_init(&program_out->item_macros, sizeof(FreyaItemMacro));
+    freya_vec_init(&program_out->comptime_functions,
+                   sizeof(FreyaComptimeDecl));
+    freya_comptime_register();
 
     loaded = load_module(&loader, normalize_path(&loader, entry_path), NULL,
                          freya_span_make(0, 0, 1, 1), NULL, &entry_index);
@@ -1699,6 +1704,11 @@ static int load_program_common(FreyaArena *arena,
                 merged.name =
                     qualified_name(&loader, module, decl->name);
                 merged.file = module->path;
+                /* Comptime helpers of the defining module ride
+                   along so a cross-module AST macro can call
+                   them at expansion time. */
+                merged.comptime_helpers =
+                    module->program.comptime_functions;
                 FREYA_VEC_PUSH(arena, &program_out->macros,
                                FreyaMacroDecl, merged);
             }
