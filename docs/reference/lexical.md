@@ -7,7 +7,8 @@ reading order.
 ## Source text
 
 Source text must be valid UTF-8. Invalid UTF-8 never enters a
-string silently, in source or at runtime. A newline is LF, CRLF,
+string silently, in source or at runtime. A UTF-8 byte order
+mark at the start of a file is skipped. A newline is LF, CRLF,
 or CR: each form is one line break, so a program lexes identically
 whatever line endings its file carries, including mixed endings in
 one file and a final line with no newline. Diagnostics count each
