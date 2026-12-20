@@ -442,7 +442,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                        size_t enum_index, FreyaSpan span) {
     /* Sized for the widest std signature, std.http_request
        with its twenty explicit policy arguments. */
-    FreyaValue args[11];
+    FreyaValue args[20];
     size_t i;
     for (i = argc; i > 0; i--) {
         args[i - 1] = freya_vm_pop(vm);
