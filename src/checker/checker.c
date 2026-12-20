@@ -1417,6 +1417,14 @@ static void validate_function_signature(FreyaChecker *checker,
                 function->name, function->params.count);
         }
         if (function->is_extern_variadic &&
+            function->params.count == 0) {
+            freya_checker_diag(
+                checker, function->span,
+                "variadic extern function '%s' needs at least "
+                "one fixed parameter, as in C",
+                function->name);
+        }
+        if (function->is_extern_variadic &&
             function->params.count > 6) {
             freya_checker_diag(
                 checker, function->span,

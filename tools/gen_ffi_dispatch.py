@@ -201,7 +201,7 @@ def main():
                     continue
                 types = head_types + ["I"] * stack
                 base = ((bits * 16 + head) * 16 + stack)
-                for fixed in range(5):
+                for fixed in range(1, 5):
                     if fixed > argc:
                         continue
                     emit_case(out, base * 8 + fixed, types, "args",
@@ -220,7 +220,7 @@ def main():
     out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
     out.append("                     return_class == 'D' ? 1u : 2u);")
     out.append("    switch (key) {")
-    for fixed in range(7):
+    for fixed in range(1, 7):
         for bits in range(1 << fixed):
             fixed_types = ["D" if (bits >> (fixed - 1 - i)) & 1 else "I"
                            for i in range(fixed)]
