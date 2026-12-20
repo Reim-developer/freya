@@ -1052,7 +1052,12 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
     }
     if (expr->std_id != FREYA_STD_NONE) {
         size_t enum_index = 0xFFFFu;
-        if (expr->std_id == FREYA_STD_REFLECT_FROM_JSON) {
+        if (expr->std_id == FREYA_STD_REFLECT_FROM_JSON ||
+            expr->std_id == FREYA_STD_FFI_CALLBACK) {
+            if (expr->std_id == FREYA_STD_FFI_CALLBACK &&
+                expr->type != NULL && expr->type->elem != NULL) {
+                expr->reflect_type = expr->type->elem;
+            }
             enum_index = reflect_descriptor_index(compiler, expr);
         } else if (expr->std_id == FREYA_STD_ASYNC_READ_FILE ||
                    expr->std_id == FREYA_STD_ASYNC_WRITE_FILE ||

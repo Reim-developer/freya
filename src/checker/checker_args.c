@@ -280,6 +280,7 @@ static const StdSignature STD_SIGNATURES[] = {
     {"ffi_write_byte", FREYA_STD_FFI_WRITE_BYTE, 2,
      {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0},
     {"ffi_is_null", FREYA_STD_FFI_IS_NULL, 1, {FREYA_TYPE_PTR, 0, 0}, 0},
+    {"ffi_callback", FREYA_STD_FFI_CALLBACK, 1, {0, 0, 0}, 1},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -706,6 +707,34 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_FFI_IS_NULL:
         return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
                                        expr->span);
+    case FREYA_STD_FFI_CALLBACK: {
+        FreyaType *type;
+        if (!checker->in_unsafe) {
+            freya_checker_diag(
+                checker, expr->span,
+                "std.ffi_callback creates a persistent C callback "
+                "and must be inside an unsafe expression");
+        }
+        if (arg_types[0] == NULL ||
+            arg_types[0]->kind != FREYA_TYPE_FUNCTION ||
+            !freya_checker_extern_type_ok(arg_types[0], 0)) {
+            char name_buffer[160];
+            freya_checker_diag(
+                checker, expr->span,
+                "std.ffi_callback expects a closure whose "
+                "parameters and result have C ABI mappings, "
+                "found %s",
+                arg_types[0] == NULL
+                    ? "nothing"
+                    : freya_type_name(arg_types[0], name_buffer,
+                                      sizeof name_buffer));
+            return freya_checker_error_type(checker, expr->span);
+        }
+        type = freya_checker_make_type(checker, FREYA_TYPE_CALLBACK,
+                                       expr->span);
+        type->elem = arg_types[0];
+        return type;
+    }
     case FREYA_STD_FFI_FREE:
     case FREYA_STD_FFI_WRITE_INT:
     case FREYA_STD_FFI_WRITE_FLOAT:

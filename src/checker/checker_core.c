@@ -569,6 +569,31 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             return 1;
         }
     }
+    if (receiver->kind == FREYA_TYPE_CALLBACK) {
+        if (strcmp(name, "release") == 0 ||
+            strcmp(name, "is_released") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = strcmp(name, "release") == 0
+                                    ? FREYA_CORE_CALLBACK_RELEASE
+                                    : FREYA_CORE_CALLBACK_IS_RELEASED;
+            *result_out = bool_type;
+            return 1;
+        }
+        if (strcmp(name, "ptr") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            if (!checker->in_unsafe) {
+                freya_checker_diag(
+                    checker, expr->span,
+                    "Callback.ptr exposes a raw C function pointer "
+                    "and must be inside an unsafe expression");
+            }
+            expr->core_method = FREYA_CORE_CALLBACK_PTR;
+            *result_out = make_kind(checker, FREYA_TYPE_PTR,
+                                    expr->span);
+            return 1;
+        }
+        return 0;
+    }
     if (is_enum_named(receiver, "Option") && receiver->type_args.count == 1) {
         FreyaType *inner = *(FreyaType **)freya_vec_get(&receiver->type_args, 0);
         if (strcmp(name, "is_some") == 0 || strcmp(name, "is_none") == 0) {

@@ -450,6 +450,13 @@ void freya_checker_expect_type(FreyaChecker *checker, FreyaSpan span,
         actual->kind == FREYA_TYPE_ERROR) {
         return;
     }
+    if (expected->kind == FREYA_TYPE_FUNCTION &&
+        actual->kind == FREYA_TYPE_CALLBACK && actual->elem != NULL &&
+        freya_type_equal(expected, actual->elem)) {
+        /* A persistent callback handle fills a callback
+           parameter; the handle keeps its own lifetime. */
+        return;
+    }
     if (!freya_type_equal(expected, actual)) {
         freya_checker_diag(checker, span, "%s: expected %s, found %s", context,
              freya_type_name(expected, expected_name, sizeof expected_name),
@@ -1362,16 +1369,12 @@ int freya_checker_extern_type_ok(const FreyaType *type, int is_return) {
         for (i = 0; i < type->params.count; i++) {
             const FreyaType *param = *(FreyaType *const *)freya_vec_get(
                 &type->params, i);
-            if (param->kind == FREYA_TYPE_FLOAT ||
-                param->kind == FREYA_TYPE_F32 ||
-                !freya_checker_extern_type_ok(param, 0) ||
+            if (!freya_checker_extern_type_ok(param, 0) ||
                 param->kind == FREYA_TYPE_FUNCTION) {
                 return 0;
             }
         }
-        return type->return_type->kind != FREYA_TYPE_FLOAT &&
-               type->return_type->kind != FREYA_TYPE_F32 &&
-               freya_checker_extern_type_ok(type->return_type, 1) &&
+        return freya_checker_extern_type_ok(type->return_type, 1) &&
                type->return_type->kind != FREYA_TYPE_FUNCTION;
     default:
         return 0;
