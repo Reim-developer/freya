@@ -17,6 +17,7 @@
 - [Errors and testing](guide/errors-and-testing.md)
 - [Modules and the standard library](guide/modules-and-stdlib.md)
 - [Packages](guide/packages.md)
+- [Installing Freya](guide/install.md)
 
 # Language reference
 

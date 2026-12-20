@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- WiX installer: freya.exe, std library, and Freya.h. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Freya" Manufacturer="Scheherazade"
+           Version="$(var.Version)" UpgradeCode="*">
+    <MajorUpgrade DowngradeErrorMessage="A newer Freya is installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Freya">
+        <Component Id="FreyaExe" Guid="*">
+          <File Source="$(var.DistRoot)\bin\freya.exe" />
+        </Component>
+        <Component Id="FreyaHeader" Guid="*">
+          <File Source="$(var.DistRoot)\include\Freya.h" />
+        </Component>
+        <Directory Id="ShareDir" Name="share">
+          <Directory Id="FreyaShare" Name="freya">
+            <Directory Id="StdDir" Name="std" />
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Main" Title="Freya" Level="1">
+      <ComponentRef Id="FreyaExe" />
+      <ComponentRef Id="FreyaHeader" />
+      <ComponentGroupRef Id="StdFiles" />
+    </Feature>
+  </Package>
+</Wix>
