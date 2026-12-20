@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #if defined(_WIN32)
 #include <fcntl.h>
@@ -35,6 +36,9 @@ static void print_usage(FILE *out) {
           "       freya debug <file.frey>\n"
           "       freya pkg <init|add|install|vendor>\n"
           "       freya lsp\n"
+          "       freya lint <file.frey> [...]\n"
+          "       freya doc <file.frey>\n"
+          "       freya bench [--runs N] <file.frey>\n"
           "       freya --help\n"
           "       freya --version\n",
           out);
@@ -249,6 +253,41 @@ int main(int argc, char **argv) {
     }
     if (argc == 3 && strcmp(argv[1], "debug") == 0) {
         return freya_debug_command(argv[2], stdin, stdout, stderr);
+    }
+    if (argc >= 2 && strcmp(argv[1], "lint") == 0) {
+        return freya_lint_command(argc, argv, stdout, stderr);
+    }
+    if (argc >= 2 && strcmp(argv[1], "doc") == 0) {
+        return freya_doc_command(argc, argv, stdout, stderr);
+    }
+    if (argc >= 3 && strcmp(argv[1], "bench") == 0) {
+        int runs = 5;
+        int at = 2;
+        int r;
+        struct timespec start;
+        struct timespec finish;
+        double elapsed;
+        if (argc >= 5 && strcmp(argv[2], "--runs") == 0) {
+            runs = atoi(argv[3]);
+            at = 4;
+        }
+        if (runs < 1 || at >= argc) {
+            print_usage(stderr);
+            return 2;
+        }
+        timespec_get(&start, TIME_UTC);
+        for (r = 0; r < runs; r++) {
+            int status = run_command(argv[at]);
+            if (status != 0) {
+                return status;
+            }
+        }
+        timespec_get(&finish, TIME_UTC);
+        elapsed = (double)(finish.tv_sec - start.tv_sec) +
+                  (double)(finish.tv_nsec - start.tv_nsec) / 1e9;
+        printf("bench: %d runs, %.3f ms per run\n", runs,
+               elapsed * 1000.0 / runs);
+        return 0;
     }
     if (argc == 2 && strcmp(argv[1], "lsp") == 0) {
         return freya_lsp_command(stdin, stdout, stderr);

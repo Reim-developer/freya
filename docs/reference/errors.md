@@ -2,7 +2,12 @@
 
 ## Diagnostics
 
-Diagnostics have the form `file:line:column: error: message`. The
+Diagnostics have the form
+`file:line:column: error[CODE]: message`. Codes are stable:
+`E0001` unknown name (with a did-you-mean suggestion when a
+close name is in scope), `E0002` type mismatch, `E0003`
+argument error, `E0004` syntax error, `E0005` sandbox
+capability denial, and `E0000` for other errors. The
 whole program, across every imported module, is parsed and
 type-checked before execution. Any parse or type error prevents
 the program from running at all, including `print` statements that
