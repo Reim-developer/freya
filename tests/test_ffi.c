@@ -114,8 +114,9 @@ static void test_signature_rejections(void) {
         "end\n",
         "extern");
     expect_error(
-        "unsafe extern function f(a: float, b: float, c: float) "
-        "-> float from \"c\" symbol \"f\"\n"
+        "unsafe extern function f(a: float, b: float, c: float, "
+        "d: float, e: float, g: float, h: float, i: float, "
+        "j: float) -> float from \"c\" symbol \"f\"\n"
         "function main() -> void:\n"
         "\tprint(1)\n"
         "end\n",
@@ -186,6 +187,29 @@ static void test_callback_error_propagates(void) {
         "array index 9 is out of bounds for length 1\n");
 }
 
+static void test_variadic_extern(void) {
+    expect_output(
+        "unsafe extern function snprintf(buf: ptr, size: u64, "
+        "fmt: string, ...) -> i32 from \"c\" symbol \"snprintf\"\n"
+        "function main() -> void:\n"
+        "\tlet buf: ptr = unsafe std.ffi_alloc(128)\n"
+        "\tlet written: i32 = unsafe snprintf(buf, u64(128), "
+        "\"%d %s %.2f %lld\", i32(42), \"freya\", 1.5, 99)\n"
+        "\tprint(written)\n"
+        "\tprint(unsafe std.ffi_read_byte(buf))\n"
+        "\tunsafe std.ffi_free(buf)\n"
+        "end\n",
+        "16\n52\n");
+    expect_error(
+        "unsafe extern function snprintf(buf: ptr, size: u64, "
+        "fmt: string, ...) -> i32 from \"c\" symbol \"snprintf\"\n"
+        "function main() -> void:\n"
+        "\tlet buf: ptr = unsafe std.ffi_alloc(8)\n"
+        "\tprint(unsafe snprintf(buf, u64(8), \"%d\", [1, 2]))\n"
+        "end\n",
+        "no C ABI mapping");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_c_library_calls);
@@ -195,5 +219,6 @@ int main(void) {
     RUN_TEST(test_signature_rejections);
     RUN_TEST(test_qsort_callback);
     RUN_TEST(test_callback_error_propagates);
+    RUN_TEST(test_variadic_extern);
     return UNITY_END();
 }
