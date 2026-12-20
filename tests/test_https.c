@@ -1810,6 +1810,28 @@ static void test_env_proxy_userinfo_rejected(void) {
     TEST_ASSERT_EQUAL_STRING("true\n", result.output);
 }
 
+static void test_http_response_header_helpers(void) {
+    /* header and headers_all over a manually built response:
+       last value wins, duplicates keep wire order, absent
+       names are None. */
+    RunResult result = run_source(
+        "import \"std/https.typed.frey\" as https\n"
+        "function main() -> void:\n"
+        "\tlet response: https.HttpResponse = https.HttpResponse "
+        "{ status: 404, headers: [\"X-Tag: one\", "
+        "\"Content-Type: text/plain\", \"X-Tag: two\"], "
+        "body: \"missing\" }\n"
+        "\tprint(response.status)\n"
+        "\tprint(https.header(response, \"x-tag\")"
+        ".unwrap_or(\"none\"))\n"
+        "\tprint(len(https.headers_all(response, \"X-Tag\")))\n"
+        "\tprint(https.header(response, \"absent\").is_none())\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("404\ntwo\n2\ntrue\n", result.output);
+}
+
 static void test_http_request_full_typed(void) {
     /* Status, duplicate headers in wire order, and body as
        typed values, through the native tuple and the typed
@@ -2352,6 +2374,7 @@ int main(void) {
     RUN_TEST(test_content_length_last_header);
     RUN_TEST(test_explicit_proxy_precedence);
     RUN_TEST(test_env_proxy_userinfo_rejected);
+    RUN_TEST(test_http_response_header_helpers);
     RUN_TEST(test_http_request_full_typed);
     RUN_TEST(test_http_request_full_async);
     RUN_TEST(test_socks5h_remote_dns_auth);
