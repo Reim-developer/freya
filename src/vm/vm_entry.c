@@ -244,6 +244,7 @@ static void vm_finish(FreyaVm *vm) {
         free(vm->channel_waiters);
     }
     free(vm->stack);
+    free(vm->defers);
     free(vm->cap_roots);
     freya_vm_ffi_finish(vm);
     if (vm->options.memory_cap_jump != NULL) {

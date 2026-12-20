@@ -708,47 +708,47 @@ static int open_connection(const FreyaHttpRequest *request,
         return 1; /* plain proxy: absolute-form request follows */
     }
     {
-        StrBuf request;
+        StrBuf connect_request;
         char *block = NULL;
         size_t block_length = 0;
         int status = 0;
-        memset(&request, 0, sizeof request);
-        freya_http_buf_append_text(&request, "CONNECT ");
+        memset(&connect_request, 0, sizeof connect_request);
+        freya_http_buf_append_text(&connect_request, "CONNECT ");
         if (target->host_is_ipv6) {
-            freya_http_buf_append_text(&request, "[");
+            freya_http_buf_append_text(&connect_request, "[");
         }
-        freya_http_buf_append_text(&request, target->host);
+        freya_http_buf_append_text(&connect_request, target->host);
         if (target->host_is_ipv6) {
-            freya_http_buf_append_text(&request, "]");
+            freya_http_buf_append_text(&connect_request, "]");
         }
-        freya_http_buf_append_text(&request, ":");
-        freya_http_buf_append_int(&request, target->port);
-        freya_http_buf_append_text(&request, " HTTP/1.1\r\nHost: ");
+        freya_http_buf_append_text(&connect_request, ":");
+        freya_http_buf_append_int(&connect_request, target->port);
+        freya_http_buf_append_text(&connect_request, " HTTP/1.1\r\nHost: ");
         if (target->host_is_ipv6) {
-            freya_http_buf_append_text(&request, "[");
+            freya_http_buf_append_text(&connect_request, "[");
         }
-        freya_http_buf_append_text(&request, target->host);
+        freya_http_buf_append_text(&connect_request, target->host);
         if (target->host_is_ipv6) {
-            freya_http_buf_append_text(&request, "]");
+            freya_http_buf_append_text(&connect_request, "]");
         }
-        freya_http_buf_append_text(&request, ":");
-        freya_http_buf_append_int(&request, target->port);
-        freya_http_buf_append_text(&request, "\r\n");
+        freya_http_buf_append_text(&connect_request, ":");
+        freya_http_buf_append_int(&connect_request, target->port);
+        freya_http_buf_append_text(&connect_request, "\r\n");
         if (auth_value != NULL) {
-            freya_http_buf_append_text(&request, "Proxy-Authorization: ");
-            freya_http_buf_append_text(&request, auth_value);
-            freya_http_buf_append_text(&request, "\r\n");
+            freya_http_buf_append_text(&connect_request, "Proxy-Authorization: ");
+            freya_http_buf_append_text(&connect_request, auth_value);
+            freya_http_buf_append_text(&connect_request, "\r\n");
         }
-        freya_http_buf_append_text(&request, "\r\n");
-        if (request.failed ||
-            !freya_http_conn_send_all(conn, request.data,
-                                      request.length)) {
-            free(request.data);
+        freya_http_buf_append_text(&connect_request, "\r\n");
+        if (connect_request.failed ||
+            !freya_http_conn_send_all(conn, connect_request.data,
+                                      connect_request.length)) {
+            free(connect_request.data);
             freya_http_conn_close(conn);
             *error_out = freya_http_dup_error("proxy CONNECT send failed");
             return 0;
         }
-        free(request.data);
+        free(connect_request.data);
         if (!conn_read_headers(conn, &block, &block_length)) {
             freya_http_conn_close(conn);
             *error_out = freya_http_dup_error("proxy CONNECT failed");
@@ -1345,7 +1345,7 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
         FreyaUrl url;
         HopResult hop;
         char *key;
-        size_t i;
+        size_t hi;
         int seen = 0;
         if (freya_http_deadline_passed(&timing)) {
             result->error =
@@ -1362,8 +1362,8 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
             result->error = freya_http_dup_error("out of memory");
             goto done;
         }
-        for (i = 0; i < visited_count; i++) {
-            if (strcmp(visited[i], key) == 0) {
+        for (hi = 0; hi < visited_count; hi++) {
+            if (strcmp(visited[hi], key) == 0) {
                 seen = 1;
                 break;
             }
@@ -1602,9 +1602,9 @@ void freya_vm_http_request(const FreyaHttpRequest *request,
 done:
     freya_http_cookie_jar_free(jar);
     {
-        size_t i;
-        for (i = 0; i < visited_count; i++) {
-            free(visited[i]);
+        size_t vi;
+        for (vi = 0; vi < visited_count; vi++) {
+            free(visited[vi]);
         }
         free(visited);
     }
