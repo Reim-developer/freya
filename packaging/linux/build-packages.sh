@@ -29,7 +29,13 @@ CONTROL
 chmod 755 "$deb_root/DEBIAN"
 dpkg-deb --build "$deb_root" "$out/freya_${version}_${arch}.deb"
 
-# RPM package with rpmbuild when available.
+# RPM package with rpmbuild when available. RPM architecture
+# names differ from Debian ones.
+case "$arch" in
+  amd64) rpm_arch=x86_64 ;;
+  arm64) rpm_arch=aarch64 ;;
+  *) rpm_arch="$arch" ;;
+esac
 if command -v rpmbuild >/dev/null 2>&1; then
   rpm_root="$(mktemp -d)"
   mkdir -p "$rpm_root/BUILD" "$rpm_root/RPMS" "$rpm_root/SOURCES" \
@@ -44,7 +50,7 @@ Version: $version
 Release: 1
 Summary: Freya programming language
 License: Apache-2.0
-BuildArch: $arch
+BuildArch: $rpm_arch
 %description
 A statically typed language with a JIT, macros, async,
 threads, and an FFI.
