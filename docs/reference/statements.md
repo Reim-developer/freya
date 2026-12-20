@@ -6,7 +6,10 @@
 block      = { statement } ;
 statement  = let | var | assign | compound | incdec | expr-stmt
            | if | while | for | match-stmt
-           | "break" | "continue" | return | yield ;
+           | "break" | "continue" | return | yield
+           | defer | using ;
+defer      = "defer" expr ;
+using      = "using" ident ":" type "=" expr ":" block "end" ;
 yield      = "yield" expr ;
 let        = "let" ident ":" type "=" expr
            | "let" "(" bindings ")" "=" expr ;
@@ -179,6 +182,51 @@ path. A path ending in `std.exit(...)` counts as returning.
 directly in a generator body: a nested ordinary lambda cannot yield
 for its enclosing generator, and methods cannot be generators. See
 [Iterators and generators](../guide/iterators-and-generators.md#generators).
+
+## Scope cleanup: defer and using
+
+`defer expr` registers `expr` to run when the enclosing block
+exits. `using name: Type = expr:` binds a resource for the block
+and calls `name.close()` when the block exits; a type without a
+`close` method is a compile error.
+
+```freya run
+struct Connection:
+    name: string
+end
+
+impl Connection:
+    function close(var self: Connection) -> void:
+        print("closed " + self.name)
+    end
+end
+
+function main() -> void:
+    defer print("main cleanup")
+    using conn: Connection = Connection { name: "db" }:
+        defer print("block cleanup")
+        print("using " + conn.name)
+    end
+    print("after block")
+end
+// output:
+// using db
+// block cleanup
+// closed db
+// after block
+// main cleanup
+```
+
+Cleanups run last-registered first (LIFO) on every exit path:
+falling off the block, `return`, `break`, `continue`, the `?`
+early return, a runtime error unwinding through the frame, and
+async task cancellation. A generator's cleanups run when the
+generator finishes or fails, not when it yields. The cleanup
+expression captures variables like a lambda, so it observes the
+value at exit time. If a cleanup itself fails, the remaining
+cleanups still run; the first failure propagates, and a failure
+during unwinding never replaces the original error. `std.exit`
+ends the process and does not run cleanups.
 
 ---
 

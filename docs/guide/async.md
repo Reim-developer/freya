@@ -85,7 +85,9 @@ already done or cancellation was already requested. Cancellation
 is delivered at the next await point; awaiting a cancelled task
 fails with `task cancelled`. Code between await points always
 runs to the next suspension, so cancellation never interrupts a
-half-updated structure. `task.is_done()` and
+half-updated structure. Deferred cleanups (`defer` and `using`)
+registered by the task run when cancellation is delivered.
+`task.is_done()` and
 `future.is_done()` report completion without suspending.
 
 ```freya run

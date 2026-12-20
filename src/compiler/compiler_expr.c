@@ -1211,6 +1211,12 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
         freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_ENUM, expr->span);
         freya_compiler_emit_u16(compiler, (size_t)index, expr->span);
         freya_compiler_emit_u16(compiler, expr->variant_index, expr->span);
+        if (compiler->defer_depth > 0) {
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_DEFER_RUN,
+                                   expr->span);
+            freya_compiler_emit_u16(compiler, compiler->defer_depth,
+                                    expr->span);
+        }
         freya_compiler_emit_releases_from(compiler,
                            compiler->current_is_method ? 1 : 0,
                            expr->span);

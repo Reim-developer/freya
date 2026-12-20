@@ -385,6 +385,36 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                          stmt->span, &all_return);
         return all_return;
     }
+    case FREYA_STMT_DEFER:
+        /* The cleanup lambda captures like a written lambda;
+           its result is discarded at scope exit. */
+        freya_checker_check_expr(checker, stmt->expr, NULL);
+        return 0;
+    case FREYA_STMT_USING: {
+        FreyaType *actual;
+        size_t mark;
+        int body_returns;
+        freya_checker_validate_type(checker, stmt->declared, 0,
+                                    "a resource");
+        actual = freya_checker_check_expr(checker, stmt->expr,
+                                          stmt->declared);
+        freya_checker_expect_type(checker, stmt->expr->span,
+                                  stmt->declared, actual,
+                                  "resource type mismatch");
+        mark = freya_checker_scope_enter(checker);
+        /* Mutable so close may take var self. */
+        freya_checker_declare_symbol_flag(
+            checker, stmt->name, stmt->declared, 1, stmt->span,
+            &stmt->is_captured);
+        /* Checking the synthesized close lambda here gives a
+           missing close method an ordinary diagnostic at the
+           using statement. */
+        freya_checker_check_expr(checker, stmt->target, NULL);
+        body_returns =
+            freya_checker_check_block(checker, &stmt->body);
+        freya_checker_scope_leave(checker, mark);
+        return body_returns;
+    }
     case FREYA_STMT_EXPR:
         freya_checker_check_expr(checker, stmt->expr, NULL);
         /* std.exit diverges: the path never falls through. */

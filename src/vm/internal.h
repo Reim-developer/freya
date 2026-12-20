@@ -115,6 +115,13 @@ typedef struct {
     FreyaChannelWaiters *channel_waiters;
     size_t channel_waiter_count;
     size_t channel_waiter_capacity;
+    /* Deferred cleanups (defer/using): owned closure values in
+       registration order, run last-registered first at block
+       exit, return, break, continue, and on unwind. The async
+       poll swaps this stack with the task's saved copy. */
+    FreyaValue *defers;
+    size_t defer_count;
+    size_t defer_capacity;
     int session_frame;
     FreyaValue *session_locals;
     size_t session_local_count;
@@ -149,6 +156,11 @@ int freya_vm_find_substring(const char *haystack,
                             size_t from, size_t *at_out);
 int freya_vm_scalar_equal(const FreyaValue *left, const FreyaValue *right);
 void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count);
+/* Runs the top count deferred cleanups, preserving the stack
+   top. A cleanup failure with no earlier failure propagates;
+   during unwind the original failure wins. */
+void freya_vm_defer_run(FreyaVm *vm, size_t count, FreyaSpan span);
+void freya_vm_defer_run_all(FreyaVm *vm);
 void freya_vm_maybe_compile(FreyaVm *vm, size_t index);
 /* Translates a recorded JIT error (overflow, division by zero,
    recursion limit) into a diagnostic exactly once; a no-op for

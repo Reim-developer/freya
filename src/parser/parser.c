@@ -285,6 +285,37 @@ static FreyaExpr *int_literal(Parser *parser, int64_t value,
     return expr;
 }
 
+
+/* Wraps a cleanup expression in a synthesized void lambda so
+   defer and using capture locals exactly like a written
+   lambda, and the checker and compiler need no second
+   capture mechanism. The expression result is discarded. */
+static FreyaExpr *make_cleanup_lambda(Parser *parser,
+                                      FreyaExpr *cleanup,
+                                      FreyaSpan span) {
+    FreyaExpr *expr =
+        freya_parser_new_expr(parser, FREYA_EXPR_LAMBDA, span);
+    FreyaFunction *function = (FreyaFunction *)freya_arena_alloc(
+        parser->arena, sizeof *function);
+    FreyaStmt *body =
+        freya_parser_new_stmt(parser, FREYA_STMT_EXPR, span);
+    memset(function, 0, sizeof *function);
+    function->name = "<defer>";
+    function->span = span;
+    function->is_lambda = 1;
+    function->has_body = 1;
+    freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
+    freya_vec_init(&function->params, sizeof(FreyaParam));
+    freya_vec_init(&function->captures, sizeof(FreyaCapture));
+    freya_vec_init(&function->body, sizeof(FreyaStmt *));
+    function->return_type =
+        freya_parser_new_type(parser, FREYA_TYPE_VOID, span);
+    body->expr = cleanup;
+    FREYA_VEC_PUSH(parser->arena, &function->body, FreyaStmt *, body);
+    expr->lambda = function;
+    return expr;
+}
+
 FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
     const FreyaToken *token = peek(parser);
     FreyaStmt *stmt;
@@ -386,6 +417,48 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         stmt->expr = freya_parser_parse_expr(parser);
         freya_parser_expect_statement_end(parser);
         return stmt;
+    case FREYA_TOK_DEFER:
+        advance(parser);
+        stmt = freya_parser_new_stmt(parser, FREYA_STMT_DEFER,
+                                     token->span);
+        stmt->expr = make_cleanup_lambda(
+            parser, freya_parser_parse_expr(parser), token->span);
+        freya_parser_expect_statement_end(parser);
+        return stmt;
+    case FREYA_TOK_USING: {
+        const FreyaToken *name;
+        FreyaExpr *receiver;
+        FreyaExpr *close_call;
+        advance(parser);
+        stmt = freya_parser_new_stmt(parser, FREYA_STMT_USING,
+                                     token->span);
+        name = freya_parser_expect(parser, FREYA_TOK_IDENT,
+                                   "a resource name after 'using'");
+        stmt->name = name->text;
+        freya_parser_expect(parser, FREYA_TOK_COLON,
+                            "':' after the resource name");
+        stmt->declared = freya_parser_parse_type(parser);
+        freya_parser_expect(parser, FREYA_TOK_ASSIGN,
+                            "'=' before the resource initializer");
+        skip_newlines(parser);
+        stmt->expr = freya_parser_parse_expr(parser);
+        freya_parser_expect(parser, FREYA_TOK_COLON,
+                            "':' after the resource initializer");
+        receiver = freya_parser_new_expr(parser, FREYA_EXPR_NAME,
+                                         token->span);
+        receiver->text = stmt->name;
+        close_call = freya_parser_new_expr(
+            parser, FREYA_EXPR_METHOD_CALL, token->span);
+        close_call->left = receiver;
+        close_call->text = "close";
+        stmt->target =
+            make_cleanup_lambda(parser, close_call, token->span);
+        freya_parser_parse_block(parser, &stmt->body);
+        freya_parser_expect(parser, FREYA_TOK_END,
+                            "'end' to close the using block");
+        freya_parser_expect_statement_end(parser);
+        return stmt;
+    }
     case FREYA_TOK_RETURN:
         advance(parser);
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_RETURN, token->span);

@@ -103,6 +103,7 @@ static Loop *push_loop(Compiler *compiler, size_t locals_mark,
     loop->continue_target = (size_t)-1;
     loop->locals_mark = locals_mark;
     loop->break_locals_mark = break_locals_mark;
+    loop->defer_mark = compiler->defer_depth;
     return loop;
 }
 
@@ -180,6 +181,35 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
         freya_compiler_compile_expr(compiler, stmt->expr);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
         break;
+    case FREYA_STMT_DEFER:
+        freya_compiler_compile_expr(compiler, stmt->expr);
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_DEFER_PUSH,
+                               stmt->span);
+        compiler->defer_depth++;
+        break;
+    case FREYA_STMT_USING: {
+        size_t mark = compiler->local_count;
+        size_t slot;
+        freya_compiler_scope_enter(compiler);
+        freya_compiler_compile_expr(compiler, stmt->expr);
+        if (stmt->is_captured) {
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL,
+                                   stmt->span);
+        }
+        slot = freya_compiler_declare_local(compiler, stmt->name);
+        freya_compiler_emit_store_local(compiler, slot, stmt->span);
+        freya_compiler_compile_expr(compiler, stmt->target);
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_DEFER_PUSH,
+                               stmt->span);
+        compiler->defer_depth++;
+        freya_compiler_compile_block(compiler, &stmt->body);
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_DEFER_RUN,
+                               stmt->span);
+        freya_compiler_emit_u16(compiler, 1, stmt->span);
+        compiler->defer_depth--;
+        freya_compiler_scope_leave(compiler, mark, stmt->span);
+        break;
+    }
     case FREYA_STMT_IF: {
         size_t *end_jumps = NULL;
         size_t end_count = 0;
@@ -606,6 +636,13 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
         break;
     case FREYA_STMT_BREAK: {
         Loop *loop = &compiler->loops[compiler->loop_count - 1];
+        if (compiler->defer_depth > loop->defer_mark) {
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_DEFER_RUN,
+                                   stmt->span);
+            freya_compiler_emit_u16(
+                compiler, compiler->defer_depth - loop->defer_mark,
+                stmt->span);
+        }
         freya_compiler_emit_releases_from(compiler, loop->break_locals_mark, stmt->span);
         record_jump(&loop->break_jumps, &loop->break_count,
                     &loop->break_capacity,
@@ -615,6 +652,13 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
     case FREYA_STMT_CONTINUE: {
         Loop *loop = &compiler->loops[compiler->loop_count - 1];
         size_t offset;
+        if (compiler->defer_depth > loop->defer_mark) {
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_DEFER_RUN,
+                                   stmt->span);
+            freya_compiler_emit_u16(
+                compiler, compiler->defer_depth - loop->defer_mark,
+                stmt->span);
+        }
         freya_compiler_emit_releases_from(compiler, loop->locals_mark, stmt->span);
         offset = freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, stmt->span);
         if (loop->continue_target != (size_t)-1) {
@@ -638,6 +682,14 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
         } else {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, stmt->span);
         }
+        /* Cleanup runs before locals are released, with the
+           return value preserved across it by DEFER_RUN. */
+        if (compiler->defer_depth > 0) {
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_DEFER_RUN,
+                                   stmt->span);
+            freya_compiler_emit_u16(compiler, compiler->defer_depth,
+                                    stmt->span);
+        }
         /* A method keeps self (slot 0) alive for write-back; the
            VM releases it after copying it to the receiver. */
         freya_compiler_emit_releases_from(compiler,
@@ -650,7 +702,21 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
 
 void freya_compiler_compile_block(Compiler *compiler, const FreyaVec *body) {
     size_t i;
+    size_t defer_mark = compiler->defer_depth;
+    FreyaSpan span = body->count > 0
+                         ? (*(FreyaStmt **)freya_vec_get(body, 0))->span
+                         : freya_span_make(0, 0, 0, 0);
     for (i = 0; i < body->count; i++) {
         compile_stmt(compiler, *(FreyaStmt **)freya_vec_get(body, i));
+    }
+    /* Block-scope cleanup: defers registered in this block run
+       here, last registered first. Exits that leave the block
+       early (break, continue, return) emit their own run. */
+    if (compiler->defer_depth > defer_mark) {
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_DEFER_RUN,
+                               span);
+        freya_compiler_emit_u16(
+            compiler, compiler->defer_depth - defer_mark, span);
+        compiler->defer_depth = defer_mark;
     }
 }

@@ -506,6 +506,8 @@ typedef enum {
     FREYA_STMT_RETURN,
     FREYA_STMT_MATCH,
     FREYA_STMT_YIELD,
+    FREYA_STMT_DEFER, /* expr: synthesized cleanup lambda */
+    FREYA_STMT_USING, /* name/declared/expr + body; target: close lambda */
     FREYA_STMT_MACRO_CALL /* name + macro_tokens; expanded to
                              zero or more statements */
 } FreyaStmtKind;

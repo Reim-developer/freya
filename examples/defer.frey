@@ -1,0 +1,22 @@
+// Scope cleanup with defer and using: cleanups run
+// last-registered first on every exit path.
+// Run with: freya run examples/defer.frey
+
+struct Connection:
+	name: string
+end
+
+impl Connection:
+	function close(var self: Connection) -> void:
+		print("closed " + self.name)
+	end
+end
+
+function main() -> void:
+	defer print("main cleanup")
+	using conn: Connection = Connection { name: "db" }:
+		defer print("block cleanup")
+		print("using " + conn.name)
+	end
+	print("after block")
+end
