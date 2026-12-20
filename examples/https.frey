@@ -26,4 +26,12 @@ function main() -> void:
 		proxy_url: "gopher://127.0.0.1:70").is_err())
 	print(https.request("GET", "http://example.com/", [],
 		proxy_url: "socks5://user:pass@127.0.0.1:1080").is_err())
+	// A session names policy once and owns its cookie jar;
+	// verb methods return the full response.
+	var session: https.Session = https.session(
+		headers: ["X-App: example"], total_timeout_ms: 5000)
+	print(session.max_redirects)
+	print(len(session.cookies))
+	print(https.post("http://example.com/", body: "x",
+		max_redirects: -1).is_err())
 end

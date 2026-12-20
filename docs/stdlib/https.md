@@ -144,6 +144,38 @@ proxy, so the credential cannot leak to an intermediary.
   `Content-Encoding` and `Content-Length` describe the wire
   body, not the decoded one.
 
+## Sessions and verb helpers
+
+`https.session(...)` builds a `Session` naming the policy
+once: default headers, cookie jar, redirect budget, CA
+bundle, proxy, timeouts, HTTP version, content encoding,
+and client certificate, each an explicit named argument
+with the same defaults as `request`. Verb methods return
+the full `HttpResponse` and update the session cookie jar
+from every response, so a login flow is:
+
+```text
+var session: https.Session = https.session()
+let login: https.HttpResponse =
+    session.post_json(url, credentials).unwrap()
+let page: https.HttpResponse =
+    session.get(account_url).unwrap()
+```
+
+Methods are `get`, `head`, `delete`, `post`, `put`,
+`patch`, `post_json`, and `put_json`, plus `request` for
+any method. Per-request headers append after session
+headers. `post_json` and `put_json` stringify a
+`JsonValue` body and send `Content-Type: application/json`
+unless the caller named a content type;
+`https.response_json(response)` parses a response body as
+JSON, and `https.ok(response)` checks for a 2xx status.
+Module-level `https.post`, `https.put`, `https.patch`,
+`https.delete`, and `https.head` run one request through a
+fresh session with the named policy. `https.get` stays the
+body-only https form; `session.get` returns the full
+response. Nothing is persisted beyond the session value.
+
 ## Cookie jar
 
 Cookies are explicit opt-in. With `use_cookie_jar` set, the

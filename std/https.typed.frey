@@ -177,3 +177,140 @@ pub function header(response: HttpResponse, name: string) -> Option<string>:
 	end
 	return Some(values[len(values) - 1])
 end
+
+// A requests-style session: explicit policy named once, then
+// verb methods reuse it. The session owns its cookie jar:
+// every response updates session.cookies, and matching
+// cookies are sent on later requests. Nothing is persisted
+// beyond the session value the caller holds. Headers named
+// on the session are sent on every request; per-request
+// headers are appended after them.
+pub struct Session:
+	headers: string[]
+	cookies: string[]
+	max_redirects: int
+	allow_https_downgrade: bool
+	ca_pem: string
+	proxy_url: string
+	proxy_username: string
+	proxy_password: string
+	use_env_proxy: bool
+	connect_timeout_ms: int
+	read_timeout_ms: int
+	total_timeout_ms: int
+	http_version: string
+	accept_encoding: string
+	client_cert_pem: string
+	client_key_pem: string
+end
+
+// A session with the same explicit defaults as request:
+// redirects followed up to 10, no https downgrade, system
+// roots, no proxy, 30 second connect and read timeouts, no
+// total deadline, auto HTTP version, gzip/deflate/br
+// accepted, no client certificate, empty cookie jar.
+pub function session(headers: string[] = [], cookies: string[] = [], max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "") -> Session:
+	return Session { headers: headers, cookies: cookies, max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username, proxy_password: proxy_password, use_env_proxy: use_env_proxy, connect_timeout_ms: connect_timeout_ms, read_timeout_ms: read_timeout_ms, total_timeout_ms: total_timeout_ms, http_version: http_version, accept_encoding: accept_encoding, client_cert_pem: client_cert_pem, client_key_pem: client_key_pem }
+end
+
+impl Session:
+	// One request through the session policy. The cookie
+	// jar is always opted in for a session, and the
+	// updated jar replaces session.cookies on success.
+	function request(var self: Session, method: string, url: string, headers: string[] = [], body: string = "") -> Result<HttpResponse, string>:
+		var sent: string[] = self.headers
+		for line: string in headers:
+			sent.push(line)
+		end
+		let result: Result<HttpResponse, string> = request_full(method, url, sent, body: body, max_redirects: self.max_redirects, allow_https_downgrade: self.allow_https_downgrade, ca_pem: self.ca_pem, proxy_url: self.proxy_url, proxy_username: self.proxy_username, proxy_password: self.proxy_password, use_env_proxy: self.use_env_proxy, connect_timeout_ms: self.connect_timeout_ms, read_timeout_ms: self.read_timeout_ms, total_timeout_ms: self.total_timeout_ms, http_version: self.http_version, accept_encoding: self.accept_encoding, client_cert_pem: self.client_cert_pem, client_key_pem: self.client_key_pem, use_cookie_jar: true, cookie_jar: self.cookies)
+		match result:
+			Ok(response):
+				self.cookies = response.cookies
+			end
+			Err(message):
+			end
+		end
+		return result
+	end
+	function get(var self: Session, url: string, headers: string[] = []) -> Result<HttpResponse, string>:
+		return self.request("GET", url, headers: headers)
+	end
+	function head(var self: Session, url: string, headers: string[] = []) -> Result<HttpResponse, string>:
+		return self.request("HEAD", url, headers: headers)
+	end
+	function delete(var self: Session, url: string, headers: string[] = []) -> Result<HttpResponse, string>:
+		return self.request("DELETE", url, headers: headers)
+	end
+	function post(var self: Session, url: string, headers: string[] = [], body: string = "") -> Result<HttpResponse, string>:
+		return self.request("POST", url, headers: headers, body: body)
+	end
+	function put(var self: Session, url: string, headers: string[] = [], body: string = "") -> Result<HttpResponse, string>:
+		return self.request("PUT", url, headers: headers, body: body)
+	end
+	function patch(var self: Session, url: string, headers: string[] = [], body: string = "") -> Result<HttpResponse, string>:
+		return self.request("PATCH", url, headers: headers, body: body)
+	end
+	// POST a JSON body: the value is stringified and
+	// Content-Type: application/json is sent unless the
+	// caller already named a content type.
+	function post_json(var self: Session, url: string, value: JsonValue, headers: string[] = []) -> Result<HttpResponse, string>:
+		return self.request("POST", url, headers: with_json_content_type(headers), body: std.json_stringify(value))
+	end
+	function put_json(var self: Session, url: string, value: JsonValue, headers: string[] = []) -> Result<HttpResponse, string>:
+		return self.request("PUT", url, headers: with_json_content_type(headers), body: std.json_stringify(value))
+	end
+end
+
+function with_json_content_type(headers: string[]) -> string[]:
+	for line: string in headers:
+		let parts: string[] = line.split(":")
+		if len(parts) > 1 and parts[0].lower() == "content-type":
+			return headers
+		end
+	end
+	var sent: string[] = headers
+	sent.push("Content-Type: application/json")
+	return sent
+end
+
+// Parse a response body as JSON. A body that is not JSON is
+// Err with the parser message.
+pub function response_json(response: HttpResponse) -> Result<JsonValue, string>:
+	return std.json_parse(response.body)
+end
+
+// Whether the status is 2xx, the requests-style success
+// check. Transport success alone does not imply this.
+pub function ok(response: HttpResponse) -> bool:
+	return response.status >= 200 and response.status < 300
+end
+
+// Module-level verb helpers over a fresh session with the
+// named policy: post, put, patch, delete, and head return
+// the full response. get above stays the body-only https
+// form; use session().get(url) or request_full for a full
+// GET response with cookies.
+pub function post(url: string, headers: string[] = [], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "") -> Result<HttpResponse, string>:
+	var fresh: Session = session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username, proxy_password: proxy_password, use_env_proxy: use_env_proxy, connect_timeout_ms: connect_timeout_ms, read_timeout_ms: read_timeout_ms, total_timeout_ms: total_timeout_ms, http_version: http_version, accept_encoding: accept_encoding, client_cert_pem: client_cert_pem, client_key_pem: client_key_pem)
+	return fresh.post(url, headers: headers, body: body)
+end
+
+pub function put(url: string, headers: string[] = [], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "") -> Result<HttpResponse, string>:
+	var fresh: Session = session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username, proxy_password: proxy_password, use_env_proxy: use_env_proxy, connect_timeout_ms: connect_timeout_ms, read_timeout_ms: read_timeout_ms, total_timeout_ms: total_timeout_ms, http_version: http_version, accept_encoding: accept_encoding, client_cert_pem: client_cert_pem, client_key_pem: client_key_pem)
+	return fresh.put(url, headers: headers, body: body)
+end
+
+pub function patch(url: string, headers: string[] = [], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "") -> Result<HttpResponse, string>:
+	var fresh: Session = session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username, proxy_password: proxy_password, use_env_proxy: use_env_proxy, connect_timeout_ms: connect_timeout_ms, read_timeout_ms: read_timeout_ms, total_timeout_ms: total_timeout_ms, http_version: http_version, accept_encoding: accept_encoding, client_cert_pem: client_cert_pem, client_key_pem: client_key_pem)
+	return fresh.patch(url, headers: headers, body: body)
+end
+
+pub function delete(url: string, headers: string[] = [], max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "") -> Result<HttpResponse, string>:
+	var fresh: Session = session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username, proxy_password: proxy_password, use_env_proxy: use_env_proxy, connect_timeout_ms: connect_timeout_ms, read_timeout_ms: read_timeout_ms, total_timeout_ms: total_timeout_ms, http_version: http_version, accept_encoding: accept_encoding, client_cert_pem: client_cert_pem, client_key_pem: client_key_pem)
+	return fresh.delete(url, headers: headers)
+end
+
+pub function head(url: string, headers: string[] = [], max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false, connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0, http_version: string = "auto", accept_encoding: string = "gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "") -> Result<HttpResponse, string>:
+	var fresh: Session = session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username, proxy_password: proxy_password, use_env_proxy: use_env_proxy, connect_timeout_ms: connect_timeout_ms, read_timeout_ms: read_timeout_ms, total_timeout_ms: total_timeout_ms, http_version: http_version, accept_encoding: accept_encoding, client_cert_pem: client_cert_pem, client_key_pem: client_key_pem)
+	return fresh.head(url, headers: headers)
+end

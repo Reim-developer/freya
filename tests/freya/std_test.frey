@@ -482,6 +482,17 @@ test "reflect native stub":
 	assert_eq(reflect.type_name<int>(1), "int")
 end
 
+test "https session defaults and json helpers":
+	var session: https.Session = https.session(headers: ["X-App: test"], total_timeout_ms: 5000)
+	assert_eq(session.max_redirects, 10)
+	assert_eq(session.total_timeout_ms, 5000)
+	assert_eq(len(session.cookies), 0)
+	assert_eq(len(session.headers), 1)
+	let response: https.HttpResponse = https.HttpResponse { status: 200, headers: [], body: "{{\"answer\":42}", cookies: [], version: "HTTP/2" }
+	assert_true(https.ok(response))
+	assert_eq(json.as_number(json.get(https.response_json(response).unwrap_or(JsonValue::Null), "answer").unwrap_or(JsonValue::Null)).unwrap_or(0.0), 42.0)
+end
+
 test "https response header helpers":
 	let response: https.HttpResponse = https.HttpResponse { status: 404, headers: ["X-Tag: one", "Content-Type: text/plain", "X-Tag: two"], body: "missing", cookies: [], version: "HTTP/1.1" }
 	assert_eq(response.status, 404)
