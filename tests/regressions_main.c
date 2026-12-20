@@ -30,6 +30,7 @@ void test_regression_024_core_method_routing(void);
 void test_regression_025_macro_nested_repetition(void);
 void test_regression_026_jit_ptr_retain(void);
 void test_regression_027_async_recv_enum_index(void);
+void test_regression_028_async_jit_sanitizer_entry(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -60,5 +61,6 @@ int main(void) {
     RUN_TEST(test_regression_025_macro_nested_repetition);
     RUN_TEST(test_regression_026_jit_ptr_retain);
     RUN_TEST(test_regression_027_async_recv_enum_index);
+    RUN_TEST(test_regression_028_async_jit_sanitizer_entry);
     return UNITY_END();
 }

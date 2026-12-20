@@ -9,6 +9,17 @@
 #include "freya/gc.h"
 #include "vm/platform.h"
 
+/* Generated code carries no UBSan function-type metadata; see
+   the same opt-out in vm.c and vm_generator.c. Polling a future
+   whose body compiled to native code calls the generated entry
+   directly, so poll_frame opts out of that one check. */
+#if defined(__clang__)
+#define FREYA_CALLS_GENERATED_CODE \
+    __attribute__((no_sanitize("function")))
+#else
+#define FREYA_CALLS_GENERATED_CODE
+#endif
+
 /* Async/await on the refcounted heap.
  *
  * An async function call packages arguments and captures into a
@@ -406,6 +417,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future) {
 
 /* Polls one async frame future. The caller has checked that it
    is pending and not cancelled. */
+FREYA_CALLS_GENERATED_CODE
 static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     FreyaValue *saved_stack;
     size_t saved_count;

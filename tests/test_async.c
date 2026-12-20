@@ -3,10 +3,7 @@
 #include "test_util.h"
 #include "unity.h"
 
-void setUp(void) {
-    fprintf(stderr, "RUN %s\n", Unity.CurrentTestName);
-    fflush(stderr);
-}
+void setUp(void) {}
 void tearDown(void) {}
 
 static void expect_output(const char *source, const char *output) {
