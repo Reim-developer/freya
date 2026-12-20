@@ -34,6 +34,10 @@ int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err);
 /* freya lsp: language server over stdio. */
 int freya_lsp_command(FILE *in, FILE *out, FILE *err);
 
+/* freya lint/doc commands. */
+int freya_lint_command(int argc, char **argv, FILE *out, FILE *err);
+int freya_doc_command(int argc, char **argv, FILE *out, FILE *err);
+
 /* freya repl: an interactive session reading Freya from in and
    writing results to out. Declarations and bindings persist
    across inputs; a bare expression prints its value. Multiline

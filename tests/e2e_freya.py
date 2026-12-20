@@ -204,7 +204,7 @@ for label, eol in [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")]:
     done = subprocess.run([FREYA, "run", path], capture_output=True,
                           timeout=30)
     check(f"{label} source diagnostic position",
-          done.returncode == 1 and b":2:11: error:" in done.stderr,
+          done.returncode == 1 and b":2:11: error[" in done.stderr,
           f"rc={done.returncode} err={done.stderr!r}")
 
 # Runtime errors carry a location and exit nonzero.

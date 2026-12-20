@@ -436,6 +436,7 @@ cc_library(
     srcs = [
         "src/tools/debug.c",
         "src/tools/format.c",
+        "src/tools/lint_doc_bench.c",
         "src/tools/lsp.c",
         "src/tools/pkg.c",
         "src/tools/repl.c",

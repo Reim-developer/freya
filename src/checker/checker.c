@@ -16,6 +16,74 @@ FreyaType *freya_checker_error_type(FreyaChecker *checker, FreyaSpan span) {
     return freya_checker_make_type(checker, FREYA_TYPE_ERROR, span);
 }
 
+
+static size_t edit_distance(const char *a, const char *b) {
+    size_t la = strlen(a);
+    size_t lb = strlen(b);
+    size_t previous[128];
+    size_t current[128];
+    size_t i;
+    size_t j;
+    if (la > 127 || lb > 127) {
+        return 1000;
+    }
+    for (j = 0; j <= lb; j++) {
+        previous[j] = j;
+    }
+    for (i = 1; i <= la; i++) {
+        current[0] = i;
+        for (j = 1; j <= lb; j++) {
+            size_t cost = a[i - 1] == b[j - 1] ? 0 : 1;
+            size_t best = previous[j] + 1;
+            if (current[j - 1] + 1 < best) {
+                best = current[j - 1] + 1;
+            }
+            if (previous[j - 1] + cost < best) {
+                best = previous[j - 1] + cost;
+            }
+            current[j] = best;
+        }
+        memcpy(previous, current, (lb + 1) * sizeof *previous);
+    }
+    return previous[lb];
+}
+
+const char *freya_checker_suggest_name(FreyaChecker *checker,
+                                       const char *name) {
+    const char *best = NULL;
+    size_t best_distance = 3;
+    size_t i;
+    for (i = 0; i < checker->symbols.count; i++) {
+        const FreyaCheckerSymbol *symbol =
+            (const FreyaCheckerSymbol *)freya_vec_get(
+                &checker->symbols, i);
+        size_t distance;
+        if (symbol->name == NULL) {
+            continue;
+        }
+        distance = edit_distance(name, symbol->name);
+        if (distance < best_distance) {
+            best_distance = distance;
+            best = symbol->name;
+        }
+    }
+    for (i = 0; i < checker->program->functions.count; i++) {
+        const FreyaFunction *function =
+            (const FreyaFunction *)freya_vec_get(
+                &checker->program->functions, i);
+        size_t distance;
+        if (function->name == NULL) {
+            continue;
+        }
+        distance = edit_distance(name, function->name);
+        if (distance < best_distance) {
+            best_distance = distance;
+            best = function->name;
+        }
+    }
+    return best;
+}
+
 void freya_checker_diag(FreyaChecker *checker, FreyaSpan span, const char *format, ...) {
     char buffer[512];
     va_list args;

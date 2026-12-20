@@ -1610,7 +1610,21 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             expr->kind = FREYA_EXPR_FUNCTION_REF;
             result = freya_checker_check_function_ref(checker, expr);
         } else {
-            freya_checker_diag(checker, expr->span, "unknown variable '%s'", expr->text);
+            {
+                const char *suggestion =
+                    freya_checker_suggest_name(checker, expr->text);
+                if (suggestion != NULL) {
+                    freya_checker_diag(
+                        checker, expr->span,
+                        "unknown variable '%s'; did you mean "
+                        "'%s'?",
+                        expr->text, suggestion);
+                } else {
+                    freya_checker_diag(checker, expr->span,
+                                       "unknown variable '%s'",
+                                       expr->text);
+                }
+            }
             result = freya_checker_error_type(checker, expr->span);
         }
         break;
