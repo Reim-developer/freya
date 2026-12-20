@@ -117,6 +117,7 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_TCP_CONNECT:
     case FREYA_STD_TCP_READ:
     case FREYA_STD_TCP_WRITE:
+    case FREYA_STD_STRING_COUNT:
         return argc == 2;
     case FREYA_STD_READ_FILE:
     case FREYA_STD_READ_TEXT_FILE:
@@ -156,6 +157,7 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_TCP_ACCEPT:
     case FREYA_STD_TCP_CLOSE:
     case FREYA_STD_HTTP_GET:
+    case FREYA_STD_STRING_REVERSE:
         return argc == 1;
     case FREYA_STD_NONE:
         return 0;

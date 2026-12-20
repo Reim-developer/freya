@@ -1472,6 +1472,59 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         }
         freya_vm_push(vm, std_http_get(vm, enum_index, args[0]));
         break;
+
+    case FREYA_STD_STRING_REVERSE: {
+        /* Codepoint reverse in one pass over the bytes. */
+        const char *data = args[0].string->data;
+        size_t length = args[0].string->length;
+        char *out = (char *)malloc(length + 1);
+        size_t read_at = length;
+        size_t write_at = 0;
+        if (out == NULL) {
+            freya_value_release(args[0]);
+            freya_vm_push(vm, freya_value_string("", 0));
+            break;
+        }
+        while (read_at > 0) {
+            size_t start = read_at - 1;
+            while (start > 0 &&
+                   (data[start] & 0xC0) == 0x80) {
+                start--;
+            }
+            memcpy(out + write_at, data + start, read_at - start);
+            write_at += read_at - start;
+            read_at = start;
+        }
+        out[length] = '\0';
+        freya_value_release(args[0]);
+        freya_vm_push(vm, freya_value_string(out, length));
+        free(out);
+        break;
+    }
+    case FREYA_STD_STRING_COUNT: {
+        /* Non-overlapping occurrences; empty needle counts 0. */
+        const char *text = args[0].string->data;
+        size_t text_length = args[0].string->length;
+        const char *needle = args[1].string->data;
+        size_t needle_length = args[1].string->length;
+        int64_t count = 0;
+        size_t at = 0;
+        if (needle_length > 0) {
+            while (at + needle_length <= text_length) {
+                if (memcmp(text + at, needle, needle_length) ==
+                    0) {
+                    count++;
+                    at += needle_length;
+                } else {
+                    at++;
+                }
+            }
+        }
+        freya_value_release(args[0]);
+        freya_value_release(args[1]);
+        freya_vm_push(vm, freya_value_int(count));
+        break;
+    }
     default:
         freya_vm_runtime_error(vm, span, "invalid std function");
         freya_vm_push(vm, freya_value_void());

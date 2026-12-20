@@ -86,34 +86,15 @@ pub function capitalize(text: string) -> string:
 	return text[0..1].upper() + text[1..]
 end
 
-// Reverses by codepoint, not by byte.
+// Reverses by codepoint, not by byte. Native hot path.
 pub function reverse(text: string) -> string:
-	var result: string = ""
-	let chars: char[] = text.chars()
-	var i: int = len(chars) - 1
-	while i >= 0:
-		result += "{chars[i]}"
-		i -= 1
-	end
-	return result
+	return std.string_reverse(text)
 end
 
 // Non-overlapping occurrences of needle. An empty needle counts 0.
+// Native hot path.
 pub function count_occurrences(text: string, needle: string) -> int:
-	if len(needle) == 0 or len(needle) > len(text):
-		return 0
-	end
-	var count: int = 0
-	var i: int = 0
-	while i + len(needle) <= len(text):
-		if text[i..i + len(needle)] == needle:
-			count += 1
-			i += len(needle)
-		else:
-			i += 1
-		end
-	end
-	return count
+	return std.string_count(text, needle)
 end
 
 pub function strip_prefix(text: string, prefix: string) -> Option<string>:
