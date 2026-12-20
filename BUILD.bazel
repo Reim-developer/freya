@@ -242,6 +242,7 @@ cc_library(
         "src/checker/checker_dyn.c",
     ],
     hdrs = [
+        "include/freya/c_layout.h",
         "include/freya/checker.h",
         "src/checker/internal.h",
     ],
@@ -356,6 +357,7 @@ cc_library(
         "src/vm/vm_thread.c",
     ],
     hdrs = [
+        "include/freya/c_layout.h",
         "include/freya/vm.h",
         "src/vm/internal.h",
         "src/vm/platform.h",

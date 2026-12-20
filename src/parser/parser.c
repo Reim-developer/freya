@@ -2985,8 +2985,16 @@ static void parse_extern_function(Parser *parser, FreyaProgram *program,
                    function);
 }
 
+static void parse_struct_repr(Parser *parser, FreyaProgram *program,
+                              int is_pub, int is_repr_c);
+
 static void parse_struct(Parser *parser, FreyaProgram *program,
                          int is_pub) {
+    parse_struct_repr(parser, program, is_pub, 0);
+}
+
+static void parse_struct_repr(Parser *parser, FreyaProgram *program,
+                              int is_pub, int is_repr_c) {
     FreyaSpan span = advance(parser)->span; /* struct */
     const FreyaToken *name = expect(parser, FREYA_TOK_IDENT, "a struct name");
     FreyaStructDecl decl;
@@ -2994,6 +3002,7 @@ static void parse_struct(Parser *parser, FreyaProgram *program,
     decl.name = name->text;
     decl.span = span;
     decl.is_pub = is_pub;
+    decl.is_repr_c = is_repr_c;
     parse_type_params(parser, &decl.type_params);
     freya_vec_init(&decl.fields, sizeof(FreyaStructField));
     expect(parser, FREYA_TOK_COLON, "':' after the struct name");
@@ -3941,6 +3950,18 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                                 is_pub, 0, 0, 0);
         } else if (check(&parser, FREYA_TOK_STRUCT)) {
             parse_struct(&parser, &result.program, is_pub);
+        } else if (check(&parser, FREYA_TOK_IDENT) &&
+                   strcmp(peek(&parser)->text, "repr") == 0 &&
+                   peek_at(&parser, 1)->kind == FREYA_TOK_LPAREN &&
+                   peek_at(&parser, 2)->kind == FREYA_TOK_IDENT &&
+                   strcmp(peek_at(&parser, 2)->text, "c") == 0 &&
+                   peek_at(&parser, 3)->kind == FREYA_TOK_RPAREN &&
+                   peek_at(&parser, 4)->kind == FREYA_TOK_STRUCT) {
+            advance(&parser); /* repr */
+            advance(&parser); /* ( */
+            advance(&parser); /* c */
+            advance(&parser); /* ) */
+            parse_struct_repr(&parser, &result.program, is_pub, 1);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
                    strcmp(peek(&parser)->text, "class") == 0) {
             parse_class(&parser, &result.program, is_pub);

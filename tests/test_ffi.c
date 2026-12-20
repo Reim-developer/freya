@@ -229,6 +229,77 @@ static void test_variadic_extern(void) {
         "no C ABI mapping");
 }
 
+static void test_repr_c_struct_by_value(void) {
+    expect_output(
+        "repr(c) struct DivResult:\n"
+        "\tquot: i32\n"
+        "\trem: i32\n"
+        "end\n"
+        "unsafe extern function c_div(numer: i32, denom: i32) "
+        "-> DivResult from \"c\" symbol \"div\"\n"
+        "function main() -> void:\n"
+        "\tlet d: DivResult = unsafe c_div(i32(17), i32(5))\n"
+        "\tprint(d.quot)\n"
+        "\tprint(d.rem)\n"
+        "end\n",
+        "3\n2\n");
+#if !defined(_WIN32)
+    /* ldiv_t is two longs: 16 bytes on POSIX, 8 on Windows. */
+    expect_output(
+        "repr(c) struct LDivResult:\n"
+        "\tquot: int\n"
+        "\trem: int\n"
+        "end\n"
+        "unsafe extern function c_ldiv(numer: int, denom: int) "
+        "-> LDivResult from \"c\" symbol \"ldiv\"\n"
+        "function main() -> void:\n"
+        "\tlet l: LDivResult = unsafe c_ldiv(100, 7)\n"
+        "\tprint(l.quot)\n"
+        "\tprint(l.rem)\n"
+        "end\n",
+        "14\n2\n");
+    /* A double complex is a struct of two doubles by value. */
+    expect_output(
+        "repr(c) struct Complex:\n"
+        "\tre: float\n"
+        "\tim: float\n"
+        "end\n"
+        "unsafe extern function c_carg(z: Complex) -> float "
+#if defined(__APPLE__)
+        "from \"libm.dylib\" symbol \"carg\"\n"
+#else
+        "from \"libm.so.6\" symbol \"carg\"\n"
+#endif
+        "function main() -> void:\n"
+        "\tlet z: Complex = Complex { re: 1.0, im: 0.0 }\n"
+        "\tprint(unsafe c_carg(z))\n"
+        "end\n",
+        "0\n");
+#endif
+    expect_error(
+        "repr(c) struct Big:\n"
+        "\ta: int\n"
+        "\tb: int\n"
+        "\tc: int\n"
+        "end\n"
+        "unsafe extern function f(x: Big) -> int from \"c\" "
+        "symbol \"f\"\n"
+        "function main() -> void:\n"
+        "\tprint(1)\n"
+        "end\n",
+        "no C ABI mapping");
+    expect_error(
+        "repr(c) struct Named:\n"
+        "\tname: string\n"
+        "end\n"
+        "unsafe extern function f(x: Named) -> int from \"c\" "
+        "symbol \"f\"\n"
+        "function main() -> void:\n"
+        "\tprint(1)\n"
+        "end\n",
+        "no C ABI mapping");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_c_library_calls);
@@ -239,5 +310,6 @@ int main(void) {
     RUN_TEST(test_qsort_callback);
     RUN_TEST(test_callback_error_propagates);
     RUN_TEST(test_variadic_extern);
+    RUN_TEST(test_repr_c_struct_by_value);
     return UNITY_END();
 }

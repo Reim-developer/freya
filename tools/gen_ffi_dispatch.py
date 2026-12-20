@@ -18,9 +18,17 @@ the float-to-integer register duplication for variadic
 arguments in the first four positions.
 """
 
-RETURNS = [("I", "int64_t", "result->i = "),
-           ("D", "double", "result->d = "),
-           ("V", "void", "")]
+# Return classes: I, D, V, and the two-slot struct returns
+# II, ID, DI, DD (a repr(c) struct of at most 16 bytes).
+RETURNS = [("I", "int64_t", "result[0].i = "),
+           ("D", "double", "result[0].d = "),
+           ("V", "void", ""),
+           ("II", "FreyaFfiPairII", "pair_ii(result, "),
+           ("ID", "FreyaFfiPairID", "pair_id(result, "),
+           ("DI", "FreyaFfiPairDI", "pair_di(result, "),
+           ("DD", "FreyaFfiPairDD", "pair_dd(result, "),
+           ("DDD", "FreyaFfiTripleDDD", "triple_ddd(result, "),
+           ("DDDD", "FreyaFfiQuadDDDD", "quad_dddd(result, ")]
 
 
 def prototype(types, variadic_after=None):
@@ -43,11 +51,12 @@ def call_args(types, source):
 
 def emit_case(out, key, types, source, variadic_after=None):
     for rname, rtype, assign in RETURNS:
+        close = ")" if assign.endswith("(result, ") else ""
         out.append(
-            f"    case {key * 3 + RETURNS.index((rname, rtype, assign))}: {{ "
+            f"    case {key * len(RETURNS) + RETURNS.index((rname, rtype, assign))}: {{ "
             f"{rtype} (*fn)({prototype(types, variadic_after)}); "
             f"memcpy(&fn, &function, sizeof fn); "
-            f"{assign}fn({call_args(types, source)}); return 1; }}")
+            f"{assign}fn({call_args(types, source)}){close}; return 1; }}")
 
 
 def main():
@@ -67,6 +76,36 @@ def main():
     out.append("    float f;")
     out.append("} FreyaFfiSlot;")
     out.append("")
+    out.append("typedef struct { int64_t a; int64_t b; } FreyaFfiPairII;")
+    out.append("typedef struct { int64_t a; double b; } FreyaFfiPairID;")
+    out.append("typedef struct { double a; int64_t b; } FreyaFfiPairDI;")
+    out.append("typedef struct { double a; double b; } FreyaFfiPairDD;")
+    out.append("static void pair_ii(FreyaFfiSlot *r, FreyaFfiPairII v) {")
+    out.append("    r[0].i = v.a; r[1].i = v.b;")
+    out.append("}")
+    out.append("static void pair_id(FreyaFfiSlot *r, FreyaFfiPairID v) {")
+    out.append("    r[0].i = v.a; r[1].d = v.b;")
+    out.append("}")
+    out.append("static void pair_di(FreyaFfiSlot *r, FreyaFfiPairDI v) {")
+    out.append("    r[0].d = v.a; r[1].i = v.b;")
+    out.append("}")
+    out.append("static void pair_dd(FreyaFfiSlot *r, FreyaFfiPairDD v) {")
+    out.append("    r[0].d = v.a; r[1].d = v.b;")
+    out.append("}")
+    out.append("typedef struct { double a; double b; double c; } "
+               "FreyaFfiTripleDDD;")
+    out.append("typedef struct { double a; double b; double c; "
+               "double d; } FreyaFfiQuadDDDD;")
+    out.append("static void triple_ddd(FreyaFfiSlot *r, "
+               "FreyaFfiTripleDDD v) {")
+    out.append("    r[0].d = v.a; r[1].d = v.b; r[2].d = v.c;")
+    out.append("}")
+    out.append("static void quad_dddd(FreyaFfiSlot *r, "
+               "FreyaFfiQuadDDDD v) {")
+    out.append("    r[0].d = v.a; r[1].d = v.b; r[2].d = v.c; "
+               "r[3].d = v.d;")
+    out.append("}")
+    out.append("")
     # POSIX count dispatch
     out.append("#if !defined(_WIN32)")
     out.append("static int ffi_dispatch_counts(void *function, int n_int,")
@@ -74,8 +113,8 @@ def main():
     out.append("                               FreyaFfiSlot *args,")
     out.append("                               FreyaFfiSlot *result) {")
     out.append("    unsigned key = (unsigned)(n_int * 9 + n_float);")
-    out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
-    out.append("                     return_class == 'D' ? 1u : 2u);")
+    out.append("    key = key * 9 + (return_class == 'I' ? 0u :")
+    out.append("                     return_class == 'D' ? 1u : return_class == 'V' ? 2u : return_class == 'P' ? 3u : return_class == 'Q' ? 4u : return_class == 'R' ? 5u : return_class == 'S' ? 6u : return_class == 'T' ? 7u : 8u);")
     out.append("    switch (key) {")
     for n_int in range(13):
         for n_float in range(9):
@@ -104,8 +143,8 @@ def main():
     out.append("    key = key * 16 + (unsigned)head;")
     out.append("    key = key * 16 + (unsigned)(argc - head);")
     out.append("    (void)fixed;")
-    out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
-    out.append("                     return_class == 'D' ? 1u : 2u);")
+    out.append("    key = key * 9 + (return_class == 'I' ? 0u :")
+    out.append("                     return_class == 'D' ? 1u : return_class == 'V' ? 2u : return_class == 'P' ? 3u : return_class == 'Q' ? 4u : return_class == 'R' ? 5u : return_class == 'S' ? 6u : return_class == 'T' ? 7u : 8u);")
     out.append("    switch (key) {")
     for head in range(5):
         for bits in range(1 << head):
@@ -143,20 +182,21 @@ def main():
     out.append("#if !(defined(__x86_64__) && !defined(_WIN32)) && "
                "!(defined(_WIN32) && defined(_M_X64))")
     for argc in range(1, 9):
-        out.append(f"static int ffi_variadic_argc{argc}(void *function,")
-        out.append("        unsigned key, FreyaFfiSlot *args,")
-        out.append("        FreyaFfiSlot *result) {")
-        out.append("    switch (key) {")
-        for bits in range(1 << argc):
-            types = ["D" if (bits >> (argc - 1 - i)) & 1 else "I"
-                     for i in range(argc)]
-            for fixed in range(1, min(argc, 6) + 1):
+        for fixed in range(1, min(argc, 6) + 1):
+            out.append(f"static int ffi_variadic_a{argc}f{fixed}"
+                       "(void *function,")
+            out.append("        unsigned key, FreyaFfiSlot *args,")
+            out.append("        FreyaFfiSlot *result) {")
+            out.append("    switch (key) {")
+            for bits in range(1 << argc):
+                types = ["D" if (bits >> (argc - 1 - i)) & 1 else "I"
+                         for i in range(argc)]
                 emit_case(out, (bits * 16 + argc) * 8 + fixed,
                           types, "args", variadic_after=fixed)
-        out.append("    default:")
-        out.append("        return 0;")
-        out.append("    }")
-        out.append("}")
+            out.append("    default:")
+            out.append("        return 0;")
+            out.append("    }")
+            out.append("}")
     out.append("#endif")
     out.append("")
     out.append("static int ffi_dispatch_variadic(void *function,")
@@ -183,8 +223,8 @@ def main():
     out.append("    }")
     out.append("    {")
     out.append("        unsigned key = (unsigned)(n_int * 9 + n_float);")
-    out.append("        key = key * 3 + (return_class == 'I' ? 0u :")
-    out.append("                         return_class == 'D' ? 1u : 2u);")
+    out.append("        key = key * 9 + (return_class == 'I' ? 0u :")
+    out.append("                         return_class == 'D' ? 1u : return_class == 'V' ? 2u : return_class == 'P' ? 3u : return_class == 'Q' ? 4u : return_class == 'R' ? 5u : return_class == 'S' ? 6u : return_class == 'T' ? 7u : 8u);")
     out.append("        switch (key) {")
     for n_int in range(13):
         for n_float in range(9):
@@ -207,8 +247,8 @@ def main():
     out.append("    key = key * 16 + (unsigned)head;")
     out.append("    key = key * 16 + (unsigned)(argc - head);")
     out.append("    key = key * 8 + (unsigned)(fixed < 4 ? fixed : 4);")
-    out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
-    out.append("                     return_class == 'D' ? 1u : 2u);")
+    out.append("    key = key * 9 + (return_class == 'I' ? 0u :")
+    out.append("                     return_class == 'D' ? 1u : return_class == 'V' ? 2u : return_class == 'P' ? 3u : return_class == 'Q' ? 4u : return_class == 'R' ? 5u : return_class == 'S' ? 6u : return_class == 'T' ? 7u : 8u);")
     out.append("    switch (key) {")
     for head in range(5):
         for bits in range(1 << head):
@@ -246,13 +286,14 @@ def main():
     out.append("    }")
     out.append("    key = key * 16 + (unsigned)argc;")
     out.append("    key = key * 8 + (unsigned)fixed;")
-    out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
-    out.append("                     return_class == 'D' ? 1u : 2u);")
-    out.append("    switch (argc) {")
+    out.append("    key = key * 9 + (return_class == 'I' ? 0u :")
+    out.append("                     return_class == 'D' ? 1u : return_class == 'V' ? 2u : return_class == 'P' ? 3u : return_class == 'Q' ? 4u : return_class == 'R' ? 5u : return_class == 'S' ? 6u : return_class == 'T' ? 7u : 8u);")
+    out.append("    switch (argc * 8 + (size_t)fixed) {")
     for argc in range(1, 9):
-        out.append(f"    case {argc}:")
-        out.append(f"        return ffi_variadic_argc{argc}(function, "
-                   "key, args, result);")
+        for fixed in range(1, min(argc, 6) + 1):
+            out.append(f"    case {argc * 8 + fixed}:")
+            out.append(f"        return ffi_variadic_a{argc}f{fixed}"
+                       "(function, key, args, result);")
     out.append("    default:")
     out.append("        return 0;")
     out.append("    }")
