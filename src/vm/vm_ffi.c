@@ -427,7 +427,7 @@ FREYA_CB_SLOT(7)
      cb_d_##n##_IDII, cb_d_##n##_IDID, cb_d_##n##_IDDI, cb_d_##n##_IDDD,  \
      cb_d_##n##_DIII, cb_d_##n##_DIID, cb_d_##n##_DIDI, cb_d_##n##_DIDD,  \
      cb_d_##n##_DDII, cb_d_##n##_DDID, cb_d_##n##_DDDI, cb_d_##n##_DDDD}
-static void *callback_trampolines_win[8][2][16] = {
+static void *callback_trampolines_win[16][16] = {
     FREYA_CB_ENTRY(0), FREYA_CB_ENTRY(1), FREYA_CB_ENTRY(2),
     FREYA_CB_ENTRY(3), FREYA_CB_ENTRY(4), FREYA_CB_ENTRY(5),
     FREYA_CB_ENTRY(6), FREYA_CB_ENTRY(7)};
@@ -517,7 +517,7 @@ static void *callback_trampoline_for(size_t slot_index) {
     }
     pattern <<= (4 - (slot->param_count < 4 ? slot->param_count
                                             : 4));
-    return callback_trampolines_win[slot_index][float_return]
+    return callback_trampolines_win[slot_index * 2 + float_return]
                                    [pattern];
 #else
     {
