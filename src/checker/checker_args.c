@@ -334,6 +334,19 @@ static const StdSignature STD_SIGNATURES[] = {
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_BOOL},
      0},
+    {"http_request_full", FREYA_STD_HTTP_REQUEST_FULL, 11,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
+      FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL},
+     0},
+    {"async_http_request_full", FREYA_STD_ASYNC_HTTP_REQUEST_FULL,
+     11,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
+      FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL},
+     0},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -348,6 +361,35 @@ static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
         FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
                        freya_checker_make_type(checker, second, span));
     }
+    return type;
+}
+
+/* Result<(int, string[], string), string>: the full HTTP
+   response as typed values (status, header lines, body). */
+static FreyaType *std_http_full_type(FreyaChecker *checker,
+                                     FreyaSpan span) {
+    FreyaType *type =
+        freya_checker_make_type(checker, FREYA_TYPE_ENUM, span);
+    FreyaType *tuple =
+        freya_checker_make_type(checker, FREYA_TYPE_TUPLE, span);
+    FreyaType *headers =
+        freya_checker_make_type(checker, FREYA_TYPE_ARRAY, span);
+    type->struct_name = "Result";
+    headers->elem =
+        freya_checker_make_type(checker, FREYA_TYPE_STRING, span);
+    FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                   freya_checker_make_type(checker, FREYA_TYPE_INT,
+                                           span));
+    FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                   headers);
+    FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                   freya_checker_make_type(checker,
+                                           FREYA_TYPE_STRING, span));
+    FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                   tuple);
+    FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                   freya_checker_make_type(checker,
+                                           FREYA_TYPE_STRING, span));
     return type;
 }
 
@@ -403,7 +445,10 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                     checker, FREYA_TYPE_INT, expr->span);
             }
             if ((signature->id == FREYA_STD_HTTP_REQUEST ||
-                 signature->id == FREYA_STD_ASYNC_HTTP_REQUEST) &&
+                 signature->id == FREYA_STD_ASYNC_HTTP_REQUEST ||
+                 signature->id == FREYA_STD_HTTP_REQUEST_FULL ||
+                 signature->id ==
+                     FREYA_STD_ASYNC_HTTP_REQUEST_FULL) &&
                 i == 2) {
                 param->elem = freya_checker_make_type(
                     checker, FREYA_TYPE_STRING, expr->span);
@@ -483,6 +528,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_HTTP_REQUEST:
         return std_enum_type(checker, "Result", FREYA_TYPE_STRING,
                              FREYA_TYPE_STRING, expr->span);
+    case FREYA_STD_HTTP_REQUEST_FULL:
+        return std_http_full_type(checker, expr->span);
     case FREYA_STD_ENV_SET:
     case FREYA_STD_TCP_CLOSE:
         return freya_checker_make_type(checker, FREYA_TYPE_VOID,
@@ -784,6 +831,12 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         type->elem = std_enum_type(checker, "Result",
                                    FREYA_TYPE_STRING,
                                    FREYA_TYPE_STRING, expr->span);
+        return type;
+    }
+    case FREYA_STD_ASYNC_HTTP_REQUEST_FULL: {
+        FreyaType *type = freya_checker_make_type(
+            checker, FREYA_TYPE_FUTURE, expr->span);
+        type->elem = std_http_full_type(checker, expr->span);
         return type;
     }
     case FREYA_STD_FFI_NULL:

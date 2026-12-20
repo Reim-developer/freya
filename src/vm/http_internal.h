@@ -1,0 +1,264 @@
+#ifndef FREYA_VM_HTTP_INTERNAL_H
+#define FREYA_VM_HTTP_INTERNAL_H
+
+#include "vm/net.h"
+
+/* Shared internals of the HTTP/HTTPS client, split by
+ * responsibility:
+ *
+ *   vm_http_url.c    owned-string helpers, URL parsing and
+ *                    redirect resolution, request headers.
+ *   vm_http_proxy.c  proxy selection (explicit proxy_url,
+ *                    environment opt-in, NO_PROXY matching)
+ *                    and proxy authentication: Basic, Digest,
+ *                    and the SOCKS5 handshake.
+ *   vm_http_tls.c    TLS over mbedTLS with mandatory
+ *                    certificate verification.
+ *   vm_http.c        response parsing, connection opening
+ *                    (direct, plain proxy, CONNECT and
+ *                    SOCKS tunnels), redirect policy, and
+ *                    std dispatch.
+ *
+ * Policy is explicit, never ambient: redirects are followed
+ * only up to the caller's budget, a proxy is used only when
+ * the caller names one or opts into the environment, proxy
+ * credentials come only from the explicit username and
+ * password fields, and certificate verification is always
+ * required with no insecure mode. */
+
+#define FREYA_HTTP_RESPONSE_LIMIT (64u * 1024u * 1024u)
+#define FREYA_HTTP_REQUEST_LIMIT (64u * 1024u * 1024u)
+#define FREYA_HTTP_HEADER_LIMIT 65536u
+#define FREYA_HTTP_MAX_HEADERS 128u
+#define FREYA_HTTP_MAX_REDIRECTS 100
+
+/* Growable byte buffer for request construction. Invariant:
+   data is NULL or NUL-terminated at length, and failed is
+   sticky so callers check once at the end. */
+typedef struct {
+    char *data;
+    size_t length;
+    size_t capacity;
+    int failed;
+} StrBuf;
+
+char *freya_http_copy_range(const char *start, size_t length);
+char *freya_http_dup_text(const char *text);
+char *freya_http_dup_error(const char *message);
+void freya_http_buf_append(StrBuf *buf, const char *data,
+                           size_t length);
+void freya_http_buf_append_text(StrBuf *buf, const char *text);
+void freya_http_buf_append_int(StrBuf *buf, long long value);
+int freya_http_text_equal_ci(const char *left, const char *right);
+int freya_http_range_equal_ci(const char *left, size_t length,
+                              const char *right);
+/* RFC 9110 token: the only shape a method or header name may
+   take, so neither can inject a request line or header. */
+int freya_http_is_token(const char *text, size_t length);
+
+/* A parsed http/https URL. Invariants: port is 1..65535,
+   host is non-empty and bracket-free (an IPv6 literal loses
+   its brackets; host_is_ipv6 remembers them for the Host
+   header and authority rendering), path starts with '/' and
+   carries the query string, and no field contains whitespace
+   or control bytes, so nothing here can inject a header
+   line. */
+typedef struct {
+    int is_https;
+    int host_is_ipv6;
+    int port;
+    int port_explicit;
+    char *host;
+    char *path;
+} FreyaUrl;
+
+void freya_http_url_free(FreyaUrl *url);
+/* Parses url into out; on failure returns 0 with a static
+   message in *error_out and out left clean. */
+int freya_http_parse_url(const char *url, FreyaUrl *out,
+                         const char **error_out);
+void freya_http_buf_append_authority(StrBuf *buf,
+                                     const FreyaUrl *url,
+                                     int always_port);
+int freya_http_same_origin(const FreyaUrl *left,
+                           const FreyaUrl *right);
+char *freya_http_loop_key(const char *method, const FreyaUrl *url);
+/* Resolves a Location value against the current URL, RFC
+   3986 section 5.2. Returns a malloc'd absolute URL, or NULL
+   with a static message in *error_out. */
+char *freya_http_resolve_location(const FreyaUrl *base,
+                                  const char *location,
+                                  const char **error_out);
+
+/* One validated header. Invariants: name is a token, value
+   has no control bytes except tab and no leading or trailing
+   whitespace, and neither is a header the client owns (Host,
+   Content-Length, Connection, Transfer-Encoding,
+   Proxy-Authorization, Proxy-Connection), so a caller header
+   can never duplicate or override framing or credentials the
+   client adds itself. */
+typedef struct {
+    char *name;
+    char *value;
+} HttpHeader;
+
+typedef struct {
+    HttpHeader *items;
+    size_t count;
+    size_t capacity;
+} HeaderList;
+
+void freya_http_headers_free(HeaderList *list);
+int freya_http_headers_add_line(HeaderList *list, const char *line,
+                                const char **error_out);
+void freya_http_headers_remove_if(HeaderList *list,
+                                  int (*predicate)(const char *));
+int freya_http_header_is_sensitive(const char *name);
+int freya_http_header_is_content(const char *name);
+int freya_http_headers_has(const HeaderList *list,
+                           const char *name);
+
+/* How the proxy connection itself is spoken. The scheme in
+   proxy_url (or the environment value) names it explicitly:
+   http:// is a plain HTTP proxy, https:// is an HTTP proxy
+   reached over TLS verified against the proxy host,
+   socks5:// is SOCKS5 with local DNS resolution, and
+   socks5h:// is SOCKS5 with the hostname sent to the proxy
+   for remote resolution. There is no defaulting between
+   them: the DNS choice in particular is the caller's. */
+typedef enum {
+    FREYA_PROXY_NONE,
+    FREYA_PROXY_HTTP,
+    FREYA_PROXY_HTTPS,
+    FREYA_PROXY_SOCKS5,
+    FREYA_PROXY_SOCKS5H
+} FreyaProxyKind;
+
+/* The proxy chosen for one hop. Invariants: kind is
+   FREYA_PROXY_NONE for a direct connection; otherwise proxy
+   holds the proxy host and port (path is unused), username
+   and password are copies of the explicit credential fields
+   (NULL when unset, password NULL when empty), and
+   basic_value is NULL or the complete "Basic ..." value
+   built from them. Credentials are never parsed out of a
+   URL. */
+typedef struct {
+    FreyaProxyKind kind;
+    FreyaUrl proxy;
+    char *username;
+    char *password;
+    char *basic_value;
+} ProxyChoice;
+
+void freya_http_proxy_choice_free(ProxyChoice *choice);
+/* Validates the explicit credential fields and builds the
+   Basic Proxy-Authorization value, or NULL when no username
+   is set. *error_out is set only on a malformed credential. */
+char *freya_http_proxy_auth_value(const FreyaHttpRequest *request,
+                                  const char **error_out);
+/* Parses a proxy address into kind and host/port. allow_bare
+   accepts the environment convention of bare host:port,
+   which means a plain HTTP proxy. Userinfo, a path or
+   query, and an unknown scheme are errors. */
+int freya_http_parse_proxy(const char *text, int allow_bare,
+                           FreyaProxyKind *kind_out,
+                           FreyaUrl *out, const char **error_out);
+/* Builds a Digest Proxy-Authorization value answering a
+   Proxy-Authenticate challenge, for method and uri (the
+   absolute-form URL on a plain-proxy hop, the authority on
+   a CONNECT hop). Returns NULL with a static message in
+   *error_out when the challenge is not a usable Digest
+   challenge (unknown algorithm, auth-int only, malformed). */
+char *freya_http_digest_auth_value(const ProxyChoice *choice,
+                                   const char *method,
+                                   const char *uri,
+                                   const char *challenge,
+                                   int *stale_out,
+                                   const char **error_out);
+/* Chooses the proxy for one hop. An explicit proxy_url wins
+   over the environment and is never bypassed by NO_PROXY;
+   the environment is read only under use_env_proxy. */
+int freya_http_choose_proxy(const FreyaHttpRequest *request,
+                            const FreyaUrl *target,
+                            ProxyChoice *out,
+                            const char **error_out);
+
+/* One hop outcome: status and Location for the redirect
+   policy, the Proxy-Authenticate challenge when a proxy
+   answered 407, and body or error for the caller. Exactly
+   one of result.body/result.error is set. */
+typedef struct {
+    int status;
+    char *location;
+    char *proxy_authenticate;
+    FreyaHttpResult result;
+} HopResult;
+
+void freya_http_hop_free(HopResult *hop);
+/* Turns a complete raw response into a hop outcome. Takes
+   ownership of response in all cases. */
+void freya_http_parse_response(char *response, size_t length,
+                               const char *method,
+                               HopResult *hop);
+/* Grows *buffer so it can hold length + extra + 1 bytes.
+   Returns 0 on allocation failure or past the response
+   cap. */
+int freya_http_response_reserve(char **buffer, size_t *capacity,
+                                size_t length, size_t extra);
+
+/* One TLS session over a Conn (vm_http_tls.c). The session
+   for an https:// proxy lives in Conn.tls; the session for
+   an https:// origin is created per hop over the Conn, so
+   origin TLS nests inside proxy TLS when both apply. */
+typedef struct FreyaHttpTls FreyaHttpTls;
+
+/* A connected socket, an optional proxy TLS session, and
+   bytes already read past the CONNECT response headers.
+   Invariants: pending bytes are origin-layer bytes overread
+   past the CONNECT response, delivered to the origin layer
+   before any further recv, so TLS records that arrived in
+   the same packet as the proxy's 200 response are never
+   lost, and never fed back into the proxy TLS session; and
+   send/recv go through the proxy TLS session when one is
+   set, so nothing above this layer can accidentally speak
+   plaintext to an https:// proxy. */
+typedef struct {
+    FreyaSocket sock;
+    FreyaHttpTls *tls;
+    char *pending;
+    size_t pending_length;
+    size_t pending_at;
+} Conn;
+
+int freya_http_conn_recv(Conn *conn, char *data, size_t length);
+int freya_http_conn_send_all(Conn *conn, const char *data,
+                             size_t length);
+void freya_http_conn_close(Conn *conn);
+
+/* TLS handshake over conn with mandatory verification
+   against host (SNI and hostname check share the name),
+   trusting ca_pem when non-empty and the system roots
+   otherwise. Returns the session, or NULL with a malloc'd
+   message in *error_out. The session borrows conn; free it
+   before closing conn. */
+FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
+                                     const char *ca_pem,
+                                     char **error_out);
+int freya_http_tls_send_all(FreyaHttpTls *tls, const char *data,
+                            size_t length);
+int freya_http_tls_recv(FreyaHttpTls *tls, char *data,
+                        size_t length);
+void freya_http_tls_free(FreyaHttpTls *tls);
+
+/* SOCKS5 handshake on an already connected socket to the
+   proxy: greeting, username/password authentication when
+   credentials are set (never a silent downgrade to
+   no-auth), and CONNECT to target. socks5:// resolves the
+   target locally and sends an IP address; socks5h:// sends
+   the hostname for remote resolution. On failure returns 0
+   with a malloc'd message in *error_out. */
+int freya_http_socks5_connect(Conn *conn, const FreyaUrl *target,
+                              const ProxyChoice *choice,
+                              char **error_out);
+
+#endif

@@ -1038,6 +1038,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_HTTPS_GET_CA:
     case FREYA_STD_HTTP_REQUEST:
+    case FREYA_STD_HTTP_REQUEST_FULL:
         /* Networking lives in vm_net.c and vm_http.c; the call
            consumes the args. */
         freya_vm_push(vm, freya_vm_net_call(vm, id, argc,
@@ -1045,12 +1046,15 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         break;
     case FREYA_STD_ASYNC_HTTPS_GET:
     case FREYA_STD_ASYNC_HTTPS_GET_CA:
-    case FREYA_STD_ASYNC_HTTP_REQUEST: {
+    case FREYA_STD_ASYNC_HTTP_REQUEST:
+    case FREYA_STD_ASYNC_HTTP_REQUEST_FULL: {
         /* Aux is the argument list itself: [url, ca_pem] for
            the legacy GET forms (an empty ca_pem means system
-           roots), or the eleven http_request arguments. The
-           fetch runs on a worker thread (vm_async.c), so the
-           event loop never blocks on the network. */
+           roots), or the eleven http_request arguments, plus
+           a trailing full-result flag for
+           async_http_request_full. The fetch runs on a worker
+           thread (vm_async.c), so the event loop never blocks
+           on the network. */
         FreyaValue aux;
         size_t arg_index;
         if (!freya_vm_has_capability(vm, FREYA_CAP_NET, span,
@@ -1061,10 +1065,15 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
             freya_vm_push(vm, freya_value_void());
             break;
         }
-        if (id == FREYA_STD_ASYNC_HTTP_REQUEST) {
-            aux = freya_value_array(argc);
+        if (id == FREYA_STD_ASYNC_HTTP_REQUEST ||
+            id == FREYA_STD_ASYNC_HTTP_REQUEST_FULL) {
+            int full = id == FREYA_STD_ASYNC_HTTP_REQUEST_FULL;
+            aux = freya_value_array(argc + (full ? 1 : 0));
             for (arg_index = 0; arg_index < argc; arg_index++) {
                 aux.array->items[arg_index] = args[arg_index];
+            }
+            if (full) {
+                aux.array->items[argc] = freya_value_bool(1);
             }
         } else {
             aux = freya_value_array(2);

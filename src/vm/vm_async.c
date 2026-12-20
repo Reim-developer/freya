@@ -449,6 +449,7 @@ static void *file_read_main(void *argument) {
 typedef struct {
     FreyaMutex mutex;
     int done;
+    int full; /* Ok((status, headers, body)) when set */
     FreyaHttpRequest request;
     FreyaHttpResult result;
 } HttpsState;
@@ -611,8 +612,9 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         if (aux.kind == FREYA_TYPE_ARRAY) {
             /* First poll starts the worker. Aux is [url, ca]
                for the legacy GET forms (an empty ca string
-               means system roots) or the eleven http_request
-               arguments. */
+               means system roots), the eleven http_request
+               arguments, or those eleven plus a trailing
+               full-result flag. */
             FreyaThread thread;
             const char *error = NULL;
             state = (HttpsState *)freya_xrealloc(NULL, sizeof *state);
@@ -659,7 +661,10 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                            ca.string->length + 1);
                 }
             } else if (!freya_http_request_from_values(
-                           aux.array->items, aux.array->length,
+                           aux.array->items,
+                           aux.array->length == 12
+                               ? 11
+                               : aux.array->length,
                            &state->request, &error)) {
                 FreyaValue message =
                     freya_value_string(error, strlen(error));
@@ -673,6 +678,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                 freya_value_release(aux);
                 return 1;
             }
+            state->full = aux.array->length == 12;
             future.array->items[FUT_AUX] = freya_value_ptr(state);
             freya_value_release(aux);
             if (!freya_thread_start(&thread, https_get_main, state)) {
@@ -694,23 +700,10 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         if (!done) {
             return 0;
         }
-        if (state->result.error != NULL) {
-            FreyaValue error = freya_value_string(
-                state->result.error, strlen(state->result.error));
-            future_complete(
-                vm, future,
-                freya_value_enum(vm->program->enums[enum_index], 1,
-                                 error));
-        } else {
-            FreyaValue body = freya_value_string(
-                state->result.body, state->result.body_length);
-            future_complete(
-                vm, future,
-                freya_value_enum(vm->program->enums[enum_index], 0,
-                                 body));
-        }
-        free(state->result.body);
-        free(state->result.error);
+        future_complete(
+            vm, future,
+            freya_http_result_value(vm, enum_index, &state->result,
+                                    state->full));
         freya_http_request_free(&state->request);
         freya_mutex_destroy(&state->mutex);
         free(state);

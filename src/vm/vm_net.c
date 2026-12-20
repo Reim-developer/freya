@@ -154,6 +154,45 @@ FreyaSocket freya_net_connect(const char *host, int port,
     return sock;
 }
 
+int freya_net_resolve(const char *host, unsigned char addr[16],
+                      int *is_ipv6, const char **error_out) {
+    struct addrinfo hints;
+    struct addrinfo *addresses = NULL;
+    struct addrinfo *at;
+    if (!freya_net_init()) {
+        *error_out = "cannot initialize networking";
+        return 0;
+    }
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(host, NULL, &hints, &addresses) != 0) {
+        *error_out = "cannot resolve host";
+        return 0;
+    }
+    for (at = addresses; at != NULL; at = at->ai_next) {
+        if (at->ai_family == AF_INET) {
+            const struct sockaddr_in *in =
+                (const struct sockaddr_in *)at->ai_addr;
+            memcpy(addr, &in->sin_addr, 4);
+            *is_ipv6 = 0;
+            freeaddrinfo(addresses);
+            return 1;
+        }
+        if (at->ai_family == AF_INET6) {
+            const struct sockaddr_in6 *in6 =
+                (const struct sockaddr_in6 *)at->ai_addr;
+            memcpy(addr, &in6->sin6_addr, 16);
+            *is_ipv6 = 1;
+            freeaddrinfo(addresses);
+            return 1;
+        }
+    }
+    freeaddrinfo(addresses);
+    *error_out = "cannot resolve host";
+    return 0;
+}
+
 int freya_net_send_all(FreyaSocket sock, const char *data,
                        size_t length) {
     size_t sent = 0;
@@ -224,6 +263,7 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_HTTPS_GET_CA:
     case FREYA_STD_HTTP_REQUEST:
+    case FREYA_STD_HTTP_REQUEST_FULL:
         return freya_vm_http_call(vm, id, argc, enum_index, args,
                                   span);
     case FREYA_STD_TCP_CONNECT: {
