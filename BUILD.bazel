@@ -396,6 +396,7 @@ cc_library(
         "src/vm/vm_generator.c",
         "src/vm/vm_json.c",
         "src/vm/vm_http.c",
+        "src/vm/vm_http2.c",
         "src/vm/vm_http_cookie.c",
         "src/vm/vm_http_encoding.c",
         "src/vm/vm_http_proxy.c",

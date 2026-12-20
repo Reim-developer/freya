@@ -1,10 +1,11 @@
 # HTTP and HTTPS
 
-The native client speaks HTTP/1.1. `std.http_request` returns
-the response body as a `Result<string, string>`;
-`std.http_request_full` returns the status, headers, and body
-as typed values. TLS is mbedTLS, linked through Bzlmod; it is
-never hand-rolled. Policy is explicit: redirects are followed
+The native client speaks HTTP/1.1 and HTTP/2.
+`std.http_request` returns the response body as a
+`Result<string, string>`; `std.http_request_full` returns
+the status, headers, body, cookies, and negotiated version
+as typed values. TLS is mbedTLS and HTTP/2 is nghttp2, both
+linked through Bzlmod; neither is hand-rolled. Policy is explicit: redirects are followed
 only when the caller asks with a budget, and a proxy is used
 only when the caller names one or opts into the environment.
 
@@ -24,7 +25,7 @@ import "std/https" as https
 | `std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar)` | `Result<string, string>` | One request with explicit redirect and proxy policy; see below. |
 | `std.async_http_request(...)` | `Future<Result<string, string>>` | Async form of `std.http_request` with the same arguments; the whole redirect chain runs off the event loop. |
 | `std.http_request_full(...)` | `Result<(int, string[], string, string[], string), string>` | The same arguments as `std.http_request`; `Ok` is `(status, headers, body, cookies, version)` for the final response. |
-| `std.async_http_request_full(...)` | `Future<Result<(int, string[], string), string>>` | Async form of `std.http_request_full`. |
+| `std.async_http_request_full(...)` | `Future<Result<(int, string[], string, string[], string), string>>` | Async form of `std.http_request_full`. |
 
 The typed import surface, imported as `std/https`, exposes
 `get`, `get_ca`, `get_async`, and `get_ca_async` for the GET
@@ -37,6 +38,27 @@ last value of a response header as an `Option<string>`, and
 `https.headers_all(response, name)` returns every value in
 wire order. `https.DEFAULT_MAX_REDIRECTS` is the default
 redirect budget, 10.
+
+## HTTP version
+
+`http_version` is explicit policy: `"auto"`, `"1.1"`, or
+`"2"`. In `auto`, an `https://` hop offers `h2` and
+`http/1.1` through ALPN and speaks whichever the server
+negotiates, and a plain `http://` hop speaks HTTP/1.1.
+`"1.1"` offers only `http/1.1`. `"2"` requires HTTP/2: over
+`https://` the server must negotiate `h2` through ALPN, and
+over plain `http://` the client speaks h2c with prior
+knowledge; a server that cannot do either is `Err`, never a
+silent downgrade. Through a `CONNECT` or SOCKS tunnel the
+same rules apply inside the tunnel. A plain HTTP proxy
+speaks HTTP/1.1 absolute-form, so `"2"` for an `http://`
+target through one is `Err`; `auto` uses HTTP/1.1 there.
+The negotiated version is the `version` field of the full
+response: `"HTTP/2"` or the HTTP/1.x status-line version.
+Redirect, cookie, and content-encoding policy apply
+identically on both versions, and response headers are
+returned as `Name: value` lines in wire order on both
+(lowercase names on HTTP/2, as sent).
 
 ## Certificate verification
 
@@ -211,9 +233,12 @@ and the environment is not consulted.
   challenge, the request is retried once with a Digest
   response (MD5, MD5-sess, SHA-256, and SHA-256-sess, with
   `qop=auth` or no qop), and once more when the proxy reports
-  the nonce stale. There is no NTLM support: a proxy that
-  still answers 407 is `Err`
-  ("proxy authentication required (407)"). For SOCKS5 the
+  the nonce stale. There is no NTLM support: NTLM needs
+  MD4 and RC4, which the mbedTLS configuration linked here
+  does not provide, and hand-rolling legacy cryptography is
+  not an acceptable substitute; a proxy that offers only
+  NTLM, or still answers 407 after Basic and Digest, is
+  `Err` ("proxy authentication required (407)"). For SOCKS5 the
   credentials are the RFC 1929 username/password
   authentication, offered as the only method, so an
   authenticated request never silently downgrades to

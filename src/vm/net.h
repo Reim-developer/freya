@@ -92,6 +92,19 @@ int freya_net_send(FreyaSocket sock, const char *data,
 /* One recv: bytes read, 0 on orderly close, -1 on error. */
 int freya_net_recv(FreyaSocket sock, char *data, size_t length);
 
+/* Nonblocking mode for the HTTP/2 event loop, which must
+   interleave nghttp2 send and recv without either blocking
+   the other. */
+int freya_net_set_nonblocking(FreyaSocket sock, int on);
+/* Whether the last send/recv failure on this thread was
+   would-block rather than a peer or network error. */
+int freya_net_last_would_block(void);
+/* Waits until sock is readable (want_write clear) or
+   writable, bounded by timeout_ms. Returns 1 ready, 0 on
+   timeout, -1 on error. */
+int freya_net_wait(FreyaSocket sock, int want_write,
+                   int64_t timeout_ms);
+
 /* Err variant of the Result enum at enum_index. */
 FreyaValue freya_net_err(FreyaVm *vm, size_t enum_index,
                          const char *message);

@@ -249,6 +249,9 @@ typedef struct {
        trickling peer cannot outlive the total deadline. */
     HttpTiming timing;
     int timed_out;
+    /* Set while the HTTP/2 loop owns the socket: would-block
+       is then flow control, not a timeout. */
+    int nonblocking;
 } Conn;
 
 /* Arms the socket timeout for the next send/recv. Returns 0
@@ -279,6 +282,16 @@ FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
                                      char **error_out);
 /* Negotiated ALPN protocol, or NULL when none was chosen. */
 const char *freya_http_tls_alpn(FreyaHttpTls *tls);
+/* One nonblocking step: bytes moved, 0 on orderly close
+   (recv only), -2 would block, -1 error. */
+int freya_http_conn_send_some(Conn *conn, const char *data,
+                              size_t length);
+int freya_http_conn_recv_some(Conn *conn, char *data,
+                              size_t length);
+int freya_http_tls_send_some(FreyaHttpTls *tls, const char *data,
+                             size_t length);
+int freya_http_tls_recv_some(FreyaHttpTls *tls, char *data,
+                             size_t length);
 int freya_http_tls_send_all(FreyaHttpTls *tls, const char *data,
                             size_t length);
 int freya_http_tls_recv(FreyaHttpTls *tls, char *data,
@@ -315,6 +328,15 @@ char *freya_http_cookie_jar_header(FreyaCookieJar *jar,
                                    const FreyaUrl *url);
 char **freya_http_cookie_jar_entries(FreyaCookieJar *jar,
                                      size_t *count_out);
+
+/* HTTP/2 hop (vm_http2.c) over nghttp2. origin_tls is the
+   origin TLS session for https, NULL for h2c prior
+   knowledge on a plain or tunneled connection. */
+void freya_http2_fetch(Conn *conn, FreyaHttpTls *origin_tls,
+                       const FreyaHttpRequest *request,
+                       const FreyaUrl *url, const char *method,
+                       const HeaderList *headers, const char *body,
+                       size_t body_length, HopResult *hop);
 
 /* SOCKS5 handshake on an already connected socket to the
    proxy: greeting, username/password authentication when

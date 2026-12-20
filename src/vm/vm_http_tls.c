@@ -143,10 +143,18 @@ static int tls_bio_send(void *context, const unsigned char *data,
         length = 65536;
     }
     if (tls->through_proxy) {
-        int sent = freya_http_tls_send_all(tls->conn->tls,
-                                           (const char *)data,
-                                           length);
-        return sent ? (int)length : MBEDTLS_ERR_NET_SEND_FAILED;
+        if (tls->conn->nonblocking) {
+            int sent = freya_http_tls_send_some(
+                tls->conn->tls, (const char *)data, length);
+            return sent == -2 ? MBEDTLS_ERR_SSL_WANT_WRITE : sent;
+        }
+        {
+            int sent = freya_http_tls_send_all(tls->conn->tls,
+                                               (const char *)data,
+                                               length);
+            return sent ? (int)length
+                        : MBEDTLS_ERR_NET_SEND_FAILED;
+        }
     }
     {
         int sent;
@@ -155,6 +163,10 @@ static int tls_bio_send(void *context, const unsigned char *data,
         }
         sent = freya_net_send(tls->conn->sock,
                               (const char *)data, length);
+        if (sent < 0 && tls->conn->nonblocking &&
+            freya_net_last_would_block()) {
+            return MBEDTLS_ERR_SSL_WANT_WRITE;
+        }
         if (sent < 0) {
             if (tls->conn->timed_out == 0 &&
                 freya_http_deadline_passed(&tls->conn->timing)) {
@@ -182,12 +194,23 @@ static int tls_bio_recv(void *context, unsigned char *data,
         conn->pending_at += take;
         got = (int)take;
     } else if (tls->through_proxy) {
-        got = freya_http_tls_recv(conn->tls, (char *)data, length);
+        got = conn->nonblocking
+                  ? freya_http_tls_recv_some(conn->tls,
+                                             (char *)data, length)
+                  : freya_http_tls_recv(conn->tls, (char *)data,
+                                        length);
+        if (got == -2) {
+            return MBEDTLS_ERR_SSL_WANT_READ;
+        }
     } else {
         if (!freya_http_conn_arm_timeout(conn)) {
             return MBEDTLS_ERR_NET_RECV_FAILED;
         }
         got = freya_net_recv(conn->sock, (char *)data, length);
+        if (got < 0 && conn->nonblocking &&
+            freya_net_last_would_block()) {
+            return MBEDTLS_ERR_SSL_WANT_READ;
+        }
         if (got < 0 && conn->timed_out == 0) {
             if (freya_http_deadline_passed(&conn->timing)) {
                 conn->timed_out = 2;
@@ -354,6 +377,32 @@ FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
 fail:
     freya_http_tls_free(tls);
     return NULL;
+}
+
+int freya_http_tls_send_some(FreyaHttpTls *tls, const char *data,
+                             size_t length) {
+    int code = mbedtls_ssl_write(&tls->ssl,
+                                 (const unsigned char *)data,
+                                 length);
+    if (code == MBEDTLS_ERR_SSL_WANT_READ ||
+        code == MBEDTLS_ERR_SSL_WANT_WRITE) {
+        return -2;
+    }
+    return code < 0 ? -1 : code;
+}
+
+int freya_http_tls_recv_some(FreyaHttpTls *tls, char *data,
+                             size_t length) {
+    int code = mbedtls_ssl_read(&tls->ssl, (unsigned char *)data,
+                                length);
+    if (code == MBEDTLS_ERR_SSL_WANT_READ ||
+        code == MBEDTLS_ERR_SSL_WANT_WRITE) {
+        return -2;
+    }
+    if (code == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY) {
+        return 0;
+    }
+    return code < 0 ? -1 : code;
 }
 
 int freya_http_tls_send_all(FreyaHttpTls *tls, const char *data,

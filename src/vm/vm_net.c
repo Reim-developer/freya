@@ -136,9 +136,14 @@ int64_t freya_net_now_ms(void) {
 /* Thread-local: the async HTTP worker reports its own
    timeouts without racing the event-loop thread. */
 static _Thread_local int net_last_timed_out;
+static _Thread_local int net_last_would_block;
 
 int freya_net_last_timed_out(void) {
     return net_last_timed_out;
+}
+
+int freya_net_last_would_block(void) {
+    return net_last_would_block;
 }
 
 static int socket_error_is_timeout(void) {
@@ -148,6 +153,16 @@ static int socket_error_is_timeout(void) {
     return errno == EAGAIN || errno == EWOULDBLOCK;
 #endif
 }
+
+static int socket_error_is_would_block(void) {
+#if defined(_WIN32)
+    return WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+    return errno == EAGAIN || errno == EWOULDBLOCK;
+#endif
+}
+
+int freya_net_set_nonblocking(FreyaSocket sock, int on);
 
 static int socket_set_nonblocking(FreyaSocket sock, int on) {
 #if defined(_WIN32)
@@ -160,6 +175,47 @@ static int socket_set_nonblocking(FreyaSocket sock, int on) {
     }
     flags = on ? flags | O_NONBLOCK : flags & ~O_NONBLOCK;
     return fcntl(sock, F_SETFL, flags) == 0;
+#endif
+}
+
+int freya_net_set_nonblocking(FreyaSocket sock, int on) {
+    return socket_set_nonblocking(sock, on);
+}
+
+int freya_net_wait(FreyaSocket sock, int want_write,
+                   int64_t timeout_ms) {
+    if (timeout_ms < 0) {
+        timeout_ms = 0;
+    }
+#if defined(_WIN32)
+    fd_set set;
+    struct timeval timeout;
+    int ready;
+    FD_ZERO(&set);
+    FD_SET(sock, &set);
+    timeout.tv_sec = (long)(timeout_ms / 1000);
+    timeout.tv_usec = (long)(timeout_ms % 1000) * 1000;
+    ready = select(0, want_write ? NULL : &set,
+                   want_write ? &set : NULL, NULL, &timeout);
+    if (ready == 0) {
+        return 0;
+    }
+    return ready > 0 ? 1 : -1;
+#else
+    struct pollfd pfd;
+    int ready;
+    pfd.fd = sock;
+    pfd.events = want_write ? POLLOUT : POLLIN;
+    pfd.revents = 0;
+    do {
+        ready = poll(&pfd, 1,
+                     timeout_ms > 3600000 ? 3600000
+                                           : (int)timeout_ms);
+    } while (ready < 0 && errno == EINTR);
+    if (ready == 0) {
+        return 0;
+    }
+    return ready > 0 ? 1 : -1;
 #endif
 }
 
@@ -400,6 +456,7 @@ int freya_net_send(FreyaSocket sock, const char *data,
     int sent = (int)send(sock, data,
                          (int)(length > 65536 ? 65536 : length), 0);
     net_last_timed_out = sent < 0 && socket_error_is_timeout();
+    net_last_would_block = sent < 0 && socket_error_is_would_block();
     return sent;
 }
 
@@ -407,6 +464,7 @@ int freya_net_recv(FreyaSocket sock, char *data, size_t length) {
     int got = (int)recv(sock, data,
                         (int)(length > 65536 ? 65536 : length), 0);
     net_last_timed_out = got < 0 && socket_error_is_timeout();
+    net_last_would_block = got < 0 && socket_error_is_would_block();
     return got;
 }
 

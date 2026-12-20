@@ -42,6 +42,7 @@ typedef int TestSocket;
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
 #include <brotli/encode.h>
+#include <nghttp2/nghttp2.h>
 #include <zlib.h>
 #if defined(_MSC_VER)
 #pragma warning(pop)
@@ -357,6 +358,9 @@ typedef struct {
     /* mTLS mode: present the mTLS server cert and require a
        client certificate signed by the mTLS CA. */
     int require_client_cert;
+    /* HTTP/2 mode: nghttp2 server, h2c prior knowledge on a
+       plain socket or ALPN h2 inside TLS. */
+    int use_h2;
 } TestServer;
 
 static void test_sleep_ms(int ms) {
@@ -515,6 +519,9 @@ static int test_ssl_write_all(mbedtls_ssl_context *ssl,
     return 1;
 }
 
+static void serve_h2_session(TestServer *server, TestSocket client,
+                             mbedtls_ssl_context *ssl);
+
 static void serve_one_tls(TestServer *server, TestSocket client) {
     mbedtls_entropy_context entropy;
     mbedtls_ctr_drbg_context drbg;
@@ -560,6 +567,10 @@ static void serve_one_tls(TestServer *server, TestSocket client) {
         goto done;
     }
     mbedtls_ssl_conf_rng(&config, mbedtls_ctr_drbg_random, &drbg);
+    if (server->use_h2) {
+        static const char *alpn[] = {"h2", "http/1.1", NULL};
+        mbedtls_ssl_conf_alpn_protocols(&config, alpn);
+    }
     if (server->require_client_cert) {
         if (mbedtls_x509_crt_parse(
                 &client_ca,
@@ -578,6 +589,10 @@ static void serve_one_tls(TestServer *server, TestSocket client) {
     mbedtls_ssl_set_bio(&ssl, &client, tls_send, tls_recv, NULL);
     if (mbedtls_ssl_handshake(&ssl) != 0) {
         goto done; /* wrong-CA clients abort here; expected */
+    }
+    if (server->use_h2) {
+        serve_h2_session(server, client, &ssl);
+        goto done;
     }
     (void)server;
     while (used + 1 < sizeof request) {
@@ -985,6 +1000,217 @@ static void serve_connect_relay(TestServer *server,
     test_close(origin);
 }
 
+
+typedef struct {
+    TestServer *server;
+    TestSocket client;
+    mbedtls_ssl_context *ssl;
+    int32_t stream_id;
+    int responded;
+    size_t body_at;
+} H2TestState;
+
+static ssize_t h2_test_send(nghttp2_session *session,
+                            const uint8_t *data, size_t length,
+                            int flags, void *user_data) {
+    H2TestState *state = (H2TestState *)user_data;
+    int ok;
+    (void)session;
+    (void)flags;
+    ok = state->ssl != NULL
+             ? test_ssl_write_all(state->ssl, (const char *)data,
+                                  length)
+             : test_send_all(state->client, (const char *)data,
+                             length);
+    return ok ? (ssize_t)length : NGHTTP2_ERR_CALLBACK_FAILURE;
+}
+
+static ssize_t h2_test_recv(nghttp2_session *session, uint8_t *data,
+                            size_t length, int flags,
+                            void *user_data) {
+    H2TestState *state = (H2TestState *)user_data;
+    int got;
+    (void)session;
+    (void)flags;
+    if (state->ssl != NULL) {
+        got = mbedtls_ssl_read(state->ssl, data, length);
+        if (got == MBEDTLS_ERR_SSL_WANT_READ ||
+            got == MBEDTLS_ERR_SSL_WANT_WRITE) {
+            return NGHTTP2_ERR_WOULDBLOCK;
+        }
+    } else {
+        got = (int)recv(state->client, (char *)data, (int)length, 0);
+        if (got < 0) {
+            int would_block;
+#if defined(_WIN32)
+            would_block = WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+            would_block = errno == EAGAIN || errno == EWOULDBLOCK;
+#endif
+            if (would_block) {
+                return NGHTTP2_ERR_WOULDBLOCK;
+            }
+        }
+    }
+    if (got < 0) {
+        return NGHTTP2_ERR_CALLBACK_FAILURE;
+    }
+    if (got == 0) {
+        return NGHTTP2_ERR_EOF;
+    }
+    return got;
+}
+
+static int h2_test_on_header(nghttp2_session *session,
+                             const nghttp2_frame *frame,
+                             const uint8_t *name, size_t name_length,
+                             const uint8_t *value,
+                             size_t value_length, uint8_t flags,
+                             void *user_data) {
+    H2TestState *state = (H2TestState *)user_data;
+    (void)session;
+    (void)flags;
+    if (frame->hd.type == NGHTTP2_HEADERS) {
+        state->stream_id = frame->hd.stream_id;
+        capture_request(state->server, (const char *)name,
+                        name_length);
+        capture_request(state->server, ": ", 2);
+        capture_request(state->server, (const char *)value,
+                        value_length);
+        capture_request(state->server, "\n", 1);
+    }
+    return 0;
+}
+
+static int h2_test_on_data(nghttp2_session *session, uint8_t flags,
+                           int32_t stream_id, const uint8_t *data,
+                           size_t length, void *user_data) {
+    H2TestState *state = (H2TestState *)user_data;
+    (void)session;
+    (void)flags;
+    (void)stream_id;
+    capture_request(state->server, (const char *)data, length);
+    return 0;
+}
+
+static ssize_t h2_test_read_body(nghttp2_session *session,
+                                 int32_t stream_id, uint8_t *data,
+                                 size_t length, uint32_t *flags,
+                                 nghttp2_data_source *source,
+                                 void *user_data) {
+    static const char body[] = "hello h2";
+    H2TestState *state = (H2TestState *)user_data;
+    size_t remaining = (sizeof body - 1) - state->body_at;
+    size_t take = remaining < length ? remaining : length;
+    (void)session;
+    (void)stream_id;
+    (void)source;
+    memcpy(data, body + state->body_at, take);
+    state->body_at += take;
+    if (state->body_at >= sizeof body - 1) {
+        *flags |= NGHTTP2_DATA_FLAG_EOF;
+    }
+    return (ssize_t)take;
+}
+
+static int h2_test_on_frame(nghttp2_session *session,
+                            const nghttp2_frame *frame,
+                            void *user_data) {
+    H2TestState *state = (H2TestState *)user_data;
+    if (!state->responded &&
+        (frame->hd.flags & NGHTTP2_FLAG_END_STREAM) != 0 &&
+        (frame->hd.type == NGHTTP2_HEADERS ||
+         frame->hd.type == NGHTTP2_DATA)) {
+        static const nghttp2_nv headers[] = {
+            {(uint8_t *)":status", (uint8_t *)"200", 7, 3,
+             NGHTTP2_NV_FLAG_NONE},
+            {(uint8_t *)"content-type", (uint8_t *)"text/plain",
+             12, 10, NGHTTP2_NV_FLAG_NONE},
+            {(uint8_t *)"set-cookie",
+             (uint8_t *)"h2cookie=1; Path=/", 10, 18,
+             NGHTTP2_NV_FLAG_NONE},
+            {(uint8_t *)"content-length", (uint8_t *)"8", 14, 1,
+             NGHTTP2_NV_FLAG_NONE},
+        };
+        nghttp2_data_provider provider;
+        provider.source.ptr = state;
+        provider.read_callback = h2_test_read_body;
+        if (nghttp2_submit_response(session, frame->hd.stream_id,
+                                    headers, 4, &provider) == 0) {
+            state->responded = 1;
+        }
+    }
+    return 0;
+}
+
+static void serve_h2_session(TestServer *server, TestSocket client,
+                             mbedtls_ssl_context *ssl) {
+    H2TestState state;
+    nghttp2_session_callbacks *callbacks = NULL;
+    nghttp2_session *session = NULL;
+    int rounds = 0;
+    memset(&state, 0, sizeof state);
+    state.server = server;
+    state.client = client;
+    state.ssl = ssl;
+    if (nghttp2_session_callbacks_new(&callbacks) != 0) {
+        return;
+    }
+    nghttp2_session_callbacks_set_send_callback(callbacks,
+                                                h2_test_send);
+    nghttp2_session_callbacks_set_recv_callback(callbacks,
+                                                h2_test_recv);
+    nghttp2_session_callbacks_set_on_header_callback(
+        callbacks, h2_test_on_header);
+    nghttp2_session_callbacks_set_on_data_chunk_recv_callback(
+        callbacks, h2_test_on_data);
+    nghttp2_session_callbacks_set_on_frame_recv_callback(
+        callbacks, h2_test_on_frame);
+    if (nghttp2_session_server_new3(&session, callbacks, &state,
+                                    NULL, NULL) != 0) {
+        nghttp2_session_callbacks_del(callbacks);
+        return;
+    }
+    nghttp2_session_callbacks_del(callbacks);
+    test_set_nonblocking(client);
+    nghttp2_submit_settings(session, NGHTTP2_FLAG_NONE, NULL, 0);
+    while (rounds++ < 1000 &&
+           (nghttp2_session_want_read(session) ||
+            nghttp2_session_want_write(session))) {
+        fd_set readable;
+        struct timeval timeout;
+        if (nghttp2_session_send(session) != 0) {
+            break;
+        }
+        if (state.responded &&
+            !nghttp2_session_want_write(session)) {
+            break;
+        }
+        if (nghttp2_session_recv(session) != 0) {
+            break;
+        }
+        if (state.responded) {
+            continue; /* flush the response before waiting */
+        }
+        FD_ZERO(&readable);
+        FD_SET(client, &readable);
+        timeout.tv_sec = 10;
+        timeout.tv_usec = 0;
+#if defined(_WIN32)
+        if (select(0, &readable, NULL, NULL, &timeout) <= 0) {
+            break;
+        }
+#else
+        if (select(client + 1, &readable, NULL, NULL, &timeout) <=
+            0) {
+            break;
+        }
+#endif
+    }
+    nghttp2_session_send(session);
+    nghttp2_session_del(session);
+}
+
 #if defined(_WIN32)
 static DWORD WINAPI server_main(LPVOID argument)
 #else
@@ -1002,6 +1228,8 @@ static void *server_main(void *argument)
             serve_socks(server, client);
         } else if (server->use_tls) {
             serve_one_tls(server, client);
+        } else if (server->use_h2) {
+            serve_h2_session(server, client, NULL);
         } else if (server->relay_port != 0) {
             serve_connect_relay(server, client);
         } else {
@@ -2895,6 +3123,111 @@ static void test_http_mtls(void) {
         strstr(result.output, "client certificate did not parse"));
 }
 
+
+static void test_http2_h2c_and_alpn(void) {
+    RunningServer running;
+    char source[8192];
+    RunResult result;
+    /* h2c prior knowledge with the version required. */
+    start_server(&running, 0, 1, "");
+    running.server.use_h2 = 1;
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tmatch std.http_request_full(\"POST\", "
+             "\"http://127.0.0.1:%d/submit?x=1\", "
+             "[\"X-Test: yes\"], \"payload\", 0, false, \"\", "
+             "\"\", \"\", \"\", false, 0, 0, 0, \"2\", \"\", "
+             "\"\", \"\", true, []):\n"
+             "\t\tOk(parts):\n"
+             "\t\t\tlet (status: int, headers: string[], "
+             "body: string, cookies: string[], "
+             "version: string) = parts\n"
+             "\t\t\tprint(version)\n"
+             "\t\t\tprint(body)\n"
+             "\t\t\tfor entry: string in cookies:\n"
+             "\t\t\t\tprint(entry)\n"
+             "\t\t\tend\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(\"ERR:\" + message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.output, "HTTP/2\n"), result.output);
+    TEST_ASSERT_NOT_NULL(strstr(result.output, "hello h2\n"));
+    TEST_ASSERT_NOT_NULL(strstr(result.output, "h2cookie=1"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(running.server.captured, ":method: POST"));
+    TEST_ASSERT_NOT_NULL(strstr(running.server.captured,
+                                ":path: /submit?x=1"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(running.server.captured, "x-test: yes"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(running.server.captured, "payload"));
+
+    /* Requiring HTTP/2 against an HTTP/1.1-only https server
+       is an error, never a silent downgrade. */
+    {
+        char *ca = escaped(TEST_CA_PEM);
+        start_server(&running, 1, 1, CHUNKED_RESPONSE);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tlet ca: string = \"%s\"\n"
+                 "\tprint(std.http_request(\"GET\", "
+                 "\"https://localhost:%d/\", [], \"\", 0, false, "
+                 "ca, \"\", \"\", \"\", false, 0, 0, 0, \"2\", "
+                 "\"\", \"\", \"\", false, [])"
+                 ".unwrap_or(\"ERR\"))\n"
+                 "end\n",
+                 ca, running.server.port);
+        result = run_source(source);
+        join_server(&running);
+        free(ca);
+        TEST_ASSERT_EQUAL_STRING("ERR\n", result.output);
+    }
+
+    /* ALPN negotiates h2 inside TLS in auto mode. */
+    {
+        char *ca = escaped(TEST_CA_PEM);
+        start_server(&running, 1, 1, "");
+        running.server.use_h2 = 1;
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tlet ca: string = \"%s\"\n"
+                 "\tmatch std.http_request_full(\"GET\", "
+                 "\"https://localhost:%d/\", [], \"\", 0, false, "
+                 "ca, \"\", \"\", \"\", false, 0, 0, 0, \"auto\", "
+                 "\"\", \"\", \"\", false, []):\n"
+                 "\t\tOk(parts):\n"
+                 "\t\t\tlet (status: int, headers: string[], "
+                 "body: string, cookies: string[], "
+                 "version: string) = parts\n"
+                 "\t\t\tprint(version)\n"
+                 "\t\t\tprint(body)\n"
+                 "\t\tend\n"
+                 "\t\tErr(message):\n"
+                 "\t\t\tprint(\"ERR:\" + message)\n"
+                 "\t\tend\n"
+                 "\tend\n"
+                 "end\n",
+                 ca, running.server.port);
+        result = run_source(source);
+        join_server(&running);
+        free(ca);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        TEST_ASSERT_NOT_NULL(strstr(result.output, "HTTP/2\n"));
+        TEST_ASSERT_NOT_NULL(strstr(result.output, "hello h2\n"));
+        TEST_ASSERT_NOT_NULL(strstr(running.server.captured,
+                                    ":scheme: https"));
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_https_get_ca_verified);
@@ -2928,5 +3261,6 @@ int main(void) {
     RUN_TEST(test_http_content_encoding);
     RUN_TEST(test_http_cookie_jar);
     RUN_TEST(test_http_mtls);
+    RUN_TEST(test_http2_h2c_and_alpn);
     return UNITY_END();
 }

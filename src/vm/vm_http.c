@@ -539,6 +539,39 @@ int freya_http_conn_send_all(Conn *conn, const char *data,
     return sent;
 }
 
+int freya_http_conn_recv_some(Conn *conn, char *data,
+                              size_t length) {
+    int got;
+    if (conn->pending_at < conn->pending_length) {
+        size_t available = conn->pending_length - conn->pending_at;
+        size_t take = available < length ? available : length;
+        memcpy(data, conn->pending + conn->pending_at, take);
+        conn->pending_at += take;
+        return (int)take;
+    }
+    got = conn->tls != NULL
+              ? freya_http_tls_recv_some(conn->tls, data, length)
+              : freya_net_recv(conn->sock, data, length);
+    if (got < 0 && got != -2 &&
+        conn->tls == NULL && freya_net_last_would_block()) {
+        return -2;
+    }
+    return got;
+}
+
+int freya_http_conn_send_some(Conn *conn, const char *data,
+                              size_t length) {
+    int sent = conn->tls != NULL
+                   ? freya_http_tls_send_some(conn->tls, data,
+                                              length)
+                   : freya_net_send(conn->sock, data, length);
+    if (sent < 0 && sent != -2 && conn->tls == NULL &&
+        freya_net_last_would_block()) {
+        return -2;
+    }
+    return sent;
+}
+
 void freya_http_conn_close(Conn *conn) {
     free(conn->pending);
     conn->pending = NULL;
@@ -942,6 +975,21 @@ static void fetch_once(const FreyaHttpRequest *request,
         hop->result.error = freya_http_dup_error(error);
         return;
     }
+    if (request->http_version == FREYA_HTTP_VERSION_2 &&
+        (proxy.kind == FREYA_PROXY_HTTP ||
+         proxy.kind == FREYA_PROXY_HTTPS) &&
+        !url->is_https) {
+        /* A plain HTTP proxy speaks HTTP/1.1 absolute-form;
+           requiring HTTP/2 there cannot be honored, and
+           silently downgrading would break the explicit
+           policy. Tunnel proxies (CONNECT, SOCKS) carry h2c
+           or origin TLS and are unaffected. */
+        freya_http_proxy_choice_free(&proxy);
+        hop->result.error = freya_http_dup_error(
+            "http_version 2 is not available through a plain "
+            "http proxy");
+        return;
+    }
     if (proxy.basic_value != NULL) {
         auth_value = freya_http_dup_text(proxy.basic_value);
         if (auth_value == NULL) {
@@ -968,17 +1016,7 @@ static void fetch_once(const FreyaHttpRequest *request,
             break;
         }
         if (opened > 0) {
-            request_text = build_request(request, method, url,
-                                         headers, body,
-                                         body_length, &proxy,
-                                         auth_value,
-                                         &request_length);
-            if (request_text == NULL) {
-                freya_http_conn_close(&conn);
-                hop->result.error =
-                    freya_http_dup_error("out of memory");
-                break;
-            }
+            request_text = NULL;
             if (url->is_https) {
                 static const char *alpn_auto[] = {
                     "h2", "http/1.1", NULL};
@@ -997,14 +1035,50 @@ static void fetch_once(const FreyaHttpRequest *request,
                     request->client_cert_pem,
                     request->client_key_pem, &hop->result.error);
                 if (origin_tls == NULL) {
-                    free(request_text);
                     freya_http_conn_close(&conn);
                     break;
                 }
             }
-            fetch_over(&conn, origin_tls, method, request_text,
-                       request_length, hop);
-            free(request_text);
+            {
+                const char *alpn = origin_tls != NULL
+                                       ? freya_http_tls_alpn(
+                                             origin_tls)
+                                       : NULL;
+                int use_h2 =
+                    (alpn != NULL && strcmp(alpn, "h2") == 0) ||
+                    (!url->is_https &&
+                     request->http_version ==
+                         FREYA_HTTP_VERSION_2);
+                if (url->is_https &&
+                    request->http_version ==
+                        FREYA_HTTP_VERSION_2 &&
+                    !use_h2) {
+                    hop->result.error = freya_http_dup_error(
+                        "server did not negotiate http/2");
+                    freya_http_tls_free(origin_tls);
+                    freya_http_conn_close(&conn);
+                    break;
+                }
+                if (use_h2) {
+                    freya_http2_fetch(&conn, origin_tls, request,
+                                      url, method, headers, body,
+                                      body_length, hop);
+                } else {
+                    request_text = build_request(
+                        request, method, url, headers, body,
+                        body_length, &proxy, auth_value,
+                        &request_length);
+                    if (request_text == NULL) {
+                        hop->result.error =
+                            freya_http_dup_error("out of memory");
+                    } else {
+                        fetch_over(&conn, origin_tls, method,
+                                   request_text, request_length,
+                                   hop);
+                        free(request_text);
+                    }
+                }
+            }
             freya_http_tls_free(origin_tls);
             freya_http_conn_close(&conn);
             if (!(plain_proxy && hop->status == 407 &&
