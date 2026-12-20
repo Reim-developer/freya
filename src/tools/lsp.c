@@ -5,6 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 #include "freya/checker.h"
 #include "freya/loader.h"
 #include "yyjson.h"
@@ -136,14 +141,14 @@ static void publish_diagnostics(Server *server, const char *uri,
         yyjson_mut_obj_add_val(doc, item, "range", range);
         yyjson_mut_obj_add_int(doc, item, "severity", 1);
         yyjson_mut_obj_add_str(doc, item, "source", "freya");
-        yyjson_mut_obj_add_str(doc, item, "message",
+        yyjson_mut_obj_add_strcpy(doc, item, "message",
                                diag->message);
         yyjson_mut_arr_add_val(items, item);
     }
     yyjson_mut_obj_add_str(doc, root, "jsonrpc", "2.0");
     yyjson_mut_obj_add_str(doc, root, "method",
                            "textDocument/publishDiagnostics");
-    yyjson_mut_obj_add_str(doc, params, "uri", uri);
+    yyjson_mut_obj_add_strcpy(doc, params, "uri", uri);
     yyjson_mut_obj_add_val(doc, params, "diagnostics", items);
     yyjson_mut_obj_add_val(doc, root, "params", params);
     yyjson_mut_doc_set_root(doc, root);
@@ -421,7 +426,7 @@ static void handle_request(Server *server, yyjson_val *root) {
                          "```freya\n%s\n```", symbol->detail);
                 yyjson_mut_obj_add_str(doc, contents, "kind",
                                        "markdown");
-                yyjson_mut_obj_add_str(doc, contents, "value",
+                yyjson_mut_obj_add_strcpy(doc, contents, "value",
                                        markdown);
                 yyjson_mut_obj_add_val(doc, result, "contents",
                                        contents);
@@ -463,10 +468,10 @@ static void handle_request(Server *server, yyjson_val *root) {
             }
             for (i = 0; i < symbol_count; i++) {
                 yyjson_mut_val *item = yyjson_mut_obj(doc);
-                yyjson_mut_obj_add_str(doc, item, "label",
+                yyjson_mut_obj_add_strcpy(doc, item, "label",
                                        symbols[i].name);
                 yyjson_mut_obj_add_int(doc, item, "kind", 3);
-                yyjson_mut_obj_add_str(doc, item, "detail",
+                yyjson_mut_obj_add_strcpy(doc, item, "detail",
                                        symbols[i].detail);
                 yyjson_mut_arr_add_val(items, item);
             }
@@ -516,7 +521,7 @@ static void handle_request(Server *server, yyjson_val *root) {
                     yyjson_mut_val *edit = yyjson_mut_obj(doc);
                     add_range(doc, edit, "range", at_line, at_column,
                               at_column + (long)word_length);
-                    yyjson_mut_obj_add_str(doc, edit, "newText",
+                    yyjson_mut_obj_add_strcpy(doc, edit, "newText",
                                            new_name);
                     yyjson_mut_arr_add_val(edits, edit);
                 }
@@ -564,7 +569,7 @@ static void handle_request(Server *server, yyjson_val *root) {
                     yyjson_mut_obj_add_val(doc, edit, "range",
                                            range);
                 }
-                yyjson_mut_obj_add_str(doc, edit, "newText",
+                yyjson_mut_obj_add_strcpy(doc, edit, "newText",
                                        formatted);
                 yyjson_mut_arr_add_val(edits, edit);
             }
