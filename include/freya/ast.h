@@ -594,6 +594,8 @@ typedef struct FreyaStructDecl {
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec fields; /* FreyaStructField */
     int is_builtin; /* synthetic Pair declaration */
+    int is_repr_c; /* declared repr(c) struct: C field layout,
+                      passable by value through the FFI */
     int is_class; /* declared with class: struct plus member
                      visibility, constructor, static methods,
                      and properties; values are struct values */

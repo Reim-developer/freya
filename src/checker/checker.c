@@ -1,4 +1,5 @@
 #include "checker/internal.h"
+#include "freya/c_layout.h"
 
 FreyaType *freya_checker_make_type(FreyaChecker *checker, FreyaTypeKind kind,
                             FreyaSpan span) {
@@ -1313,6 +1314,31 @@ static void validate_type_params(FreyaChecker *checker, const FreyaVec *params,
    type is a C function pointer whose parameters and result are
    integer-class, string, or ptr (floating-point callback
    arguments have no portable trampoline and are rejected). */
+
+static const FreyaStructDecl *checker_struct_lookup(
+    const void *context, const char *name) {
+    return freya_checker_find_struct((const FreyaChecker *)context,
+                                     name);
+}
+
+/* A repr(c) struct of at most 16 bytes passes by value. */
+static int extern_struct_ok(FreyaChecker *checker,
+                            const FreyaType *type) {
+    const FreyaStructDecl *decl;
+    size_t size;
+    if (type->kind != FREYA_TYPE_STRUCT ||
+        type->type_args.count > 0) {
+        return 0;
+    }
+    decl = freya_checker_find_struct(checker, type->struct_name);
+    if (decl == NULL || !decl->is_repr_c) {
+        return 0;
+    }
+    size = freya_c_struct_layout(decl, checker_struct_lookup,
+                                 checker, NULL, NULL, 0);
+    return size > 0 && size <= 16;
+}
+
 int freya_checker_extern_type_ok(const FreyaType *type, int is_return) {
     size_t i;
     switch (type->kind) {
@@ -1468,26 +1494,30 @@ static void validate_function_signature(FreyaChecker *checker,
                     "a variadic C function",
                     param->name);
             }
-            if (!freya_checker_extern_type_ok(param->type, 0)) {
+            if (!freya_checker_extern_type_ok(param->type, 0) &&
+                !extern_struct_ok(checker, param->type)) {
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, param->span,
                     "extern parameter '%s' has type %s, which has "
                     "no C ABI mapping; use int, i32, u32, u64, "
-                    "float, f32, bool, char, string, ptr, or a "
+                    "float, f32, bool, char, string, ptr, a "
+                    "repr(c) struct of at most 16 bytes, or a "
                     "callback fn type",
                     param->name,
                     freya_type_name(param->type, name_buffer,
                                     sizeof name_buffer));
             }
         }
-        if (!freya_checker_extern_type_ok(function->return_type, 1)) {
+        if (!freya_checker_extern_type_ok(function->return_type, 1) &&
+            !extern_struct_ok(checker, function->return_type)) {
             char name_buffer[160];
             freya_checker_diag(
                 checker, function->span,
                 "extern function '%s' returns %s, which has no C "
                 "ABI mapping; use void, int, i32, u32, u64, float, "
-                "f32, bool, char, string, or ptr",
+                "f32, bool, char, string, ptr, or a repr(c) "
+                "struct of at most 16 bytes",
                 function->name,
                 freya_type_name(function->return_type, name_buffer,
                                 sizeof name_buffer));
