@@ -177,6 +177,27 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
                                FreyaValue text);
 FreyaValue freya_vm_json_stringify(FreyaVm *vm, FreyaValue value,
                                    FreyaSpan span);
+/* Core-method helpers shared with vm_builtin.c / vm_iter_dyn.c. */
+FreyaValue freya_vm_option_value(FreyaVm *vm, size_t enum_index,
+                                 int some, FreyaValue payload);
+FreyaValue freya_vm_make_iterator_state(FreyaIteratorKind kind,
+                                        size_t slots);
+int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator,
+                           FreyaSpan span, FreyaValue *out);
+/* JIT tiering and OSR transfer (vm_jit_tier.c). */
+void freya_vm_unwind(FreyaVm *vm);
+FreyaJitKind freya_vm_jit_code_kind(const FreyaVm *vm,
+                                    const FreyaJitCode *code);
+void freya_vm_jit_compile_main_eagerly(FreyaVm *vm, size_t index);
+FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index,
+                                   size_t argc,
+                                   FreyaValue *closure_env,
+                                   size_t writeback_slot,
+                                   FreyaValue *writeback_value);
+void freya_vm_osr_back_edge(FreyaVm *vm, int32_t jump);
+void freya_vm_runtime_error_at(FreyaVm *vm,
+                               const FreyaCompiledFunction *function,
+                               FreyaSpan span, const char *message);
 void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                        size_t enum_index, FreyaSpan span);
 /* Controlled reflection primitives; see vm_reflect.c. Args are

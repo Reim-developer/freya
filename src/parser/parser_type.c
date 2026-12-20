@@ -1,0 +1,425 @@
+#include "parser/internal.h"
+
+#include <errno.h>
+#include <limits.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Type syntax: named, generic, function, tuple, and builtin
+   types, plus type argument and trait reference parsing. */
+typedef struct {
+    const char *name;
+    FreyaTypeKind kind;
+} BuiltinType;
+
+static const BuiltinType BUILTIN_TYPES[] = {
+    {"void", FREYA_TYPE_VOID},     {"int", FREYA_TYPE_INT},
+    {"float", FREYA_TYPE_FLOAT},   {"bool", FREYA_TYPE_BOOL},
+    {"string", FREYA_TYPE_STRING}, {"range", FREYA_TYPE_RANGE},
+    {"i32", FREYA_TYPE_I32},       {"u32", FREYA_TYPE_U32},
+    {"u64", FREYA_TYPE_U64},       {"f32", FREYA_TYPE_F32},
+    {"char", FREYA_TYPE_CHAR},   {"ptr", FREYA_TYPE_PTR},
+};
+
+FreyaType *freya_parser_parse_type(Parser *parser) {
+    const FreyaToken *name;
+    if (freya_parser_at_macro_invocation(parser)) {
+        /* Macro invocation in type position: name!(...) expands
+           to a type before checking. An array suffix may follow
+           the invocation, as after any other type. */
+        const FreyaToken *first = advance(parser);
+        FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_MACRO,
+                                   first->span);
+        if (match(parser, FREYA_TOK_DOT)) {
+            type->macro_module_alias = first->text;
+            type->macro_name =
+                freya_parser_expect(parser, FREYA_TOK_IDENT,
+                       "a macro name after '.'")
+                    ->text;
+        } else {
+            type->macro_name = first->text;
+        }
+        freya_parser_expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
+        type->macro_tokens = freya_parser_collect_delimited(
+            parser, &type->macro_token_count, first->span);
+        while (check(parser, FREYA_TOK_LBRACKET)) {
+            FreyaSpan array_span = advance(parser)->span;
+            FreyaType *array;
+            freya_parser_expect(parser, FREYA_TOK_RBRACKET,
+                   "']' after '[' in array type");
+            array = freya_parser_new_type(parser, FREYA_TYPE_ARRAY, array_span);
+            array->elem = type;
+            type = array;
+        }
+        return type;
+    }
+    if (check(parser, FREYA_TOK_LPAREN)) {
+        FreyaType *type;
+        FreyaSpan span = advance(parser)->span;
+        skip_newlines(parser);
+        parser->depth++;
+        type = freya_parser_parse_type(parser);
+        parser->depth--;
+        skip_newlines(parser);
+        if (match(parser, FREYA_TOK_COMMA)) {
+            /* Tuple type (A, B); a one-element tuple is (A,). */
+            FreyaType *tuple = freya_parser_new_type(parser, FREYA_TYPE_TUPLE, span);
+            FREYA_VEC_PUSH(parser->arena, &tuple->params, FreyaType *,
+                           type);
+            skip_newlines(parser);
+            while (!check(parser, FREYA_TOK_RPAREN)) {
+                FreyaType *elem;
+                parser->depth++;
+                elem = freya_parser_parse_type(parser);
+                parser->depth--;
+                FREYA_VEC_PUSH(parser->arena, &tuple->params, FreyaType *,
+                               elem);
+                skip_newlines(parser);
+                if (!match(parser, FREYA_TOK_COMMA)) break;
+                skip_newlines(parser);
+            }
+            type = tuple;
+        }
+        skip_newlines(parser);
+        freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after parenthesized type");
+        while (check(parser, FREYA_TOK_LBRACKET)) {
+            FreyaSpan array_span = advance(parser)->span;
+            FreyaType *array;
+            freya_parser_expect(parser, FREYA_TOK_RBRACKET,
+                   "']' after '[' in array type");
+            array = freya_parser_new_type(parser, FREYA_TYPE_ARRAY, array_span);
+            array->elem = type;
+            type = array;
+        }
+        return type;
+    }
+    if (check(parser, FREYA_TOK_FN)) {
+        FreyaSpan span = advance(parser)->span;
+        FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_FUNCTION, span);
+        freya_parser_expect(parser, FREYA_TOK_LPAREN, "'(' after fn in a function type");
+        skip_newlines(parser);
+        if (!check(parser, FREYA_TOK_RPAREN)) {
+            for (;;) {
+                FreyaType *param;
+                parser->depth++;
+                param = freya_parser_parse_type(parser);
+                parser->depth--;
+                FREYA_VEC_PUSH(parser->arena, &type->params, FreyaType *,
+                               param);
+                skip_newlines(parser);
+                if (!match(parser, FREYA_TOK_COMMA)) break;
+                skip_newlines(parser);
+            }
+        }
+        skip_newlines(parser);
+        freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after function parameter types");
+        freya_parser_expect(parser, FREYA_TOK_ARROW, "'->' before the function return type");
+        parser->depth++;
+        type->return_type = freya_parser_parse_type(parser);
+        parser->depth--;
+        while (check(parser, FREYA_TOK_LBRACKET)) {
+            FreyaSpan array_span = advance(parser)->span;
+            FreyaType *array;
+            freya_parser_expect(parser, FREYA_TOK_RBRACKET, "']' after '[' in array type");
+            array = freya_parser_new_type(parser, FREYA_TYPE_ARRAY, array_span);
+            array->elem = type;
+            type = array;
+        }
+        return type;
+    }
+    if (check(parser, FREYA_TOK_IDENT) &&
+        strcmp(peek(parser)->text, "dyn") == 0 &&
+        peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+        /* Trait object type: dyn Trait, dyn module.Trait<args>.
+           dyn is contextual in type position, so a type named dyn
+           still parses when no trait name follows. */
+        FreyaSpan span = advance(parser)->span; /* dyn */
+        const FreyaToken *trait = advance(parser);
+        FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_DYN, span);
+        type->struct_name = trait->text;
+        if (check(parser, FREYA_TOK_DOT) &&
+            peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+            advance(parser); /* . */
+            type->module_alias = trait->text;
+            type->struct_name = advance(parser)->text;
+        }
+        if (match(parser, FREYA_TOK_LT)) {
+            skip_newlines(parser);
+            for (;;) {
+                FreyaType *arg;
+                parser->depth++;
+                arg = freya_parser_parse_type(parser);
+                parser->depth--;
+                FREYA_VEC_PUSH(parser->arena, &type->type_args,
+                               FreyaType *, arg);
+                skip_newlines(parser);
+                if (!match(parser, FREYA_TOK_COMMA)) {
+                    break;
+                }
+                skip_newlines(parser);
+            }
+            skip_newlines(parser);
+            freya_parser_expect_gt(parser);
+        }
+        while (check(parser, FREYA_TOK_LBRACKET)) {
+            FreyaSpan array_span = advance(parser)->span;
+            FreyaType *array;
+            freya_parser_expect(parser, FREYA_TOK_RBRACKET,
+                   "']' after '[' in array type");
+            array = freya_parser_new_type(parser, FREYA_TYPE_ARRAY, array_span);
+            array->elem = type;
+            type = array;
+        }
+        return type;
+    }
+    name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a type name");
+    FreyaType *type = NULL;
+    size_t i;
+    if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
+        freya_parser_error_at(parser, name->span, "type is nested too deeply");
+        return freya_parser_new_type(parser, FREYA_TYPE_ERROR, name->span);
+    }
+    if (check(parser, FREYA_TOK_DOT)) {
+        const FreyaToken *member;
+        advance(parser);
+        member = freya_parser_expect(parser, FREYA_TOK_IDENT,
+                        "a type name after the module qualifier");
+        type = freya_parser_new_type(parser, FREYA_TYPE_STRUCT, name->span);
+        type->module_alias = name->text;
+        type->struct_name = member->text;
+    } else if (!check(parser, FREYA_TOK_LT)) {
+        for (i = 0; i < sizeof BUILTIN_TYPES / sizeof BUILTIN_TYPES[0];
+             i++) {
+            if (name->text != NULL &&
+                strcmp(name->text, BUILTIN_TYPES[i].name) == 0) {
+                type = freya_parser_new_type(parser, BUILTIN_TYPES[i].kind, name->span);
+                break;
+            }
+        }
+        if (type == NULL) {
+            type = freya_parser_new_type(parser, FREYA_TYPE_STRUCT, name->span);
+            type->struct_name = name->text;
+        }
+    } else {
+        type = freya_parser_new_type(parser, FREYA_TYPE_STRUCT, name->span);
+        type->struct_name = name->text;
+    }
+    if (name->text != NULL &&
+        (strcmp(name->text, "Map") == 0 ||
+         strcmp(name->text, "Set") == 0) &&
+        type->module_alias == NULL && check(parser, FREYA_TOK_LT)) {
+        FreyaType *collection = freya_parser_new_type(
+            parser,
+            strcmp(name->text, "Map") == 0 ? FREYA_TYPE_MAP
+                                           : FREYA_TYPE_SET,
+            name->span);
+        collection->struct_name = name->text;
+        advance(parser);
+        skip_newlines(parser);
+        for (;;) {
+            FreyaType *arg;
+            parser->depth++;
+            arg = freya_parser_parse_type(parser);
+            parser->depth--;
+            FREYA_VEC_PUSH(parser->arena, &collection->type_args,
+                           FreyaType *, arg);
+            skip_newlines(parser);
+            if (!match(parser, FREYA_TOK_COMMA)) break;
+            skip_newlines(parser);
+        }
+        skip_newlines(parser);
+        freya_parser_expect_gt(parser);
+        type = collection;
+    } else if (name->text != NULL &&
+        (strcmp(name->text, "Iterator") == 0 ||
+         strcmp(name->text, "Callback") == 0 ||
+         strcmp(name->text, "Future") == 0 ||
+         strcmp(name->text, "Task") == 0 ||
+         strcmp(name->text, "Channel") == 0 ||
+         strcmp(name->text, "JoinHandle") == 0) &&
+        type->module_alias == NULL && check(parser, FREYA_TOK_LT)) {
+        FreyaTypeKind kind = strcmp(name->text, "Iterator") == 0
+                                 ? FREYA_TYPE_ITERATOR
+                             : strcmp(name->text, "Callback") == 0
+                                 ? FREYA_TYPE_CALLBACK
+                             : strcmp(name->text, "Future") == 0
+                                 ? FREYA_TYPE_FUTURE
+                             : strcmp(name->text, "Task") == 0
+                                 ? FREYA_TYPE_TASK
+                             : strcmp(name->text, "Channel") == 0
+                                 ? FREYA_TYPE_CHANNEL
+                                 : FREYA_TYPE_JOIN_HANDLE;
+        FreyaType *iterator = freya_parser_new_type(parser, kind, name->span);
+        advance(parser);
+        skip_newlines(parser);
+        parser->depth++;
+        iterator->elem = freya_parser_parse_type(parser);
+        parser->depth--;
+        skip_newlines(parser);
+        freya_parser_expect_gt(parser);
+        type = iterator;
+    } else if (check(parser, FREYA_TOK_LT)) {
+        advance(parser);
+        skip_newlines(parser);
+        for (;;) {
+            FreyaType *arg;
+            parser->depth++;
+            arg = freya_parser_parse_type(parser);
+            parser->depth--;
+            FREYA_VEC_PUSH(parser->arena, &type->type_args, FreyaType *,
+                           arg);
+            skip_newlines(parser);
+            if (!match(parser, FREYA_TOK_COMMA)) {
+                break;
+            }
+            skip_newlines(parser);
+        }
+        skip_newlines(parser);
+        freya_parser_expect_gt(parser);
+    }
+    while (check(parser, FREYA_TOK_LBRACKET)) {
+        FreyaSpan span = advance(parser)->span;
+        FreyaType *array;
+        freya_parser_expect(parser, FREYA_TOK_RBRACKET, "']' after '[' in array type");
+        array = freya_parser_new_type(parser, FREYA_TYPE_ARRAY, span);
+        array->elem = type;
+        type = array;
+    }
+    return type;
+}
+
+/* Speculatively parses <type, ...> at the current '<'. Commits only
+   when a call or struct literal follows, so that a < b > c remains a
+   comparison. On failure the parser state is restored. */
+int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out) {
+    size_t saved_pos = parser->pos;
+    size_t saved_diags = parser->diags->items.count;
+    int saved_failed = parser->failed;
+    int saved_pending_gt = parser->pending_gt;
+    FreyaVec args;
+    freya_vec_init(&args, sizeof(FreyaType *));
+    advance(parser); /* < */
+    skip_newlines(parser);
+    for (;;) {
+        FreyaType *arg;
+        parser->depth++;
+        arg = freya_parser_parse_type(parser);
+        parser->depth--;
+        FREYA_VEC_PUSH(parser->arena, &args, FreyaType *, arg);
+        skip_newlines(parser);
+        if (!match(parser, FREYA_TOK_COMMA)) {
+            break;
+        }
+        skip_newlines(parser);
+    }
+    skip_newlines(parser);
+    if (!parser->pending_gt && !check(parser, FREYA_TOK_GT) &&
+        !check(parser, FREYA_TOK_SHR)) {
+        parser->pos = saved_pos;
+        parser->diags->items.count = saved_diags;
+        parser->failed = saved_failed;
+        parser->pending_gt = saved_pending_gt;
+        return 0;
+    }
+    freya_parser_expect_gt(parser);
+    if (parser->pending_gt ||
+        (!check(parser, FREYA_TOK_LPAREN) &&
+         !check(parser, FREYA_TOK_LBRACE) &&
+         !check(parser, FREYA_TOK_COLONCOLON) &&
+         !check(parser, FREYA_TOK_COMMA) &&
+         !check(parser, FREYA_TOK_RPAREN) &&
+         !check(parser, FREYA_TOK_RBRACE) &&
+         !check(parser, FREYA_TOK_RBRACKET) &&
+         !check(parser, FREYA_TOK_NEWLINE) &&
+         !check(parser, FREYA_TOK_END) &&
+         !check(parser, FREYA_TOK_EOF))) {
+        parser->pos = saved_pos;
+        parser->diags->items.count = saved_diags;
+        parser->failed = saved_failed;
+        parser->pending_gt = saved_pending_gt;
+        return 0;
+    }
+    *out = args;
+    return 1;
+}
+
+/* Parses a trait reference: Name, module.Name, or Name<type, ...>.
+   Used for type parameter bounds and trait impl headers. */
+void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
+    const FreyaToken *name =
+        freya_parser_expect(parser, FREYA_TOK_IDENT, "a trait name");
+    memset(bound, 0, sizeof *bound);
+    bound->span = name->span;
+    bound->trait_name = name->text;
+    freya_vec_init(&bound->type_args, sizeof(FreyaType *));
+    if (check(parser, FREYA_TOK_DOT) &&
+        peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+        const FreyaToken *member;
+        advance(parser); /* . */
+        member = advance(parser);
+        bound->module_alias = name->text;
+        bound->trait_name = member->text;
+    }
+    if (match(parser, FREYA_TOK_LT)) {
+        skip_newlines(parser);
+        for (;;) {
+            FreyaType *arg;
+            parser->depth++;
+            arg = freya_parser_parse_type(parser);
+            parser->depth--;
+            FREYA_VEC_PUSH(parser->arena, &bound->type_args, FreyaType *,
+                           arg);
+            skip_newlines(parser);
+            if (!match(parser, FREYA_TOK_COMMA)) {
+                break;
+            }
+            skip_newlines(parser);
+        }
+        skip_newlines(parser);
+        freya_parser_expect_gt(parser);
+    }
+}
+
+void freya_parser_parse_type_params(Parser *parser, FreyaVec *out) {
+    freya_vec_init(out, sizeof(FreyaTypeParam));
+    if (!match(parser, FREYA_TOK_LT)) {
+        return;
+    }
+    skip_newlines(parser);
+    for (;;) {
+        const FreyaToken *name =
+            freya_parser_expect(parser, FREYA_TOK_IDENT, "a type parameter name");
+        FreyaTypeParam param;
+        memset(&param, 0, sizeof param);
+        param.name = name->text;
+        param.span = name->span;
+        freya_vec_init(&param.bounds, sizeof(FreyaBound));
+        if (match(parser, FREYA_TOK_COLON)) {
+            /* Bounds: T: Show + Iterator<int> */
+            skip_newlines(parser);
+            for (;;) {
+                FreyaBound bound;
+                freya_parser_parse_trait_ref(parser, &bound);
+                FREYA_VEC_PUSH(parser->arena, &param.bounds, FreyaBound,
+                               bound);
+                skip_newlines(parser);
+                if (!match(parser, FREYA_TOK_PLUS)) {
+                    break;
+                }
+                skip_newlines(parser);
+            }
+        }
+        FREYA_VEC_PUSH(parser->arena, out, FreyaTypeParam, param);
+        skip_newlines(parser);
+        if (!match(parser, FREYA_TOK_COMMA)) {
+            break;
+        }
+        skip_newlines(parser);
+    }
+    skip_newlines(parser);
+    freya_parser_expect_gt(parser);
+}
+
+
+
+

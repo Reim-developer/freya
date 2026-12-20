@@ -1,0 +1,656 @@
+#include "compiler/internal.h"
+
+#include "compiler/monomorphize.h"
+#include "core/alloc.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* Statements, control flow, and assignment. */
+static void compile_assign(Compiler *compiler, FreyaStmt *stmt) {
+    PathStep steps[64];
+    size_t root_slot;
+    size_t step_count = freya_compiler_collect_path(compiler, stmt, steps, &root_slot);
+    size_t i;
+    if (!stmt->is_compound) {
+        /* Evaluation order: the value first, then index
+           expressions left to right. */
+        freya_compiler_compile_expr(compiler, stmt->expr);
+        if (step_count == 0) {
+            freya_compiler_emit_store_local(compiler, root_slot, stmt->span);
+            return;
+        }
+        for (i = 0; i < step_count; i++) {
+            if (steps[i].is_index) {
+                freya_compiler_compile_expr(compiler, steps[i].index);
+            }
+        }
+        freya_compiler_emit_store_path(compiler, stmt, steps, step_count, root_slot);
+        return;
+    }
+    /* Compound assignment evaluates each index expression exactly
+       once, left to right, into hidden locals; then the right side;
+       then the current target value is loaded through the saved
+       path, combined, and stored back through the same path. */
+    {
+        size_t mark = compiler->local_count;
+        size_t index_slots[64];
+        size_t rhs_slot;
+        freya_compiler_scope_enter(compiler);
+        for (i = 0; i < step_count; i++) {
+            index_slots[i] = 0;
+            if (steps[i].is_index) {
+                freya_compiler_compile_expr(compiler, steps[i].index);
+                index_slots[i] = freya_compiler_declare_local(compiler, NULL);
+                freya_compiler_emit_store_local(compiler, index_slots[i], stmt->span);
+            }
+        }
+        freya_compiler_compile_expr(compiler, stmt->expr);
+        rhs_slot = freya_compiler_declare_local(compiler, NULL);
+        freya_compiler_emit_store_local(compiler, rhs_slot, stmt->span);
+        /* Load the current target value through the saved path. */
+        freya_compiler_emit_load_local(compiler, root_slot, stmt->span);
+        for (i = 0; i < step_count; i++) {
+            if (steps[i].is_index) {
+                freya_compiler_emit_load_local(compiler, index_slots[i], stmt->span);
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_INDEX_LOAD, stmt->span);
+            } else {
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, stmt->span);
+                freya_compiler_emit_u16(compiler, steps[i].field, stmt->span);
+            }
+        }
+        freya_compiler_emit_load_local(compiler, rhs_slot, stmt->span);
+        if (stmt->op == FREYA_OP_ADD &&
+            stmt->target->type->kind == FREYA_TYPE_STRING &&
+            stmt->expr->type->kind == FREYA_TYPE_CHAR) {
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_CHAR, stmt->span);
+        }
+        if (stmt->trait_name != NULL &&
+            freya_compiler_is_user_type(stmt->target->type)) {
+            freya_compiler_emit_trait_call(compiler, stmt->resolved_name, 2,
+                            stmt->span);
+        } else {
+            freya_compiler_emit_op(compiler,
+                    freya_compiler_binary_opcode(stmt->op, stmt->target->type,
+                                  stmt->expr->type),
+                    stmt->span);
+        }
+        if (step_count == 0) {
+            freya_compiler_emit_store_local(compiler, root_slot, stmt->span);
+        } else {
+            for (i = 0; i < step_count; i++) {
+                if (steps[i].is_index) {
+                    freya_compiler_emit_load_local(compiler, index_slots[i], stmt->span);
+                }
+            }
+            freya_compiler_emit_store_path(compiler, stmt, steps, step_count, root_slot);
+        }
+        freya_compiler_scope_leave(compiler, mark, stmt->span);
+    }
+}
+
+static Loop *push_loop(Compiler *compiler, size_t locals_mark,
+                       size_t break_locals_mark) {
+    Loop *loop;
+    if (compiler->loop_count == compiler->loop_capacity) {
+        compiler->loop_capacity =
+            compiler->loop_capacity == 0 ? 8 : compiler->loop_capacity * 2;
+        compiler->loops = (Loop *)freya_xrealloc(
+            compiler->loops, compiler->loop_capacity * sizeof *compiler->loops);
+    }
+    loop = &compiler->loops[compiler->loop_count++];
+    memset(loop, 0, sizeof *loop);
+    loop->continue_target = (size_t)-1;
+    loop->locals_mark = locals_mark;
+    loop->break_locals_mark = break_locals_mark;
+    return loop;
+}
+
+static void record_jump(size_t **jumps, size_t *count, size_t *capacity,
+                        size_t offset) {
+    if (*count == *capacity) {
+        *capacity = *capacity == 0 ? 8 : *capacity * 2;
+        *jumps = (size_t *)freya_xrealloc(*jumps, *capacity * sizeof **jumps);
+    }
+    (*jumps)[(*count)++] = offset;
+}
+
+static void pop_loop(Compiler *compiler) {
+    Loop *loop = &compiler->loops[--compiler->loop_count];
+    size_t i;
+    for (i = 0; i < loop->break_count; i++) {
+        freya_compiler_patch_jump(compiler, loop->break_jumps[i]);
+    }
+    free(loop->break_jumps);
+    free(loop->continue_jumps);
+}
+
+static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
+    size_t i;
+    switch (stmt->kind) {
+    case FREYA_STMT_LET:
+    case FREYA_STMT_VAR: {
+        size_t slot;
+        if (stmt->bindings.count > 0) {
+            size_t hidden;
+            size_t b;
+            freya_compiler_compile_expr(compiler, stmt->expr);
+            hidden = freya_compiler_declare_local(compiler, NULL);
+            freya_compiler_emit_store_local(compiler, hidden, stmt->span);
+            for (b = 0; b < stmt->bindings.count; b++) {
+                FreyaBinding *binding =
+                    (FreyaBinding *)freya_vec_get(&stmt->bindings, b);
+                size_t binding_slot;
+                if (binding->name == NULL) {
+                    continue;
+                }
+                freya_compiler_emit_load_local(compiler, hidden, stmt->span);
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, stmt->span);
+                freya_compiler_emit_u16(compiler, b, stmt->span);
+                if (stmt->kind == FREYA_STMT_VAR && binding->is_captured) {
+                    freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, stmt->span);
+                }
+                binding_slot = freya_compiler_declare_local(compiler, binding->name);
+                freya_compiler_emit_store_local(compiler, binding_slot, stmt->span);
+            }
+            break;
+        }
+        if (stmt->kind == FREYA_STMT_VAR &&
+            stmt->expr->kind == FREYA_EXPR_LAMBDA) {
+            slot = freya_compiler_declare_local(compiler, stmt->name);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, stmt->span);
+            freya_compiler_emit_store_local(compiler, slot, stmt->span);
+            freya_compiler_compile_expr(compiler, stmt->expr);
+            freya_compiler_emit_store_local(compiler, slot, stmt->span);
+        } else {
+            freya_compiler_compile_expr(compiler, stmt->expr);
+            if (stmt->kind == FREYA_STMT_VAR && stmt->is_captured) {
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, stmt->span);
+            }
+            slot = freya_compiler_declare_local(compiler, stmt->name);
+            freya_compiler_emit_store_local(compiler, slot, stmt->span);
+        }
+        break;
+    }
+    case FREYA_STMT_ASSIGN:
+        compile_assign(compiler, stmt);
+        break;
+    case FREYA_STMT_EXPR:
+        freya_compiler_compile_expr(compiler, stmt->expr);
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
+        break;
+    case FREYA_STMT_IF: {
+        size_t *end_jumps = NULL;
+        size_t end_count = 0;
+        size_t end_capacity = 0;
+        for (i = 0; i < stmt->branches.count; i++) {
+            FreyaBranch *branch =
+                (FreyaBranch *)freya_vec_get(&stmt->branches, i);
+            size_t next_jump = (size_t)-1;
+            size_t mark;
+            if (branch->condition != NULL) {
+                freya_compiler_compile_expr(compiler, branch->condition);
+                next_jump = freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,
+                                      stmt->span);
+            }
+            mark = compiler->local_count;
+            freya_compiler_scope_enter(compiler);
+            freya_compiler_compile_block(compiler, &branch->body);
+            freya_compiler_scope_leave(compiler, mark, stmt->span);
+            if (i + 1 < stmt->branches.count) {
+                record_jump(&end_jumps, &end_count, &end_capacity,
+                            freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, stmt->span));
+            }
+            if (next_jump != (size_t)-1) {
+                freya_compiler_patch_jump(compiler, next_jump);
+            }
+        }
+        for (i = 0; i < end_count; i++) {
+            freya_compiler_patch_jump(compiler, end_jumps[i]);
+        }
+        free(end_jumps);
+        break;
+    }
+    case FREYA_STMT_WHILE: {
+        size_t loop_start = compiler->chunk->count;
+        size_t exit_jump;
+        size_t mark = compiler->local_count;
+        Loop *loop;
+        freya_compiler_compile_expr(compiler, stmt->expr);
+        exit_jump = freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE, stmt->span);
+        loop = push_loop(compiler, mark, mark);
+        loop->continue_target = loop_start;
+        freya_compiler_scope_enter(compiler);
+        freya_compiler_compile_block(compiler, &stmt->body);
+        freya_compiler_scope_leave(compiler, mark, stmt->span);
+        freya_compiler_patch_jump_to(compiler,
+                      freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, stmt->span),
+                      loop_start);
+        freya_compiler_patch_jump(compiler, exit_jump);
+        pop_loop(compiler);
+        break;
+    }
+    case FREYA_STMT_FOR: {
+        size_t mark = compiler->local_count;
+        size_t iterable_slot;
+        size_t var_slot;
+        size_t loop_start;
+        size_t exit_jump = (size_t)-1;
+        size_t exit_jump2 = (size_t)-1;
+        Loop *loop;
+        freya_compiler_scope_enter(compiler);
+        if (stmt->iterable_kind == FREYA_ITERABLE_USER &&
+            stmt->expr->kind == FREYA_EXPR_NAME &&
+            freya_compiler_resolve_local(compiler, stmt->expr->text, &iterable_slot)) {
+            /* A named iterator advances in place through var self
+               write-back; the loop does not own the variable. */
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_RANGE &&
+                   stmt->expr->kind == FREYA_EXPR_RANGE) {
+            /* Range literal: bounds compile directly to scalar
+               locals below, keeping the loop JIT-eligible. */
+            iterable_slot = (size_t)-1;
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER ||
+                   stmt->iterable_kind == FREYA_ITERABLE_DYN) {
+            if (stmt->iterable_kind == FREYA_ITERABLE_DYN) {
+                stmt->expr->variant_index = stmt->dyn_slot;
+                freya_compiler_compile_iterable(compiler, stmt->expr, stmt->expr);
+            } else {
+                freya_compiler_compile_expr(compiler, stmt->expr);
+            }
+            iterable_slot = freya_compiler_declare_local(compiler, NULL);
+            freya_compiler_emit_store_local(compiler, iterable_slot, stmt->span);
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_ARRAY &&
+                   (stmt->expr->type->kind == FREYA_TYPE_MAP ||
+                    stmt->expr->type->kind == FREYA_TYPE_SET)) {
+            /* Snapshot entries or elements at loop start. */
+            freya_compiler_compile_expr(compiler, stmt->expr);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_CORE_METHOD,
+                    stmt->span);
+            freya_compiler_emit_u16(compiler,
+                     stmt->expr->type->kind == FREYA_TYPE_MAP
+                         ? FREYA_CORE_MAP_ENTRIES
+                         : FREYA_CORE_SET_ELEMENTS,
+                     stmt->span);
+            freya_compiler_emit_u16(compiler, 1, stmt->span);
+            freya_compiler_emit_u16(compiler, 0xFFFFu, stmt->span);
+            freya_compiler_emit_u16(compiler, 0, stmt->span);
+            iterable_slot = freya_compiler_declare_local(compiler, NULL);
+            freya_compiler_emit_store_local(compiler, iterable_slot, stmt->span);
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_STRING) {
+            /* Codepoint iteration through the iterator state, so a
+               string loop is O(n), not an index scan per element. */
+            freya_compiler_compile_iterable(compiler, stmt->expr, stmt->expr);
+            iterable_slot = freya_compiler_declare_local(compiler, NULL);
+            freya_compiler_emit_store_local(compiler, iterable_slot, stmt->span);
+        } else {
+            freya_compiler_compile_expr(compiler, stmt->expr);
+            iterable_slot = freya_compiler_declare_local(compiler, NULL);
+            freya_compiler_emit_store_local(compiler, iterable_slot, stmt->span);
+        }
+        if (stmt->iterable_kind == FREYA_ITERABLE_ARRAY) {
+            /* Snapshot the length once; elements are read live, so
+               assigning an element during iteration is visible to
+               later iterations. The iterable value itself is held
+               by the hidden local for the whole loop. */
+            size_t index_slot;
+            size_t length_slot;
+            freya_compiler_emit_constant(compiler, freya_value_int(0), stmt->span);
+            index_slot = freya_compiler_declare_local(compiler, NULL);
+            freya_compiler_emit_store_local(compiler, index_slot, stmt->span);
+            freya_compiler_emit_load_local(compiler, iterable_slot, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_BUILTIN, stmt->span);
+            freya_compiler_emit_byte(compiler, (uint8_t)FREYA_BUILTIN_LEN, stmt->span);
+            freya_compiler_emit_byte(compiler, 1, stmt->span);
+            length_slot = freya_compiler_declare_local(compiler, NULL);
+            freya_compiler_emit_store_local(compiler, length_slot, stmt->span);
+            var_slot = freya_compiler_declare_local(compiler, stmt->name);
+            loop_start = compiler->chunk->count;
+            freya_compiler_emit_load_local(compiler, index_slot, stmt->span);
+            freya_compiler_emit_load_local(compiler, length_slot, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_LT_INT, stmt->span);
+            exit_jump =
+                freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE, stmt->span);
+            freya_compiler_emit_load_local(compiler, iterable_slot, stmt->span);
+            freya_compiler_emit_load_local(compiler, index_slot, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_INDEX_LOAD, stmt->span);
+            freya_compiler_emit_store_local(compiler, var_slot, stmt->span);
+            loop = push_loop(compiler, compiler->local_count, mark);
+            {
+                size_t body_mark = compiler->local_count;
+                freya_compiler_scope_enter(compiler);
+                freya_compiler_compile_block(compiler, &stmt->body);
+                freya_compiler_scope_leave(compiler, body_mark, stmt->span);
+            }
+            loop = &compiler->loops[compiler->loop_count - 1];
+            for (i = 0; i < loop->continue_count; i++) {
+                freya_compiler_patch_jump(compiler, loop->continue_jumps[i]);
+            }
+            loop->continue_count = 0;
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_INC_LOCAL, stmt->span);
+            freya_compiler_emit_u16(compiler, index_slot, stmt->span);
+            freya_compiler_patch_jump_to(compiler,
+                          freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, stmt->span),
+                          loop_start);
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_RANGE) {
+            size_t current_slot;
+            size_t end_slot;
+            size_t inclusive_slot;
+            size_t body_jump;
+            if (iterable_slot == (size_t)-1) {
+                freya_compiler_compile_expr(compiler, stmt->expr->left);
+                current_slot = freya_compiler_declare_local(compiler, NULL);
+                freya_compiler_emit_store_local(compiler, current_slot, stmt->span);
+                freya_compiler_compile_expr(compiler, stmt->expr->right);
+                end_slot = freya_compiler_declare_local(compiler, NULL);
+                freya_compiler_emit_store_local(compiler, end_slot, stmt->span);
+                freya_compiler_emit_op(compiler,
+                        stmt->expr->inclusive ? FREYA_OPCODE_TRUE
+                                              : FREYA_OPCODE_FALSE,
+                        stmt->span);
+                inclusive_slot = freya_compiler_declare_local(compiler, NULL);
+                freya_compiler_emit_store_local(compiler, inclusive_slot, stmt->span);
+            } else {
+                freya_compiler_emit_load_local(compiler, iterable_slot, stmt->span);
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_RANGE_START, stmt->span);
+                current_slot = freya_compiler_declare_local(compiler, NULL);
+                freya_compiler_emit_store_local(compiler, current_slot, stmt->span);
+                freya_compiler_emit_load_local(compiler, iterable_slot, stmt->span);
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_RANGE_END, stmt->span);
+                end_slot = freya_compiler_declare_local(compiler, NULL);
+                freya_compiler_emit_store_local(compiler, end_slot, stmt->span);
+                freya_compiler_emit_load_local(compiler, iterable_slot, stmt->span);
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_RANGE_INCLUSIVE,
+                        stmt->span);
+                inclusive_slot = freya_compiler_declare_local(compiler, NULL);
+                freya_compiler_emit_store_local(compiler, inclusive_slot, stmt->span);
+            }
+            var_slot = freya_compiler_declare_local(compiler, stmt->name);
+            loop_start = compiler->chunk->count;
+            if (iterable_slot == (size_t)-1 && !stmt->expr->inclusive) {
+                /* Half-open range literal: plain scalar loop, the
+                   JIT-eligible shape. */
+                freya_compiler_emit_load_local(compiler, current_slot, stmt->span);
+                freya_compiler_emit_load_local(compiler, end_slot, stmt->span);
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_LT_INT, stmt->span);
+                exit_jump = freya_compiler_emit_jump(compiler,
+                                      FREYA_OPCODE_JUMP_IF_FALSE,
+                                      stmt->span);
+                freya_compiler_emit_load_local(compiler, current_slot, stmt->span);
+                freya_compiler_emit_store_local(compiler, var_slot, stmt->span);
+                loop = push_loop(compiler, compiler->local_count, mark);
+                {
+                    size_t body_mark = compiler->local_count;
+                    freya_compiler_scope_enter(compiler);
+                    freya_compiler_compile_block(compiler, &stmt->body);
+                    freya_compiler_scope_leave(compiler, body_mark, stmt->span);
+                }
+                loop = &compiler->loops[compiler->loop_count - 1];
+                for (i = 0; i < loop->continue_count; i++) {
+                    freya_compiler_patch_jump(compiler, loop->continue_jumps[i]);
+                }
+                loop->continue_count = 0;
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_INC_LOCAL, stmt->span);
+                freya_compiler_emit_u16(compiler, current_slot, stmt->span);
+                freya_compiler_patch_jump_to(compiler,
+                              freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP,
+                                        stmt->span),
+                              loop_start);
+                freya_compiler_patch_jump(compiler, exit_jump);
+                exit_jump = (size_t)-1;
+                pop_loop(compiler);
+                freya_compiler_scope_leave(compiler, mark, stmt->span);
+                break;
+            }
+            freya_compiler_emit_load_local(compiler, current_slot, stmt->span);
+            freya_compiler_emit_load_local(compiler, end_slot, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_LT_INT, stmt->span);
+            body_jump = freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_TRUE_KEEP,
+                                  stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
+            freya_compiler_emit_load_local(compiler, inclusive_slot, stmt->span);
+            exit_jump =
+                freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE, stmt->span);
+            freya_compiler_emit_load_local(compiler, current_slot, stmt->span);
+            freya_compiler_emit_load_local(compiler, end_slot, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, stmt->span);
+            exit_jump2 =
+                freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE, stmt->span);
+            {
+                size_t enter_jump =
+                    freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, stmt->span);
+                freya_compiler_patch_jump(compiler, body_jump);
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
+                freya_compiler_patch_jump(compiler, enter_jump);
+            }
+            freya_compiler_emit_load_local(compiler, current_slot, stmt->span);
+            freya_compiler_emit_store_local(compiler, var_slot, stmt->span);
+            loop = push_loop(compiler, compiler->local_count, mark);
+            {
+                size_t body_mark = compiler->local_count;
+                freya_compiler_scope_enter(compiler);
+                freya_compiler_compile_block(compiler, &stmt->body);
+                freya_compiler_scope_leave(compiler, body_mark, stmt->span);
+            }
+            loop = &compiler->loops[compiler->loop_count - 1];
+            for (i = 0; i < loop->continue_count; i++) {
+                freya_compiler_patch_jump(compiler, loop->continue_jumps[i]);
+            }
+            loop->continue_count = 0;
+            /* An inclusive range ending at INT64_MAX stops instead
+               of overflowing the counter. */
+            freya_compiler_emit_load_local(compiler, current_slot, stmt->span);
+            freya_compiler_emit_load_local(compiler, end_slot, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, stmt->span);
+            {
+                size_t done_jump = freya_compiler_emit_jump(
+                    compiler, FREYA_OPCODE_JUMP_IF_FALSE, stmt->span);
+                size_t break_jump;
+                /* current == end: only reachable for inclusive. */
+                freya_compiler_emit_load_local(compiler, inclusive_slot, stmt->span);
+                break_jump = freya_compiler_emit_jump(compiler,
+                                       FREYA_OPCODE_JUMP_IF_TRUE_KEEP,
+                                       stmt->span);
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
+                freya_compiler_patch_jump(compiler, done_jump);
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_INC_LOCAL, stmt->span);
+                freya_compiler_emit_u16(compiler, current_slot, stmt->span);
+                freya_compiler_patch_jump_to(
+                    compiler,
+                    freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, stmt->span),
+                    loop_start);
+                freya_compiler_patch_jump(compiler, break_jump);
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
+            }
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_ADAPTER ||
+                   stmt->iterable_kind == FREYA_ITERABLE_DYN ||
+                   stmt->iterable_kind == FREYA_ITERABLE_STRING) {
+            size_t option_slot;
+            int option_index = freya_compiler_find_enum_index(
+                compiler, stmt->declared != NULL ? "Option" : "Option");
+            /* The concrete Option<elem> instantiation is requested by
+               the adapter expression type; find it by mangled name. */
+            {
+                char buffer[512];
+                FreyaType option_type;
+                memset(&option_type, 0, sizeof option_type);
+                option_type.kind = FREYA_TYPE_ENUM;
+                option_type.struct_name = "Option";
+                freya_vec_init(&option_type.type_args, sizeof(FreyaType *));
+                freya_vec_init(&option_type.params, sizeof(FreyaType *));
+                FREYA_VEC_PUSH(compiler->arena, &option_type.type_args,
+                               FreyaType *, stmt->declared);
+                freya_type_mangled_name(&option_type, buffer, sizeof buffer);
+                option_index = freya_compiler_find_enum_index(compiler, buffer);
+            }
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, stmt->span);
+            option_slot = freya_compiler_declare_local(compiler, NULL);
+            freya_compiler_emit_store_local(compiler, option_slot, stmt->span);
+            var_slot = freya_compiler_declare_local(compiler, stmt->name);
+            loop_start = compiler->chunk->count;
+            freya_compiler_emit_load_local(compiler, iterable_slot, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_ITER_NEXT, stmt->span);
+            freya_compiler_emit_u16(compiler,
+                     option_index >= 0 ? (size_t)option_index : 0,
+                     stmt->span);
+            freya_compiler_emit_store_local(compiler, option_slot, stmt->span);
+            freya_compiler_emit_load_local(compiler, option_slot, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_TAG, stmt->span);
+            freya_compiler_emit_constant(compiler, freya_value_int(1), stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, stmt->span);
+            exit_jump = freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_TRUE_KEEP,
+                                  stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
+            freya_compiler_emit_load_local(compiler, option_slot, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_PAYLOAD, stmt->span);
+            freya_compiler_emit_store_local(compiler, var_slot, stmt->span);
+            loop = push_loop(compiler, compiler->local_count, mark);
+            {
+                size_t body_mark = compiler->local_count;
+                freya_compiler_scope_enter(compiler);
+                freya_compiler_compile_block(compiler, &stmt->body);
+                freya_compiler_scope_leave(compiler, body_mark, stmt->span);
+            }
+            loop = &compiler->loops[compiler->loop_count - 1];
+            for (i = 0; i < loop->continue_count; i++) {
+                freya_compiler_patch_jump(compiler, loop->continue_jumps[i]);
+            }
+            loop->continue_count = 0;
+            freya_compiler_patch_jump_to(compiler,
+                          freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, stmt->span),
+                          loop_start);
+            freya_compiler_patch_jump(compiler, exit_jump);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
+            exit_jump = (size_t)-1;
+        } else {
+            /* User-defined iterator: call next each iteration; None
+               ends the loop, Some binds the payload. */
+            size_t option_slot;
+            int function_index =
+                freya_compiler_find_function_index(compiler, stmt->resolved_name);
+            int option_index = freya_compiler_find_enum_index(compiler, "Option");
+            size_t none_variant = 1;
+            if (option_index >= 0) {
+                const FreyaEnumDecl *option =
+                    compiler->compiled->enums[option_index];
+                size_t v;
+                for (v = 0; v < option->variants.count; v++) {
+                    const FreyaEnumVariant *variant =
+                        (const FreyaEnumVariant *)freya_vec_get(
+                            &option->variants, v);
+                    if (strcmp(variant->name, "None") == 0) {
+                        none_variant = v;
+                    }
+                }
+            }
+            if (function_index < 0) {
+                freya_compiler_error(compiler, stmt->span,
+                              "unknown iterator next method");
+                function_index = 0;
+            }
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, stmt->span);
+            option_slot = freya_compiler_declare_local(compiler, NULL);
+            freya_compiler_emit_store_local(compiler, option_slot, stmt->span);
+            var_slot = freya_compiler_declare_local(compiler, stmt->name);
+            loop_start = compiler->chunk->count;
+            freya_compiler_emit_load_local(compiler, iterable_slot, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_METHOD, stmt->span);
+            freya_compiler_emit_u16(compiler, (size_t)function_index, stmt->span);
+            freya_compiler_emit_u16(compiler, 1, stmt->span);
+            freya_compiler_emit_u16(compiler, iterable_slot, stmt->span);
+            freya_compiler_emit_store_local(compiler, option_slot, stmt->span);
+            freya_compiler_emit_load_local(compiler, option_slot, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_TAG, stmt->span);
+            freya_compiler_emit_constant(compiler,
+                          freya_value_int((int64_t)none_variant),
+                          stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT, stmt->span);
+            exit_jump =
+                freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_TRUE_KEEP,
+                          stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
+            freya_compiler_emit_load_local(compiler, option_slot, stmt->span);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_PAYLOAD, stmt->span);
+            freya_compiler_emit_store_local(compiler, var_slot, stmt->span);
+            loop = push_loop(compiler, compiler->local_count, mark);
+            {
+                size_t body_mark = compiler->local_count;
+                freya_compiler_scope_enter(compiler);
+                freya_compiler_compile_block(compiler, &stmt->body);
+                freya_compiler_scope_leave(compiler, body_mark, stmt->span);
+            }
+            loop = &compiler->loops[compiler->loop_count - 1];
+            for (i = 0; i < loop->continue_count; i++) {
+                freya_compiler_patch_jump(compiler, loop->continue_jumps[i]);
+            }
+            loop->continue_count = 0;
+            freya_compiler_patch_jump_to(compiler,
+                          freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, stmt->span),
+                          loop_start);
+            freya_compiler_patch_jump(compiler, exit_jump);
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
+            exit_jump = (size_t)-1;
+        }
+        if (exit_jump != (size_t)-1) {
+            freya_compiler_patch_jump(compiler, exit_jump);
+        }
+        if (exit_jump2 != (size_t)-1) {
+            freya_compiler_patch_jump(compiler, exit_jump2);
+        }
+        pop_loop(compiler);
+        freya_compiler_scope_leave(compiler, mark, stmt->span);
+        break;
+    }
+    case FREYA_STMT_MATCH:
+        freya_compiler_compile_match(compiler, stmt->expr, &stmt->arms, 0, stmt->span);
+        break;
+    case FREYA_STMT_BREAK: {
+        Loop *loop = &compiler->loops[compiler->loop_count - 1];
+        freya_compiler_emit_releases_from(compiler, loop->break_locals_mark, stmt->span);
+        record_jump(&loop->break_jumps, &loop->break_count,
+                    &loop->break_capacity,
+                    freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, stmt->span));
+        break;
+    }
+    case FREYA_STMT_CONTINUE: {
+        Loop *loop = &compiler->loops[compiler->loop_count - 1];
+        size_t offset;
+        freya_compiler_emit_releases_from(compiler, loop->locals_mark, stmt->span);
+        offset = freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, stmt->span);
+        if (loop->continue_target != (size_t)-1) {
+            freya_compiler_patch_jump_to(compiler, offset, loop->continue_target);
+        } else {
+            record_jump(&loop->continue_jumps, &loop->continue_count,
+                        &loop->continue_capacity, offset);
+        }
+        break;
+    }
+    case FREYA_STMT_YIELD:
+        freya_compiler_compile_expr(compiler, stmt->expr);
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_YIELD, stmt->span);
+        break;
+    case FREYA_STMT_MACRO_CALL:
+        /* See FREYA_EXPR_MACRO_CALL: diagnosed by the checker. */
+        break;
+    case FREYA_STMT_RETURN:
+        if (stmt->expr != NULL) {
+            freya_compiler_compile_expr(compiler, stmt->expr);
+        } else {
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, stmt->span);
+        }
+        /* A method keeps self (slot 0) alive for write-back; the
+           VM releases it after copying it to the receiver. */
+        freya_compiler_emit_releases_from(compiler,
+                           compiler->current_is_method ? 1 : 0,
+                           stmt->span);
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_RETURN, stmt->span);
+        break;
+    }
+}
+
+void freya_compiler_compile_block(Compiler *compiler, const FreyaVec *body) {
+    size_t i;
+    for (i = 0; i < body->count; i++) {
+        compile_stmt(compiler, *(FreyaStmt **)freya_vec_get(body, i));
+    }
+}

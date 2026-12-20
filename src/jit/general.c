@@ -240,39 +240,6 @@ static int next_is(const FreyaChunk *chunk, size_t ip,
            (FreyaOpcode)chunk->code[ip] == opcode;
 }
 
-static uint8_t int_compare_cc(FreyaOpcode opcode) {
-    switch (opcode) {
-    case FREYA_OPCODE_EQ_INT:
-    case FREYA_OPCODE_EQ_BOOL: return 0x94;
-    case FREYA_OPCODE_NE_INT:
-    case FREYA_OPCODE_NE_BOOL: return 0x95;
-    case FREYA_OPCODE_LT_INT: return 0x9c;
-    case FREYA_OPCODE_LE_INT: return 0x9e;
-    case FREYA_OPCODE_GT_INT: return 0x9f;
-    default: return 0x9d;
-    }
-}
-
-static uint8_t int_compare_inverse_cc(FreyaOpcode opcode) {
-    switch (opcode) {
-    case FREYA_OPCODE_EQ_INT:
-    case FREYA_OPCODE_EQ_BOOL: return 0x85;
-    case FREYA_OPCODE_NE_INT:
-    case FREYA_OPCODE_NE_BOOL: return 0x84;
-    case FREYA_OPCODE_LT_INT: return 0x8d;
-    case FREYA_OPCODE_LE_INT: return 0x8f;
-    case FREYA_OPCODE_GT_INT: return 0x8e;
-    default: return 0x8c;
-    }
-}
-
-static int is_int_compare(FreyaOpcode opcode) {
-    return (opcode >= FREYA_OPCODE_EQ_INT &&
-            opcode <= FREYA_OPCODE_GE_INT) ||
-           opcode == FREYA_OPCODE_EQ_BOOL ||
-           opcode == FREYA_OPCODE_NE_BOOL;
-}
-
 /* CONST k; int binary-op or comparison, with the left operand
    already on the stack. ip points at the operation. */
 static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
@@ -288,7 +255,7 @@ static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
         return 0;
     }
     opcode = (FreyaOpcode)chunk->code[ip];
-    if (!is_int_compare(opcode) &&
+    if (!freya_jit_is_int_compare(opcode) &&
         opcode != FREYA_OPCODE_ADD_INT &&
         opcode != FREYA_OPCODE_SUB_INT &&
         opcode != FREYA_OPCODE_MUL_INT &&
@@ -317,7 +284,7 @@ static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
     }
     EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_INT);
     normal = emit_jcc(gen, 0x85);                  /* jne normal */
-    if (is_int_compare(opcode)) {
+    if (freya_jit_is_int_compare(opcode)) {
         EMIT(gen, 0x49, 0x81, 0x7c, 0x24, 0xe8);   /* cmp [r12-24], imm32 */
         freya_emit_u32(&gen->code, (uint32_t)bits);
         if (next_is(chunk, ip + 1, is_target,
@@ -326,12 +293,12 @@ static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
             int64_t target = (int64_t)ip + 6 +
                              freya_jit_read_i32(chunk, ip + 2);
             EMIT(gen, 0x4d, 0x8d, 0x64, 0x24, 0xe0); /* lea r12, [r12-32] */
-            EMIT(gen, 0x0f, int_compare_inverse_cc(opcode));
+            EMIT(gen, 0x0f, freya_jit_x86_compare_inverse_jcc(opcode));
             freya_jit_emit_jump_to(gen, (size_t)target);
             EMIT(gen, 0xe9);                       /* jmp after jump */
             freya_jit_emit_jump_to(gen, ip + 6);
         } else {
-            EMIT(gen, 0x0f, int_compare_cc(opcode), 0xc0);
+            EMIT(gen, 0x0f, freya_jit_x86_compare_setcc(opcode), 0xc0);
             EMIT(gen, 0x0f, 0xb6, 0xc0);           /* movzx eax, al */
             EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xe0);
             freya_emit_u32(&gen->code, FREYA_TYPE_BOOL);
@@ -888,12 +855,12 @@ FreyaJitCode *freya_jit_compile_general(
                                                             ip + 1);
                         EMIT(&gen, 0x4d, 0x8d, 0x64, 0x24, 0xc0);
                         EMIT(&gen, 0x0f,
-                             int_compare_inverse_cc(opcode));
+                             freya_jit_x86_compare_inverse_jcc(opcode));
                         freya_jit_emit_jump_to(&gen, (size_t)target);
                         EMIT(&gen, 0xe9); /* jmp after jump */
                         freya_jit_emit_jump_to(&gen, ip + 5);
                     }
-                    EMIT(&gen, 0x0f, int_compare_cc(opcode), 0xc0);
+                    EMIT(&gen, 0x0f, freya_jit_x86_compare_setcc(opcode), 0xc0);
                     EMIT(&gen, 0x0f, 0xb6, 0xc0);
                 } else if (opcode == FREYA_OPCODE_ADD_INT ||
                            opcode == FREYA_OPCODE_SUB_INT ||

@@ -1,0 +1,163 @@
+#ifndef FREYA_COMPILER_INTERNAL_H
+#define FREYA_COMPILER_INTERNAL_H
+
+#include "freya/compiler.h"
+
+/* Compiler internals shared by the translation units that split
+   the AST-to-bytecode compiler by responsibility:
+     compiler.c         emission, locals/scopes, functions, program
+     compiler_expr.c    expressions, patterns, match, calls
+     compiler_stmt.c    statements and assignment paths
+     compiler_reflect.c controlled-reflection registry snapshot
+   Cross-unit functions carry a freya_compiler_ prefix so no
+   generic names leak into the static library symbol table. */
+
+typedef struct {
+    const char *name; /* NULL for hidden slots */
+    size_t slot;
+    int depth;
+    int active;
+    size_t debug_index; /* into Compiler.debug_locals, or (size_t)-1
+                           for a hidden slot */
+} Local;
+
+typedef struct {
+    size_t *break_jumps;
+    size_t break_count;
+    size_t break_capacity;
+    size_t *continue_jumps;
+    size_t continue_count;
+    size_t continue_capacity;
+    size_t continue_target; /* SIZE_MAX when not yet known */
+    size_t locals_mark;     /* locals declared before the loop body */
+    size_t break_locals_mark; /* locals released by break */
+} Loop;
+
+typedef struct {
+    FreyaArena *arena;
+    FreyaProgram *program;
+    FreyaDiagList *diags;
+    FreyaCompiledProgram *compiled;
+    FreyaChunk *chunk;
+    Local *locals;
+    size_t local_count;
+    size_t local_capacity;
+    size_t next_slot;
+    size_t max_locals;
+    /* Named-local ranges for the function being compiled; ownership
+       moves to the FreyaCompiledFunction at the end of
+       compile_function. */
+    FreyaDebugLocal *debug_locals;
+    size_t debug_local_count;
+    size_t debug_local_capacity;
+    int scope_depth;
+    Loop *loops;
+    int current_is_method;
+    size_t loop_count;
+    size_t loop_capacity;
+    int failed;
+} Compiler;
+
+/* One step of an assignment path from a root local. */
+typedef struct {
+    int is_index;
+    size_t field;     /* field steps only */
+    FreyaExpr *index; /* index steps only */
+} PathStep;
+
+/* Controlled reflection registry snapshot. Taken before
+   monomorphization clears trait/impl declarations; generic
+   instantiations are appended after monomorphization from the
+   cloned struct/enum declarations. All strings and arrays are
+   arena-owned and outlive the compiled program. */
+typedef struct {
+    FreyaReflectType *types;
+    size_t count;
+    size_t capacity;
+} ReflectRegistry;
+
+/* Emission, locals, and lookup (compiler.c). */
+void freya_compiler_error(Compiler *compiler, FreyaSpan span,
+                          const char *message);
+void freya_compiler_emit_byte(Compiler *compiler, uint8_t byte,
+                              FreyaSpan span);
+void freya_compiler_emit_op(Compiler *compiler, FreyaOpcode opcode,
+                            FreyaSpan span);
+void freya_compiler_emit_u16(Compiler *compiler, size_t value,
+                             FreyaSpan span);
+size_t freya_compiler_emit_jump(Compiler *compiler,
+                                FreyaOpcode opcode, FreyaSpan span);
+void freya_compiler_patch_jump(Compiler *compiler, size_t offset);
+void freya_compiler_patch_jump_to(Compiler *compiler, size_t offset,
+                                  size_t target);
+void freya_compiler_emit_constant(Compiler *compiler,
+                                  FreyaValue value, FreyaSpan span);
+size_t freya_compiler_declare_local(Compiler *compiler,
+                                    const char *name);
+int freya_compiler_resolve_local(Compiler *compiler,
+                                 const char *name, size_t *slot_out);
+void freya_compiler_emit_releases_from(Compiler *compiler,
+                                       size_t mark, FreyaSpan span);
+void freya_compiler_scope_enter(Compiler *compiler);
+void freya_compiler_scope_leave(Compiler *compiler, size_t mark,
+                                FreyaSpan span);
+void freya_compiler_close_debug_local(Compiler *compiler,
+                                      const Local *local,
+                                      size_t end_ip);
+int freya_compiler_find_function_index(Compiler *compiler,
+                                       const char *name);
+int freya_compiler_find_struct_index(Compiler *compiler,
+                                     const char *name);
+int freya_compiler_find_enum_index(Compiler *compiler,
+                                   const char *name);
+size_t freya_compiler_field_index(const FreyaStructDecl *decl,
+                                  const char *name);
+void freya_compiler_emit_zero_value(Compiler *compiler,
+                                    const FreyaType *type,
+                                    FreyaSpan span, int depth);
+
+/* Expressions (compiler_expr.c). */
+void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr);
+void freya_compiler_emit_load_local(Compiler *compiler, size_t slot,
+                                    FreyaSpan span);
+void freya_compiler_emit_store_local(Compiler *compiler, size_t slot,
+                                     FreyaSpan span);
+void freya_compiler_compile_match(Compiler *compiler,
+                                  FreyaExpr *scrutinee,
+                                  FreyaVec *arms, int is_expr,
+                                  FreyaSpan span);
+FreyaOpcode freya_compiler_binary_opcode(FreyaOp op,
+                                         const FreyaType *left_type,
+                                         const FreyaType *right_type);
+void freya_compiler_compile_iterable(Compiler *compiler,
+                                     FreyaExpr *expr,
+                                     FreyaExpr *owner);
+void freya_compiler_emit_trait_call(Compiler *compiler,
+                                    const char *resolved_name,
+                                    size_t argc, FreyaSpan span);
+int freya_compiler_is_user_type(const FreyaType *type);
+size_t freya_compiler_collect_path(Compiler *compiler,
+                                   FreyaStmt *stmt, PathStep *steps,
+                                   size_t *root_slot_out);
+void freya_compiler_emit_store_path(Compiler *compiler,
+                                    FreyaStmt *stmt, PathStep *steps,
+                                    size_t step_count,
+                                    size_t root_slot);
+
+/* Statements (compiler_stmt.c). */
+void freya_compiler_compile_block(Compiler *compiler,
+                                  const FreyaVec *body);
+
+/* Reflection registry (compiler_reflect.c). */
+void freya_compiler_reflect_snapshot(FreyaArena *arena,
+                                     FreyaProgram *program,
+                                     ReflectRegistry *registry);
+void freya_compiler_reflect_append_instantiations(
+    FreyaArena *arena, FreyaProgram *program,
+    ReflectRegistry *registry);
+size_t freya_compiler_reflect_descriptor_index(Compiler *compiler,
+                                               FreyaExpr *expr);
+int freya_compiler_test_block_compiled(FreyaCompileOptions options,
+                                       const FreyaFunction *function);
+
+#endif
