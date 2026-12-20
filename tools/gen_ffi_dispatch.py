@@ -24,12 +24,12 @@ RETURNS = [("I", "int64_t", "result->i = "),
 
 
 def prototype(types, variadic_after=None):
-    parts = []
-    for i, t in enumerate(types):
-        if variadic_after is not None and i == variadic_after:
-            parts.append("...")
-        parts.append("int64_t" if t == "I" else "double")
-    if variadic_after is not None and variadic_after >= len(types):
+    # A variadic prototype names only the fixed parameters;
+    # the call still passes every argument, and the compiler
+    # places the tail per ABI.
+    named = types if variadic_after is None else types[:variadic_after]
+    parts = ["int64_t" if t == "I" else "double" for t in named]
+    if variadic_after is not None:
         parts.append("...")
     return ", ".join(parts) if parts else "void"
 
