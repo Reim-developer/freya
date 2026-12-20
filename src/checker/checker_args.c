@@ -548,6 +548,18 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 *(FreyaType **)freya_vec_get(&expr->type_args, 0));
             freya_checker_validate_type(checker, type->elem, 0,
                                         "a channel element type");
+            {
+                const char *blocked =
+                    freya_checker_nontransferable_kind(type->elem);
+                if (blocked != NULL) {
+                    freya_checker_diag(
+                        checker, expr->span,
+                        "a channel cannot carry %s values between "
+                        "threads; they name suspended execution "
+                        "in one heap",
+                        blocked);
+                }
+            }
         }
         return type;
     }
@@ -566,6 +578,18 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                                     sizeof name_buffer));
             }
             return freya_checker_error_type(checker, expr->span);
+        }
+        {
+            const char *blocked =
+                freya_checker_nontransferable_kind(arg->return_type);
+            if (blocked != NULL) {
+                freya_checker_diag(
+                    checker, expr->span,
+                    "a thread cannot return a %s value; it names "
+                    "suspended execution in the worker heap - "
+                    "return data or send it over a channel",
+                    blocked);
+            }
         }
         type = freya_checker_make_type(checker, FREYA_TYPE_JOIN_HANDLE,
                                       expr->span);

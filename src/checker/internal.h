@@ -74,6 +74,11 @@ FreyaType *freya_checker_function_type(FreyaChecker *checker,
                                       const FreyaVec *type_args);
 FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr);
 int freya_checker_extern_type_ok(const FreyaType *type, int is_return);
+/* Name of the first non-transferable kind inside a type
+   ("Future", "Task", "Iterator", "Callback"), or NULL when
+   the type may cross a thread boundary. JoinHandle and
+   Channel cross by reference and are transferable. */
+const char *freya_checker_nontransferable_kind(const FreyaType *type);
 FreyaType *freya_checker_check_function_ref(FreyaChecker *checker, FreyaExpr *expr);
 int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                                     FreyaType *receiver, FreyaType **result_out);
