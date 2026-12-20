@@ -31,10 +31,12 @@
  * extern call that receives them; storing one for later (for
  * example with atexit) is undefined behavior.
  *
- * Dispatch covers up to 6 parameters with at most 2 float-class
- * parameters through generated pattern cases (see
- * vm_ffi_dispatch.inc); struct-by-value and variadic C
- * functions have no mapping and are rejected by the checker.
+ * Dispatch covers up to 12 parameters with at most 8
+ * integer-class and 8 float-class parameters, plus variadic
+ * extern declarations, through generated cases (see
+ * tools/gen_ffi_dispatch.py). Variadic arguments follow C
+ * default promotions: f32 promotes to double, narrower
+ * integers travel in a 64-bit slot.
  */
 
 #include "vm/vm_ffi_dispatch.inc"
@@ -360,15 +362,15 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
                           FreyaSpan span) {
     const FreyaCompiledFunction *function = &vm->program->functions[index];
     const FreyaFunction *decl = function->decl;
-    FreyaValue args[6];
-    FreyaFfiSlot slots[6];
+    FreyaValue args[12];
+    FreyaFfiSlot slots[12];
     FreyaFfiSlot result;
-    char pattern[7];
+    char pattern[13];
     char return_class;
     void *handle;
     void *address;
     size_t i;
-    size_t callback_slots_used[6];
+    size_t callback_slots_used[12];
     size_t callback_count = 0;
     int failed = 0;
 
@@ -395,8 +397,15 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
 
     for (i = 0; !failed && i < argc; i++) {
         const FreyaParam *param =
-            (const FreyaParam *)freya_vec_get(&decl->params, i);
-        switch (param->type->kind) {
+            i < decl->params.count
+                ? (const FreyaParam *)freya_vec_get(&decl->params, i)
+                : NULL;
+        /* A variadic tail argument takes its class from the
+           value itself, with C default promotions applied by
+           the checker (f32 arrives as a float value). */
+        FreyaTypeKind kind =
+            param != NULL ? param->type->kind : args[i].kind;
+        switch (kind) {
         case FREYA_TYPE_INT:
             pattern[i] = 'I';
             slots[i].i = args[i].int_value;
@@ -425,10 +434,13 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             pattern[i] = 'D';
             slots[i].d = args[i].float_value;
             break;
-        case FREYA_TYPE_F32:
-            pattern[i] = 'F';
-            slots[i].f = (float)args[i].float_value;
+        case FREYA_TYPE_F32: {
+            float value = (float)args[i].float_value;
+            pattern[i] = 'D';
+            slots[i].d = 0;
+            memcpy(&slots[i].f, &value, sizeof value);
             break;
+        }
         case FREYA_TYPE_STRING:
             pattern[i] = 'I';
             if (memchr(args[i].string->data, '\0',
@@ -486,10 +498,8 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
     pattern[argc] = '\0';
     switch (decl->return_type->kind) {
     case FREYA_TYPE_FLOAT:
-        return_class = 'D';
-        break;
     case FREYA_TYPE_F32:
-        return_class = 'F';
+        return_class = 'D';
         break;
     case FREYA_TYPE_VOID:
         return_class = 'V';
@@ -500,7 +510,9 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
     }
 
     if (!failed &&
-        !ffi_dispatch(address, pattern, return_class, slots,
+        !ffi_dispatch(address, pattern, argc,
+                      (int)decl->params.count,
+                      decl->is_extern_variadic, return_class, slots,
                       &result)) {
         freya_vm_runtime_error(vm, span,
                                "FFI: unsupported signature pattern");

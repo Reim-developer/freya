@@ -2822,14 +2822,31 @@ static void parse_block(Parser *parser, FreyaVec *body) {
     }
 }
 
+static void parse_params_variadic(Parser *parser, FreyaVec *params,
+                                  int *extern_variadic);
+
 /* Parses '(' parameter, ... ')' into params, which the caller
    initializes. Shared by functions, class constructors, and
    property setters. */
 static void parse_params(Parser *parser, FreyaVec *params) {
+    parse_params_variadic(parser, params, NULL);
+}
+
+/* Parameter list; when extern_variadic is non-NULL, a trailing
+   ... parameter is the C variadic marker and sets it. */
+static void parse_params_variadic(Parser *parser, FreyaVec *params,
+                                  int *extern_variadic) {
     expect(parser, FREYA_TOK_LPAREN, "'(' after the parameter list opener");
     skip_newlines(parser);
     if (!check(parser, FREYA_TOK_RPAREN)) {
         for (;;) {
+            if (extern_variadic != NULL &&
+                check(parser, FREYA_TOK_ELLIPSIS)) {
+                advance(parser);
+                *extern_variadic = 1;
+                skip_newlines(parser);
+                break;
+            }
             const FreyaToken *param_name;
             FreyaParam param;
             memset(&param, 0, sizeof param);
@@ -2937,7 +2954,8 @@ static void parse_extern_function(Parser *parser, FreyaProgram *program,
     freya_vec_init(&function.params, sizeof(FreyaParam));
     freya_vec_init(&function.captures, sizeof(FreyaCapture));
     freya_vec_init(&function.body, sizeof(FreyaStmt *));
-    parse_params(parser, &function.params);
+    parse_params_variadic(parser, &function.params,
+                          &function.is_extern_variadic);
     expect(parser, FREYA_TOK_ARROW, "'->' before the return type");
     function.return_type = parse_type(parser);
     if (!(check(parser, FREYA_TOK_IDENT) &&

@@ -1409,15 +1409,16 @@ static void validate_function_signature(FreyaChecker *checker,
                 "has one concrete signature",
                 function->name);
         }
-        if (function->params.count > 6) {
+        if (function->params.count > 12) {
             freya_checker_diag(
                 checker, function->span,
                 "extern function '%s' has %zu parameters; the FFI "
-                "supports at most 6",
+                "supports at most 12",
                 function->name, function->params.count);
         }
         {
             size_t float_params = 0;
+            size_t int_params = 0;
             for (e = 0; e < function->params.count; e++) {
                 const FreyaParam *param =
                     (const FreyaParam *)freya_vec_get(
@@ -1425,14 +1426,18 @@ static void validate_function_signature(FreyaChecker *checker,
                 if (param->type->kind == FREYA_TYPE_FLOAT ||
                     param->type->kind == FREYA_TYPE_F32) {
                     float_params++;
+                } else {
+                    int_params++;
                 }
             }
-            if (float_params > 2) {
+            if (float_params > 8 || int_params > 12) {
                 freya_checker_diag(
                     checker, function->span,
-                    "extern function '%s' has %zu float-class "
-                    "parameters; the FFI supports at most 2",
-                    function->name, float_params);
+                    "extern function '%s' has %zu integer-class "
+                    "and %zu float-class parameters; the FFI "
+                    "supports at most 12 integer-class "
+                    "and 8 float-class",
+                    function->name, int_params, float_params);
             }
         }
         for (e = 0; e < function->params.count; e++) {
@@ -1443,8 +1448,8 @@ static void validate_function_signature(FreyaChecker *checker,
                 freya_checker_diag(
                     checker, param->span,
                     "extern parameter '%s' cannot be variadic, "
-                    "defaulted, or var; C calls pass every argument "
-                    "explicitly",
+                    "defaulted, or var; write a trailing ... for "
+                    "a variadic C function",
                     param->name);
             }
             if (!freya_checker_extern_type_ok(param->type, 0)) {
