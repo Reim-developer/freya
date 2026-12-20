@@ -226,7 +226,8 @@ static inline int freya_value_is_array_like(FreyaTypeKind kind) {
            kind == FREYA_TYPE_MAP || kind == FREYA_TYPE_SET ||
            kind == FREYA_TYPE_DYN || kind == FREYA_TYPE_FUTURE ||
            kind == FREYA_TYPE_TASK || kind == FREYA_TYPE_CHANNEL ||
-           kind == FREYA_TYPE_JOIN_HANDLE;
+           kind == FREYA_TYPE_JOIN_HANDLE ||
+           kind == FREYA_TYPE_CALLBACK;
 }
 
 /* Returns a new owned reference to the same value: strings and arrays

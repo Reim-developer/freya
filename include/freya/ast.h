@@ -191,7 +191,8 @@ typedef enum {
     FREYA_STD_FFI_WRITE_FLOAT,
     FREYA_STD_FFI_READ_BYTE,
     FREYA_STD_FFI_WRITE_BYTE,
-    FREYA_STD_FFI_IS_NULL
+    FREYA_STD_FFI_IS_NULL,
+    FREYA_STD_FFI_CALLBACK
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of
@@ -276,7 +277,10 @@ typedef enum {
     FREYA_CORE_CHANNEL_TRY_RECV,
     FREYA_CORE_CHANNEL_CLOSE,
     FREYA_CORE_CHANNEL_IS_CLOSED,
-    FREYA_CORE_JOIN_HANDLE_JOIN
+    FREYA_CORE_JOIN_HANDLE_JOIN,
+    FREYA_CORE_CALLBACK_RELEASE,
+    FREYA_CORE_CALLBACK_IS_RELEASED,
+    FREYA_CORE_CALLBACK_PTR
 } FreyaCoreMethod;
 
 typedef struct FreyaExpr FreyaExpr;

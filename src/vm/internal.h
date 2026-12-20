@@ -267,8 +267,12 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
 void freya_vm_call_host(FreyaVm *vm, size_t index, size_t argc,
                         FreyaSpan span);
 FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
+                                  size_t descriptor_index,
                                   FreyaValue *args, FreyaSpan span);
 void freya_vm_ffi_finish(FreyaVm *vm);
+FreyaValue freya_vm_callback_method(FreyaVm *vm, int method,
+                                    FreyaValue receiver,
+                                    FreyaSpan span);
 /* Threads and channels (vm_thread.c). */
 FreyaValue freya_vm_channel_new(FreyaVm *vm, int64_t capacity,
                                 FreyaSpan span);

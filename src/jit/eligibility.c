@@ -139,6 +139,7 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_FFI_READ_FLOAT:
     case FREYA_STD_FFI_READ_BYTE:
     case FREYA_STD_FFI_IS_NULL:
+    case FREYA_STD_FFI_CALLBACK:
         return argc == 1;
     case FREYA_STD_NONE:
         return 0;

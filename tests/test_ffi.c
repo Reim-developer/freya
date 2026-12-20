@@ -300,6 +300,54 @@ static void test_repr_c_struct_by_value(void) {
         "no C ABI mapping");
 }
 
+static void test_persistent_callback_handle(void) {
+    expect_output(
+        "unsafe extern function c_qsort(base: ptr, count: u64, "
+        "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
+        "\"c\" symbol \"qsort\"\n"
+        "function main() -> void:\n"
+        "\tlet cmp: Callback<fn(ptr, ptr) -> int> = unsafe "
+        "std.ffi_callback(fn(a: ptr, b: ptr) -> int:\n"
+        "\t\tlet x: int = unsafe std.ffi_read_int(a)\n"
+        "\t\tlet y: int = unsafe std.ffi_read_int(b)\n"
+        "\t\tif x < y:\n"
+        "\t\t\treturn -1\n"
+        "\t\tend\n"
+        "\t\tif x > y:\n"
+        "\t\t\treturn 1\n"
+        "\t\tend\n"
+        "\t\treturn 0\n"
+        "\tend)\n"
+        "\tprint(cmp.is_released())\n"
+        "\tprint(std.ffi_is_null(unsafe cmp.ptr()))\n"
+        "\tlet p: ptr = unsafe std.ffi_alloc(24)\n"
+        "\tvar values: int[] = [3, 1, 2]\n"
+        "\tfor i: int in 0..3:\n"
+        "\t\tunsafe std.ffi_write_int("
+        "unsafe std.ffi_ptr_add(p, i * 8), values[i])\n"
+        "\tend\n"
+        "\tunsafe c_qsort(p, u64(3), u64(8), cmp)\n"
+        "\tfor i: int in 0..3:\n"
+        "\t\tprint(unsafe std.ffi_read_int("
+        "unsafe std.ffi_ptr_add(p, i * 8)))\n"
+        "\tend\n"
+        "\tprint(cmp.release())\n"
+        "\tprint(cmp.release())\n"
+        "\tprint(cmp.is_released())\n"
+        "\tunsafe std.ffi_free(p)\n"
+        "end\n",
+        "false\nfalse\n1\n2\n3\ntrue\nfalse\ntrue\n");
+    expect_error(
+        "function main() -> void:\n"
+        "\tlet cb: Callback<fn() -> void> = std.ffi_callback("
+        "fn() -> void:\n"
+        "\t\tprint(1)\n"
+        "\tend)\n"
+        "\tprint(cb.is_released())\n"
+        "end\n",
+        "unsafe");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_c_library_calls);
@@ -311,5 +359,6 @@ int main(void) {
     RUN_TEST(test_callback_error_propagates);
     RUN_TEST(test_variadic_extern);
     RUN_TEST(test_repr_c_struct_by_value);
+    RUN_TEST(test_persistent_callback_handle);
     return UNITY_END();
 }

@@ -142,9 +142,57 @@ end
 Callback parameters and results are integer-class, `string`,
 or `ptr`; float callback arguments are rejected by the checker.
 The function pointer is valid only for the duration of the
-extern call - storing it for later (an `atexit` handler) is
-undefined behavior. A runtime error inside a callback returns
-0 to C and propagates as the extern call's error afterwards.
+extern call. A runtime error inside a callback returns 0 to C
+and propagates as the extern call's error afterwards.
+Callback parameters and results may be `float`/`f32` as well
+as integer-class, `string`, and `ptr`.
+
+For a callback C keeps beyond one call - an `atexit` handler,
+a comparator stored by a library - create an explicit handle:
+
+```freya run
+unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+
+function main() -> void:
+    let cmp: Callback<fn(ptr, ptr) -> int> = unsafe std.ffi_callback(fn(a: ptr, b: ptr) -> int:
+        let x: int = unsafe std.ffi_read_int(a)
+        let y: int = unsafe std.ffi_read_int(b)
+        if x < y:
+            return -1
+        end
+        if x > y:
+            return 1
+        end
+        return 0
+    end)
+    let p: ptr = unsafe std.ffi_alloc(24)
+    var values: int[] = [3, 1, 2]
+    for i: int in 0..3:
+        unsafe std.ffi_write_int(unsafe std.ffi_ptr_add(p, i * 8), values[i])
+    end
+    unsafe c_qsort(p, u64(3), u64(8), cmp)
+    for i: int in 0..3:
+        print(unsafe std.ffi_read_int(unsafe std.ffi_ptr_add(p, i * 8)))
+    end
+    print(cmp.release())
+    print(cmp.is_released())
+    unsafe std.ffi_free(p)
+end
+// output:
+// 1
+// 2
+// 3
+// true
+// true
+```
+
+The handle owns the closure until `release()`; dropping the
+handle does not release it, because C may still hold the
+pointer. `release()` returns whether this call released it,
+and a released or wrong-thread invocation returns zero to C
+instead of touching a dead heap. `unsafe cmp.ptr()` exposes
+the raw C function pointer for APIs that take `ptr`. At most
+32 callbacks are in flight at once.
 
 ### Pointer primitives
 
