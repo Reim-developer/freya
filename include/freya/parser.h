@@ -10,7 +10,11 @@ typedef struct {
 } FreyaParseResult;
 
 /* Parses a token stream into a program. On error, diagnostics are
-   appended to diags and the program may be partial. */
+   appended to diags and the program may be partial. The parser
+   recovers at statement, member, and declaration boundaries, so
+   one run reports independent syntax errors across the file;
+   errors inside one construct are suppressed after the first
+   instead of cascading. */
 FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                              FreyaDiagList *diags);
 

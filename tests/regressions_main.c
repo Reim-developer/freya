@@ -45,6 +45,7 @@ void test_regression_039_proxy_digest_challenge(void);
 void test_regression_040_trim_trailing_spaces(void);
 void test_regression_041_host_function_many_args(void);
 void test_regression_042_caret_diagnostics(void);
+void test_regression_043_parser_error_recovery(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -90,5 +91,6 @@ int main(void) {
     RUN_TEST(test_regression_040_trim_trailing_spaces);
     RUN_TEST(test_regression_041_host_function_many_args);
     RUN_TEST(test_regression_042_caret_diagnostics);
+    RUN_TEST(test_regression_043_parser_error_recovery);
     return UNITY_END();
 }

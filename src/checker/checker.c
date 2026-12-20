@@ -508,6 +508,7 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
                               type->struct_name == NULL
                                   ? "?"
                                   : type->struct_name);
+            type->kind = FREYA_TYPE_ERROR;
         }
         return;
     }
@@ -529,6 +530,7 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
                               type->struct_name == NULL
                                   ? "?"
                                   : type->struct_name);
+            type->kind = FREYA_TYPE_ERROR;
             return;
         }
         if (decl->type_params.count == 0 && type->type_args.count > 0) {
@@ -592,6 +594,7 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
                                   type->struct_name == NULL
                                       ? "?"
                                       : type->struct_name);
+                type->kind = FREYA_TYPE_ERROR;
             }
             return;
         }

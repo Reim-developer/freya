@@ -25,8 +25,16 @@ functions, types, struct fields, enum variants, and
 `std.` functions when a close name exists. Tabs in the
 source line expand to four-column tab stops so the carets
 align, and a very long line is windowed around the span
-instead of printed whole. The
-whole program, across every imported module, is parsed and
+instead of printed whole.
+
+Syntax errors recover: the parser synchronizes to the next
+statement line, declaration member, or top-level declaration
+and keeps going, so one run reports independent syntax
+errors across the file instead of stopping at the first.
+One mistake reports once; follow-on errors inside the same
+construct are suppressed rather than cascaded, and a run
+caps its syntax diagnostics with a note when the cap is
+reached. The whole program, across every imported module, is parsed and
 type-checked before execution. Any parse or type error prevents
 the program from running at all, including `print` statements that
 precede the error in source order. A missing imported file, and a

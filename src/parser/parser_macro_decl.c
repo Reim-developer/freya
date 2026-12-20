@@ -186,8 +186,8 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
         skip_newlines(parser);
         match(parser, FREYA_TOK_COMMA);
         skip_newlines(parser);
-        if (parser->failed) {
-            break;
+        if (parser->suppress) {
+            freya_parser_synchronize_line(parser);
         }
     }
     if (decl.rules.count == 0 && !parser->failed) {
