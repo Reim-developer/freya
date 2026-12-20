@@ -11,6 +11,11 @@
 ; the x86-64 baseline; the bit count is a SWAR sequence because
 ; POPCNT is not. This is the MASM twin of utf8_count_x86_64.S;
 ; keep the two in step.
+;
+; Method: 32 bytes per step. Two SSE2 compares mark the
+; continuation bytes, their movemasks combine into one 32-bit
+; mask, and a SWAR popcount counts it; a 16-byte step and a
+; scalar tail finish the remainder.
 
 .const
 align 16
@@ -21,16 +26,59 @@ freya_utf8_cont db 16 dup(080h)
 freya_utf8_count PROC
 	xor	rax, rax		; count
 	xor	r8, r8			; offset
-	cmp	rdx, 16
-	jb	tail
+	cmp	rdx, 32
+	jb	tail_entry
 	movdqa	xmm2, xmmword ptr [freya_utf8_mask]
 	movdqa	xmm3, xmmword ptr [freya_utf8_cont]
-loop16:
+loop32:
+	lea	r9, [r8+32]
+	cmp	r9, rdx
+	ja	tail16
+	movdqu	xmm0, xmmword ptr [rcx+r8]
+	movdqu	xmm1, xmmword ptr [rcx+r8+16]
+	pand	xmm0, xmm2
+	pand	xmm1, xmm2
+	pcmpeqb	xmm0, xmm3		; 0ffh per continuation byte
+	pcmpeqb	xmm1, xmm3
+	pmovmskb r9d, xmm0
+	pmovmskb r10d, xmm1
+	shl	r10d, 16
+	or	r9d, r10d		; continuation mask, 32 bits
+	; SWAR popcount of the mask in r9d.
+	mov	r10d, r9d
+	shr	r10d, 1
+	and	r10d, 055555555h
+	sub	r9d, r10d
+	mov	r10d, r9d
+	and	r9d, 033333333h
+	shr	r10d, 2
+	and	r10d, 033333333h
+	add	r9d, r10d
+	mov	r10d, r9d
+	shr	r10d, 4
+	add	r9d, r10d
+	and	r9d, 00f0f0f0fh
+	imul	r9d, r9d, 01010101h
+	shr	r9d, 24
+	add	rax, 32
+	sub	rax, r9
+	add	r8, 32
+	jmp	loop32
+tail_entry:
+	cmp	rdx, 16
+	jb	scalar
+	movdqa	xmm2, xmmword ptr [freya_utf8_mask]
+	movdqa	xmm3, xmmword ptr [freya_utf8_cont]
+	jmp	step16
+tail16:
+	lea	r9, [r8+16]
+	cmp	r9, rdx
+	ja	scalar
+step16:
 	movdqu	xmm0, xmmword ptr [rcx+r8]
 	pand	xmm0, xmm2
-	pcmpeqb	xmm0, xmm3		; 0ffh per continuation byte
+	pcmpeqb	xmm0, xmm3
 	pmovmskb r9d, xmm0
-	; SWAR popcount of the 16-bit mask in r9d.
 	mov	r10d, r9d
 	shr	r10d, 1
 	and	r10d, 05555h
@@ -51,10 +99,7 @@ loop16:
 	add	rax, 16
 	sub	rax, r9
 	add	r8, 16
-	lea	r9, [r8+16]
-	cmp	r9, rdx
-	jbe	loop16
-tail:
+scalar:
 	cmp	r8, rdx
 	jae	done
 	movzx	r9d, byte ptr [rcx+r8]
@@ -64,7 +109,7 @@ tail:
 	inc	rax
 skip:
 	inc	r8
-	jmp	tail
+	jmp	scalar
 done:
 	ret
 freya_utf8_count ENDP
