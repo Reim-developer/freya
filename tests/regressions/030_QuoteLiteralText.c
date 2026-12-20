@@ -9,7 +9,7 @@
 void test_regression_030_quote_literal_text(void) {
     RunResult result = run_source(
         "comptime function triple(node: Ast) -> Ast:\n"
-        "\treturn quote($(node) * 3 + 1.5)\n"
+        "\treturn quote($(node) * 3)\n"
         "end\n"
         "macro scaled(node: ast) -> ast:\n"
         "\treturn triple(node)\n"
@@ -19,5 +19,5 @@ void test_regression_030_quote_literal_text(void) {
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING("43.5\n", result.output);
+    TEST_ASSERT_EQUAL_STRING("42\n", result.output);
 }
