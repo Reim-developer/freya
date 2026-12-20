@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "core/alloc.h"
+#include "freya/c_layout.h"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -358,14 +359,304 @@ static CallbackTrampoline callback_trampolines[FREYA_FFI_CALLBACK_SLOTS] = {
     callback_trampoline_28, callback_trampoline_29,
     callback_trampoline_30, callback_trampoline_31};
 
+
+/* repr(c) struct marshaling. A struct of at most 16 bytes
+   travels in one or two 64-bit slots (four for an AAPCS64
+   homogeneous float aggregate), classified per ABI:
+   SysV eightbytes are SSE only when every field in the
+   eightbyte is float-class; AAPCS64 uses vector registers
+   for homogeneous float aggregates and integer registers
+   otherwise; Win64 passes 1/2/4/8-byte structs by value and
+   larger ones by pointer to a copy, returning through a
+   hidden first pointer argument. */
+static const FreyaStructDecl *ffi_struct_lookup(const void *context,
+                                                const char *name) {
+    const FreyaVm *vm = (const FreyaVm *)context;
+    size_t i;
+    for (i = 0; i < vm->program->struct_count; i++) {
+        if (strcmp(vm->program->structs[i]->name, name) == 0) {
+            return vm->program->structs[i];
+        }
+    }
+    return NULL;
+}
+
+static void ffi_write_scalar(unsigned char *buffer, FreyaTypeKind kind,
+                             FreyaValue value) {
+    switch (kind) {
+    case FREYA_TYPE_INT: {
+        int64_t v = value.int_value;
+        memcpy(buffer, &v, sizeof v);
+        break;
+    }
+    case FREYA_TYPE_U64: {
+        uint64_t v = value.uint_value;
+        memcpy(buffer, &v, sizeof v);
+        break;
+    }
+    case FREYA_TYPE_I32: {
+        int32_t v = (int32_t)value.int_value;
+        memcpy(buffer, &v, sizeof v);
+        break;
+    }
+    case FREYA_TYPE_U32:
+    case FREYA_TYPE_CHAR: {
+        uint32_t v = (uint32_t)value.int_value;
+        memcpy(buffer, &v, sizeof v);
+        break;
+    }
+    case FREYA_TYPE_FLOAT: {
+        double v = value.float_value;
+        memcpy(buffer, &v, sizeof v);
+        break;
+    }
+    case FREYA_TYPE_F32: {
+        float v = (float)value.float_value;
+        memcpy(buffer, &v, sizeof v);
+        break;
+    }
+    case FREYA_TYPE_BOOL:
+        buffer[0] = value.bool_value ? 1 : 0;
+        break;
+    case FREYA_TYPE_PTR: {
+        void *v = freya_value_as_ptr(value);
+        memcpy(buffer, &v, sizeof v);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+static FreyaValue ffi_read_scalar(const unsigned char *buffer,
+                                  FreyaTypeKind kind) {
+    switch (kind) {
+    case FREYA_TYPE_INT: {
+        int64_t v;
+        memcpy(&v, buffer, sizeof v);
+        return freya_value_int(v);
+    }
+    case FREYA_TYPE_U64: {
+        uint64_t v;
+        memcpy(&v, buffer, sizeof v);
+        return freya_value_u64(v);
+    }
+    case FREYA_TYPE_I32: {
+        int32_t v;
+        memcpy(&v, buffer, sizeof v);
+        return freya_value_sized_int(FREYA_TYPE_I32, v);
+    }
+    case FREYA_TYPE_U32: {
+        uint32_t v;
+        memcpy(&v, buffer, sizeof v);
+        return freya_value_sized_int(FREYA_TYPE_U32, (int64_t)v);
+    }
+    case FREYA_TYPE_CHAR: {
+        uint32_t v;
+        memcpy(&v, buffer, sizeof v);
+        return freya_value_char(v);
+    }
+    case FREYA_TYPE_FLOAT: {
+        double v;
+        memcpy(&v, buffer, sizeof v);
+        return freya_value_float(v);
+    }
+    case FREYA_TYPE_F32: {
+        float v;
+        memcpy(&v, buffer, sizeof v);
+        return freya_value_f32(v);
+    }
+    case FREYA_TYPE_BOOL:
+        return freya_value_bool(buffer[0] != 0);
+    case FREYA_TYPE_PTR: {
+        void *v;
+        memcpy(&v, buffer, sizeof v);
+        return freya_value_ptr(v);
+    }
+    default:
+        return freya_value_void();
+    }
+}
+
+static void ffi_marshal_struct(FreyaVm *vm, const FreyaStructDecl *decl,
+                               FreyaValue value,
+                               unsigned char *buffer) {
+    size_t offsets[32];
+    size_t i;
+    freya_c_struct_layout(decl, ffi_struct_lookup, vm, NULL, offsets,
+                          0);
+    for (i = 0; i < decl->fields.count; i++) {
+        const FreyaStructField *field =
+            (const FreyaStructField *)freya_vec_get(&decl->fields, i);
+        if (field->type->kind == FREYA_TYPE_STRUCT) {
+            ffi_marshal_struct(
+                vm,
+                ffi_struct_lookup(vm, field->type->struct_name),
+                value.struct_fields[i], buffer + offsets[i]);
+        } else {
+            ffi_write_scalar(buffer + offsets[i], field->type->kind,
+                             value.struct_fields[i]);
+        }
+    }
+}
+
+static FreyaValue ffi_unmarshal_struct(FreyaVm *vm,
+                                       const FreyaStructDecl *decl,
+                                       const unsigned char *buffer) {
+    size_t offsets[32];
+    size_t i;
+    FreyaValue value = freya_value_struct(decl);
+    freya_c_struct_layout(decl, ffi_struct_lookup, vm, NULL, offsets,
+                          0);
+    for (i = 0; i < decl->fields.count; i++) {
+        const FreyaStructField *field =
+            (const FreyaStructField *)freya_vec_get(&decl->fields, i);
+        if (field->type->kind == FREYA_TYPE_STRUCT) {
+            value.struct_fields[i] = ffi_unmarshal_struct(
+                vm, ffi_struct_lookup(vm, field->type->struct_name),
+                buffer + offsets[i]);
+        } else {
+            value.struct_fields[i] =
+                ffi_read_scalar(buffer + offsets[i],
+                                field->type->kind);
+        }
+    }
+    return value;
+}
+
+#if defined(__aarch64__)
+/* Flattened float leaves: count and kind when every leaf is
+   the same float kind, else 0. */
+static size_t ffi_float_leaves(FreyaVm *vm,
+                               const FreyaStructDecl *decl,
+                               FreyaTypeKind *kind) {
+    size_t total = 0;
+    size_t i;
+    for (i = 0; i < decl->fields.count; i++) {
+        const FreyaStructField *field =
+            (const FreyaStructField *)freya_vec_get(&decl->fields, i);
+        if (field->type->kind == FREYA_TYPE_STRUCT) {
+            size_t nested = ffi_float_leaves(
+                vm, ffi_struct_lookup(vm, field->type->struct_name),
+                kind);
+            if (nested == 0) {
+                return 0;
+            }
+            total += nested;
+        } else if (field->type->kind == FREYA_TYPE_FLOAT ||
+                   field->type->kind == FREYA_TYPE_F32) {
+            if (*kind == FREYA_TYPE_VOID) {
+                *kind = field->type->kind;
+            } else if (*kind != field->type->kind) {
+                return 0;
+            }
+            total++;
+        } else {
+            return 0;
+        }
+    }
+    return total;
+}
+
+#endif
+
+#if !defined(_WIN32) && !defined(__aarch64__)
+/* SysV eightbyte class: D only when every leaf overlapping
+   the eightbyte is float-class. */
+static int ffi_eightbyte_float(FreyaVm *vm,
+                               const FreyaStructDecl *decl,
+                               size_t base, size_t chunk) {
+    size_t offsets[32];
+    size_t i;
+    int saw = 0;
+    freya_c_struct_layout(decl, ffi_struct_lookup, vm, NULL, offsets,
+                          0);
+    for (i = 0; i < decl->fields.count; i++) {
+        const FreyaStructField *field =
+            (const FreyaStructField *)freya_vec_get(&decl->fields, i);
+        size_t start = base + offsets[i];
+        size_t size = field->type->kind == FREYA_TYPE_STRUCT
+                          ? freya_c_struct_layout(
+                                ffi_struct_lookup(
+                                    vm, field->type->struct_name),
+                                ffi_struct_lookup, vm, NULL, NULL, 0)
+                          : freya_c_scalar_size(field->type->kind);
+        if (start + size <= chunk * 8 || start >= chunk * 8 + 8) {
+            continue;
+        }
+        saw = 1;
+        if (field->type->kind == FREYA_TYPE_STRUCT) {
+            if (!ffi_eightbyte_float(
+                    vm,
+                    ffi_struct_lookup(vm, field->type->struct_name),
+                    start, chunk)) {
+                return 0;
+            }
+        } else if (field->type->kind != FREYA_TYPE_FLOAT &&
+                   field->type->kind != FREYA_TYPE_F32) {
+            return 0;
+        }
+    }
+    return saw;
+}
+#endif
+
+/* Slot classes for one struct argument or result. Returns the
+   slot count, or 0 for the Win64 by-pointer form. */
+static size_t ffi_struct_slots(FreyaVm *vm,
+                               const FreyaStructDecl *decl,
+                               char *classes) {
+    size_t size = freya_c_struct_layout(decl, ffi_struct_lookup, vm,
+                                        NULL, NULL, 0);
+#if defined(_WIN32)
+    (void)vm;
+    if (size == 1 || size == 2 || size == 4 || size == 8) {
+        classes[0] = 'I';
+        return 1;
+    }
+    return 0;
+#elif defined(__aarch64__)
+    {
+        FreyaTypeKind kind = FREYA_TYPE_VOID;
+        size_t leaves = ffi_float_leaves(vm, decl, &kind);
+        size_t i;
+        if (leaves >= 1 && leaves <= 4) {
+            for (i = 0; i < leaves; i++) {
+                classes[i] = 'D';
+            }
+            return leaves;
+        }
+        classes[0] = 'I';
+        if (size > 8) {
+            classes[1] = 'I';
+            return 2;
+        }
+        return 1;
+    }
+#else
+    classes[0] = ffi_eightbyte_float(vm, decl, 0, 0) ? 'D' : 'I';
+    if (size > 8) {
+        classes[1] = ffi_eightbyte_float(vm, decl, 0, 1) ? 'D' : 'I';
+        return 2;
+    }
+    return 1;
+#endif
+}
+
 void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
                           FreyaSpan span) {
     const FreyaCompiledFunction *function = &vm->program->functions[index];
     const FreyaFunction *decl = function->decl;
     FreyaValue args[12];
-    FreyaFfiSlot slots[12];
-    FreyaFfiSlot result;
-    char pattern[13];
+    FreyaFfiSlot slots[16];
+    FreyaFfiSlot result_slots[4];
+    unsigned char struct_buffers[12][16];
+    unsigned char return_buffer[16];
+    const FreyaStructDecl *return_decl = NULL;
+    size_t slot_count = 0;
+    size_t fixed_slots;
+    int sret = 0;
+    char pattern[17];
     char return_class;
     void *handle;
     void *address;
@@ -379,7 +670,23 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
     }
     vm->stack_count -= argc;
     memset(slots, 0, sizeof slots);
-    memset(&result, 0, sizeof result);
+    memset(result_slots, 0, sizeof result_slots);
+    memset(struct_buffers, 0, sizeof struct_buffers);
+    memset(return_buffer, 0, sizeof return_buffer);
+    if (decl->return_type->kind == FREYA_TYPE_STRUCT) {
+        char classes[4];
+        return_decl = ffi_struct_lookup(
+            vm, decl->return_type->struct_name);
+        if (return_decl != NULL &&
+            ffi_struct_slots(vm, return_decl, classes) == 0) {
+            /* Win64 large struct return: hidden pointer first. */
+            sret = 1;
+            pattern[slot_count] = 'I';
+            slots[slot_count].i =
+                (int64_t)(uintptr_t)return_buffer;
+            slot_count++;
+        }
+    }
 
     if (!freya_vm_has_capability(vm, FREYA_CAP_FFI, span,
                                  "FFI extern call")) {
@@ -407,42 +714,42 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             param != NULL ? param->type->kind : args[i].kind;
         switch (kind) {
         case FREYA_TYPE_INT:
-            pattern[i] = 'I';
-            slots[i].i = args[i].int_value;
+            pattern[slot_count] = 'I';
+            slots[slot_count].i = args[i].int_value;
             break;
         case FREYA_TYPE_I32:
-            pattern[i] = 'I';
-            slots[i].i = (int32_t)args[i].int_value;
+            pattern[slot_count] = 'I';
+            slots[slot_count].i = (int32_t)args[i].int_value;
             break;
         case FREYA_TYPE_U32:
-            pattern[i] = 'I';
-            slots[i].i = (int64_t)(uint32_t)args[i].int_value;
+            pattern[slot_count] = 'I';
+            slots[slot_count].i = (int64_t)(uint32_t)args[i].int_value;
             break;
         case FREYA_TYPE_U64:
-            pattern[i] = 'I';
-            slots[i].i = (int64_t)args[i].uint_value;
+            pattern[slot_count] = 'I';
+            slots[slot_count].i = (int64_t)args[i].uint_value;
             break;
         case FREYA_TYPE_BOOL:
-            pattern[i] = 'I';
-            slots[i].i = args[i].bool_value ? 1 : 0;
+            pattern[slot_count] = 'I';
+            slots[slot_count].i = args[i].bool_value ? 1 : 0;
             break;
         case FREYA_TYPE_CHAR:
-            pattern[i] = 'I';
-            slots[i].i = (int64_t)(uint32_t)args[i].int_value;
+            pattern[slot_count] = 'I';
+            slots[slot_count].i = (int64_t)(uint32_t)args[i].int_value;
             break;
         case FREYA_TYPE_FLOAT:
-            pattern[i] = 'D';
-            slots[i].d = args[i].float_value;
+            pattern[slot_count] = 'D';
+            slots[slot_count].d = args[i].float_value;
             break;
         case FREYA_TYPE_F32: {
             float value = (float)args[i].float_value;
-            pattern[i] = 'D';
-            slots[i].d = 0;
-            memcpy(&slots[i].f, &value, sizeof value);
+            pattern[slot_count] = 'D';
+            slots[slot_count].d = 0;
+            memcpy(&slots[slot_count].f, &value, sizeof value);
             break;
         }
         case FREYA_TYPE_STRING:
-            pattern[i] = 'I';
+            pattern[slot_count] = 'I';
             if (memchr(args[i].string->data, '\0',
                        args[i].string->length) != NULL) {
                 freya_vm_runtime_error(
@@ -451,17 +758,17 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
                     "cannot cross as a C string");
                 failed = 1;
             } else {
-                slots[i].i = (int64_t)(uintptr_t)args[i].string->data;
+                slots[slot_count].i = (int64_t)(uintptr_t)args[i].string->data;
             }
             break;
         case FREYA_TYPE_PTR:
-            pattern[i] = 'I';
-            slots[i].i =
+            pattern[slot_count] = 'I';
+            slots[slot_count].i =
                 (int64_t)(uintptr_t)freya_value_as_ptr(args[i]);
             break;
         case FREYA_TYPE_FUNCTION: {
             size_t slot_index;
-            pattern[i] = 'I';
+            pattern[slot_count] = 'I';
             for (slot_index = 0; slot_index < FREYA_FFI_CALLBACK_SLOTS;
                  slot_index++) {
                 if (!callback_slots[slot_index].in_use) {
@@ -484,9 +791,39 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             callback_slots[slot_index].has_error = 0;
             callback_slots[slot_index].string_result = NULL;
             callback_slots_used[callback_count++] = slot_index;
-            slots[i].i =
+            slots[slot_count].i =
                 (int64_t)(uintptr_t)callback_trampolines[slot_index];
             break;
+        }
+        case FREYA_TYPE_STRUCT: {
+            const FreyaStructDecl *struct_decl =
+                ffi_struct_lookup(vm, param->type->struct_name);
+            char classes[4];
+            size_t count;
+            size_t k;
+            if (struct_decl == NULL) {
+                freya_vm_runtime_error(
+                    vm, span, "FFI: unknown repr(c) struct");
+                failed = 1;
+                break;
+            }
+            ffi_marshal_struct(vm, struct_decl, args[i],
+                               struct_buffers[i]);
+            count = ffi_struct_slots(vm, struct_decl, classes);
+            if (count == 0) {
+                pattern[slot_count] = 'I';
+                slots[slot_count].i =
+                    (int64_t)(uintptr_t)struct_buffers[i];
+                slot_count++;
+            } else {
+                for (k = 0; k < count; k++) {
+                    pattern[slot_count] = classes[k];
+                    memcpy(&slots[slot_count],
+                           struct_buffers[i] + k * 8, 8);
+                    slot_count++;
+                }
+            }
+            continue;
         }
         default:
             freya_vm_runtime_error(vm, span,
@@ -494,8 +831,10 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             failed = 1;
             break;
         }
+        slot_count++;
     }
-    pattern[argc] = '\0';
+    pattern[slot_count] = '\0';
+    fixed_slots = slot_count - (argc - decl->params.count);
     switch (decl->return_type->kind) {
     case FREYA_TYPE_FLOAT:
     case FREYA_TYPE_F32:
@@ -504,16 +843,37 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
     case FREYA_TYPE_VOID:
         return_class = 'V';
         break;
+    case FREYA_TYPE_STRUCT: {
+        char classes[4];
+        size_t count = return_decl == NULL
+                           ? 0
+                           : ffi_struct_slots(vm, return_decl,
+                                              classes);
+        if (sret) {
+            return_class = 'V';
+        } else if (count == 1) {
+            return_class = classes[0];
+        } else if (count == 2) {
+            return_class = classes[0] == 'I'
+                               ? (classes[1] == 'I' ? 'P' : 'Q')
+                               : (classes[1] == 'I' ? 'R' : 'S');
+        } else if (count == 3) {
+            return_class = 'T';
+        } else {
+            return_class = 'U';
+        }
+        break;
+    }
     default:
         return_class = 'I';
         break;
     }
 
     if (!failed &&
-        !ffi_dispatch(address, pattern, argc,
-                      (int)decl->params.count,
+        !ffi_dispatch(address, pattern, slot_count,
+                      (int)fixed_slots,
                       decl->is_extern_variadic, return_class, slots,
-                      &result)) {
+                      result_slots)) {
         freya_vm_runtime_error(vm, span,
                                "FFI: unsupported signature pattern");
         failed = 1;
@@ -545,31 +905,31 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
         freya_vm_push(vm, freya_value_void());
         break;
     case FREYA_TYPE_INT:
-        freya_vm_push(vm, freya_value_int(result.i));
+        freya_vm_push(vm, freya_value_int(result_slots[0].i));
         break;
     case FREYA_TYPE_I32:
-        freya_vm_push(vm, freya_value_sized_int(FREYA_TYPE_I32, (int32_t)result.i));
+        freya_vm_push(vm, freya_value_sized_int(FREYA_TYPE_I32, (int32_t)result_slots[0].i));
         break;
     case FREYA_TYPE_U32:
-        freya_vm_push(vm, freya_value_sized_int(FREYA_TYPE_U32, (int64_t)(uint32_t)result.i));
+        freya_vm_push(vm, freya_value_sized_int(FREYA_TYPE_U32, (int64_t)(uint32_t)result_slots[0].i));
         break;
     case FREYA_TYPE_U64:
-        freya_vm_push(vm, freya_value_u64((uint64_t)result.i));
+        freya_vm_push(vm, freya_value_u64((uint64_t)result_slots[0].i));
         break;
     case FREYA_TYPE_BOOL:
-        freya_vm_push(vm, freya_value_bool(result.i != 0));
+        freya_vm_push(vm, freya_value_bool(result_slots[0].i != 0));
         break;
     case FREYA_TYPE_CHAR:
-        freya_vm_push(vm, freya_value_char((uint32_t)result.i));
+        freya_vm_push(vm, freya_value_char((uint32_t)result_slots[0].i));
         break;
     case FREYA_TYPE_FLOAT:
-        freya_vm_push(vm, freya_value_float(result.d));
+        freya_vm_push(vm, freya_value_float(result_slots[0].d));
         break;
     case FREYA_TYPE_F32:
-        freya_vm_push(vm, freya_value_f32(result.f));
+        freya_vm_push(vm, freya_value_f32(result_slots[0].f));
         break;
     case FREYA_TYPE_STRING: {
-        const char *text = (const char *)(uintptr_t)result.i;
+        const char *text = (const char *)(uintptr_t)result_slots[0].i;
         if (text == NULL) {
             freya_vm_runtime_error(
                 vm, span, "FFI: C function returned a null string");
@@ -582,8 +942,24 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
     }
     case FREYA_TYPE_PTR:
         freya_vm_push(vm,
-                      freya_value_ptr((void *)(uintptr_t)result.i));
+                      freya_value_ptr((void *)(uintptr_t)result_slots[0].i));
         break;
+    case FREYA_TYPE_STRUCT: {
+        if (!sret) {
+            char classes[4];
+            size_t count =
+                ffi_struct_slots(vm, return_decl, classes);
+            size_t k;
+            memset(return_buffer, 0, sizeof return_buffer);
+            for (k = 0; k < count; k++) {
+                memcpy(return_buffer + k * 8, &result_slots[k], 8);
+            }
+        }
+        freya_vm_push(
+            vm, ffi_unmarshal_struct(vm, return_decl,
+                                     return_buffer));
+        break;
+    }
     default:
         freya_vm_push(vm, freya_value_void());
         break;
