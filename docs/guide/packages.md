@@ -1,0 +1,55 @@
+# Packages
+
+A package is a directory with a `freya.toml` manifest:
+
+```toml
+[package]
+name = "app"
+version = "0.1.0"
+
+[dependencies]
+greeter = { path = "../greeter" }
+helper = { git = "https://example.com/helper.git", tag = "v1.0.0" }
+json = "^1.2.0"
+```
+
+`freya pkg init [name]` creates the manifest.
+`freya pkg add <name> [--path <dir> | --git <url> | <constraint>]`
+records a dependency and installs it.
+`freya pkg install` (also `vendor` and `update`) resolves
+every dependency transitively, copies each package into
+`vendor/<name>/`, and writes `freya.lock` with the exact
+resolved version and source of each package. Commit both
+`freya.toml` and `freya.lock`; `vendor/` is reproducible
+from them and may be committed or regenerated.
+
+Import a vendored package by its package name:
+
+```text
+import "greeter/lib.frey" as g
+```
+
+The loader searches `vendor/` beside the importing file and
+each ancestor directory, so nested modules resolve the same
+package.
+
+Version constraints are exact (`"1.2.0"`), caret (`"^1.2.0"`,
+same major), tilde (`"~1.2.0"`, same major and minor),
+minimum (`">=1.2.0"`), or `"*"` for any version. Resolution
+picks the highest version satisfying every constraint in the
+graph and reports a conflict when none does.
+
+Registry dependencies resolve against `$FREYA_REGISTRY`, a
+directory laid out as `<name>/<version>/` containing the
+package. The hosted registry protocol mirrors this layout
+over HTTPS: `GET /<name>/index.json` lists versions with
+their checksums, and `GET /<name>/<version>.tar.gz` serves
+the package archive whose SHA-256 the index names. A hosted
+registry is infrastructure the project operates separately;
+the client resolution, lockfile, and vendoring above are the
+same either way.
+
+---
+
+Previous: [Modules and the standard library](modules-and-stdlib.md) |
+Next: [Macros](macros.md)

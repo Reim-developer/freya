@@ -27,6 +27,10 @@ char *freya_format_source(FreyaArena *arena, const char *source,
    file is not formatted, naming each such file on out. */
 int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err);
 
+/* freya pkg <init|add|install|vendor>: manifest freya.toml,
+   lockfile freya.lock, dependencies vendored into vendor/. */
+int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err);
+
 /* freya repl: an interactive session reading Freya from in and
    writing results to out. Declarations and bindings persist
    across inputs; a bare expression prints its value. Multiline

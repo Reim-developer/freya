@@ -679,6 +679,48 @@ static int load_module(Loader *loader, const char *path,
         } else {
             resolved_path =
                 resolve_import_path(loader, path, import->path);
+            if (!file_exists(resolved_path)) {
+                /* Vendored dependency: search vendor/ beside
+                   each ancestor directory of the importer, so
+                   import "greeter/lib.frey" finds
+                   vendor/greeter/lib.frey at the package
+                   root. */
+                const char *dir = path;
+                if (find_last_separator(dir) == NULL) {
+                    const char *candidate =
+                        join_path(loader, "vendor", import->path);
+                    if (file_exists(candidate)) {
+                        resolved_path = candidate;
+                    }
+                }
+                for (;;) {
+                    const char *slash = find_last_separator(dir);
+                    const char *candidate;
+                    char *vendor_base;
+                    if (slash == NULL) {
+                        break;
+                    }
+                    vendor_base = (char *)freya_arena_alloc(
+                        loader->arena,
+                        (size_t)(slash - dir) + 8);
+                    memcpy(vendor_base, dir,
+                           (size_t)(slash - dir));
+                    memcpy(vendor_base + (slash - dir), "/vendor",
+                           8);
+                    candidate = join_path(loader, vendor_base,
+                                          import->path);
+                    if (file_exists(candidate)) {
+                        resolved_path = candidate;
+                        break;
+                    }
+                    if (slash == dir) {
+                        break;
+                    }
+                    dir = freya_arena_strndup(
+                        loader->arena, dir,
+                        (size_t)(slash - dir));
+                }
+            }
         }
         if (!load_module(loader, resolved_path, import->alias,
                          import->span, path, &target)) {

@@ -16,6 +16,7 @@
 - [FFI and embedding](guide/ffi-and-embedding.md)
 - [Errors and testing](guide/errors-and-testing.md)
 - [Modules and the standard library](guide/modules-and-stdlib.md)
+- [Packages](guide/packages.md)
 
 # Language reference
 
