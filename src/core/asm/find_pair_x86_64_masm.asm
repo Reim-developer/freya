@@ -47,23 +47,23 @@ pair_loop32:
 	pcmpeqb	xmm0, xmm2
 	pcmpeqb	xmm1, xmm3
 	pand	xmm0, xmm1
-	pmovmskb eax, xmm0
-	test	eax, eax
+	pmovmskb r9d, xmm0
+	test	r9d, r9d
 	jnz	pair_hit16
 	movdqu	xmm0, xmmword ptr [rcx+r11+16]
 	movdqu	xmm1, xmmword ptr [rax+r11+16]
 	pcmpeqb	xmm0, xmm2
 	pcmpeqb	xmm1, xmm3
 	pand	xmm0, xmm1
-	pmovmskb eax, xmm0
-	test	eax, eax
+	pmovmskb r9d, xmm0
+	test	r9d, r9d
 	jnz	pair_hit32
 	add	r11, 32
 	jmp	pair_loop32
 pair_hit32:
 	add	r11, 16
 pair_hit16:
-	bsf	eax, eax
+	bsf	eax, r9d
 	add	rax, r11
 	ret
 pair_scalar:
