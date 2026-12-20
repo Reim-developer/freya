@@ -44,7 +44,11 @@ typedef int TestSocket;
 #pragma warning(pop)
 #endif
 
-void setUp(void) {}
+void setUp(void) {
+    static int test_number;
+    fprintf(stderr, "https test %d\n", ++test_number);
+    fflush(stderr);
+}
 void tearDown(void) {}
 
 /* Local HTTP/HTTPS servers on 127.0.0.1 with an ephemeral port.

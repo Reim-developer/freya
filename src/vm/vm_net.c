@@ -170,6 +170,10 @@ int freya_net_resolve(const char *host, unsigned char addr[16],
         *error_out = "cannot resolve host";
         return 0;
     }
+    /* One address crosses to the SOCKS proxy, so there is no
+       happy-eyeballs fallback if it refuses: prefer IPv4,
+       which dual-stack services almost always listen on,
+       over an IPv6 address that may not be served. */
     for (at = addresses; at != NULL; at = at->ai_next) {
         if (at->ai_family == AF_INET) {
             const struct sockaddr_in *in =
@@ -179,6 +183,8 @@ int freya_net_resolve(const char *host, unsigned char addr[16],
             freeaddrinfo(addresses);
             return 1;
         }
+    }
+    for (at = addresses; at != NULL; at = at->ai_next) {
         if (at->ai_family == AF_INET6) {
             const struct sockaddr_in6 *in6 =
                 (const struct sockaddr_in6 *)at->ai_addr;
