@@ -54,19 +54,27 @@ array cannot touch the sender's copy. Data races on Freya
 values are therefore impossible by construction; there is no
 shared mutable state to lock.
 
-Two things do cross by reference, deliberately:
+Three things cross by reference, deliberately:
 
 - A `Channel<T>` value is a handle to a synchronized queue;
   copying it (including into a spawned closure) shares the same
   channel. Channels are the communication mechanism.
+- A `JoinHandle<T>` is a handle to synchronized join state, so
+  it can be sent to another thread and joined there. A second
+  `join()` still reports `Err("join handle was already
+  joined")`, and dropping every handle detaches the worker.
 - A `ptr` crosses as a raw address. That is an FFI value; using
   it from two threads is the program's responsibility, inside
   `unsafe`, exactly as in C.
 
-`Future`, `Task`, `JoinHandle`, and iterator values cannot
-cross: sending one is a runtime error naming the kind. Futures
-belong to one thread's event loop; spawn a thread and use a
-channel when work must move.
+`Future`, `Task`, iterator, and `Callback` values cannot
+cross: they name suspended execution (or a native trampoline)
+in one heap. The checker rejects them statically wherever the
+type is known - a channel element type, a channel send, a
+thread return type - and a value hidden behind a dynamic type
+is a runtime error naming the kind. Futures belong to one
+thread's event loop; spawn a thread and use a channel when
+work must move.
 
 ## Channels
 
