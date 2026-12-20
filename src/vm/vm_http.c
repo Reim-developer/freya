@@ -650,9 +650,13 @@ static int open_connection(const FreyaHttpRequest *request,
         /* TLS to the proxy itself, verified against the
            proxy host. ca_pem, when given, is the trust root
            for every TLS layer of the request. */
-        conn->tls = freya_http_tls_connect(conn, proxy->proxy.host,
-                                           request->ca_pem,
-                                           error_out);
+        {
+            static const char *proxy_alpn[] = {"http/1.1",
+                                                     NULL};
+            conn->tls = freya_http_tls_connect(
+                conn, proxy->proxy.host, request->ca_pem,
+                proxy_alpn, NULL, NULL, error_out);
+        }
         if (conn->tls == NULL) {
             freya_http_conn_close(conn);
             return 0;
@@ -928,6 +932,12 @@ static void fetch_once(const FreyaHttpRequest *request,
     char *auth_value = NULL;
     int digest_attempts = 0;
     memset(hop, 0, sizeof *hop);
+    if (request->client_cert_pem != NULL &&
+        request->client_cert_pem[0] != '\0' && !url->is_https) {
+        hop->result.error = freya_http_dup_error(
+            "a client certificate requires an https:// URL");
+        return;
+    }
     if (!freya_http_choose_proxy(request, url, &proxy, &error)) {
         hop->result.error = freya_http_dup_error(error);
         return;
@@ -970,9 +980,22 @@ static void fetch_once(const FreyaHttpRequest *request,
                 break;
             }
             if (url->is_https) {
+                static const char *alpn_auto[] = {
+                    "h2", "http/1.1", NULL};
+                static const char *alpn_11[] = {"http/1.1",
+                                                      NULL};
+                static const char *alpn_2[] = {"h2", NULL};
+                const char **alpn =
+                    request->http_version == FREYA_HTTP_VERSION_11
+                        ? alpn_11
+                        : request->http_version ==
+                                  FREYA_HTTP_VERSION_2
+                              ? alpn_2
+                              : alpn_auto;
                 origin_tls = freya_http_tls_connect(
-                    &conn, url->host, request->ca_pem,
-                    &hop->result.error);
+                    &conn, url->host, request->ca_pem, alpn,
+                    request->client_cert_pem,
+                    request->client_key_pem, &hop->result.error);
                 if (origin_tls == NULL) {
                     free(request_text);
                     freya_http_conn_close(&conn);

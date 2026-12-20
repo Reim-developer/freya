@@ -263,12 +263,22 @@ void freya_http_conn_close(Conn *conn);
 /* TLS handshake over conn with mandatory verification
    against host (SNI and hostname check share the name),
    trusting ca_pem when non-empty and the system roots
-   otherwise. Returns the session, or NULL with a malloc'd
-   message in *error_out. The session borrows conn; free it
-   before closing conn. */
+   otherwise. alpn is the NULL-terminated protocol list to
+   offer. client_cert_pem and client_key_pem, when both
+   non-empty, present a client certificate for mTLS; they
+   are passed only for origin TLS, never for a proxy, so
+   the credential cannot leak to an intermediary. Returns
+   the session, or NULL with a malloc'd message in
+   *error_out. The session borrows conn; free it before
+   closing conn. */
 FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
                                      const char *ca_pem,
+                                     const char **alpn,
+                                     const char *client_cert_pem,
+                                     const char *client_key_pem,
                                      char **error_out);
+/* Negotiated ALPN protocol, or NULL when none was chosen. */
+const char *freya_http_tls_alpn(FreyaHttpTls *tls);
 int freya_http_tls_send_all(FreyaHttpTls *tls, const char *data,
                             size_t length);
 int freya_http_tls_recv(FreyaHttpTls *tls, char *data,

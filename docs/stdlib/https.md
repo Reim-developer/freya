@@ -64,6 +64,14 @@ is still verified against the origin host, never the proxy; an
 proxy host. A verification failure is `Err` with the mbedTLS
 verify detail in the message.
 
+Mutual TLS is explicit: `client_cert_pem` and
+`client_key_pem` present a client certificate to the origin.
+Both must be given together, a malformed certificate or key
+is `Err`, and naming a client certificate for a plain
+`http://` hop is `Err` rather than silently ignoring it. The
+certificate is presented only to the origin, never to a
+proxy, so the credential cannot leak to an intermediary.
+
 ## Request and response semantics
 
 - URLs must start with `http://` or `https://`; the scheme
