@@ -50,13 +50,210 @@ static size_t grown_capacity(size_t current, size_t needed) {
     return capacity;
 }
 
-static void runtime_free(void *ptr) {
-    live_objects--;
-    free(ptr);
+/* Allocation pooling for the small, short-lived heap objects a
+   churn loop creates and drops every iteration: enum payload
+   slots, struct and tuple field arrays, array-like objects
+   (arrays, maps, sets, iterator and generator state, cells,
+   closures, dyn values), and small strings. Freed storage goes
+   to a bounded free list per size class and is reused by the
+   next allocation of that class instead of returning to malloc;
+   storage above the largest class, and overflow beyond a free
+   list's bound, goes through malloc/free exactly as before.
+   Retained memory is bounded by the class tables below: at most
+   64 slot arrays of at most 16 values, 32 array objects of at
+   most 64 slots, and 64 strings of at most 128 bytes per class.
+   Pooling is single-threaded like the rest of the runtime.
+
+   Invariants every pool entry satisfies:
+   - It holds no owned references. Elements and fields are
+     released by the caller before pooling; stale slot copies
+     may remain in the memory but are never read, and reuse
+     memsets or overwrites every slot before it can be observed.
+   - Header state is reinitialized on reuse: refcount, length,
+     capacity, and the GC fields (color black, not buffered, no
+     trial count). A pooled array is never in the collector's
+     possible-roots buffer: the release path removes it first,
+     and a collected white array was removed when the collector
+     took its snapshot. No allocation runs inside a collection,
+     so a pooled object is never handed out while the collector
+     still walks the subgraph it came from.
+   - live_objects counts only live objects: pooling decrements
+     it and reuse increments it, so it returns to baseline when
+     a program drops everything, pooled or not.
+     total_allocations counts object allocations including pool
+     reuse, so it measures allocation events, not malloc calls.
+   One tradeoff is explicit: pooled storage is not returned to
+   the allocator, so AddressSanitizer cannot poison it between
+   owners. A use-after-release of a pooled object reads stale
+   or reused contents instead of faulting under ASan; the
+   ownership discipline and the live-object accounting are the
+   guards, exactly as for the recycled JIT frame buffers. */
+
+#define FREYA_POOL_SLOT_CLASSES 8
+#define FREYA_POOL_SLOT_BOUND 64
+static const size_t pool_slot_sizes[FREYA_POOL_SLOT_CLASSES] = {
+    1, 2, 3, 4, 6, 8, 12, 16
+};
+static FreyaValue *pool_slots[FREYA_POOL_SLOT_CLASSES]
+                             [FREYA_POOL_SLOT_BOUND];
+static size_t pool_slot_counts[FREYA_POOL_SLOT_CLASSES];
+
+#define FREYA_POOL_ARRAY_CLASSES 5
+#define FREYA_POOL_ARRAY_BOUND 32
+static const size_t pool_array_sizes[FREYA_POOL_ARRAY_CLASSES] = {
+    4, 8, 16, 32, 64
+};
+static FreyaArray *pool_arrays[FREYA_POOL_ARRAY_CLASSES]
+                              [FREYA_POOL_ARRAY_BOUND];
+static size_t pool_array_counts[FREYA_POOL_ARRAY_CLASSES];
+
+#define FREYA_POOL_STRING_CLASSES 4
+#define FREYA_POOL_STRING_BOUND 64
+static const size_t pool_string_sizes[FREYA_POOL_STRING_CLASSES] = {
+    16, 32, 64, 128
+};
+static FreyaString *pool_strings[FREYA_POOL_STRING_CLASSES]
+                                [FREYA_POOL_STRING_BOUND];
+static size_t pool_string_counts[FREYA_POOL_STRING_CLASSES];
+
+/* Index of the smallest class that holds count, or -1 above the
+   largest class. */
+static int pool_class(const size_t *sizes, size_t classes, size_t count) {
+    size_t i;
+    for (i = 0; i < classes; i++) {
+        if (count <= sizes[i]) {
+            return (int)i;
+        }
+    }
+    return -1;
 }
 
-void freya_runtime_free_object(void *ptr) {
-    runtime_free(ptr);
+/* Index of the class exactly equal to size, or -1. Freed storage
+   pools only under its exact class, so a grown object whose
+   capacity landed between classes returns to free. */
+static int pool_exact_class(const size_t *sizes, size_t classes,
+                            size_t size) {
+    size_t i;
+    for (i = 0; i < classes; i++) {
+        if (size == sizes[i]) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+/* Slot storage for count values (enum payload, struct fields,
+   tuple fields), uninitialized; the caller memsets or fills
+   every slot. */
+static FreyaValue *pool_alloc_slots(size_t count) {
+    int class_index = pool_class(pool_slot_sizes,
+                                 FREYA_POOL_SLOT_CLASSES, count);
+    if (class_index >= 0 && pool_slot_counts[class_index] > 0) {
+        live_objects++;
+        total_allocations++;
+        return pool_slots[class_index]
+                         [--pool_slot_counts[class_index]];
+    }
+    if (class_index >= 0) {
+        return (FreyaValue *)runtime_xmalloc(
+            pool_slot_sizes[class_index] * sizeof(FreyaValue));
+    }
+    return (FreyaValue *)runtime_xmalloc(
+        (count == 0 ? 1 : count) * sizeof(FreyaValue));
+}
+
+void freya_runtime_pool_slots(void *ptr, size_t count) {
+    int class_index = pool_class(pool_slot_sizes,
+                                 FREYA_POOL_SLOT_CLASSES, count);
+    live_objects--;
+    if (class_index >= 0 &&
+        pool_slot_counts[class_index] < FREYA_POOL_SLOT_BOUND) {
+        pool_slots[class_index][pool_slot_counts[class_index]++] =
+            (FreyaValue *)ptr;
+    } else {
+        free(ptr);
+    }
+}
+
+static FreyaArray *pool_alloc_array(size_t capacity,
+                                    size_t *capacity_out) {
+    int class_index = pool_class(pool_array_sizes,
+                                 FREYA_POOL_ARRAY_CLASSES, capacity);
+    if (class_index >= 0 && pool_array_counts[class_index] > 0) {
+        live_objects++;
+        total_allocations++;
+        *capacity_out = pool_array_sizes[class_index];
+        return pool_arrays[class_index]
+                          [--pool_array_counts[class_index]];
+    }
+    if (class_index >= 0) {
+        *capacity_out = pool_array_sizes[class_index];
+        return (FreyaArray *)runtime_xmalloc(
+            sizeof(FreyaArray) +
+            pool_array_sizes[class_index] * sizeof(FreyaValue));
+    }
+    *capacity_out = capacity;
+    return (FreyaArray *)runtime_xmalloc(
+        sizeof(FreyaArray) + capacity * sizeof(FreyaValue));
+}
+
+void freya_runtime_pool_array(FreyaArray *array) {
+    int class_index = pool_exact_class(pool_array_sizes,
+                                       FREYA_POOL_ARRAY_CLASSES,
+                                       array->capacity);
+    live_objects--;
+    if (class_index >= 0 &&
+        pool_array_counts[class_index] < FREYA_POOL_ARRAY_BOUND) {
+        /* Reset the header so no stale GC or length state can be
+           observed if the pool is ever inspected; reuse rewrites
+           every field regardless. */
+        array->refcount = 0;
+        array->length = 0;
+        array->gc_trial = 0;
+        array->gc_color = FREYA_GC_BLACK;
+        array->gc_buffered = 0;
+        pool_arrays[class_index][pool_array_counts[class_index]++] =
+            array;
+    } else {
+        free(array);
+    }
+}
+
+static FreyaString *pool_alloc_string(size_t length,
+                                      size_t *capacity_out) {
+    int class_index = pool_class(pool_string_sizes,
+                                 FREYA_POOL_STRING_CLASSES, length);
+    if (class_index >= 0 && pool_string_counts[class_index] > 0) {
+        live_objects++;
+        total_allocations++;
+        *capacity_out = pool_string_sizes[class_index];
+        return pool_strings[class_index]
+                           [--pool_string_counts[class_index]];
+    }
+    if (class_index >= 0) {
+        *capacity_out = pool_string_sizes[class_index];
+        return (FreyaString *)runtime_xmalloc(
+            sizeof(FreyaString) + pool_string_sizes[class_index] + 1);
+    }
+    *capacity_out = length;
+    return (FreyaString *)runtime_xmalloc(sizeof(FreyaString) +
+                                          length + 1);
+}
+
+static void pool_free_string(FreyaString *string) {
+    int class_index = pool_exact_class(pool_string_sizes,
+                                       FREYA_POOL_STRING_CLASSES,
+                                       string->capacity);
+    live_objects--;
+    if (class_index >= 0 &&
+        pool_string_counts[class_index] < FREYA_POOL_STRING_BOUND) {
+        string->refcount = 0;
+        string->length = 0;
+        pool_strings[class_index][pool_string_counts[class_index]++] =
+            string;
+    } else {
+        free(string);
+    }
 }
 
 size_t freya_runtime_live_objects(void) {
@@ -69,11 +266,11 @@ size_t freya_runtime_total_allocations(void) {
 
 FreyaValue freya_value_string(const char *data, size_t length) {
     FreyaValue value = freya_value_void();
-    FreyaString *string =
-        (FreyaString *)runtime_xmalloc(sizeof *string + length + 1);
+    size_t capacity;
+    FreyaString *string = pool_alloc_string(length, &capacity);
     string->refcount = 1;
     string->length = length;
-    string->capacity = length;
+    string->capacity = capacity;
     memcpy(string->data, data, length);
     string->data[length] = '\0';
     value.kind = FREYA_TYPE_STRING;
@@ -86,11 +283,11 @@ FreyaValue freya_value_string_concat(const FreyaValue *left,
                                      const FreyaValue *right) {
     FreyaValue value = freya_value_void();
     size_t length = left->string->length + right->string->length;
-    FreyaString *string =
-        (FreyaString *)runtime_xmalloc(sizeof *string + length + 1);
+    size_t capacity;
+    FreyaString *string = pool_alloc_string(length, &capacity);
     string->refcount = 1;
     string->length = length;
-    string->capacity = length;
+    string->capacity = capacity;
     memcpy(string->data, left->string->data, left->string->length);
     memcpy(string->data + left->string->length, right->string->data,
            right->string->length);
@@ -108,8 +305,7 @@ FreyaValue freya_value_array_with_capacity(size_t length,
     if (capacity < length) {
         capacity = length;
     }
-    array = (FreyaArray *)runtime_xmalloc(
-        sizeof *array + capacity * sizeof(FreyaValue));
+    array = pool_alloc_array(capacity, &capacity);
     array->refcount = 1;
     array->length = length;
     array->capacity = capacity;
@@ -175,8 +371,7 @@ FreyaValue freya_value_struct(const FreyaStructDecl *decl) {
     FreyaValue value = freya_value_void();
     value.kind = FREYA_TYPE_STRUCT;
     value.struct_decl = decl;
-    value.struct_fields = (FreyaValue *)runtime_xmalloc(
-        decl->fields.count * sizeof(FreyaValue));
+    value.struct_fields = pool_alloc_slots(decl->fields.count);
     memset(value.struct_fields, 0,
            decl->fields.count * sizeof *value.struct_fields);
     freya_gc_on_allocation();
@@ -187,8 +382,7 @@ FreyaValue freya_value_tuple(size_t length) {
     FreyaValue value = freya_value_void();
     value.kind = FREYA_TYPE_TUPLE;
     value.tuple_length = length;
-    value.tuple_fields = (FreyaValue *)runtime_xmalloc(
-        (length == 0 ? 1 : length) * sizeof(FreyaValue));
+    value.tuple_fields = pool_alloc_slots(length);
     memset(value.tuple_fields, 0,
            length * sizeof *value.tuple_fields);
     freya_gc_on_allocation();
@@ -201,8 +395,7 @@ FreyaValue freya_value_enum(const FreyaEnumDecl *decl, size_t variant,
     value.kind = FREYA_TYPE_ENUM;
     value.enum_decl = decl;
     value.enum_variant = variant;
-    value.enum_payload =
-        (FreyaValue *)runtime_xmalloc(sizeof *value.enum_payload);
+    value.enum_payload = pool_alloc_slots(1);
     *value.enum_payload = payload;
     freya_gc_on_allocation();
     return value;
@@ -260,7 +453,7 @@ FreyaValue freya_value_retain_slow(FreyaValue value) {
 void freya_value_release_slow(FreyaValue value) {
     size_t i;
     if (value.kind == FREYA_TYPE_STRING) {
-        runtime_free(value.string);
+        pool_free_string(value.string);
         return;
     }
     if (value.kind == FREYA_TYPE_ARRAY ||
@@ -274,26 +467,28 @@ void freya_value_release_slow(FreyaValue value) {
         for (i = 0; i < value.array->length; i++) {
             freya_value_release(value.array->items[i]);
         }
-        runtime_free(value.array);
+        freya_runtime_pool_array(value.array);
         return;
     }
     if (value.kind == FREYA_TYPE_STRUCT) {
         for (i = 0; i < value.struct_decl->fields.count; i++) {
             freya_value_release(value.struct_fields[i]);
         }
-        runtime_free(value.struct_fields);
+        freya_runtime_pool_slots(value.struct_fields,
+                                 value.struct_decl->fields.count);
         return;
     }
     if (value.kind == FREYA_TYPE_TUPLE) {
         for (i = 0; i < value.tuple_length; i++) {
             freya_value_release(value.tuple_fields[i]);
         }
-        runtime_free(value.tuple_fields);
+        freya_runtime_pool_slots(value.tuple_fields,
+                                 value.tuple_length);
         return;
     }
     if (value.kind == FREYA_TYPE_ENUM) {
         freya_value_release(*value.enum_payload);
-        runtime_free(value.enum_payload);
+        freya_runtime_pool_slots(value.enum_payload, 1);
         return;
     }
 }

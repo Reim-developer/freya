@@ -259,14 +259,25 @@ static inline void freya_value_release(FreyaValue value) {
 }
 
 /* Test/diagnostic counters, never shown in program output: heap
-   objects (strings, arrays, struct field arrays, enum payload slots) alive,
-   and total heap objects allocated since process start. */
+   objects (strings, arrays, struct field arrays, enum payload
+   slots) alive, and total heap object allocations since process
+   start. Small dead objects are pooled for reuse (bounded free
+   lists per size class in value.c); pooled storage is not alive,
+   and reuse counts as an allocation, so both counters describe
+   objects, not malloc traffic. */
 size_t freya_runtime_live_objects(void);
 size_t freya_runtime_total_allocations(void);
 
-/* Frees one runtime heap object and updates the live counter. Used
-   by the cycle collector, which frees garbage directly instead of
-   through reference counts. */
-void freya_runtime_free_object(void *ptr);
+/* Returns dead heap storage to the allocation pools (or to free
+   above the largest pool class) and updates the live counter.
+   Used by the cycle collector, which reclaims garbage directly
+   instead of through reference counts. The caller has already
+   released every owned reference the storage held: pooled
+   storage holds no owned references and is fully reinitialized
+   on reuse. Slot storage is the field/payload array of a struct,
+   tuple, or enum with count values; array storage is a whole
+   array-like object whose capacity selects its pool class. */
+void freya_runtime_pool_slots(void *ptr, size_t count);
+void freya_runtime_pool_array(FreyaArray *array);
 
 #endif
