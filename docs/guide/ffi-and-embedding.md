@@ -209,16 +209,16 @@ pointer remains the program's responsibility.
 
 ## Embedding Freya in a C host
 
-The public header is `freya/freya.h`. A host creates a VM,
-registers native functions Freya code calls by name with
-declared scalar signatures, loads source, and calls functions.
+The public header is `<Freya.h>`. A host creates a VM,
+registers native functions Freya code calls by name, loads
+source, and calls functions.
 Every failure is a status value plus a message from
 `freya_embed_last_error`; the embedding layer never exits the
 process on a Freya error.
 
 ```c
 #include <stdio.h>
-#include "freya/freya.h"
+#include <Freya.h>
 
 static int host_add(void *userdata, const FreyaEmbedValue *args,
                     size_t argc, FreyaEmbedValue *result_out,
@@ -267,15 +267,24 @@ CI. The sandbox is explicit in `FreyaEmbedConfig`:
   disables the JIT for the run, so native loops cannot bypass
   the count. Exceeding it is an ordinary runtime error.
 - `memory_cap` bounds accounted live heap bytes. Exceeding it
-  poisons the VM, which must be destroyed and recreated,
-  because the heap may be mid-update when the cap fires.
+  unwinds the call and releases its heap; the VM stays usable
+  for the next call.
 
-Values crossing the boundary are scalars: void, int, float,
-bool, and string. A string result is owned by the VM and valid
-until the next call or destroy. `freya_embed_eval` evaluates
-one expression against the loaded program. A VM is used from
-one thread at a time; distinct VMs on distinct threads are
-independent.
+Values crossing the boundary are trees: void, int, float,
+bool, string, array, map, struct, and tuple. Constructors
+such as `freya_embed_array` and `freya_embed_struct` allocate
+an owned tree, released with `freya_embed_value_free`.
+Arguments are borrowed for the call, so the caller frees its
+own tree afterwards; results are owned by the caller. A
+native callback receives borrowed arguments and transfers
+ownership of its result tree to the VM. Scalar registration
+covers scalar signatures; `freya_embed_register_native_typed`
+takes a full signature such as
+`"fn(int[], Map<string, int>) -> Point"` for tree types.
+`freya_embed_eval` evaluates one expression against the
+loaded program, and `freya_embed_version` reports the library
+version. A VM is used from one thread at a time; distinct VMs
+on distinct threads are independent.
 
 ---
 
