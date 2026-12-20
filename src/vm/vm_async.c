@@ -60,7 +60,7 @@
  *   [5] result value, or error string when failed/cancelled
  *   [6] future being awaited, or void
  *   [7] primitive kind: 0 frame, 1 timer, 2 yield, 3 channel
- *       recv, 4 file read
+ *       recv, 4 file read, 5 channel send, 6 file write
  *   [8] primitive aux: deadline, channel, or path
  *   [9] enum index for primitive results
  *   [10] cancel requested flag
@@ -101,8 +101,99 @@ enum {
     PRIM_TIMER = 1,
     PRIM_YIELD = 2,
     PRIM_CHANNEL_RECV = 3,
-    PRIM_FILE_READ = 4
+    PRIM_FILE_READ = 4,
+    PRIM_CHANNEL_SEND = 5,
+    PRIM_FILE_WRITE = 6
 };
+
+/* Reactor: one process-wide condition. Readiness sources
+   (channel send/recv/close in vm_thread.c, file worker
+   completion below) broadcast here; block_on parks here with
+   the nearest timer deadline instead of polling. Spurious
+   wakeups across VMs are harmless: each loop rechecks its own
+   readiness before waiting again. There is no polling path:
+   a parked loop wakes on a signal or at its deadline. */
+#if defined(_WIN32)
+static SRWLOCK reactor_lock = SRWLOCK_INIT;
+static CONDITION_VARIABLE reactor_cond = CONDITION_VARIABLE_INIT;
+static uint64_t reactor_generation;
+void freya_vm_reactor_signal(void) {
+    AcquireSRWLockExclusive(&reactor_lock);
+    reactor_generation++;
+    WakeAllConditionVariable(&reactor_cond);
+    ReleaseSRWLockExclusive(&reactor_lock);
+}
+static uint64_t reactor_generation_now(void) {
+    uint64_t generation;
+    AcquireSRWLockExclusive(&reactor_lock);
+    generation = reactor_generation;
+    ReleaseSRWLockExclusive(&reactor_lock);
+    return generation;
+}
+/* Parks unless a signal arrived after generation was read, so
+   a readiness signal between the readiness scan and the wait
+   is never lost. */
+static void reactor_wait_ms(uint64_t generation,
+                            int64_t timeout_ms) {
+    AcquireSRWLockExclusive(&reactor_lock);
+    if (reactor_generation != generation) {
+        ReleaseSRWLockExclusive(&reactor_lock);
+        return;
+    }
+    if (timeout_ms < 0) {
+        SleepConditionVariableSRW(&reactor_cond, &reactor_lock,
+                                  INFINITE, 0);
+    } else {
+        SleepConditionVariableSRW(
+            &reactor_cond, &reactor_lock,
+            timeout_ms > 3600000 ? 3600000 : (DWORD)timeout_ms, 0);
+    }
+    ReleaseSRWLockExclusive(&reactor_lock);
+}
+#else
+static pthread_mutex_t reactor_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t reactor_cond = PTHREAD_COND_INITIALIZER;
+static uint64_t reactor_generation;
+void freya_vm_reactor_signal(void) {
+    pthread_mutex_lock(&reactor_lock);
+    reactor_generation++;
+    pthread_cond_broadcast(&reactor_cond);
+    pthread_mutex_unlock(&reactor_lock);
+}
+static uint64_t reactor_generation_now(void) {
+    uint64_t generation;
+    pthread_mutex_lock(&reactor_lock);
+    generation = reactor_generation;
+    pthread_mutex_unlock(&reactor_lock);
+    return generation;
+}
+/* Parks unless a signal arrived after generation was read, so
+   a readiness signal between the readiness scan and the wait
+   is never lost. */
+static void reactor_wait_ms(uint64_t generation,
+                            int64_t timeout_ms) {
+    pthread_mutex_lock(&reactor_lock);
+    if (reactor_generation != generation) {
+        pthread_mutex_unlock(&reactor_lock);
+        return;
+    }
+    if (timeout_ms < 0) {
+        pthread_cond_wait(&reactor_cond, &reactor_lock);
+    } else {
+        struct timespec deadline;
+        clock_gettime(CLOCK_REALTIME, &deadline);
+        deadline.tv_sec += (time_t)(timeout_ms / 1000);
+        deadline.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
+        if (deadline.tv_nsec >= 1000000000L) {
+            deadline.tv_sec++;
+            deadline.tv_nsec -= 1000000000L;
+        }
+        pthread_cond_timedwait(&reactor_cond, &reactor_lock,
+                               &deadline);
+    }
+    pthread_mutex_unlock(&reactor_lock);
+}
+#endif
 
 static int64_t fut_state(FreyaValue future) {
     return future.array->items[FUT_STATE].int_value;
@@ -255,13 +346,14 @@ FreyaValue freya_vm_spawn(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     return task;
 }
 
-/* File-read worker: the read runs on its own thread and the
-   completion is observed by polling a mutex-protected flag, so
-   the event loop never blocks on file IO. */
+/* File worker: the read or write runs on its own thread and
+   completion broadcasts on the reactor, so the event loop
+   parks instead of polling and never blocks on file IO. */
 typedef struct {
     FreyaMutex mutex;
     int done;
     int ok;
+    int is_write;
     char *data;
     size_t length;
     char *error;
@@ -269,16 +361,37 @@ typedef struct {
     size_t refcount;
 } FileReadState;
 
+static void file_state_finish(FileReadState *state, int ok,
+                              char *error) {
+    freya_mutex_lock(&state->mutex);
+    state->ok = ok;
+    state->error = error;
+    state->done = 1;
+    freya_mutex_unlock(&state->mutex);
+    freya_vm_reactor_signal();
+}
+
 static void *file_read_main(void *argument) {
     FileReadState *state = (FileReadState *)argument;
-    FILE *file = fopen(state->path, "rb");
+    FILE *file = fopen(state->path, state->is_write ? "wb" : "rb");
     if (file == NULL) {
-        freya_mutex_lock(&state->mutex);
-        state->error = (char *)freya_xrealloc(NULL, 128);
-        snprintf(state->error, 128, "%s: cannot open file",
-                 state->path);
-        state->done = 1;
-        freya_mutex_unlock(&state->mutex);
+        char *error = (char *)freya_xrealloc(NULL, 128);
+        snprintf(error, 128, "%s: cannot open file", state->path);
+        file_state_finish(state, 0, error);
+        return NULL;
+    }
+    if (state->is_write) {
+        size_t written =
+            fwrite(state->data, 1, state->length, file);
+        int close_failed = fclose(file) != 0;
+        if (written != state->length || close_failed) {
+            char *error = (char *)freya_xrealloc(NULL, 128);
+            snprintf(error, 128, "%s: cannot write file",
+                     state->path);
+            file_state_finish(state, 0, error);
+        } else {
+            file_state_finish(state, 1, NULL);
+        }
         return NULL;
     }
     {
@@ -301,14 +414,14 @@ static void *file_read_main(void *argument) {
         freya_mutex_lock(&state->mutex);
         state->data = data;
         state->length = length;
-        state->ok = 1;
-        state->done = 1;
         freya_mutex_unlock(&state->mutex);
+        file_state_finish(state, 1, NULL);
     }
     return NULL;
 }
 
-static int poll_primitive(FreyaVm *vm, FreyaValue future) {
+static int poll_primitive(FreyaVm *vm, FreyaValue future,
+                          FreyaSpan span) {
     int64_t primitive = future.array->items[FUT_PRIMITIVE].int_value;
     switch (primitive) {
     case PRIM_TIMER:
@@ -343,28 +456,59 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future) {
         }
         return 0;
     }
-    case PRIM_FILE_READ: {
+    case PRIM_CHANNEL_SEND: {
+        /* Aux is [channel, value]; the value stays in the aux
+           until the send lands, so a full channel retries with
+           the same value instead of dropping it. */
+        FreyaValue aux = future.array->items[FUT_AUX];
+        int sent = freya_vm_channel_try_send(
+            vm, aux.array->items[0], aux.array->items[1], span);
+        if (sent == 0 && !vm->failed) {
+            return 0;
+        }
+        future_complete(vm, future,
+                        freya_value_bool(sent == 1));
+        future.array->items[FUT_AUX] = freya_value_void();
+        freya_value_release(aux);
+        return 1;
+    }
+    case PRIM_FILE_READ:
+    case PRIM_FILE_WRITE: {
         FreyaValue aux = future.array->items[FUT_AUX];
         FileReadState *state;
         size_t enum_index =
             (size_t)future.array->items[FUT_ENUM_INDEX].int_value;
         int done;
-        if (aux.kind == FREYA_TYPE_STRING) {
-            /* First poll starts the worker. */
+        if (aux.kind == FREYA_TYPE_STRING ||
+            aux.kind == FREYA_TYPE_ARRAY) {
+            /* First poll starts the worker. Read aux is the
+               path; write aux is [path, text]. */
             FreyaThread thread;
+            FreyaValue path = primitive == PRIM_FILE_WRITE
+                                  ? aux.array->items[0]
+                                  : aux;
             state = (FileReadState *)freya_xrealloc(NULL, sizeof *state);
             memset(state, 0, sizeof *state);
             freya_mutex_init(&state->mutex);
+            state->is_write = primitive == PRIM_FILE_WRITE;
             state->path =
-                (char *)freya_xrealloc(NULL, aux.string->length + 1);
-            memcpy(state->path, aux.string->data,
-                   aux.string->length + 1);
+                (char *)freya_xrealloc(NULL, path.string->length + 1);
+            memcpy(state->path, path.string->data,
+                   path.string->length + 1);
+            if (state->is_write) {
+                FreyaValue text = aux.array->items[1];
+                state->data = (char *)freya_xrealloc(
+                    NULL, text.string->length + 1);
+                memcpy(state->data, text.string->data,
+                       text.string->length);
+                state->length = text.string->length;
+            }
             state->refcount = 1;
             future.array->items[FUT_AUX] = freya_value_ptr(state);
             freya_value_release(aux);
             if (!freya_thread_start(&thread, file_read_main, state)) {
                 future_fail(vm, future,
-                            "could not start a file-read thread", 0);
+                            "could not start a file thread", 0);
                 return 1;
             }
             /* Detached in effect: the state outlives the worker
@@ -388,12 +532,15 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future) {
             return 0;
         }
         if (state->ok) {
-            FreyaValue text =
-                freya_value_string(state->data, state->length);
+            FreyaValue payload =
+                primitive == PRIM_FILE_WRITE
+                    ? freya_value_int((int64_t)state->length)
+                    : freya_value_string(state->data,
+                                         state->length);
             future_complete(
                 vm, future,
                 freya_value_enum(vm->program->enums[enum_index], 0,
-                                 text));
+                                 payload));
         } else {
             FreyaValue error = freya_value_string(
                 state->error, strlen(state->error));
@@ -670,27 +817,33 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     (void)span;
 }
 
-static void poll_future(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
+/* Polls one future; returns 1 when it made progress (ran a
+   frame, completed, or failed), 0 when a primitive is still
+   waiting on readiness. A waiting primitive re-enqueues for
+   the next turn, and block_on parks on the reactor between
+   turns, so readiness is signaled, never polled. */
+static int poll_future(FreyaVm *vm, FreyaValue future,
+                       FreyaSpan span) {
     if (freya_vm_future_is_done(future) ||
         fut_state(future) == FUT_RUNNING) {
-        return;
+        return 0;
     }
     if (future.array->items[FUT_CANCEL].int_value != 0) {
         future_drop_stack(future);
         future_fail(vm, future, "task cancelled", 1);
-        return;
+        return 1;
     }
     if (future.array->items[FUT_PRIMITIVE].int_value != PRIM_FRAME) {
-        if (!poll_primitive(vm, future)) {
+        if (!poll_primitive(vm, future, span)) {
             fut_set_state(future, FUT_WAITING);
-            /* Re-enqueue for the next loop turn; timers and
-               readiness are rechecked after sleeping. */
             future.array->items[FUT_QUEUED] = freya_value_int(0);
             freya_vm_future_enqueue(vm, future);
+            return 0;
         }
-        return;
+        return 1;
     }
     poll_frame(vm, future, span);
+    return 1;
 }
 
 FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
@@ -698,19 +851,22 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
     freya_vm_future_enqueue(vm, future);
     while (!freya_vm_future_is_done(future) && !vm->exited) {
         int progressed = 0;
-        while (vm->run_queue_head < vm->run_queue_count &&
-               !vm->exited) {
+        uint64_t generation = reactor_generation_now();
+        /* One turn polls the futures queued at its start.
+           Futures enqueued during the turn (woken waiters,
+           still-waiting primitives) run next turn, so a
+           not-ready primitive cannot spin the loop. */
+        size_t turn_end = vm->run_queue_count;
+        while (vm->run_queue_head < turn_end && !vm->exited) {
             FreyaValue next = vm->run_queue[vm->run_queue_head++];
             next.array->items[FUT_QUEUED] = freya_value_int(0);
             if (!freya_vm_future_is_done(next) &&
-                fut_state(next) != FUT_WAITING) {
-                poll_future(vm, next, span);
-                progressed = 1;
-            } else if (fut_state(next) == FUT_WAITING &&
-                       next.array->items[FUT_PRIMITIVE].int_value !=
-                           PRIM_FRAME) {
-                poll_future(vm, next, span);
-                progressed = 1;
+                (fut_state(next) != FUT_WAITING ||
+                 next.array->items[FUT_PRIMITIVE].int_value !=
+                     PRIM_FRAME)) {
+                if (poll_future(vm, next, span)) {
+                    progressed = 1;
+                }
             }
             freya_value_release(next);
             if (freya_vm_future_is_done(future)) {
@@ -725,10 +881,9 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
             break;
         }
         if (!progressed) {
-            /* Nothing runnable: sleep until the nearest timer,
-               or briefly when waiting on channel/file readiness.
-               A wait cycle with no readiness source is a
-               deadlock and is reported, never spun on. */
+            /* Nothing runnable this turn. A wait cycle with no
+               readiness source is a deadlock and is reported,
+               never spun on. */
             int64_t now = freya_now_ms();
             int64_t nearest = -1;
             int has_readiness = 0;
@@ -746,7 +901,9 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
                     }
                     has_readiness = 1;
                 } else if (primitive == PRIM_CHANNEL_RECV ||
-                           primitive == PRIM_FILE_READ) {
+                           primitive == PRIM_FILE_READ ||
+                           primitive == PRIM_CHANNEL_SEND ||
+                           primitive == PRIM_FILE_WRITE) {
                     has_readiness = 1;
                 }
             }
@@ -778,11 +935,17 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
                 freya_value_release(future);
                 return freya_value_void();
             }
+            /* Park on the reactor until a readiness signal or
+               the nearest timer deadline. No polling: channel
+               and file completion broadcast, timers bound the
+               wait exactly. */
             if (nearest >= 0 && nearest > now) {
-                int64_t wait = nearest - now;
-                freya_sleep_ms(wait > 50 ? 50 : wait);
+                reactor_wait_ms(generation, nearest - now);
+            } else if (nearest >= 0) {
+                /* A timer is already due; loop without waiting
+                   so the next turn completes it. */
             } else {
-                freya_sleep_ms(1);
+                reactor_wait_ms(generation, -1);
             }
         }
     }

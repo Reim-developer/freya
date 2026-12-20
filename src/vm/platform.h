@@ -104,6 +104,27 @@ static inline void freya_cond_wait(FreyaCond *cond, FreyaMutex *mutex) {
     pthread_cond_wait(cond, mutex);
 #endif
 }
+/* Timed wait: timeout_ms from now; spurious wakeups are
+   possible and callers recheck their condition. */
+static inline void freya_cond_timedwait_ms(FreyaCond *cond,
+                                           FreyaMutex *mutex,
+                                           int64_t timeout_ms) {
+#if defined(_WIN32)
+    SleepConditionVariableCS(
+        cond, mutex,
+        timeout_ms > 3600000 ? 3600000 : (DWORD)timeout_ms);
+#else
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += (time_t)(timeout_ms / 1000);
+    deadline.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
+    if (deadline.tv_nsec >= 1000000000L) {
+        deadline.tv_sec++;
+        deadline.tv_nsec -= 1000000000L;
+    }
+    pthread_cond_timedwait(cond, mutex, &deadline);
+#endif
+}
 static inline void freya_cond_signal(FreyaCond *cond) {
 #if defined(_WIN32)
     WakeConditionVariable(cond);
@@ -148,5 +169,6 @@ static inline void freya_sleep_ms(int64_t ms) {
     }
 #endif
 }
+
 
 #endif

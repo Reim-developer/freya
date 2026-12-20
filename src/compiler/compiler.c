@@ -1055,6 +1055,7 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
         if (expr->std_id == FREYA_STD_REFLECT_FROM_JSON) {
             enum_index = reflect_descriptor_index(compiler, expr);
         } else if (expr->std_id == FREYA_STD_ASYNC_READ_FILE ||
+                   expr->std_id == FREYA_STD_ASYNC_WRITE_FILE ||
                    expr->std_id == FREYA_STD_ASYNC_RECV) {
             /* The result enum is the Future element type; its
                declaration name is the monomorphized

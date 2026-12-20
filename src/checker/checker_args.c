@@ -260,6 +260,9 @@ static const StdSignature STD_SIGNATURES[] = {
     {"async_recv", FREYA_STD_ASYNC_RECV, 1, {0, 0, 0}, 1},
     {"async_read_file", FREYA_STD_ASYNC_READ_FILE, 1,
      {FREYA_TYPE_STRING, 0, 0}, 0},
+    {"async_send", FREYA_STD_ASYNC_SEND, 2, {0, 0, 0}, 3},
+    {"async_write_file", FREYA_STD_ASYNC_WRITE_FILE, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0},
     {"ffi_null", FREYA_STD_FFI_NULL, 0, {0, 0, 0}, 0},
     {"ffi_alloc", FREYA_STD_FFI_ALLOC, 1, {FREYA_TYPE_INT, 0, 0}, 0},
     {"ffi_free", FREYA_STD_FFI_FREE, 1, {FREYA_TYPE_PTR, 0, 0}, 0},
@@ -598,6 +601,48 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         FreyaType *type = freya_checker_make_type(
             checker, FREYA_TYPE_FUTURE, expr->span);
         type->elem = std_enum_type(checker, "Result", FREYA_TYPE_STRING,
+                                   FREYA_TYPE_STRING, expr->span);
+        return type;
+    }
+    case FREYA_STD_ASYNC_SEND: {
+        FreyaType *arg = arg_types[0];
+        FreyaType *type;
+        if (arg == NULL || arg->kind != FREYA_TYPE_CHANNEL) {
+            if (arg != NULL && arg->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span,
+                    "std.async_send expects a Channel<T>, found %s",
+                    freya_type_name(arg, name_buffer,
+                                    sizeof name_buffer));
+            }
+            return freya_checker_error_type(checker, expr->span);
+        }
+        if (arg_types[1] != NULL &&
+            !freya_type_equal(arg->elem, arg_types[1])) {
+            char expected[160];
+            char found[160];
+            freya_checker_diag(
+                checker, expr->span,
+                "std.async_send value type mismatch: channel "
+                "holds %s, found %s",
+                freya_type_name(arg->elem, expected,
+                                sizeof expected),
+                freya_type_name(arg_types[1], found,
+                                sizeof found));
+            return freya_checker_error_type(checker, expr->span);
+        }
+        type = freya_checker_make_type(checker, FREYA_TYPE_FUTURE,
+                                       expr->span);
+        type->elem =
+            freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+                                    expr->span);
+        return type;
+    }
+    case FREYA_STD_ASYNC_WRITE_FILE: {
+        FreyaType *type = freya_checker_make_type(
+            checker, FREYA_TYPE_FUTURE, expr->span);
+        type->elem = std_enum_type(checker, "Result", FREYA_TYPE_INT,
                                    FREYA_TYPE_STRING, expr->span);
         return type;
     }

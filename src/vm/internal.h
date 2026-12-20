@@ -279,6 +279,15 @@ FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
                                  FreyaSpan span);
 int freya_vm_channel_try_recv_value(FreyaVm *vm, FreyaValue channel,
                                     FreyaValue *out, int *closed);
+/* Non-blocking send for async_send: 1 sent, 0 full (value not
+   consumed), -1 closed. Serializes like channel_send. */
+int freya_vm_channel_try_send(FreyaVm *vm, FreyaValue channel,
+                              FreyaValue value, FreyaSpan span);
+/* Reactor signaling: channel and file readiness wake every
+   event loop parked in block_on. One process-wide condition;
+   spurious wakeups across VMs are harmless because each loop
+   rechecks its own readiness before waiting again. */
+void freya_vm_reactor_signal(void);
 void freya_vm_channel_close(FreyaValue channel);
 int freya_vm_channel_is_closed(FreyaValue channel);
 FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,

@@ -105,6 +105,8 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
         return argc == 2;
     case FREYA_STD_WRITE_FILE:
     case FREYA_STD_WRITE_TEXT_FILE:
+    case FREYA_STD_ASYNC_SEND:
+    case FREYA_STD_ASYNC_WRITE_FILE:
     case FREYA_STD_RANDOM_INT:
     case FREYA_STD_FFI_PTR_ADD:
     case FREYA_STD_FFI_WRITE_INT:
