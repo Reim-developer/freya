@@ -69,6 +69,8 @@ accepted for std functions.
 | `std.async_https_get_ca(url, ca_pem)` | `Future<Result<string, string>>` | Async `std.https_get_ca`. |
 | `std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy)` | `Result<string, string>` | One HTTP/HTTPS request with explicit redirect and proxy policy. See [HTTP and HTTPS](https.md). |
 | `std.async_http_request(...)` | `Future<Result<string, string>>` | Async `std.http_request` with the same arguments. |
+| `std.http_request_full(...)` | `Result<(int, string[], string), string>` | The same arguments as `std.http_request`; `Ok` is `(status, headers, body)` for the final response. See [HTTP and HTTPS](https.md). |
+| `std.async_http_request_full(...)` | `Future<Result<(int, string[], string), string>>` | Async `std.http_request_full` with the same arguments. |
 
 Random is xorshift64* with a fixed default seed: an unseeded
 program draws the same sequence on every run, and

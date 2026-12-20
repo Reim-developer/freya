@@ -1,11 +1,13 @@
 // HTTPS through the typed surface: certificate verification is
 // always required, against the system root store by default or
 // an explicit CA bundle. get_follow follows redirects with the
-// default budget; get does not follow at all. A proxy is used
-// only when one is named or use_env_proxy opts into the
-// environment. This example only checks validation so it runs
-// without a network; replace the URL in fetch with a real
-// https:// endpoint to fetch it.
+// default budget; get does not follow at all. request_full
+// returns the status, headers, and body as typed values. A
+// proxy is used only when one is named (http://, https://,
+// socks5:// for local DNS, socks5h:// for remote DNS) or
+// use_env_proxy opts into the environment. This example only
+// checks validation so it runs without a network; replace the
+// URL in fetch with a real https:// endpoint to fetch it.
 import "std/https.typed.frey" as https
 
 async function fetch(url: string) -> Future<string>:
@@ -20,4 +22,8 @@ function main() -> void:
 	print(std.http_get("ftp://example.com/").is_err())
 	print(https.request("GET", "http://example.com/", [],
 		max_redirects: -1).is_err())
+	print(https.request_full("GET", "http://example.com/", [],
+		proxy_url: "gopher://127.0.0.1:70").is_err())
+	print(https.request("GET", "http://example.com/", [],
+		proxy_url: "socks5://user:pass@127.0.0.1:1080").is_err())
 end

@@ -1,11 +1,12 @@
 # HTTP and HTTPS
 
-The native client speaks HTTP/1.1 and returns the response
-body as a `Result<string, string>`. TLS is mbedTLS, linked
-through Bzlmod; it is never hand-rolled. Policy is explicit:
-redirects are followed only when the caller asks with a
-budget, and a proxy is used only when the caller names one or
-opts into the environment.
+The native client speaks HTTP/1.1. `std.http_request` returns
+the response body as a `Result<string, string>`;
+`std.http_request_full` returns the status, headers, and body
+as typed values. TLS is mbedTLS, linked through Bzlmod; it is
+never hand-rolled. Policy is explicit: redirects are followed
+only when the caller asks with a budget, and a proxy is used
+only when the caller names one or opts into the environment.
 
 ```text
 import "std/https.typed.frey" as https
@@ -22,12 +23,19 @@ import "std/https.typed.frey" as https
 | `std.async_https_get_ca(url, ca_pem)` | `Future<Result<string, string>>` | Async form of `std.https_get_ca`. |
 | `std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy)` | `Result<string, string>` | One request with explicit redirect and proxy policy; see below. |
 | `std.async_http_request(...)` | `Future<Result<string, string>>` | Async form of `std.http_request` with the same arguments; the whole redirect chain runs off the event loop. |
+| `std.http_request_full(...)` | `Result<(int, string[], string), string>` | The same arguments as `std.http_request`; `Ok` is `(status, headers, body)` for the final response. |
+| `std.async_http_request_full(...)` | `Future<Result<(int, string[], string), string>>` | Async form of `std.http_request_full`. |
 
 The typed import surface in `std/https.typed.frey` exposes
 `get`, `get_ca`, `get_async`, and `get_ca_async` for the GET
 forms, plus `request`, `request_async`, `get_follow`, and
 `get_follow_async`, whose policy arguments have names and
-defaults. `https.DEFAULT_MAX_REDIRECTS` is the default
+defaults. `request_full` and `request_full_async` return an
+`https.HttpResponse` struct with `status`, `headers`, and
+`body` fields; `https.header(response, name)` returns the
+last value of a response header as an `Option<string>`, and
+`https.headers_all(response, name)` returns every value in
+wire order. `https.DEFAULT_MAX_REDIRECTS` is the default
 redirect budget, 10.
 
 ## Certificate verification
@@ -37,9 +45,10 @@ no flag to disable it. The trust roots are, in order:
 
 1. The explicit CA bundle passed as `ca_pem`, for private PKI
    and local test servers. In `std.http_request` it applies to
-   every `https://` hop, so a redirect may upgrade a plain
-   `http://` start to a verified `https://` hop. An empty
-   `ca_pem` means the system roots.
+   every TLS layer of the request: each `https://` hop and an
+   `https://` proxy connection, so a redirect may upgrade a
+   plain `http://` start to a verified `https://` hop. An
+   empty `ca_pem` means the system roots.
 2. The file named by the `SSL_CERT_FILE` environment variable,
    when it is set.
 3. The platform root store: the Windows `ROOT` certificate
@@ -49,10 +58,11 @@ no flag to disable it. The trust roots are, in order:
 When no roots can be loaded the request is `Err`; it never falls
 back to an unverified connection. The hostname is checked
 against the certificate and sent as SNI, and TLS 1.2 is the
-minimum version. Through a proxy tunnel the certificate is
-still verified against the origin host, never the proxy. A
-verification failure is `Err` with the mbedTLS verify detail in
-the message.
+minimum version. Through a proxy tunnel the origin certificate
+is still verified against the origin host, never the proxy; an
+`https://` proxy's own certificate is verified against the
+proxy host. A verification failure is `Err` with the mbedTLS
+verify detail in the message.
 
 ## Request and response semantics
 
@@ -71,10 +81,13 @@ the message.
   are accepted.
 - The body is sent as bytes with a `Content-Length` the client
   computes; a body over 64 MiB is `Err`.
-- The status code is not part of the result. A final response
-  body is `Ok` whatever the status, including 404 and a 3xx
-  that is not followed. Transport failures, policy rejections,
-  and malformed responses are `Err`.
+- A final response body is `Ok` whatever the status, including
+  404 and a 3xx that is not followed. `std.http_request`
+  returns the body alone; `std.http_request_full` also returns
+  the final status and the final response headers as
+  `"Name: value"` lines in wire order, duplicates preserved.
+  Transport failures, policy rejections, and malformed
+  responses are `Err`.
 - Chunked transfer encoding is decoded and `Content-Length` is
   honored. Interim 1xx responses are skipped. `HEAD`, 204, and
   304 responses have an empty body. The response is capped at
@@ -82,6 +95,12 @@ the message.
   inactivity; both are `Err`.
 - A peer that aborts mid-handshake or mid-response is `Err`,
   never a process exit.
+- The client is HTTP/1.1 only; there is no HTTP/2. It sends
+  no `Accept-Encoding` and does not decode a
+  `Content-Encoding` body, keeps no cookie jar (pass `Cookie`
+  headers explicitly), and presents no client certificate, so
+  mutual TLS endpoints are out of reach. The inactivity
+  timeout is fixed; there is no timeout argument.
 
 ## Redirect policy
 
@@ -119,43 +138,63 @@ A proxy is used only when `proxy_url` is non-empty or
 `use_env_proxy` is `true`. Otherwise the connection is direct
 and the environment is not consulted.
 
-- `proxy_url` is an `http://` URL for the proxy itself, such as
-  `http://127.0.0.1:8080`. A missing port means 8080. A path or
-  query is `Err`. An `https://` proxy URL is `Err`: the
-  connection to the proxy is plain HTTP, and an `https://`
-  target is protected by a `CONNECT` tunnel plus TLS to the
-  origin.
-- For an `http://` target the request goes to the proxy in
-  absolute form. For an `https://` target the client opens a
-  `CONNECT` tunnel and then runs TLS to the origin through it.
-  Proxy selection is re-evaluated on every redirect hop, so a
-  chain may move between direct, plain-proxy, and tunnel hops.
+- The `proxy_url` scheme names the wire protocol explicitly:
+  `http://` is a plain HTTP proxy, `https://` is an HTTP proxy
+  reached over TLS verified against the proxy host,
+  `socks5://` is SOCKS5 with the target resolved locally, and
+  `socks5h://` is SOCKS5 with the hostname sent to the proxy
+  for remote resolution. The DNS choice is the caller's; there
+  is no defaulting between `socks5://` and `socks5h://`. A
+  missing port means 8080 for `http://`, 443 for `https://`,
+  and 1080 for SOCKS. A path or query is `Err`, as is any
+  other scheme.
+- For an HTTP or HTTPS proxy, an `http://` target goes to the
+  proxy in absolute form and an `https://` target opens a
+  `CONNECT` tunnel, then TLS to the origin through it. For a
+  SOCKS5 proxy, both target kinds tunnel and the request is
+  origin-form. Proxy selection is re-evaluated on every
+  redirect hop, so a chain may move between direct and proxied
+  hops.
 - Proxy credentials are explicit: `proxy_username` and
-  `proxy_password` are sent as HTTP Basic
-  `Proxy-Authorization`, on the plain-proxy request or the
-  `CONNECT` request, never inside the tunnel where the origin
-  could see them. Userinfo in `proxy_url` is `Err`; a password
-  without a username is `Err`. There is no Digest or NTLM
-  support: a proxy that still answers 407 is `Err`
-  ("proxy authentication required (407)").
+  `proxy_password`, never userinfo in `proxy_url` (which is
+  `Err`) and never inside a tunnel where the origin could see
+  them. A password without a username is `Err`. For an HTTP or
+  HTTPS proxy the credentials are sent as Basic
+  `Proxy-Authorization` on the plain-proxy request or the
+  `CONNECT` request; when the proxy answers 407 with a Digest
+  challenge, the request is retried once with a Digest
+  response (MD5, MD5-sess, SHA-256, and SHA-256-sess, with
+  `qop=auth` or no qop), and once more when the proxy reports
+  the nonce stale. There is no NTLM support: a proxy that
+  still answers 407 is `Err`
+  ("proxy authentication required (407)"). For SOCKS5 the
+  credentials are the RFC 1929 username/password
+  authentication, offered as the only method, so an
+  authenticated request never silently downgrades to
+  no-auth; each credential is at most 255 bytes.
 - With `use_env_proxy`, and only then, the environment is
   read: `HTTPS_PROXY` or `https_proxy` for `https://` targets,
-  `HTTP_PROXY` or `http_proxy` for `http://` targets, with the
-  uppercase name checked first and an empty value treated as
-  unset. Values may be `http://host:port` or bare `host:port`.
-  A value with userinfo is `Err`, for the same reason as
-  `proxy_url`: credentials are passed explicitly, and the
-  explicit credential arguments also apply to an
+  `HTTP_PROXY` or `http_proxy` for `http://` targets, then
+  `ALL_PROXY` or `all_proxy` when the scheme-specific variable
+  is unset, with the uppercase name checked first and an empty
+  value treated as unset. Values may carry any of the four
+  proxy schemes or be bare `host:port`, which means a plain
+  HTTP proxy. A value with userinfo is `Err`, for the same
+  reason as `proxy_url`: credentials are passed explicitly,
+  and the explicit credential arguments also apply to an
   environment-selected proxy. An explicit `proxy_url` wins over
   the environment and is never bypassed.
 - `NO_PROXY` or `no_proxy` bypasses an environment-selected
   proxy. Entries are separated by commas or spaces and match
   case-insensitively: `*` matches every host; a domain entry,
   with or without a leading dot, matches the host and its
-  subdomains; an IP literal entry matches only itself; an IPv4
-  CIDR entry such as `127.0.0.0/8` matches hosts in the range;
-  and an entry with `:port` matches only that port. There is no
-  implicit bypass: `localhost` is proxied unless it is listed.
+  subdomains; an IP literal entry matches only itself, by
+  address, so `::1` matches `0:0::1`; an IPv4 or IPv6 CIDR
+  entry such as `127.0.0.0/8` or `fd00::/8` matches hosts in
+  the range, with IPv6 entries optionally bracketed as in
+  `[fd00::]/8`; and an entry with `:port` matches only that
+  port. There is no implicit bypass: `localhost` is proxied
+  unless it is listed.
 
 ## Examples
 
@@ -174,9 +213,12 @@ function main() -> void:
     print(std.http_get("ftp://example.com/").is_err())
     print(https.request("GET", "http://example.com/", [],
         max_redirects: -1).is_err())
+    print(https.request_full("GET", "http://example.com/", [],
+        proxy_url: "gopher://127.0.0.1:70").is_err())
 end
 // output:
 // 10
+// true
 // true
 // true
 // true
