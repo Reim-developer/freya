@@ -189,11 +189,11 @@ static void test_callback_error_propagates(void) {
 
 static void test_variadic_extern(void) {
     expect_output(
-        "unsafe extern function snprintf(buf: ptr, size: u64, "
-        "fmt: string, ...) -> i32 from \"c\" symbol \"snprintf\"\n"
+        "unsafe extern function sprintf(buf: ptr, "
+        "fmt: string, ...) -> i32 from \"c\" symbol \"sprintf\"\n"
         "function main() -> void:\n"
         "\tlet buf: ptr = unsafe std.ffi_alloc(128)\n"
-        "\tlet written: i32 = unsafe snprintf(buf, u64(128), "
+        "\tlet written: i32 = unsafe sprintf(buf, "
         "\"%d %s %.2f %lld\", i32(42), \"freya\", 1.5, 99)\n"
         "\tprint(written)\n"
         "\tprint(unsafe std.ffi_read_byte(buf))\n"
@@ -201,11 +201,11 @@ static void test_variadic_extern(void) {
         "end\n",
         "16\n52\n");
     expect_error(
-        "unsafe extern function snprintf(buf: ptr, size: u64, "
-        "fmt: string, ...) -> i32 from \"c\" symbol \"snprintf\"\n"
+        "unsafe extern function sprintf(buf: ptr, "
+        "fmt: string, ...) -> i32 from \"c\" symbol \"sprintf\"\n"
         "function main() -> void:\n"
         "\tlet buf: ptr = unsafe std.ffi_alloc(8)\n"
-        "\tprint(unsafe snprintf(buf, u64(8), \"%d\", [1, 2]))\n"
+        "\tprint(unsafe sprintf(buf, \"%d\", [1, 2]))\n"
         "end\n",
         "no C ABI mapping");
 }

@@ -48,11 +48,11 @@ declarations. A variadic C function ends its parameter list
 with `...`:
 
 ```freya run
-unsafe extern function snprintf(buf: ptr, size: u64, fmt: string, ...) -> i32 from "c" symbol "snprintf"
+unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
 function main() -> void:
     let buf: ptr = unsafe std.ffi_alloc(128)
-    let written: i32 = unsafe snprintf(buf, u64(128), "%d %s %.2f", i32(42), "freya", 1.5)
+    let written: i32 = unsafe sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
     print(written)
     unsafe std.ffi_free(buf)
 end

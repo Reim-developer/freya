@@ -43,12 +43,11 @@ def call_args(types, source):
 
 def emit_case(out, key, types, source, variadic_after=None):
     for rname, rtype, assign in RETURNS:
-        out.append(f"    case {key * 3 + RETURNS.index((rname, rtype, assign))}: {{")
-        out.append(f"        {rtype} (*fn)({prototype(types, variadic_after)});")
-        out.append("        memcpy(&fn, &function, sizeof fn);")
-        out.append(f"        {assign}fn({call_args(types, source)});")
-        out.append("        return 1;")
-        out.append("    }")
+        out.append(
+            f"    case {key * 3 + RETURNS.index((rname, rtype, assign))}: {{ "
+            f"{rtype} (*fn)({prototype(types, variadic_after)}); "
+            f"memcpy(&fn, &function, sizeof fn); "
+            f"{assign}fn({call_args(types, source)}); return 1; }}")
 
 
 def main():
@@ -210,25 +209,30 @@ def main():
     out.append("        return 0;")
     out.append("    }")
     out.append("#else")
+    # AAPCS64 (Linux) places a float tail argument in a vector
+    # register, Darwin arm64 places the whole tail on the
+    # stack, Win64 ARM64 and RISC-V place float tail bits in
+    # integer registers. Passing each tail argument with its
+    # true class through a fixed-plus-ellipsis prototype lets
+    # the compiler make that choice; the case key is therefore
+    # the full argument pattern. Variadic calls are capped at
+    # 10 arguments to bound the table.
     out.append("    unsigned key = 0;")
-    out.append("    int i;")
-    out.append("    for (i = 0; i < fixed; i++) {")
+    out.append("    size_t i;")
+    out.append("    for (i = 0; i < argc; i++) {")
     out.append("        key = key * 2 + (pattern[i] == 'D' ? 1u : 0u);")
     out.append("    }")
-    out.append("    key = key * 8 + (unsigned)fixed;")
     out.append("    key = key * 16 + (unsigned)argc;")
+    out.append("    key = key * 8 + (unsigned)fixed;")
     out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
     out.append("                     return_class == 'D' ? 1u : 2u);")
     out.append("    switch (key) {")
-    for fixed in range(1, 7):
-        for bits in range(1 << fixed):
-            fixed_types = ["D" if (bits >> (fixed - 1 - i)) & 1 else "I"
-                           for i in range(fixed)]
-            for argc in range(fixed, 13):
-                if argc == 0:
-                    continue
-                types = fixed_types + ["I"] * (argc - fixed)
-                emit_case(out, (bits * 8 + fixed) * 16 + argc,
+    for argc in range(1, 11):
+        for bits in range(1 << argc):
+            types = ["D" if (bits >> (argc - 1 - i)) & 1 else "I"
+                     for i in range(argc)]
+            for fixed in range(1, min(argc, 6) + 1):
+                emit_case(out, (bits * 16 + argc) * 8 + fixed,
                           types, "args", variadic_after=fixed)
     out.append("    default:")
     out.append("        return 0;")
