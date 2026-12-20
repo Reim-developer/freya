@@ -1,15 +1,23 @@
-// HTTPS through std.https_get: certificate verification is
+// HTTPS through the typed surface: certificate verification is
 // always required, against the system root store by default or
-// an explicit CA bundle with std.https_get_ca. The async form
-// runs the fetch off the event loop. This example only checks
-// URL validation so it runs without a network; replace the URL
-// in fetch with a real https:// endpoint to fetch it.
+// an explicit CA bundle. get_follow follows redirects with the
+// default budget; get does not follow at all. A proxy is used
+// only when one is named or use_env_proxy opts into the
+// environment. This example only checks validation so it runs
+// without a network; replace the URL in fetch with a real
+// https:// endpoint to fetch it.
+import "std/https.typed.frey" as https
+
 async function fetch(url: string) -> Future<string>:
-	let result: Result<string, string> = await std.async_https_get(url)
+	let result: Result<string, string> =
+		await https.get_follow_async(url)
 	return result.unwrap_or("fetch failed")
 end
 
 function main() -> void:
+	print(https.DEFAULT_MAX_REDIRECTS)
 	print(std.https_get("http://example.com/").is_err())
 	print(std.http_get("ftp://example.com/").is_err())
+	print(https.request("GET", "http://example.com/", [],
+		max_redirects: -1).is_err())
 end

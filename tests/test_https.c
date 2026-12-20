@@ -17,6 +17,7 @@ typedef SOCKET TestSocket;
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <pthread.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
 typedef int TestSocket;
@@ -147,7 +148,29 @@ typedef struct {
     int connections; /* accept exactly this many, then exit */
     int use_tls;
     const char *response;
+    /* Scripted mode: responses[i] answers connection i, and
+       every request head and body is appended to captured,
+       separated by a line of '=' characters, so tests assert
+       exactly what the client sent on each hop. */
+    const char *const *responses;
+    char captured[16384];
+    size_t captured_length;
+    /* CONNECT relay mode: answer CONNECT with 200 and relay
+       bytes to relay_port until either side closes. */
+    int relay_port;
 } TestServer;
+
+static void capture_request(TestServer *server, const char *data,
+                            size_t length) {
+    size_t room = sizeof server->captured - 1 -
+                  server->captured_length;
+    if (length > room) {
+        length = room;
+    }
+    memcpy(server->captured + server->captured_length, data, length);
+    server->captured_length += length;
+    server->captured[server->captured_length] = '\0';
+}
 
 static void test_close(TestSocket sock) {
 #if defined(_WIN32)
@@ -224,6 +247,7 @@ static void serve_one_tls(TestServer *server, TestSocket client) {
     if (mbedtls_ssl_handshake(&ssl) != 0) {
         goto done; /* wrong-CA clients abort here; expected */
     }
+    (void)server;
     while (used + 1 < sizeof request) {
         int got = mbedtls_ssl_read(
             &ssl, (unsigned char *)request + used,
@@ -237,6 +261,8 @@ static void serve_one_tls(TestServer *server, TestSocket client) {
             break;
         }
     }
+    capture_request(server, request, used);
+    capture_request(server, "\n=====\n", 7);
     {
         size_t sent = 0;
         size_t total = strlen(server->response);
@@ -260,22 +286,120 @@ done:
     mbedtls_entropy_free(&entropy);
 }
 
-static void serve_one_plain(TestServer *server, TestSocket client) {
-    char request[4096];
+/* Reads one request head plus its Content-Length body. */
+static size_t read_request(TestSocket client, char *request,
+                           size_t capacity) {
     size_t used = 0;
-    while (used + 1 < sizeof request) {
+    size_t body_wanted = 0;
+    char *head_end = NULL;
+    while (used + 1 < capacity) {
         int got = (int)recv(client, request + used,
-                            (int)(sizeof request - used - 1), 0);
+                            (int)(capacity - used - 1), 0);
         if (got <= 0) {
             break;
         }
         used += (size_t)got;
         request[used] = '\0';
-        if (strstr(request, "\r\n\r\n") != NULL) {
+        if (head_end == NULL) {
+            head_end = strstr(request, "\r\n\r\n");
+            if (head_end != NULL) {
+                const char *length_at =
+                    strstr(request, "Content-Length:");
+                if (length_at == NULL) {
+                    length_at = strstr(request, "content-length:");
+                }
+                if (length_at != NULL) {
+                    body_wanted =
+                        (size_t)strtol(length_at + 15, NULL, 10);
+                }
+            }
+        }
+        if (head_end != NULL &&
+            used >= (size_t)(head_end + 4 - request) + body_wanted) {
             break;
         }
     }
-    test_send_all(client, server->response, strlen(server->response));
+    return used;
+}
+
+static void serve_one_plain(TestServer *server, TestSocket client,
+                            int index) {
+    char request[8192];
+    size_t used = read_request(client, request, sizeof request);
+    const char *response = server->response;
+    capture_request(server, request, used);
+    capture_request(server, "\n=====\n", 7);
+    if (server->responses != NULL) {
+        response = server->responses[index];
+    }
+    test_send_all(client, response, strlen(response));
+}
+
+/* CONNECT relay: records the CONNECT head, answers 200, and
+   relays raw bytes to the origin until either side closes,
+   which is how a real proxy tunnel behaves. */
+static void serve_connect_relay(TestServer *server,
+                                TestSocket client) {
+    char request[8192];
+    size_t used = read_request(client, request, sizeof request);
+    TestSocket origin;
+    struct sockaddr_in address;
+    capture_request(server, request, used);
+    capture_request(server, "\n=====\n", 7);
+    origin = socket(AF_INET, SOCK_STREAM, 0);
+    if (origin == TEST_INVALID_SOCKET) {
+        return;
+    }
+    memset(&address, 0, sizeof address);
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(0x7f000001u);
+    address.sin_port = htons((unsigned short)server->relay_port);
+    if (connect(origin, (struct sockaddr *)&address,
+                sizeof address) != 0) {
+        test_close(origin);
+        return;
+    }
+    {
+        static const char established[] =
+            "HTTP/1.1 200 Connection Established\r\n\r\n";
+        test_send_all(client, established, sizeof established - 1);
+    }
+    for (;;) {
+        fd_set readable;
+        struct timeval timeout;
+        int ready;
+        FD_ZERO(&readable);
+        FD_SET(client, &readable);
+        FD_SET(origin, &readable);
+        timeout.tv_sec = 10;
+        timeout.tv_usec = 0;
+#if defined(_WIN32)
+        ready = select(0, &readable, NULL, NULL, &timeout);
+#else
+        ready = select((client > origin ? client : origin) + 1,
+                       &readable, NULL, NULL, &timeout);
+#endif
+        if (ready <= 0) {
+            break;
+        }
+        if (FD_ISSET(client, &readable)) {
+            char buffer[8192];
+            int got = (int)recv(client, buffer, sizeof buffer, 0);
+            if (got <= 0 ||
+                !test_send_all(origin, buffer, (size_t)got)) {
+                break;
+            }
+        }
+        if (FD_ISSET(origin, &readable)) {
+            char buffer[8192];
+            int got = (int)recv(origin, buffer, sizeof buffer, 0);
+            if (got <= 0 ||
+                !test_send_all(client, buffer, (size_t)got)) {
+                break;
+            }
+        }
+    }
+    test_close(origin);
 }
 
 #if defined(_WIN32)
@@ -293,8 +417,10 @@ static void *server_main(void *argument)
         }
         if (server->use_tls) {
             serve_one_tls(server, client);
+        } else if (server->relay_port != 0) {
+            serve_connect_relay(server, client);
         } else {
-            serve_one_plain(server, client);
+            serve_one_plain(server, client, i);
         }
         test_close(client);
     }
@@ -354,6 +480,17 @@ static void start_server(RunningServer *running, int use_tls,
         0, pthread_create(&running->thread, NULL, server_main,
                           &running->server));
 #endif
+}
+
+static void start_scripted(RunningServer *running, int connections,
+                           const char *const *responses) {
+    start_server(running, 0, connections, "");
+    running->server.responses = responses;
+}
+
+static void start_relay(RunningServer *running, int relay_port) {
+    start_server(running, 0, 1, "");
+    running->server.relay_port = relay_port;
 }
 
 static void join_server(RunningServer *running) {
@@ -526,6 +663,737 @@ static void test_url_rejections(void) {
                              result.output);
 }
 
+/* ---------------------------------------------------------------- */
+/* Redirect and proxy policy                                        */
+
+static const char *OK_FINAL =
+    "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n"
+    "Connection: close\r\n\r\nfinal";
+
+/* Runs one http_request against a two-hop scripted server:
+   hop one answers redirect_response, hop two answers
+   OK_FINAL. Returns the run result; captured holds both
+   requests. */
+static RunResult run_redirect(const char *method, const char *path,
+                              const char *headers_freya,
+                              const char *body,
+                              const char *redirect_response,
+                              int max_redirects, char *captured,
+                              size_t captured_size) {
+    RunningServer running;
+    const char *responses[2];
+    char source[4096];
+    RunResult result;
+    responses[0] = redirect_response;
+    responses[1] = OK_FINAL;
+    start_scripted(&running, 2, responses);
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tmatch std.http_request(\"%s\", "
+             "\"http://127.0.0.1:%d%s\", %s, \"%s\", %d, false, "
+             "\"\", \"\", \"\", \"\", false):\n"
+             "\t\tOk(body):\n"
+             "\t\t\tprint(body)\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(\"ERR:\" + message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n",
+             method, running.server.port, path, headers_freya, body,
+             max_redirects);
+    result = run_source(source);
+    join_server(&running);
+    snprintf(captured, captured_size, "%s", running.server.captured);
+    return result;
+}
+
+static void test_redirect_chain_relative_and_absolute(void) {
+    RunningServer running;
+    char source[4096];
+    char location[256];
+    char second[256];
+    const char *responses[3] = {NULL, NULL, NULL};
+    RunResult result;
+    /* Hop 1: relative ../ resolution. Hop 2: absolute URL.
+       Hop 3: final. Location is the last header on hop 1,
+       which also pins the last-header truncation fix. */
+    start_scripted(&running, 3, responses);
+    snprintf(location, sizeof location,
+             "HTTP/1.1 302 Found\r\nContent-Length: 0\r\n"
+             "Location: ../next?x=1\r\n\r\n");
+    snprintf(second, sizeof second,
+             "HTTP/1.1 307 Temporary Redirect\r\n"
+             "Location: http://127.0.0.1:%d/final\r\n"
+             "Content-Length: 0\r\n\r\n",
+             running.server.port);
+    responses[0] = location;
+    responses[1] = second;
+    responses[2] = OK_FINAL;
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tprint(std.http_request(\"GET\", "
+             "\"http://127.0.0.1:%d/a/b/start\", [], \"\", 10, "
+             "false, \"\", \"\", \"\", \"\", false)"
+             ".unwrap_or(\"ERR\"))\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("final\n", result.output);
+    TEST_ASSERT_NOT_NULL(strstr(running.server.captured,
+                                "GET /a/next?x=1 "));
+    TEST_ASSERT_NOT_NULL(strstr(running.server.captured,
+                                "GET /final "));
+}
+
+static void test_redirect_method_rewrite_matrix(void) {
+    static const int statuses[] = {301, 302, 303, 307, 308};
+    size_t i;
+    for (i = 0; i < sizeof statuses / sizeof statuses[0]; i++) {
+        char redirect_response[256];
+        char captured[16384];
+        RunResult result;
+        const char *second;
+        int preserves = statuses[i] == 307 || statuses[i] == 308;
+        snprintf(redirect_response, sizeof redirect_response,
+                 "HTTP/1.1 %d Redirect\r\nLocation: /final\r\n"
+                 "Content-Length: 0\r\n\r\n",
+                 statuses[i]);
+        result = run_redirect(
+            "POST", "/submit",
+            "[\"Content-Type: text/plain\", \"X-Test: yes\"]",
+            "payload", redirect_response, 10, captured,
+            sizeof captured);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        TEST_ASSERT_EQUAL_STRING("final\n", result.output);
+        second = strstr(captured, "=====");
+        TEST_ASSERT_NOT_NULL(second);
+        if (preserves) {
+            TEST_ASSERT_NOT_NULL(strstr(second, "POST /final "));
+            TEST_ASSERT_NOT_NULL(strstr(second, "payload"));
+            TEST_ASSERT_NOT_NULL(
+                strstr(second, "Content-Type: text/plain"));
+            TEST_ASSERT_NOT_NULL(
+                strstr(second, "Content-Length: 7"));
+        } else {
+            TEST_ASSERT_NOT_NULL(strstr(second, "GET /final "));
+            TEST_ASSERT_NULL(strstr(second, "payload"));
+            TEST_ASSERT_NULL(strstr(second, "Content-Type"));
+            TEST_ASSERT_NULL(strstr(second, "Content-Length"));
+        }
+        TEST_ASSERT_NOT_NULL(strstr(second, "X-Test: yes"));
+    }
+    /* 303 rewrites PUT to GET; 301 preserves PUT. */
+    {
+        char captured[16384];
+        RunResult result = run_redirect(
+            "PUT", "/submit", "[]", "data",
+            "HTTP/1.1 303 See Other\r\nLocation: /final\r\n"
+            "Content-Length: 0\r\n\r\n",
+            10, captured, sizeof captured);
+        const char *second;
+        TEST_ASSERT_EQUAL_STRING("final\n", result.output);
+        second = strstr(captured, "=====");
+        TEST_ASSERT_NOT_NULL(second);
+        TEST_ASSERT_NOT_NULL(strstr(second, "GET /final "));
+        TEST_ASSERT_NULL(strstr(second, "data"));
+    }
+    {
+        char captured[16384];
+        RunResult result = run_redirect(
+            "PUT", "/submit", "[]", "data",
+            "HTTP/1.1 301 Moved\r\nLocation: /final\r\n"
+            "Content-Length: 0\r\n\r\n",
+            10, captured, sizeof captured);
+        const char *second;
+        TEST_ASSERT_EQUAL_STRING("final\n", result.output);
+        second = strstr(captured, "=====");
+        TEST_ASSERT_NOT_NULL(second);
+        TEST_ASSERT_NOT_NULL(strstr(second, "PUT /final "));
+        TEST_ASSERT_NOT_NULL(strstr(second, "data"));
+    }
+}
+
+static void test_redirect_cross_host_strips_credentials(void) {
+    RunningServer running;
+    const char *responses[2];
+    char redirect_response[256];
+    char source[4096];
+    RunResult result;
+    const char *second;
+    responses[0] = redirect_response;
+    responses[1] = OK_FINAL;
+    start_scripted(&running, 2, responses);
+    /* 127.0.0.1 to localhost is a different origin on the
+       same server, so both requests are captured here. */
+    snprintf(redirect_response, sizeof redirect_response,
+             "HTTP/1.1 302 Found\r\n"
+             "Location: http://localhost:%d/final\r\n"
+             "Content-Length: 0\r\n\r\n",
+             running.server.port);
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tprint(std.http_request(\"GET\", "
+             "\"http://127.0.0.1:%d/start\", "
+             "[\"Authorization: Bearer secret\", "
+             "\"Cookie: session=abc\", \"X-Test: yes\"], \"\", 10, "
+             "false, \"\", \"\", \"\", \"\", false)"
+             ".unwrap_or(\"ERR\"))\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("final\n", result.output);
+    TEST_ASSERT_NOT_NULL(
+        strstr(running.server.captured, "Authorization: Bearer"));
+    second = strstr(running.server.captured, "=====");
+    TEST_ASSERT_NOT_NULL(second);
+    TEST_ASSERT_NULL(strstr(second, "Authorization"));
+    TEST_ASSERT_NULL(strstr(second, "Cookie"));
+    TEST_ASSERT_NOT_NULL(strstr(second, "X-Test: yes"));
+}
+
+static void test_redirect_loop_too_many_and_zero(void) {
+    /* Loop: /loop redirects to itself. */
+    {
+        RunningServer running;
+        const char *responses[1];
+        char source[4096];
+        RunResult result;
+        responses[0] =
+            "HTTP/1.1 302 Found\r\nLocation: /loop\r\n"
+            "Content-Length: 0\r\n\r\n";
+        start_scripted(&running, 1, responses);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tmatch std.http_request(\"GET\", "
+                 "\"http://127.0.0.1:%d/loop\", [], \"\", 10, "
+                 "false, \"\", \"\", \"\", \"\", false):\n"
+                 "\t\tOk(body):\n"
+                 "\t\t\tprint(\"unexpected ok\")\n"
+                 "\t\tend\n"
+                 "\t\tErr(message):\n"
+                 "\t\t\tprint(message.contains(\"loop\"))\n"
+                 "\t\tend\n"
+                 "\tend\n"
+                 "end\n",
+                 running.server.port);
+        result = run_source(source);
+        join_server(&running);
+        TEST_ASSERT_EQUAL_STRING("true\n", result.output);
+    }
+    /* Too many: a two-hop chain with a budget of one. */
+    {
+        RunningServer running;
+        const char *responses[2];
+        char source[4096];
+        RunResult result;
+        responses[0] =
+            "HTTP/1.1 302 Found\r\nLocation: /b\r\n"
+            "Content-Length: 0\r\n\r\n";
+        responses[1] =
+            "HTTP/1.1 302 Found\r\nLocation: /c\r\n"
+            "Content-Length: 0\r\n\r\n";
+        start_scripted(&running, 2, responses);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tmatch std.http_request(\"GET\", "
+                 "\"http://127.0.0.1:%d/a\", [], \"\", 1, false, "
+                 "\"\", \"\", \"\", \"\", false):\n"
+                 "\t\tOk(body):\n"
+                 "\t\t\tprint(\"unexpected ok\")\n"
+                 "\t\tend\n"
+                 "\t\tErr(message):\n"
+                 "\t\t\tprint(message.contains("
+                 "\"too many redirects\"))\n"
+                 "\t\tend\n"
+                 "\tend\n"
+                 "end\n",
+                 running.server.port);
+        result = run_source(source);
+        join_server(&running);
+        TEST_ASSERT_EQUAL_STRING("true\n", result.output);
+    }
+    /* Zero budget: do not follow, return the 3xx body. */
+    {
+        RunningServer running;
+        const char *responses[1];
+        char source[4096];
+        RunResult result;
+        responses[0] =
+            "HTTP/1.1 302 Found\r\nLocation: /final\r\n"
+            "Content-Length: 4\r\n\r\nbody";
+        start_scripted(&running, 1, responses);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tprint(std.http_request(\"GET\", "
+                 "\"http://127.0.0.1:%d/a\", [], \"\", 0, false, "
+                 "\"\", \"\", \"\", \"\", false)"
+                 ".unwrap_or(\"ERR\"))\n"
+                 "end\n",
+                 running.server.port);
+        result = run_source(source);
+        join_server(&running);
+        TEST_ASSERT_EQUAL_STRING("body\n", result.output);
+    }
+    /* Non-http(s) redirect target is rejected after one hop,
+       so the server expects exactly one connection. */
+    {
+        RunningServer running;
+        const char *responses[1];
+        char source[4096];
+        RunResult result;
+        responses[0] =
+            "HTTP/1.1 302 Found\r\n"
+            "Location: ftp://example.com/file\r\n"
+            "Content-Length: 0\r\n\r\n";
+        start_scripted(&running, 1, responses);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tmatch std.http_request(\"GET\", "
+                 "\"http://127.0.0.1:%d/a\", [], \"\", 10, "
+                 "false, \"\", \"\", \"\", \"\", false):\n"
+                 "\t\tOk(body):\n"
+                 "\t\t\tprint(\"unexpected ok\")\n"
+                 "\t\tend\n"
+                 "\t\tErr(message):\n"
+                 "\t\t\tprint(message.contains(\"non-http(s)\"))\n"
+                 "\t\tend\n"
+                 "\tend\n"
+                 "end\n",
+                 running.server.port);
+        result = run_source(source);
+        join_server(&running);
+        TEST_ASSERT_EQUAL_STRING("true\n", result.output);
+    }
+}
+
+static void test_redirect_downgrade_policy(void) {
+    /* Default: https to http is Err. Opt-in: followed. */
+    int allow;
+    for (allow = 0; allow <= 1; allow++) {
+        RunningServer plain;
+        RunningServer tls;
+        const char *plain_responses[1];
+        char tls_response[512];
+        char *ca = escaped(TEST_CA_PEM);
+        char source[8192];
+        RunResult result;
+        plain_responses[0] = OK_FINAL;
+        if (allow) {
+            start_scripted(&plain, 1, plain_responses);
+        } else {
+            /* No plain server: the downgrade must be rejected
+               before any connection, so the target port is
+               never contacted. Port 1 fails closed if the
+               policy regresses. */
+            memset(&plain, 0, sizeof plain);
+            plain.server.port = 1;
+        }
+        snprintf(tls_response, sizeof tls_response,
+                 "HTTP/1.1 302 Found\r\n"
+                 "Location: http://127.0.0.1:%d/final\r\n"
+                 "Content-Length: 0\r\n\r\n",
+                 plain.server.port);
+        start_server(&tls, 1, 1, tls_response);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tlet ca: string = \"%s\"\n"
+                 "\tmatch std.http_request(\"GET\", "
+                 "\"https://localhost:%d/start\", [], \"\", 10, %s, "
+                 "ca, \"\", \"\", \"\", false):\n"
+                 "\t\tOk(body):\n"
+                 "\t\t\tprint(body)\n"
+                 "\t\tend\n"
+                 "\t\tErr(message):\n"
+                 "\t\t\tprint(message.contains(\"downgrade\"))\n"
+                 "\t\tend\n"
+                 "\tend\n"
+                 "end\n",
+                 ca, tls.server.port, allow ? "true" : "false");
+        result = run_source(source);
+        join_server(&tls);
+        if (allow) {
+            join_server(&plain);
+        }
+        free(ca);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        TEST_ASSERT_EQUAL_STRING(allow ? "final\n" : "true\n",
+                                 result.output);
+    }
+}
+
+static void test_proxy_plain_and_auth(void) {
+    RunningServer proxy;
+    const char *responses[1];
+    char source[4096];
+    RunResult result;
+    responses[0] =
+        "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
+        "Connection: close\r\n\r\nvia proxy";
+    start_scripted(&proxy, 1, responses);
+    /* The origin host is never resolved: the proxy answers. */
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tprint(std.http_request(\"GET\", "
+             "\"http://example.invalid:8080/path?q=1\", [], \"\", "
+             "10, false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
+             "\"secret\", false).unwrap_or(\"ERR\"))\n"
+             "end\n",
+             proxy.server.port);
+    result = run_source(source);
+    join_server(&proxy);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("via proxy\n", result.output);
+    /* Absolute-form target, origin Host, explicit Basic auth:
+       base64("alice:secret"). */
+    TEST_ASSERT_NOT_NULL(strstr(
+        proxy.server.captured,
+        "GET http://example.invalid:8080/path?q=1 HTTP/1.1"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(proxy.server.captured, "Host: example.invalid:8080"));
+    TEST_ASSERT_NOT_NULL(strstr(
+        proxy.server.captured,
+        "Proxy-Authorization: Basic YWxpY2U6c2VjcmV0"));
+}
+
+static void test_proxy_auth_failure_407(void) {
+    /* Plain proxy 407. */
+    {
+        RunningServer proxy;
+        const char *responses[1];
+        char source[4096];
+        RunResult result;
+        responses[0] =
+            "HTTP/1.1 407 Proxy Authentication Required\r\n"
+            "Proxy-Authenticate: Basic\r\n"
+            "Content-Length: 0\r\n\r\n";
+        start_scripted(&proxy, 1, responses);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tmatch std.http_request(\"GET\", "
+                 "\"http://example.invalid/\", [], \"\", 10, false, "
+                 "\"\", \"http://127.0.0.1:%d\", \"alice\", "
+                 "\"wrong\", false):\n"
+                 "\t\tOk(body):\n"
+                 "\t\t\tprint(\"unexpected ok\")\n"
+                 "\t\tend\n"
+                 "\t\tErr(message):\n"
+                 "\t\t\tprint(message.contains(\"407\"))\n"
+                 "\t\tend\n"
+                 "\tend\n"
+                 "end\n",
+                 proxy.server.port);
+        result = run_source(source);
+        join_server(&proxy);
+        TEST_ASSERT_EQUAL_STRING("true\n", result.output);
+    }
+    /* CONNECT 407. */
+    {
+        RunningServer proxy;
+        const char *responses[1];
+        char source[4096];
+        RunResult result;
+        responses[0] =
+            "HTTP/1.1 407 Proxy Authentication Required\r\n"
+            "Proxy-Authenticate: Basic\r\n"
+            "Content-Length: 0\r\n\r\n";
+        start_scripted(&proxy, 1, responses);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tmatch std.http_request(\"GET\", "
+                 "\"https://example.invalid/\", [], \"\", 10, "
+                 "false, \"\", \"http://127.0.0.1:%d\", \"\", \"\", "
+                 "false):\n"
+                 "\t\tOk(body):\n"
+                 "\t\t\tprint(\"unexpected ok\")\n"
+                 "\t\tend\n"
+                 "\t\tErr(message):\n"
+                 "\t\t\tprint(message.contains(\"407\"))\n"
+                 "\t\tend\n"
+                 "\tend\n"
+                 "end\n",
+                 proxy.server.port);
+        result = run_source(source);
+        join_server(&proxy);
+        TEST_ASSERT_EQUAL_STRING("true\n", result.output);
+        TEST_ASSERT_NOT_NULL(strstr(proxy.server.captured,
+                                    "CONNECT example.invalid:443"));
+    }
+}
+
+static void test_proxy_connect_tls_tunnel(void) {
+    RunningServer origin;
+    RunningServer proxy;
+    char *ca = escaped(TEST_CA_PEM);
+    char source[8192];
+    RunResult result;
+    start_server(&origin, 1, 1, CHUNKED_RESPONSE);
+    start_relay(&proxy, origin.server.port);
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tlet ca: string = \"%s\"\n"
+             "\tprint(std.http_request(\"GET\", "
+             "\"https://localhost:%d/hello\", [], \"\", 10, false, "
+             "ca, \"http://127.0.0.1:%d\", \"alice\", \"secret\", "
+             "false).unwrap_or(\"ERR\"))\n"
+             "end\n",
+             ca, origin.server.port, proxy.server.port);
+    result = run_source(source);
+    join_server(&proxy);
+    join_server(&origin);
+    free(ca);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("hello https\n", result.output);
+    /* CONNECT carries the proxy credentials; the tunneled
+       origin request must not. */
+    TEST_ASSERT_NOT_NULL(strstr(proxy.server.captured, "CONNECT "));
+    TEST_ASSERT_NOT_NULL(strstr(
+        proxy.server.captured,
+        "Proxy-Authorization: Basic YWxpY2U6c2VjcmV0"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(origin.server.captured, "GET /hello "));
+    TEST_ASSERT_NULL(
+        strstr(origin.server.captured, "Proxy-Authorization"));
+}
+
+static void test_proxy_env_opt_in_and_no_proxy(void) {
+    /* Each case: origin answers "direct", proxy answers
+       "via proxy". The Freya program sets the environment
+       itself and clears it before exiting, so no state leaks
+       into other tests. Both cases of each variable are set:
+       a CI or developer environment may carry either. */
+    static const struct {
+        const char *no_proxy;
+        int use_env;
+        const char *expected;
+    } cases[] = {
+        {"", 0, "direct\n"},          /* env ignored without opt-in */
+        {"", 1, "via proxy\n"},       /* opt-in uses HTTP_PROXY */
+        {"127.0.0.1", 1, "direct\n"}, /* exact NO_PROXY */
+        {".0.0.1", 1, "direct\n"},    /* suffix NO_PROXY */
+        {"127.0.0.0/8", 1, "direct\n"}, /* CIDR NO_PROXY */
+        {"*", 1, "direct\n"},         /* wildcard NO_PROXY */
+        {"example.com", 1, "via proxy\n"}, /* no match */
+    };
+    size_t i;
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        RunningServer origin;
+        RunningServer proxy;
+        const char *origin_responses[1];
+        const char *proxy_responses[1];
+        char source[4096];
+        RunResult result;
+        int via_proxy = strcmp(cases[i].expected, "via proxy\n") == 0;
+        origin_responses[0] =
+            "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n"
+            "Connection: close\r\n\r\ndirect";
+        proxy_responses[0] =
+            "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
+            "Connection: close\r\n\r\nvia proxy";
+        start_scripted(&origin, via_proxy ? 0 : 1, origin_responses);
+        start_scripted(&proxy, via_proxy ? 1 : 0, proxy_responses);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tstd.env_set(\"HTTP_PROXY\", "
+                 "\"http://127.0.0.1:%d\")\n"
+                 "\tstd.env_set(\"http_proxy\", "
+                 "\"http://127.0.0.1:%d\")\n"
+                 "\tstd.env_set(\"NO_PROXY\", \"%s\")\n"
+                 "\tstd.env_set(\"no_proxy\", \"%s\")\n"
+                 "\tprint(std.http_request(\"GET\", "
+                 "\"http://127.0.0.1:%d/\", [], \"\", 10, false, "
+                 "\"\", \"\", \"\", \"\", %s)"
+                 ".unwrap_or(\"ERR\"))\n"
+                 "\tstd.env_set(\"HTTP_PROXY\", \"\")\n"
+                 "\tstd.env_set(\"http_proxy\", \"\")\n"
+                 "\tstd.env_set(\"NO_PROXY\", \"\")\n"
+                 "\tstd.env_set(\"no_proxy\", \"\")\n"
+                 "end\n",
+                 proxy.server.port, proxy.server.port,
+                 cases[i].no_proxy, cases[i].no_proxy,
+                 origin.server.port,
+                 cases[i].use_env ? "true" : "false");
+        result = run_source(source);
+        if (via_proxy) {
+            join_server(&proxy);
+            /* Origin listener saw no connection; close it by
+               hand instead of joining a thread that waits for
+               zero connections and already exited. */
+            join_server(&origin);
+        } else {
+            join_server(&origin);
+            join_server(&proxy);
+        }
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        TEST_ASSERT_EQUAL_STRING(cases[i].expected, result.output);
+    }
+}
+
+static void test_async_http_request_redirect(void) {
+    RunningServer running;
+    const char *responses[2];
+    char source[4096];
+    RunResult result;
+    responses[0] =
+        "HTTP/1.1 302 Found\r\nLocation: /final\r\n"
+        "Content-Length: 0\r\n\r\n";
+    responses[1] = OK_FINAL;
+    start_scripted(&running, 2, responses);
+    snprintf(source, sizeof source,
+             "async function fetch() -> Future<string>:\n"
+             "\tlet result: Result<string, string> = await "
+             "std.async_http_request(\"GET\", "
+             "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
+             "\"\", \"\", \"\", \"\", false)\n"
+             "\treturn result.unwrap_or(\"ERR\")\n"
+             "end\n"
+             "function main() -> void:\n"
+             "\tprint(std.block_on(fetch()))\n"
+             "\tprint(std.https_get(\"http://example.com/\")"
+             ".is_err())\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("final\ntrue\n", result.output);
+}
+
+static void test_http_request_validation(void) {
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tprint(std.http_request(\"BAD METHOD\", "
+        "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
+        "\"\", \"\", false).is_err())\n"
+        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
+        "[\"Host: evil\"], \"\", 10, false, \"\", \"\", \"\", \"\", "
+        "false).is_err())\n"
+        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
+        "[\"Proxy-Authorization: Basic x\"], \"\", 10, false, "
+        "\"\", \"\", \"\", \"\", false).is_err())\n"
+        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
+        "[], \"\", -1, false, \"\", \"\", \"\", \"\", false)"
+        ".is_err())\n"
+        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
+        "[], \"\", 101, false, \"\", \"\", \"\", \"\", false)"
+        ".is_err())\n"
+        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
+        "[], \"\", 10, false, \"\", "
+        "\"http://user:pass@127.0.0.1:8080\", \"\", \"\", false)"
+        ".is_err())\n"
+        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
+        "[], \"\", 10, false, \"\", \"https://127.0.0.1:8080\", "
+        "\"\", \"\", false).is_err())\n"
+        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
+        "[], \"\", 10, false, \"\", \"http://127.0.0.1:8080\", "
+        "\"\", \"secret\", false).is_err())\n"
+        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
+        "[], \"\", 10, false, \"\", \"127.0.0.1:8080\", \"\", "
+        "\"\", false).is_err())\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(
+        "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n",
+        result.output);
+}
+
+static void test_content_length_last_header(void) {
+    /* Regression: Content-Length as the final header line was
+       truncated by one byte, so the body lost its last byte
+       (or the length read as empty for a zero body). */
+    RunningServer running;
+    const char *responses[1];
+    char source[4096];
+    RunResult result;
+    responses[0] =
+        "HTTP/1.1 200 OK\r\nConnection: close\r\n"
+        "Content-Length: 5\r\n\r\nhello";
+    start_scripted(&running, 1, responses);
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tprint(std.http_get(\"http://127.0.0.1:%d/\")"
+             ".unwrap_or(\"ERR\"))\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_STRING("hello\n", result.output);
+}
+
+static void test_explicit_proxy_precedence(void) {
+    /* An explicit proxy wins over a hostile environment:
+       NO_PROXY=* must not bypass a named proxy, even with
+       use_env_proxy set. The typed surface over this call is
+       exercised by examples/https.frey. */
+    RunningServer proxy;
+    const char *responses[1];
+    char source[4096];
+    RunResult result;
+    responses[0] =
+        "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
+        "Connection: close\r\n\r\nvia proxy";
+    start_scripted(&proxy, 1, responses);
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tstd.env_set(\"NO_PROXY\", \"*\")\n"
+             "\tstd.env_set(\"no_proxy\", \"*\")\n"
+             "\tprint(std.http_request(\"GET\", "
+             "\"http://example.invalid/\", [], \"\", 10, "
+             "false, \"\", \"http://127.0.0.1:%d\", \"\", "
+             "\"\", true).unwrap_or(\"ERR\"))\n"
+             "\tstd.env_set(\"NO_PROXY\", \"\")\n"
+             "\tstd.env_set(\"no_proxy\", \"\")\n"
+             "end\n",
+             proxy.server.port);
+    result = run_source(source);
+    join_server(&proxy);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("via proxy\n", result.output);
+}
+
+static void test_env_proxy_userinfo_rejected(void) {
+    /* Credentials in an environment proxy value are never
+       picked up silently. */
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tstd.env_set(\"HTTP_PROXY\", "
+        "\"http://user:pass@127.0.0.1:8080\")\n"
+        "\tstd.env_set(\"http_proxy\", "
+        "\"http://user:pass@127.0.0.1:8080\")\n"
+        "\tstd.env_set(\"NO_PROXY\", \"\")\n"
+        "\tstd.env_set(\"no_proxy\", \"\")\n"
+        "\tmatch std.http_request(\"GET\", "
+        "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
+        "\"\", \"\", true):\n"
+        "\t\tOk(body):\n"
+        "\t\t\tprint(\"unexpected ok\")\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message.contains(\"explicitly\"))\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tstd.env_set(\"HTTP_PROXY\", \"\")\n"
+        "\tstd.env_set(\"http_proxy\", \"\")\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("true\n", result.output);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_https_get_ca_verified);
@@ -534,5 +1402,19 @@ int main(void) {
     RUN_TEST(test_async_https_get_ca);
     RUN_TEST(test_http_chunked_and_content_length);
     RUN_TEST(test_url_rejections);
+    RUN_TEST(test_redirect_chain_relative_and_absolute);
+    RUN_TEST(test_redirect_method_rewrite_matrix);
+    RUN_TEST(test_redirect_cross_host_strips_credentials);
+    RUN_TEST(test_redirect_loop_too_many_and_zero);
+    RUN_TEST(test_redirect_downgrade_policy);
+    RUN_TEST(test_proxy_plain_and_auth);
+    RUN_TEST(test_proxy_auth_failure_407);
+    RUN_TEST(test_proxy_connect_tls_tunnel);
+    RUN_TEST(test_proxy_env_opt_in_and_no_proxy);
+    RUN_TEST(test_async_http_request_redirect);
+    RUN_TEST(test_http_request_validation);
+    RUN_TEST(test_content_length_last_header);
+    RUN_TEST(test_explicit_proxy_precedence);
+    RUN_TEST(test_env_proxy_userinfo_rejected);
     return UNITY_END();
 }

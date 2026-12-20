@@ -367,6 +367,7 @@ cc_library(
         "src/vm/vm_ffi_dispatch.inc",
         "src/vm/vm_generator.c",
         "src/vm/vm_json.c",
+        "src/vm/vm_http.c",
         "src/vm/vm_net.c",
         "src/vm/vm_ops.c",
         "src/vm/vm_reflect.c",
@@ -720,6 +721,7 @@ cc_test(
     name = "test_regressions",
     srcs = [
         "tests/regressions_main.c",
+        "tests/regressions/http_server.h",
         "tests/test_util.h",
     ] + glob(["tests/regressions/*.c"]),
     copts = COPTS,

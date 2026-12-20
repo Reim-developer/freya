@@ -440,7 +440,9 @@ static FreyaValue hex_value(const unsigned char *bytes,
 
 void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                        size_t enum_index, FreyaSpan span) {
-    FreyaValue args[3];
+    /* Sized for the widest std signature, std.http_request
+       with its eleven explicit policy arguments. */
+    FreyaValue args[11];
     size_t i;
     for (i = argc; i > 0; i--) {
         args[i - 1] = freya_vm_pop(vm);
@@ -1035,31 +1037,43 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_HTTP_GET:
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_HTTPS_GET_CA:
-        /* Networking lives in vm_net.c; it consumes the args. */
-        freya_vm_push(vm,
-                      freya_vm_net_call(vm, id, enum_index, args, span));
+    case FREYA_STD_HTTP_REQUEST:
+        /* Networking lives in vm_net.c and vm_http.c; the call
+           consumes the args. */
+        freya_vm_push(vm, freya_vm_net_call(vm, id, argc,
+                                            enum_index, args, span));
         break;
     case FREYA_STD_ASYNC_HTTPS_GET:
-    case FREYA_STD_ASYNC_HTTPS_GET_CA: {
-        /* Aux is [url, ca_pem]; an empty ca_pem means system
-           roots. The fetch runs on a worker thread (vm_async.c),
-           so the event loop never blocks on the network. */
+    case FREYA_STD_ASYNC_HTTPS_GET_CA:
+    case FREYA_STD_ASYNC_HTTP_REQUEST: {
+        /* Aux is the argument list itself: [url, ca_pem] for
+           the legacy GET forms (an empty ca_pem means system
+           roots), or the eleven http_request arguments. The
+           fetch runs on a worker thread (vm_async.c), so the
+           event loop never blocks on the network. */
         FreyaValue aux;
+        size_t arg_index;
         if (!freya_vm_has_capability(vm, FREYA_CAP_NET, span,
-                                     "std.async_https_get")) {
-            freya_value_release(args[0]);
-            if (id == FREYA_STD_ASYNC_HTTPS_GET_CA) {
-                freya_value_release(args[1]);
+                                     "std async networking")) {
+            for (arg_index = 0; arg_index < argc; arg_index++) {
+                freya_value_release(args[arg_index]);
             }
             freya_vm_push(vm, freya_value_void());
             break;
         }
-        aux = freya_value_array(2);
-        aux.array->items[0] = args[0];
-        aux.array->items[1] =
-            id == FREYA_STD_ASYNC_HTTPS_GET_CA
-                ? args[1]
-                : freya_value_string("", 0);
+        if (id == FREYA_STD_ASYNC_HTTP_REQUEST) {
+            aux = freya_value_array(argc);
+            for (arg_index = 0; arg_index < argc; arg_index++) {
+                aux.array->items[arg_index] = args[arg_index];
+            }
+        } else {
+            aux = freya_value_array(2);
+            aux.array->items[0] = args[0];
+            aux.array->items[1] =
+                id == FREYA_STD_ASYNC_HTTPS_GET_CA
+                    ? args[1]
+                    : freya_value_string("", 0);
+        }
         freya_vm_push(vm, freya_vm_future_primitive(vm, 7, aux,
                                                     enum_index));
         break;

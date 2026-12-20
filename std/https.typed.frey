@@ -1,4 +1,4 @@
-// Typed surface for the native HTTPS client.
+// Typed surface for the native HTTP/HTTPS client.
 //
 // The standard library follows the Python hybrid model:
 // algorithms and high-level API live in Freya, while the TLS
@@ -6,15 +6,31 @@
 // like this one. Certificate verification is always required;
 // there is no insecure mode. Import with:
 // import "std/https.typed.frey" as https
+//
+// Policy is explicit: get and get_ca never follow redirects
+// and always connect directly. request and request_async
+// follow redirects only up to max_redirects, reject an
+// https-to-http downgrade unless allow_https_downgrade is
+// set, and use a proxy only when proxy_url is given or
+// use_env_proxy opts into the environment variables. Proxy
+// credentials are the explicit proxy_username and
+// proxy_password arguments, never part of a URL.
+
+// The redirect budget request and request_async use when the
+// caller does not name one. Zero disables following: the 3xx
+// body is returned like any other response body.
+pub const DEFAULT_MAX_REDIRECTS: int = 10
 
 // GET an https:// URL, verified against the system root store
-// (or the file named by SSL_CERT_FILE when set).
+// (or the file named by SSL_CERT_FILE when set). Redirects
+// are not followed.
 pub function get(url: string) -> Result<string, string>:
 	return std.https_get(url)
 end
 
 // GET an https:// URL, verified against an explicit CA bundle
 // in PEM form, for private PKI and local test servers.
+// Redirects are not followed.
 pub function get_ca(url: string, ca_pem: string) -> Result<string, string>:
 	return std.https_get_ca(url, ca_pem)
 end
@@ -28,4 +44,36 @@ end
 // Async form of get_ca.
 pub async function get_ca_async(url: string, ca_pem: string) -> Future<Result<string, string>>:
 	return await std.async_https_get_ca(url, ca_pem)
+end
+
+// One HTTP or HTTPS request with explicit redirect and proxy
+// policy. headers are "Name: value" lines; pass [] for none.
+// 301 and 302 rewrite POST to GET and drop the body, 303
+// rewrites any method except HEAD to GET and drops the body,
+// and 307 and 308 preserve method and body. Authorization
+// and Cookie headers are stripped when a redirect changes
+// the origin. ca_pem is "" for the system root store and
+// otherwise applies to every https hop. proxy_url is "" for
+// no explicit proxy; use_env_proxy opts into HTTP_PROXY,
+// HTTPS_PROXY, and NO_PROXY when no explicit proxy is named.
+pub function request(method: string, url: string, headers: string[], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false) -> Result<string, string>:
+	return std.http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy)
+end
+
+// Async form of request: the whole redirect chain runs off
+// the event loop and the future completes with the same
+// Result.
+pub async function request_async(method: string, url: string, headers: string[], body: string = "", max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false) -> Future<Result<string, string>>:
+	return await std.async_http_request(method, url, headers, body, max_redirects, allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy)
+end
+
+// GET with redirect following and the same explicit policy
+// arguments as request, for the common fetch-a-URL case.
+pub function get_follow(url: string, max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false) -> Result<string, string>:
+	return request("GET", url, [], max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username, proxy_password: proxy_password, use_env_proxy: use_env_proxy)
+end
+
+// Async form of get_follow.
+pub async function get_follow_async(url: string, max_redirects: int = 10, allow_https_downgrade: bool = false, ca_pem: string = "", proxy_url: string = "", proxy_username: string = "", proxy_password: string = "", use_env_proxy: bool = false) -> Future<Result<string, string>>:
+	return await request_async("GET", url, [], max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username, proxy_password: proxy_password, use_env_proxy: use_env_proxy)
 end

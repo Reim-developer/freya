@@ -208,11 +208,18 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
    with module_alias "std". Signatures are fixed; file errors are
    Result values, never runtime errors. std.exit diverges: its type
    is the expected type when one is known, void otherwise. */
+/* Widest std signature: std.http_request carries its whole
+   explicit policy (method, URL, headers, body, redirect and
+   downgrade policy, CA bundle, proxy and credentials, env
+   opt-in) as positional arguments; the typed surface in
+   std/https.typed.frey gives them names and defaults. */
+#define FREYA_STD_MAX_PARAMS 11
+
 typedef struct {
     const char *name;
     FreyaStdFn id;
     size_t argc;
-    FreyaTypeKind params[3];
+    FreyaTypeKind params[FREYA_STD_MAX_PARAMS];
     unsigned any_mask; /* bit i: parameter i accepts any type */
 } StdSignature;
 
@@ -315,6 +322,18 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_STRING, 0, 0}, 0},
     {"async_https_get_ca", FREYA_STD_ASYNC_HTTPS_GET_CA, 2,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0},
+    {"http_request", FREYA_STD_HTTP_REQUEST, 11,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
+      FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL},
+     0},
+    {"async_http_request", FREYA_STD_ASYNC_HTTP_REQUEST, 11,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
+      FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL},
+     0},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -371,7 +390,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                            name, signature->argc, expr->args.count);
     }
     {
-        FreyaType *arg_types[3] = {NULL, NULL, NULL};
+        FreyaType *arg_types[FREYA_STD_MAX_PARAMS] = {NULL};
     for (i = 0; i < expr->args.count; i++) {
         FreyaType *param = NULL;
         FreyaType *actual;
@@ -382,6 +401,12 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             if (signature->id == FREYA_STD_STRING_FROM_BYTES) {
                 param->elem = freya_checker_make_type(
                     checker, FREYA_TYPE_INT, expr->span);
+            }
+            if ((signature->id == FREYA_STD_HTTP_REQUEST ||
+                 signature->id == FREYA_STD_ASYNC_HTTP_REQUEST) &&
+                i == 2) {
+                param->elem = freya_checker_make_type(
+                    checker, FREYA_TYPE_STRING, expr->span);
             }
             if (signature->id == FREYA_STD_JSON_STRINGIFY ||
                 signature->id == FREYA_STD_REFLECT_FROM_JSON) {
@@ -395,7 +420,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         }
         actual = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, i), param);
-        if (i < 3) {
+        if (i < FREYA_STD_MAX_PARAMS) {
             arg_types[i] = actual;
         }
         if (param != NULL) {
@@ -455,6 +480,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_HTTP_GET:
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_HTTPS_GET_CA:
+    case FREYA_STD_HTTP_REQUEST:
         return std_enum_type(checker, "Result", FREYA_TYPE_STRING,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_ENV_SET:
@@ -751,7 +777,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         return type;
     }
     case FREYA_STD_ASYNC_HTTPS_GET:
-    case FREYA_STD_ASYNC_HTTPS_GET_CA: {
+    case FREYA_STD_ASYNC_HTTPS_GET_CA:
+    case FREYA_STD_ASYNC_HTTP_REQUEST: {
         FreyaType *type = freya_checker_make_type(
             checker, FREYA_TYPE_FUTURE, expr->span);
         type->elem = std_enum_type(checker, "Result",
