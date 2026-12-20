@@ -222,6 +222,25 @@ static void vm_finish(FreyaVm *vm) {
         }
         free(vm->run_queue);
     }
+    {
+        size_t w;
+        for (w = 0; w < vm->channel_waiter_count; w++) {
+            FreyaChannelWaiters *waiters =
+                &vm->channel_waiters[w];
+            size_t q;
+            for (q = waiters->send_head; q < waiters->send_count;
+                 q++) {
+                freya_value_release(waiters->senders[q]);
+            }
+            for (q = waiters->recv_head; q < waiters->recv_count;
+                 q++) {
+                freya_value_release(waiters->receivers[q]);
+            }
+            free(waiters->senders);
+            free(waiters->receivers);
+        }
+        free(vm->channel_waiters);
+    }
     free(vm->stack);
     free(vm->cap_roots);
     freya_vm_ffi_finish(vm);

@@ -389,11 +389,13 @@ cc_library(
     # harmless there. Windows uses LoadLibrary and Win32
     # threads from kernel32, linked by default.
     # Windows: ws2_32 for sockets, crypt32 for reading the
-    # system root store during HTTPS verification.
+    # system root store during HTTPS verification, bcrypt for
+    # mbedTLS entropy (BCryptGenRandom).
     linkopts = select({
         "@platforms//os:windows": [
             "ws2_32.lib",
             "crypt32.lib",
+            "bcrypt.lib",
         ],
         "//conditions:default": [
             "-ldl",

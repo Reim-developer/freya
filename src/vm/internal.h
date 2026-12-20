@@ -16,6 +16,25 @@ typedef struct {
     FreyaValue *writeback_value;
 } FreyaVmFrame;
 
+/* Async channel waiters for one channel: FIFO queues of owned
+   send/recv primitive futures that proved not ready. They wait
+   here, not in the run queue, so block_on rechecks only the
+   head of each direction instead of polling every waiter on
+   every turn. The queues live in the VM, never in the shared
+   channel state, so no Freya value is touched off its thread;
+   cross-thread readiness arrives through the reactor. */
+typedef struct {
+    void *channel;
+    FreyaValue *senders;
+    size_t send_head;
+    size_t send_count;
+    size_t send_capacity;
+    FreyaValue *receivers;
+    size_t recv_head;
+    size_t recv_count;
+    size_t recv_capacity;
+} FreyaChannelWaiters;
+
 typedef struct {
     FreyaArena *arena;
     const FreyaCompiledProgram *program;
@@ -84,6 +103,9 @@ typedef struct {
     size_t run_queue_count;
     size_t run_queue_capacity;
     size_t run_queue_head;
+    FreyaChannelWaiters *channel_waiters;
+    size_t channel_waiter_count;
+    size_t channel_waiter_capacity;
     int session_frame;
     FreyaValue *session_locals;
     size_t session_local_count;

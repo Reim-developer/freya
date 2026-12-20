@@ -8,9 +8,10 @@
    every turn, and requeueing by retain/release buffered each
    waiting future as a possible cycle root, so senders on a
    bounded channel cost quadratic time in the sender count.
-   The scheduler now polls one sender per channel per turn,
-   defers the rest without polling, and moves queue references
-   instead of retain/release.
+   Waiting senders and receivers now sit in per-channel FIFO
+   waiter queues and only the head of each direction is
+   rechecked, and queue references move instead of
+   retain/release.
 
    The assertion is a scaling ratio, not an absolute bound:
    quadrupling the senders must cost well under the sixteen

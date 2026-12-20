@@ -959,19 +959,14 @@ static int poll_future(FreyaVm *vm, FreyaValue future,
     return 1;
 }
 
-/* A channel direction that proved not ready in this turn: a
-   full channel rejects every other sender and an empty channel
-   rejects every other receiver until the opposite side runs,
-   so polling them all each turn is quadratic in the number of
-   waiting tasks. The first not-ready primitive per channel and
-   direction is polled; the rest are deferred to the next turn
-   without polling. A receiver or sender later in the same turn
-   can change readiness, which the next turn then observes. */
-typedef struct {
-    void *channel;
-    int64_t primitive;
-} BlockedChannel;
-
+/* Channel waiter queues. A send or recv primitive that proves
+   not ready waits in its channel's FIFO queue instead of the
+   run queue. block_on rechecks only the head of each direction
+   after a turn and after a reactor wake: a full channel rejects
+   every other sender and an empty channel rejects every other
+   receiver, so polling all waiters each turn is quadratic in
+   the waiter count, while head-only recheck is one failed poll
+   per channel direction per turn plus one poll per completion. */
 static void *primitive_channel(FreyaValue future) {
     int64_t primitive = future.array->items[FUT_PRIMITIVE].int_value;
     FreyaValue aux = future.array->items[FUT_AUX];
@@ -985,13 +980,130 @@ static void *primitive_channel(FreyaValue future) {
     return NULL;
 }
 
-static int channel_is_blocked(const BlockedChannel *blocked,
-                              size_t count, void *channel,
-                              int64_t primitive) {
+static FreyaChannelWaiters *channel_waiters_for(FreyaVm *vm,
+                                                void *channel) {
     size_t i;
-    for (i = 0; i < count; i++) {
-        if (blocked[i].channel == channel &&
-            blocked[i].primitive == primitive) {
+    for (i = 0; i < vm->channel_waiter_count; i++) {
+        if (vm->channel_waiters[i].channel == channel) {
+            return &vm->channel_waiters[i];
+        }
+    }
+    if (vm->channel_waiter_count == vm->channel_waiter_capacity) {
+        vm->channel_waiter_capacity =
+            vm->channel_waiter_capacity == 0
+                ? 4
+                : vm->channel_waiter_capacity * 2;
+        vm->channel_waiters = (FreyaChannelWaiters *)
+            freya_vm_xrealloc(vm->channel_waiters,
+                              vm->channel_waiter_capacity *
+                                  sizeof *vm->channel_waiters);
+    }
+    {
+        FreyaChannelWaiters *waiters =
+            &vm->channel_waiters[vm->channel_waiter_count++];
+        memset(waiters, 0, sizeof *waiters);
+        waiters->channel = channel;
+        return waiters;
+    }
+}
+
+/* Pushes an owned primitive future onto a waiter queue. The
+   queued flag stays set while it waits, so awaiting or spawning
+   it again cannot also enter it in the run queue. */
+static void channel_waiter_push(FreyaVm *vm, FreyaValue future,
+                                void *channel, int64_t primitive) {
+    FreyaChannelWaiters *waiters = channel_waiters_for(vm, channel);
+    FreyaValue **items;
+    size_t *count;
+    size_t *capacity;
+    if (primitive == PRIM_CHANNEL_SEND) {
+        items = &waiters->senders;
+        count = &waiters->send_count;
+        capacity = &waiters->send_capacity;
+    } else {
+        items = &waiters->receivers;
+        count = &waiters->recv_count;
+        capacity = &waiters->recv_capacity;
+    }
+    if (*count == *capacity) {
+        *capacity = *capacity == 0 ? 16 : *capacity * 2;
+        *items = (FreyaValue *)freya_vm_xrealloc(
+            *items, *capacity * sizeof **items);
+    }
+    future.array->items[FUT_QUEUED] = freya_value_int(1);
+    (*items)[(*count)++] = future;
+}
+
+/* Rechecks one direction queue: polls the head while it
+   completes, stops at the first still-not-ready head. Returns
+   1 when any waiter completed. */
+static int recheck_waiter_queue(FreyaVm *vm, FreyaValue *items,
+                                size_t *head, size_t *count,
+                                FreyaSpan span) {
+    int progressed = 0;
+    while (*head < *count && !vm->exited) {
+        FreyaValue next = items[*head];
+        int polled;
+        next.array->items[FUT_QUEUED] = freya_value_int(0);
+        polled = poll_future(vm, next, span);
+        if (polled < 0) {
+            next.array->items[FUT_QUEUED] = freya_value_int(1);
+            break;
+        }
+        (*head)++;
+        freya_value_release(next);
+        progressed = 1;
+    }
+    if (*head == *count) {
+        *head = 0;
+        *count = 0;
+    } else if (*head >= 1024 && *head * 2 >= *count) {
+        /* Remaining is at most the popped prefix, so copying it
+           charges O(1) amortized to each completed waiter. */
+        size_t remaining = *count - *head;
+        memmove(items, items + *head, remaining * sizeof *items);
+        *head = 0;
+        *count = remaining;
+    }
+    return progressed;
+}
+
+static int recheck_channel_waiters(FreyaVm *vm, FreyaSpan span) {
+    int progressed = 0;
+    int pass_progressed = 1;
+    /* A completed sender can ready a receiver and the reverse,
+       so repeat until a full pass completes nothing. Every
+       progressing pass consumes at least one waiter. */
+    while (pass_progressed && !vm->exited) {
+        size_t i;
+        pass_progressed = 0;
+        for (i = 0; i < vm->channel_waiter_count; i++) {
+            FreyaChannelWaiters *waiters =
+                &vm->channel_waiters[i];
+            if (recheck_waiter_queue(vm, waiters->receivers,
+                                     &waiters->recv_head,
+                                     &waiters->recv_count, span)) {
+                pass_progressed = 1;
+            }
+            if (recheck_waiter_queue(vm, waiters->senders,
+                                     &waiters->send_head,
+                                     &waiters->send_count, span)) {
+                pass_progressed = 1;
+            }
+        }
+        if (pass_progressed) {
+            progressed = 1;
+        }
+    }
+    return progressed;
+}
+
+static int has_channel_waiters(FreyaVm *vm) {
+    size_t i;
+    for (i = 0; i < vm->channel_waiter_count; i++) {
+        FreyaChannelWaiters *waiters = &vm->channel_waiters[i];
+        if (waiters->send_head < waiters->send_count ||
+            waiters->recv_head < waiters->recv_count) {
             return 1;
         }
     }
@@ -1000,12 +1112,9 @@ static int channel_is_blocked(const BlockedChannel *blocked,
 
 FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
                              FreyaSpan span) {
-    BlockedChannel *blocked = NULL;
-    size_t blocked_capacity = 0;
     freya_vm_future_enqueue(vm, future);
     while (!freya_vm_future_is_done(future) && !vm->exited) {
         int progressed = 0;
-        size_t blocked_count = 0;
         uint64_t generation = reactor_generation_now();
         /* One turn polls the futures queued at its start.
            Futures enqueued during the turn (woken waiters,
@@ -1015,59 +1124,34 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
         while (vm->run_queue_head < turn_end && !vm->exited) {
             FreyaValue next = vm->run_queue[vm->run_queue_head++];
             int64_t primitive;
-            void *channel;
             int requeue = 0;
             next.array->items[FUT_QUEUED] = freya_value_int(0);
             primitive =
                 next.array->items[FUT_PRIMITIVE].int_value;
-            channel = primitive_channel(next);
             if (!freya_vm_future_is_done(next) &&
                 (fut_state(next) != FUT_WAITING ||
                  primitive != PRIM_FRAME)) {
-                if (channel != NULL &&
-                    next.array->items[FUT_CANCEL].int_value == 0 &&
-                    channel_is_blocked(blocked, blocked_count,
-                                       channel, primitive)) {
-                    /* Same channel and direction already proved
-                       not ready this turn; defer without
-                       polling. Cancellation is never deferred. */
+                int polled = poll_future(vm, next, span);
+                if (polled > 0) {
+                    progressed = 1;
+                } else if (polled < 0) {
                     requeue = 1;
-                } else {
-                    int polled = poll_future(vm, next, span);
-                    if (polled > 0) {
-                        progressed = 1;
-                    } else if (polled < 0) {
-                        requeue = 1;
-                        if (channel != NULL &&
-                            !channel_is_blocked(
-                                blocked, blocked_count, channel,
-                                primitive)) {
-                            if (blocked_count ==
-                                blocked_capacity) {
-                                blocked_capacity =
-                                    blocked_capacity == 0
-                                        ? 8
-                                        : blocked_capacity * 2;
-                                blocked = (BlockedChannel *)
-                                    freya_vm_xrealloc(
-                                        blocked,
-                                        blocked_capacity *
-                                            sizeof *blocked);
-                            }
-                            blocked[blocked_count].channel =
-                                channel;
-                            blocked[blocked_count].primitive =
-                                primitive;
-                            blocked_count++;
-                        }
-                    }
                 }
             }
             if (requeue) {
-                /* Move the queue reference to the next turn;
-                   retain/release would buffer the future as a
-                   possible cycle root on every turn. */
-                future_enqueue_owned(vm, next);
+                void *channel = primitive_channel(next);
+                if (channel != NULL) {
+                    /* Wait in the channel queue, not the run
+                       queue; only its head is rechecked. */
+                    channel_waiter_push(vm, next, channel,
+                                        primitive);
+                } else {
+                    /* Move the queue reference to the next
+                       turn; retain/release would buffer the
+                       future as a possible cycle root on every
+                       turn. */
+                    future_enqueue_owned(vm, next);
+                }
             } else {
                 freya_value_release(next);
             }
@@ -1075,15 +1159,18 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
                 break;
             }
         }
+        if (!freya_vm_future_is_done(future) && !vm->exited &&
+            recheck_channel_waiters(vm, span)) {
+            progressed = 1;
+        }
         if (vm->run_queue_head == vm->run_queue_count) {
             vm->run_queue_head = 0;
             vm->run_queue_count = 0;
         } else if (vm->run_queue_head >= 1024 &&
                    vm->run_queue_head * 2 >= vm->run_queue_count) {
-            /* Waiting primitives requeue every turn, so head and
-               count would otherwise grow without bound and the
-               queue array would keep doubling. Compaction moves
-               each queued reference O(1) amortized times. */
+            /* Compact when the consumed prefix dominates, so
+               the queue array does not grow without bound over
+               a long block_on. */
             size_t remaining =
                 vm->run_queue_count - vm->run_queue_head;
             memmove(vm->run_queue,
@@ -1103,6 +1190,9 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
             int64_t nearest = -1;
             int has_readiness = 0;
             size_t i;
+            if (has_channel_waiters(vm)) {
+                has_readiness = 1;
+            }
             for (i = vm->run_queue_head; i < vm->run_queue_count;
                  i++) {
                 FreyaValue queued = vm->run_queue[i];
@@ -1148,7 +1238,6 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
                     "async deadlock: the future waits on a task "
                     "that can never run (a wait cycle, or a future "
                     "nobody spawned or awaited)");
-                free(blocked);
                 freya_value_release(future);
                 return freya_value_void();
             }
@@ -1166,7 +1255,6 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
             }
         }
     }
-    free(blocked);
     if (vm->exited) {
         freya_value_release(future);
         return freya_value_void();
