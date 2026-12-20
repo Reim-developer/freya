@@ -47,6 +47,22 @@ accepted for std functions.
 | `std.ffi_read_int(p)` / `std.ffi_write_int(p, v)` | `int` / `void` | 8-byte integer at `p`; null is a runtime error. Requires `unsafe`. |
 | `std.ffi_read_float(p)` / `std.ffi_write_float(p, v)` | `float` / `void` | 8-byte float at `p`; null is a runtime error. Requires `unsafe`. |
 | `std.ffi_read_byte(p)` / `std.ffi_write_byte(p, v)` | `int` / `void` | One byte at `p`; null is a runtime error. Requires `unsafe`. |
+| `std.fs_exists(path)` | `bool` | Whether the path exists. |
+| `std.fs_remove(path)` | `Result<int, string>` | Removes a file or empty directory. |
+| `std.fs_mkdir(path)` | `Result<int, string>` | Creates one directory. |
+| `std.fs_read_dir(path)` | `Result<string[], string>` | Entry names, excluding dot entries. |
+| `std.env_set(name, value)` | `void` | Sets an environment variable for this process. |
+| `std.process_run(command)` | `Result<int, string>` | Runs a shell command; `Ok` is the system status. |
+| `std.crypto_sha256(text)` | `string` | SHA-256 digest as lowercase hex. |
+| `std.crypto_hmac_sha256(key, text)` | `string` | HMAC-SHA-256 as lowercase hex. |
+| `std.random_bytes(count)` | `string` | Cryptographic random bytes as lowercase hex, from the OS source where available. |
+| `std.tcp_connect(host, port)` | `Result<int, string>` | TCP connection; `Ok` is a socket handle. |
+| `std.tcp_listen(port)` | `Result<int, string>` | Listening socket handle on all interfaces. |
+| `std.tcp_accept(listener)` | `Result<int, string>` | Next connection handle; blocks. |
+| `std.tcp_read(socket, max)` | `Result<string, string>` | Up to `max` bytes; empty at end of stream. |
+| `std.tcp_write(socket, text)` | `Result<int, string>` | Bytes sent. |
+| `std.tcp_close(socket)` | `void` | Closes a socket handle; closing twice is a no-op. |
+| `std.http_get(url)` | `Result<string, string>` | HTTP/1.1 GET body for an `http://` URL. HTTPS needs a TLS library through the FFI; the error says so. |
 
 Random is xorshift64* with a fixed default seed: an unseeded
 program draws the same sequence on every run, and
