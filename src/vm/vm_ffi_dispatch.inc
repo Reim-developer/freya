@@ -17,8 +17,7 @@ typedef union {
 static int ffi_dispatch_counts(void *function, int n_int,
                                int n_float, char return_class,
                                FreyaFfiSlot *args,
-                               FreyaFfiSlot *result,
-                               int variadic) {
+                               FreyaFfiSlot *result) {
     unsigned key = (unsigned)(n_int * 9 + n_float);
     key = key * 3 + (return_class == 'I' ? 0u :
                      return_class == 'D' ? 1u : 2u);
@@ -1491,8 +1490,7 @@ static int ffi_dispatch_win64(void *function,
                               size_t argc, int fixed,
                               char return_class,
                               FreyaFfiSlot *args,
-                              FreyaFfiSlot *result,
-                              int variadic) {
+                              FreyaFfiSlot *result) {
     unsigned key = 0;
     size_t i;
     size_t head = argc < 4 ? argc : 4;
@@ -1502,7 +1500,6 @@ static int ffi_dispatch_win64(void *function,
     key = key * 16 + (unsigned)head;
     key = key * 16 + (unsigned)(argc - head);
     (void)fixed;
-    (void)variadic;
     key = key * 3 + (return_class == 'I' ? 0u :
                      return_class == 'D' ? 1u : 2u);
     switch (key) {
@@ -37863,7 +37860,7 @@ static int ffi_dispatch(void *function, const char *pattern,
 #if defined(_WIN32)
     return ffi_dispatch_win64(function, pattern, argc,
                               fixed, return_class, args,
-                              result, variadic);
+                              result);
 #else
     FreyaFfiSlot ordered[12];
     int n_int = 0;
@@ -37882,6 +37879,6 @@ static int ffi_dispatch(void *function, const char *pattern,
     }
     return ffi_dispatch_counts(function, n_int, n_float,
                                return_class, ordered,
-                               result, variadic);
+                               result);
 #endif
 }
