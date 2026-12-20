@@ -38,6 +38,25 @@ size_t freya_utf8_count_fallback(const char *data, size_t length) {
     return count;
 }
 
+int freya_utf8_is_ascii(const char *data, size_t length) {
+    size_t at = 0;
+    while (at + 8 <= length) {
+        uint64_t word;
+        memcpy(&word, data + at, sizeof word);
+        if ((word & UINT64_C(0x8080808080808080)) != 0) {
+            return 0;
+        }
+        at += 8;
+    }
+    while (at < length) {
+        if ((unsigned char)data[at] >= 0x80) {
+            return 0;
+        }
+        at++;
+    }
+    return 1;
+}
+
 size_t freya_utf8_invalid_offset(const char *data, size_t length) {
     size_t at = 0;
     /* ASCII fast path: OR whole words; a word with no high bit

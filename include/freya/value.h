@@ -166,6 +166,12 @@ static inline FreyaValue freya_value_char(uint32_t codepoint) {
 
 /* Owned results; the caller must release or transfer them. */
 FreyaValue freya_value_string(const char *data, size_t length);
+/* String of length bytes with the writable buffer handed out, so
+   join, replace, case mapping, and reverse fill the result in
+   place instead of building a temporary and copying it. The
+   caller fills exactly length bytes before the value escapes;
+   the NUL terminator is already set. */
+FreyaValue freya_value_string_buffer(size_t length, char **data_out);
 FreyaValue freya_value_string_concat(const FreyaValue *left,
                                      const FreyaValue *right);
 FreyaValue freya_value_array(size_t length); /* elements are void */
@@ -178,7 +184,7 @@ FreyaValue freya_value_array_with_capacity(size_t length,
    move: every other copy of the value must already be accounted
    for by the caller (the copy-on-write uniqueness proof in the
    VM), and the collector's root buffer is updated here. Slots
-   past the old capacity are void. A no-op when capacity already
+   past length are unspecified. A no-op when capacity already
    suffices. */
 void freya_value_array_reserve(FreyaValue *value, size_t min_capacity);
 /* Consumes both operands. When left is uniquely owned

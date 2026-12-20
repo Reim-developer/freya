@@ -373,6 +373,21 @@ FreyaValue freya_value_string(const char *data, size_t length) {
     return value;
 }
 
+FreyaValue freya_value_string_buffer(size_t length, char **data_out) {
+    FreyaValue value = freya_value_void();
+    size_t capacity;
+    FreyaString *string = pool_alloc_string(length, &capacity);
+    string->refcount = 1;
+    string->length = length;
+    string->capacity = capacity;
+    string->data[length] = '\0';
+    value.kind = FREYA_TYPE_STRING;
+    value.string = string;
+    *data_out = string->data;
+    freya_gc_on_allocation();
+    return value;
+}
+
 FreyaValue freya_value_string_concat(const FreyaValue *left,
                                      const FreyaValue *right) {
     FreyaValue value = freya_value_void();

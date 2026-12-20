@@ -63,6 +63,11 @@ static inline size_t freya_utf8_decode(const char *data, size_t length,
    of decoding every byte. */
 size_t freya_utf8_invalid_offset(const char *data, size_t length);
 
+/* Whether every byte is ASCII, proven a word at a time. Case
+   mapping and reverse take byte loops on ASCII input and the
+   codepoint path otherwise. */
+int freya_utf8_is_ascii(const char *data, size_t length);
+
 static inline int freya_utf8_is_valid(const char *data, size_t length) {
     return freya_utf8_invalid_offset(data, length) == (size_t)-1;
 }
