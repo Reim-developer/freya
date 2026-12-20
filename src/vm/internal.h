@@ -328,6 +328,10 @@ int freya_vm_channel_try_send(FreyaVm *vm, FreyaValue channel,
    spurious wakeups across VMs are harmless because each loop
    rechecks its own readiness before waiting again. */
 void freya_vm_reactor_signal(void);
+/* Identity of the shared channel state behind a handle, for
+   scheduler bookkeeping. Handles copied across threads wrap the
+   same state, so identity is the state, not the handle array. */
+void *freya_vm_channel_identity(FreyaValue channel);
 void freya_vm_channel_close(FreyaValue channel);
 int freya_vm_channel_is_closed(FreyaValue channel);
 FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,

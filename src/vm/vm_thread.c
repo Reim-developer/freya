@@ -671,6 +671,10 @@ static ChannelState *channel_of(FreyaValue channel) {
     return (ChannelState *)freya_value_as_ptr(channel.array->items[0]);
 }
 
+void *freya_vm_channel_identity(FreyaValue channel) {
+    return (void *)channel_of(channel);
+}
+
 int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
                           FreyaValue value, FreyaSpan span) {
     ChannelState *state = channel_of(channel);
