@@ -208,7 +208,9 @@ typedef enum {
     FREYA_STD_TCP_READ,
     FREYA_STD_TCP_WRITE,
     FREYA_STD_TCP_CLOSE,
-    FREYA_STD_HTTP_GET
+    FREYA_STD_HTTP_GET,
+    FREYA_STD_STRING_REVERSE,
+    FREYA_STD_STRING_COUNT
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of

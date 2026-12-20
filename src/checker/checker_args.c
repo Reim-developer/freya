@@ -303,6 +303,10 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_INT, FREYA_TYPE_STRING, 0}, 0},
     {"tcp_close", FREYA_STD_TCP_CLOSE, 1, {FREYA_TYPE_INT, 0, 0}, 0},
     {"http_get", FREYA_STD_HTTP_GET, 1, {FREYA_TYPE_STRING, 0, 0}, 0},
+    {"string_reverse", FREYA_STD_STRING_REVERSE, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0},
+    {"string_count", FREYA_STD_STRING_COUNT, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -410,6 +414,9 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_TCP_WRITE:
         return std_enum_type(checker, "Result", FREYA_TYPE_INT,
                              FREYA_TYPE_STRING, expr->span);
+    case FREYA_STD_STRING_COUNT:
+        return freya_checker_make_type(checker, FREYA_TYPE_INT,
+                                       expr->span);
     case FREYA_STD_FS_EXISTS:
         return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
                                        expr->span);
@@ -430,6 +437,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                            checker, FREYA_TYPE_STRING, expr->span));
         return type;
     }
+    case FREYA_STD_STRING_REVERSE:
     case FREYA_STD_CRYPTO_SHA256:
     case FREYA_STD_CRYPTO_HMAC_SHA256:
     case FREYA_STD_RANDOM_BYTES:
