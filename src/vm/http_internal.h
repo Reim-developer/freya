@@ -249,6 +249,11 @@ typedef struct {
        trickling peer cannot outlive the total deadline. */
     HttpTiming timing;
     int timed_out;
+    /* The armed socket timeout is the total deadline, not read
+       inactivity: a timeout firing then names the total
+       deadline even when the clock has not quite reached it
+       (timer granularity differs by platform). */
+    int armed_total;
     /* Set while the HTTP/2 loop owns the socket: would-block
        is then flow control, not a timeout. */
     int nonblocking;
@@ -257,6 +262,9 @@ typedef struct {
 /* Arms the socket timeout for the next send/recv. Returns 0
    when the total deadline already passed. */
 int freya_http_conn_arm_timeout(Conn *conn);
+
+/* Records which timeout a failed socket operation hit. */
+void freya_http_conn_note_failure(Conn *conn);
 
 int freya_http_conn_recv(Conn *conn, char *data, size_t length);
 int freya_http_conn_send_all(Conn *conn, const char *data,

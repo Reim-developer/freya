@@ -42,7 +42,7 @@ build dependencies. Linux, macOS, and Windows are supported on
 x86-64 and ARM64 with GCC, Clang, or MSVC. `bazel build //:dist`
 produces a distribution archive (`bazel-bin/dist.tar.gz`) with
 `bin/freya`, the static libraries under `lib/`, the public
-public header `include/Freya.h`, and the standard library under
+header `include/Freya.h`, and the standard library under
 `share/freya/std/`.
 
 ## Documentation
@@ -60,10 +60,11 @@ standard library reference, and advanced chapters. Start at the
 - [Language reference](docs/reference/lexical.md) - lexical
   structure, types, expressions, statements, declarations, generics,
   traits, classes, modules, memory, errors, and builtins.
-- [Standard library](docs/stdlib/index.md) - the native `std`
-  namespace, core methods, and one page per `std/` module:
-  collections, strings, math, option, result, iter, json, reflect,
-  path, random, time, and testing.
+- [Standard library](docs/stdlib/index.md) - the language
+  builtins in `std`, core methods, and one page per `std/` module:
+  collections, strings, math, option, result, iter, json, https,
+  reflect, path, random, time, fs, io, async, ffi, env, process,
+  crypto, tcp, and testing.
 - [Command line reference](docs/cli.md) - `run`, `check`, `disasm`,
   `test`, `fmt`, `repl`, and `debug`, with flags and exit codes.
 - [Native testing](docs/advanced/testing.md),
@@ -81,7 +82,8 @@ Runnable programs tour one feature each in [examples/](examples/):
 `adapters`, `core`, `tuples`, `propagation`, `arguments`,
 `interpolation`, `stdlib`, `stdlib_modules`, `generators`, `json`,
 `traits`, `classes`, `reflection`, `patterns`, `numeric`,
-`unicode`, `collections`, `testing`, plus the multi-file
+`unicode`, `collections`, `testing`, `async`, `threads`, `ffi`,
+`https`, `macros`, `defer`, plus the multi-file
 `generics/` and `reexport/`
 examples.
 
@@ -102,8 +104,8 @@ examples.
   Compilation is by monomorphization.
 - Modules with private-by-default declarations, `pub` exports,
   `use` bindings, and `pub use` re-export. Standard library modules
-  written in Freya ship in `std/`; the native `std` namespace holds
-  only host primitives.
+  ship in `std/`; host access is visible in the imports, and `std`
+  itself holds only the language builtins.
 - Closures with explicit capture rules, lazy iterator adapters,
   generators with `yield`, exhaustive `match` with nested patterns
   and guards, error propagation with `?`, default, named, and

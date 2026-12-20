@@ -7,7 +7,8 @@ function main() -> void:
 	var parts: string[] = []
 	var i: int = 0
 	while i < 1000:
-		parts.push("{{\"id\": {i}, \"name\": \"item-{i}\", \"price\": {i}.5, \"tags\": [\"a\", \"b\"], \"active\": true}")
+		parts
+			.push("{{\"id\": {i}, \"name\": \"item-{i}\", \"price\": {i}.5, \"tags\": [\"a\", \"b\"], \"active\": true}")
 		i = i + 1
 	end
 	let payload: string = "[" + parts.join(",") + "]"

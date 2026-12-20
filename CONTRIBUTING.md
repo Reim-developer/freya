@@ -288,7 +288,7 @@ reference, and advanced chapters.
   classes, modules, memory, errors, and builtins. A behavior that
   matters for correctness is specified here, once.
 - `docs/stdlib/` documents the standard library: an overview, the
-  native `std` namespace, core methods, and one page per `std/`
+  language builtins in `std`, core methods, and one page per `std/`
   module with signatures, semantics, complexity where it matters,
   and a verified example. A new standard library function is not
   done until its module page lists it.

@@ -546,6 +546,16 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
     lx.pos = 0;
     lx.line = 1;
     lx.line_start = 0;
+    /* A UTF-8 byte order mark at the start of the file is
+       skipped: editors on Windows write one by default, and it
+       carries no meaning in Freya source. Columns count from
+       after the mark. */
+    if (length >= 3 && (unsigned char)source[0] == 0xEF &&
+        (unsigned char)source[1] == 0xBB &&
+        (unsigned char)source[2] == 0xBF) {
+        lx.pos = 3;
+        lx.line_start = 3;
+    }
     lx.diags = diags;
     lx.interp_count = 0;
     /* Register the source so every diagnostic for this file
