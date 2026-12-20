@@ -23,8 +23,10 @@
    entries shift to preserve insertion order and buckets rebuild.
    keys, values, entries, and elements are O(n) snapshots.
 
-   Hashing is deterministic FNV-1a with a splitmix64 finalizer and
-   a fixed seed. There is no per-process randomization, so hash
+   Hashing is deterministic and word-at-a-time: string bytes load
+   as overlapping 64-bit words (the short-key case is two loads,
+   not a per-byte loop) and every hash ends in a splitmix64
+   finalizer. There is no per-process randomization, so hash
    flooding resistance is not claimed; iteration order never
    depends on hash values. */
 
@@ -41,12 +43,46 @@ static uint64_t hash_mix(uint64_t hash) {
     return hash;
 }
 
+static uint64_t hash_load64(const char *data) {
+    uint64_t word;
+    memcpy(&word, data, sizeof word);
+    return word;
+}
+
+static uint64_t hash_load32(const char *data) {
+    uint32_t word;
+    memcpy(&word, data, sizeof word);
+    return word;
+}
+
+/* Word-at-a-time string hash. Overlapping head and tail loads
+   cover every byte of short strings without reading outside
+   data[0..length); long strings fold 16 bytes per step. The
+   caller applies the splitmix64 finalizer, which avalanches the
+   low bits the bucket mask consumes. */
 static uint64_t hash_bytes(uint64_t hash, const char *data,
                            size_t length) {
-    size_t i;
-    for (i = 0; i < length; i++) {
-        hash ^= (unsigned char)data[i];
-        hash *= UINT64_C(0x100000001B3);
+    hash ^= (uint64_t)length * UINT64_C(0x9E3779B97F4A7C15);
+    if (length >= 16) {
+        size_t at = 0;
+        while (at + 16 <= length) {
+            hash = hash_mix(hash ^ hash_load64(data + at));
+            hash ^= hash_load64(data + at + 8);
+            at += 16;
+        }
+        if (at < length) {
+            hash ^= hash_load64(data + length - 8);
+        }
+    } else if (length >= 8) {
+        hash ^= hash_load64(data);
+        hash = hash_mix(hash ^ hash_load64(data + length - 8));
+    } else if (length >= 4) {
+        hash ^= (hash_load32(data) << 32) |
+                hash_load32(data + length - 4);
+    } else if (length > 0) {
+        hash ^= ((uint64_t)(unsigned char)data[0] << 16) |
+                ((uint64_t)(unsigned char)data[length / 2] << 8) |
+                (uint64_t)(unsigned char)data[length - 1];
     }
     return hash;
 }
@@ -96,12 +132,15 @@ static size_t entry_stride(const FreyaValue *collection) {
     return collection->kind == FREYA_TYPE_MAP ? 2 : 1;
 }
 
-/* Position of key in entries, or (size_t)-1. */
-static size_t collection_find(const FreyaValue *collection,
-                              const FreyaValue *key) {
+/* Position of key in entries, or (size_t)-1. The hash-taking
+   form lets insert probe and then place with one hash of the
+   key instead of two. */
+static size_t collection_find_hash(const FreyaValue *collection,
+                                   const FreyaValue *key,
+                                   uint64_t hash) {
     FreyaValue buckets = collection->array->items[COLLECTION_BUCKETS];
     size_t mask = buckets.array->length - 1;
-    size_t at = (size_t)hash_value(key) & mask;
+    size_t at = (size_t)hash & mask;
     size_t stride = entry_stride(collection);
     for (;;) {
         int64_t slot = buckets.array->items[at].int_value;
@@ -117,14 +156,15 @@ static size_t collection_find(const FreyaValue *collection,
     }
 }
 
-static void buckets_insert(FreyaValue *buckets,
-                           const FreyaValue *collection,
-                           size_t position) {
+static size_t collection_find(const FreyaValue *collection,
+                              const FreyaValue *key) {
+    return collection_find_hash(collection, key, hash_value(key));
+}
+
+static void buckets_insert_hash(FreyaValue *buckets, size_t position,
+                                uint64_t hash) {
     size_t mask = buckets->array->length - 1;
-    size_t stride = entry_stride(collection);
-    const FreyaValue *key =
-        &collection_entries(collection)[position * stride];
-    size_t at = (size_t)hash_value(key) & mask;
+    size_t at = (size_t)hash & mask;
     while (buckets->array->items[at].int_value != 0) {
         at = (at + 1) & mask;
     }
@@ -146,8 +186,11 @@ static void collection_rehash(FreyaValue *collection,
         freya_value_release(old);
     }
     for (i = 0; i < count; i++) {
-        buckets_insert(&collection->array->items[COLLECTION_BUCKETS],
-                       collection, i);
+        const FreyaValue *key =
+            &collection_entries(collection)[i * entry_stride(collection)];
+        buckets_insert_hash(
+            &collection->array->items[COLLECTION_BUCKETS], i,
+            hash_value(key));
     }
 }
 
@@ -155,8 +198,12 @@ static FreyaValue collection_new(FreyaTypeKind kind) {
     FreyaValue collection = freya_value_array(3);
     size_t i;
     collection.kind = kind;
+    /* Entries length is the live slot count (count * stride),
+       not the capacity: the collector and release walk length,
+       and capacity slots past it are unspecified. */
     collection.array->items[COLLECTION_ENTRIES] =
-        freya_value_array(kind == FREYA_TYPE_MAP ? 16 : 8);
+        freya_value_array_with_capacity(
+            0, kind == FREYA_TYPE_MAP ? 16 : 8);
     collection.array->items[COLLECTION_BUCKETS] =
         freya_value_array(16);
     for (i = 0; i < 16; i++) {
@@ -174,7 +221,8 @@ static FreyaValue collection_new(FreyaTypeKind kind) {
 static FreyaValue collection_insert(FreyaValue *collection,
                                     FreyaValue key, FreyaValue value,
                                     int *existed) {
-    size_t position = collection_find(collection, &key);
+    uint64_t hash = hash_value(&key);
+    size_t position = collection_find_hash(collection, &key, hash);
     size_t count = collection_count(collection);
     size_t stride = entry_stride(collection);
     FreyaValue previous = freya_value_void();
@@ -199,10 +247,11 @@ static FreyaValue collection_insert(FreyaValue *collection,
                 2);
     }
     if (count * stride >=
-        collection->array->items[COLLECTION_ENTRIES].array->length) {
-        FreyaValue grown = freya_value_array(
+        collection->array->items[COLLECTION_ENTRIES].array->capacity) {
+        FreyaValue grown = freya_value_array_with_capacity(
+            count * stride,
             collection->array->items[COLLECTION_ENTRIES]
-                    .array->length *
+                    .array->capacity *
                 2);
         memcpy(grown.array->items, collection_entries(collection),
                count * stride * sizeof *grown.array->items);
@@ -223,10 +272,12 @@ static FreyaValue collection_insert(FreyaValue *collection,
     if (collection->kind == FREYA_TYPE_MAP) {
         collection_entries(collection)[count * stride + 1] = value;
     }
+    collection->array->items[COLLECTION_ENTRIES].array->length =
+        (count + 1) * stride;
     collection->array->items[COLLECTION_COUNT].int_value =
         (int64_t)count + 1;
-    buckets_insert(&collection->array->items[COLLECTION_BUCKETS],
-                   collection, count);
+    buckets_insert_hash(&collection->array->items[COLLECTION_BUCKETS],
+                        count, hash);
     return previous;
 }
 
@@ -260,6 +311,8 @@ static FreyaValue collection_remove(FreyaValue *collection,
                     sizeof *collection_entries(collection));
         memset(collection_entries(collection) + (count - 1) * stride,
                0, stride * sizeof *collection_entries(collection));
+        collection->array->items[COLLECTION_ENTRIES].array->length =
+            (count - 1) * stride;
         collection->array->items[COLLECTION_COUNT].int_value =
             (int64_t)count - 1;
         freya_value_release(removed_key);
@@ -463,6 +516,7 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
            this collection must not lose a live member to a slot
            that no longer owns it. */
         receiver.array->items[COLLECTION_COUNT].int_value = 0;
+        receiver.array->items[COLLECTION_ENTRIES].array->length = 0;
         for (i = 0; i < count * stride; i++) {
             FreyaValue old = collection_entries(&receiver)[i];
             collection_entries(&receiver)[i] = freya_value_void();

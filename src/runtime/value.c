@@ -406,7 +406,11 @@ FreyaValue freya_value_array_with_capacity(size_t length,
     array->gc_trial = 0;
     array->gc_color = FREYA_GC_BLACK;
     array->gc_buffered = 0;
-    memset(array->items, 0, capacity * sizeof *array->items);
+    /* Only the length slots are void; capacity slots past length
+       are unspecified and every writer stores before it grows
+       length, so zeroing them would be pure waste on the
+       collection and split paths that reserve ahead. */
+    memset(array->items, 0, length * sizeof *array->items);
     value.kind = FREYA_TYPE_ARRAY;
     value.array = array;
     freya_gc_on_allocation();
@@ -428,10 +432,8 @@ void freya_value_array_reserve(FreyaValue *value, size_t min_capacity) {
     charge_bytes((capacity - array->capacity) * sizeof(FreyaValue));
     grown = (FreyaArray *)runtime_xrealloc(
         array, sizeof *grown + capacity * sizeof(FreyaValue));
-    /* Slots past the old capacity start void; slots between
-       length and the old capacity already are. */
-    memset(grown->items + grown->capacity, 0,
-           (capacity - grown->capacity) * sizeof *grown->items);
+    /* Slots past length stay unspecified; see
+       freya_value_array_with_capacity. */
     freya_gc_on_array_move(array, grown);
     grown->capacity = capacity;
     value->array = grown;

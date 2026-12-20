@@ -104,8 +104,9 @@ struct FreyaArray {
     int gc_color;     /* FreyaGcColor */
     int gc_buffered;  /* present in the possible-roots buffer */
     size_t capacity;  /* slots allocated; slots at or past length
-                         are void, so the collector and release
-                         only ever walk length elements */
+                         are unspecified, so the collector and
+                         release only ever walk length elements,
+                         and writers store before growing length */
     FreyaValue items[1]; /* capacity values follow the header */
 };
 
