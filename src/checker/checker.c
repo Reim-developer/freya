@@ -216,11 +216,16 @@ static void diag_unknown_type(FreyaChecker *checker, FreyaSpan span,
 const FreyaFunction *freya_checker_find_function(const FreyaChecker *checker,
                                           const char *name) {
     size_t i;
+    if (name == NULL) {
+        return NULL;
+    }
     for (i = 0; i < checker->program->functions.count; i++) {
         const FreyaFunction *function =
             (const FreyaFunction *)freya_vec_get(
                 &checker->program->functions, i);
-        if (function->name != NULL && strcmp(function->name, name) == 0) {
+        if (function->name == name ||
+            (function->name != NULL && name != NULL &&
+             strcmp(function->name, name) == 0)) {
             return function;
         }
     }
@@ -236,7 +241,9 @@ const FreyaStructDecl *freya_checker_find_struct(const FreyaChecker *checker,
     for (i = 0; i < checker->program->structs.count; i++) {
         const FreyaStructDecl *decl = (const FreyaStructDecl *)freya_vec_get(
             &checker->program->structs, i);
-        if (decl->name != NULL && strcmp(decl->name, name) == 0) {
+        if (decl->name == name ||
+            (decl->name != NULL && name != NULL &&
+             strcmp(decl->name, name) == 0)) {
             return decl;
         }
     }
@@ -252,7 +259,9 @@ const FreyaEnumDecl *freya_checker_find_enum(const FreyaChecker *checker,
     for (i = 0; i < checker->program->enums.count; i++) {
         const FreyaEnumDecl *decl = (const FreyaEnumDecl *)freya_vec_get(
             &checker->program->enums, i);
-        if (decl->name != NULL && strcmp(decl->name, name) == 0) {
+        if (decl->name == name ||
+            (decl->name != NULL && name != NULL &&
+             strcmp(decl->name, name) == 0)) {
             return decl;
         }
     }
@@ -306,7 +315,9 @@ const FreyaConstDecl *freya_checker_find_const(const FreyaChecker *checker,
     for (i = 0; i < checker->program->constants.count; i++) {
         const FreyaConstDecl *decl = (const FreyaConstDecl *)freya_vec_get(
             &checker->program->constants, i);
-        if (decl->name != NULL && strcmp(decl->name, name) == 0) return decl;
+        if (decl->name == name ||
+            (decl->name != NULL && name != NULL &&
+             strcmp(decl->name, name) == 0)) return decl;
     }
     return NULL;
 }
@@ -668,7 +679,7 @@ const FreyaCheckerSymbol *freya_checker_find_symbol(const FreyaChecker *checker,
         const FreyaCheckerSymbol *symbol;
         i--;
         symbol = (const FreyaCheckerSymbol *)freya_vec_get(&checker->symbols, i);
-        if (strcmp(symbol->name, name) == 0) {
+        if (symbol->name == name || strcmp(symbol->name, name) == 0) {
             return symbol;
         }
     }

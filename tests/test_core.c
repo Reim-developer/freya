@@ -387,9 +387,47 @@ static void test_find_pair_kernel_differential(void) {
     }
 }
 
+
+static void test_arena_interner(void) {
+    FreyaArena *arena = freya_arena_new();
+    const char *first = freya_arena_intern(arena, "total_value", 11);
+    const char *again = freya_arena_intern(arena, "total_value", 11);
+    const char *other = freya_arena_intern(arena, "other_value", 11);
+    const char *empty = freya_arena_intern(arena, "", 0);
+    const char *with_nul =
+        freya_arena_intern(arena, "a\0b", 3);
+    const char *with_nul_again =
+        freya_arena_intern(arena, "a\0b", 3);
+    FreyaInternStats stats;
+    int i;
+    /* Equal byte strings are one pointer; distinct strings,
+       including embedded-NUL variants, are not. */
+    TEST_ASSERT_EQUAL_PTR(first, again);
+    TEST_ASSERT_NOT_EQUAL(first, other);
+    TEST_ASSERT_EQUAL_STRING("", empty);
+    TEST_ASSERT_EQUAL_PTR(with_nul, with_nul_again);
+    TEST_ASSERT_EQUAL_MEMORY("a\0b", with_nul, 4);
+    /* Growth keeps every canonical pointer stable. */
+    for (i = 0; i < 5000; i++) {
+        char name[32];
+        int length = snprintf(name, sizeof name, "name_%d", i);
+        TEST_ASSERT_EQUAL_PTR(
+            freya_arena_intern(arena, name, (size_t)length),
+            freya_arena_intern(arena, name, (size_t)length));
+    }
+    TEST_ASSERT_EQUAL_PTR(first,
+                          freya_arena_intern(arena, "total_value", 11));
+    stats = freya_arena_intern_stats(arena);
+    TEST_ASSERT_EQUAL_UINT(4 + 5000, stats.unique);
+    TEST_ASSERT_TRUE(stats.requests > stats.unique);
+    TEST_ASSERT_TRUE(stats.bytes_saved > 0);
+    freya_arena_free(arena);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_vec_append);
+    RUN_TEST(test_arena_interner);
     RUN_TEST(test_utf8_count_kernel_differential);
     RUN_TEST(test_utf8_offset_kernel_differential);
     RUN_TEST(test_ascii_case_kernel_differential);

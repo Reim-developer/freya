@@ -13,8 +13,25 @@ struct FreyaArenaBlock {
     unsigned char data[1]; /* capacity bytes follow the header */
 };
 
+/* One interned string. Invariant: text is an arena copy of
+   length bytes plus a NUL, hash is the full hash of those
+   bytes, and an empty slot has text NULL. The table is
+   malloc'd (not arena) so growth frees the old table
+   instead of abandoning it; entries never move because
+   they point into arena blocks. */
+typedef struct {
+    const char *text;
+    size_t length;
+    uint64_t hash;
+} FreyaInternEntry;
+
 struct FreyaArena {
     struct FreyaArenaBlock *head;
+    FreyaInternEntry *intern_table;
+    size_t intern_capacity; /* power of two, 0 when empty */
+    size_t intern_count;
+    size_t intern_requests;
+    size_t intern_bytes_saved;
 };
 
 #define FREYA_ARENA_BLOCK_SIZE 65536
@@ -42,7 +59,7 @@ void *freya_xrealloc(void *ptr, size_t size) {
 
 FreyaArena *freya_arena_new(void) {
     FreyaArena *arena = (FreyaArena *)freya_xmalloc(sizeof *arena);
-    arena->head = NULL;
+    memset(arena, 0, sizeof *arena);
     return arena;
 }
 
@@ -57,6 +74,7 @@ void freya_arena_free(FreyaArena *arena) {
         free(block);
         block = next;
     }
+    free(arena->intern_table);
     free(arena);
 }
 
@@ -111,6 +129,115 @@ char *freya_arena_strndup(FreyaArena *arena, const char *data, size_t length) {
 
 char *freya_arena_strdup(FreyaArena *arena, const char *text) {
     return freya_arena_strndup(arena, text, strlen(text));
+}
+
+/* Word-at-a-time hash with a splitmix64 finalizer, the same
+   shape the collection hash uses: overlapping head/tail
+   loads cover short strings in two loads, and the finalizer
+   avalanches the low bits the table mask consumes. Loads
+   never read outside data[0..length). */
+static uint64_t intern_hash(const char *data, size_t length) {
+    uint64_t hash = UINT64_C(0xCBF29CE484222325) ^
+                    (uint64_t)length * UINT64_C(0x9E3779B97F4A7C15);
+    size_t at = 0;
+    while (at + 16 <= length) {
+        uint64_t first;
+        uint64_t second;
+        memcpy(&first, data + at, 8);
+        memcpy(&second, data + at + 8, 8);
+        hash ^= first + (hash << 6) + (hash >> 2);
+        hash ^= second + (hash << 6) + (hash >> 2);
+        at += 16;
+    }
+    if (length - at >= 8) {
+        uint64_t head;
+        uint64_t tail;
+        memcpy(&head, data + at, 8);
+        memcpy(&tail, data + length - 8, 8);
+        hash ^= head + (hash << 6) + (hash >> 2);
+        hash ^= tail;
+    } else if (length - at >= 4) {
+        uint32_t head;
+        uint32_t tail;
+        memcpy(&head, data + at, 4);
+        memcpy(&tail, data + length - 4, 4);
+        hash ^= ((uint64_t)head << 32) | tail;
+    } else if (length > at) {
+        hash ^= ((uint64_t)(unsigned char)data[at] << 16) |
+                ((uint64_t)(unsigned char)data[length - 1] << 8) |
+                (uint64_t)(unsigned char)data[(at + length) / 2];
+    }
+    hash ^= hash >> 30;
+    hash *= UINT64_C(0xBF58476D1CE4E5B9);
+    hash ^= hash >> 27;
+    hash *= UINT64_C(0x94D049BB133111EB);
+    hash ^= hash >> 31;
+    return hash;
+}
+
+static void intern_grow(FreyaArena *arena) {
+    size_t new_capacity =
+        arena->intern_capacity == 0 ? 256 : arena->intern_capacity * 2;
+    FreyaInternEntry *table = (FreyaInternEntry *)freya_xmalloc(
+        new_capacity * sizeof *table);
+    size_t i;
+    memset(table, 0, new_capacity * sizeof *table);
+    for (i = 0; i < arena->intern_capacity; i++) {
+        FreyaInternEntry entry = arena->intern_table[i];
+        size_t at;
+        if (entry.text == NULL) {
+            continue;
+        }
+        at = (size_t)entry.hash & (new_capacity - 1);
+        while (table[at].text != NULL) {
+            at = (at + 1) & (new_capacity - 1);
+        }
+        table[at] = entry;
+    }
+    free(arena->intern_table);
+    arena->intern_table = table;
+    arena->intern_capacity = new_capacity;
+}
+
+const char *freya_arena_intern(FreyaArena *arena, const char *data,
+                               size_t length) {
+    uint64_t hash;
+    size_t mask;
+    size_t at;
+    arena->intern_requests++;
+    /* Keep load under 70 percent so probe chains stay short
+       even for adversarial identifier sets. */
+    if ((arena->intern_count + 1) * 10 >=
+        arena->intern_capacity * 7) {
+        intern_grow(arena);
+    }
+    hash = intern_hash(data, length);
+    mask = arena->intern_capacity - 1;
+    at = (size_t)hash & mask;
+    for (;;) {
+        FreyaInternEntry *entry = &arena->intern_table[at];
+        if (entry->text == NULL) {
+            entry->text = freya_arena_strndup(arena, data, length);
+            entry->length = length;
+            entry->hash = hash;
+            arena->intern_count++;
+            return entry->text;
+        }
+        if (entry->hash == hash && entry->length == length &&
+            memcmp(entry->text, data, length) == 0) {
+            arena->intern_bytes_saved += length + 1;
+            return entry->text;
+        }
+        at = (at + 1) & mask;
+    }
+}
+
+FreyaInternStats freya_arena_intern_stats(const FreyaArena *arena) {
+    FreyaInternStats stats;
+    stats.requests = arena->intern_requests;
+    stats.unique = arena->intern_count;
+    stats.bytes_saved = arena->intern_bytes_saved;
+    return stats;
 }
 
 void freya_vec_init(FreyaVec *vec, size_t elem_size) {

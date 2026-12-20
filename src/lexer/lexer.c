@@ -117,7 +117,7 @@ static void lex_ident(Lexer *lx) {
     memset(&token, 0, sizeof token);
     token.kind = FREYA_TOK_IDENT;
     token.span = span_at(lx, start, length);
-    token.text = freya_arena_strndup(lx->arena, lx->source + start, length);
+    token.text = freya_arena_intern(lx->arena, lx->source + start, length);
     for (i = 0; i < sizeof KEYWORDS / sizeof KEYWORDS[0]; i++) {
         if (KEYWORDS[i].length == length &&
             memcmp(KEYWORDS[i].word, lx->source + start, length) == 0) {
@@ -493,7 +493,7 @@ static void lex_string_chunk(Lexer *lx, int resume) {
     memset(&token, 0, sizeof token);
     token.kind = kind;
     token.span = span_at(lx, start, lx->pos - start);
-    token.text = freya_arena_strndup(
+    token.text = freya_arena_intern(
         lx->arena, bytes.items == NULL ? "" : (const char *)bytes.items,
         bytes.count);
     token.text_length = bytes.count;
