@@ -771,2147 +771,25 @@ static int ffi_dispatch_win64(void *function,
 }
 #endif
 
-static int ffi_dispatch_variadic(void *function,
-                                 const char *pattern,
-                                 size_t argc, int fixed,
-                                 char return_class,
-                                 FreyaFfiSlot *args,
-                                 FreyaFfiSlot *result) {
-#if defined(__x86_64__) && !defined(_WIN32)
-    FreyaFfiSlot ordered[12];
-    int n_int = 0;
-    int n_float = 0;
-    size_t i;
-    (void)fixed;
-    for (i = 0; i < argc; i++) {
-        if (pattern[i] == 'I') {
-            ordered[n_int++] = args[i];
-        }
-    }
-    for (i = 0; i < argc; i++) {
-        if (pattern[i] == 'D') {
-            ordered[n_int + n_float++] = args[i];
-    }
-    }
-    {
-        unsigned key = (unsigned)(n_int * 9 + n_float);
-        key = key * 3 + (return_class == 'I' ? 0u :
-                         return_class == 'D' ? 1u : 2u);
-        switch (key) {
-    case 3: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d); return 1; }
-    case 4: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d); return 1; }
-    case 5: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d); return 1; }
-    case 6: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d); return 1; }
-    case 7: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d); return 1; }
-    case 8: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d); return 1; }
-    case 9: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d, ordered[2].d); return 1; }
-    case 10: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d, ordered[2].d); return 1; }
-    case 11: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d, ordered[2].d); return 1; }
-    case 12: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d); return 1; }
-    case 13: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d); return 1; }
-    case 14: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d); return 1; }
-    case 15: { int64_t (*fn)(double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
-    case 16: { double (*fn)(double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
-    case 17: { void (*fn)(double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
-    case 18: { int64_t (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
-    case 19: { double (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
-    case 20: { void (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
-    case 21: { int64_t (*fn)(double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 22: { double (*fn)(double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 23: { void (*fn)(double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 24: { int64_t (*fn)(double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 25: { double (*fn)(double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 26: { void (*fn)(double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 27: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i); return 1; }
-    case 28: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i); return 1; }
-    case 29: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i); return 1; }
-    case 30: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d); return 1; }
-    case 31: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d); return 1; }
-    case 32: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d); return 1; }
-    case 33: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d); return 1; }
-    case 34: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d); return 1; }
-    case 35: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d); return 1; }
-    case 36: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d); return 1; }
-    case 37: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d); return 1; }
-    case 38: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d); return 1; }
-    case 39: { int64_t (*fn)(int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
-    case 40: { double (*fn)(int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
-    case 41: { void (*fn)(int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
-    case 42: { int64_t (*fn)(int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
-    case 43: { double (*fn)(int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
-    case 44: { void (*fn)(int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
-    case 45: { int64_t (*fn)(int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 46: { double (*fn)(int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 47: { void (*fn)(int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 48: { int64_t (*fn)(int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 49: { double (*fn)(int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 50: { void (*fn)(int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 51: { int64_t (*fn)(int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 52: { double (*fn)(int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 53: { void (*fn)(int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 54: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i); return 1; }
-    case 55: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i); return 1; }
-    case 56: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i); return 1; }
-    case 57: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d); return 1; }
-    case 58: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d); return 1; }
-    case 59: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d); return 1; }
-    case 60: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d); return 1; }
-    case 61: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d); return 1; }
-    case 62: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d); return 1; }
-    case 63: { int64_t (*fn)(int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
-    case 64: { double (*fn)(int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
-    case 65: { void (*fn)(int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
-    case 66: { int64_t (*fn)(int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
-    case 67: { double (*fn)(int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
-    case 68: { void (*fn)(int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
-    case 69: { int64_t (*fn)(int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 70: { double (*fn)(int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 71: { void (*fn)(int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 72: { int64_t (*fn)(int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 73: { double (*fn)(int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 74: { void (*fn)(int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 75: { int64_t (*fn)(int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 76: { double (*fn)(int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 77: { void (*fn)(int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 78: { int64_t (*fn)(int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 79: { double (*fn)(int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 80: { void (*fn)(int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 81: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i); return 1; }
-    case 82: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i); return 1; }
-    case 83: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i); return 1; }
-    case 84: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d); return 1; }
-    case 85: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d); return 1; }
-    case 86: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d); return 1; }
-    case 87: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d); return 1; }
-    case 88: { double (*fn)(int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d); return 1; }
-    case 89: { void (*fn)(int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d); return 1; }
-    case 90: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
-    case 91: { double (*fn)(int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
-    case 92: { void (*fn)(int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
-    case 93: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 94: { double (*fn)(int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 95: { void (*fn)(int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 96: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 97: { double (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 98: { void (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 99: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 100: { double (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 101: { void (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 102: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 103: { double (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 104: { void (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 105: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 106: { double (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 107: { void (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 108: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i); return 1; }
-    case 109: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i); return 1; }
-    case 110: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i); return 1; }
-    case 111: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d); return 1; }
-    case 112: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d); return 1; }
-    case 113: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d); return 1; }
-    case 114: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d); return 1; }
-    case 115: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d); return 1; }
-    case 116: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d); return 1; }
-    case 117: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 118: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 119: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
-    case 120: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 121: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 122: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 123: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 124: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 125: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 126: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 127: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 128: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 129: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 130: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 131: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 132: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 133: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 134: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 135: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i); return 1; }
-    case 136: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i); return 1; }
-    case 137: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i); return 1; }
-    case 138: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d); return 1; }
-    case 139: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d); return 1; }
-    case 140: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d); return 1; }
-    case 141: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d); return 1; }
-    case 142: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d); return 1; }
-    case 143: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d); return 1; }
-    case 144: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 145: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 146: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
-    case 147: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 148: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 149: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 150: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 151: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 152: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 153: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 154: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 155: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 156: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 157: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 158: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 162: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i); return 1; }
-    case 163: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i); return 1; }
-    case 164: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i); return 1; }
-    case 165: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d); return 1; }
-    case 166: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d); return 1; }
-    case 167: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d); return 1; }
-    case 168: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d); return 1; }
-    case 169: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d); return 1; }
-    case 170: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d); return 1; }
-    case 171: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 172: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 173: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
-    case 174: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 175: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 176: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 177: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 178: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 179: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 180: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 181: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 182: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 189: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i); return 1; }
-    case 190: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i); return 1; }
-    case 191: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i); return 1; }
-    case 192: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d); return 1; }
-    case 193: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d); return 1; }
-    case 194: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d); return 1; }
-    case 195: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d); return 1; }
-    case 196: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d); return 1; }
-    case 197: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d); return 1; }
-    case 198: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 199: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 200: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
-    case 201: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 202: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 203: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 204: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 205: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 206: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 216: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i); return 1; }
-    case 217: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i); return 1; }
-    case 218: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i); return 1; }
-    case 219: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d); return 1; }
-    case 220: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d); return 1; }
-    case 221: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d); return 1; }
-    case 222: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d); return 1; }
-    case 223: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d); return 1; }
-    case 224: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d); return 1; }
-    case 225: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 226: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 227: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
-    case 228: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 229: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 230: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 243: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i); return 1; }
-    case 244: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i); return 1; }
-    case 245: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i); return 1; }
-    case 246: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d); return 1; }
-    case 247: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d); return 1; }
-    case 248: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d); return 1; }
-    case 249: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d, ordered[10].d); return 1; }
-    case 250: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d, ordered[10].d); return 1; }
-    case 251: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d, ordered[10].d); return 1; }
-    case 252: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 253: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 254: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
-    case 270: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i); return 1; }
-    case 271: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i); return 1; }
-    case 272: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i); return 1; }
-    case 273: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].d); return 1; }
-    case 274: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].d); return 1; }
-    case 275: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].d); return 1; }
-    case 276: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].d, ordered[11].d); return 1; }
-    case 277: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].d, ordered[11].d); return 1; }
-    case 278: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].d, ordered[11].d); return 1; }
-    case 297: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i); return 1; }
-    case 298: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i); return 1; }
-    case 299: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i); return 1; }
-    case 300: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i, ordered[11].d); return 1; }
-    case 301: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i, ordered[11].d); return 1; }
-    case 302: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i, ordered[11].d); return 1; }
-    case 324: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i, ordered[11].i); return 1; }
-    case 325: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i, ordered[11].i); return 1; }
-    case 326: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i, ordered[11].i); return 1; }
-        default:
-            return 0;
-        }
-    }
-#elif defined(_WIN32) && defined(_M_X64)
-    unsigned key = 0;
-    size_t i;
-    size_t head = argc < 4 ? argc : 4;
-    for (i = 0; i < head; i++) {
-        key = key * 2 + (pattern[i] == 'D' ? 1u : 0u);
-    }
-    key = key * 16 + (unsigned)head;
-    key = key * 16 + (unsigned)(argc - head);
-    key = key * 8 + (unsigned)(fixed < 4 ? fixed : 4);
-    key = key * 3 + (return_class == 'I' ? 0u :
-                     return_class == 'D' ? 1u : 2u);
+#if !(defined(__x86_64__) && !defined(_WIN32)) && !(defined(_WIN32) && defined(_M_X64))
+static int ffi_variadic_argc1(void *function,
+        unsigned key, FreyaFfiSlot *args,
+        FreyaFfiSlot *result) {
     switch (key) {
-    case 387: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i); return 1; }
-    case 388: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i); return 1; }
-    case 389: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i); return 1; }
-    case 6531: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d); return 1; }
-    case 6532: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d); return 1; }
-    case 6533: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d); return 1; }
-    case 771: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i); return 1; }
-    case 772: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i); return 1; }
-    case 773: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i); return 1; }
-    case 774: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i); return 1; }
-    case 775: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i); return 1; }
-    case 776: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i); return 1; }
-    case 6915: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d); return 1; }
-    case 6916: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d); return 1; }
-    case 6917: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d); return 1; }
-    case 6918: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d); return 1; }
-    case 6919: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d); return 1; }
-    case 6920: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d); return 1; }
-    case 13059: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i); return 1; }
-    case 13060: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i); return 1; }
-    case 13061: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i); return 1; }
-    case 13062: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i); return 1; }
-    case 13063: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i); return 1; }
-    case 13064: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i); return 1; }
-    case 19203: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d); return 1; }
-    case 19204: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d); return 1; }
-    case 19205: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d); return 1; }
-    case 19206: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d); return 1; }
-    case 19207: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d); return 1; }
-    case 19208: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d); return 1; }
-    case 1155: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i); return 1; }
-    case 1156: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i); return 1; }
-    case 1157: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i); return 1; }
-    case 1158: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i); return 1; }
-    case 1159: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i); return 1; }
-    case 1160: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i); return 1; }
-    case 1161: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i); return 1; }
-    case 1162: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i); return 1; }
-    case 1163: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i); return 1; }
-    case 7299: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d); return 1; }
-    case 7300: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d); return 1; }
-    case 7301: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d); return 1; }
-    case 7302: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d); return 1; }
-    case 7303: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d); return 1; }
-    case 7304: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d); return 1; }
-    case 7305: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d); return 1; }
-    case 7306: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d); return 1; }
-    case 7307: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d); return 1; }
-    case 13443: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i); return 1; }
-    case 13444: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i); return 1; }
-    case 13445: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i); return 1; }
-    case 13446: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i); return 1; }
-    case 13447: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i); return 1; }
-    case 13448: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i); return 1; }
-    case 13449: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i); return 1; }
-    case 13450: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i); return 1; }
-    case 13451: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i); return 1; }
-    case 19587: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d); return 1; }
-    case 19588: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d); return 1; }
-    case 19589: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d); return 1; }
-    case 19590: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d); return 1; }
-    case 19591: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d); return 1; }
-    case 19592: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d); return 1; }
-    case 19593: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d); return 1; }
-    case 19594: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d); return 1; }
-    case 19595: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d); return 1; }
-    case 25731: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i); return 1; }
-    case 25732: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i); return 1; }
-    case 25733: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i); return 1; }
-    case 25734: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i); return 1; }
-    case 25735: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i); return 1; }
-    case 25736: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i); return 1; }
-    case 25737: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i); return 1; }
-    case 25738: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i); return 1; }
-    case 25739: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i); return 1; }
-    case 31875: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d); return 1; }
-    case 31876: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d); return 1; }
-    case 31877: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d); return 1; }
-    case 31878: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d); return 1; }
-    case 31879: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d); return 1; }
-    case 31880: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d); return 1; }
-    case 31881: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d); return 1; }
-    case 31882: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d); return 1; }
-    case 31883: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d); return 1; }
-    case 38019: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i); return 1; }
-    case 38020: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i); return 1; }
-    case 38021: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i); return 1; }
-    case 38022: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i); return 1; }
-    case 38023: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i); return 1; }
-    case 38024: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i); return 1; }
-    case 38025: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i); return 1; }
-    case 38026: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i); return 1; }
-    case 38027: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i); return 1; }
-    case 44163: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d); return 1; }
-    case 44164: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d); return 1; }
-    case 44165: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d); return 1; }
-    case 44166: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d); return 1; }
-    case 44167: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d); return 1; }
-    case 44168: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d); return 1; }
-    case 44169: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d); return 1; }
-    case 44170: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d); return 1; }
-    case 44171: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d); return 1; }
-    case 1539: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
-    case 1540: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
-    case 1541: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
-    case 1542: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
-    case 1543: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
-    case 1544: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
-    case 1545: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
-    case 1546: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
-    case 1547: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
-    case 1548: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
-    case 1549: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
-    case 1550: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
-    case 1563: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 1564: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 1565: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 1566: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 1567: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 1568: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 1569: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 1570: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 1571: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 1572: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 1573: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 1574: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 1587: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 1588: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 1589: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 1590: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 1591: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 1592: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 1593: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 1594: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 1595: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 1596: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 1597: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 1598: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 1611: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 1612: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 1613: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 1614: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 1615: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 1616: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 1617: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 1618: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 1619: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 1620: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 1621: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 1622: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 1635: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 1636: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 1637: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 1638: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 1639: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 1640: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 1641: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 1642: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 1643: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 1644: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 1645: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 1646: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 1659: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 1660: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 1661: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 1662: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 1663: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 1664: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 1665: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 1666: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 1667: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 1668: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 1669: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 1670: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 1683: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 1684: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 1685: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 1686: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 1687: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 1688: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 1689: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 1690: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 1691: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 1692: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 1693: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 1694: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 1707: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 1708: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 1709: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 1710: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 1711: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 1712: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 1713: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 1714: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 1715: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 1716: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 1717: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 1718: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 1731: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 1732: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 1733: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 1734: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 1735: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 1736: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 1737: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 1738: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 1739: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 1740: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 1741: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 1742: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 7683: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
-    case 7684: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
-    case 7685: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
-    case 7686: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
-    case 7687: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
-    case 7688: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
-    case 7689: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
-    case 7690: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
-    case 7691: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
-    case 7692: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
-    case 7693: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
-    case 7694: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
-    case 7707: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 7708: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 7709: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 7710: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 7711: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 7712: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 7713: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 7714: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 7715: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 7716: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 7717: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 7718: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 7731: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 7732: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 7733: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 7734: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 7735: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 7736: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 7737: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 7738: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 7739: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 7740: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 7741: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 7742: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 7755: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 7756: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 7757: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 7758: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 7759: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 7760: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 7761: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 7762: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 7763: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 7764: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 7765: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 7766: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 7779: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 7780: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 7781: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 7782: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 7783: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 7784: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 7785: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 7786: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 7787: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 7788: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 7789: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 7790: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 7803: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 7804: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 7805: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 7806: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 7807: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 7808: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 7809: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 7810: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 7811: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 7812: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 7813: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 7814: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 7827: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 7828: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 7829: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 7830: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 7831: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 7832: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 7833: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 7834: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 7835: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 7836: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 7837: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 7838: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 7851: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 7852: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 7853: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 7854: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 7855: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 7856: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 7857: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 7858: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 7859: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 7860: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 7861: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 7862: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 7875: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 7876: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 7877: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 7878: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 7879: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 7880: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 7881: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 7882: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 7883: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 7884: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 7885: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 7886: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 13827: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
-    case 13828: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
-    case 13829: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
-    case 13830: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
-    case 13831: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
-    case 13832: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
-    case 13833: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
-    case 13834: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
-    case 13835: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
-    case 13836: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
-    case 13837: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
-    case 13838: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
-    case 13851: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 13852: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 13853: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 13854: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 13855: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 13856: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 13857: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 13858: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 13859: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 13860: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 13861: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 13862: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 13875: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 13876: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 13877: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 13878: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 13879: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 13880: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 13881: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 13882: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 13883: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 13884: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 13885: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 13886: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 13899: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 13900: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 13901: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 13902: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 13903: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 13904: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 13905: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 13906: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 13907: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 13908: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 13909: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 13910: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 13923: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 13924: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 13925: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 13926: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 13927: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 13928: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 13929: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 13930: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 13931: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 13932: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 13933: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 13934: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 13947: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 13948: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 13949: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 13950: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 13951: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 13952: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 13953: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 13954: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 13955: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 13956: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 13957: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 13958: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 13971: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 13972: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 13973: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 13974: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 13975: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 13976: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 13977: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 13978: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 13979: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 13980: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 13981: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 13982: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 13995: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 13996: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 13997: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 13998: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 13999: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 14000: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 14001: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 14002: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 14003: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 14004: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 14005: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 14006: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 14019: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 14020: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 14021: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 14022: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 14023: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 14024: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 14025: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 14026: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 14027: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 14028: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 14029: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 14030: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 19971: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
-    case 19972: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
-    case 19973: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
-    case 19974: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
-    case 19975: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
-    case 19976: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
-    case 19977: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
-    case 19978: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
-    case 19979: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
-    case 19980: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
-    case 19981: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
-    case 19982: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
-    case 19995: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 19996: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 19997: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 19998: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 19999: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 20000: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 20001: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 20002: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 20003: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 20004: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 20005: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 20006: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 20019: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 20020: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 20021: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 20022: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 20023: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 20024: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 20025: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 20026: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 20027: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 20028: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 20029: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 20030: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 20043: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 20044: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 20045: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 20046: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 20047: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 20048: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 20049: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 20050: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 20051: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 20052: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 20053: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 20054: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 20067: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 20068: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 20069: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 20070: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 20071: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 20072: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 20073: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 20074: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 20075: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 20076: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 20077: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 20078: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 20091: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 20092: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 20093: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 20094: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 20095: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 20096: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 20097: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 20098: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 20099: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 20100: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 20101: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 20102: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 20115: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 20116: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 20117: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 20118: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 20119: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 20120: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 20121: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 20122: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 20123: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 20124: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 20125: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 20126: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 20139: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 20140: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 20141: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 20142: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 20143: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 20144: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 20145: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 20146: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 20147: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 20148: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 20149: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 20150: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 20163: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 20164: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 20165: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 20166: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 20167: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 20168: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 20169: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 20170: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 20171: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 20172: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 20173: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 20174: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 26115: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
-    case 26116: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
-    case 26117: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
-    case 26118: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
-    case 26119: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
-    case 26120: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
-    case 26121: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
-    case 26122: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
-    case 26123: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
-    case 26124: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
-    case 26125: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
-    case 26126: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
-    case 26139: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 26140: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 26141: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 26142: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 26143: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 26144: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 26145: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 26146: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 26147: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 26148: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 26149: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 26150: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 26163: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 26164: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 26165: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 26166: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 26167: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 26168: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 26169: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 26170: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 26171: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 26172: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 26173: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 26174: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 26187: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 26188: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 26189: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 26190: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 26191: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 26192: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 26193: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 26194: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 26195: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 26196: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 26197: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 26198: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 26211: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 26212: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 26213: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 26214: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 26215: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 26216: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 26217: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 26218: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 26219: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 26220: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 26221: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 26222: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 26235: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 26236: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 26237: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 26238: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 26239: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 26240: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 26241: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 26242: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 26243: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 26244: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 26245: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 26246: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 26259: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 26260: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 26261: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 26262: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 26263: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 26264: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 26265: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 26266: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 26267: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 26268: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 26269: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 26270: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 26283: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 26284: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 26285: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 26286: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 26287: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 26288: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 26289: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 26290: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 26291: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 26292: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 26293: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 26294: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 26307: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 26308: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 26309: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 26310: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 26311: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 26312: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 26313: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 26314: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 26315: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 26316: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 26317: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 26318: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 32259: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
-    case 32260: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
-    case 32261: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
-    case 32262: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
-    case 32263: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
-    case 32264: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
-    case 32265: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
-    case 32266: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
-    case 32267: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
-    case 32268: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
-    case 32269: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
-    case 32270: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
-    case 32283: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 32284: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 32285: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 32286: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 32287: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 32288: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 32289: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 32290: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 32291: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 32292: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 32293: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 32294: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 32307: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 32308: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 32309: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 32310: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 32311: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 32312: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 32313: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 32314: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 32315: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 32316: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 32317: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 32318: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 32331: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 32332: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 32333: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 32334: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 32335: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 32336: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 32337: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 32338: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 32339: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 32340: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 32341: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 32342: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 32355: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 32356: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 32357: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 32358: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 32359: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 32360: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 32361: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 32362: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 32363: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 32364: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 32365: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 32366: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 32379: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 32380: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 32381: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 32382: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 32383: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 32384: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 32385: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 32386: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 32387: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 32388: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 32389: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 32390: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 32403: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 32404: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 32405: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 32406: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 32407: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 32408: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 32409: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 32410: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 32411: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 32412: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 32413: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 32414: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 32427: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 32428: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 32429: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 32430: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 32431: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 32432: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 32433: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 32434: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 32435: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 32436: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 32437: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 32438: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 32451: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 32452: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 32453: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 32454: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 32455: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 32456: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 32457: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 32458: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 32459: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 32460: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 32461: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 32462: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 38403: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
-    case 38404: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
-    case 38405: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
-    case 38406: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
-    case 38407: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
-    case 38408: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
-    case 38409: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
-    case 38410: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
-    case 38411: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
-    case 38412: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
-    case 38413: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
-    case 38414: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
-    case 38427: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 38428: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 38429: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 38430: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 38431: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 38432: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 38433: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 38434: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 38435: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 38436: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 38437: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 38438: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 38451: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 38452: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 38453: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 38454: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 38455: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 38456: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 38457: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 38458: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 38459: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 38460: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 38461: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 38462: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 38475: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 38476: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 38477: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 38478: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 38479: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 38480: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 38481: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 38482: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 38483: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 38484: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 38485: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 38486: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 38499: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 38500: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 38501: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 38502: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 38503: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 38504: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 38505: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 38506: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 38507: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 38508: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 38509: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 38510: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 38523: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 38524: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 38525: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 38526: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 38527: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 38528: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 38529: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 38530: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 38531: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 38532: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 38533: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 38534: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 38547: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 38548: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 38549: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 38550: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 38551: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 38552: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 38553: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 38554: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 38555: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 38556: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 38557: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 38558: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 38571: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 38572: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 38573: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 38574: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 38575: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 38576: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 38577: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 38578: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 38579: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 38580: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 38581: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 38582: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 38595: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 38596: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 38597: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 38598: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 38599: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 38600: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 38601: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 38602: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 38603: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 38604: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 38605: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 38606: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 44547: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
-    case 44548: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
-    case 44549: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
-    case 44550: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
-    case 44551: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
-    case 44552: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
-    case 44553: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
-    case 44554: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
-    case 44555: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
-    case 44556: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
-    case 44557: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
-    case 44558: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
-    case 44571: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 44572: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 44573: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 44574: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 44575: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 44576: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 44577: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 44578: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 44579: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 44580: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 44581: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 44582: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 44595: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 44596: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 44597: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 44598: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 44599: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 44600: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 44601: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 44602: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 44603: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 44604: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 44605: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 44606: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 44619: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 44620: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 44621: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 44622: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 44623: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 44624: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 44625: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 44626: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 44627: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 44628: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 44629: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 44630: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 44643: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 44644: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 44645: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 44646: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 44647: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 44648: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 44649: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 44650: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 44651: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 44652: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 44653: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 44654: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 44667: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 44668: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 44669: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 44670: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 44671: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 44672: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 44673: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 44674: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 44675: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 44676: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 44677: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 44678: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 44691: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 44692: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 44693: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 44694: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 44695: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 44696: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 44697: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 44698: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 44699: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 44700: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 44701: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 44702: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 44715: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 44716: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 44717: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 44718: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 44719: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 44720: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 44721: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 44722: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 44723: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 44724: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 44725: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 44726: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 44739: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 44740: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 44741: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 44742: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 44743: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 44744: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 44745: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 44746: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 44747: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 44748: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 44749: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 44750: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 50691: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
-    case 50692: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
-    case 50693: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
-    case 50694: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
-    case 50695: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
-    case 50696: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
-    case 50697: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
-    case 50698: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
-    case 50699: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
-    case 50700: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
-    case 50701: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
-    case 50702: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
-    case 50715: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 50716: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 50717: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 50718: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 50719: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 50720: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 50721: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 50722: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 50723: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 50724: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 50725: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 50726: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
-    case 50739: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 50740: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 50741: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 50742: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 50743: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 50744: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 50745: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 50746: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 50747: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 50748: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 50749: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 50750: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 50763: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 50764: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 50765: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 50766: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 50767: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 50768: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 50769: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 50770: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 50771: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 50772: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 50773: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 50774: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 50787: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 50788: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 50789: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 50790: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 50791: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 50792: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 50793: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 50794: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 50795: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 50796: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 50797: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 50798: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 50811: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 50812: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 50813: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 50814: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 50815: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 50816: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 50817: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 50818: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 50819: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 50820: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 50821: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 50822: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 50835: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 50836: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 50837: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 50838: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 50839: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 50840: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 50841: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 50842: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 50843: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 50844: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 50845: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 50846: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 50859: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 50860: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 50861: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 50862: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 50863: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 50864: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 50865: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 50866: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 50867: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 50868: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 50869: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 50870: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 50883: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 50884: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 50885: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 50886: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 50887: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 50888: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 50889: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 50890: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 50891: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 50892: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 50893: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 50894: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 56835: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
-    case 56836: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
-    case 56837: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
-    case 56838: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
-    case 56839: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
-    case 56840: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
-    case 56841: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
-    case 56842: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
-    case 56843: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
-    case 56844: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
-    case 56845: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
-    case 56846: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
-    case 56859: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 56860: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 56861: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 56862: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 56863: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 56864: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 56865: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 56866: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 56867: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 56868: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 56869: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 56870: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
-    case 56883: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 56884: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 56885: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 56886: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 56887: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 56888: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 56889: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 56890: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 56891: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 56892: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 56893: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 56894: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 56907: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 56908: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 56909: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 56910: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 56911: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 56912: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 56913: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 56914: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 56915: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 56916: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 56917: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 56918: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 56931: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 56932: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 56933: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 56934: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 56935: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 56936: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 56937: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 56938: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 56939: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 56940: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 56941: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 56942: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 56955: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 56956: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 56957: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 56958: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 56959: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 56960: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 56961: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 56962: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 56963: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 56964: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 56965: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 56966: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 56979: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 56980: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 56981: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 56982: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 56983: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 56984: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 56985: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 56986: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 56987: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 56988: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 56989: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 56990: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 57003: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 57004: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 57005: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 57006: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 57007: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 57008: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 57009: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 57010: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 57011: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 57012: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 57013: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 57014: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 57027: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 57028: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 57029: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 57030: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 57031: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 57032: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 57033: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 57034: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 57035: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 57036: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 57037: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 57038: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 62979: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
-    case 62980: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
-    case 62981: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
-    case 62982: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
-    case 62983: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
-    case 62984: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
-    case 62985: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
-    case 62986: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
-    case 62987: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
-    case 62988: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
-    case 62989: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
-    case 62990: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
-    case 63003: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 63004: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 63005: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 63006: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 63007: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 63008: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 63009: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 63010: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 63011: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 63012: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 63013: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 63014: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
-    case 63027: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 63028: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 63029: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 63030: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 63031: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 63032: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 63033: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 63034: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 63035: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 63036: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 63037: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 63038: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 63051: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 63052: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 63053: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 63054: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 63055: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 63056: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 63057: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 63058: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 63059: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 63060: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 63061: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 63062: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 63075: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 63076: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 63077: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 63078: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 63079: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 63080: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 63081: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 63082: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 63083: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 63084: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 63085: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 63086: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 63099: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 63100: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 63101: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 63102: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 63103: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 63104: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 63105: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 63106: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 63107: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 63108: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 63109: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 63110: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 63123: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 63124: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 63125: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 63126: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 63127: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 63128: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 63129: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 63130: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 63131: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 63132: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 63133: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 63134: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 63147: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 63148: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 63149: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 63150: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 63151: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 63152: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 63153: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 63154: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 63155: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 63156: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 63157: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 63158: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 63171: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 63172: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 63173: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 63174: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 63175: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 63176: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 63177: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 63178: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 63179: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 63180: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 63181: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 63182: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 69123: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
-    case 69124: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
-    case 69125: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
-    case 69126: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
-    case 69127: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
-    case 69128: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
-    case 69129: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
-    case 69130: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
-    case 69131: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
-    case 69132: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
-    case 69133: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
-    case 69134: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
-    case 69147: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 69148: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 69149: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 69150: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 69151: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 69152: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 69153: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 69154: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 69155: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 69156: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 69157: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 69158: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
-    case 69171: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 69172: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 69173: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 69174: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 69175: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 69176: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 69177: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 69178: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 69179: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 69180: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 69181: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 69182: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 69195: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 69196: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 69197: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 69198: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 69199: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 69200: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 69201: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 69202: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 69203: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 69204: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 69205: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 69206: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 69219: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 69220: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 69221: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 69222: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 69223: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 69224: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 69225: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 69226: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 69227: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 69228: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 69229: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 69230: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 69243: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 69244: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 69245: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 69246: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 69247: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 69248: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 69249: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 69250: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 69251: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 69252: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 69253: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 69254: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 69267: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 69268: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 69269: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 69270: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 69271: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 69272: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 69273: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 69274: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 69275: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 69276: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 69277: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 69278: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 69291: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 69292: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 69293: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 69294: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 69295: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 69296: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 69297: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 69298: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 69299: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 69300: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 69301: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 69302: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 69315: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 69316: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 69317: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 69318: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 69319: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 69320: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 69321: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 69322: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 69323: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 69324: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 69325: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 69326: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 75267: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
-    case 75268: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
-    case 75269: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
-    case 75270: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
-    case 75271: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
-    case 75272: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
-    case 75273: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
-    case 75274: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
-    case 75275: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
-    case 75276: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
-    case 75277: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
-    case 75278: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
-    case 75291: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 75292: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 75293: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 75294: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 75295: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 75296: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 75297: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 75298: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 75299: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 75300: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 75301: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 75302: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
-    case 75315: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 75316: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 75317: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 75318: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 75319: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 75320: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 75321: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 75322: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 75323: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 75324: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 75325: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 75326: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
-    case 75339: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 75340: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 75341: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 75342: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 75343: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 75344: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 75345: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 75346: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 75347: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 75348: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 75349: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 75350: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 75363: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 75364: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 75365: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 75366: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 75367: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 75368: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 75369: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 75370: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 75371: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 75372: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 75373: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 75374: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 75387: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 75388: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 75389: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 75390: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 75391: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 75392: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 75393: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 75394: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 75395: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 75396: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 75397: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 75398: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 75411: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 75412: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 75413: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 75414: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 75415: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 75416: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 75417: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 75418: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 75419: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 75420: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 75421: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 75422: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 75435: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 75436: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 75437: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 75438: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 75439: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 75440: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 75441: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 75442: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 75443: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 75444: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 75445: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 75446: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 75459: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 75460: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 75461: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 75462: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 75463: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 75464: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 75465: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 75466: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 75467: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 75468: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 75469: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 75470: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 81411: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
-    case 81412: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
-    case 81413: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
-    case 81414: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
-    case 81415: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
-    case 81416: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
-    case 81417: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
-    case 81418: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
-    case 81419: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
-    case 81420: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
-    case 81421: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
-    case 81422: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
-    case 81435: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 81436: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 81437: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 81438: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 81439: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 81440: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 81441: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 81442: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 81443: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 81444: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 81445: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 81446: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
-    case 81459: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 81460: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 81461: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 81462: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 81463: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 81464: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 81465: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 81466: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 81467: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 81468: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 81469: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 81470: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
-    case 81483: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 81484: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 81485: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 81486: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 81487: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 81488: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 81489: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 81490: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 81491: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 81492: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 81493: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 81494: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 81507: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 81508: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 81509: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 81510: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 81511: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 81512: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 81513: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 81514: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 81515: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 81516: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 81517: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 81518: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 81531: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 81532: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 81533: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 81534: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 81535: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 81536: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 81537: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 81538: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 81539: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 81540: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 81541: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 81542: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 81555: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 81556: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 81557: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 81558: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 81559: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 81560: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 81561: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 81562: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 81563: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 81564: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 81565: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 81566: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 81579: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 81580: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 81581: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 81582: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 81583: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 81584: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 81585: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 81586: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 81587: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 81588: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 81589: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 81590: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 81603: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 81604: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 81605: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 81606: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 81607: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 81608: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 81609: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 81610: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 81611: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 81612: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 81613: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 81614: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 87555: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
-    case 87556: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
-    case 87557: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
-    case 87558: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
-    case 87559: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
-    case 87560: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
-    case 87561: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
-    case 87562: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
-    case 87563: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
-    case 87564: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
-    case 87565: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
-    case 87566: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
-    case 87579: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 87580: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 87581: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 87582: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 87583: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 87584: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 87585: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 87586: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 87587: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 87588: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 87589: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 87590: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
-    case 87603: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 87604: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 87605: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 87606: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 87607: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 87608: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 87609: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 87610: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 87611: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 87612: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 87613: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 87614: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
-    case 87627: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 87628: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 87629: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 87630: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 87631: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 87632: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 87633: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 87634: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 87635: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 87636: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 87637: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 87638: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
-    case 87651: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 87652: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 87653: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 87654: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 87655: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 87656: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 87657: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 87658: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 87659: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 87660: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 87661: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 87662: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 87675: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 87676: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 87677: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 87678: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 87679: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 87680: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 87681: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 87682: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 87683: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 87684: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 87685: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 87686: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 87699: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 87700: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 87701: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 87702: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 87703: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 87704: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 87705: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 87706: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 87707: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 87708: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 87709: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 87710: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 87723: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 87724: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 87725: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 87726: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 87727: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 87728: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 87729: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 87730: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 87731: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 87732: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 87733: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 87734: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 87747: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 87748: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 87749: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 87750: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 87751: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 87752: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 87753: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 87754: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 87755: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 87756: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 87757: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 87758: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 93699: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-    case 93700: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-    case 93701: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-    case 93702: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-    case 93703: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-    case 93704: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-    case 93705: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-    case 93706: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-    case 93707: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-    case 93708: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-    case 93709: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-    case 93710: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-    case 93723: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 93724: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 93725: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 93726: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 93727: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 93728: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 93729: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 93730: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 93731: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 93732: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 93733: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 93734: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
-    case 93747: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 93748: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 93749: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 93750: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 93751: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 93752: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 93753: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 93754: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 93755: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 93756: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 93757: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 93758: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
-    case 93771: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 93772: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 93773: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 93774: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 93775: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 93776: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 93777: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 93778: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 93779: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 93780: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 93781: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 93782: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
-    case 93795: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 93796: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 93797: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 93798: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 93799: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 93800: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 93801: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 93802: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 93803: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 93804: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 93805: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 93806: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
-    case 93819: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 93820: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 93821: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 93822: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 93823: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 93824: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 93825: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 93826: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 93827: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 93828: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 93829: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 93830: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
-    case 93843: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 93844: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 93845: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 93846: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 93847: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 93848: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 93849: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 93850: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 93851: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 93852: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 93853: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 93854: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
-    case 93867: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 93868: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 93869: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 93870: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 93871: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 93872: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 93873: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 93874: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 93875: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 93876: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 93877: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 93878: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
-    case 93891: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 93892: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 93893: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 93894: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 93895: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 93896: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 93897: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 93898: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 93899: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 93900: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 93901: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    case 93902: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
-    default:
-        return 0;
-    }
-#else
-    unsigned key = 0;
-    size_t i;
-    for (i = 0; i < argc; i++) {
-        key = key * 2 + (pattern[i] == 'D' ? 1u : 0u);
-    }
-    key = key * 16 + (unsigned)argc;
-    key = key * 8 + (unsigned)fixed;
-    key = key * 3 + (return_class == 'I' ? 0u :
-                     return_class == 'D' ? 1u : 2u);
-    switch (argc) {
-    case 1:
-        switch (key) {
     case 27: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i); return 1; }
     case 28: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i); return 1; }
     case 29: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i); return 1; }
     case 411: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d); return 1; }
     case 412: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d); return 1; }
     case 413: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d); return 1; }
-        default:
-            return 0;
-        }
-    case 2:
-        switch (key) {
+    default:
+        return 0;
+    }
+}
+static int ffi_variadic_argc2(void *function,
+        unsigned key, FreyaFfiSlot *args,
+        FreyaFfiSlot *result) {
+    switch (key) {
     case 51: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i); return 1; }
     case 52: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i); return 1; }
     case 53: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i); return 1; }
@@ -2936,11 +814,14 @@ static int ffi_dispatch_variadic(void *function,
     case 1206: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d); return 1; }
     case 1207: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d); return 1; }
     case 1208: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d); return 1; }
-        default:
-            return 0;
-        }
-    case 3:
-        switch (key) {
+    default:
+        return 0;
+    }
+}
+static int ffi_variadic_argc3(void *function,
+        unsigned key, FreyaFfiSlot *args,
+        FreyaFfiSlot *result) {
+    switch (key) {
     case 75: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i); return 1; }
     case 76: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i); return 1; }
     case 77: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i); return 1; }
@@ -3013,11 +894,14 @@ static int ffi_dispatch_variadic(void *function,
     case 2769: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d); return 1; }
     case 2770: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d); return 1; }
     case 2771: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d); return 1; }
-        default:
-            return 0;
-        }
-    case 4:
-        switch (key) {
+    default:
+        return 0;
+    }
+}
+static int ffi_variadic_argc4(void *function,
+        unsigned key, FreyaFfiSlot *args,
+        FreyaFfiSlot *result) {
+    switch (key) {
     case 99: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
     case 100: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
     case 101: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
@@ -3210,11 +1094,14 @@ static int ffi_dispatch_variadic(void *function,
     case 5868: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
     case 5869: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
     case 5870: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
-        default:
-            return 0;
-        }
-    case 5:
-        switch (key) {
+    default:
+        return 0;
+    }
+}
+static int ffi_variadic_argc5(void *function,
+        unsigned key, FreyaFfiSlot *args,
+        FreyaFfiSlot *result) {
+    switch (key) {
     case 123: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
     case 124: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
     case 125: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
@@ -3695,11 +1582,14 @@ static int ffi_dispatch_variadic(void *function,
     case 12039: { int64_t (*fn)(double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d); return 1; }
     case 12040: { double (*fn)(double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d); return 1; }
     case 12041: { void (*fn)(double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d); return 1; }
-        default:
-            return 0;
-        }
-    case 6:
-        switch (key) {
+    default:
+        return 0;
+    }
+}
+static int ffi_variadic_argc6(void *function,
+        unsigned key, FreyaFfiSlot *args,
+        FreyaFfiSlot *result) {
+    switch (key) {
     case 147: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
     case 148: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
     case 149: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
@@ -4852,11 +2742,14 @@ static int ffi_dispatch_variadic(void *function,
     case 24354: { int64_t (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d); return 1; }
     case 24355: { double (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d); return 1; }
     case 24356: { void (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d); return 1; }
-        default:
-            return 0;
-        }
-    case 7:
-        switch (key) {
+    default:
+        return 0;
+    }
+}
+static int ffi_variadic_argc7(void *function,
+        unsigned key, FreyaFfiSlot *args,
+        FreyaFfiSlot *result) {
+    switch (key) {
     case 171: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
     case 172: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
     case 173: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
@@ -7161,11 +5054,14 @@ static int ffi_dispatch_variadic(void *function,
     case 48954: { int64_t (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d, args[6].d); return 1; }
     case 48955: { double (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d, args[6].d); return 1; }
     case 48956: { void (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d, args[6].d); return 1; }
-        default:
-            return 0;
-        }
-    case 8:
-        switch (key) {
+    default:
+        return 0;
+    }
+}
+static int ffi_variadic_argc8(void *function,
+        unsigned key, FreyaFfiSlot *args,
+        FreyaFfiSlot *result) {
+    switch (key) {
     case 195: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
     case 196: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
     case 197: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
@@ -11774,9 +9670,2156 @@ static int ffi_dispatch_variadic(void *function,
     case 98130: { int64_t (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d, args[6].d, args[7].d); return 1; }
     case 98131: { double (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d, args[6].d, args[7].d); return 1; }
     case 98132: { void (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].d, args[5].d, args[6].d, args[7].d); return 1; }
+    default:
+        return 0;
+    }
+}
+#endif
+
+static int ffi_dispatch_variadic(void *function,
+                                 const char *pattern,
+                                 size_t argc, int fixed,
+                                 char return_class,
+                                 FreyaFfiSlot *args,
+                                 FreyaFfiSlot *result) {
+#if defined(__x86_64__) && !defined(_WIN32)
+    FreyaFfiSlot ordered[12];
+    int n_int = 0;
+    int n_float = 0;
+    size_t i;
+    (void)fixed;
+    for (i = 0; i < argc; i++) {
+        if (pattern[i] == 'I') {
+            ordered[n_int++] = args[i];
+        }
+    }
+    for (i = 0; i < argc; i++) {
+        if (pattern[i] == 'D') {
+            ordered[n_int + n_float++] = args[i];
+    }
+    }
+    {
+        unsigned key = (unsigned)(n_int * 9 + n_float);
+        key = key * 3 + (return_class == 'I' ? 0u :
+                         return_class == 'D' ? 1u : 2u);
+        switch (key) {
+    case 3: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d); return 1; }
+    case 4: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d); return 1; }
+    case 5: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d); return 1; }
+    case 6: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d); return 1; }
+    case 7: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d); return 1; }
+    case 8: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d); return 1; }
+    case 9: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d, ordered[2].d); return 1; }
+    case 10: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d, ordered[2].d); return 1; }
+    case 11: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d, ordered[2].d); return 1; }
+    case 12: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d); return 1; }
+    case 13: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d); return 1; }
+    case 14: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d); return 1; }
+    case 15: { int64_t (*fn)(double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
+    case 16: { double (*fn)(double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
+    case 17: { void (*fn)(double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
+    case 18: { int64_t (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
+    case 19: { double (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
+    case 20: { void (*fn)(double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
+    case 21: { int64_t (*fn)(double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 22: { double (*fn)(double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 23: { void (*fn)(double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 24: { int64_t (*fn)(double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 25: { double (*fn)(double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 26: { void (*fn)(double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].d, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 27: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i); return 1; }
+    case 28: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i); return 1; }
+    case 29: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i); return 1; }
+    case 30: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d); return 1; }
+    case 31: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d); return 1; }
+    case 32: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d); return 1; }
+    case 33: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d); return 1; }
+    case 34: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d); return 1; }
+    case 35: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d); return 1; }
+    case 36: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d); return 1; }
+    case 37: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d); return 1; }
+    case 38: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d); return 1; }
+    case 39: { int64_t (*fn)(int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
+    case 40: { double (*fn)(int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
+    case 41: { void (*fn)(int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
+    case 42: { int64_t (*fn)(int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
+    case 43: { double (*fn)(int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
+    case 44: { void (*fn)(int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
+    case 45: { int64_t (*fn)(int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 46: { double (*fn)(int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 47: { void (*fn)(int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 48: { int64_t (*fn)(int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 49: { double (*fn)(int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 50: { void (*fn)(int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 51: { int64_t (*fn)(int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 52: { double (*fn)(int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 53: { void (*fn)(int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].d, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 54: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i); return 1; }
+    case 55: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i); return 1; }
+    case 56: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i); return 1; }
+    case 57: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d); return 1; }
+    case 58: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d); return 1; }
+    case 59: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d); return 1; }
+    case 60: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d); return 1; }
+    case 61: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d); return 1; }
+    case 62: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d); return 1; }
+    case 63: { int64_t (*fn)(int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
+    case 64: { double (*fn)(int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
+    case 65: { void (*fn)(int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d); return 1; }
+    case 66: { int64_t (*fn)(int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
+    case 67: { double (*fn)(int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
+    case 68: { void (*fn)(int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
+    case 69: { int64_t (*fn)(int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 70: { double (*fn)(int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 71: { void (*fn)(int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 72: { int64_t (*fn)(int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 73: { double (*fn)(int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 74: { void (*fn)(int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 75: { int64_t (*fn)(int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 76: { double (*fn)(int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 77: { void (*fn)(int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 78: { int64_t (*fn)(int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 79: { double (*fn)(int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 80: { void (*fn)(int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].d, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 81: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i); return 1; }
+    case 82: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i); return 1; }
+    case 83: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i); return 1; }
+    case 84: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d); return 1; }
+    case 85: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d); return 1; }
+    case 86: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d); return 1; }
+    case 87: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d); return 1; }
+    case 88: { double (*fn)(int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d); return 1; }
+    case 89: { void (*fn)(int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d); return 1; }
+    case 90: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
+    case 91: { double (*fn)(int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
+    case 92: { void (*fn)(int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d); return 1; }
+    case 93: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 94: { double (*fn)(int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 95: { void (*fn)(int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 96: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 97: { double (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 98: { void (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 99: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 100: { double (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 101: { void (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 102: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 103: { double (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 104: { void (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 105: { int64_t (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 106: { double (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 107: { void (*fn)(int64_t, int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].d, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 108: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i); return 1; }
+    case 109: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i); return 1; }
+    case 110: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i); return 1; }
+    case 111: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d); return 1; }
+    case 112: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d); return 1; }
+    case 113: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d); return 1; }
+    case 114: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d); return 1; }
+    case 115: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d); return 1; }
+    case 116: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d); return 1; }
+    case 117: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 118: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 119: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d); return 1; }
+    case 120: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 121: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 122: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 123: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 124: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 125: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 126: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 127: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 128: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 129: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 130: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 131: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 132: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 133: { double (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 134: { void (*fn)(int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].d, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 135: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i); return 1; }
+    case 136: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i); return 1; }
+    case 137: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i); return 1; }
+    case 138: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d); return 1; }
+    case 139: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d); return 1; }
+    case 140: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d); return 1; }
+    case 141: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d); return 1; }
+    case 142: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d); return 1; }
+    case 143: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d); return 1; }
+    case 144: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 145: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 146: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d); return 1; }
+    case 147: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 148: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 149: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 150: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 151: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 152: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 153: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 154: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 155: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 156: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 157: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 158: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].d, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 162: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i); return 1; }
+    case 163: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i); return 1; }
+    case 164: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i); return 1; }
+    case 165: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d); return 1; }
+    case 166: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d); return 1; }
+    case 167: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d); return 1; }
+    case 168: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d); return 1; }
+    case 169: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d); return 1; }
+    case 170: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d); return 1; }
+    case 171: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 172: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 173: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d); return 1; }
+    case 174: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 175: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 176: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 177: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 178: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 179: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 180: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 181: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 182: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].d, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 189: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i); return 1; }
+    case 190: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i); return 1; }
+    case 191: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i); return 1; }
+    case 192: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d); return 1; }
+    case 193: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d); return 1; }
+    case 194: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d); return 1; }
+    case 195: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d); return 1; }
+    case 196: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d); return 1; }
+    case 197: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d); return 1; }
+    case 198: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 199: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 200: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d); return 1; }
+    case 201: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 202: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 203: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 204: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 205: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 206: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].d, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 216: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i); return 1; }
+    case 217: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i); return 1; }
+    case 218: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i); return 1; }
+    case 219: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d); return 1; }
+    case 220: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d); return 1; }
+    case 221: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d); return 1; }
+    case 222: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d); return 1; }
+    case 223: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d); return 1; }
+    case 224: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d); return 1; }
+    case 225: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 226: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 227: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d, ordered[10].d); return 1; }
+    case 228: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 229: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 230: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].d, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 243: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i); return 1; }
+    case 244: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i); return 1; }
+    case 245: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i); return 1; }
+    case 246: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d); return 1; }
+    case 247: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d); return 1; }
+    case 248: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d); return 1; }
+    case 249: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d, ordered[10].d); return 1; }
+    case 250: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d, ordered[10].d); return 1; }
+    case 251: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d, ordered[10].d); return 1; }
+    case 252: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 253: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 254: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].d, ordered[10].d, ordered[11].d); return 1; }
+    case 270: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i); return 1; }
+    case 271: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i); return 1; }
+    case 272: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i); return 1; }
+    case 273: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].d); return 1; }
+    case 274: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].d); return 1; }
+    case 275: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].d); return 1; }
+    case 276: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].d, ordered[11].d); return 1; }
+    case 277: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].d, ordered[11].d); return 1; }
+    case 278: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].d, ordered[11].d); return 1; }
+    case 297: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i); return 1; }
+    case 298: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i); return 1; }
+    case 299: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i); return 1; }
+    case 300: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i, ordered[11].d); return 1; }
+    case 301: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i, ordered[11].d); return 1; }
+    case 302: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i, ordered[11].d); return 1; }
+    case 324: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i, ordered[11].i); return 1; }
+    case 325: { double (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i, ordered[11].i); return 1; }
+    case 326: { void (*fn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(ordered[0].i, ordered[1].i, ordered[2].i, ordered[3].i, ordered[4].i, ordered[5].i, ordered[6].i, ordered[7].i, ordered[8].i, ordered[9].i, ordered[10].i, ordered[11].i); return 1; }
         default:
             return 0;
         }
+    }
+#elif defined(_WIN32) && defined(_M_X64)
+    unsigned key = 0;
+    size_t i;
+    size_t head = argc < 4 ? argc : 4;
+    for (i = 0; i < head; i++) {
+        key = key * 2 + (pattern[i] == 'D' ? 1u : 0u);
+    }
+    key = key * 16 + (unsigned)head;
+    key = key * 16 + (unsigned)(argc - head);
+    key = key * 8 + (unsigned)(fixed < 4 ? fixed : 4);
+    key = key * 3 + (return_class == 'I' ? 0u :
+                     return_class == 'D' ? 1u : 2u);
+    switch (key) {
+    case 387: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i); return 1; }
+    case 388: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i); return 1; }
+    case 389: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i); return 1; }
+    case 6531: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d); return 1; }
+    case 6532: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d); return 1; }
+    case 6533: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d); return 1; }
+    case 771: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i); return 1; }
+    case 772: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i); return 1; }
+    case 773: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i); return 1; }
+    case 774: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i); return 1; }
+    case 775: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i); return 1; }
+    case 776: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i); return 1; }
+    case 6915: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d); return 1; }
+    case 6916: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d); return 1; }
+    case 6917: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d); return 1; }
+    case 6918: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d); return 1; }
+    case 6919: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d); return 1; }
+    case 6920: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d); return 1; }
+    case 13059: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i); return 1; }
+    case 13060: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i); return 1; }
+    case 13061: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i); return 1; }
+    case 13062: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i); return 1; }
+    case 13063: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i); return 1; }
+    case 13064: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i); return 1; }
+    case 19203: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d); return 1; }
+    case 19204: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d); return 1; }
+    case 19205: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d); return 1; }
+    case 19206: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d); return 1; }
+    case 19207: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d); return 1; }
+    case 19208: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d); return 1; }
+    case 1155: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i); return 1; }
+    case 1156: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i); return 1; }
+    case 1157: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i); return 1; }
+    case 1158: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i); return 1; }
+    case 1159: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i); return 1; }
+    case 1160: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i); return 1; }
+    case 1161: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i); return 1; }
+    case 1162: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i); return 1; }
+    case 1163: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i); return 1; }
+    case 7299: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d); return 1; }
+    case 7300: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d); return 1; }
+    case 7301: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d); return 1; }
+    case 7302: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d); return 1; }
+    case 7303: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d); return 1; }
+    case 7304: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d); return 1; }
+    case 7305: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d); return 1; }
+    case 7306: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d); return 1; }
+    case 7307: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d); return 1; }
+    case 13443: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i); return 1; }
+    case 13444: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i); return 1; }
+    case 13445: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i); return 1; }
+    case 13446: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i); return 1; }
+    case 13447: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i); return 1; }
+    case 13448: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i); return 1; }
+    case 13449: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i); return 1; }
+    case 13450: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i); return 1; }
+    case 13451: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i); return 1; }
+    case 19587: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d); return 1; }
+    case 19588: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d); return 1; }
+    case 19589: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d); return 1; }
+    case 19590: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d); return 1; }
+    case 19591: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d); return 1; }
+    case 19592: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d); return 1; }
+    case 19593: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d); return 1; }
+    case 19594: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d); return 1; }
+    case 19595: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d); return 1; }
+    case 25731: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i); return 1; }
+    case 25732: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i); return 1; }
+    case 25733: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i); return 1; }
+    case 25734: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i); return 1; }
+    case 25735: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i); return 1; }
+    case 25736: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i); return 1; }
+    case 25737: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i); return 1; }
+    case 25738: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i); return 1; }
+    case 25739: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i); return 1; }
+    case 31875: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d); return 1; }
+    case 31876: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d); return 1; }
+    case 31877: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d); return 1; }
+    case 31878: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d); return 1; }
+    case 31879: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d); return 1; }
+    case 31880: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d); return 1; }
+    case 31881: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d); return 1; }
+    case 31882: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d); return 1; }
+    case 31883: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d); return 1; }
+    case 38019: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i); return 1; }
+    case 38020: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i); return 1; }
+    case 38021: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i); return 1; }
+    case 38022: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i); return 1; }
+    case 38023: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i); return 1; }
+    case 38024: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i); return 1; }
+    case 38025: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i); return 1; }
+    case 38026: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i); return 1; }
+    case 38027: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i); return 1; }
+    case 44163: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d); return 1; }
+    case 44164: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d); return 1; }
+    case 44165: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d); return 1; }
+    case 44166: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d); return 1; }
+    case 44167: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d); return 1; }
+    case 44168: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d); return 1; }
+    case 44169: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d); return 1; }
+    case 44170: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d); return 1; }
+    case 44171: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d); return 1; }
+    case 1539: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
+    case 1540: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
+    case 1541: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
+    case 1542: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
+    case 1543: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
+    case 1544: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
+    case 1545: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
+    case 1546: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
+    case 1547: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
+    case 1548: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
+    case 1549: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
+    case 1550: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i); return 1; }
+    case 1563: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 1564: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 1565: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 1566: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 1567: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 1568: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 1569: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 1570: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 1571: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 1572: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 1573: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 1574: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 1587: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 1588: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 1589: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 1590: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 1591: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 1592: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 1593: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 1594: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 1595: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 1596: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 1597: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 1598: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 1611: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 1612: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 1613: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 1614: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 1615: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 1616: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 1617: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 1618: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 1619: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 1620: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 1621: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 1622: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 1635: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 1636: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 1637: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 1638: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 1639: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 1640: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 1641: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 1642: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 1643: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 1644: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 1645: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 1646: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 1659: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 1660: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 1661: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 1662: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 1663: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 1664: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 1665: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 1666: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 1667: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 1668: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 1669: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 1670: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 1683: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 1684: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 1685: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 1686: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 1687: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 1688: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 1689: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 1690: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 1691: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 1692: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 1693: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 1694: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 1707: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 1708: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 1709: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 1710: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 1711: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 1712: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 1713: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 1714: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 1715: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 1716: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 1717: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 1718: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 1731: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 1732: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 1733: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 1734: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 1735: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 1736: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 1737: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 1738: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 1739: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 1740: { int64_t (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 1741: { double (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 1742: { void (*fn)(int64_t, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 7683: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
+    case 7684: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
+    case 7685: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
+    case 7686: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
+    case 7687: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
+    case 7688: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
+    case 7689: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
+    case 7690: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
+    case 7691: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
+    case 7692: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
+    case 7693: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
+    case 7694: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d); return 1; }
+    case 7707: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 7708: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 7709: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 7710: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 7711: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 7712: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 7713: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 7714: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 7715: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 7716: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 7717: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 7718: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 7731: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 7732: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 7733: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 7734: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 7735: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 7736: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 7737: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 7738: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 7739: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 7740: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 7741: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 7742: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 7755: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 7756: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 7757: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 7758: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 7759: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 7760: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 7761: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 7762: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 7763: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 7764: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 7765: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 7766: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 7779: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 7780: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 7781: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 7782: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 7783: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 7784: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 7785: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 7786: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 7787: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 7788: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 7789: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 7790: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 7803: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 7804: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 7805: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 7806: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 7807: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 7808: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 7809: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 7810: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 7811: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 7812: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 7813: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 7814: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 7827: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 7828: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 7829: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 7830: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 7831: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 7832: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 7833: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 7834: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 7835: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 7836: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 7837: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 7838: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 7851: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 7852: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 7853: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 7854: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 7855: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 7856: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 7857: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 7858: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 7859: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 7860: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 7861: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 7862: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 7875: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 7876: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 7877: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 7878: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 7879: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 7880: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 7881: { int64_t (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 7882: { double (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 7883: { void (*fn)(int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 7884: { int64_t (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 7885: { double (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 7886: { void (*fn)(int64_t, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 13827: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
+    case 13828: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
+    case 13829: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
+    case 13830: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
+    case 13831: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
+    case 13832: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
+    case 13833: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
+    case 13834: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
+    case 13835: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
+    case 13836: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
+    case 13837: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
+    case 13838: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i); return 1; }
+    case 13851: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 13852: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 13853: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 13854: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 13855: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 13856: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 13857: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 13858: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 13859: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 13860: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 13861: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 13862: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 13875: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 13876: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 13877: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 13878: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 13879: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 13880: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 13881: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 13882: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 13883: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 13884: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 13885: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 13886: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 13899: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 13900: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 13901: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 13902: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 13903: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 13904: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 13905: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 13906: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 13907: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 13908: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 13909: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 13910: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 13923: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 13924: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 13925: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 13926: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 13927: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 13928: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 13929: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 13930: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 13931: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 13932: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 13933: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 13934: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 13947: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 13948: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 13949: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 13950: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 13951: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 13952: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 13953: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 13954: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 13955: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 13956: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 13957: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 13958: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 13971: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 13972: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 13973: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 13974: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 13975: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 13976: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 13977: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 13978: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 13979: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 13980: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 13981: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 13982: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 13995: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 13996: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 13997: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 13998: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 13999: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 14000: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 14001: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 14002: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 14003: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 14004: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 14005: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 14006: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 14019: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 14020: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 14021: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 14022: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 14023: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 14024: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 14025: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 14026: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 14027: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 14028: { int64_t (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 14029: { double (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 14030: { void (*fn)(int64_t, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 19971: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
+    case 19972: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
+    case 19973: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
+    case 19974: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
+    case 19975: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
+    case 19976: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
+    case 19977: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
+    case 19978: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
+    case 19979: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
+    case 19980: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
+    case 19981: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
+    case 19982: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d); return 1; }
+    case 19995: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 19996: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 19997: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 19998: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 19999: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 20000: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 20001: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 20002: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 20003: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 20004: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 20005: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 20006: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 20019: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 20020: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 20021: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 20022: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 20023: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 20024: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 20025: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 20026: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 20027: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 20028: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 20029: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 20030: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 20043: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 20044: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 20045: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 20046: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 20047: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 20048: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 20049: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 20050: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 20051: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 20052: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 20053: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 20054: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 20067: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 20068: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 20069: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 20070: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 20071: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 20072: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 20073: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 20074: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 20075: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 20076: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 20077: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 20078: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 20091: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 20092: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 20093: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 20094: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 20095: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 20096: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 20097: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 20098: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 20099: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 20100: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 20101: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 20102: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 20115: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 20116: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 20117: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 20118: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 20119: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 20120: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 20121: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 20122: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 20123: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 20124: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 20125: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 20126: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 20139: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 20140: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 20141: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 20142: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 20143: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 20144: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 20145: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 20146: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 20147: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 20148: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 20149: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 20150: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 20163: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 20164: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 20165: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 20166: { int64_t (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 20167: { double (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 20168: { void (*fn)(int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 20169: { int64_t (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 20170: { double (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 20171: { void (*fn)(int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 20172: { int64_t (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 20173: { double (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 20174: { void (*fn)(int64_t, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 26115: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
+    case 26116: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
+    case 26117: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
+    case 26118: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
+    case 26119: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
+    case 26120: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
+    case 26121: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
+    case 26122: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
+    case 26123: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
+    case 26124: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
+    case 26125: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
+    case 26126: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i); return 1; }
+    case 26139: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 26140: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 26141: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 26142: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 26143: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 26144: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 26145: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 26146: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 26147: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 26148: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 26149: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 26150: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 26163: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 26164: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 26165: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 26166: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 26167: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 26168: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 26169: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 26170: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 26171: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 26172: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 26173: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 26174: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 26187: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 26188: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 26189: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 26190: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 26191: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 26192: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 26193: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 26194: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 26195: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 26196: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 26197: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 26198: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 26211: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 26212: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 26213: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 26214: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 26215: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 26216: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 26217: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 26218: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 26219: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 26220: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 26221: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 26222: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 26235: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 26236: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 26237: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 26238: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 26239: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 26240: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 26241: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 26242: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 26243: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 26244: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 26245: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 26246: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 26259: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 26260: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 26261: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 26262: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 26263: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 26264: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 26265: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 26266: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 26267: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 26268: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 26269: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 26270: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 26283: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 26284: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 26285: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 26286: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 26287: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 26288: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 26289: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 26290: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 26291: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 26292: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 26293: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 26294: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 26307: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 26308: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 26309: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 26310: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 26311: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 26312: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 26313: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 26314: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 26315: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 26316: { int64_t (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 26317: { double (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 26318: { void (*fn)(int64_t, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 32259: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
+    case 32260: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
+    case 32261: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
+    case 32262: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
+    case 32263: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
+    case 32264: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
+    case 32265: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
+    case 32266: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
+    case 32267: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
+    case 32268: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
+    case 32269: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
+    case 32270: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d); return 1; }
+    case 32283: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 32284: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 32285: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 32286: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 32287: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 32288: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 32289: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 32290: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 32291: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 32292: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 32293: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 32294: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 32307: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 32308: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 32309: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 32310: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 32311: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 32312: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 32313: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 32314: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 32315: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 32316: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 32317: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 32318: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 32331: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 32332: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 32333: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 32334: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 32335: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 32336: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 32337: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 32338: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 32339: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 32340: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 32341: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 32342: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 32355: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 32356: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 32357: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 32358: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 32359: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 32360: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 32361: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 32362: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 32363: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 32364: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 32365: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 32366: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 32379: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 32380: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 32381: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 32382: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 32383: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 32384: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 32385: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 32386: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 32387: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 32388: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 32389: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 32390: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 32403: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 32404: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 32405: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 32406: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 32407: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 32408: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 32409: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 32410: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 32411: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 32412: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 32413: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 32414: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 32427: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 32428: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 32429: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 32430: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 32431: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 32432: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 32433: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 32434: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 32435: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 32436: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 32437: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 32438: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 32451: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 32452: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 32453: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 32454: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 32455: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 32456: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 32457: { int64_t (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 32458: { double (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 32459: { void (*fn)(int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 32460: { int64_t (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 32461: { double (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 32462: { void (*fn)(int64_t, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 38403: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
+    case 38404: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
+    case 38405: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
+    case 38406: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
+    case 38407: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
+    case 38408: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
+    case 38409: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
+    case 38410: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
+    case 38411: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
+    case 38412: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
+    case 38413: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
+    case 38414: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i); return 1; }
+    case 38427: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 38428: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 38429: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 38430: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 38431: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 38432: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 38433: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 38434: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 38435: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 38436: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 38437: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 38438: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 38451: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 38452: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 38453: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 38454: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 38455: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 38456: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 38457: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 38458: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 38459: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 38460: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 38461: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 38462: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 38475: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 38476: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 38477: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 38478: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 38479: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 38480: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 38481: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 38482: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 38483: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 38484: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 38485: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 38486: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 38499: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 38500: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 38501: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 38502: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 38503: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 38504: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 38505: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 38506: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 38507: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 38508: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 38509: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 38510: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 38523: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 38524: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 38525: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 38526: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 38527: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 38528: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 38529: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 38530: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 38531: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 38532: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 38533: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 38534: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 38547: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 38548: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 38549: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 38550: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 38551: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 38552: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 38553: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 38554: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 38555: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 38556: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 38557: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 38558: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 38571: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 38572: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 38573: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 38574: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 38575: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 38576: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 38577: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 38578: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 38579: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 38580: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 38581: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 38582: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 38595: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 38596: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 38597: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 38598: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 38599: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 38600: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 38601: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 38602: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 38603: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 38604: { int64_t (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 38605: { double (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 38606: { void (*fn)(int64_t, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 44547: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
+    case 44548: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
+    case 44549: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
+    case 44550: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
+    case 44551: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
+    case 44552: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
+    case 44553: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
+    case 44554: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
+    case 44555: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
+    case 44556: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
+    case 44557: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
+    case 44558: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d); return 1; }
+    case 44571: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 44572: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 44573: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 44574: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 44575: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 44576: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 44577: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 44578: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 44579: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 44580: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 44581: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 44582: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 44595: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 44596: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 44597: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 44598: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 44599: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 44600: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 44601: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 44602: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 44603: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 44604: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 44605: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 44606: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 44619: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 44620: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 44621: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 44622: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 44623: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 44624: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 44625: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 44626: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 44627: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 44628: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 44629: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 44630: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 44643: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 44644: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 44645: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 44646: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 44647: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 44648: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 44649: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 44650: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 44651: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 44652: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 44653: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 44654: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 44667: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 44668: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 44669: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 44670: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 44671: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 44672: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 44673: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 44674: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 44675: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 44676: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 44677: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 44678: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 44691: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 44692: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 44693: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 44694: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 44695: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 44696: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 44697: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 44698: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 44699: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 44700: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 44701: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 44702: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 44715: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 44716: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 44717: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 44718: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 44719: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 44720: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 44721: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 44722: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 44723: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 44724: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 44725: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 44726: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 44739: { int64_t (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 44740: { double (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 44741: { void (*fn)(int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 44742: { int64_t (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 44743: { double (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 44744: { void (*fn)(int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 44745: { int64_t (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 44746: { double (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 44747: { void (*fn)(int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 44748: { int64_t (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 44749: { double (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 44750: { void (*fn)(int64_t, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].i, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 50691: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
+    case 50692: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
+    case 50693: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
+    case 50694: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
+    case 50695: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
+    case 50696: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
+    case 50697: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
+    case 50698: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
+    case 50699: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
+    case 50700: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
+    case 50701: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
+    case 50702: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i); return 1; }
+    case 50715: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 50716: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 50717: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 50718: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 50719: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 50720: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 50721: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 50722: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 50723: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 50724: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 50725: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 50726: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i); return 1; }
+    case 50739: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 50740: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 50741: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 50742: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 50743: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 50744: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 50745: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 50746: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 50747: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 50748: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 50749: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 50750: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 50763: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 50764: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 50765: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 50766: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 50767: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 50768: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 50769: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 50770: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 50771: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 50772: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 50773: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 50774: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 50787: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 50788: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 50789: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 50790: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 50791: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 50792: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 50793: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 50794: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 50795: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 50796: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 50797: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 50798: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 50811: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 50812: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 50813: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 50814: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 50815: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 50816: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 50817: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 50818: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 50819: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 50820: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 50821: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 50822: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 50835: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 50836: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 50837: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 50838: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 50839: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 50840: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 50841: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 50842: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 50843: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 50844: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 50845: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 50846: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 50859: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 50860: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 50861: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 50862: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 50863: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 50864: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 50865: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 50866: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 50867: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 50868: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 50869: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 50870: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 50883: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 50884: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 50885: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 50886: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 50887: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 50888: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 50889: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 50890: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 50891: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 50892: { int64_t (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 50893: { double (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 50894: { void (*fn)(double, int64_t, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 56835: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
+    case 56836: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
+    case 56837: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
+    case 56838: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
+    case 56839: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
+    case 56840: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
+    case 56841: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
+    case 56842: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
+    case 56843: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
+    case 56844: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
+    case 56845: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
+    case 56846: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d); return 1; }
+    case 56859: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 56860: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 56861: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 56862: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 56863: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 56864: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 56865: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 56866: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 56867: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 56868: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 56869: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 56870: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i); return 1; }
+    case 56883: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 56884: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 56885: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 56886: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 56887: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 56888: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 56889: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 56890: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 56891: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 56892: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 56893: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 56894: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 56907: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 56908: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 56909: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 56910: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 56911: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 56912: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 56913: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 56914: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 56915: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 56916: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 56917: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 56918: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 56931: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 56932: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 56933: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 56934: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 56935: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 56936: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 56937: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 56938: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 56939: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 56940: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 56941: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 56942: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 56955: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 56956: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 56957: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 56958: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 56959: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 56960: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 56961: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 56962: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 56963: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 56964: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 56965: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 56966: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 56979: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 56980: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 56981: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 56982: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 56983: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 56984: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 56985: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 56986: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 56987: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 56988: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 56989: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 56990: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 57003: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 57004: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 57005: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 57006: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 57007: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 57008: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 57009: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 57010: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 57011: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 57012: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 57013: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 57014: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 57027: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 57028: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 57029: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 57030: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 57031: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 57032: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 57033: { int64_t (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 57034: { double (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 57035: { void (*fn)(double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 57036: { int64_t (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 57037: { double (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 57038: { void (*fn)(double, int64_t, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 62979: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
+    case 62980: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
+    case 62981: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
+    case 62982: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
+    case 62983: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
+    case 62984: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
+    case 62985: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
+    case 62986: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
+    case 62987: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
+    case 62988: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
+    case 62989: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
+    case 62990: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i); return 1; }
+    case 63003: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 63004: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 63005: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 63006: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 63007: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 63008: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 63009: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 63010: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 63011: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 63012: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 63013: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 63014: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i); return 1; }
+    case 63027: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 63028: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 63029: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 63030: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 63031: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 63032: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 63033: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 63034: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 63035: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 63036: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 63037: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 63038: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 63051: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 63052: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 63053: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 63054: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 63055: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 63056: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 63057: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 63058: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 63059: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 63060: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 63061: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 63062: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 63075: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 63076: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 63077: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 63078: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 63079: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 63080: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 63081: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 63082: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 63083: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 63084: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 63085: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 63086: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 63099: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 63100: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 63101: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 63102: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 63103: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 63104: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 63105: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 63106: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 63107: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 63108: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 63109: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 63110: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 63123: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 63124: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 63125: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 63126: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 63127: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 63128: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 63129: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 63130: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 63131: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 63132: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 63133: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 63134: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 63147: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 63148: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 63149: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 63150: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 63151: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 63152: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 63153: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 63154: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 63155: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 63156: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 63157: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 63158: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 63171: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 63172: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 63173: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 63174: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 63175: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 63176: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 63177: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 63178: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 63179: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 63180: { int64_t (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 63181: { double (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 63182: { void (*fn)(double, int64_t, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 69123: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
+    case 69124: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
+    case 69125: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
+    case 69126: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
+    case 69127: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
+    case 69128: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
+    case 69129: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
+    case 69130: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
+    case 69131: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
+    case 69132: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
+    case 69133: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
+    case 69134: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d); return 1; }
+    case 69147: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 69148: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 69149: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 69150: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 69151: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 69152: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 69153: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 69154: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 69155: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 69156: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 69157: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 69158: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i); return 1; }
+    case 69171: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 69172: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 69173: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 69174: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 69175: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 69176: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 69177: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 69178: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 69179: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 69180: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 69181: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 69182: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 69195: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 69196: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 69197: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 69198: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 69199: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 69200: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 69201: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 69202: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 69203: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 69204: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 69205: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 69206: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 69219: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 69220: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 69221: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 69222: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 69223: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 69224: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 69225: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 69226: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 69227: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 69228: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 69229: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 69230: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 69243: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 69244: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 69245: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 69246: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 69247: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 69248: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 69249: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 69250: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 69251: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 69252: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 69253: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 69254: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 69267: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 69268: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 69269: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 69270: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 69271: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 69272: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 69273: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 69274: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 69275: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 69276: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 69277: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 69278: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 69291: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 69292: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 69293: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 69294: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 69295: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 69296: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 69297: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 69298: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 69299: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 69300: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 69301: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 69302: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 69315: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 69316: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 69317: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 69318: { int64_t (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 69319: { double (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 69320: { void (*fn)(double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 69321: { int64_t (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 69322: { double (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 69323: { void (*fn)(double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 69324: { int64_t (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 69325: { double (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 69326: { void (*fn)(double, int64_t, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].i, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 75267: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
+    case 75268: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
+    case 75269: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
+    case 75270: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
+    case 75271: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
+    case 75272: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
+    case 75273: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
+    case 75274: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
+    case 75275: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
+    case 75276: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
+    case 75277: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
+    case 75278: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i); return 1; }
+    case 75291: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 75292: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 75293: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 75294: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 75295: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 75296: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 75297: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 75298: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 75299: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 75300: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 75301: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 75302: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i); return 1; }
+    case 75315: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 75316: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 75317: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 75318: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 75319: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 75320: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 75321: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 75322: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 75323: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 75324: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 75325: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 75326: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i); return 1; }
+    case 75339: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 75340: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 75341: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 75342: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 75343: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 75344: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 75345: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 75346: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 75347: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 75348: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 75349: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 75350: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 75363: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 75364: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 75365: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 75366: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 75367: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 75368: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 75369: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 75370: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 75371: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 75372: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 75373: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 75374: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 75387: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 75388: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 75389: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 75390: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 75391: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 75392: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 75393: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 75394: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 75395: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 75396: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 75397: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 75398: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 75411: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 75412: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 75413: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 75414: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 75415: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 75416: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 75417: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 75418: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 75419: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 75420: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 75421: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 75422: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 75435: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 75436: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 75437: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 75438: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 75439: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 75440: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 75441: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 75442: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 75443: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 75444: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 75445: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 75446: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 75459: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 75460: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 75461: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 75462: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 75463: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 75464: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 75465: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 75466: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 75467: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 75468: { int64_t (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 75469: { double (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 75470: { void (*fn)(double, double, int64_t, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 81411: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
+    case 81412: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
+    case 81413: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
+    case 81414: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
+    case 81415: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
+    case 81416: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
+    case 81417: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
+    case 81418: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
+    case 81419: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
+    case 81420: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
+    case 81421: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
+    case 81422: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d); return 1; }
+    case 81435: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 81436: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 81437: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 81438: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 81439: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 81440: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 81441: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 81442: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 81443: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 81444: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 81445: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 81446: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i); return 1; }
+    case 81459: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 81460: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 81461: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 81462: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 81463: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 81464: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 81465: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 81466: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 81467: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 81468: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 81469: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 81470: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i); return 1; }
+    case 81483: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 81484: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 81485: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 81486: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 81487: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 81488: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 81489: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 81490: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 81491: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 81492: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 81493: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 81494: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 81507: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 81508: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 81509: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 81510: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 81511: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 81512: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 81513: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 81514: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 81515: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 81516: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 81517: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 81518: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 81531: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 81532: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 81533: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 81534: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 81535: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 81536: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 81537: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 81538: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 81539: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 81540: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 81541: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 81542: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 81555: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 81556: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 81557: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 81558: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 81559: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 81560: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 81561: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 81562: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 81563: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 81564: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 81565: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 81566: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 81579: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 81580: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 81581: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 81582: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 81583: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 81584: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 81585: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 81586: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 81587: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 81588: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 81589: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 81590: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 81603: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 81604: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 81605: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 81606: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 81607: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 81608: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 81609: { int64_t (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 81610: { double (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 81611: { void (*fn)(double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 81612: { int64_t (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 81613: { double (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 81614: { void (*fn)(double, double, int64_t, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].i, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 87555: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
+    case 87556: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
+    case 87557: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
+    case 87558: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
+    case 87559: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
+    case 87560: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
+    case 87561: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
+    case 87562: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
+    case 87563: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
+    case 87564: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
+    case 87565: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
+    case 87566: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i); return 1; }
+    case 87579: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 87580: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 87581: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 87582: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 87583: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 87584: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 87585: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 87586: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 87587: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 87588: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 87589: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 87590: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i); return 1; }
+    case 87603: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 87604: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 87605: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 87606: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 87607: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 87608: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 87609: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 87610: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 87611: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 87612: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 87613: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 87614: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i); return 1; }
+    case 87627: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 87628: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 87629: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 87630: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 87631: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 87632: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 87633: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 87634: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 87635: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 87636: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 87637: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 87638: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i); return 1; }
+    case 87651: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 87652: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 87653: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 87654: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 87655: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 87656: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 87657: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 87658: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 87659: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 87660: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 87661: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 87662: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 87675: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 87676: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 87677: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 87678: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 87679: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 87680: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 87681: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 87682: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 87683: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 87684: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 87685: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 87686: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 87699: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 87700: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 87701: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 87702: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 87703: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 87704: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 87705: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 87706: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 87707: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 87708: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 87709: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 87710: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 87723: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 87724: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 87725: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 87726: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 87727: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 87728: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 87729: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 87730: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 87731: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 87732: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 87733: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 87734: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 87747: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 87748: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 87749: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 87750: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 87751: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 87752: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 87753: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 87754: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 87755: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 87756: { int64_t (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 87757: { double (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 87758: { void (*fn)(double, double, double, int64_t, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].i, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 93699: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+    case 93700: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+    case 93701: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+    case 93702: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+    case 93703: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+    case 93704: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+    case 93705: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+    case 93706: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+    case 93707: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+    case 93708: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+    case 93709: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+    case 93710: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d); return 1; }
+    case 93723: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 93724: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 93725: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 93726: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 93727: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 93728: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 93729: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 93730: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 93731: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 93732: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 93733: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 93734: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i); return 1; }
+    case 93747: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 93748: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 93749: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 93750: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 93751: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 93752: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 93753: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 93754: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 93755: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 93756: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 93757: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 93758: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i); return 1; }
+    case 93771: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 93772: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 93773: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 93774: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 93775: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 93776: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 93777: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 93778: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 93779: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 93780: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 93781: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 93782: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i); return 1; }
+    case 93795: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 93796: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 93797: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 93798: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 93799: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 93800: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 93801: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 93802: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 93803: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 93804: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 93805: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 93806: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i); return 1; }
+    case 93819: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 93820: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 93821: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 93822: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 93823: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 93824: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 93825: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 93826: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 93827: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 93828: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 93829: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 93830: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i); return 1; }
+    case 93843: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 93844: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 93845: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 93846: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 93847: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 93848: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 93849: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 93850: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 93851: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 93852: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 93853: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 93854: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i); return 1; }
+    case 93867: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 93868: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 93869: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 93870: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 93871: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 93872: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 93873: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 93874: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 93875: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 93876: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 93877: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 93878: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i); return 1; }
+    case 93891: { int64_t (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 93892: { double (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 93893: { void (*fn)(double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 93894: { int64_t (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 93895: { double (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 93896: { void (*fn)(double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 93897: { int64_t (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 93898: { double (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 93899: { void (*fn)(double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 93900: { int64_t (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->i = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 93901: { double (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); result->d = fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    case 93902: { void (*fn)(double, double, double, double, ...); memcpy(&fn, &function, sizeof fn); fn(args[0].d, args[1].d, args[2].d, args[3].d, args[4].i, args[5].i, args[6].i, args[7].i, args[8].i, args[9].i, args[10].i, args[11].i); return 1; }
+    default:
+        return 0;
+    }
+#else
+    unsigned key = 0;
+    size_t i;
+    for (i = 0; i < argc; i++) {
+        key = key * 2 + (pattern[i] == 'D' ? 1u : 0u);
+    }
+    key = key * 16 + (unsigned)argc;
+    key = key * 8 + (unsigned)fixed;
+    key = key * 3 + (return_class == 'I' ? 0u :
+                     return_class == 'D' ? 1u : 2u);
+    switch (argc) {
+    case 1:
+        return ffi_variadic_argc1(function, key, args, result);
+    case 2:
+        return ffi_variadic_argc2(function, key, args, result);
+    case 3:
+        return ffi_variadic_argc3(function, key, args, result);
+    case 4:
+        return ffi_variadic_argc4(function, key, args, result);
+    case 5:
+        return ffi_variadic_argc5(function, key, args, result);
+    case 6:
+        return ffi_variadic_argc6(function, key, args, result);
+    case 7:
+        return ffi_variadic_argc7(function, key, args, result);
+    case 8:
+        return ffi_variadic_argc8(function, key, args, result);
     default:
         return 0;
     }

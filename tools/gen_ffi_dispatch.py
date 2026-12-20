@@ -137,6 +137,28 @@ def main():
     # - AAPCS64 / Win64 ARM64 / others: variadic tail travels
     #   in integer registers or stack slots, so every tail
     #   argument passes as one 64-bit slot carrying its bits.
+    # Per-argc helper functions for the pattern dispatch:
+    # one function holding every case overflows conditional
+    # branch range on 32-bit ARM.
+    out.append("#if !(defined(__x86_64__) && !defined(_WIN32)) && "
+               "!(defined(_WIN32) && defined(_M_X64))")
+    for argc in range(1, 9):
+        out.append(f"static int ffi_variadic_argc{argc}(void *function,")
+        out.append("        unsigned key, FreyaFfiSlot *args,")
+        out.append("        FreyaFfiSlot *result) {")
+        out.append("    switch (key) {")
+        for bits in range(1 << argc):
+            types = ["D" if (bits >> (argc - 1 - i)) & 1 else "I"
+                     for i in range(argc)]
+            for fixed in range(1, min(argc, 6) + 1):
+                emit_case(out, (bits * 16 + argc) * 8 + fixed,
+                          types, "args", variadic_after=fixed)
+        out.append("    default:")
+        out.append("        return 0;")
+        out.append("    }")
+        out.append("}")
+    out.append("#endif")
+    out.append("")
     out.append("static int ffi_dispatch_variadic(void *function,")
     out.append("                                 const char *pattern,")
     out.append("                                 size_t argc, int fixed,")
@@ -226,22 +248,11 @@ def main():
     out.append("    key = key * 8 + (unsigned)fixed;")
     out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
     out.append("                     return_class == 'D' ? 1u : 2u);")
-    # Nested by argc so no single switch spans more than a
-    # few hundred cases: a flat table overflows conditional
-    # branch range on 32-bit ARM.
     out.append("    switch (argc) {")
     for argc in range(1, 9):
         out.append(f"    case {argc}:")
-        out.append("        switch (key) {")
-        for bits in range(1 << argc):
-            types = ["D" if (bits >> (argc - 1 - i)) & 1 else "I"
-                     for i in range(argc)]
-            for fixed in range(1, min(argc, 6) + 1):
-                emit_case(out, (bits * 16 + argc) * 8 + fixed,
-                          types, "args", variadic_after=fixed)
-        out.append("        default:")
-        out.append("            return 0;")
-        out.append("        }")
+        out.append(f"        return ffi_variadic_argc{argc}(function, "
+                   "key, args, result);")
     out.append("    default:")
     out.append("        return 0;")
     out.append("    }")
