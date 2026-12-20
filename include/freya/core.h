@@ -110,6 +110,10 @@ typedef enum {
     FREYA_TYPE_JOIN_HANDLE,
     FREYA_TYPE_PTR,
     FREYA_TYPE_PARAM,
+    FREYA_TYPE_MACRO, /* macro invocation in type position;
+                         expanded before checking */
+    FREYA_TYPE_CALLBACK, /* Callback<fn(...) -> T>: persistent
+                            FFI callback handle */
     FREYA_TYPE_ERROR
 } FreyaTypeKind;
 
