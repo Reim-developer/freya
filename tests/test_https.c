@@ -1857,6 +1857,31 @@ static void test_http_response_result_wrap(void) {
     TEST_ASSERT_EQUAL_STRING("200\nok\n", result.output);
 }
 
+static void test_http_request_typed(void) {
+    /* The typed body-only request against a local origin. */
+    RunningServer running;
+    const char *responses[1];
+    char source[4096];
+    RunResult result;
+    responses[0] =
+        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
+        "Connection: close\r\n\r\nok";
+    start_scripted(&running, 1, responses);
+    snprintf(source, sizeof source,
+             "import \"std/https.typed.frey\" as https\n"
+             "function main() -> void:\n"
+             "\tprint(https.request(\"GET\", "
+             "\"http://127.0.0.1:%d/x\", [])"
+             ".unwrap_or(\"ERR\"))\n"
+             "end\n",
+             running.server.port);
+    result = run_source(source);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("ok\n", result.output);
+}
+
 static void test_http_request_full_typed(void) {
     /* Status, duplicate headers in wire order, and body as
        typed values, through the native tuple and the typed
@@ -2401,6 +2426,7 @@ int main(void) {
     RUN_TEST(test_env_proxy_userinfo_rejected);
     RUN_TEST(test_http_response_header_helpers);
     RUN_TEST(test_http_response_result_wrap);
+    RUN_TEST(test_http_request_typed);
     RUN_TEST(test_http_request_full_typed);
     RUN_TEST(test_http_request_full_async);
     RUN_TEST(test_socks5h_remote_dns_auth);
