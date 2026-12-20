@@ -96,8 +96,12 @@ typedef enum {
     FREYA_EXPR_INTERPOLATE, /* parts in interp_parts, exprs in args */
     FREYA_EXPR_COLLECTION_LITERAL, /* Map<K, V> { k: v } or Set<T> { x };
                                      entries flattened in args */
-    FREYA_EXPR_DYN_COERCE /* checker-inserted coercion to dyn Trait;
+    FREYA_EXPR_DYN_COERCE, /* checker-inserted coercion to dyn Trait;
                              operand in left, vtable in dyn_vtable */
+    FREYA_EXPR_AWAIT,     /* operand Future<T>/Task<T> in left */
+    FREYA_EXPR_UNSAFE,    /* unsafe boundary marker, operand in left */
+    FREYA_EXPR_MACRO_CALL /* name/module_alias + macro_tokens;
+                             expanded before checking */
 } FreyaExprKind;
 
 typedef enum {
@@ -155,7 +159,30 @@ typedef enum {
     FREYA_STD_REFLECT_GET_FIELD,
     FREYA_STD_REFLECT_CALL_DYN,
     FREYA_STD_REFLECT_TO_JSON,
-    FREYA_STD_REFLECT_FROM_JSON
+    FREYA_STD_REFLECT_FROM_JSON,
+    /* Async runtime, threads, channels, and the FFI pointer
+       primitives. Generic ones (spawn, block_on, channel,
+       thread_spawn, async_recv) take their element type from the
+       argument or an explicit type argument; see checker_args.c. */
+    FREYA_STD_ASYNC_SLEEP,
+    FREYA_STD_ASYNC_YIELD,
+    FREYA_STD_SPAWN,
+    FREYA_STD_BLOCK_ON,
+    FREYA_STD_CHANNEL,
+    FREYA_STD_THREAD_SPAWN,
+    FREYA_STD_ASYNC_RECV,
+    FREYA_STD_ASYNC_READ_FILE,
+    FREYA_STD_FFI_NULL,
+    FREYA_STD_FFI_ALLOC,
+    FREYA_STD_FFI_FREE,
+    FREYA_STD_FFI_PTR_ADD,
+    FREYA_STD_FFI_READ_INT,
+    FREYA_STD_FFI_WRITE_INT,
+    FREYA_STD_FFI_READ_FLOAT,
+    FREYA_STD_FFI_WRITE_FLOAT,
+    FREYA_STD_FFI_READ_BYTE,
+    FREYA_STD_FFI_WRITE_BYTE,
+    FREYA_STD_FFI_IS_NULL
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of
@@ -231,7 +258,16 @@ typedef enum {
     FREYA_CORE_SET_CONTAINS,
     FREYA_CORE_SET_ELEMENTS,
     FREYA_CORE_COLLECTION_IS_EMPTY,
-    FREYA_CORE_COLLECTION_CLEAR
+    FREYA_CORE_COLLECTION_CLEAR,
+    FREYA_CORE_TASK_CANCEL,
+    FREYA_CORE_TASK_IS_DONE,
+    FREYA_CORE_FUTURE_IS_DONE,
+    FREYA_CORE_CHANNEL_SEND,
+    FREYA_CORE_CHANNEL_RECV,
+    FREYA_CORE_CHANNEL_TRY_RECV,
+    FREYA_CORE_CHANNEL_CLOSE,
+    FREYA_CORE_CHANNEL_IS_CLOSED,
+    FREYA_CORE_JOIN_HANDLE_JOIN
 } FreyaCoreMethod;
 
 typedef struct FreyaExpr FreyaExpr;
@@ -392,6 +428,8 @@ struct FreyaExpr {
     int is_constructor_literal; /* class init desugaring: omitted
                                    fields take their zero value */
     FreyaType *reflect_type; /* std.reflect_from_json<T>: the T */
+    const void *macro_tokens; /* FreyaToken array, MACRO_CALL */
+    size_t macro_token_count;
 };
 
 typedef enum {
@@ -416,7 +454,9 @@ typedef enum {
     FREYA_STMT_CONTINUE,
     FREYA_STMT_RETURN,
     FREYA_STMT_MATCH,
-    FREYA_STMT_YIELD
+    FREYA_STMT_YIELD,
+    FREYA_STMT_MACRO_CALL /* name + macro_tokens; expanded to
+                             zero or more statements */
 } FreyaStmtKind;
 
 typedef struct {
@@ -445,6 +485,9 @@ struct FreyaStmt {
     const char *trait_name; /* checker: trait dispatch pending or done */
     FreyaVec bindings; /* FreyaBinding for destructuring let/var */
     size_t dyn_slot;   /* vtable slot of next for a dyn iterator */
+    const char *macro_module_alias; /* MACRO_CALL qualifier */
+    const void *macro_tokens;       /* FreyaToken array */
+    size_t macro_token_count;
 };
 
 typedef struct {
@@ -485,6 +528,17 @@ struct FreyaFunction {
     int is_method; /* lowered impl method: self writes back */
     int is_lambda;
     int is_generator; /* generator function/lambda: yield, Iterator<T> */
+    int is_async; /* async function/lambda: await, Future<T> */
+    /* FFI declaration: unsafe extern function with no body.
+       extern_library is the dlopen name ("c" for the process
+       C library) and extern_symbol the C symbol. */
+    int is_extern;
+    const char *extern_library;
+    const char *extern_symbol;
+    /* Host function registered through the embedding API:
+       host_index selects the registered native callback. */
+    int is_host;
+    size_t host_index;
     int has_body; /* 0 for a trait method signature without a default */
     /* Native testing: a test block, or the per-file setup/teardown
        block, lowered to a void function with an internal name that
@@ -604,6 +658,28 @@ typedef struct {
     int is_pub; /* pub use re-exports; plain use binds locally only */
 } FreyaUse;
 
+/* One declarative macro (macro_rules). Rules hold token slices
+   copied from the defining module: matcher and transcriber are
+   token trees, never source text, so expansion is structural.
+   The token type lives in freya/lexer.h; slices are stored as
+   opaque arena arrays with counts to keep this header free of a
+   lexer dependency. */
+typedef struct {
+    const void *matcher;     /* FreyaToken array */
+    size_t matcher_count;
+    const void *transcriber; /* FreyaToken array */
+    size_t transcriber_count;
+    FreyaSpan span;
+} FreyaMacroRule;
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    const char *file;
+    FreyaVec rules; /* FreyaMacroRule */
+} FreyaMacroDecl;
+
 typedef struct {
     FreyaVec imports;   /* FreyaImport */
     FreyaVec uses;      /* FreyaUse */
@@ -614,6 +690,7 @@ typedef struct {
     FreyaVec traits;    /* FreyaTraitDecl */
     FreyaVec aliases;   /* FreyaAliasDecl */
     FreyaVec constants; /* FreyaConstDecl */
+    FreyaVec macros;    /* FreyaMacroDecl */
 } FreyaProgram;
 
 #endif

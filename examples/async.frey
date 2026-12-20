@@ -1,0 +1,18 @@
+# Async/await: futures, spawn, timers, and cancellation.
+# Run with: freya run examples/async.frey
+
+async function fetch(x: int) -> Future<int>:
+	await std.async_sleep(1)
+	return x * 2
+end
+
+async function both() -> Future<int>:
+	let a: int = await fetch(21)
+	let task: Task<int> = std.spawn(fetch(100))
+	let b: int = await task
+	return a + b
+end
+
+function main() -> void:
+	print(std.block_on(both()))
+end

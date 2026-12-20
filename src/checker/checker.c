@@ -215,8 +215,17 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
                                     "a function return type");
         return;
     }
-    if (type->kind == FREYA_TYPE_ITERATOR) {
-        freya_checker_validate_type(checker, type->elem, 0, context);
+    if (type->kind == FREYA_TYPE_ITERATOR ||
+        type->kind == FREYA_TYPE_FUTURE ||
+        type->kind == FREYA_TYPE_TASK ||
+        type->kind == FREYA_TYPE_CHANNEL ||
+        type->kind == FREYA_TYPE_JOIN_HANDLE) {
+        /* Future<void> and Task<void> are valid: the element may
+           be void even where a bare void would not be. */
+        freya_checker_validate_type(checker, type->elem, 1, context);
+        return;
+    }
+    if (type->kind == FREYA_TYPE_PTR) {
         return;
     }
     if (type->kind == FREYA_TYPE_DYN) {
@@ -1106,6 +1115,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             freya_checker_diag(checker, stmt->span, "continue outside a loop");
         }
         return 0;
+    case FREYA_STMT_MACRO_CALL:
+        freya_checker_diag(checker, stmt->span,
+                           "macro invocation was not expanded");
+        return 0;
     case FREYA_STMT_YIELD:
         if (checker->yield_type == NULL) {
             freya_checker_diag(
@@ -1293,6 +1306,52 @@ static void validate_type_params(FreyaChecker *checker, const FreyaVec *params,
 }
 
 
+/* C ABI mapping for extern signatures. Scalars map to the C
+   types of the same width (int is int64_t, float is double,
+   bool is _Bool, char is uint32_t), string is a borrowed
+   NUL-terminated const char*, ptr is void*, and a callback fn
+   type is a C function pointer whose parameters and result are
+   integer-class, string, or ptr (floating-point callback
+   arguments have no portable trampoline and are rejected). */
+int freya_checker_extern_type_ok(const FreyaType *type, int is_return) {
+    size_t i;
+    switch (type->kind) {
+    case FREYA_TYPE_INT:
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32:
+    case FREYA_TYPE_U64:
+    case FREYA_TYPE_FLOAT:
+    case FREYA_TYPE_F32:
+    case FREYA_TYPE_BOOL:
+    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_STRING:
+    case FREYA_TYPE_PTR:
+        return 1;
+    case FREYA_TYPE_VOID:
+        return is_return;
+    case FREYA_TYPE_FUNCTION:
+        if (is_return || type->params.count > 6) {
+            return 0;
+        }
+        for (i = 0; i < type->params.count; i++) {
+            const FreyaType *param = *(FreyaType *const *)freya_vec_get(
+                &type->params, i);
+            if (param->kind == FREYA_TYPE_FLOAT ||
+                param->kind == FREYA_TYPE_F32 ||
+                !freya_checker_extern_type_ok(param, 0) ||
+                param->kind == FREYA_TYPE_FUNCTION) {
+                return 0;
+            }
+        }
+        return type->return_type->kind != FREYA_TYPE_FLOAT &&
+               type->return_type->kind != FREYA_TYPE_F32 &&
+               freya_checker_extern_type_ok(type->return_type, 1) &&
+               type->return_type->kind != FREYA_TYPE_FUNCTION;
+    default:
+        return 0;
+    }
+}
+
 static void validate_function_signature(FreyaChecker *checker,
                                         FreyaFunction *function) {
     size_t j;
@@ -1311,6 +1370,10 @@ static void validate_function_signature(FreyaChecker *checker,
          strcmp(function->name, "Pair") == 0 ||
          strcmp(function->name, "JsonValue") == 0 ||
          strcmp(function->name, "Iterator") == 0 ||
+         strcmp(function->name, "Future") == 0 ||
+         strcmp(function->name, "Task") == 0 ||
+         strcmp(function->name, "Channel") == 0 ||
+         strcmp(function->name, "JoinHandle") == 0 ||
          freya_checker_is_builtin_trait_name(function->name))) {
         freya_checker_diag(checker, function->span,
              "'%s' is a builtin and cannot be redeclared",
@@ -1326,6 +1389,98 @@ static void validate_function_signature(FreyaChecker *checker,
             function->name,
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));
+    }
+    if (function->is_async &&
+        function->return_type->kind != FREYA_TYPE_FUTURE) {
+        char name_buffer[160];
+        freya_checker_diag(
+            checker, function->span,
+            "async function '%s' must return Future<T>, found %s",
+            function->name,
+            freya_type_name(function->return_type, name_buffer,
+                            sizeof name_buffer));
+    }
+    if (function->is_extern) {
+        size_t e;
+        if (function->type_params.count > 0) {
+            freya_checker_diag(
+                checker, function->span,
+                "extern function '%s' cannot be generic; the C ABI "
+                "has one concrete signature",
+                function->name);
+        }
+        if (function->params.count > 6) {
+            freya_checker_diag(
+                checker, function->span,
+                "extern function '%s' has %zu parameters; the FFI "
+                "supports at most 6",
+                function->name, function->params.count);
+        }
+        {
+            size_t float_params = 0;
+            for (e = 0; e < function->params.count; e++) {
+                const FreyaParam *param =
+                    (const FreyaParam *)freya_vec_get(
+                        &function->params, e);
+                if (param->type->kind == FREYA_TYPE_FLOAT ||
+                    param->type->kind == FREYA_TYPE_F32) {
+                    float_params++;
+                }
+            }
+            if (float_params > 2) {
+                freya_checker_diag(
+                    checker, function->span,
+                    "extern function '%s' has %zu float-class "
+                    "parameters; the FFI supports at most 2",
+                    function->name, float_params);
+            }
+        }
+        for (e = 0; e < function->params.count; e++) {
+            const FreyaParam *param = (const FreyaParam *)freya_vec_get(
+                &function->params, e);
+            if (param->is_variadic || param->default_value != NULL ||
+                param->is_var) {
+                freya_checker_diag(
+                    checker, param->span,
+                    "extern parameter '%s' cannot be variadic, "
+                    "defaulted, or var; C calls pass every argument "
+                    "explicitly",
+                    param->name);
+            }
+            if (!freya_checker_extern_type_ok(param->type, 0)) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, param->span,
+                    "extern parameter '%s' has type %s, which has "
+                    "no C ABI mapping; use int, i32, u32, u64, "
+                    "float, f32, bool, char, string, ptr, or a "
+                    "callback fn type",
+                    param->name,
+                    freya_type_name(param->type, name_buffer,
+                                    sizeof name_buffer));
+            }
+        }
+        if (!freya_checker_extern_type_ok(function->return_type, 1)) {
+            char name_buffer[160];
+            freya_checker_diag(
+                checker, function->span,
+                "extern function '%s' returns %s, which has no C "
+                "ABI mapping; use void, int, i32, u32, u64, float, "
+                "f32, bool, char, string, or ptr",
+                function->name,
+                freya_type_name(function->return_type, name_buffer,
+                                sizeof name_buffer));
+        }
+        if (function->extern_library == NULL ||
+            function->extern_library[0] == '\0' ||
+            function->extern_symbol == NULL ||
+            function->extern_symbol[0] == '\0') {
+            freya_checker_diag(
+                checker, function->span,
+                "extern function '%s' needs a non-empty library "
+                "and symbol",
+                function->name);
+        }
     }
     {
         int seen_default = 0;
@@ -1417,12 +1572,20 @@ static void check_function_body(FreyaChecker *checker,
     size_t j;
     size_t mark;
     int definitely_returns;
-    checker->return_type = function->return_type;
+    /* Inside an async body, return produces the Future element;
+       the declared Future<T> is the call-site type. */
+    checker->return_type =
+        function->is_async &&
+                function->return_type->kind == FREYA_TYPE_FUTURE
+            ? function->return_type->elem
+            : function->return_type;
     checker->yield_type =
         function->is_generator &&
                 function->return_type->kind == FREYA_TYPE_ITERATOR
             ? function->return_type->elem
             : NULL;
+    checker->in_async = function->is_async;
+    checker->in_unsafe = 0;
     checker->function_name = function->name;
     checker->type_params = &function->type_params;
     checker->diags->current_file = function->file;
@@ -1468,13 +1631,13 @@ static void check_function_body(FreyaChecker *checker,
     }
     freya_checker_scope_leave(checker, mark);
     if (!function->is_generator &&
-        function->return_type->kind != FREYA_TYPE_VOID &&
+        checker->return_type->kind != FREYA_TYPE_VOID &&
         !definitely_returns) {
         char name_buffer[160];
         freya_checker_diag(checker, function->span,
              "function '%s' may finish without returning %s",
              function->name,
-             freya_type_name(function->return_type, name_buffer,
+             freya_type_name(checker->return_type, name_buffer,
                              sizeof name_buffer));
     }
 }
@@ -2338,6 +2501,15 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
             freya_checker_diag(&checker, main_function->span,
                  "main cannot be a generator function");
         }
+        if (main_function->is_async) {
+            freya_checker_diag(&checker, main_function->span,
+                 "main cannot be an async function; run the future "
+                 "explicitly with std.block_on");
+        }
+        if (main_function->is_extern || main_function->is_host) {
+            freya_checker_diag(&checker, main_function->span,
+                 "main cannot be an extern or host function");
+        }
         if (main_function->return_type->kind != FREYA_TYPE_VOID &&
             main_function->return_type->kind != FREYA_TYPE_INT) {
             freya_checker_diag(&checker, main_function->span,
@@ -2353,7 +2525,9 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         }
         checker.extra_type_params = NULL;
         checker.current_class_name = NULL;
-        check_function_body(&checker, function);
+        if (!function->is_extern && !function->is_host) {
+            check_function_body(&checker, function);
+        }
     }
     for (i = 0; i < program->impls.count; i++) {
         FreyaImplDecl *impl =

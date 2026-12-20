@@ -10,11 +10,57 @@
    every payload field is zero, so memset initializes void slots. */
 _Static_assert(FREYA_TYPE_VOID == 0, "void kind must be zero");
 
-static size_t live_objects;
-static size_t total_allocations;
+/* Thread-local runtime state: each OS thread runs an isolated
+   VM heap (see docs/reference/memory.md), so reference counts,
+   pools, counters, and the cycle collector never cross threads.
+   Values cross threads only as deep copies through channels. */
+#if defined(_MSC_VER)
+#define FREYA_TLS __declspec(thread)
+#else
+#define FREYA_TLS __thread
+#endif
+static FREYA_TLS size_t live_objects;
+static FREYA_TLS size_t total_allocations;
+static FREYA_TLS size_t live_bytes;
+static FREYA_TLS size_t memory_cap;
+static FREYA_TLS FreyaMemoryCapHandler memory_cap_handler;
+static FREYA_TLS void *memory_cap_userdata;
+static FreyaArrayPoolHook pool_hook;
+
+void freya_value_set_pool_hook(FreyaArrayPoolHook hook) {
+    pool_hook = hook;
+}
+void freya_runtime_set_memory_cap(size_t cap_bytes) {
+    memory_cap = cap_bytes;
+}
+size_t freya_runtime_live_bytes(void) { return live_bytes; }
+void freya_runtime_set_memory_cap_handler(FreyaMemoryCapHandler handler,
+                                          void *userdata) {
+    memory_cap_handler = handler;
+    memory_cap_userdata = userdata;
+}
+/* Charges accounted heap bytes; exceeding the embedding cap
+   transfers control to the handler, which must not return. */
+static void charge_bytes(size_t bytes) {
+    live_bytes += bytes;
+    if (memory_cap != 0 && live_bytes > memory_cap) {
+        if (memory_cap_handler != NULL) {
+            memory_cap_handler(memory_cap_userdata);
+        }
+        fputs("freya: memory cap exceeded\n", stderr);
+        exit(2);
+    }
+}
+static void discharge_bytes(size_t bytes) {
+    live_bytes = bytes > live_bytes ? 0 : live_bytes - bytes;
+}
 
 static void *runtime_xmalloc(size_t size) {
-    void *ptr = malloc(size == 0 ? 1 : size);
+    void *ptr;
+    /* Charge before allocating: a cap breach transfers control
+       away, and a block allocated first would leak unlinked. */
+    charge_bytes(size == 0 ? 1 : size);
+    ptr = malloc(size == 0 ? 1 : size);
     if (ptr == NULL) {
         fputs("freya: out of memory\n", stderr);
         exit(2);
@@ -22,6 +68,10 @@ static void *runtime_xmalloc(size_t size) {
     live_objects++;
     total_allocations++;
     return ptr;
+}
+
+void freya_runtime_reset_accounting(void) {
+    live_bytes = 0;
 }
 
 static void *runtime_xrealloc(void *ptr, size_t size) {
@@ -62,7 +112,8 @@ static size_t grown_capacity(size_t current, size_t needed) {
    Retained memory is bounded by the class tables below: at most
    64 slot arrays of at most 16 values, 32 array objects of at
    most 64 slots, and 64 strings of at most 128 bytes per class.
-   Pooling is single-threaded like the rest of the runtime.
+   Pools are thread-local like the rest of the runtime: each
+   OS thread owns its heap, and no pooled storage crosses.
 
    Invariants every pool entry satisfies:
    - It holds no owned references. Elements and fields are
@@ -94,27 +145,27 @@ static size_t grown_capacity(size_t current, size_t needed) {
 static const size_t pool_slot_sizes[FREYA_POOL_SLOT_CLASSES] = {
     1, 2, 3, 4, 6, 8, 12, 16
 };
-static FreyaValue *pool_slots[FREYA_POOL_SLOT_CLASSES]
-                             [FREYA_POOL_SLOT_BOUND];
-static size_t pool_slot_counts[FREYA_POOL_SLOT_CLASSES];
+static FREYA_TLS FreyaValue *pool_slots[FREYA_POOL_SLOT_CLASSES]
+                                       [FREYA_POOL_SLOT_BOUND];
+static FREYA_TLS size_t pool_slot_counts[FREYA_POOL_SLOT_CLASSES];
 
 #define FREYA_POOL_ARRAY_CLASSES 5
 #define FREYA_POOL_ARRAY_BOUND 32
 static const size_t pool_array_sizes[FREYA_POOL_ARRAY_CLASSES] = {
     4, 8, 16, 32, 64
 };
-static FreyaArray *pool_arrays[FREYA_POOL_ARRAY_CLASSES]
-                              [FREYA_POOL_ARRAY_BOUND];
-static size_t pool_array_counts[FREYA_POOL_ARRAY_CLASSES];
+static FREYA_TLS FreyaArray *pool_arrays[FREYA_POOL_ARRAY_CLASSES]
+                                        [FREYA_POOL_ARRAY_BOUND];
+static FREYA_TLS size_t pool_array_counts[FREYA_POOL_ARRAY_CLASSES];
 
 #define FREYA_POOL_STRING_CLASSES 4
 #define FREYA_POOL_STRING_BOUND 64
 static const size_t pool_string_sizes[FREYA_POOL_STRING_CLASSES] = {
     16, 32, 64, 128
 };
-static FreyaString *pool_strings[FREYA_POOL_STRING_CLASSES]
-                                [FREYA_POOL_STRING_BOUND];
-static size_t pool_string_counts[FREYA_POOL_STRING_CLASSES];
+static FREYA_TLS FreyaString *pool_strings[FREYA_POOL_STRING_CLASSES]
+                                          [FREYA_POOL_STRING_BOUND];
+static FREYA_TLS size_t pool_string_counts[FREYA_POOL_STRING_CLASSES];
 
 /* Index of the smallest class that holds count, or -1 above the
    largest class. */
@@ -151,6 +202,7 @@ static FreyaValue *pool_alloc_slots(size_t count) {
     if (class_index >= 0 && pool_slot_counts[class_index] > 0) {
         live_objects++;
         total_allocations++;
+        charge_bytes(pool_slot_sizes[class_index] * sizeof(FreyaValue));
         return pool_slots[class_index]
                          [--pool_slot_counts[class_index]];
     }
@@ -166,6 +218,9 @@ void freya_runtime_pool_slots(void *ptr, size_t count) {
     int class_index = pool_class(pool_slot_sizes,
                                  FREYA_POOL_SLOT_CLASSES, count);
     live_objects--;
+    discharge_bytes((class_index >= 0 ? pool_slot_sizes[class_index]
+                                      : (count == 0 ? 1 : count)) *
+                    sizeof(FreyaValue));
     if (class_index >= 0 &&
         pool_slot_counts[class_index] < FREYA_POOL_SLOT_BOUND) {
         pool_slots[class_index][pool_slot_counts[class_index]++] =
@@ -182,6 +237,8 @@ static FreyaArray *pool_alloc_array(size_t capacity,
     if (class_index >= 0 && pool_array_counts[class_index] > 0) {
         live_objects++;
         total_allocations++;
+        charge_bytes(sizeof(FreyaArray) +
+                     pool_array_sizes[class_index] * sizeof(FreyaValue));
         *capacity_out = pool_array_sizes[class_index];
         return pool_arrays[class_index]
                           [--pool_array_counts[class_index]];
@@ -202,6 +259,11 @@ void freya_runtime_pool_array(FreyaArray *array) {
                                        FREYA_POOL_ARRAY_CLASSES,
                                        array->capacity);
     live_objects--;
+    discharge_bytes(sizeof(FreyaArray) +
+                    array->capacity * sizeof(FreyaValue));
+    if (pool_hook != NULL) {
+        pool_hook(array);
+    }
     if (class_index >= 0 &&
         pool_array_counts[class_index] < FREYA_POOL_ARRAY_BOUND) {
         /* Reset the header so no stale GC or length state can be
@@ -226,6 +288,8 @@ static FreyaString *pool_alloc_string(size_t length,
     if (class_index >= 0 && pool_string_counts[class_index] > 0) {
         live_objects++;
         total_allocations++;
+        charge_bytes(sizeof(FreyaString) +
+                     pool_string_sizes[class_index] + 1);
         *capacity_out = pool_string_sizes[class_index];
         return pool_strings[class_index]
                            [--pool_string_counts[class_index]];
@@ -245,6 +309,7 @@ static void pool_free_string(FreyaString *string) {
                                        FREYA_POOL_STRING_CLASSES,
                                        string->capacity);
     live_objects--;
+    discharge_bytes(sizeof(FreyaString) + string->capacity + 1);
     if (class_index >= 0 &&
         pool_string_counts[class_index] < FREYA_POOL_STRING_BOUND) {
         string->refcount = 0;
@@ -253,6 +318,35 @@ static void pool_free_string(FreyaString *string) {
             string;
     } else {
         free(string);
+    }
+}
+
+/* Frees this thread's pooled storage. Worker threads call this
+   before exiting so their pools do not leak with the thread;
+   the main thread keeps its pools for the process lifetime. */
+void freya_runtime_release_pools(void) {
+    size_t class_index;
+    size_t i;
+    for (class_index = 0; class_index < FREYA_POOL_SLOT_CLASSES;
+         class_index++) {
+        for (i = 0; i < pool_slot_counts[class_index]; i++) {
+            free(pool_slots[class_index][i]);
+        }
+        pool_slot_counts[class_index] = 0;
+    }
+    for (class_index = 0; class_index < FREYA_POOL_ARRAY_CLASSES;
+         class_index++) {
+        for (i = 0; i < pool_array_counts[class_index]; i++) {
+            free(pool_arrays[class_index][i]);
+        }
+        pool_array_counts[class_index] = 0;
+    }
+    for (class_index = 0; class_index < FREYA_POOL_STRING_CLASSES;
+         class_index++) {
+        for (i = 0; i < pool_string_counts[class_index]; i++) {
+            free(pool_strings[class_index][i]);
+        }
+        pool_string_counts[class_index] = 0;
     }
 }
 
@@ -331,6 +425,7 @@ void freya_value_array_reserve(FreyaValue *value, size_t min_capacity) {
         return;
     }
     capacity = grown_capacity(array->capacity, min_capacity);
+    charge_bytes((capacity - array->capacity) * sizeof(FreyaValue));
     grown = (FreyaArray *)runtime_xrealloc(
         array, sizeof *grown + capacity * sizeof(FreyaValue));
     /* Slots past the old capacity start void; slots between
@@ -353,6 +448,7 @@ FreyaValue freya_value_string_append(FreyaValue left, FreyaValue right) {
     if (left.string->capacity < needed) {
         size_t capacity =
             grown_capacity(left.string->capacity, needed);
+        charge_bytes(capacity - left.string->capacity);
         left.string = (FreyaString *)runtime_xrealloc(
             left.string, sizeof *left.string + capacity + 1);
         left.string->capacity = capacity;
@@ -412,13 +508,7 @@ FreyaValue freya_value_retain_slow(FreyaValue value) {
         value.string->refcount++;
         return value;
     }
-    if (value.kind == FREYA_TYPE_ARRAY ||
-        value.kind == FREYA_TYPE_FUNCTION ||
-        value.kind == FREYA_TYPE_ITERATOR ||
-        value.kind == FREYA_TYPE_CELL ||
-        value.kind == FREYA_TYPE_MAP ||
-        value.kind == FREYA_TYPE_SET ||
-        value.kind == FREYA_TYPE_DYN) {
+    if (freya_value_is_array_like(value.kind)) {
         value.array->refcount++;
         return value;
     }
@@ -456,13 +546,7 @@ void freya_value_release_slow(FreyaValue value) {
         pool_free_string(value.string);
         return;
     }
-    if (value.kind == FREYA_TYPE_ARRAY ||
-        value.kind == FREYA_TYPE_FUNCTION ||
-        value.kind == FREYA_TYPE_ITERATOR ||
-        value.kind == FREYA_TYPE_CELL ||
-        value.kind == FREYA_TYPE_MAP ||
-        value.kind == FREYA_TYPE_SET ||
-        value.kind == FREYA_TYPE_DYN) {
+    if (freya_value_is_array_like(value.kind)) {
         freya_gc_on_array_free(value.array);
         for (i = 0; i < value.array->length; i++) {
             freya_value_release(value.array->items[i]);

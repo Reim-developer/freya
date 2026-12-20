@@ -1189,8 +1189,10 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
     for (i = argc; i > 0; i--) {
         args[i - 1] = freya_vm_pop(vm);
     }
+    freya_vm_cap_roots_push(vm, args, argc);
     receiver = args[0];
-    if (method >= FREYA_CORE_MAP_GET) {
+    if (method >= FREYA_CORE_MAP_GET &&
+        method <= FREYA_CORE_COLLECTION_CLEAR) {
         FreyaValue collection_args[3];
         collection_args[0] = freya_value_void();
         collection_args[1] = argc > 1 ? args[1] : freya_value_void();
@@ -1198,6 +1200,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         freya_vm_collection_method(vm, method, receiver,
                                    collection_args, aux, span,
                                    &result);
+        freya_vm_cap_roots_pop(vm, argc);
         freya_vm_push(vm, result);
         return;
     }
@@ -1211,6 +1214,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         state.array->items[1] = receiver;
         state.array->items[2] = args[1];
         result = state;
+        freya_vm_cap_roots_pop(vm, argc);
         freya_vm_push(vm, result);
         return;
     }
@@ -1222,6 +1226,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         state.array->items[1] = receiver;
         state.array->items[2] = args[1];
         result = state;
+        freya_vm_cap_roots_pop(vm, argc);
         freya_vm_push(vm, result);
         return;
     }
@@ -1230,6 +1235,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         state.array->items[1] = receiver;
         state.array->items[2] = freya_value_int(0);
         state.array->items[3] = freya_value_int(aux);
+        freya_vm_cap_roots_pop(vm, argc);
         freya_vm_push(vm, state);
         return;
     }
@@ -1238,6 +1244,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         state.array->items[1] = receiver;
         state.array->items[2] = args[1];
         state.array->items[3] = freya_value_int(aux);
+        freya_vm_cap_roots_pop(vm, argc);
         freya_vm_push(vm, state);
         return;
     }
@@ -1998,6 +2005,33 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         }
         break;
     }
+    case FREYA_CORE_TASK_CANCEL:
+        result = freya_value_bool(freya_vm_task_cancel(vm, receiver));
+        break;
+    case FREYA_CORE_TASK_IS_DONE:
+    case FREYA_CORE_FUTURE_IS_DONE:
+        result = freya_value_bool(freya_vm_future_is_done(receiver));
+        break;
+    case FREYA_CORE_CHANNEL_SEND:
+        result = freya_value_bool(
+            freya_vm_channel_send(vm, receiver, args[1], span));
+        break;
+    case FREYA_CORE_CHANNEL_RECV:
+        result = freya_vm_channel_recv(vm, receiver, aux, 1, span);
+        break;
+    case FREYA_CORE_CHANNEL_TRY_RECV:
+        result = freya_vm_channel_recv(vm, receiver, aux, 0, span);
+        break;
+    case FREYA_CORE_CHANNEL_CLOSE:
+        freya_vm_channel_close(receiver);
+        result = freya_value_void();
+        break;
+    case FREYA_CORE_CHANNEL_IS_CLOSED:
+        result = freya_value_bool(freya_vm_channel_is_closed(receiver));
+        break;
+    case FREYA_CORE_JOIN_HANDLE_JOIN:
+        result = freya_vm_join_handle_join(vm, receiver, aux, span);
+        break;
     default:
         /* Collection methods return above. */
         break;
@@ -2029,8 +2063,10 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             freya_value_release(old);
         }
     }
+    freya_vm_cap_roots_clear(vm, argc);
     for (i = 0; i < argc; i++) {
         freya_value_release(args[i]);
     }
+    freya_vm_cap_roots_pop(vm, argc);
     freya_vm_push(vm, result);
 }

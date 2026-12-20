@@ -819,6 +819,19 @@ static const FreyaTraitDecl *find_own_trait(const Module *module,
     return NULL;
 }
 
+static const FreyaMacroDecl *find_own_macro(const Module *module,
+                                            const char *name) {
+    size_t i;
+    for (i = 0; i < module->program.macros.count; i++) {
+        const FreyaMacroDecl *decl = (const FreyaMacroDecl *)
+            freya_vec_get(&module->program.macros, i);
+        if (decl->name != NULL && strcmp(decl->name, name) == 0) {
+            return decl;
+        }
+    }
+    return NULL;
+}
+
 static const Module *find_import_in(Loader *loader, const Module *module,
                                     const char *alias) {
     size_t i;
@@ -848,7 +861,8 @@ typedef enum {
     DECL_ENUM,
     DECL_ALIAS,
     DECL_CONST,
-    DECL_TRAIT
+    DECL_TRAIT,
+    DECL_MACRO
 } DeclKind;
 
 typedef struct {
@@ -877,6 +891,7 @@ static ResolvedDecl resolve_decl(Loader *loader, const Module *module,
         const FreyaAliasDecl *alias = find_own_alias(module, name);
         const FreyaConstDecl *constant = find_own_const(module, name);
         const FreyaTraitDecl *trait = find_own_trait(module, name);
+        const FreyaMacroDecl *macro = find_own_macro(module, name);
         if (function != NULL) {
             result.kind = DECL_FUNCTION;
             result.is_pub = function->is_pub;
@@ -895,6 +910,9 @@ static ResolvedDecl resolve_decl(Loader *loader, const Module *module,
         } else if (trait != NULL) {
             result.kind = DECL_TRAIT;
             result.is_pub = trait->is_pub;
+        } else if (macro != NULL) {
+            result.kind = DECL_MACRO;
+            result.is_pub = macro->is_pub;
         }
         if (result.kind != DECL_NONE) {
             result.module = module;
@@ -1472,6 +1490,44 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
     }
 }
 
+typedef struct {
+    Loader *loader;
+    Module *module;
+} MacroResolveContext;
+
+static const char *macro_resolver(void *context, const char *alias,
+                                  const char *name, FreyaSpan span) {
+    MacroResolveContext *resolve = (MacroResolveContext *)context;
+    Loader *loader = resolve->loader;
+    Module *module = resolve->module;
+    ResolvedDecl resolved;
+    if (alias != NULL) {
+        const Module *target = find_import_in(loader, module, alias);
+        if (target == NULL) {
+            loader_diag(loader, module->path, span,
+                        "macro invocation refers to unknown module "
+                        "alias");
+            return NULL;
+        }
+        resolved = resolve_decl(loader, target, name, 1, 0);
+        if (resolved.kind != DECL_MACRO || !resolved.is_pub) {
+            loader_diag(loader, module->path, span,
+                        resolved.kind == DECL_MACRO
+                            ? "module macro is private"
+                            : "module macro is unknown");
+            return NULL;
+        }
+    } else {
+        resolved = resolve_decl(loader, module, name, 0, 0);
+        if (resolved.kind != DECL_MACRO) {
+            loader_diag(loader, module->path, span,
+                        "unknown macro");
+            return NULL;
+        }
+    }
+    return qualified_name(loader, resolved.module, resolved.name);
+}
+
 static int load_program_common(FreyaArena *arena,
                                const char *entry_path,
                                const char *entry_source,
@@ -1499,6 +1555,7 @@ static int load_program_common(FreyaArena *arena,
     freya_vec_init(&program_out->traits, sizeof(FreyaTraitDecl));
     freya_vec_init(&program_out->aliases, sizeof(FreyaAliasDecl));
     freya_vec_init(&program_out->constants, sizeof(FreyaConstDecl));
+    freya_vec_init(&program_out->macros, sizeof(FreyaMacroDecl));
 
     loaded = load_module(&loader, normalize_path(&loader, entry_path), NULL,
                          freya_span_make(0, 0, 1, 1), NULL, &entry_index);
@@ -1602,6 +1659,70 @@ static int load_program_common(FreyaArena *arena,
     }
     if (loader.failed) {
         return 1;
+    }
+
+    /* Merge macro declarations first, then expand invocations
+       in each module before rewriting: transcriber identifiers
+       resolve at the call site and qualify like source names,
+       and a pub macro is invocable through an import alias or a
+       use binding. */
+    for (i = 0; i < loader.modules.count; i++) {
+        Module *module = (Module *)freya_vec_get(&loader.modules, i);
+        for (j = 0; j < module->program.macros.count; j++) {
+            FreyaMacroDecl *decl = (FreyaMacroDecl *)freya_vec_get(
+                &module->program.macros, j);
+            size_t k;
+            if (find_own_function(module, decl->name) != NULL ||
+                find_own_struct(module, decl->name) != NULL ||
+                find_own_enum(module, decl->name) != NULL ||
+                find_own_trait(module, decl->name) != NULL ||
+                find_own_alias(module, decl->name) != NULL ||
+                find_own_const(module, decl->name) != NULL) {
+                loader_diag(&loader, module->path, decl->span,
+                            "macro name collides with another "
+                            "declaration in this module");
+            }
+            for (k = 0; k < j; k++) {
+                const FreyaMacroDecl *earlier =
+                    (const FreyaMacroDecl *)freya_vec_get(
+                        &module->program.macros, k);
+                if (strcmp(earlier->name, decl->name) == 0) {
+                    loader_diag(&loader, module->path, decl->span,
+                                "macro is declared twice in this "
+                                "module");
+                }
+            }
+            {
+                /* The module copy keeps its written name for
+                   resolution; the merged copy is qualified. */
+                FreyaMacroDecl merged = *decl;
+                merged.name =
+                    qualified_name(&loader, module, decl->name);
+                merged.file = module->path;
+                FREYA_VEC_PUSH(arena, &program_out->macros,
+                               FreyaMacroDecl, merged);
+            }
+        }
+    }
+    if (loader.failed) {
+        return 1;
+    }
+    for (i = 0; i < loader.modules.count; i++) {
+        Module *module = (Module *)freya_vec_get(&loader.modules, i);
+        MacroResolveContext context;
+        context.loader = &loader;
+        context.module = module;
+        diags->current_file = module->path;
+        if (!freya_expand_macros_with(arena, &module->program,
+                                      program_out,
+                                      macro_resolver, &context,
+                                      diags)) {
+            loader.failed = 1;
+        }
+        diags->current_file = NULL;
+        if (loader.failed) {
+            return 1;
+        }
     }
 
     /* Rewrite references to internal qualified names, then merge. */

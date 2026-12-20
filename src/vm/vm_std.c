@@ -3,6 +3,7 @@
 #include "vm/internal.h"
 
 #include "core/utf8.h"
+#include "vm/platform.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -412,24 +413,45 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                                                enum_index, span));
         break;
     case FREYA_STD_READ_FILE:
-        freya_vm_push(vm, std_read_file(vm, enum_index, args[0], 0));
-        break;
     case FREYA_STD_READ_TEXT_FILE:
-        freya_vm_push(vm, std_read_file(vm, enum_index, args[0], 1));
+        if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
+                                     "std file reading")) {
+            freya_value_release(args[0]);
+            freya_vm_push(vm, freya_value_void());
+        } else {
+            freya_vm_push(vm, std_read_file(vm, enum_index, args[0],
+                                            id == FREYA_STD_READ_TEXT_FILE));
+        }
         break;
     case FREYA_STD_WRITE_FILE:
-        freya_vm_push(
-            vm, std_write_file(vm, enum_index, args[0], args[1], 0));
-        break;
     case FREYA_STD_WRITE_TEXT_FILE:
-        freya_vm_push(
-            vm, std_write_file(vm, enum_index, args[0], args[1], 1));
+        if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
+                                     "std file writing")) {
+            freya_value_release(args[0]);
+            freya_value_release(args[1]);
+            freya_vm_push(vm, freya_value_void());
+        } else {
+            freya_vm_push(vm, std_write_file(
+                                  vm, enum_index, args[0], args[1],
+                                  id == FREYA_STD_WRITE_TEXT_FILE));
+        }
         break;
     case FREYA_STD_READ_LINE:
-        freya_vm_push(vm, std_read_line(vm, enum_index, span));
+        if (!freya_vm_has_capability(vm, FREYA_CAP_STDIN, span,
+                                     "std.read_line")) {
+            freya_vm_push(vm, freya_value_void());
+        } else {
+            freya_vm_push(vm, std_read_line(vm, enum_index, span));
+        }
         break;
     case FREYA_STD_ARGS: {
-        FreyaValue array =
+        FreyaValue array;
+        if (!freya_vm_has_capability(vm, FREYA_CAP_ENV, span,
+                                     "std.args")) {
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
+        array =
             freya_value_array(vm->options.program_arg_count);
         for (i = 0; i < vm->options.program_arg_count; i++) {
             const char *arg = vm->options.program_args[i];
@@ -447,7 +469,14 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         break;
     }
     case FREYA_STD_ENV: {
-        char *name = path_copy(&args[0]);
+        char *name;
+        if (!freya_vm_has_capability(vm, FREYA_CAP_ENV, span,
+                                     "std.env")) {
+            freya_value_release(args[0]);
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
+        name = path_copy(&args[0]);
         const char *value = name == NULL ? NULL : getenv(name);
         if (value == NULL) {
             freya_vm_push(vm, option_value(vm, enum_index, 0,
@@ -594,6 +623,12 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                       freya_vm_json_stringify(vm, args[0], span));
         break;
     case FREYA_STD_EXIT:
+        if (!freya_vm_has_capability(vm, FREYA_CAP_EXIT, span,
+                                     "std.exit")) {
+            freya_value_release(args[0]);
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
         vm->exited = 1;
         vm->exit_code = (int)args[0].int_value;
         /* Stop through the failed path so every caller, adapter,
@@ -602,6 +637,75 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_value_release(args[0]);
         freya_vm_push(vm, freya_value_void());
         break;
+    case FREYA_STD_ASYNC_SLEEP: {
+        int64_t ms = args[0].int_value;
+        freya_value_release(args[0]);
+        if (ms < 0) {
+            freya_vm_runtime_error(
+                vm, span, "std.async_sleep duration is negative");
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
+        freya_vm_push(vm, freya_vm_future_primitive(
+                              vm, 1,
+                              freya_value_int(freya_now_ms() + ms),
+                              enum_index));
+        break;
+    }
+    case FREYA_STD_ASYNC_YIELD:
+        freya_vm_push(vm, freya_vm_future_primitive(
+                              vm, 2, freya_value_void(), enum_index));
+        break;
+    case FREYA_STD_SPAWN:
+        freya_vm_push(vm, freya_vm_spawn(vm, args[0], span));
+        break;
+    case FREYA_STD_BLOCK_ON:
+        freya_vm_push(vm, freya_vm_block_on(vm, args[0], span));
+        break;
+    case FREYA_STD_CHANNEL:
+        freya_vm_push(vm, freya_vm_channel_new(
+                              vm, args[0].int_value, span));
+        freya_value_release(args[0]);
+        break;
+    case FREYA_STD_THREAD_SPAWN: {
+        FreyaValue handle = freya_vm_thread_spawn(vm, args[0], span);
+        freya_value_release(args[0]);
+        freya_vm_push(vm, handle);
+        break;
+    }
+    case FREYA_STD_ASYNC_RECV:
+        freya_vm_push(vm, freya_vm_future_primitive(vm, 3, args[0],
+                                                    enum_index));
+        break;
+    case FREYA_STD_ASYNC_READ_FILE:
+        if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
+                                     "std.async_read_file")) {
+            freya_value_release(args[0]);
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
+        freya_vm_push(vm, freya_vm_future_primitive(vm, 4, args[0],
+                                                    enum_index));
+        break;
+    case FREYA_STD_FFI_NULL:
+    case FREYA_STD_FFI_ALLOC:
+    case FREYA_STD_FFI_FREE:
+    case FREYA_STD_FFI_PTR_ADD:
+    case FREYA_STD_FFI_READ_INT:
+    case FREYA_STD_FFI_WRITE_INT:
+    case FREYA_STD_FFI_READ_FLOAT:
+    case FREYA_STD_FFI_WRITE_FLOAT:
+    case FREYA_STD_FFI_READ_BYTE:
+    case FREYA_STD_FFI_WRITE_BYTE:
+    case FREYA_STD_FFI_IS_NULL: {
+        FreyaValue result = freya_vm_ffi_primitive(vm, id, args, span);
+        size_t a;
+        for (a = 0; a < argc; a++) {
+            freya_value_release(args[a]);
+        }
+        freya_vm_push(vm, result);
+        break;
+    }
     default:
         freya_vm_runtime_error(vm, span, "invalid std function");
         freya_vm_push(vm, freya_value_void());

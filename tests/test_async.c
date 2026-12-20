@@ -1,0 +1,275 @@
+#include "freya/gc.h"
+#include "freya/value.h"
+#include "test_util.h"
+#include "unity.h"
+
+void setUp(void) {}
+void tearDown(void) {}
+
+static void expect_output(const char *source, const char *output) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(output, result.output);
+}
+
+static void expect_error(const char *source, const char *needle) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.diagnostics, needle),
+                                 result.diagnostics);
+}
+
+/* Same program on the bytecode VM and with the JIT threshold at
+   one call: output and diagnostics must agree exactly. */
+static void expect_differential(const char *source) {
+    RunResult vm = run_source_options(source, 0, 1);
+    RunResult jit = run_source_options(source, 1, 1);
+    TEST_ASSERT_EQUAL_INT(vm.status, jit.status);
+    TEST_ASSERT_EQUAL_STRING(vm.output, jit.output);
+    TEST_ASSERT_EQUAL_STRING(vm.diagnostics, jit.diagnostics);
+}
+
+static void test_await_sleep_and_spawn(void) {
+    expect_output(
+        "async function fetch(x: int) -> Future<int>:\n"
+        "\tawait std.async_sleep(5)\n"
+        "\treturn x * 2\n"
+        "end\n"
+        "async function both() -> Future<int>:\n"
+        "\tlet a: int = await fetch(21)\n"
+        "\tlet task: Task<int> = std.spawn(fetch(100))\n"
+        "\tlet b: int = await task\n"
+        "\treturn a + b\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(std.block_on(both()))\n"
+        "end\n",
+        "242\n");
+}
+
+static void test_yield_interleaving(void) {
+    /* Spawned tasks run only inside block_on, in FIFO order;
+       a yield requeues behind the other task. */
+    expect_output(
+        "async function worker(name: string) -> Future<void>:\n"
+        "\tprint(name + \"1\")\n"
+        "\tawait std.async_yield()\n"
+        "\tprint(name + \"2\")\n"
+        "end\n"
+        "async function run() -> Future<void>:\n"
+        "\tlet a: Task<void> = std.spawn(worker(\"a\"))\n"
+        "\tlet b: Task<void> = std.spawn(worker(\"b\"))\n"
+        "\tawait a\n"
+        "\tawait b\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tstd.block_on(run())\n"
+        "end\n",
+        "a1\nb1\na2\nb2\n");
+}
+
+static void test_error_propagation(void) {
+    expect_error(
+        "async function boom() -> Future<int>:\n"
+        "\tawait std.async_yield()\n"
+        "\tlet xs: int[] = [1]\n"
+        "\treturn xs[5]\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(std.block_on(boom()))\n"
+        "end\n",
+        "out of bounds");
+}
+
+static void test_cancellation(void) {
+    expect_output(
+        "async function slow() -> Future<int>:\n"
+        "\tawait std.async_sleep(10000)\n"
+        "\treturn 1\n"
+        "end\n"
+        "async function run() -> Future<void>:\n"
+        "\tlet task: Task<int> = std.spawn(slow())\n"
+        "\tprint(task.cancel())\n"
+        "\tprint(task.cancel())\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tstd.block_on(run())\n"
+        "end\n",
+        "true\nfalse\n");
+    /* Awaiting a cancelled task fails at the await point. */
+    expect_error(
+        "async function slow() -> Future<int>:\n"
+        "\tawait std.async_sleep(10000)\n"
+        "\treturn 1\n"
+        "end\n"
+        "async function run() -> Future<int>:\n"
+        "\tlet task: Task<int> = std.spawn(slow())\n"
+        "\ttask.cancel()\n"
+        "\treturn await task\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(std.block_on(run()))\n"
+        "end\n",
+        "task cancelled");
+}
+
+static void test_deadlock_diagnostic(void) {
+    /* A task awaiting itself through a captured array is a
+       wait cycle with no readiness source: reported, never
+       spun. */
+    expect_error(
+        "function main() -> void:\n"
+        "\tvar tasks: Task<int>[] = []\n"
+        "\tlet stuck: fn() -> Future<int> = async fn() -> "
+        "Future<int>:\n"
+        "\t\tawait std.async_yield()\n"
+        "\t\treturn await tasks[0]\n"
+        "\tend\n"
+        "\tlet task: Task<int> = std.spawn(stuck())\n"
+        "\ttasks.push(task)\n"
+        "\tprint(std.block_on(task))\n"
+        "end\n",
+        "deadlock");
+}
+
+static void test_await_outside_async_rejected(void) {
+    expect_error(
+        "async function f() -> Future<int>:\n"
+        "\treturn 1\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(await f())\n"
+        "end\n",
+        "block_on");
+}
+
+static void test_block_on_inside_async_rejected(void) {
+    expect_error(
+        "async function f() -> Future<int>:\n"
+        "\treturn 1\n"
+        "end\n"
+        "async function g() -> Future<int>:\n"
+        "\treturn std.block_on(f())\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(std.block_on(g()))\n"
+        "end\n",
+        "block_on");
+}
+
+static void test_async_lambda_and_is_done(void) {
+    expect_output(
+        "function main() -> void:\n"
+        "\tlet f: fn(int) -> Future<int> = async fn(x: int) -> "
+        "Future<int>:\n"
+        "\t\tawait std.async_yield()\n"
+        "\t\treturn x + 1\n"
+        "\tend\n"
+        "\tlet future: Future<int> = f(41)\n"
+        "\tprint(future.is_done())\n"
+        "\tprint(std.block_on(future))\n"
+        "\tprint(future.is_done())\n"
+        "end\n",
+        "false\n42\ntrue\n");
+}
+
+static void test_channel_async_recv(void) {
+    expect_output(
+        "async function produce(ch: Channel<int>) -> Future<void>:\n"
+        "\tawait std.async_sleep(1)\n"
+        "\tch.send(7)\n"
+        "\tch.close()\n"
+        "end\n"
+        "async function run() -> Future<void>:\n"
+        "\tlet ch: Channel<int> = std.channel<int>(0)\n"
+        "\tlet task: Task<void> = std.spawn(produce(ch))\n"
+        "\tmatch await std.async_recv(ch):\n"
+        "\t\tSome(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(\"none\")\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tawait task\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tstd.block_on(run())\n"
+        "end\n",
+        "7\n");
+}
+
+static void test_jit_differential(void) {
+    expect_differential(
+        "async function step(x: int) -> Future<int>:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..x:\n"
+        "\t\ttotal += i\n"
+        "\t\tif i % 3 == 0:\n"
+        "\t\t\tawait std.async_yield()\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\treturn total\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(std.block_on(step(10)))\n"
+        "\tprint(std.block_on(step(0)))\n"
+        "end\n");
+    expect_differential(
+        "async function boom() -> Future<int>:\n"
+        "\tawait std.async_yield()\n"
+        "\tlet xs: int[] = [1]\n"
+        "\treturn xs[9]\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(std.block_on(boom()))\n"
+        "end\n");
+}
+
+static void test_gc_pressure_and_cycles(void) {
+    size_t baseline = freya_runtime_live_objects();
+    size_t previous = freya_gc_set_root_threshold(1);
+    RunResult result = run_source(
+        "struct Node:\n"
+        "\tnext: Node[]\n"
+        "end\n"
+        "async function hold(n: Node) -> Future<int>:\n"
+        "\tawait std.async_sleep(1)\n"
+        "\treturn len(n.next)\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar total: int = 0\n"
+        "\tfor i: int in 0..50:\n"
+        "\t\tvar a: Node = Node { next: [] }\n"
+        "\t\tlet b: Node = Node { next: [a] }\n"
+        "\t\ta.next = [b]\n"
+        "\t\ttotal += std.block_on(hold(a))\n"
+        "\tend\n"
+        "\tprint(total)\n"
+        "end\n");
+    freya_gc_set_root_threshold(previous);
+    freya_gc_collect();
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("50\n", result.output);
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline,
+                                   freya_runtime_live_objects(),
+                                   "async heap objects leaked");
+}
+
+int main(void) {
+    UNITY_BEGIN();
+    RUN_TEST(test_await_sleep_and_spawn);
+    RUN_TEST(test_yield_interleaving);
+    RUN_TEST(test_error_propagation);
+    RUN_TEST(test_cancellation);
+    RUN_TEST(test_deadlock_diagnostic);
+    RUN_TEST(test_await_outside_async_rejected);
+    RUN_TEST(test_block_on_inside_async_rejected);
+    RUN_TEST(test_async_lambda_and_is_done);
+    RUN_TEST(test_channel_async_recv);
+    RUN_TEST(test_jit_differential);
+    RUN_TEST(test_gc_pressure_and_cycles);
+    return UNITY_END();
+}

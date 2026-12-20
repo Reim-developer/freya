@@ -92,6 +92,14 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
                            expr->text);
         return freya_checker_error_type(checker, expr->span);
     }
+    if (function->is_extern) {
+        freya_checker_diag(
+            checker, expr->span,
+            "extern function '%s' cannot be used as a value; call "
+            "it directly inside an unsafe expression",
+            expr->text);
+        return freya_checker_error_type(checker, expr->span);
+    }
     if (function->type_params.count == 0 && expr->type_args.count > 0) {
         freya_checker_diag(checker, expr->span,
                            "function '%s' is not generic", expr->text);
@@ -120,6 +128,8 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr) {
     FreyaFunction *function = expr->lambda;
     FreyaType *saved_return = checker->return_type;
     FreyaType *saved_yield = checker->yield_type;
+    int saved_async = checker->in_async;
+    int saved_unsafe = checker->in_unsafe;
     const char *saved_name = checker->function_name;
     int saved_loop = checker->loop_depth;
     size_t mark;
@@ -151,6 +161,15 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr) {
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));
     }
+    if (function->is_async &&
+        function->return_type->kind != FREYA_TYPE_FUTURE) {
+        char name_buffer[160];
+        freya_checker_diag(
+            checker, expr->span,
+            "an async lambda must return Future<T>, found %s",
+            freya_type_name(function->return_type, name_buffer,
+                            sizeof name_buffer));
+    }
     FREYA_VEC_PUSH(checker->arena, &checker->lambdas, FreyaExpr *, expr);
     mark = freya_checker_scope_enter(checker);
     for (i = 0; i < function->params.count; i++) {
@@ -160,7 +179,13 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr) {
                                           param->is_var, param->span,
                                           &param->is_captured);
     }
-    checker->return_type = function->return_type;
+    checker->return_type =
+        function->is_async &&
+                function->return_type->kind == FREYA_TYPE_FUTURE
+            ? function->return_type->elem
+            : function->return_type;
+    checker->in_async = function->is_async;
+    checker->in_unsafe = 0;
     checker->yield_type =
         function->is_generator &&
                 function->return_type->kind == FREYA_TYPE_ITERATOR
@@ -176,16 +201,26 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr) {
     }
     checker->return_type = saved_return;
     checker->yield_type = saved_yield;
+    checker->in_async = saved_async;
+    checker->in_unsafe = saved_unsafe;
     checker->function_name = saved_name;
     checker->loop_depth = saved_loop;
     freya_checker_scope_leave(checker, mark);
     checker->lambdas.count--;
     if (!function->is_generator &&
+        !(function->is_async &&
+          function->return_type->kind == FREYA_TYPE_FUTURE &&
+          function->return_type->elem->kind == FREYA_TYPE_VOID) &&
         function->return_type->kind != FREYA_TYPE_VOID && !returns) {
         char name_buffer[160];
+        FreyaType *effective =
+            function->is_async &&
+                    function->return_type->kind == FREYA_TYPE_FUTURE
+                ? function->return_type->elem
+                : function->return_type;
         freya_checker_diag(checker, expr->span,
                            "lambda may finish without returning %s",
-                           freya_type_name(function->return_type, name_buffer,
+                           freya_type_name(effective, name_buffer,
                                            sizeof name_buffer));
     }
     function->captures = expr->captures;
@@ -959,6 +994,76 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_COLLECTION_CLEAR;
             *result_out = void_type;
+            return 1;
+        }
+        return 0;
+    }
+    if (receiver->kind == FREYA_TYPE_TASK) {
+        if (strcmp(name, "cancel") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_TASK_CANCEL;
+            *result_out = bool_type;
+            return 1;
+        }
+        if (strcmp(name, "is_done") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_TASK_IS_DONE;
+            *result_out = bool_type;
+            return 1;
+        }
+        return 0;
+    }
+    if (receiver->kind == FREYA_TYPE_FUTURE) {
+        if (strcmp(name, "is_done") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_FUTURE_IS_DONE;
+            *result_out = bool_type;
+            return 1;
+        }
+        return 0;
+    }
+    if (receiver->kind == FREYA_TYPE_CHANNEL) {
+        FreyaType *inner = receiver->elem;
+        if (strcmp(name, "send") == 0) {
+            if (!arity(checker, expr, 1)) return 1;
+            arg_type(checker, expr, 0, inner);
+            expr->core_method = FREYA_CORE_CHANNEL_SEND;
+            *result_out = bool_type;
+            return 1;
+        }
+        if (strcmp(name, "recv") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_CHANNEL_RECV;
+            *result_out = option_of(checker, inner, expr->span);
+            return 1;
+        }
+        if (strcmp(name, "try_recv") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_CHANNEL_TRY_RECV;
+            *result_out = option_of(checker, inner, expr->span);
+            return 1;
+        }
+        if (strcmp(name, "close") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_CHANNEL_CLOSE;
+            *result_out = void_type;
+            return 1;
+        }
+        if (strcmp(name, "is_closed") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_CHANNEL_IS_CLOSED;
+            *result_out = bool_type;
+            return 1;
+        }
+        return 0;
+    }
+    if (receiver->kind == FREYA_TYPE_JOIN_HANDLE) {
+        if (strcmp(name, "join") == 0) {
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_JOIN_HANDLE_JOIN;
+            *result_out = generic_of(checker, FREYA_TYPE_ENUM, "Result",
+                                     receiver->elem, string_type,
+                                     expr->span);
             return 1;
         }
         return 0;

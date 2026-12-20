@@ -35,6 +35,9 @@ static inline RunResult run_source_options(const char *source,
     lexed = freya_lex(arena, source, strlen(source), &diags);
     parsed = freya_parse(arena, &lexed, &diags);
     if (!freya_diag_has_errors(&diags)) {
+        freya_expand_macros(arena, &parsed.program, &diags);
+    }
+    if (!freya_diag_has_errors(&diags)) {
         freya_check(arena, &parsed.program, &diags);
     }
     if (freya_diag_has_errors(&diags)) {

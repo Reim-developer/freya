@@ -1,0 +1,199 @@
+#include "test_util.h"
+#include "unity.h"
+
+void setUp(void) {}
+void tearDown(void) {}
+
+static void expect_output(const char *source, const char *output) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(output, result.output);
+}
+
+static void expect_error(const char *source, const char *needle) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(result.diagnostics, needle),
+                                 result.diagnostics);
+}
+
+static void test_c_library_calls(void) {
+    expect_output(
+        "unsafe extern function labs(x: int) -> int from \"c\" "
+        "symbol \"labs\"\n"
+        "unsafe extern function c_strlen(s: string) -> u64 from "
+        "\"c\" symbol \"strlen\"\n"
+        "unsafe extern function c_sqrt(x: float) -> float from "
+        "\"c\" symbol \"sqrt\"\n"
+        "function main() -> void:\n"
+        "\tprint(unsafe labs(-42))\n"
+        "\tprint(unsafe c_strlen(\"hello\"))\n"
+        "\tprint(unsafe c_sqrt(16.0))\n"
+        "end\n",
+        "42\n5\n4\n");
+}
+
+static void test_pointer_primitives(void) {
+    expect_output(
+        "function main() -> void:\n"
+        "\tlet p: ptr = unsafe std.ffi_alloc(16)\n"
+        "\tprint(std.ffi_is_null(p))\n"
+        "\tprint(std.ffi_is_null(std.ffi_null()))\n"
+        "\tunsafe std.ffi_write_int(p, 1234)\n"
+        "\tprint(unsafe std.ffi_read_int(p))\n"
+        "\tlet q: ptr = unsafe std.ffi_ptr_add(p, 8)\n"
+        "\tunsafe std.ffi_write_float(q, 2.5)\n"
+        "\tprint(unsafe std.ffi_read_float(q))\n"
+        "\tunsafe std.ffi_write_byte(p, 65)\n"
+        "\tprint(unsafe std.ffi_read_byte(p))\n"
+        "\tunsafe std.ffi_free(p)\n"
+        "end\n",
+        "false\ntrue\n1234\n2.5\n65\n");
+}
+
+static void test_unsafe_boundary_required(void) {
+    expect_error(
+        "unsafe extern function labs(x: int) -> int from \"c\" "
+        "symbol \"labs\"\n"
+        "function main() -> void:\n"
+        "\tprint(labs(-1))\n"
+        "end\n",
+        "unsafe");
+    expect_error(
+        "function main() -> void:\n"
+        "\tlet p: ptr = std.ffi_alloc(8)\n"
+        "\tprint(std.ffi_is_null(p))\n"
+        "end\n",
+        "unsafe");
+}
+
+static void test_hostile_inputs_are_errors(void) {
+    expect_error(
+        "function main() -> void:\n"
+        "\tprint(unsafe std.ffi_read_int(std.ffi_null()))\n"
+        "end\n",
+        "null");
+    expect_error(
+        "function main() -> void:\n"
+        "\tlet p: ptr = unsafe std.ffi_alloc(-8)\n"
+        "\tprint(std.ffi_is_null(p))\n"
+        "end\n",
+        "ffi_alloc");
+    expect_error(
+        "function main() -> void:\n"
+        "\tlet p: ptr = unsafe std.ffi_alloc(1099511627776)\n"
+        "\tprint(std.ffi_is_null(p))\n"
+        "end\n",
+        "ffi_alloc");
+    expect_error(
+        "unsafe extern function nope(x: int) -> int from \"c\" "
+        "symbol \"freya_no_such_symbol_xyz\"\n"
+        "function main() -> void:\n"
+        "\tprint(unsafe nope(1))\n"
+        "end\n",
+        "symbol");
+    expect_error(
+        "unsafe extern function nope(x: int) -> int from "
+        "\"libfreya_no_such_library_xyz\" symbol \"nope\"\n"
+        "function main() -> void:\n"
+        "\tprint(unsafe nope(1))\n"
+        "end\n",
+        "library");
+}
+
+static void test_signature_rejections(void) {
+    expect_error(
+        "struct Point:\n"
+        "\tx: int\n"
+        "end\n"
+        "unsafe extern function f(p: Point) -> int from \"c\" "
+        "symbol \"f\"\n"
+        "function main() -> void:\n"
+        "\tprint(1)\n"
+        "end\n",
+        "extern");
+    expect_error(
+        "unsafe extern function f(a: float, b: float, c: float) "
+        "-> float from \"c\" symbol \"f\"\n"
+        "function main() -> void:\n"
+        "\tprint(1)\n"
+        "end\n",
+        "float");
+}
+
+static void test_qsort_callback(void) {
+    /* C calls back into Freya during the extern call. */
+    expect_output(
+        "unsafe extern function c_qsort(base: ptr, count: u64, "
+        "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
+        "\"c\" symbol \"qsort\"\n"
+        "function main() -> void:\n"
+        "\tlet p: ptr = unsafe std.ffi_alloc(40)\n"
+        "\tvar values: int[] = [5, 2, 9, 1, 7]\n"
+        "\tfor i: int in 0..5:\n"
+        "\t\tunsafe std.ffi_write_int("
+        "unsafe std.ffi_ptr_add(p, i * 8), values[i])\n"
+        "\tend\n"
+        "\tunsafe c_qsort(p, u64(5), u64(8), fn(a: ptr, b: ptr) -> int:\n"
+        "\t\tlet x: int = unsafe std.ffi_read_int(a)\n"
+        "\t\tlet y: int = unsafe std.ffi_read_int(b)\n"
+        "\t\tif x < y:\n"
+        "\t\t\treturn -1\n"
+        "\t\tend\n"
+        "\t\tif x > y:\n"
+        "\t\t\treturn 1\n"
+        "\t\tend\n"
+        "\t\treturn 0\n"
+        "\tend)\n"
+        "\tfor i: int in 0..5:\n"
+        "\t\tprint(unsafe std.ffi_read_int("
+        "unsafe std.ffi_ptr_add(p, i * 8)))\n"
+        "\tend\n"
+        "\tunsafe std.ffi_free(p)\n"
+        "end\n",
+        "1\n2\n5\n7\n9\n");
+}
+
+static void test_callback_error_propagates(void) {
+    /* The error surfaces as the extern call's error. It runs on
+       a thread so the allocation can still be freed after the
+       join reports the failure as a value. */
+    expect_output(
+        "unsafe extern function c_qsort(base: ptr, count: u64, "
+        "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
+        "\"c\" symbol \"qsort\"\n"
+        "function main() -> void:\n"
+        "\tlet p: ptr = unsafe std.ffi_alloc(16)\n"
+        "\tlet handle: JoinHandle<void> = std.thread_spawn("
+        "fn() -> void:\n"
+        "\t\tunsafe c_qsort(p, u64(2), u64(8), "
+        "fn(a: ptr, b: ptr) -> int:\n"
+        "\t\t\tlet xs: int[] = [1]\n"
+        "\t\t\treturn xs[9]\n"
+        "\t\tend)\n"
+        "\tend)\n"
+        "\tmatch handle.join():\n"
+        "\t\tOk(v):\n"
+        "\t\t\tprint(\"ok\")\n"
+        "\t\tend\n"
+        "\t\tErr(e):\n"
+        "\t\t\tprint(e)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tunsafe std.ffi_free(p)\n"
+        "end\n",
+        "array index 9 is out of bounds for length 1\n");
+}
+
+int main(void) {
+    UNITY_BEGIN();
+    RUN_TEST(test_c_library_calls);
+    RUN_TEST(test_pointer_primitives);
+    RUN_TEST(test_unsafe_boundary_required);
+    RUN_TEST(test_hostile_inputs_are_errors);
+    RUN_TEST(test_signature_rejections);
+    RUN_TEST(test_qsort_callback);
+    RUN_TEST(test_callback_error_propagates);
+    return UNITY_END();
+}

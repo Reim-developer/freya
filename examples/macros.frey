@@ -1,0 +1,16 @@
+# Declarative macros: pattern matching, repetition, hygiene.
+# Run with: freya run examples/macros.frey
+
+macro_rules! twice:
+	($e:expr) => { $e + $e }
+end
+
+macro_rules! sum:
+	() => { 0 }
+	($first:expr $(, $rest:expr)*) => { $first + sum!($($rest),*) }
+end
+
+function main() -> void:
+	print(twice!(21))
+	print(sum!(1, 2, 3, 4))
+end

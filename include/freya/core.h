@@ -99,6 +99,16 @@ typedef enum {
        heap object holding the concrete value and its vtable. */
     FREYA_TYPE_DYN,
     FREYA_TYPE_CELL,
+    /* Async task state: Future<T> is a heap value holding a
+       suspended async frame or a ready result; Task<T> is a
+       spawned future with cancellation. Channel<T> and
+       JoinHandle<T> are heap handles to native synchronized
+       state. ptr is an opaque C pointer (FFI only). */
+    FREYA_TYPE_FUTURE,
+    FREYA_TYPE_TASK,
+    FREYA_TYPE_CHANNEL,
+    FREYA_TYPE_JOIN_HANDLE,
+    FREYA_TYPE_PTR,
     FREYA_TYPE_PARAM,
     FREYA_TYPE_ERROR
 } FreyaTypeKind;
@@ -117,12 +127,16 @@ static inline int freya_kind_is_numeric(FreyaTypeKind kind) {
     return freya_kind_is_integer(kind) || freya_kind_is_float(kind);
 }
 
-/* Source span: byte offset/length plus 1-based line and column. */
+/* Source span: byte offset/length plus 1-based line and column.
+   macro_origin is 0 for source tokens and the expansion id for
+   tokens a macro transcriber introduced; hygiene renaming uses
+   it to tell macro-introduced bindings from call-site ones. */
 typedef struct {
     size_t offset;
     size_t length;
     size_t line;
     size_t column;
+    int macro_origin;
 } FreyaSpan;
 
 static inline FreyaSpan freya_span_make(size_t offset, size_t length,
@@ -132,6 +146,7 @@ static inline FreyaSpan freya_span_make(size_t offset, size_t length,
     span.length = length;
     span.line = line;
     span.column = column;
+    span.macro_origin = 0;
     return span;
 }
 

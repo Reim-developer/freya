@@ -1,0 +1,56 @@
+/* Embedding example: create a sandboxed VM, register a native
+   function, load Freya source, and call it. Errors are values.
+   Build with: bazel build //:embedding_example */
+
+#include <stdio.h>
+
+#include "freya/freya.h"
+
+static int host_add(void *userdata, const FreyaEmbedValue *args,
+                    size_t argc, FreyaEmbedValue *result_out,
+                    char *error, size_t error_capacity) {
+    (void)userdata;
+    (void)error;
+    (void)error_capacity;
+    if (argc != 2) {
+        return 1;
+    }
+    *result_out =
+        freya_embed_int(args[0].int_value + args[1].int_value);
+    return 0;
+}
+
+int main(void) {
+    FreyaEmbedConfig config;
+    FreyaEmbedVm *vm;
+    FreyaEmbedKind params[2] = {FREYA_EMBED_INT, FREYA_EMBED_INT};
+    FreyaEmbedValue args[1] = {freya_embed_int(20)};
+    FreyaEmbedValue result;
+    config.capabilities = 0; /* no file, env, FFI, threads */
+    config.instruction_budget = 1000000;
+    config.memory_cap = 16 * 1024 * 1024;
+    config.jit_enabled = 1;
+    config.output = stdout;
+    vm = freya_embed_create(&config);
+    if (vm == NULL) {
+        return 1;
+    }
+    if (freya_embed_register_native(vm, "host_add", params, 2,
+                                    FREYA_EMBED_INT, host_add,
+                                    NULL) != FREYA_EMBED_OK ||
+        freya_embed_load_source(
+            vm, "example.frey",
+            "function compute(x: int) -> int:\n"
+            "\treturn host_add(x, 22)\n"
+            "end\n") != FREYA_EMBED_OK ||
+        freya_embed_call(vm, "compute", args, 1, &result, NULL) !=
+            FREYA_EMBED_OK) {
+        fprintf(stderr, "embedding failed: %s\n",
+                freya_embed_last_error(vm));
+        freya_embed_destroy(vm);
+        return 1;
+    }
+    printf("%lld\n", (long long)result.int_value);
+    freya_embed_destroy(vm);
+    return result.int_value == 42 ? 0 : 1;
+}

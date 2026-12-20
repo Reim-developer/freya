@@ -198,6 +198,16 @@ static inline FreyaValue freya_value_range(int64_t start, int64_t end,
     value.range_inclusive = inclusive;
     return value;
 }
+static inline FreyaValue freya_value_ptr(void *pointer) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_PTR;
+    value.uint_value = (uint64_t)(uintptr_t)pointer;
+    return value;
+}
+static inline void *freya_value_as_ptr(FreyaValue value) {
+    return (void *)(uintptr_t)value.uint_value;
+}
+
 /* Heap-array-backed function, iterator, or cell value; items void. */
 FreyaValue freya_value_heap(FreyaTypeKind kind, size_t length);
 
@@ -214,7 +224,9 @@ static inline int freya_value_is_array_like(FreyaTypeKind kind) {
     return kind == FREYA_TYPE_ARRAY || kind == FREYA_TYPE_FUNCTION ||
            kind == FREYA_TYPE_ITERATOR || kind == FREYA_TYPE_CELL ||
            kind == FREYA_TYPE_MAP || kind == FREYA_TYPE_SET ||
-           kind == FREYA_TYPE_DYN;
+           kind == FREYA_TYPE_DYN || kind == FREYA_TYPE_FUTURE ||
+           kind == FREYA_TYPE_TASK || kind == FREYA_TYPE_CHANNEL ||
+           kind == FREYA_TYPE_JOIN_HANDLE;
 }
 
 /* Returns a new owned reference to the same value: strings and arrays
@@ -266,6 +278,9 @@ static inline void freya_value_release(FreyaValue value) {
    and reuse counts as an allocation, so both counters describe
    objects, not malloc traffic. */
 size_t freya_runtime_live_objects(void);
+/* Frees this thread's allocation pools; worker threads call it
+   before exiting. */
+void freya_runtime_release_pools(void);
 size_t freya_runtime_total_allocations(void);
 
 /* Returns dead heap storage to the allocation pools (or to free
@@ -279,5 +294,31 @@ size_t freya_runtime_total_allocations(void);
    array-like object whose capacity selects its pool class. */
 void freya_runtime_pool_slots(void *ptr, size_t count);
 void freya_runtime_pool_array(FreyaArray *array);
+
+/* Pool hook for heap objects that own synchronized native state
+   (Channel, JoinHandle). The VM layer registers one hook at
+   startup; it runs exactly once for every array-like object
+   whose storage is being pooled or freed, whether the last
+   reference was released or the cycle collector reclaimed it,
+   with the object's items still readable. The hook identifies
+   its objects by address. Registration is process-global and
+   must happen before any such value exists. */
+typedef void (*FreyaArrayPoolHook)(FreyaArray *array);
+void freya_value_set_pool_hook(FreyaArrayPoolHook hook);
+
+/* Embedding memory accounting, per thread: the cap bounds live
+   runtime heap bytes on this thread (0 disables it). Exceeding
+   the cap is reported through the registered handler, which
+   must not return (the embedding layer longjmps to its boundary
+   and poisons the VM); with no handler it is fatal like OOM. */
+void freya_runtime_set_memory_cap(size_t cap_bytes);
+size_t freya_runtime_live_bytes(void);
+/* Zeroes accounted live bytes after a memory-cap recovery: the
+   breach charge and any pool retention make the counter
+   inexact, and the poisoned VM's heap has been unwound. */
+void freya_runtime_reset_accounting(void);
+typedef void (*FreyaMemoryCapHandler)(void *userdata);
+void freya_runtime_set_memory_cap_handler(FreyaMemoryCapHandler handler,
+                                          void *userdata);
 
 #endif

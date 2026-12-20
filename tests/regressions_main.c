@@ -26,6 +26,10 @@ void test_regression_020_copy_on_write_growth(void);
 void test_regression_021_jit_loop_in_main(void);
 void test_regression_022_osr_loop_in_helper(void);
 void test_regression_023_allocation_pooling(void);
+void test_regression_024_core_method_routing(void);
+void test_regression_025_macro_nested_repetition(void);
+void test_regression_026_jit_ptr_retain(void);
+void test_regression_027_async_recv_enum_index(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -52,5 +56,9 @@ int main(void) {
     RUN_TEST(test_regression_021_jit_loop_in_main);
     RUN_TEST(test_regression_022_osr_loop_in_helper);
     RUN_TEST(test_regression_023_allocation_pooling);
+    RUN_TEST(test_regression_024_core_method_routing);
+    RUN_TEST(test_regression_025_macro_nested_repetition);
+    RUN_TEST(test_regression_026_jit_ptr_retain);
+    RUN_TEST(test_regression_027_async_recv_enum_index);
     return UNITY_END();
 }

@@ -68,6 +68,9 @@ void freya_gc_on_allocation(void);
    the reference it contributes, including mid-expression; see the
    stale-edge invariant above. */
 void freya_gc_collect(void);
+/* Collects and frees this thread's collector state; worker
+   threads call it before exiting. */
+void freya_gc_thread_cleanup(void);
 
 /* Test/diagnostic counters and controls, never shown in program
    output. A root threshold of 0 disables automatic collection

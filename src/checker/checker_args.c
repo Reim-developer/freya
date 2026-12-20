@@ -251,6 +251,32 @@ static const StdSignature STD_SIGNATURES[] = {
     {"reflect_to_json", FREYA_STD_REFLECT_TO_JSON, 1, {0, 0, 0}, 1},
     {"reflect_from_json", FREYA_STD_REFLECT_FROM_JSON, 1,
      {FREYA_TYPE_ENUM, 0, 0}, 0},
+    {"async_sleep", FREYA_STD_ASYNC_SLEEP, 1, {FREYA_TYPE_INT, 0, 0}, 0},
+    {"async_yield", FREYA_STD_ASYNC_YIELD, 0, {0, 0, 0}, 0},
+    {"spawn", FREYA_STD_SPAWN, 1, {0, 0, 0}, 1},
+    {"block_on", FREYA_STD_BLOCK_ON, 1, {0, 0, 0}, 1},
+    {"channel", FREYA_STD_CHANNEL, 1, {FREYA_TYPE_INT, 0, 0}, 0},
+    {"thread_spawn", FREYA_STD_THREAD_SPAWN, 1, {0, 0, 0}, 1},
+    {"async_recv", FREYA_STD_ASYNC_RECV, 1, {0, 0, 0}, 1},
+    {"async_read_file", FREYA_STD_ASYNC_READ_FILE, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0},
+    {"ffi_null", FREYA_STD_FFI_NULL, 0, {0, 0, 0}, 0},
+    {"ffi_alloc", FREYA_STD_FFI_ALLOC, 1, {FREYA_TYPE_INT, 0, 0}, 0},
+    {"ffi_free", FREYA_STD_FFI_FREE, 1, {FREYA_TYPE_PTR, 0, 0}, 0},
+    {"ffi_ptr_add", FREYA_STD_FFI_PTR_ADD, 2,
+     {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0},
+    {"ffi_read_int", FREYA_STD_FFI_READ_INT, 1, {FREYA_TYPE_PTR, 0, 0}, 0},
+    {"ffi_write_int", FREYA_STD_FFI_WRITE_INT, 2,
+     {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0},
+    {"ffi_read_float", FREYA_STD_FFI_READ_FLOAT, 1,
+     {FREYA_TYPE_PTR, 0, 0}, 0},
+    {"ffi_write_float", FREYA_STD_FFI_WRITE_FLOAT, 2,
+     {FREYA_TYPE_PTR, FREYA_TYPE_FLOAT, 0}, 0},
+    {"ffi_read_byte", FREYA_STD_FFI_READ_BYTE, 1,
+     {FREYA_TYPE_PTR, 0, 0}, 0},
+    {"ffi_write_byte", FREYA_STD_FFI_WRITE_BYTE, 2,
+     {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0},
+    {"ffi_is_null", FREYA_STD_FFI_IS_NULL, 1, {FREYA_TYPE_PTR, 0, 0}, 0},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -284,7 +310,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     freya_checker_reject_named_args(checker, expr, "a std function");
     if (expr->type_args.count > 0 &&
         !(signature != NULL &&
-          signature->id == FREYA_STD_REFLECT_FROM_JSON)) {
+          (signature->id == FREYA_STD_REFLECT_FROM_JSON ||
+           signature->id == FREYA_STD_CHANNEL))) {
         freya_checker_diag(checker, expr->span,
                            "std function '%s' is not generic", name);
     }
@@ -305,6 +332,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                            "std.%s expects %zu argument(s), found %zu",
                            name, signature->argc, expr->args.count);
     }
+    {
+        FreyaType *arg_types[3] = {NULL, NULL, NULL};
     for (i = 0; i < expr->args.count; i++) {
         FreyaType *param = NULL;
         FreyaType *actual;
@@ -328,6 +357,9 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         }
         actual = freya_checker_check_expr(
             checker, *(FreyaExpr **)freya_vec_get(&expr->args, i), param);
+        if (i < 3) {
+            arg_types[i] = actual;
+        }
         if (param != NULL) {
             freya_checker_expect_type(
                 checker,
@@ -445,8 +477,183 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                    ? freya_checker_clone_type(checker, expected)
                    : freya_checker_make_type(checker, FREYA_TYPE_VOID,
                                              expr->span);
+    case FREYA_STD_ASYNC_SLEEP:
+    case FREYA_STD_ASYNC_YIELD: {
+        FreyaType *type =
+            freya_checker_make_type(checker, FREYA_TYPE_FUTURE, expr->span);
+        type->elem =
+            freya_checker_make_type(checker, FREYA_TYPE_VOID, expr->span);
+        return type;
+    }
+    case FREYA_STD_SPAWN: {
+        FreyaType *arg = arg_types[0];
+        FreyaType *type;
+        if (arg == NULL || arg->kind != FREYA_TYPE_FUTURE) {
+            if (arg != NULL && arg->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span,
+                    "std.spawn expects a Future<T>, found %s",
+                    freya_type_name(arg, name_buffer,
+                                    sizeof name_buffer));
+            }
+            return freya_checker_error_type(checker, expr->span);
+        }
+        type = freya_checker_make_type(checker, FREYA_TYPE_TASK,
+                                      expr->span);
+        type->elem = arg->elem;
+        return type;
+    }
+    case FREYA_STD_BLOCK_ON: {
+        FreyaType *arg = arg_types[0];
+        if (checker->in_async) {
+            freya_checker_diag(
+                checker, expr->span,
+                "std.block_on inside an async function would "
+                "deadlock the event loop; await the future instead");
+        }
+        if (arg == NULL ||
+            (arg->kind != FREYA_TYPE_FUTURE &&
+             arg->kind != FREYA_TYPE_TASK)) {
+            if (arg != NULL && arg->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span,
+                    "std.block_on expects a Future<T> or Task<T>, "
+                    "found %s",
+                    freya_type_name(arg, name_buffer,
+                                    sizeof name_buffer));
+            }
+            return freya_checker_error_type(checker, expr->span);
+        }
+        return arg->elem;
+    }
+    case FREYA_STD_CHANNEL: {
+        FreyaType *type = freya_checker_make_type(
+            checker, FREYA_TYPE_CHANNEL, expr->span);
+        if (expr->type_args.count != 1) {
+            freya_checker_diag(
+                checker, expr->span,
+                "std.channel expects exactly one type argument, "
+                "as in std.channel<int>(16); capacity 0 is "
+                "unbounded");
+            type->elem =
+                freya_checker_error_type(checker, expr->span);
+        } else {
+            type->elem = freya_checker_clone_type(
+                checker,
+                *(FreyaType **)freya_vec_get(&expr->type_args, 0));
+            freya_checker_validate_type(checker, type->elem, 0,
+                                        "a channel element type");
+        }
+        return type;
+    }
+    case FREYA_STD_THREAD_SPAWN: {
+        FreyaType *arg = arg_types[0];
+        FreyaType *type;
+        if (arg == NULL || arg->kind != FREYA_TYPE_FUNCTION ||
+            arg->params.count != 0) {
+            if (arg != NULL && arg->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span,
+                    "std.thread_spawn expects fn() -> T, found %s; "
+                    "capture channels and values in the closure",
+                    freya_type_name(arg, name_buffer,
+                                    sizeof name_buffer));
+            }
+            return freya_checker_error_type(checker, expr->span);
+        }
+        type = freya_checker_make_type(checker, FREYA_TYPE_JOIN_HANDLE,
+                                      expr->span);
+        type->elem = arg->return_type;
+        return type;
+    }
+    case FREYA_STD_ASYNC_RECV: {
+        FreyaType *arg = arg_types[0];
+        FreyaType *type;
+        FreyaType *option;
+        if (arg == NULL || arg->kind != FREYA_TYPE_CHANNEL) {
+            if (arg != NULL && arg->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span,
+                    "std.async_recv expects a Channel<T>, found %s",
+                    freya_type_name(arg, name_buffer,
+                                    sizeof name_buffer));
+            }
+            return freya_checker_error_type(checker, expr->span);
+        }
+        option = freya_checker_make_type(checker, FREYA_TYPE_ENUM,
+                                         expr->span);
+        option->struct_name = "Option";
+        FREYA_VEC_PUSH(checker->arena, &option->type_args, FreyaType *,
+                       arg->elem);
+        type = freya_checker_make_type(checker, FREYA_TYPE_FUTURE,
+                                      expr->span);
+        type->elem = option;
+        return type;
+    }
+    case FREYA_STD_ASYNC_READ_FILE: {
+        FreyaType *type = freya_checker_make_type(
+            checker, FREYA_TYPE_FUTURE, expr->span);
+        type->elem = std_enum_type(checker, "Result", FREYA_TYPE_STRING,
+                                   FREYA_TYPE_STRING, expr->span);
+        return type;
+    }
+    case FREYA_STD_FFI_NULL:
+    case FREYA_STD_FFI_ALLOC:
+    case FREYA_STD_FFI_PTR_ADD:
+        if (signature->id != FREYA_STD_FFI_NULL &&
+            !checker->in_unsafe) {
+            freya_checker_diag(
+                checker, expr->span,
+                "std.%s is an FFI pointer operation and must be "
+                "inside an unsafe expression",
+                name);
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_PTR,
+                                       expr->span);
+    case FREYA_STD_FFI_READ_INT:
+    case FREYA_STD_FFI_READ_BYTE:
+        if (!checker->in_unsafe) {
+            freya_checker_diag(
+                checker, expr->span,
+                "std.%s dereferences a raw pointer and must be "
+                "inside an unsafe expression",
+                name);
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_INT,
+                                       expr->span);
+    case FREYA_STD_FFI_READ_FLOAT:
+        if (!checker->in_unsafe) {
+            freya_checker_diag(
+                checker, expr->span,
+                "std.%s dereferences a raw pointer and must be "
+                "inside an unsafe expression",
+                name);
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_FLOAT,
+                                       expr->span);
+    case FREYA_STD_FFI_IS_NULL:
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
+                                       expr->span);
+    case FREYA_STD_FFI_FREE:
+    case FREYA_STD_FFI_WRITE_INT:
+    case FREYA_STD_FFI_WRITE_FLOAT:
+    case FREYA_STD_FFI_WRITE_BYTE:
+        if (!checker->in_unsafe) {
+            freya_checker_diag(
+                checker, expr->span,
+                "std.%s is an FFI pointer operation and must be "
+                "inside an unsafe expression",
+                name);
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_VOID,
+                                       expr->span);
     default:
         return freya_checker_make_type(checker, FREYA_TYPE_VOID,
                                        expr->span);
+    }
     }
 }

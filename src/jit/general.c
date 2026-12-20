@@ -174,8 +174,16 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     slow[2] = emit_jcc(gen, 0x84);
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_RANGE);
     range_done = emit_jcc(gen, 0x84);
-    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0x08);   /* mov rax, [r12+8] */
-    EMIT(gen, 0x48, 0xff, 0x00);               /* inc qword [rax] */
+    /* ptr is a scalar above the heap kinds: its payload is a
+       raw C address, and retaining must not touch *payload. */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_PTR);
+    {
+        size_t ptr_done = emit_jcc(gen, 0x84);
+        EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0x08);
+        /* mov rax, [r12+8] */
+        EMIT(gen, 0x48, 0xff, 0x00); /* inc qword [rax] */
+        patch_here(gen, ptr_done);
+    }
     patch_here(gen, range_done);
     patch_here(gen, done);
     EMIT(gen, 0x49, 0x83, 0xc4, 0x20);         /* add r12, 32 */
@@ -589,9 +597,12 @@ FreyaJitCode *freya_jit_compile_general(
             if (scan > 0 && is_head[scan]) {
                 resumes[resume_count++] = scan;
             }
-            if (function->is_generator &&
-                (FreyaOpcode)chunk->code[scan] ==
-                    FREYA_OPCODE_YIELD &&
+            if (((function->is_generator &&
+                  (FreyaOpcode)chunk->code[scan] ==
+                      FREYA_OPCODE_YIELD) ||
+                 (function->is_async &&
+                  (FreyaOpcode)chunk->code[scan] ==
+                      FREYA_OPCODE_AWAIT)) &&
                 scan + 1 < chunk->count) {
                 resumes[resume_count++] = scan + 1;
             }
@@ -1143,6 +1154,15 @@ FreyaJitCode *freya_jit_compile_general(
                              depth);
             EMIT(&gen, 0xe9);
             freya_jit_emit_jump_to(&gen, SIZE_MAX);
+            break;
+        case FREYA_OPCODE_AWAIT:
+            /* A ready future pushes its result and execution
+               continues; a pending one suspends through the
+               helper's nonzero return, exactly like a failure
+               exit but with the frame state recorded. */
+            emit_helper_call(&gen, (uintptr_t)&freya_jit_op_await,
+                             (uint64_t)(offset + 1), offset, locals,
+                             depth);
             break;
         case FREYA_OPCODE_CALL:
         case FREYA_OPCODE_CALL_METHOD: {

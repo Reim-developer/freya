@@ -1,0 +1,850 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include "vm/internal.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "core/alloc.h"
+#include "freya/gc.h"
+#include "vm/platform.h"
+
+/* Real OS threads with isolated heaps.
+ *
+ * Shared-state model: there is none by default. Each thread runs
+ * its own VM on its own heap (reference counts, pools, and the
+ * cycle collector are thread-local), so no Freya value is ever
+ * touched by two threads and data races are impossible by
+ * construction. The only shared objects are channels, whose
+ * queue is mutex-protected native state, and the read-only
+ * compiled program.
+ *
+ * Values cross a thread boundary (channel send, thread entry
+ * captures, join result) as serialized deep copies: the sender
+ * walks its value into a plain C tree, the receiver materializes
+ * a fresh value in its own heap. Sharing and cycles inside one
+ * copied graph are preserved through a memo table. Futures,
+ * tasks, join handles, and iterators (including generators)
+ * cannot cross: they name suspended execution in one heap.
+ * Channels cross by reference, increfing the native queue. A
+ * ptr crosses as the raw address; dereferencing it on another
+ * thread is the caller's unsafe responsibility.
+ *
+ * A channel value is a heap array of one slot holding the native
+ * queue address as an int. The pool hook below decrefs the queue
+ * when the last heap reference dies, including through cycle
+ * collection, so a channel in a dropped cycle still closes its
+ * native state exactly once. Join handles work the same way. */
+
+/* Serialized value tree: plain malloc memory, no heap refs. */
+typedef struct Serial Serial;
+struct Serial {
+    FreyaTypeKind kind;
+    int64_t int_value;
+    uint64_t uint_value;
+    double float_value;
+    char *bytes; /* string bytes, owned */
+    size_t length; /* string length, item count, tuple length */
+    Serial **items;
+    const void *decl; /* struct/enum declaration, read-only */
+    size_t variant;
+    void *native; /* channel queue, increfed */
+    size_t id;    /* memo id for array-like sharing */
+};
+
+typedef struct {
+    const FreyaArray **sources;
+    Serial **nodes;
+    size_t count;
+    size_t capacity;
+    int failed;
+    char message[160];
+} SerializeState;
+
+static Serial *serial_new(FreyaTypeKind kind) {
+    Serial *node = (Serial *)freya_xrealloc(NULL, sizeof *node);
+    memset(node, 0, sizeof *node);
+    node->kind = kind;
+    return node;
+}
+
+static void serial_free(Serial *node) {
+    size_t i;
+    if (node == NULL) {
+        return;
+    }
+    /* Shared array-like nodes appear once in the tree; the memo
+       second occurrence is a back-reference node with no items,
+       freed as a plain node. */
+    for (i = 0; i < node->length && node->items != NULL; i++) {
+        serial_free(node->items[i]);
+    }
+    free(node->items);
+    free(node->bytes);
+    free(node);
+}
+
+/* Native channel queue. */
+typedef struct ChannelState {
+    FreyaMutex mutex;
+    FreyaCond not_empty;
+    FreyaCond not_full;
+    Serial **queue;
+    size_t head;
+    size_t count;
+    size_t queue_capacity;
+    int64_t capacity; /* 0 means unbounded */
+    int closed;
+    size_t refcount;
+} ChannelState;
+
+static void channel_retain(ChannelState *channel) {
+    freya_mutex_lock(&channel->mutex);
+    channel->refcount++;
+    freya_mutex_unlock(&channel->mutex);
+}
+
+static void serial_dispose(Serial *node);
+
+static void channel_release(ChannelState *channel) {
+    size_t i;
+    int last;
+    freya_mutex_lock(&channel->mutex);
+    last = --channel->refcount == 0;
+    freya_mutex_unlock(&channel->mutex);
+    if (!last) {
+        return;
+    }
+    for (i = 0; i < channel->count; i++) {
+        serial_dispose(
+            channel->queue[(channel->head + i) %
+                           channel->queue_capacity]);
+    }
+    free(channel->queue);
+    freya_cond_destroy(&channel->not_empty);
+    freya_cond_destroy(&channel->not_full);
+    freya_mutex_destroy(&channel->mutex);
+    free(channel);
+}
+
+
+/* Walks a serialized tree clearing channel references that
+   materialization took over, so serial_free does not release
+   them a second time. */
+static void serial_clear_native(Serial *node) {
+    Serial **work;
+    size_t count = 0;
+    size_t capacity = 16;
+    if (node == NULL) {
+        return;
+    }
+    work = (Serial **)freya_xrealloc(NULL, capacity * sizeof *work);
+    work[count++] = node;
+    while (count > 0) {
+        Serial *current = work[--count];
+        size_t i;
+        if (current->kind == FREYA_TYPE_CHANNEL) {
+            current->native = NULL;
+        }
+        for (i = 0; i < current->length && current->items != NULL;
+             i++) {
+            if (count == capacity) {
+                capacity *= 2;
+                work = (Serial **)freya_xrealloc(
+                    work, capacity * sizeof *work);
+            }
+            work[count++] = current->items[i];
+        }
+    }
+    free(work);
+}
+
+/* Frees a serialized tree that was never materialized,
+   returning every channel reference it captured. */
+static void serial_dispose(Serial *node) {
+    Serial **work;
+    size_t count = 0;
+    size_t capacity = 16;
+    if (node == NULL) {
+        return;
+    }
+    work = (Serial **)freya_xrealloc(NULL, capacity * sizeof *work);
+    work[count++] = node;
+    while (count > 0) {
+        Serial *current = work[--count];
+        size_t i;
+        if (current->kind == FREYA_TYPE_CHANNEL &&
+            current->native != NULL) {
+            channel_release((ChannelState *)current->native);
+            current->native = NULL;
+        }
+        for (i = 0; i < current->length && current->items != NULL;
+             i++) {
+            if (count == capacity) {
+                capacity *= 2;
+                work = (Serial **)freya_xrealloc(
+                    work, capacity * sizeof *work);
+            }
+            work[count++] = current->items[i];
+        }
+    }
+    free(work);
+    serial_free(node);
+}
+
+/* Native join state. */
+typedef struct JoinState {
+    FreyaMutex mutex;
+    FreyaCond done_cond;
+    FreyaThread thread;
+    int started;
+    int done;
+    int joined;
+    Serial *result;
+    char *error; /* malloc'd, or NULL on success */
+    size_t refcount;
+} JoinState;
+
+static void join_release(JoinState *join) {
+    int last;
+    freya_mutex_lock(&join->mutex);
+    last = --join->refcount == 0;
+    freya_mutex_unlock(&join->mutex);
+    if (!last) {
+        return;
+    }
+    /* The last release happens only after the worker dropped
+       its own reference at exit, so no OS thread is joined here:
+       dropping a handle detaches, and the worker frees the state
+       when it finishes. */
+    serial_dispose(join->result);
+    free(join->error);
+    freya_cond_destroy(&join->done_cond);
+    freya_mutex_destroy(&join->mutex);
+    free(join);
+}
+
+/* Pool hook: identify channel and join-handle objects by the
+   native pointer in slot 0. Every other array-like object is
+   ignored. A registry keyed by heap address would also work;
+   slot 0 plus a magic tag in slot 1 is simpler and survives
+   cycle collection, where the value kind is not recorded. */
+#define FREYA_NATIVE_CHANNEL_TAG INT64_C(0x4652455941434841)
+#define FREYA_NATIVE_JOIN_TAG INT64_C(0x46524559414a4f49)
+
+static void native_pool_hook(FreyaArray *array) {
+    if (array->length >= 2 && array->items[0].kind == FREYA_TYPE_PTR) {
+        if (array->items[1].int_value == FREYA_NATIVE_CHANNEL_TAG) {
+            channel_release(
+                (ChannelState *)freya_value_as_ptr(array->items[0]));
+            array->items[1] = freya_value_int(0);
+        } else if (array->items[1].int_value ==
+                   FREYA_NATIVE_JOIN_TAG) {
+            join_release(
+                (JoinState *)freya_value_as_ptr(array->items[0]));
+            array->items[1] = freya_value_int(0);
+        }
+    }
+}
+
+void freya_vm_register_native_finalizers(void) {
+    static int registered;
+    if (!registered) {
+        registered = 1;
+        freya_value_set_pool_hook(native_pool_hook);
+    }
+}
+
+static FreyaValue native_handle_value(FreyaTypeKind kind, void *native,
+                                      int64_t tag) {
+    FreyaValue value = freya_value_heap(kind, 2);
+    value.array->items[0] = freya_value_ptr(native);
+    value.array->items[1] = freya_value_int(tag);
+    return value;
+}
+
+static Serial *serialize_value(SerializeState *state, FreyaValue value,
+                               int depth) {
+    Serial *node;
+    size_t i;
+    if (state->failed) {
+        return serial_new(FREYA_TYPE_VOID);
+    }
+    if (depth > 512) {
+        state->failed = 1;
+        snprintf(state->message, sizeof state->message,
+                 "value is nested too deeply to send between threads");
+        return serial_new(FREYA_TYPE_VOID);
+    }
+    switch (value.kind) {
+    case FREYA_TYPE_VOID:
+    case FREYA_TYPE_INT:
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32:
+    case FREYA_TYPE_CHAR:
+    case FREYA_TYPE_BOOL:
+        node = serial_new(value.kind);
+        node->int_value = value.int_value;
+        return node;
+    case FREYA_TYPE_U64:
+    case FREYA_TYPE_PTR:
+        node = serial_new(value.kind);
+        node->uint_value = value.uint_value;
+        return node;
+    case FREYA_TYPE_FLOAT:
+    case FREYA_TYPE_F32:
+        node = serial_new(value.kind);
+        node->float_value = value.float_value;
+        return node;
+    case FREYA_TYPE_RANGE:
+        node = serial_new(value.kind);
+        node->int_value = value.range_start;
+        node->uint_value = (uint64_t)value.range_end;
+        node->variant = (size_t)value.range_inclusive;
+        return node;
+    case FREYA_TYPE_STRING:
+        node = serial_new(value.kind);
+        node->length = value.string->length;
+        node->bytes =
+            (char *)freya_xrealloc(NULL, node->length + 1);
+        memcpy(node->bytes, value.string->data, node->length + 1);
+        return node;
+    case FREYA_TYPE_STRUCT:
+        node = serial_new(value.kind);
+        node->decl = value.struct_decl;
+        node->length = value.struct_decl->fields.count;
+        node->items = (Serial **)freya_xrealloc(
+            NULL, (node->length == 0 ? 1 : node->length) *
+                      sizeof *node->items);
+        for (i = 0; i < node->length; i++) {
+            node->items[i] = serialize_value(
+                state, value.struct_fields[i], depth + 1);
+        }
+        return node;
+    case FREYA_TYPE_TUPLE:
+        node = serial_new(value.kind);
+        node->length = value.tuple_length;
+        node->items = (Serial **)freya_xrealloc(
+            NULL, (node->length == 0 ? 1 : node->length) *
+                      sizeof *node->items);
+        for (i = 0; i < node->length; i++) {
+            node->items[i] =
+                serialize_value(state, value.tuple_fields[i], depth + 1);
+        }
+        return node;
+    case FREYA_TYPE_ENUM:
+        node = serial_new(value.kind);
+        node->decl = value.enum_decl;
+        node->variant = value.enum_variant;
+        node->length = 1;
+        node->items =
+            (Serial **)freya_xrealloc(NULL, sizeof *node->items);
+        node->items[0] =
+            serialize_value(state, *value.enum_payload, depth + 1);
+        return node;
+    case FREYA_TYPE_CHANNEL: {
+        ChannelState *channel =
+            (ChannelState *)freya_value_as_ptr(value.array->items[0]);
+        node = serial_new(value.kind);
+        channel_retain(channel);
+        node->native = channel;
+        return node;
+    }
+    case FREYA_TYPE_ARRAY:
+    case FREYA_TYPE_FUNCTION:
+    case FREYA_TYPE_CELL:
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET:
+    case FREYA_TYPE_DYN: {
+        /* Memoize by heap address so sharing and cycles inside
+           the copied graph survive the crossing. */
+        for (i = 0; i < state->count; i++) {
+            if (state->sources[i] == value.array) {
+                node = serial_new(FREYA_TYPE_ERROR);
+                node->id = i + 1;
+                node->int_value = (int64_t)value.kind;
+                return node;
+            }
+        }
+        if (state->count == state->capacity) {
+            state->capacity =
+                state->capacity == 0 ? 16 : state->capacity * 2;
+            state->sources = (const FreyaArray **)freya_xrealloc(
+                (void *)state->sources,
+                state->capacity * sizeof *state->sources);
+            state->nodes = (Serial **)freya_xrealloc(
+                state->nodes, state->capacity * sizeof *state->nodes);
+        }
+        node = serial_new(value.kind);
+        node->id = state->count + 1;
+        state->sources[state->count] = value.array;
+        state->nodes[state->count] = node;
+        state->count++;
+        node->length = value.array->length;
+        node->items = (Serial **)freya_xrealloc(
+            NULL, (node->length == 0 ? 1 : node->length) *
+                      sizeof *node->items);
+        for (i = 0; i < node->length; i++) {
+            node->items[i] = serialize_value(
+                state, value.array->items[i], depth + 1);
+        }
+        return node;
+    }
+    default:
+        state->failed = 1;
+        snprintf(state->message, sizeof state->message,
+                 "a %s value cannot be sent between threads; send "
+                 "data, strings, closures, or channels instead",
+                 value.kind == FREYA_TYPE_FUTURE ? "Future"
+                 : value.kind == FREYA_TYPE_TASK ? "Task"
+                 : value.kind == FREYA_TYPE_JOIN_HANDLE
+                     ? "JoinHandle"
+                     : "iterator");
+        return serial_new(FREYA_TYPE_VOID);
+    }
+}
+
+typedef struct {
+    FreyaValue *values;
+    size_t count;
+    size_t capacity;
+} MaterializeState;
+
+static FreyaValue materialize_value(MaterializeState *state,
+                                    const Serial *node) {
+    FreyaValue value;
+    size_t i;
+    switch (node->kind) {
+    case FREYA_TYPE_ERROR: {
+        /* Back-reference to an array-like node already built. */
+        FreyaValue shared = state->values[node->id - 1];
+        shared.kind = (FreyaTypeKind)node->int_value;
+        return freya_value_retain(shared);
+    }
+    case FREYA_TYPE_STRING:
+        return freya_value_string(node->bytes, node->length);
+    case FREYA_TYPE_STRUCT:
+        value = freya_value_struct((const FreyaStructDecl *)node->decl);
+        for (i = 0; i < node->length; i++) {
+            value.struct_fields[i] =
+                materialize_value(state, node->items[i]);
+        }
+        return value;
+    case FREYA_TYPE_TUPLE:
+        value = freya_value_tuple(node->length);
+        for (i = 0; i < node->length; i++) {
+            value.tuple_fields[i] =
+                materialize_value(state, node->items[i]);
+        }
+        return value;
+    case FREYA_TYPE_ENUM:
+        return freya_value_enum(
+            (const FreyaEnumDecl *)node->decl, node->variant,
+            materialize_value(state, node->items[0]));
+    case FREYA_TYPE_CHANNEL:
+        /* The serialized node held one native reference; the
+           materialized heap value takes it over. */
+        return native_handle_value(FREYA_TYPE_CHANNEL, node->native,
+                                   FREYA_NATIVE_CHANNEL_TAG);
+    case FREYA_TYPE_ARRAY:
+    case FREYA_TYPE_FUNCTION:
+    case FREYA_TYPE_CELL:
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET:
+    case FREYA_TYPE_DYN:
+        value = freya_value_heap(node->kind, node->length);
+        if (node->id > state->count) {
+            if (node->id > state->capacity) {
+                size_t capacity = state->capacity == 0
+                                      ? 16
+                                      : state->capacity;
+                while (capacity < node->id) {
+                    capacity *= 2;
+                }
+                state->values = (FreyaValue *)freya_xrealloc(
+                    state->values, capacity * sizeof *state->values);
+                for (i = state->capacity; i < capacity; i++) {
+                    state->values[i] = freya_value_void();
+                }
+                state->capacity = capacity;
+            }
+            state->count = node->id;
+        }
+        state->values[node->id - 1] = freya_value_retain(value);
+        for (i = 0; i < node->length; i++) {
+            value.array->items[i] =
+                materialize_value(state, node->items[i]);
+        }
+        return value;
+    case FREYA_TYPE_RANGE:
+        return freya_value_range(node->int_value,
+                                 (int64_t)node->uint_value,
+                                 (int)node->variant);
+    case FREYA_TYPE_FLOAT:
+        return freya_value_float(node->float_value);
+    case FREYA_TYPE_F32:
+        return freya_value_f32((float)node->float_value);
+    case FREYA_TYPE_U64:
+        return freya_value_u64(node->uint_value);
+    case FREYA_TYPE_PTR:
+        return freya_value_ptr((void *)(uintptr_t)node->uint_value);
+    case FREYA_TYPE_BOOL:
+        return freya_value_bool((int)node->int_value);
+    case FREYA_TYPE_VOID:
+        return freya_value_void();
+    default: {
+        FreyaValue scalar = freya_value_void();
+        scalar.kind = node->kind;
+        scalar.int_value = node->int_value;
+        return scalar;
+    }
+    }
+}
+
+static FreyaValue materialize_root(const Serial *node) {
+    MaterializeState state;
+    FreyaValue value;
+    size_t i;
+    memset(&state, 0, sizeof state);
+    value = materialize_value(&state, node);
+    for (i = 0; i < state.count; i++) {
+        freya_value_release(state.values[i]);
+    }
+    free(state.values);
+    return value;
+}
+
+/* Serializes a borrowed value; on failure records the error on
+   the VM and returns NULL. The caller owns the tree. */
+static Serial *serialize_or_error(FreyaVm *vm, FreyaValue value,
+                                  FreyaSpan span) {
+    SerializeState state;
+    Serial *node;
+    memset(&state, 0, sizeof state);
+    node = serialize_value(&state, value, 0);
+    free((void *)state.sources);
+    free(state.nodes);
+    if (state.failed) {
+        freya_vm_runtime_error(vm, span, state.message);
+        /* Channel references taken during the failed walk are
+           returned with the tree. */
+        serial_dispose(node);
+        return NULL;
+    }
+    return node;
+}
+
+FreyaValue freya_vm_deep_copy(FreyaVm *vm, FreyaValue value,
+                              FreyaSpan span) {
+    Serial *node = serialize_or_error(vm, value, span);
+    FreyaValue copy;
+    if (node == NULL) {
+        return freya_value_void();
+    }
+    copy = materialize_root(node);
+    /* materialize took over channel references; clear them so
+       freeing the tree does not release them again. The tree
+       walk for clearing mirrors serialize: only channel nodes
+       carry native state. */
+    serial_clear_native(node);
+    serial_free(node);
+    return copy;
+}
+
+FreyaValue freya_vm_channel_new(FreyaVm *vm, int64_t capacity,
+                                FreyaSpan span) {
+    ChannelState *channel;
+    if (capacity < 0) {
+        freya_vm_runtime_error(vm, span,
+                               "std.channel capacity is negative");
+        return freya_value_void();
+    }
+    channel = (ChannelState *)freya_xrealloc(NULL, sizeof *channel);
+    memset(channel, 0, sizeof *channel);
+    freya_mutex_init(&channel->mutex);
+    freya_cond_init(&channel->not_empty);
+    freya_cond_init(&channel->not_full);
+    channel->capacity = capacity;
+    channel->refcount = 1;
+    return native_handle_value(FREYA_TYPE_CHANNEL, channel,
+                               FREYA_NATIVE_CHANNEL_TAG);
+}
+
+static ChannelState *channel_of(FreyaValue channel) {
+    return (ChannelState *)freya_value_as_ptr(channel.array->items[0]);
+}
+
+int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
+                          FreyaValue value, FreyaSpan span) {
+    ChannelState *state = channel_of(channel);
+    Serial *node = serialize_or_error(vm, value, span);
+    if (node == NULL) {
+        return 0;
+    }
+    freya_mutex_lock(&state->mutex);
+    while (!state->closed && state->capacity > 0 &&
+           (int64_t)state->count >= state->capacity) {
+        freya_cond_wait(&state->not_full, &state->mutex);
+    }
+    if (state->closed) {
+        freya_mutex_unlock(&state->mutex);
+        serial_dispose(node);
+        return 0;
+    }
+    if (state->count == state->queue_capacity) {
+        size_t grown = state->queue_capacity == 0
+                           ? 16
+                           : state->queue_capacity * 2;
+        Serial **queue =
+            (Serial **)freya_xrealloc(NULL, grown * sizeof *queue);
+        size_t i;
+        for (i = 0; i < state->count; i++) {
+            queue[i] = state->queue[(state->head + i) %
+                                    state->queue_capacity];
+        }
+        free(state->queue);
+        state->queue = queue;
+        state->queue_capacity = grown;
+        state->head = 0;
+    }
+    state->queue[(state->head + state->count) %
+                 state->queue_capacity] = node;
+    state->count++;
+    freya_cond_signal(&state->not_empty);
+    freya_mutex_unlock(&state->mutex);
+    return 1;
+}
+
+/* Pops one serialized value, or NULL when empty. Caller holds
+   no lock; closed_out reports the closed flag. */
+static Serial *channel_pop(ChannelState *state, int blocking,
+                           int *closed_out) {
+    Serial *node = NULL;
+    freya_mutex_lock(&state->mutex);
+    while (blocking && state->count == 0 && !state->closed) {
+        freya_cond_wait(&state->not_empty, &state->mutex);
+    }
+    if (state->count > 0) {
+        node = state->queue[state->head];
+        state->head = (state->head + 1) % state->queue_capacity;
+        state->count--;
+        freya_cond_signal(&state->not_full);
+    }
+    *closed_out = state->closed;
+    freya_mutex_unlock(&state->mutex);
+    return node;
+}
+
+static FreyaValue option_value(FreyaVm *vm, size_t enum_index,
+                               FreyaValue payload, int some) {
+    return freya_value_enum(vm->program->enums[enum_index],
+                            some ? 0 : 1, payload);
+}
+
+FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
+                                 size_t enum_index, int blocking,
+                                 FreyaSpan span) {
+    int closed = 0;
+    Serial *node;
+    (void)span;
+    node = channel_pop(channel_of(channel), blocking, &closed);
+    if (node == NULL) {
+        return option_value(vm, enum_index, freya_value_void(), 0);
+    }
+    {
+        FreyaValue value = materialize_root(node);
+        /* Channel refs moved into the materialized value. */
+        FreyaValue result = option_value(vm, enum_index, value, 1);
+        /* Clear native refs in the tree before freeing it. */
+        serial_clear_native(node);
+        serial_free(node);
+        return result;
+    }
+}
+
+int freya_vm_channel_try_recv_value(FreyaVm *vm, FreyaValue channel,
+                                    FreyaValue *out, int *closed) {
+    Serial *node = channel_pop(channel_of(channel), 0, closed);
+    (void)vm;
+    if (node == NULL) {
+        return 0;
+    }
+    *out = materialize_root(node);
+    serial_clear_native(node);
+    serial_free(node);
+    return 1;
+}
+
+void freya_vm_channel_close(FreyaValue channel) {
+    ChannelState *state = channel_of(channel);
+    freya_mutex_lock(&state->mutex);
+    state->closed = 1;
+    freya_cond_broadcast(&state->not_empty);
+    freya_cond_broadcast(&state->not_full);
+    freya_mutex_unlock(&state->mutex);
+}
+
+int freya_vm_channel_is_closed(FreyaValue channel) {
+    ChannelState *state = channel_of(channel);
+    int closed;
+    freya_mutex_lock(&state->mutex);
+    closed = state->closed;
+    freya_mutex_unlock(&state->mutex);
+    return closed;
+}
+
+/* Thread entry: materialize the closure in the worker heap and
+   call it through a fresh VM. */
+typedef struct {
+    JoinState *join;
+    Serial *closure;
+    FreyaArena *arena;
+    const FreyaCompiledProgram *program;
+    FILE *out;
+    FreyaVmOptions options;
+} ThreadJob;
+
+static void *thread_main(void *argument) {
+    ThreadJob *job = (ThreadJob *)argument;
+    FreyaArena *diag_arena = freya_arena_new();
+    FreyaDiagList diags;
+    FreyaValue closure = materialize_root(job->closure);
+    size_t index = (size_t)closure.array->items[0].int_value;
+    FreyaValue result = freya_value_void();
+    int status;
+    freya_diag_init(&diags);
+    status = freya_vm_call_closure(diag_arena, job->program, &diags,
+                                   job->out, job->options, closure,
+                                   &result);
+    (void)index;
+    freya_mutex_lock(&job->join->mutex);
+    if (status == 0) {
+        SerializeState state;
+        memset(&state, 0, sizeof state);
+        job->join->result = serialize_value(&state, result, 0);
+        free((void *)state.sources);
+        free(state.nodes);
+        if (state.failed) {
+            serial_dispose(job->join->result);
+            job->join->result = NULL;
+            job->join->error = (char *)freya_xrealloc(
+                NULL, strlen(state.message) + 1);
+            memcpy(job->join->error, state.message,
+                   strlen(state.message) + 1);
+        }
+    } else {
+        const char *message = "thread failed";
+        if (diags.items.count > 0) {
+            FreyaDiag *diag = (FreyaDiag *)freya_vec_get(
+                &diags.items, diags.items.count - 1);
+            message = diag->message;
+        }
+        job->join->error =
+            (char *)freya_xrealloc(NULL, strlen(message) + 64);
+        snprintf(job->join->error, strlen(message) + 64, "%s",
+                 message);
+        if (status != 1) {
+            snprintf(job->join->error, strlen(message) + 64,
+                     "thread exited with code %d", status);
+        }
+    }
+    job->join->done = 1;
+    freya_cond_broadcast(&job->join->done_cond);
+    freya_mutex_unlock(&job->join->mutex);
+    freya_value_release(result);
+    freya_value_release(closure);
+    freya_arena_free(diag_arena);
+    /* The closure tree's channel refs moved into the worker
+       value; clear before freeing. */
+    serial_clear_native(job->closure);
+    serial_free(job->closure);
+    {
+        JoinState *join = job->join;
+        free(job);
+        join_release(join);
+    }
+    freya_gc_thread_cleanup();
+    freya_runtime_release_pools();
+    return NULL;
+}
+
+FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,
+                                 FreyaSpan span) {
+    JoinState *join;
+    ThreadJob *job;
+    Serial *serialized;
+    if (!freya_vm_has_capability(vm, FREYA_CAP_THREAD, span,
+                                 "std.thread_spawn")) {
+        return freya_value_void();
+    }
+    if (closure.kind != FREYA_TYPE_FUNCTION) {
+        freya_vm_runtime_error(vm, span,
+                               "std.thread_spawn expects a closure");
+        return freya_value_void();
+    }
+    serialized = serialize_or_error(vm, closure, span);
+    if (serialized == NULL) {
+        return freya_value_void();
+    }
+    join = (JoinState *)freya_xrealloc(NULL, sizeof *join);
+    memset(join, 0, sizeof *join);
+    freya_mutex_init(&join->mutex);
+    freya_cond_init(&join->done_cond);
+    join->refcount = 2; /* handle value plus the worker job */
+    job = (ThreadJob *)freya_xrealloc(NULL, sizeof *job);
+    job->join = join;
+    job->closure = serialized;
+    job->arena = vm->arena;
+    job->program = vm->program;
+    job->out = vm->out;
+    job->options = vm->options;
+    /* The worker gets a fresh instruction budget of the same
+       size; memory cap applies per thread. */
+    if (!freya_thread_start(&join->thread, thread_main, job)) {
+        freya_vm_runtime_error(vm, span,
+                               "could not start an OS thread");
+        join->refcount = 1;
+        join_release(join);
+        serial_dispose(serialized);
+        free(job);
+        return freya_value_void();
+    }
+    join->started = 1;
+    return native_handle_value(FREYA_TYPE_JOIN_HANDLE, join,
+                               FREYA_NATIVE_JOIN_TAG);
+}
+
+FreyaValue freya_vm_join_handle_join(FreyaVm *vm, FreyaValue handle,
+                                     size_t enum_index,
+                                     FreyaSpan span) {
+    JoinState *join =
+        (JoinState *)freya_value_as_ptr(handle.array->items[0]);
+    FreyaValue result;
+    (void)span;
+    freya_mutex_lock(&join->mutex);
+    while (!join->done) {
+        freya_cond_wait(&join->done_cond, &join->mutex);
+    }
+    if (join->joined) {
+        freya_mutex_unlock(&join->mutex);
+        return freya_value_enum(
+            vm->program->enums[enum_index], 1,
+            freya_value_string("join handle was already joined", 30));
+    }
+    join->joined = 1;
+    freya_mutex_unlock(&join->mutex);
+    freya_thread_join(join->thread);
+    if (join->error != NULL) {
+        result = freya_value_enum(
+            vm->program->enums[enum_index], 1,
+            freya_value_string(join->error, strlen(join->error)));
+    } else {
+        FreyaValue value = materialize_root(join->result);
+        result =
+            freya_value_enum(vm->program->enums[enum_index], 0, value);
+        serial_clear_native(join->result);
+        serial_free(join->result);
+        join->result = NULL;
+    }
+    return result;
+}

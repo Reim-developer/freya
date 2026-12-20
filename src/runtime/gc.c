@@ -8,14 +8,21 @@
 #define FREYA_GC_DEFAULT_ROOT_THRESHOLD 256
 #define FREYA_GC_ALLOCATION_INTERVAL 4096
 
-static FreyaArray **roots;
-static size_t roots_count;
-static size_t roots_capacity;
-static size_t root_threshold = FREYA_GC_DEFAULT_ROOT_THRESHOLD;
-static size_t allocations_since_collection;
-static size_t collections;
-static size_t cycle_objects_collected;
-static int collecting;
+/* Per-thread collector state, matching the per-thread heap in
+   value.c: collection never scans another thread's objects. */
+#if defined(_MSC_VER)
+#define FREYA_TLS __declspec(thread)
+#else
+#define FREYA_TLS __thread
+#endif
+static FREYA_TLS FreyaArray **roots;
+static FREYA_TLS size_t roots_count;
+static FREYA_TLS size_t roots_capacity;
+static FREYA_TLS size_t root_threshold = FREYA_GC_DEFAULT_ROOT_THRESHOLD;
+static FREYA_TLS size_t allocations_since_collection;
+static FREYA_TLS size_t collections;
+static FREYA_TLS size_t cycle_objects_collected;
+static FREYA_TLS int collecting;
 
 /* Growable worklist of array objects; explicit stacks keep long
    cycle chains off the C call stack. */
@@ -42,13 +49,7 @@ typedef void (*EdgeVisit)(FreyaArray *child, void *context);
 static void visit_value_edges(const FreyaValue *value, EdgeVisit visit,
                               void *context) {
     size_t i;
-    if (value->kind == FREYA_TYPE_ARRAY ||
-        value->kind == FREYA_TYPE_FUNCTION ||
-        value->kind == FREYA_TYPE_ITERATOR ||
-        value->kind == FREYA_TYPE_CELL ||
-        value->kind == FREYA_TYPE_MAP ||
-        value->kind == FREYA_TYPE_SET ||
-        value->kind == FREYA_TYPE_DYN) {
+    if (freya_value_is_array_like(value->kind)) {
         visit(value->array, context);
         return;
     }
@@ -128,13 +129,7 @@ static void collect_value_contents(FreyaValue value) {
         freya_value_release(value);
         return;
     }
-    if (value.kind == FREYA_TYPE_ARRAY ||
-        value.kind == FREYA_TYPE_FUNCTION ||
-        value.kind == FREYA_TYPE_ITERATOR ||
-        value.kind == FREYA_TYPE_CELL ||
-        value.kind == FREYA_TYPE_MAP ||
-        value.kind == FREYA_TYPE_SET ||
-        value.kind == FREYA_TYPE_DYN) {
+    if (freya_value_is_array_like(value.kind)) {
         if (value.array->gc_color != FREYA_GC_WHITE) {
             freya_value_release(value);
         }
@@ -320,4 +315,12 @@ size_t freya_gc_set_root_threshold(size_t threshold) {
     size_t previous = root_threshold;
     root_threshold = threshold;
     return previous;
+}
+
+void freya_gc_thread_cleanup(void) {
+    freya_gc_collect();
+    free(roots);
+    roots = NULL;
+    roots_count = 0;
+    roots_capacity = 0;
 }
