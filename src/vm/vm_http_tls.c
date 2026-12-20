@@ -268,7 +268,7 @@ FreyaHttpTls *freya_http_tls_connect(Conn *conn, const char *host,
                 ? "https CA bundle did not parse"
                 : "https: no system CA roots found; set "
                   "SSL_CERT_FILE or pass an explicit CA bundle "
-                  "with std.https_get_ca");
+                  "with https.get_ca");
         goto fail;
     }
     code = mbedtls_ssl_config_defaults(&tls->config,

@@ -1,0 +1,12 @@
+// Child processes. Exiting and reading argv are the std.exit and
+// std.args builtins; running another program is an explicit
+// import.
+// Import with: import "std/process" as process
+
+// Runs a shell command and waits for it; Ok is the system
+// status. The command is one shell string, with everything that
+// implies: quote untrusted input yourself, or do not put it in
+// the string at all.
+pub function run_shell(command: string) -> Result<int, string>:
+	return std.process_run(command)
+end

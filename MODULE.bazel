@@ -6,9 +6,8 @@ and documentation test drivers, rules_pkg for the distribution
 archive, platforms for platform constraints, and
 hermetic_cc_toolchain (zig cc) for the cross-compiled tier-2 CI
 targets, yyjson for the native JSON parser/stringifier behind
-std.json_parse and std.json_stringify, mbedtls for TLS
-behind std.https_get and the SHA-256/HMAC/random_bytes
-primitives, nghttp2 for HTTP/2 framing and HPACK, and zlib
+std/json, mbedtls for TLS behind std/https and the
+SHA-256/HMAC/random_bytes primitives behind std/crypto, nghttp2 for HTTP/2 framing and HPACK, and zlib
 and brotli for HTTP content-encoding. TLS, cryptography,
 HTTP/2, and compression are never hand-rolled. The zig toolchains are not registered here, so ordinary
 builds always use the host compiler (GCC, Clang, or MSVC); cross

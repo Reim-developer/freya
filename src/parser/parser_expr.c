@@ -675,6 +675,15 @@ static FreyaExpr *parse_primary(Parser *parser) {
                "'fn' after 'generator' in a generator lambda");
         return parse_lambda(parser, token->span, 1, 0);
     case FREYA_TOK_ASYNC:
+        /* async.sleep(...) is a module-qualified call through the
+           async alias; async fn(...) is a lambda. The dot decides. */
+        if (peek_at(parser, 1)->kind == FREYA_TOK_DOT) {
+            advance(parser);
+            expr = freya_parser_new_expr(parser, FREYA_EXPR_NAME,
+                                         token->span);
+            expr->text = "async";
+            return expr;
+        }
         advance(parser);
         freya_parser_expect(parser, FREYA_TOK_FN,
                "'fn' after 'async' in an async lambda");

@@ -140,8 +140,13 @@ typedef enum {
     FREYA_OP_POS
 } FreyaOp;
 
-/* Core stdlib functions, called as std.name(...). The checker
-   resolves the name to one of these; NONE means not a std call. */
+/* Native primitives, called as std.name(...) only from inside
+   standard library modules. User programs see the closed list
+   of language builtins (exit, args, env, block_on, spawn,
+   channel, thread_spawn) under std.*; every other primitive is
+   reachable only through its public std/<module> wrapper. The
+   checker resolves the name to one of these; NONE means not a
+   std call. */
 typedef enum {
     FREYA_STD_NONE = 0,
     FREYA_STD_READ_FILE,
@@ -478,7 +483,7 @@ struct FreyaExpr {
     int dyn_mode;        /* FREYA_DYN_* for DYN_COERCE */
     int is_constructor_literal; /* class init desugaring: omitted
                                    fields take their zero value */
-    FreyaType *reflect_type; /* std.reflect_from_json<T>: the T */
+    FreyaType *reflect_type; /* reflect.from_json<T>: the T */
     const void *macro_tokens; /* FreyaToken array, MACRO_CALL */
     size_t macro_token_count;
 };
@@ -614,6 +619,14 @@ struct FreyaFunction {
     int is_property;
     int is_property_setter;
     int in_entry_module; /* stamped by the loader on merged functions */
+    /* Declared unsafe: every call site must be inside an unsafe
+       expression, and the function cannot be used as a value.
+       The body is not implicitly unsafe. */
+    int is_unsafe;
+    /* Stamped by the loader when the defining module was loaded
+       through a std/<name> import. Only such functions may call
+       the hidden std.* primitives. */
+    int in_stdlib_module;
 };
 
 typedef struct {

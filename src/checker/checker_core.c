@@ -100,6 +100,14 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
             expr->text);
         return freya_checker_error_type(checker, expr->span);
     }
+    if (function->is_unsafe) {
+        freya_checker_diag(
+            checker, expr->span,
+            "unsafe function '%s' cannot be used as a value; call "
+            "it directly inside an unsafe expression",
+            expr->text);
+        return freya_checker_error_type(checker, expr->span);
+    }
     if (function->type_params.count == 0 && expr->type_args.count > 0) {
         freya_checker_diag(checker, expr->span,
                            "function '%s' is not generic", expr->text);

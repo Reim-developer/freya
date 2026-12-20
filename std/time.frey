@@ -1,5 +1,5 @@
-// Time formatting helpers over the native std.time_now and
-// std.sleep_ms primitives, written in Freya.
+// Wall-clock time, sleeping, and duration formatting.
+// The clock and sleep are native; formatting is Freya.
 // Import with: import "std/time" as time
 
 function two_digits(value: int) -> string:
@@ -22,7 +22,18 @@ pub function format_duration_ms(ms: int) -> string:
 	return "{seconds}s"
 end
 
-// Milliseconds elapsed since a std.time_now() reading.
+// Milliseconds elapsed since a now() reading.
 pub function elapsed_ms(since: float) -> int:
 	return int((std.time_now() - since) * 1000.0)
+end
+
+// Seconds since the Unix epoch, wall clock.
+pub function now() -> float:
+	return std.time_now()
+end
+
+// Sleeps at least ms milliseconds. A negative duration is a
+// runtime error.
+pub function sleep_ms(ms: int) -> void:
+	std.sleep_ms(ms)
 end

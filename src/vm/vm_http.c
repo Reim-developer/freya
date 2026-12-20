@@ -6,9 +6,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* HTTP/HTTPS client core: std.http_get, std.https_get,
- * std.https_get_ca, std.http_request, and
- * std.http_request_full.
+/* HTTP/HTTPS client core: https.get_any_scheme, https.get,
+ * https.get_ca, https.request, and
+ * https.request_full.
  *
  * The client speaks HTTP/2 (nghttp2) and HTTP/1.1, decodes
  * chunked transfer encoding and gzip/deflate/brotli content
@@ -1679,8 +1679,8 @@ void freya_http_request_free(FreyaHttpRequest *request) {
     memset(request, 0, sizeof *request);
 }
 
-/* Argument order, shared by std.http_request and
-   std.async_http_request and documented in
+/* Argument order, shared by https.request and
+   https.request_async and documented in
    docs/stdlib/https.md:
      0 method, 1 url, 2 headers (string[]), 3 body,
      4 max_redirects, 5 allow_https_downgrade, 6 ca_pem,
@@ -1892,7 +1892,7 @@ FreyaValue freya_vm_http_call(FreyaVm *vm, FreyaStdFn id,
             return freya_net_err(
                 vm, enum_index,
                 "https_get requires an https:// URL; use "
-                "std.http_get for plain HTTP");
+                "https.get_any_scheme for plain HTTP");
         }
         freya_vm_http_get_url(url, ca, &result);
         free(url);

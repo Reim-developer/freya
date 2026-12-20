@@ -300,7 +300,7 @@ typedef struct {
     size_t implemented_trait_count;
 } FreyaReflectType;
 
-/* Type descriptor for std.reflect_from_json<T>, built by the
+/* Type descriptor for reflect.from_json<T>, built by the
    compiler from the checked T after monomorphization. Arena-owned;
    name carries the declaration name for struct/enum/dyn/param. */
 typedef struct FreyaReflectDescriptor FreyaReflectDescriptor;
