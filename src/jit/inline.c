@@ -341,10 +341,7 @@ int freya_jit_inline_small_callees(const FreyaCompiledProgram *program,
                             freya_jit_read_u16(callee_chunk, cip + 1));
                         bytes[1] = (uint8_t)(index & 0xff);
                         bytes[2] = (uint8_t)(index >> 8);
-                    } else if (cop == FREYA_OPCODE_JUMP ||
-                               cop == FREYA_OPCODE_JUMP_IF_FALSE ||
-                               cop == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
-                               cop == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) {
+                    } else if (freya_opcode_is_jump(cop)) {
                         int64_t target =
                             (int64_t)cip + 5 +
                             freya_jit_read_i32(callee_chunk, cip + 1);
@@ -439,10 +436,7 @@ int freya_jit_inline_small_callees(const FreyaCompiledProgram *program,
                 freya_bytecode_instruction_length(&transformed, t);
             if (builder.error_function[t] == function_index &&
                 !builder.inline_check[t] &&
-                (opcode == FREYA_OPCODE_JUMP ||
-                 opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
-                 opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
-                 opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP)) {
+                freya_opcode_is_jump(opcode)) {
                 size_t original = builder.error_offset[t];
                 int64_t target =
                     (int64_t)original + 5 +

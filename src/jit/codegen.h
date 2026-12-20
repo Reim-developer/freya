@@ -222,10 +222,7 @@ static inline void freya_jit_jump_targets(const FreyaChunk *chunk,
     memset(is_target, 0, chunk->count);
     while (ip < chunk->count) {
         FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
-        if (opcode == FREYA_OPCODE_JUMP ||
-            opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
-            opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
-            opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) {
+        if (freya_opcode_is_jump(opcode)) {
             int64_t target =
                 (int64_t)ip + 5 + freya_jit_read_i32(chunk, ip + 1);
             if (target >= 0 && target < (int64_t)chunk->count) {
@@ -258,10 +255,7 @@ static inline void freya_jit_back_edge_targets(
     memset(is_head, 0, chunk->count);
     while (ip < chunk->count) {
         FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
-        if (opcode == FREYA_OPCODE_JUMP ||
-            opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
-            opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
-            opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) {
+        if (freya_opcode_is_jump(opcode)) {
             int32_t jump = freya_jit_read_i32(chunk, ip + 1);
             if (jump < 0) {
                 int64_t target = (int64_t)ip + 5 + jump;

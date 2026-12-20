@@ -666,10 +666,7 @@ static int analyze_path(const FreyaCompiledProgram *program,
     while (ip < chunk->count) {
         FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
         size_t length = freya_bytecode_instruction_length(chunk, ip);
-        if (opcode == FREYA_OPCODE_JUMP ||
-            opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
-            opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
-            opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) {
+        if (freya_opcode_is_jump(opcode)) {
             int64_t target = (int64_t)ip + (int64_t)length +
                              freya_jit_read_i32(chunk, ip + 1);
             if (target < 0 || target >= (int64_t)chunk->count ||
@@ -717,10 +714,7 @@ static int analyze_path(const FreyaCompiledProgram *program,
         if (opcode == FREYA_OPCODE_RETURN) {
             continue;
         }
-        if (opcode == FREYA_OPCODE_JUMP ||
-            opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
-            opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
-            opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) {
+        if (freya_opcode_is_jump(opcode)) {
             int64_t target = (int64_t)offset + (int64_t)length +
                              freya_jit_read_i32(chunk, offset + 1);
             if (target < 0 || target >= (int64_t)chunk->count ||

@@ -213,10 +213,7 @@ static int chunk_has_backward_jump(const FreyaChunk *chunk) {
             return 0;
         }
         opcode = (FreyaOpcode)chunk->code[offset];
-        if ((opcode == FREYA_OPCODE_JUMP ||
-             opcode == FREYA_OPCODE_JUMP_IF_FALSE ||
-             opcode == FREYA_OPCODE_JUMP_IF_FALSE_KEEP ||
-             opcode == FREYA_OPCODE_JUMP_IF_TRUE_KEEP) &&
+        if (freya_opcode_is_jump(opcode) &&
             freya_bytecode_read_i32(chunk, offset + 1) < 0) {
             return 1;
         }
