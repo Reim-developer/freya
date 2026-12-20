@@ -3,6 +3,7 @@
 #include "test_util.h"
 #include "unity.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,6 +16,7 @@ typedef SOCKET TestSocket;
 #define TEST_INVALID_SOCKET INVALID_SOCKET
 #else
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <pthread.h>
 #include <sys/select.h>
@@ -33,6 +35,7 @@ typedef int TestSocket;
 #endif
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/entropy.h"
+#include "mbedtls/md.h"
 #include "mbedtls/net_sockets.h"
 #include "mbedtls/pk.h"
 #include "mbedtls/ssl.h"
@@ -156,8 +159,19 @@ typedef struct {
     char captured[16384];
     size_t captured_length;
     /* CONNECT relay mode: answer CONNECT with 200 and relay
-       bytes to relay_port until either side closes. */
+       bytes to relay_port until either side closes. With
+       use_tls set, the CONNECT arrives inside TLS (an
+       https:// proxy) and the relay carries the origin TLS
+       stream. */
     int relay_port;
+    /* SOCKS5 mode: scripted greeting/auth/CONNECT, then
+       relay to relay_port. socks_method_reply -1 echoes the
+       offered method; 0xFF rejects it. Captured holds the
+       greeting, auth, and CONNECT bytes verbatim. */
+    int socks;
+    int socks_method_reply;
+    int socks_auth_status;
+    int socks_reply_code;
 } TestServer;
 
 static void capture_request(TestServer *server, const char *data,
@@ -183,13 +197,52 @@ static void test_close(TestSocket sock) {
 static int test_send_all(TestSocket sock, const char *data,
                          size_t length) {
     size_t sent = 0;
+    int stalls = 0;
     while (sent < length) {
         int chunk = (int)send(sock, data + sent, (int)(length - sent),
                               0);
-        if (chunk <= 0) {
+        if (chunk < 0) {
+            int would_block;
+#if defined(_WIN32)
+            would_block = WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+            would_block = errno == EAGAIN || errno == EWOULDBLOCK;
+#endif
+            if (would_block && ++stalls <= 1000) {
+                fd_set writable;
+                struct timeval timeout;
+                FD_ZERO(&writable);
+                FD_SET(sock, &writable);
+                timeout.tv_sec = 1;
+                timeout.tv_usec = 0;
+#if defined(_WIN32)
+                select(0, NULL, &writable, NULL, &timeout);
+#else
+                select(sock + 1, NULL, &writable, NULL, &timeout);
+#endif
+                continue;
+            }
+            return 0;
+        }
+        if (chunk == 0) {
             return 0;
         }
         sent += (size_t)chunk;
+    }
+    return 1;
+}
+
+static int test_recv_exact(TestSocket sock, unsigned char *data,
+                           size_t length) {
+    size_t got = 0;
+    while (got < length) {
+        int chunk =
+            (int)recv(sock, (char *)data + got, (int)(length - got),
+                      0);
+        if (chunk <= 0) {
+            return 0;
+        }
+        got += (size_t)chunk;
     }
     return 1;
 }
@@ -198,14 +251,72 @@ static int tls_send(void *context, const unsigned char *data,
                     size_t length) {
     TestSocket sock = *(TestSocket *)context;
     int sent = (int)send(sock, (const char *)data, (int)length, 0);
-    return sent < 0 ? MBEDTLS_ERR_NET_SEND_FAILED : sent;
+    if (sent < 0) {
+#if defined(_WIN32)
+        if (WSAGetLastError() == WSAEWOULDBLOCK) {
+            return MBEDTLS_ERR_SSL_WANT_WRITE;
+        }
+#else
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            return MBEDTLS_ERR_SSL_WANT_WRITE;
+        }
+#endif
+        return MBEDTLS_ERR_NET_SEND_FAILED;
+    }
+    return sent;
 }
 
 static int tls_recv(void *context, unsigned char *data,
                     size_t length) {
     TestSocket sock = *(TestSocket *)context;
     int got = (int)recv(sock, (char *)data, (int)length, 0);
-    return got < 0 ? MBEDTLS_ERR_NET_RECV_FAILED : got;
+    if (got < 0) {
+#if defined(_WIN32)
+        if (WSAGetLastError() == WSAEWOULDBLOCK) {
+            return MBEDTLS_ERR_SSL_WANT_READ;
+        }
+#else
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            return MBEDTLS_ERR_SSL_WANT_READ;
+        }
+#endif
+        return MBEDTLS_ERR_NET_RECV_FAILED;
+    }
+    return got;
+}
+
+static void test_set_nonblocking(TestSocket sock) {
+#if defined(_WIN32)
+    u_long mode = 1;
+    ioctlsocket(sock, FIONBIO, &mode);
+#else
+    int flags = fcntl(sock, F_GETFL, 0);
+    if (flags >= 0) {
+        fcntl(sock, F_SETFL, flags | O_NONBLOCK);
+    }
+#endif
+}
+
+static int test_ssl_write_all(mbedtls_ssl_context *ssl,
+                              const char *data, size_t length) {
+    size_t sent = 0;
+    int stalls = 0;
+    while (sent < length) {
+        int code = mbedtls_ssl_write(
+            ssl, (const unsigned char *)data + sent, length - sent);
+        if (code == MBEDTLS_ERR_SSL_WANT_READ ||
+            code == MBEDTLS_ERR_SSL_WANT_WRITE) {
+            if (++stalls > 1000) {
+                return 0;
+            }
+            continue;
+        }
+        if (code <= 0) {
+            return 0;
+        }
+        sent += (size_t)code;
+    }
+    return 1;
 }
 
 static void serve_one_tls(TestServer *server, TestSocket client) {
@@ -263,6 +374,83 @@ static void serve_one_tls(TestServer *server, TestSocket client) {
     }
     capture_request(server, request, used);
     capture_request(server, "\n=====\n", 7);
+    if (server->relay_port != 0 &&
+        strncmp(request, "CONNECT ", 8) == 0) {
+        /* https:// proxy: answer CONNECT inside the proxy TLS
+           session, then relay the origin TLS stream between
+           the session and the origin socket. */
+        TestSocket origin = socket(AF_INET, SOCK_STREAM, 0);
+        struct sockaddr_in address;
+        static const char established[] =
+            "HTTP/1.1 200 Connection Established\r\n\r\n";
+        if (origin == TEST_INVALID_SOCKET) {
+            goto done;
+        }
+        memset(&address, 0, sizeof address);
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(0x7f000001u);
+        address.sin_port =
+            htons((unsigned short)server->relay_port);
+        if (connect(origin, (struct sockaddr *)&address,
+                    sizeof address) != 0 ||
+            !test_ssl_write_all(&ssl, established,
+                                sizeof established - 1)) {
+            test_close(origin);
+            goto done;
+        }
+        test_set_nonblocking(client);
+        test_set_nonblocking(origin);
+        for (;;) {
+            fd_set readable;
+            struct timeval timeout;
+            int ready;
+            FD_ZERO(&readable);
+            FD_SET(client, &readable);
+            FD_SET(origin, &readable);
+            timeout.tv_sec = 10;
+            timeout.tv_usec = 0;
+#if defined(_WIN32)
+            ready = select(0, &readable, NULL, NULL, &timeout);
+#else
+            ready = select(
+                (client > origin ? client : origin) + 1, &readable,
+                NULL, NULL, &timeout);
+#endif
+            if (ready <= 0 &&
+                mbedtls_ssl_check_pending(&ssl) == 0) {
+                break;
+            }
+            if (FD_ISSET(origin, &readable)) {
+                char buffer[8192];
+                int got =
+                    (int)recv(origin, buffer, sizeof buffer, 0);
+                if (got == 0) {
+                    break;
+                }
+                if (got > 0 &&
+                    !test_ssl_write_all(&ssl, buffer,
+                                        (size_t)got)) {
+                    break;
+                }
+            }
+            if (FD_ISSET(client, &readable) ||
+                mbedtls_ssl_check_pending(&ssl) > 0) {
+                char buffer[8192];
+                int got = mbedtls_ssl_read(
+                    &ssl, (unsigned char *)buffer, sizeof buffer);
+                if (got == MBEDTLS_ERR_SSL_WANT_READ ||
+                    got == MBEDTLS_ERR_SSL_WANT_WRITE) {
+                    continue;
+                }
+                if (got <= 0 ||
+                    !test_send_all(origin, buffer, (size_t)got)) {
+                    break;
+                }
+            }
+        }
+        test_close(origin);
+        goto done;
+    }
     {
         size_t sent = 0;
         size_t total = strlen(server->response);
@@ -333,6 +521,161 @@ static void serve_one_plain(TestServer *server, TestSocket client,
         response = server->responses[index];
     }
     test_send_all(client, response, strlen(response));
+}
+
+static TestSocket test_connect_origin(int port) {
+    TestSocket origin = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in address;
+    if (origin == TEST_INVALID_SOCKET) {
+        return TEST_INVALID_SOCKET;
+    }
+    memset(&address, 0, sizeof address);
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(0x7f000001u);
+    address.sin_port = htons((unsigned short)port);
+    if (connect(origin, (struct sockaddr *)&address,
+                sizeof address) != 0) {
+        test_close(origin);
+        return TEST_INVALID_SOCKET;
+    }
+    return origin;
+}
+
+static void relay_sockets(TestSocket client, TestSocket origin) {
+    for (;;) {
+        fd_set readable;
+        struct timeval timeout;
+        int ready;
+        FD_ZERO(&readable);
+        FD_SET(client, &readable);
+        FD_SET(origin, &readable);
+        timeout.tv_sec = 10;
+        timeout.tv_usec = 0;
+#if defined(_WIN32)
+        ready = select(0, &readable, NULL, NULL, &timeout);
+#else
+        ready = select((client > origin ? client : origin) + 1,
+                       &readable, NULL, NULL, &timeout);
+#endif
+        if (ready <= 0) {
+            break;
+        }
+        if (FD_ISSET(client, &readable)) {
+            char buffer[8192];
+            int got = (int)recv(client, buffer, sizeof buffer, 0);
+            if (got <= 0 ||
+                !test_send_all(origin, buffer, (size_t)got)) {
+                break;
+            }
+        }
+        if (FD_ISSET(origin, &readable)) {
+            char buffer[8192];
+            int got = (int)recv(origin, buffer, sizeof buffer, 0);
+            if (got <= 0 ||
+                !test_send_all(client, buffer, (size_t)got)) {
+                break;
+            }
+        }
+    }
+}
+
+/* SOCKS5 proxy: records the greeting, auth, and CONNECT
+   bytes, answers per the script fields, and relays to the
+   origin. The bound address in the reply is 127.0.0.1:0. */
+static void serve_socks(TestServer *server, TestSocket client) {
+    unsigned char greeting[3];
+    unsigned char reply[10];
+    int method;
+    if (!test_recv_exact(client, greeting, 3)) {
+        return;
+    }
+    capture_request(server, (const char *)greeting, 3);
+    method = server->socks_method_reply >= 0
+                 ? server->socks_method_reply
+                 : greeting[2];
+    reply[0] = 5;
+    reply[1] = (unsigned char)method;
+    test_send_all(client, (const char *)reply, 2);
+    if (method == 0xFF) {
+        return;
+    }
+    if (method == 2) {
+        unsigned char head[2];
+        unsigned char rest[512];
+        size_t rest_length;
+        if (!test_recv_exact(client, head, 2)) {
+            return;
+        }
+        capture_request(server, (const char *)head, 2);
+        rest_length = head[1];
+        if (!test_recv_exact(client, rest, rest_length + 1)) {
+            return;
+        }
+        capture_request(server, (const char *)rest, rest_length + 1);
+        rest_length += rest[rest_length];
+        if (!test_recv_exact(client, rest + head[1] + 1,
+                             rest_length - head[1])) {
+            return;
+        }
+        capture_request(server, (const char *)rest + head[1] + 1,
+                        rest_length - head[1]);
+        reply[0] = 1;
+        reply[1] = (unsigned char)server->socks_auth_status;
+        test_send_all(client, (const char *)reply, 2);
+        if (server->socks_auth_status != 0) {
+            return;
+        }
+    }
+    {
+        unsigned char head[4];
+        unsigned char rest[512];
+        size_t rest_length;
+        TestSocket origin;
+        if (!test_recv_exact(client, head, 4)) {
+            return;
+        }
+        capture_request(server, (const char *)head, 4);
+        if (head[3] == 1) {
+            rest_length = 4 + 2;
+        } else if (head[3] == 4) {
+            rest_length = 16 + 2;
+        } else if (head[3] == 3) {
+            if (!test_recv_exact(client, rest, 1)) {
+                return;
+            }
+            capture_request(server, (const char *)rest, 1);
+            rest_length = rest[0] + 2;
+            if (!test_recv_exact(client, rest + 1, rest_length)) {
+                return;
+            }
+            capture_request(server, (const char *)rest + 1,
+                            rest_length);
+            goto connect_done;
+        } else {
+            return;
+        }
+        if (!test_recv_exact(client, rest, rest_length)) {
+            return;
+        }
+        capture_request(server, (const char *)rest, rest_length);
+    connect_done:
+        memset(reply, 0, sizeof reply);
+        reply[0] = 5;
+        reply[1] = (unsigned char)server->socks_reply_code;
+        reply[3] = 1;
+        reply[4] = 127;
+        reply[7] = 1;
+        test_send_all(client, (const char *)reply, 10);
+        if (server->socks_reply_code != 0) {
+            return;
+        }
+        origin = test_connect_origin(server->relay_port);
+        if (origin == TEST_INVALID_SOCKET) {
+            return;
+        }
+        relay_sockets(client, origin);
+        test_close(origin);
+    }
 }
 
 /* CONNECT relay: records the CONNECT head, answers 200, and
@@ -415,7 +758,9 @@ static void *server_main(void *argument)
         if (client == TEST_INVALID_SOCKET) {
             break;
         }
-        if (server->use_tls) {
+        if (server->socks) {
+            serve_socks(server, client);
+        } else if (server->use_tls) {
             serve_one_tls(server, client);
         } else if (server->relay_port != 0) {
             serve_connect_relay(server, client);
@@ -491,6 +836,65 @@ static void start_scripted(RunningServer *running, int connections,
 static void start_relay(RunningServer *running, int relay_port) {
     start_server(running, 0, 1, "");
     running->server.relay_port = relay_port;
+}
+
+static void start_socks(RunningServer *running, int relay_port,
+                        int method_reply, int auth_status,
+                        int reply_code) {
+    start_server(running, 0, 1, "");
+    running->server.socks = 1;
+    running->server.relay_port = relay_port;
+    running->server.socks_method_reply = method_reply;
+    running->server.socks_auth_status = auth_status;
+    running->server.socks_reply_code = reply_code;
+}
+
+static void start_tls_proxy(RunningServer *running,
+                            int relay_port) {
+    start_server(running, 1, 1, "");
+    running->server.relay_port = relay_port;
+}
+
+/* Plain origin on [::1]. Returns 0 when IPv6 loopback is
+   unavailable so the caller can ignore the test. */
+static int start_ipv6_origin(RunningServer *running,
+                             const char *response) {
+    struct sockaddr_in6 address;
+    socklen_t address_length = sizeof address;
+#if defined(_WIN32)
+    WSADATA data;
+    WSAStartup(MAKEWORD(2, 2), &data);
+#endif
+    memset(running, 0, sizeof *running);
+    running->server.connections = 1;
+    running->server.response = response;
+    running->server.listener = socket(AF_INET6, SOCK_STREAM, 0);
+    if (running->server.listener == TEST_INVALID_SOCKET) {
+        return 0;
+    }
+    memset(&address, 0, sizeof address);
+    address.sin6_family = AF_INET6;
+    address.sin6_addr.s6_addr[15] = 1;
+    address.sin6_port = 0;
+    if (bind(running->server.listener,
+             (struct sockaddr *)&address, sizeof address) != 0 ||
+        listen(running->server.listener, 8) != 0 ||
+        getsockname(running->server.listener,
+                    (struct sockaddr *)&address,
+                    &address_length) != 0) {
+        test_close(running->server.listener);
+        return 0;
+    }
+    running->server.port = (int)ntohs(address.sin6_port);
+#if defined(_WIN32)
+    running->thread =
+        CreateThread(NULL, 0, server_main, &running->server, 0,
+                     NULL);
+    return running->thread != NULL;
+#else
+    return pthread_create(&running->thread, NULL, server_main,
+                          &running->server) == 0;
+#endif
 }
 
 static void join_server(RunningServer *running) {
@@ -1294,7 +1698,14 @@ static void test_http_request_validation(void) {
         "\"http://user:pass@127.0.0.1:8080\", \"\", \"\", false)"
         ".is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", 10, false, \"\", \"https://127.0.0.1:8080\", "
+        "[], \"\", 10, false, \"\", \"gopher://127.0.0.1:70\", "
+        "\"\", \"\", false).is_err())\n"
+        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
+        "[], \"\", 10, false, \"\", "
+        "\"socks5://user:pass@127.0.0.1:1080\", \"\", \"\", false)"
+        ".is_err())\n"
+        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
+        "[], \"\", 10, false, \"\", \"socks5h://127.0.0.1/path\", "
         "\"\", \"\", false).is_err())\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
         "[], \"\", 10, false, \"\", \"http://127.0.0.1:8080\", "
@@ -1306,7 +1717,8 @@ static void test_http_request_validation(void) {
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING(
-        "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n",
+        "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"
+        "true\ntrue\n",
         result.output);
 }
 
@@ -1394,6 +1806,506 @@ static void test_env_proxy_userinfo_rejected(void) {
     TEST_ASSERT_EQUAL_STRING("true\n", result.output);
 }
 
+static void test_http_request_full_native(void) {
+    /* Status, duplicate headers in wire order, and body as
+       typed values from the native full forms, sync and
+       async; a 404 is Ok. The typed HttpResponse surface
+       over the same values is covered in std_test.frey,
+       because run_source does not load std imports. */
+    RunningServer running;
+    const char *responses[2];
+    char source[8192];
+    RunResult result;
+    responses[0] =
+        "HTTP/1.1 404 Not Found\r\nX-Tag: one\r\n"
+        "Content-Type: text/plain\r\nX-Tag: two\r\n"
+        "Content-Length: 7\r\nConnection: close\r\n\r\nmissing";
+    responses[1] = responses[0];
+    start_scripted(&running, 2, responses);
+    snprintf(source, sizeof source,
+             "async function fetch() -> Future<string>:\n"
+             "\tmatch await std.async_http_request_full(\"GET\", "
+             "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
+             "\"\", \"\", \"\", false):\n"
+             "\t\tOk(parts):\n"
+             "\t\t\tlet (status: int, headers: string[], "
+             "body: string) = parts\n"
+             "\t\t\treturn \"{status}:{body}\"\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\treturn message\n"
+             "\t\tend\n"
+             "\tend\n"
+             "end\n"
+             "function main() -> void:\n"
+             "\tmatch std.http_request_full(\"GET\", "
+             "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
+             "\"\", \"\", \"\", false):\n"
+             "\t\tOk(parts):\n"
+             "\t\t\tlet (status: int, headers: string[], "
+             "body: string) = parts\n"
+             "\t\t\tprint(status)\n"
+             "\t\t\tprint(len(headers))\n"
+             "\t\t\tprint(headers[0])\n"
+             "\t\t\tprint(headers[2])\n"
+             "\t\t\tprint(body)\n"
+             "\t\tend\n"
+             "\t\tErr(message):\n"
+             "\t\t\tprint(message)\n"
+             "\t\tend\n"
+             "\tend\n"
+             "\tprint(std.block_on(fetch()))\n"
+             "end\n",
+             running.server.port, running.server.port);
+    result = run_source(source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    join_server(&running);
+    TEST_ASSERT_EQUAL_STRING(
+        "404\n5\nX-Tag: one\nX-Tag: two\nmissing\n404:missing\n",
+        result.output);
+}
+
+static void test_socks5h_remote_dns_auth(void) {
+    /* socks5h sends the hostname to the proxy; credentials
+       are RFC 1929 username/password, offered as the only
+       method; the tunneled request is origin-form. */
+    RunningServer origin;
+    RunningServer proxy;
+    const char *origin_responses[1];
+    char source[4096];
+    RunResult result;
+    static const unsigned char expected_greeting[3] = {5, 1, 2};
+    static const unsigned char expected_auth[] = {
+        1, 5, 'a', 'l', 'i', 'c', 'e', 6,
+        's', 'e', 'c', 'r', 'e', 't'};
+    static const unsigned char expected_connect[] = {
+        5, 1, 0, 3, 15, 'e', 'x', 'a', 'm', 'p', 'l', 'e', '.',
+        'i', 'n', 'v', 'a', 'l', 'i', 'd', 0, 80};
+    origin_responses[0] =
+        "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
+        "Connection: close\r\n\r\nvia socks";
+    start_scripted(&origin, 1, origin_responses);
+    start_socks(&proxy, origin.server.port, -1, 0, 0);
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tprint(std.http_request(\"GET\", "
+             "\"http://example.invalid/path\", [], \"\", 10, false, "
+             "\"\", \"socks5h://127.0.0.1:%d\", \"alice\", "
+             "\"secret\", false).unwrap_or(\"ERR\"))\n"
+             "end\n",
+             proxy.server.port);
+    result = run_source(source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    join_server(&proxy);
+    join_server(&origin);
+    TEST_ASSERT_EQUAL_STRING("via socks\n", result.output);
+    TEST_ASSERT_EQUAL_MEMORY(expected_greeting,
+                             proxy.server.captured, 3);
+    TEST_ASSERT_EQUAL_MEMORY(expected_auth,
+                             proxy.server.captured + 3,
+                             sizeof expected_auth);
+    TEST_ASSERT_EQUAL_MEMORY(
+        expected_connect,
+        proxy.server.captured + 3 + sizeof expected_auth,
+        sizeof expected_connect);
+    TEST_ASSERT_NOT_NULL(
+        strstr(origin.server.captured, "GET /path HTTP/1.1"));
+    TEST_ASSERT_NULL(
+        strstr(origin.server.captured, "Proxy-Authorization"));
+}
+
+static void test_socks5_local_dns_tls(void) {
+    /* socks5 resolves locally: the CONNECT carries the
+       127.0.0.1 address for localhost, no auth method is
+       offered without credentials, and TLS to the origin is
+       verified through the tunnel. */
+    RunningServer origin;
+    RunningServer proxy;
+    char *ca = escaped(TEST_CA_PEM);
+    char source[8192];
+    RunResult result;
+    static const unsigned char expected_greeting[3] = {5, 1, 0};
+    start_server(&origin, 1, 1, CHUNKED_RESPONSE);
+    start_socks(&proxy, origin.server.port, -1, 0, 0);
+    snprintf(source, sizeof source,
+             "function main() -> void:\n"
+             "\tlet ca: string = \"%s\"\n"
+             "\tprint(std.http_request(\"GET\", "
+             "\"https://localhost:%d/hello\", [], \"\", 10, false, "
+             "ca, \"socks5://127.0.0.1:%d\", \"\", \"\", false)"
+             ".unwrap_or(\"ERR\"))\n"
+             "end\n",
+             ca, origin.server.port, proxy.server.port);
+    result = run_source(source);
+    join_server(&proxy);
+    join_server(&origin);
+    free(ca);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("hello https\n", result.output);
+    TEST_ASSERT_EQUAL_MEMORY(expected_greeting,
+                             proxy.server.captured, 3);
+    /* CONNECT: version, command, reserved, IPv4, 127.0.0.1,
+       then the origin port. */
+    TEST_ASSERT_EQUAL_UINT8(5, proxy.server.captured[3]);
+    TEST_ASSERT_EQUAL_UINT8(1, proxy.server.captured[4]);
+    TEST_ASSERT_EQUAL_UINT8(1, proxy.server.captured[6]);
+    TEST_ASSERT_EQUAL_UINT8(127, proxy.server.captured[7]);
+    TEST_ASSERT_EQUAL_UINT8(1, proxy.server.captured[10]);
+    TEST_ASSERT_NOT_NULL(
+        strstr(origin.server.captured, "GET /hello "));
+}
+
+static void test_socks5_auth_failures(void) {
+    /* No credentials but the proxy demands auth; wrong
+       password; CONNECT refused. Each is Err with the
+       reason named, never a silent downgrade. */
+    static const struct {
+        int method_reply;
+        int auth_status;
+        int reply_code;
+        const char *username;
+        const char *password;
+        const char *needle;
+    } cases[] = {
+        {0xFF, 0, 0, "", "", "requires authentication"},
+        {-1, 1, 0, "alice", "wrong", "authentication failed"},
+        {-1, 0, 5, "alice", "secret", "connection refused"},
+    };
+    size_t i;
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        RunningServer proxy;
+        char source[4096];
+        RunResult result;
+        start_socks(&proxy, 1, cases[i].method_reply,
+                    cases[i].auth_status, cases[i].reply_code);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tmatch std.http_request(\"GET\", "
+                 "\"http://example.invalid/\", [], \"\", 10, false, "
+                 "\"\", \"socks5h://127.0.0.1:%d\", \"%s\", \"%s\", "
+                 "false):\n"
+                 "\t\tOk(body):\n"
+                 "\t\t\tprint(\"unexpected ok\")\n"
+                 "\t\tend\n"
+                 "\t\tErr(message):\n"
+                 "\t\t\tprint(message.contains(\"%s\"))\n"
+                 "\t\tend\n"
+                 "\tend\n"
+                 "end\n",
+                 proxy.server.port, cases[i].username,
+                 cases[i].password, cases[i].needle);
+        result = run_source(source);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        join_server(&proxy);
+        TEST_ASSERT_EQUAL_STRING("true\n", result.output);
+    }
+}
+
+static void test_https_proxy_absolute_and_connect(void) {
+    /* https:// proxy: TLS to the proxy verified against the
+       proxy host, absolute-form for http targets inside it,
+       CONNECT plus nested origin TLS for https targets.
+       Proxy credentials stay in the proxy layer. */
+    char *ca = escaped(TEST_CA_PEM);
+    {
+        RunningServer proxy;
+        char source[8192];
+        RunResult result;
+        start_server(&proxy, 1, 1,
+                     "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
+                     "Connection: close\r\n\r\nvia proxy");
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tlet ca: string = \"%s\"\n"
+                 "\tprint(std.http_request(\"GET\", "
+                 "\"http://example.invalid/path\", [], \"\", 10, "
+                 "false, ca, \"https://localhost:%d\", \"alice\", "
+                 "\"secret\", false).unwrap_or(\"ERR\"))\n"
+                 "end\n",
+                 ca, proxy.server.port);
+        result = run_source(source);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        join_server(&proxy);
+        TEST_ASSERT_EQUAL_STRING("via proxy\n", result.output);
+        TEST_ASSERT_NOT_NULL(strstr(
+            proxy.server.captured,
+            "GET http://example.invalid/path HTTP/1.1"));
+        TEST_ASSERT_NOT_NULL(strstr(
+            proxy.server.captured,
+            "Proxy-Authorization: Basic YWxpY2U6c2VjcmV0"));
+    }
+    {
+        RunningServer origin;
+        RunningServer proxy;
+        char source[8192];
+        RunResult result;
+        start_server(&origin, 1, 1, CHUNKED_RESPONSE);
+        start_tls_proxy(&proxy, origin.server.port);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tlet ca: string = \"%s\"\n"
+                 "\tprint(std.http_request(\"GET\", "
+                 "\"https://localhost:%d/hello\", [], \"\", 10, "
+                 "false, ca, \"https://localhost:%d\", \"alice\", "
+                 "\"secret\", false).unwrap_or(\"ERR\"))\n"
+                 "end\n",
+                 ca, origin.server.port, proxy.server.port);
+        result = run_source(source);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        join_server(&proxy);
+        join_server(&origin);
+        TEST_ASSERT_EQUAL_STRING("hello https\n", result.output);
+        TEST_ASSERT_NOT_NULL(
+            strstr(proxy.server.captured, "CONNECT localhost:"));
+        TEST_ASSERT_NOT_NULL(strstr(
+            proxy.server.captured,
+            "Proxy-Authorization: Basic YWxpY2U6c2VjcmV0"));
+        TEST_ASSERT_NOT_NULL(
+            strstr(origin.server.captured, "GET /hello "));
+        TEST_ASSERT_NULL(
+            strstr(origin.server.captured, "Proxy-Authorization"));
+    }
+    free(ca);
+}
+
+static void digest_hex(const char *text, char *out) {
+    unsigned char digest[32];
+    size_t i;
+    mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
+               (const unsigned char *)text, strlen(text), digest);
+    for (i = 0; i < 32; i++) {
+        snprintf(out + i * 2, 3, "%02x", digest[i]);
+    }
+    out[64] = '\0';
+}
+
+static void test_proxy_digest_auth(void) {
+    /* A 407 Digest challenge (SHA-256, qop=auth) is answered
+       on a fresh connection; the response hash is verified
+       exactly. CONNECT challenges are answered the same way
+       with the authority as uri. */
+    {
+        RunningServer proxy;
+        const char *responses[2];
+        char source[4096];
+        RunResult result;
+        const char *cnonce_at;
+        char cnonce[17];
+        char ha1[65];
+        char ha2[65];
+        char material[512];
+        char expected[65];
+        responses[0] =
+            "HTTP/1.1 407 Proxy Authentication Required\r\n"
+            "Proxy-Authenticate: Digest realm=\"proxy\", "
+            "nonce=\"abc123\", qop=\"auth\", "
+            "algorithm=SHA-256, opaque=\"xyz\"\r\n"
+            "Content-Length: 0\r\n\r\n";
+        responses[1] =
+            "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
+            "Connection: close\r\n\r\nvia proxy";
+        start_scripted(&proxy, 2, responses);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tprint(std.http_request(\"GET\", "
+                 "\"http://example.invalid/path\", [], \"\", 10, "
+                 "false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
+                 "\"secret\", false).unwrap_or(\"ERR\"))\n"
+                 "end\n",
+                 proxy.server.port);
+        result = run_source(source);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        join_server(&proxy);
+        TEST_ASSERT_EQUAL_STRING("via proxy\n", result.output);
+        TEST_ASSERT_NOT_NULL(strstr(
+            proxy.server.captured,
+            "Proxy-Authorization: Digest username=\"alice\", "
+            "realm=\"proxy\", nonce=\"abc123\", "
+            "uri=\"http://example.invalid/path\""));
+        TEST_ASSERT_NOT_NULL(strstr(proxy.server.captured,
+                                    "opaque=\"xyz\""));
+        cnonce_at = strstr(proxy.server.captured, "cnonce=\"");
+        TEST_ASSERT_NOT_NULL(cnonce_at);
+        memcpy(cnonce, cnonce_at + 8, 16);
+        cnonce[16] = '\0';
+        digest_hex("alice:proxy:secret", ha1);
+        digest_hex("GET:http://example.invalid/path", ha2);
+        snprintf(material, sizeof material,
+                 "%s:abc123:00000001:%s:auth:%s", ha1, cnonce,
+                 ha2);
+        digest_hex(material, expected);
+        snprintf(material, sizeof material, "response=\"%s\"",
+                 expected);
+        TEST_ASSERT_NOT_NULL(strstr(proxy.server.captured,
+                                    material));
+    }
+    {
+        RunningServer proxy;
+        const char *responses[2];
+        char source[4096];
+        RunResult result;
+        responses[0] =
+            "HTTP/1.1 407 Proxy Authentication Required\r\n"
+            "Proxy-Authenticate: Digest realm=\"proxy\", "
+            "nonce=\"abc123\", algorithm=MD5\r\n"
+            "Content-Length: 0\r\n\r\n";
+        responses[1] =
+            "HTTP/1.1 407 Proxy Authentication Required\r\n"
+            "Proxy-Authenticate: Basic\r\n"
+            "Content-Length: 0\r\n\r\n";
+        start_scripted(&proxy, 2, responses);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tmatch std.http_request(\"GET\", "
+                 "\"https://example.invalid/\", [], \"\", 10, "
+                 "false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
+                 "\"secret\", false):\n"
+                 "\t\tOk(body):\n"
+                 "\t\t\tprint(\"unexpected ok\")\n"
+                 "\t\tend\n"
+                 "\t\tErr(message):\n"
+                 "\t\t\tprint(message.contains(\"407\"))\n"
+                 "\t\tend\n"
+                 "\tend\n"
+                 "end\n",
+                 proxy.server.port);
+        result = run_source(source);
+        join_server(&proxy);
+        TEST_ASSERT_EQUAL_STRING("true\n", result.output);
+        TEST_ASSERT_NOT_NULL(strstr(
+            proxy.server.captured,
+            "Proxy-Authorization: Digest username=\"alice\""));
+        TEST_ASSERT_NOT_NULL(strstr(
+            proxy.server.captured,
+            "uri=\"example.invalid:443\""));
+    }
+}
+
+static void test_no_proxy_ipv6_and_all_proxy(void) {
+    /* NO_PROXY IPv6 CIDR (bare and bracketed) and exact
+       address matching bypass an environment proxy for a
+       [::1] origin; a non-matching CIDR does not. ALL_PROXY
+       is the fallback when the scheme variable is unset. */
+    static const struct {
+        const char *no_proxy;
+        int via_proxy;
+    } cases[] = {
+        {"::1/128", 0},
+        {"[::1]/128", 0},
+        {"0:0::1", 0},
+        {"fd00::/8", 1},
+    };
+    size_t i;
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        RunningServer origin;
+        RunningServer proxy;
+        const char *proxy_responses[1];
+        char source[4096];
+        RunResult result;
+        proxy_responses[0] =
+            "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
+            "Connection: close\r\n\r\nvia proxy";
+        if (!start_ipv6_origin(
+                &origin,
+                "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n"
+                "Connection: close\r\n\r\ndirect")) {
+            TEST_IGNORE_MESSAGE("IPv6 loopback unavailable");
+        }
+        start_scripted(&proxy, cases[i].via_proxy ? 1 : 0,
+                       proxy_responses);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tstd.env_set(\"HTTP_PROXY\", "
+                 "\"http://127.0.0.1:%d\")\n"
+                 "\tstd.env_set(\"http_proxy\", "
+                 "\"http://127.0.0.1:%d\")\n"
+                 "\tstd.env_set(\"ALL_PROXY\", \"\")\n"
+                 "\tstd.env_set(\"all_proxy\", \"\")\n"
+                 "\tstd.env_set(\"NO_PROXY\", \"%s\")\n"
+                 "\tstd.env_set(\"no_proxy\", \"%s\")\n"
+                 "\tprint(std.http_request(\"GET\", "
+                 "\"http://[::1]:%d/\", [], \"\", 10, false, \"\", "
+                 "\"\", \"\", \"\", true).unwrap_or(\"ERR\"))\n"
+                 "\tstd.env_set(\"HTTP_PROXY\", \"\")\n"
+                 "\tstd.env_set(\"http_proxy\", \"\")\n"
+                 "\tstd.env_set(\"NO_PROXY\", \"\")\n"
+                 "\tstd.env_set(\"no_proxy\", \"\")\n"
+                 "end\n",
+                 proxy.server.port, proxy.server.port,
+                 cases[i].no_proxy, cases[i].no_proxy,
+                 origin.server.port);
+        result = run_source(source);
+        join_server(&proxy);
+        if (cases[i].via_proxy) {
+            /* The origin saw no connection and its thread is
+               still in accept; one wakeup connection releases
+               it so the join returns. */
+            TestSocket wake = socket(AF_INET6, SOCK_STREAM, 0);
+            if (wake != TEST_INVALID_SOCKET) {
+                struct sockaddr_in6 address;
+                memset(&address, 0, sizeof address);
+                address.sin6_family = AF_INET6;
+                address.sin6_addr.s6_addr[15] = 1;
+                address.sin6_port =
+                    htons((unsigned short)origin.server.port);
+                connect(wake, (struct sockaddr *)&address,
+                        sizeof address);
+                test_close(wake);
+            }
+        }
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        join_server(&origin);
+        TEST_ASSERT_EQUAL_STRING(
+            cases[i].via_proxy ? "via proxy\n" : "direct\n",
+            result.output);
+    }
+    {
+        /* ALL_PROXY fallback, with a socks5h value. */
+        RunningServer origin;
+        RunningServer proxy;
+        const char *origin_responses[1];
+        char source[4096];
+        RunResult result;
+        origin_responses[0] =
+            "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
+            "Connection: close\r\n\r\nvia socks";
+        start_scripted(&origin, 1, origin_responses);
+        start_socks(&proxy, origin.server.port, -1, 0, 0);
+        snprintf(source, sizeof source,
+                 "function main() -> void:\n"
+                 "\tstd.env_set(\"HTTP_PROXY\", \"\")\n"
+                 "\tstd.env_set(\"http_proxy\", \"\")\n"
+                 "\tstd.env_set(\"ALL_PROXY\", "
+                 "\"socks5h://127.0.0.1:%d\")\n"
+                 "\tstd.env_set(\"all_proxy\", "
+                 "\"socks5h://127.0.0.1:%d\")\n"
+                 "\tstd.env_set(\"NO_PROXY\", \"\")\n"
+                 "\tstd.env_set(\"no_proxy\", \"\")\n"
+                 "\tprint(std.http_request(\"GET\", "
+                 "\"http://example.invalid/\", [], \"\", 10, false, "
+                 "\"\", \"\", \"\", \"\", true)"
+                 ".unwrap_or(\"ERR\"))\n"
+                 "\tstd.env_set(\"ALL_PROXY\", \"\")\n"
+                 "\tstd.env_set(\"all_proxy\", \"\")\n"
+                 "end\n",
+                 proxy.server.port, proxy.server.port);
+        result = run_source(source);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        join_server(&proxy);
+        join_server(&origin);
+        TEST_ASSERT_EQUAL_STRING("via socks\n", result.output);
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_https_get_ca_verified);
@@ -1416,5 +2328,12 @@ int main(void) {
     RUN_TEST(test_content_length_last_header);
     RUN_TEST(test_explicit_proxy_precedence);
     RUN_TEST(test_env_proxy_userinfo_rejected);
+    RUN_TEST(test_http_request_full_native);
+    RUN_TEST(test_socks5h_remote_dns_auth);
+    RUN_TEST(test_socks5_local_dns_tls);
+    RUN_TEST(test_socks5_auth_failures);
+    RUN_TEST(test_https_proxy_absolute_and_connect);
+    RUN_TEST(test_proxy_digest_auth);
+    RUN_TEST(test_no_proxy_ipv6_and_all_proxy);
     return UNITY_END();
 }

@@ -368,6 +368,9 @@ cc_library(
         "src/vm/vm_generator.c",
         "src/vm/vm_json.c",
         "src/vm/vm_http.c",
+        "src/vm/vm_http_proxy.c",
+        "src/vm/vm_http_tls.c",
+        "src/vm/vm_http_url.c",
         "src/vm/vm_net.c",
         "src/vm/vm_ops.c",
         "src/vm/vm_reflect.c",
@@ -377,6 +380,7 @@ cc_library(
     hdrs = [
         "include/freya/c_layout.h",
         "include/freya/vm.h",
+        "src/vm/http_internal.h",
         "src/vm/internal.h",
         "src/vm/net.h",
         "src/vm/platform.h",

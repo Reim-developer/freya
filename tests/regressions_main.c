@@ -39,6 +39,9 @@ void test_regression_033_bounded_channel_scheduler(void);
 void test_regression_034_last_header_value(void);
 void test_regression_035_redirect_credential_strip(void);
 void test_regression_036_proxy_env_opt_in(void);
+void test_regression_037_http_full_response(void);
+void test_regression_038_no_proxy_ipv6_cidr(void);
+void test_regression_039_proxy_digest_challenge(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -78,5 +81,8 @@ int main(void) {
     RUN_TEST(test_regression_034_last_header_value);
     RUN_TEST(test_regression_035_redirect_credential_strip);
     RUN_TEST(test_regression_036_proxy_env_opt_in);
+    RUN_TEST(test_regression_037_http_full_response);
+    RUN_TEST(test_regression_038_no_proxy_ipv6_cidr);
+    RUN_TEST(test_regression_039_proxy_digest_challenge);
     return UNITY_END();
 }

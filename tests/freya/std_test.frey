@@ -16,6 +16,7 @@ import "std/reflect.typed.frey" as reflect_native
 import "std/path.frey" as path
 import "std/random.frey" as random
 import "std/time.frey" as time
+import "std/https.typed.frey" as https
 
 setup:
 	std.random_seed(42)
@@ -481,4 +482,14 @@ end
 test "reflect native stub":
 	assert_true(reflect_native.type_names().contains("ReflectPoint"))
 	assert_eq(reflect_native.type_name<int>(1), "int")
+end
+
+test "https response header helpers":
+	let response: https.HttpResponse = https.HttpResponse { status: 404, headers: ["X-Tag: one", "Content-Type: text/plain", "X-Tag: two"], body: "missing" }
+	assert_eq(response.status, 404)
+	assert_eq(response.body, "missing")
+	assert_eq(https.header(response, "x-tag").unwrap_or("none"), "two")
+	assert_eq(len(https.headers_all(response, "X-Tag")), 2)
+	assert_eq(https.header(response, "content-type").unwrap_or("none"), "text/plain")
+	assert_true(https.header(response, "absent").is_none())
 end

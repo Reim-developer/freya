@@ -7,10 +7,10 @@
  *
  *   vm_net.c   socket table, TCP std functions, and the raw
  *              connect/send/recv helpers both sides share.
- *   vm_http.c  the HTTP/HTTPS client behind std.http_get,
+ *   vm_http*.c the HTTP/HTTPS client behind std.http_get,
  *              std.https_get, std.https_get_ca, and
- *              std.http_request: URL parsing, redirect policy,
- *              proxy selection, and TLS over mbedTLS.
+ *              std.http_request, split by responsibility
+ *              (see http_internal.h).
  *
  * Ownership: freya_vm_net_call consumes the owned args it is
  * given (argc of them, in declaration order) and returns an
@@ -47,6 +47,15 @@ FreyaSocket freya_net_connect(const char *host, int port,
                               const char **error_out);
 
 void freya_net_close(FreyaSocket sock);
+
+/* Resolves host to its first address for a SOCKS5 proxy
+   with local DNS: 4 bytes in addr with *is_ipv6 clear, or
+   16 bytes with it set. Returns 0 with a static error
+   message when resolution fails. The caller asked for local
+   resolution explicitly (the socks5:// scheme); remote DNS
+   (socks5h://) never calls this. */
+int freya_net_resolve(const char *host, unsigned char addr[16],
+                      int *is_ipv6, const char **error_out);
 
 /* Sends all of data or returns 0. */
 int freya_net_send_all(FreyaSocket sock, const char *data,
@@ -109,13 +118,32 @@ int freya_http_request_from_values(FreyaValue *args, size_t argc,
                                    FreyaHttpRequest *out,
                                    const char **error_out);
 
-/* Exactly one of body/error is non-NULL on return; both are
-   malloc'd and owned by the caller. */
+/* Exactly one of body/error is non-NULL on return; all
+   fields are malloc'd and owned by the caller. On success
+   status is the final response status and headers holds the
+   final response headers as "Name: value" lines in wire
+   order, duplicates preserved, so the full-result surface
+   can expose them as typed values; the body-only surfaces
+   ignore them. freya_http_result_free releases everything
+   and zeroes the struct. */
 typedef struct {
+    int status;
+    char **headers;
+    size_t header_count;
     char *body;
     size_t body_length;
     char *error;
 } FreyaHttpResult;
+
+void freya_http_result_free(FreyaHttpResult *result);
+
+/* Converts a finished result into the Freya Result value:
+   Ok(body), or Ok((status, headers, body)) when full is set
+   (std.http_request_full), and Err(message) on failure.
+   Consumes the result fields either way. */
+FreyaValue freya_http_result_value(FreyaVm *vm, size_t enum_index,
+                                   FreyaHttpResult *result,
+                                   int full);
 
 void freya_vm_http_request(const FreyaHttpRequest *request,
                            FreyaHttpResult *result_out);
