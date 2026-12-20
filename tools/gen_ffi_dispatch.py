@@ -216,7 +216,7 @@ def main():
     # true class through a fixed-plus-ellipsis prototype lets
     # the compiler make that choice; the case key is therefore
     # the full argument pattern. Variadic calls are capped at
-    # 10 arguments to bound the table.
+    # 8 arguments on those platforms to bound the table.
     out.append("    unsigned key = 0;")
     out.append("    size_t i;")
     out.append("    for (i = 0; i < argc; i++) {")
@@ -227,7 +227,7 @@ def main():
     out.append("    key = key * 3 + (return_class == 'I' ? 0u :")
     out.append("                     return_class == 'D' ? 1u : 2u);")
     out.append("    switch (key) {")
-    for argc in range(1, 11):
+    for argc in range(1, 9):
         for bits in range(1 << argc):
             types = ["D" if (bits >> (argc - 1 - i)) & 1 else "I"
                      for i in range(argc)]

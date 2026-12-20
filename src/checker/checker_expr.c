@@ -490,11 +490,11 @@ static FreyaType *check_call(FreyaChecker *checker, FreyaExpr *expr,
                     "argument(s), found %zu",
                     name, fixed, expr->args.count);
             }
-            if (expr->args.count > 10) {
+            if (expr->args.count > 8) {
                 freya_checker_diag(
                     checker, expr->span,
                     "variadic extern call to '%s' has %zu "
-                    "arguments; the FFI supports at most 10",
+                    "arguments; the FFI supports at most 8",
                     name, expr->args.count);
             }
             for (i = 0; i < expr->args.count; i++) {
