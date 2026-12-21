@@ -175,6 +175,14 @@ jobs:
           --linkopt=-static
           //:freya //:test_lexer //:test_parser //:test_vm
           //:test_stdlib //:test_regressions
+      - name: Verify static musl binary
+        if: contains(matrix.slug, 'musl')
+        run: |
+          file bazel-bin/freya
+          if readelf -l bazel-bin/freya | grep -q INTERP; then
+            echo "::error::bazel-bin/freya is dynamically linked (INTERP present); expected a static musl binary"
+            exit 1
+          fi
       - name: Test under emulation
         shell: bash
         env:
@@ -192,6 +200,34 @@ jobs:
           run bazel-bin/test_stdlib
           run bazel-bin/test_regressions
 
+  tier2-freebsd:
+    name: "Tier 2: FreeBSD x86-64"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and test on FreeBSD 14.2
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.2"
+          usesh: true
+          prepare: |
+            pkg install -y bazelisk
+          run: |
+            set -eu
+            bazelisk build //:freya //:test_lexer //:test_parser //:test_vm //:test_stdlib //:test_regressions
+            FREYA_STD="$PWD/std"
+            export FREYA_STD
+            bazel-bin/freya --version
+            bazel-bin/freya run examples/hello.frey
+            bazel-bin/freya run examples/stdlib_modules.frey
+            bazel-bin/freya test tests/freya/std_test.frey
+            bazel-bin/test_lexer
+            bazel-bin/test_parser
+            bazel-bin/test_vm
+            bazel-bin/test_stdlib
+            bazel-bin/test_regressions
   sanitize:
     name: "Sanitize: ${{ matrix.name }}"
     runs-on: ubuntu-24.04
