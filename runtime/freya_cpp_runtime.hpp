@@ -1692,6 +1692,8 @@ struct DeepCopy {
 // "invalid JSON at byte N: <message>".
 // ----------------------------------------------------------------
 
+struct JsonEntry;
+
 struct Json {
     enum class Kind { Null, Bool, Number, String, Array, Object };
     Kind kind = Kind::Null;
@@ -1699,7 +1701,7 @@ struct Json {
     double number = 0.0;
     std::string text;
     std::vector<Json> items;
-    std::vector<std::pair<std::string, Json>> entries;
+    std::vector<JsonEntry> entries;
     static Json make_bool(bool value) {
         Json json;
         json.kind = Kind::Bool;
@@ -1724,8 +1726,7 @@ struct Json {
         json.items = std::move(values);
         return json;
     }
-    static Json make_object(
-        std::vector<std::pair<std::string, Json>> values) {
+    static Json make_object(std::vector<JsonEntry> values) {
         Json json;
         json.kind = Kind::Object;
         json.entries = std::move(values);
@@ -1745,8 +1746,17 @@ struct Json {
                 return;
             }
         }
-        entries.emplace_back(std::move(key), std::move(value));
+        entries.push_back(
+            JsonEntry{std::move(key), std::move(value)});
     }
+};
+
+// A named struct rather than std::pair: pair<string, Json> is
+// instantiated while Json is still incomplete, which some
+// standard libraries reject.
+struct JsonEntry {
+    std::string first;
+    Json second;
 };
 
 struct JsonOutcome {

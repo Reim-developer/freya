@@ -45,12 +45,15 @@ def find_compiler():
         if base.startswith(prefix):
             candidates.append(replacement + base[len(prefix):])
     candidates += ["c++", "g++", "clang++", "cl"]
-    for candidate in candidates:
-        found = shutil.which(candidate)
-        if found:
-            kind = "msvc" if Path(found).name.lower().startswith("cl") \
-                else "posix"
-            return kind, [found]
+    # On Windows prefer MSVC over a MinGW compiler that happens
+    # to be on PATH: the documented Windows route is cl.
+    if platform.system() != "Windows" or os.environ.get("CXX"):
+        for candidate in candidates:
+            found = shutil.which(candidate)
+            if found:
+                kind = "msvc" if Path(found).name.lower(
+                ).startswith("cl") else "posix"
+                return kind, [found]
     if platform.system() == "Windows":
         roots = [os.environ.get("ProgramFiles(x86)", ""),
                  os.environ.get("ProgramFiles", ""),
@@ -77,6 +80,12 @@ def find_compiler():
                 if vcvars.exists():
                     return "msvc", ["cmd", "/c", str(vcvars), arch,
                                     "&&", "cl"]
+        for candidate in candidates:
+            found = shutil.which(candidate)
+            if found:
+                kind = "msvc" if Path(found).name.lower(
+                ).startswith("cl") else "posix"
+                return kind, [found]
     return None, []
 
 
@@ -96,7 +105,8 @@ def compile_cpp(source_path, binary_path, optimize):
                            "-O2" if optimize else "-O0",
                            "-Wall", "-Wextra",
                            str(source_path), "-o", str(binary_path),
-                           "-pthread", "-ldl"]
+                           "-pthread"] + \
+            ([] if platform.system() == "Windows" else ["-ldl"])
     return subprocess.run(args, capture_output=True, timeout=300)
 
 
