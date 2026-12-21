@@ -110,7 +110,11 @@ cc_library(
         "src/misc/zeromem.c",
     ],
     hdrs = glob(["src/headers/*.h"]),
-    system_includes = ["src/headers"],
+    includes = ["src/headers"],
+    # ARGTYPE 3 disables the argument-check macros, whose
+    # noreturn declaration ARM GCC warns about under our
+    # -Werror policy in every file including tomcrypt.h.
+    defines = ["ARGTYPE=3"],
     linkstatic = True,
 )
 """,
