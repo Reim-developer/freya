@@ -513,6 +513,11 @@ static void run_ntlm_case(int mode, const char *target_url,
 
 void test_regression_052_ntlm_proxy_auth(void) {
     RunResult result;
+    /* The scripted server helpers are not used here (the
+       NTLM legs need a stateful proxy), but the socket
+       helpers from the same header are. */
+    (void)regression_server_start;
+    (void)regression_server_join;
     /* MS-NLMP example values: the NT hash of "Password" and
        NTOWFv2 for User/Domain are published constants; the
        fake proxy recomputes from them through the library
