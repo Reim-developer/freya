@@ -3,7 +3,7 @@
 Assertion and test-harness helpers, written in Freya. Native
 testing (`test "...":` blocks, `freya test`, and the builtin
 `assert_eq`/`assert_ne`/`assert_true`/`assert_false`) is the
-primary mechanism; see [Native testing](../advanced/testing::md).
+primary mechanism; see [Native testing](../advanced/testing.md).
 This module is kept for programs already using the harness.
 
 ```text
@@ -53,4 +53,4 @@ end
 
 ---
 
-Previous: [std/tcp](tcp::md) | Next: [Command line reference](../cli.md)
+Previous: [std/tcp](tcp.md) | Next: [Command line reference](../cli.md)

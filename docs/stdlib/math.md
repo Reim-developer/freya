@@ -55,4 +55,4 @@ end
 
 ---
 
-Previous: [std/strings](strings::md) | Next: [std/option](option::md)
+Previous: [std/strings](strings.md) | Next: [std/option](option.md)

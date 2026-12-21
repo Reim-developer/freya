@@ -167,7 +167,7 @@ UTF-8 there is a runtime error naming the source.
 - `Future<T>` is a suspended async computation producing a `T`;
   `Task<T>` is a future scheduled on the event loop by
   `spawn`. Both are shared references to one computation.
-  See [Async and await](../guide/async::md).
+  See [Async and await](../guide/async.md).
 - `Channel<T>` is a handle to a synchronized message queue,
   shared by every copy of the handle, including across threads.
   `JoinHandle<T>` owns one spawned thread's result. See

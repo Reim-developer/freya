@@ -1,5 +1,5 @@
 // Async/await: futures, spawn, timers, and cancellation.
-// Run with: freya run examples/async::frey
+// Run with: freya run examples/async.frey
 
 import "std/async" as async
 

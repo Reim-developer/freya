@@ -108,8 +108,8 @@ File and JSON failures are values, not runtime errors:
 to numbers returns `Result`. Absence from a map, an empty array
 pop, and an absent environment variable are `Option` values.
 Propagation with `?` turns those values into early returns without
-changing the error. See [std/fs](../stdlib/fs::md) and
-[std/json](../stdlib/json::md).
+changing the error. See [std/fs](../stdlib/fs.md) and
+[std/json](../stdlib/json.md).
 
 ## Dynamic dispatch, classes, and tools
 

@@ -156,4 +156,4 @@ end
 
 ---
 
-Previous: [HTTP and HTTPS](https::md) | Next: [std/path](path::md)
+Previous: [HTTP and HTTPS](https.md) | Next: [std/path](path.md)

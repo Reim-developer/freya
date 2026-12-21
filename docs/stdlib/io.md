@@ -29,4 +29,4 @@ end
 
 ---
 
-Previous: [std/fs](fs::md) | Next: [std/async](async::md)
+Previous: [std/fs](fs.md) | Next: [std/async](async.md)

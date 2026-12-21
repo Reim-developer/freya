@@ -338,7 +338,7 @@ import "std/https" as https
 async function fetch(url: string) -> Future<string>:
     let result: Result<string, string> =
         await https::get_follow_async(url)
-    return result::unwrap_or("fetch failed")
+    return result.unwrap_or("fetch failed")
 end
 
 function main() -> void:
@@ -365,4 +365,4 @@ with the default budget.
 
 ---
 
-Previous: [std/json](json::md) | Next: [std/reflect](reflect::md)
+Previous: [std/json](json.md) | Next: [std/reflect](reflect.md)

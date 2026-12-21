@@ -103,7 +103,7 @@ and 2 on a command-line or file error, including an unsupported
 freya test
 freya test tests/
 freya test math_test.frey
-freya test --filter clamp examples/testing::frey
+freya test --filter clamp examples/testing.frey
 freya test --list
 freya test --nocapture
 freya test --no-jit
@@ -131,13 +131,13 @@ cannot pass silently. It is 2 on a usage or discovery error:
 unknown option, a missing `--filter` value, a missing path, or a
 path that is neither a `.frey` file nor a directory. Discovery,
 order, setup and teardown, output capture, and the summary format
-are specified in [Native testing](advanced/testing::md).
+are specified in [Native testing](advanced/testing.md).
 
 ## freya fmt
 
 ```sh
 freya fmt main.frey
-freya fmt --check main.frey lib::frey
+freya fmt --check main.frey lib.frey
 ```
 
 Formats each file into the canonical layout, in the shape of
@@ -277,5 +277,5 @@ static libraries under `lib/`, the public headers under
 
 ---
 
-Previous: [std/testing](stdlib/testing::md) | Next: [Native testing](advanced/testing::md)
+Previous: [std/testing](stdlib/testing.md) | Next: [Native testing](advanced/testing.md)
 

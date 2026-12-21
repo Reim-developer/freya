@@ -65,7 +65,7 @@ impl        = "impl" [ type-params ]
 ```
 
 Test blocks are native tests, specified in
-[Native testing](../advanced/testing::md): `freya run`, `check`, and
+[Native testing](../advanced/testing.md): `freya run`, `check`, and
 `disasm` ignore them entirely, and `freya test` checks and runs the
 entry file's blocks with no `main` required.
 
@@ -90,7 +90,7 @@ creates a future and runs no body code. Async lambdas are
 `async fn(params) -> Future<T>: block end`, and methods in
 impl, class, and trait declarations may be async, capturing
 `self` by value at the call. See
-[Async and await](../guide/async::md).
+[Async and await](../guide/async.md).
 
 An unsafe function is declared `unsafe function` (or
 `async unsafe function`). Every call site must be inside an
@@ -98,7 +98,7 @@ An unsafe function is declared `unsafe function` (or
 a value. Its body is not implicitly unsafe: each unsafe
 operation inside it is written with its own `unsafe`. The
 standard library uses unsafe functions for the raw pointer
-operations in [std/ffi](../stdlib/ffi::md).
+operations in [std/ffi](../stdlib/ffi.md).
 
 An extern declaration,
 `unsafe extern function name(params) -> type from "library" symbol "symbol"`,

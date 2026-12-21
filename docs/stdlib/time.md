@@ -37,4 +37,4 @@ end
 
 ---
 
-Previous: [std/random](random::md) | Next: [std/fs](fs::md)
+Previous: [std/random](random.md) | Next: [std/fs](fs.md)

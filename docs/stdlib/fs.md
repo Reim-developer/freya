@@ -46,4 +46,4 @@ end
 
 ---
 
-Previous: [std/time](time::md) | Next: [std/io](io::md)
+Previous: [std/time](time.md) | Next: [std/io](io.md)

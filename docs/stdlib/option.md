@@ -49,4 +49,4 @@ end
 
 ---
 
-Previous: [std/math](math::md) | Next: [std/result](result::md)
+Previous: [std/math](math.md) | Next: [std/result](result.md)

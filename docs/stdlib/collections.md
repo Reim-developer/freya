@@ -80,4 +80,4 @@ end
 
 ---
 
-Previous: [Core methods](core-methods.md) | Next: [std/strings](strings::md)
+Previous: [Core methods](core-methods.md) | Next: [std/strings](strings.md)

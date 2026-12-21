@@ -1,6 +1,6 @@
 // FFI: typed extern declarations into the C library, called
 // only inside an unsafe expression.
-// Run with: freya run examples/ffi::frey
+// Run with: freya run examples/ffi.frey
 
 import "std/ffi" as ffi
 

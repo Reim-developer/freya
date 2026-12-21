@@ -50,4 +50,4 @@ end
 
 ---
 
-Previous: [std/reflect](reflect::md) | Next: [std/random](random::md)
+Previous: [std/reflect](reflect.md) | Next: [std/random](random.md)

@@ -98,4 +98,4 @@ end
 
 ---
 
-Previous: [std/iter](iter::md) | Next: [HTTP and HTTPS](https::md)
+Previous: [std/iter](iter.md) | Next: [HTTP and HTTPS](https.md)

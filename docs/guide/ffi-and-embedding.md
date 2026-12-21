@@ -332,4 +332,4 @@ and minor for a supported pairing.
 ---
 
 Previous: [Macros](macros.md) |
-Next: [Errors and testing](errors-and-testing::md)
+Next: [Errors and testing](errors-and-testing.md)

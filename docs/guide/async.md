@@ -58,7 +58,7 @@ and HTTP/HTTPS fetches (`https::get_async(url)`,
 `https::request_async(...)` with its explicit redirect and
 proxy policy, completing with
 `Result<string, string>`; see
-[HTTP and HTTPS](../stdlib/https::md)) are the readiness
+[HTTP and HTTPS](../stdlib/https.md)) are the readiness
 sources. File and HTTP work runs on a worker thread, so the
 loop never blocks on it. The loop parks on a reactor
 condition until a readiness signal or the nearest timer

@@ -10,9 +10,9 @@ unqualified names never leak. The alias may be `async`, a
 contextual keyword, so `import "std/async" as async` keeps the
 module's natural name beside `async function` declarations.
 
-This example is two files. First `math::frey`:
+This example is two files. First `math.frey`:
 
-```freya file group=guide-modules file=math::frey
+```freya file group=guide-modules file=math.frey
 pub const ANSWER: int = 42
 
 pub function add(a: int, b: int) -> int:
@@ -160,8 +160,8 @@ end
 
 Numbers are `float`, nesting is capped at 128 in both directions,
 and a non-finite number is an explicit error, never a fabricated
-`null`. See [std/json](../stdlib/json::md).
+`null`. See [std/json](../stdlib/json.md).
 
 ---
 
-Previous: [Errors and testing](errors-and-testing::md) | Next: [Lexical structure](../reference/lexical.md)
+Previous: [Errors and testing](errors-and-testing.md) | Next: [Lexical structure](../reference/lexical.md)

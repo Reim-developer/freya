@@ -552,7 +552,7 @@ test "fs round trip":
 end
 
 test "fs async round trip":
-	let path: string = "freya-std-test-async::txt"
+	let path: string = "freya-std-test-async.txt"
 	let run: fn() -> Future<bool> = async fn() -> Future<bool>:
 		let written: Result<int, string> = await fs::write_async(path, "async hello")
 		let read: Result<string, string> = await fs::read_async(path)

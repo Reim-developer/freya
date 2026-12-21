@@ -25,4 +25,4 @@ end
 
 ---
 
-Previous: [std/ffi](ffi::md) | Next: [std/process](process::md)
+Previous: [std/ffi](ffi.md) | Next: [std/process](process.md)

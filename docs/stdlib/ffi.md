@@ -45,4 +45,4 @@ end
 
 ---
 
-Previous: [std/async](async::md) | Next: [std/env](env::md)
+Previous: [std/async](async.md) | Next: [std/env](env.md)

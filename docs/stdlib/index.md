@@ -59,27 +59,27 @@ file; see [Modules](../reference/modules.md#import-rules).
 
 | Module | Contents |
 | --- | --- |
-| [std/collections](collections::md) | Sorted-array search, `Heap<T: Ord>`, `Deque<T>`, `frequencies`, `group_by` |
-| [std/strings](strings::md) | Padding, lines and words, prefix and suffix stripping, truncation |
-| [std/math](math::md) | `clamp`, `gcd`, `lcm`, `pow_int`, `factorial`, `is_prime`, statistics |
-| [std/option](option::md) | `Option` combinators beyond the core methods |
-| [std/result](result::md) | `Result` combinators beyond the core methods |
-| [std/iter](iter::md) | Generator helpers and array chunking, windows, uniqueness, partition |
-| [std/json](json::md) | `parse` and `stringify` over `JsonValue`, accessors and builders |
-| [HTTP and HTTPS](https::md) | Verified HTTPS over mbedTLS, explicit redirect and proxy policy, async fetch |
-| [std/reflect](reflect::md) | Controlled reflection: type registry, lookup by name, dyn calls, JSON serialization |
-| [std/path](path::md) | Lexical path utilities; no function touches the filesystem |
-| [std/random](random::md) | Seeded generator: `seed`, `int`, shuffle, choice, sample, boolean |
-| [std/time](time::md) | Wall clock, sleep, duration formatting, elapsed time |
-| [std/fs](fs::md) | File read and write, directory entries, async file access |
-| [std/io](io::md) | Reading stdin lines |
-| [std/async](async::md) | Timers and channel waits on the event loop |
-| [std/ffi](ffi::md) | Raw pointer operations behind unsafe functions |
-| [std/env](env::md) | Setting environment variables |
-| [std/process](process::md) | Running shell commands |
-| [std/crypto](crypto::md) | SHA-256, HMAC-SHA-256, cryptographic random bytes |
-| [std/tcp](tcp::md) | TCP streams and listeners as distinct types |
-| [std/testing](testing::md) | Legacy harness helpers; new tests use native test blocks |
+| [std/collections](collections.md) | Sorted-array search, `Heap<T: Ord>`, `Deque<T>`, `frequencies`, `group_by` |
+| [std/strings](strings.md) | Padding, lines and words, prefix and suffix stripping, truncation |
+| [std/math](math.md) | `clamp`, `gcd`, `lcm`, `pow_int`, `factorial`, `is_prime`, statistics |
+| [std/option](option.md) | `Option` combinators beyond the core methods |
+| [std/result](result.md) | `Result` combinators beyond the core methods |
+| [std/iter](iter.md) | Generator helpers and array chunking, windows, uniqueness, partition |
+| [std/json](json.md) | `parse` and `stringify` over `JsonValue`, accessors and builders |
+| [HTTP and HTTPS](https.md) | Verified HTTPS over mbedTLS, explicit redirect and proxy policy, async fetch |
+| [std/reflect](reflect.md) | Controlled reflection: type registry, lookup by name, dyn calls, JSON serialization |
+| [std/path](path.md) | Lexical path utilities; no function touches the filesystem |
+| [std/random](random.md) | Seeded generator: `seed`, `int`, shuffle, choice, sample, boolean |
+| [std/time](time.md) | Wall clock, sleep, duration formatting, elapsed time |
+| [std/fs](fs.md) | File read and write, directory entries, async file access |
+| [std/io](io.md) | Reading stdin lines |
+| [std/async](async.md) | Timers and channel waits on the event loop |
+| [std/ffi](ffi.md) | Raw pointer operations behind unsafe functions |
+| [std/env](env.md) | Setting environment variables |
+| [std/process](process.md) | Running shell commands |
+| [std/crypto](crypto.md) | SHA-256, HMAC-SHA-256, cryptographic random bytes |
+| [std/tcp](tcp.md) | TCP streams and listeners as distinct types |
+| [std/testing](testing.md) | Legacy harness helpers; new tests use native test blocks |
 
 ---
 

@@ -60,4 +60,4 @@ end
 
 ---
 
-Previous: [std/collections](collections::md) | Next: [std/math](math::md)
+Previous: [std/collections](collections.md) | Next: [std/math](math.md)

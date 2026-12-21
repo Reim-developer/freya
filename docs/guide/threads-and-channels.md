@@ -113,5 +113,5 @@ it; order between threads is not specified.
 
 ---
 
-Previous: [Async and await](async::md) |
+Previous: [Async and await](async.md) |
 Next: [Macros](macros.md)

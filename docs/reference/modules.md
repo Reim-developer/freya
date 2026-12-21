@@ -5,9 +5,9 @@ named on the command line; it imports other modules with `import`.
 A `main` in an imported module is an ordinary function, never an
 entry point.
 
-This example is two files. First `containers::frey`:
+This example is two files. First `containers.frey`:
 
-```freya file group=reference-modules file=containers::frey
+```freya file group=reference-modules file=containers.frey
 pub struct Box<T>:
     value: T
 end
@@ -41,7 +41,7 @@ end
 - An import names a module, not a file: `import "containers" as
   containers`, `import "std/strings" as strings`,
   `import "greeter" as greeter`. The `.frey` extension may be
-  written or omitted; `import "containers::frey"` and
+  written or omitted; `import "containers.frey"` and
   `import "containers"` resolve to the same module. Absolute
   paths are rejected, and a final component carrying some other
   extension does not name a module.
@@ -50,7 +50,7 @@ end
   companion `<name>.typed.frey` when both exist (the companion
   declares the native surface of the same module; a name defined
   in both files is an error), or the directory module
-  `<name>/lib::frey` with its own optional companion. A file
+  `<name>/lib.frey` with its own optional companion. A file
   module and a directory module of the same name in the same
   place are ambiguous and an error naming both. When nothing
   exists beside the importer, `vendor/` beside the importer and
@@ -110,9 +110,9 @@ instantiations are identical however they were reached. A plain
 `use` does not re-export. Re-exporting a private declaration is an
 error: `pub use` cannot widen visibility.
 
-This example is three files. `lib::frey` defines the declarations:
+This example is three files. `lib.frey` defines the declarations:
 
-```freya file group=reference-reexport file=lib::frey
+```freya file group=reference-reexport file=lib.frey
 pub const ANSWER: int = 42
 
 pub function add(a: int, b: int) -> int:
@@ -120,9 +120,9 @@ pub function add(a: int, b: int) -> int:
 end
 ```
 
-`mid::frey` re-exports them:
+`mid.frey` re-exports them:
 
-```freya file group=reference-reexport file=mid::frey
+```freya file group=reference-reexport file=mid.frey
 import "lib" as lib
 
 pub use lib::add

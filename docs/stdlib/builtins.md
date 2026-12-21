@@ -14,7 +14,7 @@ value. Named arguments are not accepted for these functions.
 | Function | Type | Semantics |
 | --- | --- | --- |
 | `args()` | `string[]` | Arguments after the script path. An argument that is not valid UTF-8 is a runtime error. |
-| `env(name)` | `Option<string>` | Environment value; `Some("")` when set but empty, `None` when unset. A value that is not valid UTF-8 is a runtime error. Setting a variable is [std/env](env::md). |
+| `env(name)` | `Option<string>` | Environment value; `Some("")` when set but empty, `None` when unset. A value that is not valid UTF-8 is a runtime error. Setting a variable is [std/env](env.md). |
 | `exit(code)` | diverging | Ends the program with `code` as the exit status, unwinding and releasing every live value. It has the expected type where one is known, so `let x: int = exit(1)` and `return exit(1)` type-check, and a path ending in `exit(...)` counts as returning. |
 | `spawn(future)` | `Task<T>` | Schedules a future on the event loop. Tasks run only while `block_on` drives the loop. |
 | `block_on(future)` | `T` | Drives the event loop until the future or task completes; re-raises its error. A type error inside an async function. |

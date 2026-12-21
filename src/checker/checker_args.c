@@ -1035,6 +1035,9 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
    native primitive is builtin::name inside a standard library
    module and reaches user programs through its public wrapper. */
 int freya_checker_is_plain_builtin(const char *name) {
+    if (name == NULL) {
+        return 0;
+    }
     static const char *const PLAIN_BUILTINS[] = {
         "exit", "args", "env", "block_on",
         "spawn", "channel", "thread_spawn",

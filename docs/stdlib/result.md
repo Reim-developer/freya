@@ -49,4 +49,4 @@ end
 
 ---
 
-Previous: [std/option](option::md) | Next: [std/iter](iter::md)
+Previous: [std/option](option.md) | Next: [std/iter](iter.md)

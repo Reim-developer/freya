@@ -209,7 +209,7 @@ C wrapper preserving Freya semantics: the 128 nesting cap,
 duplicate keys taking the last value at the first position,
 numbers as `float` with their precision limits, and explicit
 byte offsets in parse errors. `std/json::typed.frey` declares
-that native surface and `std/json::frey` holds the high-level
+that native surface and `std/json.frey` holds the high-level
 helpers written in Freya; `import "std/json"` merges both. A
 new native hot path follows the same shape: native
 implementation, `.typed.frey` companion, Freya helpers on top,

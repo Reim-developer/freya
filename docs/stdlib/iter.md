@@ -77,4 +77,4 @@ end
 
 ---
 
-Previous: [std/result](result::md) | Next: [std/json](json::md)
+Previous: [std/result](result.md) | Next: [std/json](json.md)

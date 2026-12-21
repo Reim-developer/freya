@@ -260,7 +260,7 @@ extern call, an unsafe function call, or an `ffi` pointer
 operation is a type error outside it, and the expression itself has the operand's type.
 A macro invocation `name!(...)` (or `alias::name!(...)`) is
 expanded before name resolution; macros also expand in
-statement, item, type, and pattern position. See [Async and await](../guide/async::md),
+statement, item, type, and pattern position. See [Async and await](../guide/async.md),
 [FFI and embedding](../guide/ffi-and-embedding.md), and
 [Macros](../guide/macros.md).
 

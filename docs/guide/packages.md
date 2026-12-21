@@ -31,7 +31,7 @@ import "greeter" as g
 
 The loader searches `vendor/` beside the importing file and
 each ancestor directory, so nested modules resolve the same
-package. The package module is `vendor/greeter/lib::frey`
+package. The package module is `vendor/greeter/lib.frey`
 (merged with `lib::typed.frey` when present); a submodule
 imports as `import "greeter/util" as util`. A file beside the
 importing file shadows a vendored package of the same name.

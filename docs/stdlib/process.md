@@ -29,4 +29,4 @@ end
 
 ---
 
-Previous: [std/env](env::md) | Next: [std/crypto](crypto::md)
+Previous: [std/env](env.md) | Next: [std/crypto](crypto.md)

@@ -3,7 +3,7 @@
 Event-loop helpers. The runtime builtins `spawn`,
 `block_on`, and `channel` need no import; timers and
 channel waits are explicit imports. See
-[Async and await](../guide/async::md) for the model.
+[Async and await](../guide/async.md) for the model.
 
 ```text
 import "std/async" as async
@@ -37,4 +37,4 @@ end
 
 ---
 
-Previous: [std/io](io::md) | Next: [std/ffi](ffi::md)
+Previous: [std/io](io.md) | Next: [std/ffi](ffi.md)

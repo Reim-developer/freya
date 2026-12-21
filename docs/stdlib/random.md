@@ -4,7 +4,7 @@ Seeded pseudo-random generation. The generator is xorshift64*
 with a fixed default seed: an unseeded program draws the same
 sequence on every run, and `seed` makes a sequence
 reproducible. It is not cryptographic; use
-[std/crypto](crypto::md) `random_bytes` for secrets.
+[std/crypto](crypto.md) `random_bytes` for secrets.
 
 ```text
 import "std/random" as random
@@ -53,4 +53,4 @@ implementation detail of the generator, not a documented contract.
 
 ---
 
-Previous: [std/path](path::md) | Next: [std/time](time::md)
+Previous: [std/path](path.md) | Next: [std/time](time.md)
