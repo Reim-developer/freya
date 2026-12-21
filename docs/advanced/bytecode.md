@@ -166,4 +166,4 @@ and ownership rules are specified in [Baseline JIT](jit.md).
 
 ---
 
-Previous: [Native testing](testing.md) | Next: [Baseline JIT](jit.md)
+Previous: [Intermediate representation](ir.md) | Next: [Baseline JIT](jit.md)
