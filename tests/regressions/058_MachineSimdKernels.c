@@ -42,7 +42,7 @@ void test_regression_058_machine_simd_kernels(void) {
         }
         TEST_ASSERT_TRUE(freya_kernel_sum_i64_bounded(
             ints, length, 2000, &sum));
-        TEST_ASSERT_EQUAL_INT64(expected, sum);
+        TEST_ASSERT_TRUE(expected == sum);
     }
     /* The bounded proof refuses when a prefix could overflow,
        so the caller runs the checked scalar loop instead. */
