@@ -29,6 +29,54 @@ The archive layout is `bin/freya`, `share/freya/std/`,
 `include/Freya.h`, and `lib/`. The binary finds its standard
 library beside itself, so the archive works unpacked anywhere.
 
+## Windows installer
+
+The MSI is a dual-scope installer. The wizard walks through
+the license, the installation scope, the destination folder,
+and the PATH option before installing, and ends on a finish
+page that reports success; failures and cancellations get
+their own pages. Nothing closes until you click Finish.
+
+Scope and folder defaults:
+
+- Just for you (the default): no administrator rights needed,
+  installed under `%LOCALAPPDATA%\Programs\Freya`.
+- All users: administrator rights required, installed under
+  `%ProgramFiles%\Freya`.
+
+The destination folder page shows the full path for the
+chosen scope; type a different path or use Change to browse.
+The options page shows the chosen scope and folder and the
+"Add Freya to PATH" checkbox, which is on by default. When
+it is on, the install folder is added to your user PATH for
+a per-user install, or to the system PATH for an all-users
+install, so `freya` runs from a new terminal. Uninstalling
+removes the PATH entry again.
+
+Silent installs take the same options as properties:
+
+```text
+msiexec /i freya-windows-x86_64.msi /qn
+msiexec /i freya-windows-x86_64.msi /qn ALLUSERS=1
+msiexec /i freya-windows-x86_64.msi /qn ^
+  INSTALLFOLDER=C:\Tools\Freya FREYA_ADDTOPATH=0
+```
+
+- No properties: per-user install to the default folder,
+  PATH updated.
+- `ALLUSERS=1`: all-users install (elevated shell required).
+  `MSIINSTALLPERUSER=1 ALLUSERS=2` spells out the per-user
+  default explicitly.
+- `INSTALLFOLDER=<path>`: install folder, in either scope.
+- `FREYA_ADDTOPATH=0`: leave PATH unchanged. The default,
+  `FREYA_ADDTOPATH=1`, adds the install folder to PATH.
+
+Upgrades replace the installed copy in the same scope, and
+installing an older version over a newer one is refused.
+Windows Installer tracks the per-user and all-users copies
+separately: to switch scope, uninstall the copy in the old
+scope first, or both copies stay installed side by side.
+
 ## Versioning and stability
 
 Freya follows semantic versioning. Before 1.0, minor releases
