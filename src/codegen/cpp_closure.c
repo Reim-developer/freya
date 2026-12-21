@@ -111,11 +111,19 @@ char *cpp_gen_function_ref(Codegen *gen, FreyaIrExpr *expr,
     char *result;
     cpp_buf_init(&params);
     cpp_buf_init(&call_args);
+    if (function->is_host) {
+        /* A host function reference reports callback
+           failures at the reference site; a direct call
+           reports its own call site. */
+        cpp_buf_puts(&call_args, cpp_span(gen, expr->span));
+    }
     for (i = 0; i < function->params.count; i++) {
         FreyaIrParam *param =
             (FreyaIrParam *)freya_vec_get(&function->params, i);
         if (i > 0) {
             cpp_buf_puts(&params, ", ");
+        }
+        if (i > 0 || function->is_host) {
             cpp_buf_puts(&call_args, ", ");
         }
         if (param->is_variadic) {
@@ -173,20 +181,17 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
     CppDynMethod *methods = NULL;
     size_t count = cpp_dyn_methods(gen, dyn_type, &methods);
     size_t i;
-    cpp_line(gen, "dyn_%d %s;", dyn_index, temp);
+    cpp_expr_stmtf(gen, "dyn_%d %s", dyn_index, temp);
     if (expr->dyn_mode == FREYA_DYN_UPCAST) {
         int source_index = cpp_dyn_index(gen, expr->left->type);
-        cpp_line(gen, "%s.obj = %s.obj;", temp, value);
-        cpp_line(gen, "%s.concrete_name = %s.concrete_name;", temp,
-                 value);
+        cpp_assignf(gen, cpp_format(gen, "%s.obj", temp), "%s.obj", value);
+        cpp_assignf(gen, cpp_format(gen, "%s.concrete_name", temp), "%s.concrete_name", value);
         cpp_block_begin(gen, "{");
         cpp_line(gen, "struct AuxPair { const void* vt; "
                       "const void* aux; };");
-        cpp_line(gen, "auto pair = frt::make_shared_node<AuxPair>("
-                      "AuxPair{%s.vt, %s.aux});",
-                 value, value);
-        cpp_line(gen, "%s.aux = pair.get();", temp);
-        cpp_line(gen, "%s.aux_owner = pair;", temp);
+        cpp_expr_stmtf(gen, "auto pair = frt::make_shared_node<AuxPair>(AuxPair{%s.vt, %s.aux})", value, value);
+        cpp_assign(gen, cpp_format(gen, "%s.aux", temp), "pair.get()");
+        cpp_assign(gen, cpp_format(gen, "%s.aux_owner", temp), "pair");
         cpp_block_end(gen);
         cpp_block_begin(gen, "static const dyn_%d::VTable vt_%s = {",
                  dyn_index, temp);
@@ -211,16 +216,11 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
                      cpp_type(gen, methods[i].return_type));
             cpp_line(gen, "struct AuxPair { const void* vt; "
                           "const void* aux; };");
-            cpp_line(gen, "const auto* pair = "
-                          "static_cast<const AuxPair*>(aux);");
-            cpp_line(gen, "const auto* source = static_cast<const "
-                          "dyn_%d::VTable*>(pair->vt);",
-                     source_index);
-            cpp_line(gen, "%ssource->m_%d(obj, pair->aux%s);",
-                     methods[i].return_type->kind == FREYA_TYPE_VOID
+            cpp_expr_stmt(gen, "const auto* pair = static_cast<const AuxPair*>(aux)");
+            cpp_expr_stmtf(gen, "const auto* source = static_cast<const dyn_%d::VTable*>(pair->vt)", source_index);
+            cpp_expr_stmtf(gen, "%ssource->m_%d(obj, pair->aux%s)", methods[i].return_type->kind == FREYA_TYPE_VOID
                          ? ""
-                         : "return ",
-                     entry->slot, args.data);
+                         : "return ", entry->slot, args.data);
             cpp_block_end_with(gen, "},");
             cpp_buf_free(&params);
             cpp_buf_free(&args);
@@ -230,48 +230,36 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
                  dyn_index, dyn_index);
         cpp_line(gen, "struct AuxPair { const void* vt; "
                       "const void* aux; };");
-        cpp_line(gen, "const auto* pair = static_cast<const "
-                      "AuxPair*>(value.aux);");
-        cpp_line(gen, "const auto* source = static_cast<const "
-                      "dyn_%d::VTable*>(pair->vt);",
-                 source_index);
-        cpp_line(gen, "dyn_%d source_value;", source_index);
-        cpp_line(gen, "source_value.obj = value.obj;");
-        cpp_line(gen, "source_value.aux = pair->aux;");
-        cpp_line(gen, "source_value.aux_owner = value.aux_owner;");
-        cpp_line(gen, "source_value.concrete_name = "
-                      "value.concrete_name;");
-        cpp_line(gen, "source_value.vt = source;");
-        cpp_line(gen, "dyn_%d copied_source = source->clone("
-                      "source_value, ctx, span);",
-                 source_index);
-        cpp_line(gen, "dyn_%d out;", dyn_index);
-        cpp_line(gen, "out.obj = copied_source.obj;");
-        cpp_line(gen, "out.concrete_name = "
-                      "copied_source.concrete_name;");
+        cpp_expr_stmt(gen, "const auto* pair = static_cast<const AuxPair*>(value.aux)");
+        cpp_expr_stmtf(gen, "const auto* source = static_cast<const dyn_%d::VTable*>(pair->vt)", source_index);
+        cpp_expr_stmtf(gen, "dyn_%d source_value", source_index);
+        cpp_assign(gen, "source_value.obj", "value.obj");
+        cpp_assign(gen, "source_value.aux", "pair->aux");
+        cpp_assign(gen, "source_value.aux_owner", "value.aux_owner");
+        cpp_assign(gen, "source_value.concrete_name", "value.concrete_name");
+        cpp_assign(gen, "source_value.vt", "source");
+        cpp_assign(gen, cpp_format(gen, "dyn_%d copied_source", source_index), "source->clone(source_value, ctx, span)");
+        cpp_expr_stmtf(gen, "dyn_%d out", dyn_index);
+        cpp_assign(gen, "out.obj", "copied_source.obj");
+        cpp_assign(gen, "out.concrete_name", "copied_source.concrete_name");
         cpp_block_begin(gen, "{");
-        cpp_line(gen, "auto new_pair = frt::make_shared_node<AuxPair>("
-                      "AuxPair{source, copied_source.aux});");
-        cpp_line(gen, "out.aux = new_pair.get();");
-        cpp_line(gen, "out.aux_owner = new_pair;");
+        cpp_expr_stmt(gen, "auto new_pair = frt::make_shared_node<AuxPair>(AuxPair{source, copied_source.aux})");
+        cpp_assign(gen, "out.aux", "new_pair.get()");
+        cpp_assign(gen, "out.aux_owner", "new_pair");
         cpp_block_end(gen);
-        cpp_line(gen, "out.vt = value.vt;");
+        cpp_assign(gen, "out.vt", "value.vt");
         cpp_return(gen, "out");
         cpp_block_end_with(gen, "},");
         cpp_block_begin(gen, "[](void* obj, const void* aux, int depth) "
                       "-> frt::JsonOutcome {");
         cpp_line(gen, "struct AuxPair { const void* vt; "
                       "const void* aux; };");
-        cpp_line(gen, "const auto* pair = static_cast<const "
-                      "AuxPair*>(aux);");
-        cpp_line(gen, "const auto* source = static_cast<const "
-                      "dyn_%d::VTable*>(pair->vt);",
-                 source_index);
-        cpp_line(gen, "return source->to_json(obj, pair->aux, "
-                      "depth);");
+        cpp_expr_stmt(gen, "const auto* pair = static_cast<const AuxPair*>(aux)");
+        cpp_expr_stmtf(gen, "const auto* source = static_cast<const dyn_%d::VTable*>(pair->vt)", source_index);
+        cpp_return(gen, "source->to_json(obj, pair->aux, depth)");
         cpp_block_end(gen);
         cpp_block_end_with(gen, "};");
-        cpp_line(gen, "%s.vt = &vt_%s;", temp, temp);
+        cpp_assignf(gen, cpp_format(gen, "%s.vt", temp), "&vt_%s", temp);
         free(methods);
         return temp;
     }
@@ -289,18 +277,15 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
             option_name = cpp_format(gen, "Option<%s>", mangled);
         }
         option_type.struct_name = option_name;
-        cpp_line(gen, "%s.obj = frt::make_shared_node<frt::Iter<%s>>(%s);",
-                 temp, cpp_type(gen, elem), iterable);
-        cpp_line(gen, "%s.concrete_name = \"Iterator\";", temp);
+        cpp_assignf(gen, cpp_format(gen, "%s.obj", temp), "frt::make_shared_node<frt::Iter<%s>>(%s)", cpp_type(gen, elem), iterable);
+        cpp_assign(gen, cpp_format(gen, "%s.concrete_name", temp), "\"Iterator\"");
         cpp_block_begin(gen, "static const dyn_%d::VTable vt_%s = {",
                  dyn_index, temp);
         for (i = 0; i < count; i++) {
             cpp_block_begin(gen, "[](void* obj, const void*) -> %s {",
                      cpp_type(gen, methods[i].return_type));
-            cpp_line(gen, "auto& iter = *static_cast<frt::Iter<%s>*"
-                          ">(obj);",
-                     cpp_type(gen, elem));
-            cpp_line(gen, "auto next = iter.next(frt::Span{});");
+            cpp_expr_stmtf(gen, "auto& iter = *static_cast<frt::Iter<%s>*>(obj)", cpp_type(gen, elem));
+            cpp_expr_stmt(gen, "auto next = iter.next(frt::Span{})");
             cpp_block_begin(gen, "if (!next.has_value()) {");
             cpp_return(gen, cpp_enum_make(gen, &option_type, 1, ""));
             cpp_block_end(gen);
@@ -310,19 +295,16 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
         cpp_block_begin(gen, "[](const dyn_%d&, frt::DeepCopy&, "
                       "frt::Span span) -> dyn_%d {",
                  dyn_index, dyn_index);
-        cpp_line(gen, "frt::fail(span, \"a iterator value cannot "
-                      "be sent between threads; send data, "
-                      "strings, closures, or channels instead\");");
+        cpp_expr_stmt(gen, "frt::fail(span, \"a iterator value cannot be sent between threads; send data, strings, closures, or channels instead\")");
         cpp_block_end_with(gen, "},");
         cpp_block_begin(gen, "[](void*, const void*, int) -> "
                       "frt::JsonOutcome {");
         cpp_expr_stmt(gen, "frt::JsonOutcome out");
-        cpp_line(gen, "out.error = \"function, iterator, and cell "
-                      "values cannot be reflected to JSON\";");
+        cpp_assign(gen, "out.error", "\"function, iterator, and cell values cannot be reflected to JSON\"");
         cpp_return(gen, "out");
         cpp_block_end(gen);
         cpp_block_end_with(gen, "};");
-        cpp_line(gen, "%s.vt = &vt_%s;", temp, temp);
+        cpp_assignf(gen, cpp_format(gen, "%s.vt", temp), "&vt_%s", temp);
         free(methods);
         return temp;
     }
@@ -337,10 +319,8 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
                 : "value";
         cpp_demand_deepcopy(gen, concrete);
         cpp_demand_tojson(gen, concrete);
-        cpp_line(gen, "%s.obj = frt::make_shared_node<%s>(%s);", temp,
-                 concrete_cpp, value);
-        cpp_line(gen, "%s.concrete_name = %s;", temp,
-                 cpp_escape_string(gen, concrete_name,
+        cpp_assignf(gen, cpp_format(gen, "%s.obj", temp), "frt::make_shared_node<%s>(%s)", concrete_cpp, value);
+        cpp_assign(gen, cpp_format(gen, "%s.concrete_name", temp), cpp_escape_string(gen, concrete_name,
                                    strlen(concrete_name)));
         cpp_block_begin(gen, "static const dyn_%d::VTable vt_%s = {",
                  dyn_index, temp);
@@ -364,16 +344,14 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
             }
             cpp_block_begin(gen, "[](%s) -> %s {", params.data,
                      cpp_type(gen, methods[i].return_type));
-            cpp_line(gen, "%s& self = *static_cast<%s*>(obj);",
-                     concrete_cpp, concrete_cpp);
-            cpp_line(gen, "%s copy = self;", concrete_cpp);
+            cpp_expr_stmtf(gen, "%s& self = *static_cast<%s*>(obj)", concrete_cpp, concrete_cpp);
+            cpp_assign(gen, cpp_format(gen, "%s copy", concrete_cpp), "self");
             if (methods[i].return_type->kind == FREYA_TYPE_VOID) {
-                cpp_line(gen, "fn_%d(copy%s);", fn_index, args.data);
-                cpp_line(gen, "self = copy;");
+                cpp_expr_stmtf(gen, "fn_%d(copy%s)", fn_index, args.data);
+                cpp_assign(gen, "self", "copy");
             } else {
-                cpp_line(gen, "auto result = fn_%d(copy%s);",
-                         fn_index, args.data);
-                cpp_line(gen, "self = copy;");
+                cpp_expr_stmtf(gen, "auto result = fn_%d(copy%s)", fn_index, args.data);
+                cpp_assign(gen, "self", "copy");
                 cpp_return(gen, "result");
             }
             cpp_block_end_with(gen, "},");
@@ -389,32 +367,26 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
                           "frt::DeepCopy& ctx, frt::Span span) -> "
                           "dyn_%d {",
                      dyn_index, dyn_index);
-            cpp_line(gen, "dyn_%d out;", dyn_index);
-            cpp_line(gen, "out.concrete_name = value.concrete_name;");
-            cpp_line(gen, "out.vt = value.vt;");
+            cpp_expr_stmtf(gen, "dyn_%d out", dyn_index);
+            cpp_assign(gen, "out.concrete_name", "value.concrete_name");
+            cpp_assign(gen, "out.vt", "value.vt");
             cpp_block_begin(gen, "if (auto found = ctx.lookup(value.obj)) "
                           "{");
-            cpp_line(gen, "out.obj = found;");
+            cpp_assign(gen, "out.obj", "found");
             cpp_return(gen, "out");
             cpp_block_end(gen);
-            cpp_line(gen, "auto copied = frt::make_shared_node<%s>("
-                          "copy_%d(*static_cast<const %s*>("
-                          "value.obj.get()), ctx, span));",
-                     concrete_cpp, copy_index, concrete_cpp);
-            cpp_line(gen, "ctx.remember(value.obj, "
-                          "frt::static_pointer_cast<void>(copied));");
-            cpp_line(gen, "out.obj = copied;");
+            cpp_expr_stmtf(gen, "auto copied = frt::make_shared_node<%s>(copy_%d(*static_cast<const %s*>(value.obj.get()), ctx, span))", concrete_cpp, copy_index, concrete_cpp);
+            cpp_expr_stmt(gen, "ctx.remember(value.obj, frt::static_pointer_cast<void>(copied))");
+            cpp_assign(gen, "out.obj", "copied");
             cpp_return(gen, "out");
             cpp_block_end_with(gen, "},");
             cpp_block_begin(gen, "[](void* obj, const void*, int depth) "
                           "-> frt::JsonOutcome {");
-            cpp_line(gen, "return tojson_%d(*static_cast<const %s*>"
-                          "(obj), depth);",
-                     tojson_index, concrete_cpp);
+            cpp_returnf(gen, "tojson_%d(*static_cast<const %s*>(obj), depth)", tojson_index, concrete_cpp);
             cpp_block_end(gen);
         }
         cpp_block_end_with(gen, "};");
-        cpp_line(gen, "%s.vt = &vt_%s;", temp, temp);
+        cpp_assignf(gen, cpp_format(gen, "%s.vt", temp), "&vt_%s", temp);
     }
     free(methods);
     return temp;

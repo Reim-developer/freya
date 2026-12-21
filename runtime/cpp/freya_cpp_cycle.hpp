@@ -128,10 +128,19 @@ struct CycleCollector {
     bool collecting = false;
 };
 
+inline std::atomic<bool>& cycle_collector_created() {
+    static std::atomic<bool> created{false};
+    return created;
+}
+
 inline CycleCollector& cycle_collector() {
     // Leaked on purpose: nodes may be destroyed during static
     // teardown, after a function-local static would be gone.
-    static CycleCollector* collector = new CycleCollector();
+    static CycleCollector* collector = [] {
+        cycle_collector_created().store(
+            true, std::memory_order_relaxed);
+        return new CycleCollector();
+    }();
     return *collector;
 }
 

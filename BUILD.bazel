@@ -369,6 +369,7 @@ CPP_RUNTIME_TEMPLATES = [
     "runtime/cpp/freya_cpp_iter_json.hpp",
     "runtime/cpp/freya_cpp_std_ffi.hpp",
     "runtime/cpp/freya_cpp_async.hpp",
+    "runtime/cpp/freya_cpp_host.hpp",
     "runtime/cpp/freya_cpp_net.hpp",
 ]
 
@@ -414,6 +415,7 @@ cc_library(
         "src/codegen/cpp_expr.c",
         "src/codegen/cpp_ffi.c",
         "src/codegen/cpp_helpers.c",
+        "src/codegen/cpp_host.c",
         "src/codegen/cpp_json.c",
         "src/codegen/cpp_ops.c",
         "src/codegen/cpp_pattern.c",
@@ -955,6 +957,19 @@ cc_test(
     ] + glob(["tests/regressions/*.c"]),
     copts = COPTS,
     data = [":std_files"],
+    # Regression 061 compiles a generated host program with
+    # the system C++ compiler, located the same way the
+    # differential suite locates it.
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
     defines = DEFINES,
     linkopts = STACK_LINKOPTS,
     linkstatic = True,

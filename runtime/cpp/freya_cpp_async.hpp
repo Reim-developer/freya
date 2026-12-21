@@ -94,8 +94,14 @@ struct Scheduler {
     int driving = 0;
 };
 
+inline bool& scheduler_created() {
+    thread_local bool created = false;
+    return created;
+}
+
 inline Scheduler& scheduler() {
     thread_local Scheduler instance;
+    scheduler_created() = true;
     return instance;
 }
 
@@ -1038,6 +1044,17 @@ auto map_future(Future<T> future, F fn, Span span)
 // and deferred cleanups run, then collects cyclic garbage so
 // the process exits with the heap released.
 inline void shutdown_generated_runtime() {
+    // A program that never spawned a task or allocated a
+    // shared value pays no scheduler or collector
+    // construction at exit: both are created on first use,
+    // and shutdown only tears down what exists.
+    if (!scheduler_created()) {
+        if (cycle_collector_created().load(
+                std::memory_order_relaxed)) {
+            collect_cycles();
+        }
+        return;
+    }
     Scheduler& sched = scheduler();
     {
         std::deque<std::function<void()>> external;
@@ -1054,7 +1071,10 @@ inline void shutdown_generated_runtime() {
     sched.spawned.clear();
     sched.timers.clear();
     sched.external_waiters = 0;
-    collect_cycles();
+    if (cycle_collector_created().load(
+            std::memory_order_relaxed)) {
+        collect_cycles();
+    }
 }
 
 

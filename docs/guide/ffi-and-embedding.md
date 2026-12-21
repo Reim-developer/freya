@@ -296,6 +296,17 @@ loaded program, and `freya_embed_version` reports the library
 version. A VM is used from one thread at a time; distinct VMs
 on distinct threads are independent.
 
+`freya_embed_generate_cpp` generates a self-contained C++20
+translation unit from source that declares `main`, with
+every registered native reachable from `main` in generated
+form. The generated program links beside a host translation
+unit that registers each reachable native by name with
+`freya_cpp_register_host` before `main` runs; the callback
+and value-tree types are the embedding types above, so one
+callback serves both backends. See
+[C++ code generation](../advanced/cpp-codegen.md#host-functions)
+for the registration contract and its error behavior.
+
 
 ## Embedding API reference
 
@@ -319,6 +330,8 @@ supported API. The surface is:
 | `freya_embed_call` | Call an entry-module function by name. |
 | `freya_embed_run_main` | Run `main()` when declared. |
 | `freya_embed_eval` | Evaluate one expression against the loaded program. |
+| `freya_embed_generate_cpp` | Generate C++20 from source, with reachable registered natives in generated form. |
+| `freya_cpp_register_host` | Register a host callback by name in a generated program; implemented by the generated file. |
 | `freya_embed_last_error` | Message for the most recent error. |
 | `freya_embed_version` | Library version string. |
 | `FREYA_VERSION_MAJOR` / `MINOR` / `PATCH` | Header version macros. |

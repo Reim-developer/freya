@@ -18,25 +18,16 @@ void cpp_emit_trace_declarations(Codegen *gen) {
     cpp_expr_stmt(gen, "using frt::trace_value");
     for (i = 0; i < gen->program->structs.count; i++) {
         if (gen->struct_reachable[i]) {
-            cpp_line(gen,
-                     "void trace_value(const st_%zu&, "
-                     "frt::CycleVisitor&);",
-                     i);
+            cpp_expr_stmtf(gen, "void trace_value(const st_%zu&, frt::CycleVisitor&)", i);
         }
     }
     for (i = 0; i < gen->program->enums.count; i++) {
         if (gen->enum_reachable[i]) {
-            cpp_line(gen,
-                     "void trace_value(const en_%zu&, "
-                     "frt::CycleVisitor&);",
-                     i);
+            cpp_expr_stmtf(gen, "void trace_value(const en_%zu&, frt::CycleVisitor&)", i);
         }
     }
     for (i = 0; i < gen->dyn_count; i++) {
-        cpp_line(gen,
-                 "void trace_value(const dyn_%zu&, "
-                 "frt::CycleVisitor&);",
-                 i);
+        cpp_expr_stmtf(gen, "void trace_value(const dyn_%zu&, frt::CycleVisitor&)", i);
     }
 }
 
@@ -52,14 +43,13 @@ void cpp_emit_trace_definitions(Codegen *gen) {
                         "value, frt::CycleVisitor& visitor) {",
                         i);
         if (decl->fields.count == 0) {
-            cpp_line(gen, "(void)value;");
-            cpp_line(gen, "(void)visitor;");
+            cpp_expr_stmt(gen, "(void)value");
+            cpp_expr_stmt(gen, "(void)visitor");
         }
         for (f = 0; f < decl->fields.count; f++) {
             FreyaIrStructField *field = (FreyaIrStructField *)
                 freya_vec_get(&decl->fields, f);
-            cpp_line(gen, "trace_value(value.f_%s, visitor);",
-                     field->name);
+            cpp_expr_stmtf(gen, "trace_value(value.f_%s, visitor)", field->name);
         }
         cpp_block_end(gen);
     }
@@ -71,9 +61,9 @@ void cpp_emit_trace_definitions(Codegen *gen) {
                         i);
         cpp_line(gen, "std::visit(");
         cpp_line(gen, "    [&visitor](const auto& payload) {");
-        cpp_line(gen, "        trace_value(payload, visitor);");
+        cpp_expr_stmt(gen, "        trace_value(payload, visitor)");
         cpp_line(gen, "    },");
-        cpp_line(gen, "    value.payload);");
+        cpp_expr_stmt(gen, "    value.payload)");
         cpp_block_end(gen);
     }
     for (i = 0; i < gen->dyn_count; i++) {

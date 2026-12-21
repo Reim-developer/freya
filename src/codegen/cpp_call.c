@@ -84,24 +84,19 @@ char *cpp_gen_method_call(Codegen *gen, FreyaIrExpr *expr) {
         cpp_decl(gen, "auto", self_temp, receiver);
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         if (expr->type->kind == FREYA_TYPE_VOID) {
-            cpp_line(gen, "frt::check_call_depth(%s);", span);
-            cpp_line(gen, "fn_%d(%s%s%s);", index, self_temp,
-                     expr->args.count > 0 ? ", " : "", args);
+            cpp_expr_stmtf(gen, "frt::check_call_depth(%s)", span);
+            cpp_expr_stmtf(gen, "fn_%d(%s%s%s)", index, self_temp, expr->args.count > 0 ? ", " : "", args);
         } else {
             char *result = cpp_temp(gen, "method_result");
-            cpp_line(gen, "frt::check_call_depth(%s);", span);
-            cpp_line(gen, "auto %s = fn_%d(%s%s%s);", result, index,
-                     self_temp, expr->args.count > 0 ? ", " : "",
-                     args);
+            cpp_expr_stmtf(gen, "frt::check_call_depth(%s)", span);
+            cpp_expr_stmtf(gen, "auto %s = fn_%d(%s%s%s)", result, index, self_temp, expr->args.count > 0 ? ", " : "", args);
             if (cpp_expr_is_name(gen, receiver_expr, &named_cpp, &named_cell) &&
                 function->is_method && !function->is_async &&
                 !function->is_generator) {
                 CppLocal *local =
                     cpp_lookup_local(gen, receiver_expr->text);
                 if (local != NULL) {
-                    cpp_line(gen, "%s%s = %s;",
-                             local->cell ? "*" : "", local->cpp,
-                             self_temp);
+                    cpp_assign(gen, cpp_format(gen, "%s%s", local->cell ? "*" : "", local->cpp), self_temp);
                 }
             }
             (void)span;
@@ -112,8 +107,7 @@ char *cpp_gen_method_call(Codegen *gen, FreyaIrExpr *expr) {
             CppLocal *local =
                 cpp_lookup_local(gen, receiver_expr->text);
             if (local != NULL) {
-                cpp_line(gen, "%s%s = %s;", local->cell ? "*" : "",
-                         local->cpp, self_temp);
+                cpp_assign(gen, cpp_format(gen, "%s%s", local->cell ? "*" : "", local->cpp), self_temp);
             }
         }
         return freya_arena_strdup(gen->arena, "frt::Unit{}");
@@ -195,9 +189,19 @@ char *cpp_gen_call(Codegen *gen, FreyaIrExpr *expr) {
                                            expr->args.count);
                 cpp_buf_puts(&args, plain);
             }
-            result = cpp_format(
-                gen, "(frt::check_call_depth(%s), fn_%d(%s))",
-                cpp_span(gen, expr->span), index, args.data);
+            if (function->is_host) {
+                result = cpp_format(
+                    gen,
+                    "(frt::check_call_depth(%s), "
+                    "fn_%d(%s%s%s))",
+                    cpp_span(gen, expr->span), index,
+                    cpp_span(gen, expr->span),
+                    args.data[0] != '\0' ? ", " : "", args.data);
+            } else {
+                result = cpp_format(
+                    gen, "(frt::check_call_depth(%s), fn_%d(%s))",
+                    cpp_span(gen, expr->span), index, args.data);
+            }
             cpp_buf_free(&args);
             return result;
         }

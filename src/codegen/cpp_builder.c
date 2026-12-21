@@ -2,6 +2,9 @@
 
 #include <ctype.h>
 
+static char *cpp_vformat(Codegen *gen, const char *format,
+                         va_list args);
+
 /* Structured C++ emission builder: output buffers, indentation,
    blocks, escaping, spans, and temporaries. Every lowering family
    emits through this builder, so indent and escape rules live in
@@ -237,6 +240,46 @@ void cpp_if_return(Codegen *gen, const char *cond,
     }
 }
 
+void cpp_returnf(Codegen *gen, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    cpp_return(gen, cpp_vformat(gen, format, args));
+    va_end(args);
+}
+
+void cpp_expr_stmtf(Codegen *gen, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    cpp_expr_stmt(gen, cpp_vformat(gen, format, args));
+    va_end(args);
+}
+
+void cpp_assignf(Codegen *gen, const char *lhs,
+                 const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    cpp_assign(gen, lhs, cpp_vformat(gen, format, args));
+    va_end(args);
+}
+
+void cpp_decl_value(Codegen *gen, const char *type,
+                    const char *name) {
+    cpp_line(gen, "%s %s{};", type, name);
+}
+
+void cpp_case_return(Codegen *gen, const char *label,
+                     const char *expr) {
+    cpp_line(gen, "case %s: return %s;", label, expr);
+}
+
+void cpp_default_return(Codegen *gen, const char *expr) {
+    cpp_line(gen, "default: return %s;", expr);
+}
+
+void cpp_default_break(Codegen *gen) {
+    cpp_line(gen, "default: break;");
+}
+
 void cpp_push_buffer(Codegen *gen) {
     gen->buffer_depth++;
     cpp_buf_init(cpp_out(gen));
@@ -253,15 +296,17 @@ char *cpp_pop_buffer(Codegen *gen) {
     return text;
 }
 
-char *cpp_format(Codegen *gen, const char *format, ...) {
+static char *cpp_vformat(Codegen *gen, const char *format,
+                         va_list args) {
     char stack[2048];
-    va_list args;
+    va_list measure;
     int needed;
-    va_start(args, format);
-    needed = vsnprintf(stack, sizeof stack, format, args);
-    va_end(args);
+    va_copy(measure, args);
+    needed = vsnprintf(stack, sizeof stack, format, measure);
+    va_end(measure);
     if (needed < 0) return freya_arena_strdup(gen->arena, "");
     if ((size_t)needed < sizeof stack) {
+        vsnprintf(stack, sizeof stack, format, args);
         return freya_arena_strndup(gen->arena, stack, (size_t)needed);
     }
     {
@@ -271,13 +316,20 @@ char *cpp_format(Codegen *gen, const char *format, ...) {
             fputs("freya: out of memory\n", stderr);
             exit(2);
         }
-        va_start(args, format);
         vsnprintf(heap, (size_t)needed + 1, format, args);
-        va_end(args);
         copy = freya_arena_strndup(gen->arena, heap, (size_t)needed);
         free(heap);
         return copy;
     }
+}
+
+char *cpp_format(Codegen *gen, const char *format, ...) {
+    va_list args;
+    char *result;
+    va_start(args, format);
+    result = cpp_vformat(gen, format, args);
+    va_end(args);
+    return result;
 }
 
 void cpp_error(Codegen *gen, FreyaSpan span, const char *format,

@@ -97,8 +97,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
         case FREYA_CORE_ITER_FIND: {
             char *temp = cpp_temp(gen, "found");
             args = cpp_gen_args(gen, &expr->args, 0, 1);
-            cpp_line(gen, "auto %s = frt::iter_find(%s, %s, %s);",
-                     temp, iterable, args, span);
+            cpp_expr_stmtf(gen, "auto %s = frt::iter_find(%s, %s, %s)", temp, iterable, args, span);
             return cpp_option_from_optional(gen, expr->type, temp);
         }
         case FREYA_CORE_ITER_FOR_EACH:
@@ -138,23 +137,18 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
         case FREYA_CORE_RESULT_EXPECT:
             args = cpp_gen_args(gen, &expr->args, 0, 1);
             temp = cpp_temp(gen, "expected");
-            cpp_line(gen, "%s %s;", cpp_type(gen, expr->type),
-                     temp);
+            cpp_decl(gen, cpp_type(gen, expr->type), temp, NULL);
             cpp_block_begin(gen, "if (%s.tag == 0) {", receiver);
-            cpp_line(gen, "%s = std::get<0>(%s.payload);", temp,
-                     receiver);
+            cpp_assignf(gen, temp, "std::get<0>(%s.payload)", receiver);
             cpp_block_reopen(gen, "} else {");
-            cpp_line(gen, "frt::fail(%s, frt::truncate_message(%s, "
-                          "511));",
-                     span, args);
+            cpp_expr_stmtf(gen, "frt::fail(%s, frt::truncate_message(%s, 511))", span, args);
             cpp_block_end(gen);
             return temp;
         case FREYA_CORE_OPTION_MAP: {
             FreyaIrType *result_type = expr->type;
             args = cpp_gen_args(gen, &expr->args, 0, 1);
             temp = cpp_temp(gen, "mapped");
-            cpp_line(gen, "%s %s;", cpp_type(gen, result_type),
-                     temp);
+            cpp_decl(gen, cpp_type(gen, result_type), temp, NULL);
             cpp_block_begin(gen, "if (%s.tag == 0) {", receiver);
             cpp_assign(gen, temp, cpp_enum_make(
                          gen, result_type, 0,
@@ -169,8 +163,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
             FreyaIrType *result_type = expr->type;
             args = cpp_gen_args(gen, &expr->args, 0, 1);
             temp = cpp_temp(gen, "mapped");
-            cpp_line(gen, "%s %s;", cpp_type(gen, result_type),
-                     temp);
+            cpp_decl(gen, cpp_type(gen, result_type), temp, NULL);
             cpp_block_begin(gen, "if (%s.tag == 0) {", receiver);
             cpp_assign(gen, temp, cpp_enum_make(
                          gen, result_type, 0,
@@ -225,8 +218,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
                              : local->cpp;
             }
             temp = cpp_temp(gen, "popped");
-            cpp_line(gen, "auto %s = frt::array_pop(%s);", temp,
-                     target);
+            cpp_expr_stmtf(gen, "auto %s = frt::array_pop(%s)", temp, target);
             return cpp_option_from_optional(gen, expr->type, temp);
         }
         case FREYA_CORE_ARRAY_INSERT:
@@ -248,8 +240,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
             }
             args = cpp_gen_args(gen, &expr->args, 0, 2);
             temp = cpp_temp(gen, "previous");
-            cpp_line(gen, "auto %s = %s.insert(%s);", temp,
-                     receiver, args);
+            cpp_expr_stmtf(gen, "auto %s = %s.insert(%s)", temp, receiver, args);
             return cpp_option_from_optional(gen, expr->type, temp);
         case FREYA_CORE_ARRAY_REMOVE:
         case FREYA_CORE_MAP_REMOVE:
@@ -266,15 +257,13 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
                 }
                 args = cpp_gen_args(gen, &expr->args, 0, 1);
                 temp = cpp_temp(gen, "removed");
-                cpp_line(gen, "auto %s = frt::array_remove(%s, %s);",
-                         temp, target, args);
+                cpp_expr_stmtf(gen, "auto %s = frt::array_remove(%s, %s)", temp, target, args);
                 return cpp_option_from_optional(gen, expr->type, temp);
             }
             if (receiver_type->kind == FREYA_TYPE_MAP) {
                 args = cpp_gen_args(gen, &expr->args, 0, 1);
                 temp = cpp_temp(gen, "removed");
-                cpp_line(gen, "auto %s = %s.remove(%s);", temp,
-                         receiver, args);
+                cpp_expr_stmtf(gen, "auto %s = %s.remove(%s)", temp, receiver, args);
                 return cpp_option_from_optional(gen, expr->type, temp);
             }
             args = cpp_gen_args(gen, &expr->args, 0, 1);
@@ -398,10 +387,8 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
                 : method == FREYA_CORE_STRING_PARSE_F32 ? "frt::parse_float"
                                                  : "frt::parse_int";
             temp = cpp_temp(gen, "parsed");
-            cpp_line(gen, "auto %s = %s<%s>(%s);", temp, fn,
-                     cpp_type(gen, *(FreyaIrType **)freya_vec_get(
-                              &expr->type->type_args, 0)),
-                     receiver);
+            cpp_expr_stmtf(gen, "auto %s = %s<%s>(%s)", temp, fn, cpp_type(gen, *(FreyaIrType **)freya_vec_get(
+                              &expr->type->type_args, 0)), receiver);
             return cpp_format(
                 gen, "(%s.ok ? %s : %s)", temp,
                 cpp_enum_make(gen, expr->type, 0,
@@ -444,8 +431,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
         case FREYA_CORE_MAP_GET:
             args = cpp_gen_args(gen, &expr->args, 0, 1);
             temp = cpp_temp(gen, "got");
-            cpp_line(gen, "auto %s = %s.get(%s);", temp, receiver,
-                     args);
+            cpp_expr_stmtf(gen, "auto %s = %s.get(%s)", temp, receiver, args);
             return cpp_option_from_optional(gen, expr->type, temp);
         case FREYA_CORE_MAP_CONTAINS:
             args = cpp_gen_args(gen, &expr->args, 0, 1);
@@ -480,7 +466,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
                 int index = cpp_type_list_index(
                     &gen->deepcopy_types, message_type);
                 char *ctx = cpp_temp(gen, "copy_ctx");
-                cpp_line(gen, "frt::DeepCopy %s;", ctx);
+                cpp_expr_stmtf(gen, "frt::DeepCopy %s", ctx);
                 return cpp_format(
                     gen, "%s.send(copy_%d(%s, %s, %s))", receiver,
                     index, args, ctx, span);
@@ -488,12 +474,11 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
         }
         case FREYA_CORE_CHANNEL_RECV:
             temp = cpp_temp(gen, "received");
-            cpp_line(gen, "auto %s = %s.recv();", temp, receiver);
+            cpp_expr_stmtf(gen, "auto %s = %s.recv()", temp, receiver);
             return cpp_option_from_optional(gen, expr->type, temp);
         case FREYA_CORE_CHANNEL_TRY_RECV:
             temp = cpp_temp(gen, "received");
-            cpp_line(gen, "auto %s = %s.try_recv();", temp,
-                     receiver);
+            cpp_expr_stmtf(gen, "auto %s = %s.try_recv()", temp, receiver);
             return cpp_option_from_optional(gen, expr->type, temp);
         case FREYA_CORE_CHANNEL_CLOSE:
             return cpp_format(gen, "%s.close()", receiver);
@@ -503,14 +488,13 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
             FreyaIrType *value_type = *(FreyaIrType **)freya_vec_get(
                 &expr->type->type_args, 0);
             temp = cpp_temp(gen, "joined");
-            cpp_line(gen, "auto %s = frt::join_thread(%s);", temp,
-                     receiver);
+            cpp_expr_stmtf(gen, "auto %s = frt::join_thread(%s)", temp, receiver);
             cpp_demand_deepcopy(gen, value_type);
             {
                 int index = cpp_type_list_index(
                     &gen->deepcopy_types, value_type);
                 char *join_ctx = cpp_temp(gen, "copy_ctx");
-                cpp_line(gen, "frt::DeepCopy %s;", join_ctx);
+                cpp_expr_stmtf(gen, "frt::DeepCopy %s", join_ctx);
                 return cpp_format(
                     gen, "(%s.ok ? %s : %s)", temp,
                     cpp_enum_make(

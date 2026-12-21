@@ -112,7 +112,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
     }
     case FREYA_EXPR_COLLECTION_LITERAL: {
         char *temp = cpp_temp(gen, "collection");
-        cpp_line(gen, "%s %s;", cpp_type(gen, expr->type), temp);
+        cpp_decl(gen, cpp_type(gen, expr->type), temp, NULL);
         if (expr->type->kind == FREYA_TYPE_MAP) {
             for (i = 0; i + 1 < expr->args.count; i += 2) {
                 char *key = cpp_gen_operand(
@@ -121,15 +121,14 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
                 char *value = cpp_gen_operand(
                     gen, *(FreyaIrExpr **)freya_vec_get(&expr->args,
                                                       i + 1));
-                cpp_line(gen, "%s.insert(%s, %s);", temp, key,
-                         value);
+                cpp_expr_stmtf(gen, "%s.insert(%s, %s)", temp, key, value);
             }
         } else {
             for (i = 0; i < expr->args.count; i++) {
                 char *value = cpp_gen_operand(
                     gen, *(FreyaIrExpr **)freya_vec_get(&expr->args,
                                                       i));
-                cpp_line(gen, "%s.add(%s);", temp, value);
+                cpp_expr_stmtf(gen, "%s.add(%s)", temp, value);
             }
         }
         return temp;
@@ -194,13 +193,13 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
         CppBuf buf;
         char *result;
         cpp_buf_init(&buf);
-        cpp_buf_puts(&buf, "std::string()");
+        cpp_buf_puts(&buf, "frt::concat_parts({");
         for (i = 0; i < expr->interp_parts.count; i++) {
             FreyaIrInterpPart *part = (FreyaIrInterpPart *)freya_vec_get(
                 &expr->interp_parts, i);
             if (part->length > 0) {
                 cpp_buf_printf(
-                    &buf, " + std::string(%s, %zu)",
+                    &buf, "std::string_view(%s, %zu), ",
                     cpp_escape_string(gen, part->text, part->length),
                     part->length);
             }
@@ -209,11 +208,12 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
                     &expr->args, i);
                 char *operand = cpp_gen_operand(gen, value);
                 cpp_buf_printf(
-                    &buf, " + frt::format_value(%s, %d, %d)",
+                    &buf, "frt::format_value(%s, %d, %d), ",
                     operand, part->format_width,
                     part->format_precision);
             }
         }
+        cpp_buf_puts(&buf, "})");
         result = freya_arena_strndup(gen->arena, buf.data,
                                      buf.length);
         cpp_buf_free(&buf);
@@ -223,7 +223,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
         if (expr->op == FREYA_OP_AND || expr->op == FREYA_OP_OR) {
             char *left = cpp_gen_operand(gen, expr->left);
             char *temp = cpp_temp(gen, "logic");
-            cpp_line(gen, "bool %s = %s;", temp, left);
+            cpp_expr_stmtf(gen, "bool %s = %s", temp, left);
             cpp_block_begin(gen, "if (%s%s) {", temp,
                      expr->op == FREYA_OP_AND ? "" : " == false");
             {
@@ -286,8 +286,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
         cpp_block_begin(gen, "if (%s.tag == 1) {", operand);
         if (gen->current_function != NULL &&
             gen->current_function->is_async) {
-            cpp_line(gen, "co_return %s;",
-                     cpp_enum_make(
+            cpp_expr_stmtf(gen, "co_return %s", cpp_enum_make(
                          gen, expr->try_return, 1,
                          is_result
                              ? cpp_format(gen,
@@ -304,8 +303,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
                              : ""));
         }
         cpp_block_end(gen);
-        cpp_line(gen, "auto %s = std::get<0>(%s.payload);", temp,
-                 operand);
+        cpp_expr_stmtf(gen, "auto %s = std::get<0>(%s.payload)", temp, operand);
         return temp;
     }
     case FREYA_EXPR_UNSAFE:
@@ -313,8 +311,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_EXPR_TERNARY: {
         char *condition = cpp_gen_operand(gen, expr->left);
         char *temp = cpp_temp(gen, "choice");
-        cpp_line(gen, "%s %s;", cpp_storage_type(gen, expr->type),
-                 temp);
+        cpp_decl(gen, cpp_storage_type(gen, expr->type), temp, NULL);
         cpp_block_begin(gen, "if (%s) {", condition);
         {
             char *value = cpp_gen_expr(
@@ -333,8 +330,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_EXPR_MATCH: {
         char *scrutinee = cpp_gen_operand(gen, expr->left);
         char *temp = cpp_temp(gen, "match_result");
-        cpp_line(gen, "%s %s;", cpp_storage_type(gen, expr->type),
-                 temp);
+        cpp_decl(gen, cpp_storage_type(gen, expr->type), temp, NULL);
         cpp_gen_match_arms(gen, scrutinee, expr->left->type,
                            &expr->arms, temp, expr->type,
                            expr->span);

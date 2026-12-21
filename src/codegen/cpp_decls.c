@@ -25,14 +25,10 @@ void cpp_emit_forward_declarations(Codegen *gen) {
        declarations precede every definition that mentions them. */
     for (i = 0; i < gen->hash_types.count; i++) {
         cpp_block_begin(gen, "struct hash_%zu {", i);
-        cpp_line(gen, "std::size_t operator()(const %s& value) const;",
-                 cpp_type(gen, gen->hash_types.items[i]));
+        cpp_expr_stmtf(gen, "std::size_t operator()(const %s& value) const", cpp_type(gen, gen->hash_types.items[i]));
         cpp_block_end_with(gen, "};");
         cpp_block_begin(gen, "struct eqh_%zu {", i);
-        cpp_line(gen,
-                 "bool operator()(const %s& a, const %s& b) const;",
-                 cpp_type(gen, gen->hash_types.items[i]),
-                 cpp_type(gen, gen->hash_types.items[i]));
+        cpp_expr_stmtf(gen, "bool operator()(const %s& a, const %s& b) const", cpp_type(gen, gen->hash_types.items[i]), cpp_type(gen, gen->hash_types.items[i]));
         cpp_block_end_with(gen, "};");
     }
 }
@@ -188,8 +184,8 @@ static void emit_enum_definition(Codegen *gen, int index) {
     }
     cpp_buf_puts(&payload, ">");
     cpp_block_begin(gen, "struct en_%d { // %s", index, decl->name);
-    cpp_line(gen, "using Payload = %s;", payload.data);
-    cpp_line(gen, "int tag = 0;");
+    cpp_assign(gen, "using Payload", payload.data);
+    cpp_decl(gen, "int", "tag", "0");
     cpp_expr_stmt(gen, "Payload payload");
     cpp_block_end_with(gen, "};");
     cpp_buf_free(&payload);
@@ -203,9 +199,9 @@ static void emit_dyn_definition(Codegen *gen, int index) {
     cpp_block_begin(gen, "struct dyn_%d { // dyn %s", index,
              type->struct_name);
     cpp_decl(gen, "frt::Shared<void>", "obj", NULL);
-    cpp_line(gen, "const void* aux = nullptr;");
+    cpp_expr_stmt(gen, "const void* aux = nullptr");
     cpp_decl(gen, "frt::Shared<void>", "aux_owner", NULL);
-    cpp_line(gen, "const char* concrete_name = \"\";");
+    cpp_expr_stmt(gen, "const char* concrete_name = \"\"");
     cpp_block_begin(gen, "struct VTable {");
     for (i = 0; i < count; i++) {
         CppBuf params;
@@ -222,13 +218,10 @@ static void emit_dyn_definition(Codegen *gen, int index) {
                  methods[i].method->name);
         cpp_buf_free(&params);
     }
-    cpp_line(gen, "dyn_%d (*clone)(const dyn_%d&, frt::DeepCopy&, "
-                  "frt::Span);",
-             index, index);
-    cpp_line(gen, "frt::JsonOutcome (*to_json)(void*, const void*, "
-                  "int);");
+    cpp_expr_stmtf(gen, "dyn_%d (*clone)(const dyn_%d&, frt::DeepCopy&, frt::Span)", index, index);
+    cpp_expr_stmt(gen, "frt::JsonOutcome (*to_json)(void*, const void*, int)");
     cpp_block_end_with(gen, "};");
-    cpp_line(gen, "const VTable* vt = nullptr;");
+    cpp_assign(gen, "const VTable* vt", "nullptr");
     cpp_block_end_with(gen, "};");
     free(methods);
 }
@@ -283,6 +276,20 @@ char *cpp_param_type(Codegen *gen, FreyaIrFunction *function,
     if (index == 0 && cpp_function_self_by_ref(function)) {
         return cpp_format(gen, "%s&", cpp_type(gen, param->type));
     }
+    /* An immutable string parameter arrives by const
+       reference: strings are values with no mutating method
+       and no impl receiver, a non-var parameter cannot be
+       assigned, and a captured parameter (excluded here)
+       would need its own cell. Async and generator frames
+       keep the copy, because a reference would dangle across
+       suspension. Extern wrappers keep their C shape. */
+    if (!function->is_async && !function->is_generator &&
+        !function->is_extern && !param->is_var &&
+        !param->is_captured && param->type != NULL &&
+        param->type->kind == FREYA_TYPE_STRING) {
+        return freya_arena_strdup(gen->arena,
+                                  "const std::string&");
+    }
     return cpp_type(gen, param->type);
 }
 
@@ -294,6 +301,12 @@ static char *function_param_types(Codegen *gen,
     int first = 1;
     char *result;
     cpp_buf_init(&buf);
+    if (function->is_host) {
+        /* The wrapper takes the call-site span first so a
+           callback failure reports where the VM reports it. */
+        cpp_buf_puts(&buf, "frt::Span");
+        first = 0;
+    }
     for (i = 0; i < function->params.count; i++) {
         FreyaIrParam *param =
             (FreyaIrParam *)freya_vec_get(&function->params, i);

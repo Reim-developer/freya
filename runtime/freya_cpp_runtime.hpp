@@ -24,4 +24,5 @@
 #include "cpp/freya_cpp_iter_json.hpp"
 #include "cpp/freya_cpp_std_ffi.hpp"
 #include "cpp/freya_cpp_async.hpp"
+#include "cpp/freya_cpp_host.hpp"
 #include "cpp/freya_cpp_net.hpp"

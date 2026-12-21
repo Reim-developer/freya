@@ -39,9 +39,51 @@ static void verify_type(Verify *verify, const FreyaIrType *type) {
     if (type == NULL) {
         return;
     }
+    /* The error kind is a legitimate placeholder in a
+       generic template the monomorphizer instantiates from;
+       only a kind outside the enum is a lowering bug. */
+    if (type->kind < FREYA_TYPE_VOID ||
+        type->kind > FREYA_TYPE_ERROR) {
+        verify_fail(verify, type->span,
+                    "type kind is out of range");
+    }
     if (type->kind == FREYA_TYPE_MACRO) {
         verify_fail(verify, type->span,
                     "macro type reached the IR");
+    }
+    /* Composite kinds carry their operands in fixed slots; a
+       missing operand is a lowering bug a backend would
+       dereference. Map and set arguments live in type_args. */
+    if ((type->kind == FREYA_TYPE_ARRAY ||
+         type->kind == FREYA_TYPE_ITERATOR ||
+         type->kind == FREYA_TYPE_FUTURE ||
+         type->kind == FREYA_TYPE_TASK ||
+         type->kind == FREYA_TYPE_CHANNEL ||
+         type->kind == FREYA_TYPE_JOIN_HANDLE ||
+         type->kind == FREYA_TYPE_CELL) &&
+        type->elem == NULL) {
+        verify_fail(verify, type->span,
+                    "composite type has no element type");
+    }
+    if ((type->kind == FREYA_TYPE_MAP &&
+         type->type_args.count != 2) ||
+        (type->kind == FREYA_TYPE_SET &&
+         type->type_args.count != 1)) {
+        verify_fail(verify, type->span,
+                    "map or set type has the wrong argument count");
+    }
+    if ((type->kind == FREYA_TYPE_STRUCT ||
+         type->kind == FREYA_TYPE_ENUM ||
+         type->kind == FREYA_TYPE_DYN ||
+         type->kind == FREYA_TYPE_PARAM) &&
+        type->struct_name == NULL) {
+        verify_fail(verify, type->span,
+                    "named type has no name");
+    }
+    if (type->kind == FREYA_TYPE_FUNCTION &&
+        type->return_type == NULL) {
+        verify_fail(verify, type->span,
+                    "function type has no return type");
     }
     if (type->module_alias != NULL) {
         verify_fail(verify, type->span,
@@ -53,15 +95,74 @@ static void verify_type(Verify *verify, const FreyaIrType *type) {
     verify_type(verify, type->return_type);
 }
 
+static void verify_bounds(Verify *verify, const FreyaVec *bounds) {
+    size_t i;
+    for (i = 0; i < bounds->count; i++) {
+        const FreyaIrBound *bound =
+            (const FreyaIrBound *)freya_vec_get(bounds, i);
+        if (bound->trait_name == NULL) {
+            verify_fail(verify, bound->span,
+                        "trait bound has no trait name");
+        }
+        if (bound->module_alias != NULL) {
+            verify_fail(verify, bound->span,
+                        "unresolved module qualifier on a bound");
+        }
+        verify_type_vec(verify, &bound->type_args);
+    }
+}
+
+static void verify_type_params(Verify *verify,
+                               const FreyaVec *params) {
+    size_t i;
+    for (i = 0; i < params->count; i++) {
+        const FreyaIrTypeParam *param =
+            (const FreyaIrTypeParam *)freya_vec_get(params, i);
+        if (param->name == NULL) {
+            verify_fail(verify, param->span,
+                        "type parameter has no name");
+        }
+        verify_bounds(verify, &param->bounds);
+    }
+}
+
+static void verify_captures(Verify *verify,
+                            const FreyaVec *captures,
+                            FreyaSpan span) {
+    size_t i;
+    for (i = 0; i < captures->count; i++) {
+        const FreyaIrCapture *capture =
+            (const FreyaIrCapture *)freya_vec_get(captures, i);
+        if (capture->name == NULL || capture->type == NULL) {
+            verify_fail(verify, span,
+                        "capture has no name or type");
+        }
+        verify_type(verify, capture->type);
+    }
+}
+
 static void verify_pattern(Verify *verify,
                            const FreyaIrPattern *pattern) {
     size_t i;
     if (pattern == NULL) {
         return;
     }
+    if (pattern->kind < FREYA_PATTERN_WILDCARD ||
+        pattern->kind > FREYA_PATTERN_AT) {
+        verify_fail(verify, pattern->span,
+                    "pattern kind is out of range or unresolved");
+    }
     if (pattern->kind == FREYA_PATTERN_MACRO) {
         verify_fail(verify, pattern->span,
                     "macro pattern reached the IR");
+    }
+    if (pattern->kind == FREYA_PATTERN_NAME) {
+        verify_fail(verify, pattern->span,
+                    "unresolved name pattern reached the IR");
+    }
+    if (pattern->type == NULL) {
+        verify_fail(verify, pattern->span,
+                    "pattern has no matched type");
     }
     if (pattern->module_alias != NULL) {
         verify_fail(verify, pattern->span,
@@ -78,6 +179,10 @@ static void verify_pattern(Verify *verify,
         const FreyaIrPatternField *field =
             (const FreyaIrPatternField *)freya_vec_get(
                 &pattern->fields, i);
+        if (field->name == NULL || field->pattern == NULL) {
+            verify_fail(verify, field->span,
+                        "struct pattern field is incomplete");
+        }
         verify_pattern(verify, field->pattern);
     }
     for (i = 0; i < pattern->elems.count; i++) {
@@ -105,10 +210,85 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
     if (expr == NULL) {
         return;
     }
+    if (expr->kind < FREYA_EXPR_INT ||
+        expr->kind > FREYA_EXPR_UNSAFE) {
+        verify_fail(verify, expr->span,
+                    "expression kind is out of range");
+    }
     if (expr->kind == FREYA_EXPR_MACRO_CALL) {
         verify_fail(verify, expr->span,
                     "macro call reached the IR");
     }
+    if ((expr->kind == FREYA_EXPR_BINARY ||
+         expr->kind == FREYA_EXPR_UNARY) &&
+        (expr->op < FREYA_OP_NEG || expr->op > FREYA_OP_POS)) {
+        verify_fail(verify, expr->span,
+                    "operator is out of range");
+    }
+    if (expr->core_method < -1 ||
+        expr->core_method > FREYA_CORE_CALLBACK_PTR) {
+        verify_fail(verify, expr->span,
+                    "core method id is out of range");
+    }
+    if (expr->core_method >= 0 &&
+        expr->kind != FREYA_EXPR_METHOD_CALL) {
+        verify_fail(verify, expr->span,
+                    "core method id on a non-method-call");
+    }
+    if (expr->std_id < FREYA_STD_NONE ||
+        expr->std_id > FREYA_STD_ASYNC_HTTP_REQUEST_FULL) {
+        verify_fail(verify, expr->span,
+                    "std primitive id is out of range");
+    }
+    /* Parallel vectors must stay parallel: interpolation parts
+       bracket the interpolated expressions, argument names are
+       absent or one per argument, and a packed variadic call
+       packs only trailing arguments it actually has. */
+    if (expr->kind == FREYA_EXPR_INTERPOLATE &&
+        expr->interp_parts.count != expr->args.count + 1) {
+        verify_fail(verify, expr->span,
+                    "interpolation parts do not bracket arguments");
+    }
+    if (expr->kind != FREYA_EXPR_INTERPOLATE &&
+        expr->interp_parts.count != 0) {
+        verify_fail(verify, expr->span,
+                    "interpolation parts on a non-interpolation");
+    }
+    if (expr->arg_names.count != 0 &&
+        expr->arg_names.count != expr->args.count) {
+        verify_fail(verify, expr->span,
+                    "argument names are not parallel to arguments");
+    }
+    if (expr->pack_variadic &&
+        expr->variadic_count > expr->args.count) {
+        verify_fail(verify, expr->span,
+                    "variadic pack exceeds the argument count");
+    }
+    if (expr->kind == FREYA_EXPR_DYN_COERCE) {
+        if (expr->dyn_mode < FREYA_DYN_CONCRETE ||
+            expr->dyn_mode > FREYA_DYN_ITERATOR) {
+            verify_fail(verify, expr->span,
+                        "dyn coercion mode is out of range");
+        }
+        if (expr->dyn_vtable.count == 0) {
+            verify_fail(verify, expr->span,
+                        "dyn coercion has an empty vtable");
+        }
+        for (i = 0; i < expr->dyn_vtable.count; i++) {
+            const FreyaIrDynVtableEntry *entry =
+                (const FreyaIrDynVtableEntry *)freya_vec_get(
+                    &expr->dyn_vtable, i);
+            verify_type_vec(verify, &entry->type_args);
+        }
+    } else if (expr->dyn_vtable.count != 0) {
+        verify_fail(verify, expr->span,
+                    "dyn vtable on a non-coercion expression");
+    }
+    if (expr->kind == FREYA_EXPR_LAMBDA && expr->lambda == NULL) {
+        verify_fail(verify, expr->span,
+                    "lambda expression has no function");
+    }
+    verify_captures(verify, &expr->captures, expr->span);
     /* Callee name nodes carry resolution (resolved_name or a
        primitive id on the call), not a value type; every other
        expression carries its checked type. */
@@ -162,9 +342,35 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
     if (stmt == NULL) {
         return;
     }
+    if (stmt->kind < FREYA_STMT_LET ||
+        stmt->kind > FREYA_STMT_USING) {
+        verify_fail(verify, stmt->span,
+                    "statement kind is out of range");
+    }
     if (stmt->kind == FREYA_STMT_MACRO_CALL) {
         verify_fail(verify, stmt->span,
                     "macro call reached the IR");
+    }
+    if (stmt->is_compound &&
+        (stmt->op < FREYA_OP_NEG || stmt->op > FREYA_OP_POS)) {
+        verify_fail(verify, stmt->span,
+                    "compound assignment operator is out of range");
+    }
+    if (stmt->kind == FREYA_STMT_FOR &&
+        (stmt->iterable_kind < FREYA_ITERABLE_NONE ||
+         stmt->iterable_kind > FREYA_ITERABLE_DYN)) {
+        verify_fail(verify, stmt->span,
+                    "iterable kind is out of range");
+    }
+    for (i = 0; i < stmt->bindings.count; i++) {
+        const FreyaIrBinding *binding =
+            (const FreyaIrBinding *)freya_vec_get(
+                &stmt->bindings, i);
+        if (binding->name != NULL && binding->type == NULL) {
+            verify_fail(verify, binding->span,
+                        "destructuring binding has no type");
+        }
+        verify_type(verify, binding->type);
     }
     verify_type(verify, stmt->declared);
     verify_expr(verify, stmt->expr);
@@ -198,15 +404,52 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
 static void verify_function(Verify *verify,
                             const FreyaIrFunction *function) {
     size_t i;
-    if (!function->has_body && !function->is_extern &&
-        !function->is_host && function->body.count > 0) {
+    if (function->name == NULL) {
+        verify_fail(verify, function->span,
+                    "function has no name");
+    }
+    if (function->return_type == NULL) {
+        verify_fail(verify, function->span,
+                    "function has no return type");
+    }
+    if (!function->has_body && function->body.count > 0) {
         verify_fail(verify, function->span,
                     "bodyless function carries statements");
     }
+    if (function->is_host && function->is_extern) {
+        verify_fail(verify, function->span,
+                    "function is both host and extern");
+    }
+    if ((function->is_host || function->is_extern) &&
+        function->has_body) {
+        verify_fail(verify, function->span,
+                    "host or extern function carries a body");
+    }
+    if (function->is_extern &&
+        (function->extern_library == NULL ||
+         function->extern_symbol == NULL)) {
+        verify_fail(verify, function->span,
+                    "extern function has no library or symbol");
+    }
+    if (function->is_async && function->is_generator) {
+        verify_fail(verify, function->span,
+                    "function is both async and a generator");
+    }
+    verify_type_params(verify, &function->type_params);
+    verify_captures(verify, &function->captures, function->span);
     verify_type(verify, function->return_type);
     for (i = 0; i < function->params.count; i++) {
         const FreyaIrParam *param =
             (const FreyaIrParam *)freya_vec_get(&function->params, i);
+        if (param->name == NULL || param->type == NULL) {
+            verify_fail(verify, param->span,
+                        "parameter has no name or type");
+        }
+        if (param->is_variadic &&
+            i + 1 != function->params.count) {
+            verify_fail(verify, param->span,
+                        "variadic parameter is not last");
+        }
         verify_type(verify, param->type);
         /* Default values carry no checked type in the
            declaration; the checker types the copy it inserts
@@ -232,11 +475,89 @@ int freya_ir_verify(FreyaArena *arena, const FreyaIrProgram *program,
             (const FreyaIrFunction *)freya_vec_get(
                 &program->functions, i));
     }
+    for (i = 0; i < program->structs.count; i++) {
+        const FreyaIrStructDecl *decl =
+            (const FreyaIrStructDecl *)freya_vec_get(
+                &program->structs, i);
+        size_t j;
+        if (decl->name == NULL) {
+            verify_fail(&verify, decl->span,
+                        "struct declaration has no name");
+        }
+        verify_type_params(&verify, &decl->type_params);
+        for (j = 0; j < decl->fields.count; j++) {
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(
+                    &decl->fields, j);
+            if (field->name == NULL || field->type == NULL) {
+                verify_fail(&verify, field->span,
+                            "struct field has no name or type");
+            }
+            verify_type(&verify, field->type);
+        }
+    }
+    for (i = 0; i < program->enums.count; i++) {
+        const FreyaIrEnumDecl *decl =
+            (const FreyaIrEnumDecl *)freya_vec_get(
+                &program->enums, i);
+        size_t j;
+        if (decl->name == NULL) {
+            verify_fail(&verify, decl->span,
+                        "enum declaration has no name");
+        }
+        verify_type_params(&verify, &decl->type_params);
+        for (j = 0; j < decl->variants.count; j++) {
+            const FreyaIrEnumVariant *variant =
+                (const FreyaIrEnumVariant *)freya_vec_get(
+                    &decl->variants, j);
+            if (variant->name == NULL) {
+                verify_fail(&verify, variant->span,
+                            "enum variant has no name");
+            }
+            verify_type(&verify, variant->payload);
+        }
+    }
+    for (i = 0; i < program->aliases.count; i++) {
+        const FreyaIrAliasDecl *decl =
+            (const FreyaIrAliasDecl *)freya_vec_get(
+                &program->aliases, i);
+        if (decl->name == NULL || decl->type == NULL) {
+            verify_fail(&verify, decl->span,
+                        "alias declaration is incomplete");
+        }
+        verify_type(&verify, decl->type);
+    }
+    /* Host indices select the registered callback; two host
+       functions sharing one index would dispatch to the same
+       callback under two signatures. */
+    for (i = 0; i < program->functions.count; i++) {
+        const FreyaIrFunction *function =
+            (const FreyaIrFunction *)freya_vec_get(
+                &program->functions, i);
+        size_t j;
+        if (!function->is_host) continue;
+        for (j = i + 1; j < program->functions.count; j++) {
+            const FreyaIrFunction *other =
+                (const FreyaIrFunction *)freya_vec_get(
+                    &program->functions, j);
+            if (other->is_host &&
+                other->host_index == function->host_index) {
+                verify_fail(&verify, other->span,
+                            "duplicate host function index");
+            }
+        }
+    }
     for (i = 0; i < program->impls.count; i++) {
         const FreyaIrImplDecl *impl =
             (const FreyaIrImplDecl *)freya_vec_get(&program->impls, i);
         size_t j;
         verify_type(&verify, impl->receiver);
+        verify_type_params(&verify, &impl->type_params);
+        verify_type_vec(&verify, &impl->trait_args);
+        if (impl->trait_module_alias != NULL) {
+            verify_fail(&verify, impl->span,
+                        "unresolved module qualifier on an impl");
+        }
         for (j = 0; j < impl->methods.count; j++) {
             verify_function(
                 &verify,
@@ -249,6 +570,8 @@ int freya_ir_verify(FreyaArena *arena, const FreyaIrProgram *program,
             (const FreyaIrTraitDecl *)freya_vec_get(&program->traits,
                                                     i);
         size_t j;
+        verify_type_params(&verify, &trait->type_params);
+        verify_bounds(&verify, &trait->supertraits);
         for (j = 0; j < trait->methods.count; j++) {
             verify_function(
                 &verify,
@@ -260,6 +583,11 @@ int freya_ir_verify(FreyaArena *arena, const FreyaIrProgram *program,
         const FreyaIrConstDecl *constant =
             (const FreyaIrConstDecl *)freya_vec_get(
                 &program->constants, i);
+        if (constant->name == NULL || constant->type == NULL ||
+            constant->value == NULL) {
+            verify_fail(&verify, constant->span,
+                        "constant declaration is incomplete");
+        }
         verify_type(&verify, constant->type);
         verify_expr(&verify, constant->value);
     }

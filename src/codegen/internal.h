@@ -23,6 +23,7 @@
      cpp_reach.c       reachability from main
      cpp_decls.c       generated type declarations, prototypes
      cpp_ffi.c         extern wrappers, callback bridges
+     cpp_host.c        host wrappers, value-tree converters
      cpp_helpers.c     equality, display, hash, deep copy helpers
      cpp_json.c        JSON conversion helpers
      cpp_reflect.c     reflection helpers and registry
@@ -98,6 +99,11 @@ typedef struct Codegen {
     CppTypeList getfield_types;
     CppTypeList calldyn_types;
     CppTypeList callback_types;
+    CppTypeList host_types;
+    /* A reachable host function: embed the host runtime
+       template and emit the registration table. */
+    int uses_host;
+    size_t host_slot_count;
     int uses_reflect_registry;
     int uses_json_converters;
     /* A reachable crypto/TCP/HTTP primitive: embed the net
@@ -144,6 +150,18 @@ void cpp_break_stmt(Codegen *gen);
 void cpp_continue_stmt(Codegen *gen);
 void cpp_if_return(Codegen *gen, const char *cond,
                    const char *expr);
+/* Formatted variants: the subexpression is formatted, the
+   node kind and its punctuation stay the builder's. */
+void cpp_returnf(Codegen *gen, const char *format, ...);
+void cpp_expr_stmtf(Codegen *gen, const char *format, ...);
+void cpp_assignf(Codegen *gen, const char *lhs,
+                 const char *format, ...);
+void cpp_decl_value(Codegen *gen, const char *type,
+                    const char *name);
+void cpp_case_return(Codegen *gen, const char *label,
+                     const char *expr);
+void cpp_default_return(Codegen *gen, const char *expr);
+void cpp_default_break(Codegen *gen);
 /* Emits one checked-in runtime template header by name (for
    example "freya_cpp_core.hpp") into the output, with a banner
    naming the template. Templates are the runtime support
@@ -262,6 +280,14 @@ char *cpp_param_type(Codegen *gen, FreyaIrFunction *function,
 /* FFI (cpp_ffi.c). */
 void cpp_emit_callback_bridges(Codegen *gen);
 void cpp_emit_extern_wrapper(Codegen *gen, int index);
+
+/* Host functions (cpp_host.c). */
+void cpp_demand_host(Codegen *gen, FreyaIrType *type,
+                     FreyaSpan span);
+void cpp_emit_host_slots(Codegen *gen);
+void cpp_emit_host_converter_declarations(Codegen *gen);
+void cpp_emit_host_converter_definitions(Codegen *gen);
+void cpp_emit_host_wrapper(Codegen *gen, int index);
 
 /* Helpers (cpp_helpers.c, cpp_json.c, cpp_reflect.c). */
 int cpp_json_value_enum_index(Codegen *gen);

@@ -26,6 +26,7 @@ excludes the Freya front-end, which is the point of the target.
 """
 
 import argparse
+import platform
 import json
 import os
 import shutil
@@ -86,9 +87,16 @@ def build_native(freya, path, binary):
         print(f"code generation failed for {path}: "
               f"{generated.stderr}", file=sys.stderr)
         return None
+    command = [compiler, "-std=c++20", "-O2", str(source),
+               "-o", str(binary), "-pthread", "-ldl"]
+    # The documented startup-sensitive Linux link line: the
+    # C++ runtime is linked statically, so process startup
+    # does not pay the dynamic load. See
+    # docs/advanced/cpp-codegen.md.
+    if platform.system() == "Linux":
+        command += ["-static-libstdc++", "-static-libgcc"]
     compiled = subprocess.run(
-        [compiler, "-std=c++20", "-O2", str(source),
-         "-o", str(binary), "-pthread", "-ldl"],
+        command,
         capture_output=True, text=True, encoding="utf-8",
         errors="replace", timeout=300)
     if compiled.returncode != 0:
