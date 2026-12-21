@@ -59,6 +59,9 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <direct.h>
 #include <windows.h>
 #else
@@ -1710,36 +1713,11 @@ struct Json {
     Json(Json&& other) noexcept;
     Json& operator=(const Json& other);
     Json& operator=(Json&& other) noexcept;
-    static Json make_bool(bool value) {
-        Json json;
-        json.kind = Kind::Bool;
-        json.boolean = value;
-        return json;
-    }
-    static Json make_number(double value) {
-        Json json;
-        json.kind = Kind::Number;
-        json.number = value;
-        return json;
-    }
-    static Json make_string(std::string value) {
-        Json json;
-        json.kind = Kind::String;
-        json.text = std::move(value);
-        return json;
-    }
-    static Json make_array(std::vector<Json> values) {
-        Json json;
-        json.kind = Kind::Array;
-        json.items = std::move(values);
-        return json;
-    }
-    static Json make_object(std::vector<JsonEntry> values) {
-        Json json;
-        json.kind = Kind::Object;
-        json.entries = std::move(values);
-        return json;
-    }
+    static Json make_bool(bool value);
+    static Json make_number(double value);
+    static Json make_string(std::string value);
+    static Json make_array(std::vector<Json> values);
+    static Json make_object(std::vector<JsonEntry> values);
     const Json* find(const std::string& key) const;
     void put(std::string key, Json value);
 };
@@ -1751,6 +1729,37 @@ struct JsonEntry {
     std::string first;
     Json second;
 };
+
+inline Json Json::make_bool(bool value) {
+    Json json;
+    json.kind = Kind::Bool;
+    json.boolean = value;
+    return json;
+}
+inline Json Json::make_number(double value) {
+    Json json;
+    json.kind = Kind::Number;
+    json.number = value;
+    return json;
+}
+inline Json Json::make_string(std::string value) {
+    Json json;
+    json.kind = Kind::String;
+    json.text = std::move(value);
+    return json;
+}
+inline Json Json::make_array(std::vector<Json> values) {
+    Json json;
+    json.kind = Kind::Array;
+    json.items = std::move(values);
+    return json;
+}
+inline Json Json::make_object(std::vector<JsonEntry> values) {
+    Json json;
+    json.kind = Kind::Object;
+    json.entries = std::move(values);
+    return json;
+}
 
 inline Json::Json() = default;
 inline Json::~Json() = default;
