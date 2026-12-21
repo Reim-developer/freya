@@ -26,6 +26,7 @@
 #include <cerrno>
 #include <condition_variable>
 #include <coroutine>
+#include <bit>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -43,6 +44,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <tuple>
 #include <type_traits>
@@ -162,8 +164,29 @@ inline void init_streams() {
 #endif
 }
 
+// The generated main records argc/argv without building the
+// vector; a program that never reads its arguments never
+// pays for the strings.
+inline int& program_argc() {
+    static int argc = 0;
+    return argc;
+}
+inline char**& program_argv() {
+    static char** argv = nullptr;
+    return argv;
+}
+inline void set_program_args(int argc, char** argv) {
+    program_argc() = argc;
+    program_argv() = argv;
+}
 inline std::vector<std::string>& program_args() {
-    static std::vector<std::string> args;
+    static std::vector<std::string> args = [] {
+        std::vector<std::string> built;
+        for (int i = 1; i < program_argc(); i++) {
+            built.emplace_back(program_argv()[i]);
+        }
+        return built;
+    }();
     return args;
 }
 
@@ -254,11 +277,44 @@ inline std::string char_string(char32_t cp) {
 }
 
 inline int64_t string_len(const std::string& text) {
+    // Count non-continuation bytes eight at a time (SWAR):
+    // a byte is a continuation exactly when its top two bits
+    // are 10, so masking and comparing per lane marks them.
+    const auto* bytes =
+        reinterpret_cast<const unsigned char*>(text.data());
+    size_t size = text.size();
+    size_t at = 0;
     int64_t count = 0;
-    for (unsigned char byte : text) {
-        if ((byte & 0xC0) != 0x80) count++;
+    while (at + 8 <= size) {
+        uint64_t word;
+        std::memcpy(&word, bytes + at, 8);
+        uint64_t continuation =
+            (word & 0xC0C0C0C0C0C0C0C0ull) ^ 0x8080808080808080ull;
+        // Zero lanes in `continuation` are continuation bytes;
+        // the classic zero-byte test flags them in the top bit.
+        uint64_t zero = (continuation - 0x0101010101010101ull) &
+                        ~continuation & 0x8080808080808080ull;
+        count += 8 - std::popcount(zero);
+        at += 8;
+    }
+    for (; at < size; at++) {
+        if ((bytes[at] & 0xC0) != 0x80) count++;
     }
     return count;
+}
+
+// Joins already-formatted parts with one allocation sized to
+// the exact total. Parts are views into temporaries that live
+// until the end of the enclosing full expression, which is
+// exactly the call this serves (string interpolation).
+inline std::string concat_parts(
+    std::initializer_list<std::string_view> parts) {
+    size_t total = 0;
+    for (std::string_view part : parts) total += part.size();
+    std::string out;
+    out.reserve(total);
+    for (std::string_view part : parts) out.append(part);
+    return out;
 }
 
 // Byte offset of the codepoint at `index`, or text.size() when
@@ -340,6 +396,29 @@ inline char32_t to_lower(char32_t cp) {
 
 inline std::string string_map_case(const std::string& text,
                                    bool upper) {
+    // ASCII fast path: copy once, then map in place. The copy
+    // is the allocation the result needs anyway, and the
+    // in-place scan vectorizes where decode/encode cannot.
+    bool ascii = true;
+    for (unsigned char byte : text) {
+        if (byte >= 0x80) {
+            ascii = false;
+            break;
+        }
+    }
+    if (ascii) {
+        std::string out = text;
+        for (char& ch : out) {
+            if (upper) {
+                if (ch >= 'a' && ch <= 'z') {
+                    ch = static_cast<char>(ch - 32);
+                }
+            } else if (ch >= 'A' && ch <= 'Z') {
+                ch = static_cast<char>(ch + 32);
+            }
+        }
+        return out;
+    }
     std::string out;
     out.reserve(text.size());
     size_t at = 0;
@@ -394,6 +473,25 @@ inline std::string string_replace(const std::string& text,
                                   const std::string& to) {
     if (from.empty()) return text;
     std::string out;
+    // Reserve the exact result size: when the replacement is
+    // no longer than the needle the input size bounds it,
+    // otherwise one counting pass (the same find the copy
+    // pass runs) sizes it exactly. Either way the append
+    // loop never reallocates and recopies a growing prefix.
+    if (to.size() <= from.size()) {
+        out.reserve(text.size());
+    } else {
+        size_t occurrences = 0;
+        size_t scan = 0;
+        for (;;) {
+            size_t found = text.find(from, scan);
+            if (found == std::string::npos) break;
+            occurrences++;
+            scan = found + from.size();
+        }
+        out.reserve(text.size() +
+                    occurrences * (to.size() - from.size()));
+    }
     size_t at = 0;
     for (;;) {
         size_t found = text.find(from, at);
@@ -470,17 +568,24 @@ inline std::string concat(char32_t a, const std::string& b) {
 // and %.9g (f32), matching the VM byte for byte.
 // ----------------------------------------------------------------
 
+template <typename T>
+std::string format_integer(T value) {
+    char buffer[32];
+    auto result =
+        std::to_chars(buffer, buffer + sizeof buffer, value);
+    return std::string(buffer, result.ptr);
+}
 inline std::string format_scalar(int64_t value) {
-    return std::to_string(value);
+    return format_integer(value);
 }
 inline std::string format_scalar(int32_t value) {
-    return std::to_string(value);
+    return format_integer(value);
 }
 inline std::string format_scalar(uint32_t value) {
-    return std::to_string(value);
+    return format_integer(value);
 }
 inline std::string format_scalar(uint64_t value) {
-    return std::to_string(value);
+    return format_integer(value);
 }
 inline std::string format_scalar(bool value) {
     return value ? "true" : "false";
@@ -550,11 +655,21 @@ inline std::mutex& print_mutex() {
 }
 
 template <typename T>
-void print_value(T value) {
+void print_value(const T& value) {
     std::string text = format_scalar(value);
     text.push_back('\n');
     std::lock_guard<std::mutex> lock(print_mutex());
     std::fwrite(text.data(), 1, text.size(), stdout);
+    std::fflush(stdout);
+}
+
+// A string prints without a formatting copy: the bytes and
+// the newline go out under the same lock, so concurrent
+// prints still cannot interleave.
+inline void print_value(const std::string& value) {
+    std::lock_guard<std::mutex> lock(print_mutex());
+    std::fwrite(value.data(), 1, value.size(), stdout);
+    std::fputc('\n', stdout);
     std::fflush(stdout);
 }
 

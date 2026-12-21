@@ -173,6 +173,16 @@ Array<T> array_reverse(Array<T>& array) {
 inline std::string array_join(const Array<std::string>& array,
                               const std::string& separator) {
     std::string out;
+    // One exact allocation: the append loop below otherwise
+    // recopies a growing prefix at every reallocation.
+    size_t total = 0;
+    for (const std::string& part : *array.items) {
+        total += part.size();
+    }
+    if (!array.items->empty()) {
+        total += separator.size() * (array.items->size() - 1);
+    }
+    out.reserve(total);
     bool first = true;
     for (const std::string& part : *array.items) {
         if (!first) out.append(separator);
@@ -186,6 +196,7 @@ inline Array<std::string> string_split(const std::string& text,
                                              const std::string& sep) {
     Array<std::string> parts;
     if (sep.empty()) {
+        parts.items->reserve(text.size());
         size_t at = 0;
         while (at < text.size()) {
             char32_t cp = 0;
@@ -196,6 +207,17 @@ inline Array<std::string> string_split(const std::string& text,
         }
         return parts;
     }
+    // Size the vector exactly with one counting pass so the
+    // push loop never moves the parts it already built.
+    size_t occurrences = 0;
+    size_t scan = 0;
+    for (;;) {
+        size_t found = text.find(sep, scan);
+        if (found == std::string::npos) break;
+        occurrences++;
+        scan = found + sep.size();
+    }
+    parts.items->reserve(occurrences + 1);
     size_t at = 0;
     for (;;) {
         size_t found = text.find(sep, at);

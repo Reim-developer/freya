@@ -108,7 +108,13 @@ When no roots can be loaded the request fails instead of
 falling back.
 
 Optimization level is the user's choice; `-O2` is the
-recommended setting for shipped binaries.
+recommended setting for shipped binaries. On Linux with GCC
+or Clang, adding `-static-libstdc++ -static-libgcc` links the
+C++ runtime statically: the binary is larger, and process
+startup is faster because the runtime is not loaded
+dynamically. The generated file header names this option;
+choose it when startup latency matters more than binary
+size.
 
 ## Supported subset
 

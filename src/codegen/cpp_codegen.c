@@ -297,6 +297,11 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
         cpp_line(&gen, "// Compile as C++20, for example:");
         cpp_line(&gen, "//   c++ -std=c++20 -O2 %s -o program",
                  "program.cpp");
+        cpp_line(&gen, "// On Linux with GCC or Clang, adding");
+        cpp_line(&gen, "// -static-libstdc++ -static-libgcc");
+        cpp_line(&gen, "// trades a larger binary for faster");
+        cpp_line(&gen, "// process startup, because the C++");
+        cpp_line(&gen, "// runtime is not loaded dynamically.");
     }
     {
         size_t t;
@@ -348,10 +353,8 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
     cpp_line(&gen, "} // namespace frt_gen");
     cpp_block_begin(&gen, "int main(int argc, char** argv) {");
     cpp_line(&gen, "frt::init_streams();");
+    cpp_line(&gen, "frt::set_program_args(argc, argv);");
     cpp_line(&gen, "int exit_code = 0;");
-    cpp_block_begin(&gen, "for (int i = 1; i < argc; i++) {");
-    cpp_line(&gen, "frt::program_args().push_back(argv[i]);");
-    cpp_block_end(&gen);
     cpp_block_begin(&gen, "try {");
     {
         FreyaIrFunction *main_fn = cpp_function_at(&gen, main_index);

@@ -194,13 +194,13 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
         CppBuf buf;
         char *result;
         cpp_buf_init(&buf);
-        cpp_buf_puts(&buf, "std::string()");
+        cpp_buf_puts(&buf, "frt::concat_parts({");
         for (i = 0; i < expr->interp_parts.count; i++) {
             FreyaIrInterpPart *part = (FreyaIrInterpPart *)freya_vec_get(
                 &expr->interp_parts, i);
             if (part->length > 0) {
                 cpp_buf_printf(
-                    &buf, " + std::string(%s, %zu)",
+                    &buf, "std::string_view(%s, %zu), ",
                     cpp_escape_string(gen, part->text, part->length),
                     part->length);
             }
@@ -209,11 +209,12 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
                     &expr->args, i);
                 char *operand = cpp_gen_operand(gen, value);
                 cpp_buf_printf(
-                    &buf, " + frt::format_value(%s, %d, %d)",
+                    &buf, "frt::format_value(%s, %d, %d), ",
                     operand, part->format_width,
                     part->format_precision);
             }
         }
+        cpp_buf_puts(&buf, "})");
         result = freya_arena_strndup(gen->arena, buf.data,
                                      buf.length);
         cpp_buf_free(&buf);
