@@ -1,0 +1,78 @@
+#include "unity.h"
+#include "cpp_program.h"
+
+/* Regression: a closure stored in a variable and then sent
+   on a channel or spawned on a thread shared its captured
+   environment in generated code, while the VM copies the
+   environment at the boundary. The received closure, the
+   closure nested in a struct, the recursive closure, and
+   the spawned worker must each mutate their own copy of
+   the captured cell; the sender's count moves only through
+   its own calls. Before the fix the received and spawned
+   closures advanced the sender's count. */
+void test_regression_064_cpp_closure_channel_env_copy(void) {
+    const char *source =
+        "struct Box:\n"
+        "\tf: fn() -> int\n"
+        "\tn: int\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar count: int = 10\n"
+        "\tvar fact: fn(int) -> int = fn(n: int) -> int:\n"
+        "\t\tcount = count + 1\n"
+        "\t\tif n <= 1:\n"
+        "\t\t\treturn count\n"
+        "\t\tend\n"
+        "\t\treturn fact(n - 1)\n"
+        "\tend\n"
+        "\tprint(fact(3))\n"
+        "\tlet ch: Channel<Box> = channel<Box>(0)\n"
+        "\tlet stored: fn() -> int = fn() -> int:\n"
+        "\t\tcount = count + 100\n"
+        "\t\treturn count\n"
+        "\tend\n"
+        "\tprint(ch.send(Box { f: stored, n: count }))\n"
+        "\tprint(stored())\n"
+        "\tmatch ch.recv():\n"
+        "\t\tSome(box):\n"
+        "\t\t\tprint(box.n)\n"
+        "\t\t\tprint(box.f())\n"
+        "\t\t\tprint(box.f())\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(-1)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tprint(count)\n"
+        "\tlet worker: fn() -> int = fn() -> int:\n"
+        "\t\tcount = count + 1000\n"
+        "\t\treturn count\n"
+        "\tend\n"
+        "\tlet handle: JoinHandle<int> = thread_spawn(worker)\n"
+        "\tprint(handle.join().unwrap_or(-1))\n"
+        "\tprint(count)\n"
+        "\tprint(worker())\n"
+        "\tlet ch2: Channel<fn(int) -> int> = channel<fn(int) -> int>(0)\n"
+        "\tprint(ch2.send(fact))\n"
+        "\tmatch ch2.recv():\n"
+        "\t\tSome(f):\n"
+        "\t\t\tprint(f(2))\n"
+        "\t\tend\n"
+        "\t\tNone:\n"
+        "\t\t\tprint(-1)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tprint(count)\n"
+        "end\n";
+    char *generated = cpp_regression_generate(source);
+    char *out = NULL;
+    char *err = NULL;
+    int status = cpp_regression_build_run("064", generated,
+                                          NULL, &out, &err);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, status, err);
+    TEST_ASSERT_EQUAL_STRING("13\ntrue\n113\n13\n113\n213\n113\n1113\n113\n1113\ntrue\n1115\n1113\n", out);
+    TEST_ASSERT_EQUAL_STRING("", err);
+    free(generated);
+    free(out);
+    free(err);
+}

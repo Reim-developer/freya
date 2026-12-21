@@ -622,6 +622,84 @@ function main() -> void:
 	end
 end
 """),
+    ("stored-closure-channel", """
+function main() -> void:
+	var count: int = 0
+	let inc: fn() -> int = fn() -> int:
+		count = count + 1
+		return count
+	end
+	print(inc())
+	let ch: Channel<fn() -> int> = channel<fn() -> int>(0)
+	print(ch.send(inc))
+	print(count)
+	match ch.recv():
+		Some(f):
+			print(f())
+			print(f())
+		end
+		None:
+			print(-1)
+		end
+	end
+	print(count)
+	print(inc())
+end
+"""),
+    ("stored-closure-boundaries", """
+struct Box:
+	f: fn() -> int
+	n: int
+end
+function main() -> void:
+	var count: int = 10
+	var fact: fn(int) -> int = fn(n: int) -> int:
+		count = count + 1
+		if n <= 1:
+			return count
+		end
+		return fact(n - 1)
+	end
+	print(fact(3))
+	let ch: Channel<Box> = channel<Box>(0)
+	let stored: fn() -> int = fn() -> int:
+		count = count + 100
+		return count
+	end
+	print(ch.send(Box { f: stored, n: count }))
+	print(stored())
+	match ch.recv():
+		Some(box):
+			print(box.n)
+			print(box.f())
+			print(box.f())
+		end
+		None:
+			print(-1)
+		end
+	end
+	print(count)
+	let worker: fn() -> int = fn() -> int:
+		count = count + 1000
+		return count
+	end
+	let handle: JoinHandle<int> = thread_spawn(worker)
+	print(handle.join().unwrap_or(-1))
+	print(count)
+	print(worker())
+	let ch2: Channel<fn(int) -> int> = channel<fn(int) -> int>(0)
+	print(ch2.send(fact))
+	match ch2.recv():
+		Some(f):
+			print(f(2))
+		end
+		None:
+			print(-1)
+		end
+	end
+	print(count)
+end
+"""),
     ("ffi", """
 unsafe extern function labs(x: int) -> int from "c" symbol "labs"
 unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"

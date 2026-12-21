@@ -952,12 +952,13 @@ cc_test(
     name = "test_regressions",
     srcs = [
         "tests/regressions_main.c",
+        "tests/regressions/cpp_program.h",
         "tests/regressions/http_server.h",
         "tests/test_util.h",
     ] + glob(["tests/regressions/*.c"]),
     copts = COPTS,
     data = [":std_files"],
-    # Regression 061 compiles a generated host program with
+    # Regressions 061-065 compile generated programs with
     # the system C++ compiler, located the same way the
     # differential suite locates it.
     env_inherit = [
