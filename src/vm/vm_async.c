@@ -465,7 +465,7 @@ typedef struct {
 static void *https_get_main(void *argument) {
     HttpsState *state = (HttpsState *)argument;
     FreyaHttpResult result;
-    freya_vm_http_request(&state->request, &result);
+    freya_http_request_execute(&state->request, &result);
     freya_mutex_lock(&state->mutex);
     state->result = result;
     state->done = 1;

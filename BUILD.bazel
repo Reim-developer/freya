@@ -38,10 +38,12 @@ FreyaJitInterface table the embedder supplies, so freya_vm does
 not link freya_jit.
 """
 
+load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load("//toolchains:support_bundle.bzl", "support_bundle")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -339,10 +341,13 @@ py_binary(
 # runtime/cpp/ are the source of truth and ship in the archive.
 CPP_RUNTIME_TEMPLATES = [
     "runtime/cpp/freya_cpp_core.hpp",
+    "runtime/cpp/freya_cpp_cycle.hpp",
     "runtime/cpp/freya_cpp_collections.hpp",
+    "runtime/cpp/freya_cpp_function.hpp",
     "runtime/cpp/freya_cpp_iter_json.hpp",
     "runtime/cpp/freya_cpp_std_ffi.hpp",
     "runtime/cpp/freya_cpp_async.hpp",
+    "runtime/cpp/freya_cpp_net.hpp",
 ]
 
 genrule(
@@ -373,6 +378,7 @@ cc_library(
         "src/codegen/cpp_reflect.c",
         "src/codegen/cpp_std.c",
         "src/codegen/cpp_stmt.c",
+        "src/codegen/cpp_trace.c",
         "src/codegen/cpp_types.c",
         "src/compiler/compiler.c",
         "src/compiler/compiler_expr.c",
@@ -427,6 +433,84 @@ cc_library(
     ],
 )
 
+# Support library for generated C++ programs: the cryptography,
+# TCP, and HTTP/HTTPS engine behind std/crypto, std/tcp, and
+# std/https, shared with the VM so both surfaces behave
+# identically. Generated programs that reach those primitives
+# link this library; mbedTLS, nghttp2, zlib, and brotli come
+# with it as Bzlmod dependencies, never hand-rolled.
+cc_library(
+    name = "freya_cpp_support",
+    srcs = [
+        "src/net/crypto.c",
+        "src/net/http.c",
+        "src/net/http2.c",
+        "src/net/http_cookie.c",
+        "src/net/http_encoding.c",
+        "src/net/http_proxy.c",
+        "src/net/http_tls.c",
+        "src/net/http_url.c",
+        "src/net/net.c",
+    ],
+    hdrs = [
+        "include/freya/cpp_support.h",
+        "src/net/http_internal.h",
+        "src/net/net_internal.h",
+    ],
+    copts = COPTS,
+    # nghttp2 is linked statically; without this its header
+    # declares dllimport functions on Windows.
+    defines = DEFINES + ["NGHTTP2_STATICLIB"],
+    includes = ["include"],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "ws2_32.lib",
+            "crypt32.lib",
+            "bcrypt.lib",
+        ],
+        "//conditions:default": [
+            "-lpthread",
+        ],
+    }),
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "@libtomcrypt",
+        "@brotli//:brotlidec",
+        "@brotli//:brotlienc",
+        "@mbedtls",
+        "@nghttp2//:nghttp2",
+        "@zlib//:zlib",
+    ],
+)
+
+# One archive carrying the support library and its ecosystem
+# dependencies at the exact versions it was built against, for
+# manual and CMake links of generated programs: mixing a system
+# mbedTLS of another version silently changes enum values
+# across the boundary, so the distribution ships this bundle
+# and generated code links only it. Bazel users depend on
+# //:freya_cpp_support and get the same set transitively.
+cc_static_library(
+    name = "freya_cpp_support_bundle",
+    # Built through the uninstrumented wrapper below; the
+    # manual tag keeps wildcard builds from validating the
+    # archive under sanitizer configurations, where its
+    # objects would carry sanitizer runtime symbols.
+    tags = ["manual"],
+    deps = [":freya_cpp_support"],
+)
+
+# The bundle as shipped and as the differential test links it:
+# the same archive, built without sanitizer, coverage, or fuzz
+# instrumentation whatever configuration the outer build uses
+# (see toolchains/support_bundle.bzl).
+support_bundle(
+    name = "freya_cpp_support_bundle_dist",
+    dep = ":freya_cpp_support_bundle",
+    visibility = ["//visibility:public"],
+)
+
 cc_library(
     name = "freya_vm",
     srcs = [
@@ -444,12 +528,6 @@ cc_library(
         "src/vm/vm_generator.c",
         "src/vm/vm_json.c",
         "src/vm/vm_http.c",
-        "src/vm/vm_http2.c",
-        "src/vm/vm_http_cookie.c",
-        "src/vm/vm_http_encoding.c",
-        "src/vm/vm_http_proxy.c",
-        "src/vm/vm_http_tls.c",
-        "src/vm/vm_http_url.c",
         "src/vm/vm_net.c",
         "src/vm/vm_ops.c",
         "src/vm/vm_reflect.c",
@@ -459,15 +537,12 @@ cc_library(
     hdrs = [
         "include/freya/c_layout.h",
         "include/freya/vm.h",
-        "src/vm/http_internal.h",
         "src/vm/internal.h",
         "src/vm/net.h",
         "src/vm/platform.h",
     ],
     copts = COPTS,
-    # nghttp2 is linked statically; without this its header
-    # declares dllimport functions on Windows.
-    defines = DEFINES + ["NGHTTP2_STATICLIB"],
+    defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
     # dlopen and pthreads for the FFI and OS threads; both are
@@ -490,13 +565,9 @@ cc_library(
     }),
     deps = [
         ":freya_bytecode",
-        "@libtomcrypt",
-        "@brotli//:brotlidec",
-        "@brotli//:brotlienc",
+        ":freya_cpp_support",
         "@mbedtls",
-        "@nghttp2//:nghttp2",
         "@yyjson",
-        "@zlib//:zlib",
     ],
 )
 
@@ -608,6 +679,7 @@ FREYA_LIBRARIES = [
     ":freya_compiler",
     ":freya_comptime",
     ":freya_core",
+    ":freya_cpp_support",
     ":freya_embed",
     ":freya_jit",
     ":freya_lexer",
@@ -669,15 +741,20 @@ pkg_files(
     prefix = "bin",
 )
 
+# The bundled support archive ships beside the libraries in
+# lib/; see freya_cpp_support_bundle above.
 pkg_files(
     name = "dist_lib",
-    srcs = DIST_LIBRARIES,
+    srcs = DIST_LIBRARIES + [":freya_cpp_support_bundle_dist"],
     prefix = "lib",
 )
 
 pkg_files(
     name = "dist_include",
-    srcs = ["include/Freya.h"],
+    srcs = [
+        "include/Freya.h",
+        "include/freya/cpp_support.h",
+    ],
     prefix = "include",
     strip_prefix = "include",
 )
@@ -946,10 +1023,12 @@ py_test(
     args = [
         "$(rootpath :freya)",
         "examples",
+        "$(rootpath :freya_cpp_support_bundle_dist)",
     ],
     data = [
         ":example_files",
         ":freya",
+        ":freya_cpp_support_bundle_dist",
     ],
     env_inherit = [
         "CC",

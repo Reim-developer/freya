@@ -33,8 +33,7 @@ using Storage = std::conditional_t<std::is_void_v<T>, Unit, T>;
 
 struct Scheduler;
 
-struct FutureStateBase
-    : std::enable_shared_from_this<FutureStateBase> {
+struct FutureStateBase {
     enum class Status { Pending, Ready, Failed, Cancelled };
     Status status = Status::Pending;
     std::exception_ptr error;
@@ -44,7 +43,10 @@ struct FutureStateBase
     bool scheduled = false;
     bool frame_destroyed = false;
     std::coroutine_handle<> handle;
-    std::vector<std::weak_ptr<FutureStateBase>> waiters;
+    std::vector<Weak<FutureStateBase>> waiters;
+    // Set by make_future_state; lets a running task name
+    // itself for scheduling without enable_shared_from_this.
+    Weak<FutureStateBase> self_weak;
     Scheduler* owner = nullptr;
     bool has_deadline = false;
     std::chrono::steady_clock::time_point deadline;
@@ -56,17 +58,35 @@ struct FutureStateBase
         }
     }
     bool done() const { return status != Status::Pending; }
+    Shared<FutureStateBase> shared_from_this() {
+        return self_weak.lock();
+    }
+    // Traces the completed value for the cycle collector.
+    // Waiters are weak and the coroutine frame is not traced:
+    // frame locals root what they reference until the frame is
+    // destroyed.
+    virtual void trace_cycle(CycleVisitor&) {}
 };
 
 template <typename T>
 struct FutureState : FutureStateBase {
     std::optional<Storage<T>> value;
+    void trace_cycle(CycleVisitor& visitor) override {
+        trace_value(value, visitor);
+    }
 };
 
+template <typename T>
+Shared<FutureState<T>> make_future_state() {
+    auto state = make_shared_node<FutureState<T>>();
+    state->self_weak = Shared<FutureStateBase>(state);
+    return state;
+}
+
 struct Scheduler {
-    std::deque<std::shared_ptr<FutureStateBase>> runnable;
-    std::vector<std::shared_ptr<FutureStateBase>> spawned;
-    std::vector<std::weak_ptr<FutureStateBase>> timers;
+    std::deque<Shared<FutureStateBase>> runnable;
+    std::vector<Shared<FutureStateBase>> spawned;
+    std::vector<Weak<FutureStateBase>> timers;
     std::mutex mutex;
     std::condition_variable cv;
     std::deque<std::function<void()>> external;
@@ -84,7 +104,7 @@ inline FutureStateBase*& current_task() {
     return task;
 }
 
-inline void schedule(const std::shared_ptr<FutureStateBase>& state) {
+inline void schedule(const Shared<FutureStateBase>& state) {
     if (state->done() || state->scheduled) return;
     state->scheduled = true;
     scheduler().runnable.push_back(state);
@@ -94,11 +114,11 @@ inline void schedule(const std::shared_ptr<FutureStateBase>& state) {
 // the scheduler thread; cross-thread completions are queued
 // through post_external first.
 inline void complete_state(
-    const std::shared_ptr<FutureStateBase>& state,
+    const Shared<FutureStateBase>& state,
     FutureStateBase::Status status) {
     if (state->done()) return;
     state->status = status;
-    std::vector<std::weak_ptr<FutureStateBase>> waiters =
+    std::vector<Weak<FutureStateBase>> waiters =
         std::move(state->waiters);
     state->waiters.clear();
     for (const auto& weak : waiters) {
@@ -118,7 +138,7 @@ inline void post_external(Scheduler* owner,
 }
 
 inline void resume_state(
-    const std::shared_ptr<FutureStateBase>& state) {
+    const Shared<FutureStateBase>& state) {
     state->scheduled = false;
     if (state->done()) return;
     if (state->cancel_requested) {
@@ -152,16 +172,16 @@ inline void resume_state(
 
 template <typename T>
 struct Future {
-    std::shared_ptr<FutureState<T>> state;
+    Shared<FutureState<T>> state;
     Future() = default;
-    explicit Future(std::shared_ptr<FutureState<T>> s)
+    explicit Future(Shared<FutureState<T>> s)
         : state(std::move(s)) {}
     bool is_done() const { return state != nullptr && state->done(); }
 
     struct promise_type {
-        std::weak_ptr<FutureState<T>> weak;
+        Weak<FutureState<T>> weak;
         Future get_return_object() {
-            auto shared = std::make_shared<FutureState<T>>();
+            auto shared = make_future_state<T>();
             weak = shared;
             shared->handle =
                 std::coroutine_handle<promise_type>::from_promise(
@@ -204,9 +224,9 @@ struct Future {
 
 template <typename T>
 struct Task {
-    std::shared_ptr<FutureState<T>> state;
+    Shared<FutureState<T>> state;
     Task() = default;
-    explicit Task(std::shared_ptr<FutureState<T>> s)
+    explicit Task(Shared<FutureState<T>> s)
         : state(std::move(s)) {}
     bool is_done() const { return state != nullptr && state->done(); }
     bool cancel() {
@@ -232,8 +252,17 @@ struct Task {
 };
 
 template <typename T>
+void trace_value(const Future<T>& future, CycleVisitor& visitor) {
+    visitor.visit(future.state);
+}
+template <typename T>
+void trace_value(const Task<T>& task, CycleVisitor& visitor) {
+    visitor.visit(task.state);
+}
+
+template <typename T>
 Future<T> make_ready_future(Storage<T> value) {
-    auto state = std::make_shared<FutureState<T>>();
+    auto state = make_future_state<T>();
     state->owner = &scheduler();
     state->started = true;
     state->value = std::move(value);
@@ -243,7 +272,7 @@ Future<T> make_ready_future(Storage<T> value) {
 
 template <typename T>
 struct FutureAwaiter {
-    std::shared_ptr<FutureState<T>> state;
+    Shared<FutureState<T>> state;
     Span span;
     bool await_ready() const { return state->done(); }
     void await_suspend(std::coroutine_handle<>) {
@@ -303,7 +332,7 @@ struct YieldAwaiter {
 
 inline Future<void> async_sleep(int64_t ms, Span span) {
     if (ms < 0) fail(span, "async.sleep duration is negative");
-    auto state = std::make_shared<FutureState<void>>();
+    auto state = make_future_state<void>();
     state->owner = &scheduler();
     state->started = true;
     state->has_deadline = true;
@@ -410,13 +439,18 @@ Storage<T> block_on(Future<T> future, Span span) {
 inline Future<IoResult<std::string>> async_read_file(std::string path,
                                               bool text_mode) {
     auto state =
-        std::make_shared<FutureState<IoResult<std::string>>>();
+        make_future_state<IoResult<std::string>>();
     state->owner = &scheduler();
     state->started = true;
     Scheduler* owner = state->owner;
     owner->external_waiters++;
+    cycle_collector().external_threads.fetch_add(
+        1, std::memory_order_relaxed);
     std::thread([state, owner, path = std::move(path),
                  text_mode]() {
+        ExternalThreadGuard guard;
+        cycle_collector().external_threads.fetch_sub(
+            1, std::memory_order_relaxed);
         IoResult<std::string> result = read_file(path, text_mode);
         post_external(owner, [state, result = std::move(result),
                               owner]() mutable {
@@ -433,13 +467,18 @@ inline Future<IoResult<int64_t>> async_write_file(std::string path,
                                            std::string data,
                                            bool text_mode) {
     auto state =
-        std::make_shared<FutureState<IoResult<int64_t>>>();
+        make_future_state<IoResult<int64_t>>();
     state->owner = &scheduler();
     state->started = true;
     Scheduler* owner = state->owner;
     owner->external_waiters++;
+    cycle_collector().external_threads.fetch_add(
+        1, std::memory_order_relaxed);
     std::thread([state, owner, path = std::move(path),
                  data = std::move(data), text_mode]() {
+        ExternalThreadGuard guard;
+        cycle_collector().external_threads.fetch_sub(
+            1, std::memory_order_relaxed);
         IoResult<int64_t> result = write_file(path, data, text_mode);
         post_external(owner, [state, result = std::move(result),
                               owner]() mutable {
@@ -466,6 +505,9 @@ struct GeneratorState {
     std::exception_ptr error;
     bool done = false;
     bool running = false;
+    void trace_cycle(CycleVisitor& visitor) {
+        trace_value(current, visitor);
+    }
     ~GeneratorState() {
         if (handle) handle.destroy();
     }
@@ -506,22 +548,25 @@ struct GeneratorState {
 // declare Iterator<T> as its return type and yield T values.
 template <typename T>
 struct GeneratorPromise {
-    std::weak_ptr<GeneratorState<T>> weak;
+    Weak<GeneratorState<T>> weak;
     Iter<T> get_return_object() {
-        auto state = std::make_shared<GeneratorState<T>>();
+        auto state = make_shared_node<GeneratorState<T>>();
         weak = state;
         state->handle =
             std::coroutine_handle<GeneratorPromise>::from_promise(
                 *this);
         struct Impl : IterBase<T> {
-            std::shared_ptr<GeneratorState<T>> state;
-            explicit Impl(std::shared_ptr<GeneratorState<T>> s)
+            Shared<GeneratorState<T>> state;
+            explicit Impl(Shared<GeneratorState<T>> s)
                 : state(std::move(s)) {}
             std::optional<T> next(Span span) override {
                 return state->next(span);
             }
+            void trace_cycle(CycleVisitor& visitor) override {
+                visitor.visit(state);
+            }
         };
-        return Iter<T>(std::make_shared<Impl>(state));
+        return Iter<T>(make_shared_node<Impl>(state));
     }
     std::suspend_always initial_suspend() noexcept { return {}; }
     std::suspend_always final_suspend() noexcept { return {}; }
@@ -549,11 +594,11 @@ struct GeneratorPromise {
 template <typename T>
 struct Channel {
     struct RecvWaiter {
-        std::shared_ptr<FutureState<std::optional<T>>> state;
+        Shared<FutureState<std::optional<T>>> state;
         Scheduler* owner;
     };
     struct SendWaiter {
-        std::shared_ptr<FutureState<bool>> state;
+        Shared<FutureState<bool>> state;
         Scheduler* owner;
         T value;
     };
@@ -566,8 +611,21 @@ struct Channel {
         bool closed = false;
         std::deque<RecvWaiter> recv_waiters;
         std::deque<SendWaiter> send_waiters;
+        void trace_cycle(CycleVisitor& visitor) {
+            std::lock_guard<std::mutex> lock(mutex);
+            for (const T& value : queue) {
+                trace_value(value, visitor);
+            }
+            for (const RecvWaiter& waiter : recv_waiters) {
+                visitor.visit(waiter.state);
+            }
+            for (const SendWaiter& waiter : send_waiters) {
+                visitor.visit(waiter.state);
+                trace_value(waiter.value, visitor);
+            }
+        }
     };
-    std::shared_ptr<Impl> impl = std::make_shared<Impl>();
+    Shared<Impl> impl = make_shared_node<Impl>();
     Channel() = default;
 
     // Hands queued values to async receivers and promotes async
@@ -704,7 +762,7 @@ struct Channel {
 
     Future<std::optional<T>> async_recv() {
         auto state =
-            std::make_shared<FutureState<std::optional<T>>>();
+            make_future_state<std::optional<T>>();
         state->owner = &scheduler();
         state->started = true;
         std::lock_guard<std::mutex> lock(impl->mutex);
@@ -724,7 +782,7 @@ struct Channel {
     }
 
     Future<bool> async_send(T value) {
-        auto state = std::make_shared<FutureState<bool>>();
+        auto state = make_future_state<bool>();
         state->owner = &scheduler();
         state->started = true;
         std::lock_guard<std::mutex> lock(impl->mutex);
@@ -760,15 +818,38 @@ struct JoinState {
     std::optional<Storage<T>> value;
     std::string error;
     bool has_error = false;
+    // The worker itself: join_thread joins it for real, so no
+    // worker code (capture destruction, collector accounting)
+    // can still be running when join returns. A handle dropped
+    // without joining detaches in the destructor.
+    std::thread worker;
+    ~JoinState() {
+        if (worker.joinable()) worker.detach();
+    }
+    void trace_cycle(CycleVisitor& visitor) {
+        std::lock_guard<std::mutex> lock(mutex);
+        trace_value(value, visitor);
+    }
 };
 
 template <typename T>
 struct JoinHandle {
-    std::shared_ptr<JoinState<T>> state;
+    Shared<JoinState<T>> state;
     JoinHandle() = default;
-    explicit JoinHandle(std::shared_ptr<JoinState<T>> s)
+    explicit JoinHandle(Shared<JoinState<T>> s)
         : state(std::move(s)) {}
 };
+
+template <typename T>
+void trace_value(const Channel<T>& channel,
+                 CycleVisitor& visitor) {
+    visitor.visit(channel.impl);
+}
+template <typename T>
+void trace_value(const JoinHandle<T>& handle,
+                 CycleVisitor& visitor) {
+    visitor.visit(handle.state);
+}
 
 template <typename T>
 struct JoinOutcome {
@@ -777,10 +858,17 @@ struct JoinOutcome {
     std::string error;
 };
 
-template <typename T>
-JoinHandle<T> thread_spawn(std::function<Storage<T>()> fn) {
-    auto state = std::make_shared<JoinState<T>>();
-    std::thread([state, fn = std::move(fn)]() mutable {
+template <typename T, typename F>
+JoinHandle<T> thread_spawn(F fn) {
+    auto state = make_shared_node<JoinState<T>>();
+    // Collection pauses while the worker may mutate the
+    // shared graph; the count is taken before the thread
+    // starts so there is no window.
+    cycle_collector().external_threads.fetch_add(
+        1, std::memory_order_relaxed);
+    try {
+        state->worker =
+            std::thread([state, fn = std::move(fn)]() mutable {
         try {
             Storage<T> value = fn();
             std::lock_guard<std::mutex> lock(state->mutex);
@@ -804,7 +892,14 @@ JoinHandle<T> thread_spawn(std::function<Storage<T>()> fn) {
             state->done = true;
         }
         state->cv.notify_all();
-    }).detach();
+        cycle_collector().external_threads.fetch_sub(
+            1, std::memory_order_relaxed);
+            });
+    } catch (...) {
+        cycle_collector().external_threads.fetch_sub(
+            1, std::memory_order_relaxed);
+        throw;
+    }
     return JoinHandle<T>(state);
 }
 
@@ -821,10 +916,12 @@ JoinOutcome<T> join_thread(const JoinHandle<T>& handle) {
     state->cv.wait(lock, [&state] { return state->done; });
     if (state->has_error) {
         outcome.error = state->error;
-        return outcome;
+    } else {
+        outcome.ok = true;
+        outcome.value = std::move(*state->value);
     }
-    outcome.ok = true;
-    outcome.value = std::move(*state->value);
+    lock.unlock();
+    if (state->worker.joinable()) state->worker.join();
     return outcome;
 }
 
@@ -934,6 +1031,30 @@ template <typename T, typename F>
 auto map_future(Future<T> future, F fn, Span span)
     -> Future<decltype(fn(std::declval<Storage<T>>()))> {
     co_return fn(co_await await_future(future, span));
+}
+
+// Runs from the generated main wrapper on every exit path:
+// drops scheduler queues so pending tasks release their frames
+// and deferred cleanups run, then collects cyclic garbage so
+// the process exits with the heap released.
+inline void shutdown_generated_runtime() {
+    Scheduler& sched = scheduler();
+    {
+        std::deque<std::function<void()>> external;
+        {
+            std::lock_guard<std::mutex> lock(sched.mutex);
+            external = std::move(sched.external);
+            sched.external.clear();
+        }
+    }
+    sched.runnable.clear();
+    for (auto& state : sched.spawned) {
+        if (!state->done()) state->destroy_frame();
+    }
+    sched.spawned.clear();
+    sched.timers.clear();
+    sched.external_waiters = 0;
+    collect_cycles();
 }
 
 

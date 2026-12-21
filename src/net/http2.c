@@ -1,6 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
-#include "vm/http_internal.h"
+#include "net/http_internal.h"
 
 #include <ctype.h>
 #include <stdio.h>

@@ -368,7 +368,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
                 if (stmt->kind == FREYA_STMT_VAR &&
                     binding->is_captured) {
                     cpp_line(gen,
-                             "auto %s = std::make_shared<%s>("
+                             "auto %s = frt::make_shared_node<%s>("
                              "std::get<%zu>(%s));",
                              cpp_name, cpp_type(gen, binding->type),
                              i, temp);
@@ -388,7 +388,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
             char *cpp_name = cpp_declare_local(gen, stmt->name,
                                                stmt->declared, 1);
             char *value;
-            cpp_line(gen, "auto %s = std::make_shared<%s>();",
+            cpp_line(gen, "auto %s = frt::make_shared_node<%s>();",
                      cpp_name, cpp_type(gen, stmt->declared));
             value = cpp_gen_expr(gen, stmt->expr);
             cpp_line(gen, "*%s = %s;", cpp_name, value);
@@ -401,7 +401,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
             char *cpp_name = cpp_declare_local(gen, stmt->name,
                                                stmt->declared, cell);
             if (cell) {
-                cpp_line(gen, "auto %s = std::make_shared<%s>(%s);",
+                cpp_line(gen, "auto %s = frt::make_shared_node<%s>(%s);",
                          cpp_name, cpp_type(gen, stmt->declared),
                          value);
             } else {
@@ -531,7 +531,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
         cpp_name = cpp_declare_local(gen, stmt->name, stmt->declared,
                                      stmt->is_captured);
         if (stmt->is_captured) {
-            cpp_line(gen, "auto %s = std::make_shared<%s>(%s);",
+            cpp_line(gen, "auto %s = frt::make_shared_node<%s>(%s);",
                      cpp_name, cpp_type(gen, stmt->declared), value);
         } else {
             cpp_line(gen, "%s %s = %s;",

@@ -53,7 +53,7 @@ typedef struct {
     const char *name; /* Freya name */
     char *cpp;        /* generated C++ name */
     FreyaType *type;
-    int cell; /* captured var: std::shared_ptr<T> storage */
+    int cell; /* captured var: frt::Shared<T> storage */
 } CppLocal;
 
 /* A deduplicated list of types needing a generated helper. */
@@ -99,6 +99,10 @@ typedef struct Codegen {
     CppTypeList callback_types;
     int uses_reflect_registry;
     int uses_json_converters;
+    /* A reachable crypto/TCP/HTTP primitive: embed the net
+       runtime template and print the support-library link
+       line in the generated header. */
+    int uses_net_support;
 
     CppLocal *locals;
     size_t local_count;
@@ -231,6 +235,10 @@ char *cpp_gen_unary(Codegen *gen, FreyaOp op, FreyaType *type,
 
 /* Reachability (cpp_reach.c). */
 void cpp_mark_function(Codegen *gen, int index);
+
+/* Cycle traces (cpp_trace.c). */
+void cpp_emit_trace_declarations(Codegen *gen);
+void cpp_emit_trace_definitions(Codegen *gen);
 
 /* Declarations (cpp_decls.c). */
 void cpp_emit_forward_declarations(Codegen *gen);

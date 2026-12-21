@@ -202,9 +202,9 @@ static void emit_dyn_definition(Codegen *gen, int index) {
     size_t i;
     cpp_block_begin(gen, "struct dyn_%d { // dyn %s", index,
              type->struct_name);
-    cpp_line(gen, "std::shared_ptr<void> obj;");
+    cpp_line(gen, "frt::Shared<void> obj;");
     cpp_line(gen, "const void* aux = nullptr;");
-    cpp_line(gen, "std::shared_ptr<void> aux_owner;");
+    cpp_line(gen, "frt::Shared<void> aux_owner;");
     cpp_line(gen, "const char* concrete_name = \"\";");
     cpp_block_begin(gen, "struct VTable {");
     for (i = 0; i < count; i++) {
@@ -308,7 +308,7 @@ static char *function_param_types(Codegen *gen,
         if (!first) cpp_buf_puts(&buf, ", ");
         first = 0;
         if (capture->mutable) {
-            cpp_buf_printf(&buf, "std::shared_ptr<%s>",
+            cpp_buf_printf(&buf, "frt::Shared<%s>",
                            cpp_type(gen, capture->type));
         } else {
             cpp_buf_puts(&buf, cpp_type(gen, capture->type));

@@ -1,11 +1,11 @@
 # C++ code generation
 
 `freya build --target cpp` translates a type-checked Freya
-program into one self-contained C++20 translation unit. The
-generated file compiles with a system C++ compiler into a native
-executable with the same observable behavior as the VM: stdout,
-stderr, exit status, and runtime error messages, including the
-source location of each error.
+program into one C++20 translation unit. The generated file
+compiles with a system C++ compiler into a native executable
+with the same observable behavior as the VM: stdout, stderr,
+exit status, and runtime error messages, including the source
+location of each error.
 
 ```sh
 freya build --target cpp hello.frey
@@ -20,14 +20,23 @@ spelling. Exit status is 0 on success, 1 on a parse, type, or
 code generation diagnostic, and 2 on a command-line or file
 error. No output file is written when generation fails.
 
+Generation is type-directed, in the style of an AOT compiler
+such as Qt's qmltc: each Freya type lowers to a concrete C++
+type, each function to one C++ function, and the runtime
+support lives in checked-in template headers
+(`runtime/cpp/freya_cpp_*.hpp` in the repository, shipped under
+`share/freya/cpp/` in the distribution archive with
+`freya_cpp_runtime.hpp` as the umbrella header) that the
+generated file embeds in dependency order, each under a banner
+naming the template. Generated code is readable C++20: RAII
+values, shared heap values, closures, and C++20 coroutines for
+`async` functions and generators, so standard tools such as
+sanitizers and profilers apply directly.
+
 ## Compiling the generated code
 
-The generated file needs a C++20 compiler and nothing else: the
-Freya C++ runtime template headers (shipped under
-`share/freya/cpp/` in the distribution archive, with
-`freya_cpp_runtime.hpp` as the umbrella header) are embedded
-into the output in dependency order, each under a banner naming
-the template, so there is no library to locate or link beyond
+A program that stays within the language needs a C++20 compiler
+and nothing else; there is no library to locate or link beyond
 the platform C and C++ runtimes.
 
 - GCC and Clang: `c++ -std=c++20 -O2 program.cpp -o program`.
@@ -36,12 +45,70 @@ the platform C and C++ runtimes.
   needed.
 - MSVC: `cl /std:c++20 /EHsc /O2 program.cpp`.
 
+A program that reaches the `std/crypto` hash functions,
+`std/tcp` sockets, or `std/https` requests additionally links
+the Freya C++ support library. The generated header says so
+explicitly and prints the link line; a program that reaches
+none of those primitives never mentions it. The support
+library is the same engine the VM runs - mbedTLS for TLS and
+hashes, nghttp2 for HTTP/2, zlib and brotli for content
+encoding, LibTomCrypt for the NTLMv2 proxy primitive - so
+results, error messages, and redirect and proxy policy are
+identical, and none of that code is hand-rolled.
+
+The distribution archive ships the support library and its
+dependencies as one bundled archive,
+`lib/libfreya_cpp_support_bundle.a`, at the exact versions the
+support library was built against. Link that bundle; do not
+substitute system copies of its dependencies, whose version
+differences change behavior across the boundary.
+
+```sh
+c++ -std=c++20 -O2 program.cpp -o program \
+    -L<freya>/lib -lfreya_cpp_support_bundle -pthread -ldl
+```
+
+With MSVC, link `freya_cpp_support_bundle.lib` from the
+distribution `lib` directory plus the platform libraries
+`ws2_32.lib`, `crypt32.lib`, and `bcrypt.lib`. The bundle is
+built against the static C runtime, so compile with `/MT`:
+
+```bat
+cl /std:c++20 /EHsc /O2 /MT program.cpp ^
+    /link /LIBPATH:<freya>\lib freya_cpp_support_bundle.lib ^
+    ws2_32.lib crypt32.lib bcrypt.lib
+```
+
+With Bazel, depend on the support target and the same
+dependency set arrives transitively:
+
+```python
+cc_binary(
+    name = "program",
+    srcs = ["program.cpp"],
+    deps = ["@freya//:freya_cpp_support"],
+)
+```
+
+With CMake, name the bundled archive explicitly:
+
+```cmake
+add_executable(program program.cpp)
+target_compile_features(program PRIVATE cxx_std_20)
+target_link_libraries(program PRIVATE
+    /path/to/freya/lib/libfreya_cpp_support_bundle.a
+    pthread dl)
+```
+
+Certificate verification is always required for HTTPS; there
+is no insecure mode. The trust roots are, in order, an explicit
+CA bundle in PEM form when the caller passes one, the file
+named by `SSL_CERT_FILE` when set, and the platform root store.
+When no roots can be loaded the request fails instead of
+falling back.
+
 Optimization level is the user's choice; `-O2` is the
-recommended setting for shipped binaries. Generated code is
-ordinary C++20 - RAII values, `std::shared_ptr` for shared heap
-values, `std::function` closures, and C++20 coroutines for
-`async` functions and generators - so standard tools such as
-sanitizers and profilers apply directly.
+recommended setting for shipped binaries.
 
 ## Supported subset
 
@@ -68,29 +135,20 @@ corpus and the differential test suite:
   scheduler, tasks, cancellation, and timers;
 - threads and channels with deep-copy message passing;
 - FFI: `unsafe extern` declarations, callbacks, and the
-  `std/ffi` pointer operations.
+  `std/ffi` pointer operations;
+- `std/crypto` hashes and random bytes, `std/tcp` sockets, and
+  `std/https` requests, synchronous and asynchronous, including
+  sessions, cookie jars, proxies, and mTLS, through the support
+  library described above.
 
 ## Unsupported constructs
 
 A construct outside the subset is a compile-time diagnostic
 naming the construct; generation never emits silently wrong
-code. The following standard library surfaces are not available
-in generated programs, because a single C++20 file links no TLS,
-HTTP, or cryptography library and that code is never
-hand-rolled:
-
-- `crypto.sha256` and `crypto.hmac_sha256` (`std/crypto`);
-  `crypto.random_bytes` is supported through the operating
-  system entropy source;
-- TCP sockets (`std/tcp`);
-- HTTP and HTTPS requests (`std/https`), including the async
-  variants.
-
-Only reachable code is diagnosed: importing `std/crypto`
-without calling `sha256` builds successfully. Host functions
-registered through the embedding API likewise have no generated
-form and are diagnosed when reachable. Programs that need these
-surfaces run on the VM.
+code. Host functions registered through the embedding API have
+no generated form and are diagnosed when reachable. Only
+reachable code is diagnosed: importing `std/crypto` without
+calling `sha256` builds successfully and links nothing.
 
 ## Memory model
 
@@ -100,8 +158,8 @@ sharing rules of [Memory and sharing](../reference/memory.md):
 - Scalars, strings, structs, enums, and tuples are values.
 - Arrays, maps, sets, trait objects, closure environments,
   iterator and future state, channels, and captured `var`
-  bindings are shared through `std::shared_ptr`; copying one
-  aliases the same value, exactly as in the VM.
+  bindings are shared; copying one aliases the same value,
+  exactly as in the VM.
 - Array mutating methods copy on write when the array is
   aliased, so aliases never observe a `push` through another
   variable, while element assignment writes through the shared
@@ -110,13 +168,27 @@ sharing rules of [Memory and sharing](../reference/memory.md):
   drops, and `defer`/`using` cleanups run in
   last-registered-first order on every exit path.
 
-One divergence is documented rather than hidden: reference
-cycles through shared values (for example a struct whose array
-field contains the struct itself) are collected by the VM's
-cycle collector but are not collected in generated code. Cyclic
-values leak until process exit; acyclic values are always
-released. Programs that build unbounded cyclic garbage should
-run on the VM.
+Reference cycles through shared values (for example a struct
+whose array field contains the struct itself) are collected,
+as in the VM. Every shared value carries a type-directed trace
+of the shared references it holds - generated per struct, enum,
+and trait-object type, and provided by the runtime templates
+for containers, closures, iterators, futures, and channels.
+Collection runs at allocation points once enough values have
+been allocated since the last cycle, and once more before the
+process exits. Acyclic values never wait for collection.
+
+Two limits are documented rather than hidden:
+
+- A cycle that passes through a suspended coroutine frame's
+  locals is rooted by the frame and collected when the frame is
+  destroyed, not before. The same holds for a generator frame.
+- Collection pauses while Freya threads or asynchronous worker
+  threads are active, because another thread may be mutating
+  the shared graph; it resumes at the next allocation after
+  they finish. Cyclic garbage created entirely inside a worker
+  thread is collected after the thread joins or the process
+  exits.
 
 Closure values that cross a thread or channel boundary are
 deep-copied when the closure is created at the spawn or send

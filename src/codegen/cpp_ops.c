@@ -360,11 +360,13 @@ char *cpp_gen_iterable(Codegen *gen, FreyaExpr *expr,
                                       ? *(FreyaType **)freya_vec_get(
                                             &type->type_args, 0)
                                       : type->elem);
-        cpp_block_begin(gen, "auto %s = frt::make_iter<%s>([%s]() mutable {",
-                 temp, elem_type, value);
-        cpp_line(gen, "auto next = %s.vt->m_%zu(%s.obj.get(), "
-                      "%s.aux);",
-                 value, owner->variant_index, value, value);
+        cpp_block_begin(gen,
+                        "auto %s = frt::make_iter<%s>(%s, "
+                        "[](auto& state) mutable {",
+                        temp, elem_type, value);
+        cpp_line(gen, "auto next = state.vt->m_%zu(state.obj.get(), "
+                      "state.aux);",
+                 owner->variant_index);
         cpp_block_begin(gen, "if (next.tag == 1) {");
         cpp_line(gen, "return std::optional<%s>();", elem_type);
         cpp_block_end(gen);
@@ -398,11 +400,13 @@ char *cpp_gen_iterable(Codegen *gen, FreyaExpr *expr,
             owner->type->kind == FREYA_TYPE_ITERATOR) {
             elem = owner->type->elem;
         }
-        cpp_block_begin(gen, "auto %s = frt::make_iter<%s>([state = %s]() "
-                      "mutable {",
-                 temp,
-                 elem != NULL ? cpp_type(gen, elem) : "std::int64_t",
-                 value);
+        cpp_block_begin(gen,
+                        "auto %s = frt::make_iter<%s>(%s, "
+                        "[](auto& state) mutable {",
+                        temp,
+                        elem != NULL ? cpp_type(gen, elem)
+                                     : "std::int64_t",
+                        value);
         cpp_line(gen, "auto self = state;");
         cpp_line(gen, "auto next = fn_%d(self);", next_index);
         cpp_line(gen, "state = self;");

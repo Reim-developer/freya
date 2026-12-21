@@ -11,7 +11,7 @@
 
 #pragma once
 
-#include "freya_cpp_core.hpp"
+#include "freya_cpp_cycle.hpp"
 
 namespace frt {
 
@@ -53,13 +53,12 @@ struct Range {
 
 template <typename T>
 struct Array {
-    std::shared_ptr<std::vector<T>> items =
-        std::make_shared<std::vector<T>>();
+    Shared<std::vector<T>> items = make_shared_node<std::vector<T>>();
     Array() = default;
     Array(std::initializer_list<T> values)
-        : items(std::make_shared<std::vector<T>>(values)) {}
+        : items(make_shared_node<std::vector<T>>(values)) {}
     explicit Array(std::vector<T> values)
-        : items(std::make_shared<std::vector<T>>(std::move(values))) {}
+        : items(make_shared_node<std::vector<T>>(std::move(values))) {}
     int64_t size() const {
         return static_cast<int64_t>(items->size());
     }
@@ -102,7 +101,7 @@ template <typename T>
 void array_detach(Array<T>& array) {
     if (array.items.use_count() > 1) {
         array.items =
-            std::make_shared<std::vector<T>>(*array.items);
+            make_shared_node<std::vector<T>>(*array.items);
     }
 }
 
@@ -150,13 +149,13 @@ Array<T> array_sort(Array<T>& array) {
     return array;
 }
 
-template <typename T>
+template <typename T, typename F>
 Array<T> array_sort_by(
     Array<T>& array,
-    const std::function<int64_t(T, T)>& compare, Span) {
+    const F& compare, Span) {
     // The comparator may capture and mutate the receiver, so the
     // sorted copy is always detached first, as in the VM.
-    array.items = std::make_shared<std::vector<T>>(*array.items);
+    array.items = make_shared_node<std::vector<T>>(*array.items);
     std::stable_sort(array.items->begin(), array.items->end(),
                      [&compare](const T& a, const T& b) {
                          return compare(a, b) < 0;
@@ -252,8 +251,19 @@ struct Map {
     struct Impl {
         std::vector<std::pair<K, V>> entries;
         std::unordered_map<K, size_t, Hash, Eq> index;
+        // The index holds a second copy of each key; the
+        // trace counts every internal reference exactly once.
+        void trace_cycle(CycleVisitor& visitor) {
+            for (const auto& entry : entries) {
+                trace_value(entry.first, visitor);
+                trace_value(entry.second, visitor);
+            }
+            for (const auto& entry : index) {
+                trace_value(entry.first, visitor);
+            }
+        }
     };
-    std::shared_ptr<Impl> impl = std::make_shared<Impl>();
+    Shared<Impl> impl = make_shared_node<Impl>();
     Map() = default;
     int64_t size() const {
         return static_cast<int64_t>(impl->entries.size());
@@ -334,8 +344,16 @@ struct Set {
     struct Impl {
         std::vector<T> entries;
         std::unordered_map<T, size_t, Hash, Eq> index;
+        void trace_cycle(CycleVisitor& visitor) {
+            for (const T& entry : entries) {
+                trace_value(entry, visitor);
+            }
+            for (const auto& entry : index) {
+                trace_value(entry.first, visitor);
+            }
+        }
     };
-    std::shared_ptr<Impl> impl = std::make_shared<Impl>();
+    Shared<Impl> impl = make_shared_node<Impl>();
     Set() = default;
     int64_t size() const {
         return static_cast<int64_t>(impl->entries.size());
@@ -370,6 +388,30 @@ struct Set {
         return Array<T>(impl->entries);
     }
 };
+
+// Cycle traces: an array node traces its elements; a map or
+// set node traces its entries and its index keys, because the
+// index holds a second copy of each key and the trace must
+// count every internal reference exactly once.
+template <typename T>
+void trace_value(const Array<T>& array, CycleVisitor& visitor) {
+    visitor.visit(array.items);
+}
+template <typename T>
+void trace_value(const std::vector<T>& values,
+                 CycleVisitor& visitor) {
+    for (const T& value : values) trace_value(value, visitor);
+}
+template <typename K, typename V, typename Hash, typename Eq>
+void trace_value(const Map<K, V, Hash, Eq>& map,
+                 CycleVisitor& visitor) {
+    visitor.visit(map.impl);
+}
+template <typename T, typename Hash, typename Eq>
+void trace_value(const Set<T, Hash, Eq>& set,
+                 CycleVisitor& visitor) {
+    visitor.visit(set.impl);
+}
 
 // ----------------------------------------------------------------
 // Strict whole-string parsing for string parse methods. Surrounding

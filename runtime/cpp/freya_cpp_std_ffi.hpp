@@ -468,10 +468,13 @@ struct Callback {
         bool released = false;
         int slot = -1;
         std::function<void()> on_release;
+        void trace_cycle(CycleVisitor& visitor) {
+            trace_value(fn, visitor);
+        }
     };
-    std::shared_ptr<State> state;
+    Shared<State> state;
     Callback() = default;
-    explicit Callback(std::shared_ptr<State> s)
+    explicit Callback(Shared<State> s)
         : state(std::move(s)) {}
     void* ptr(Span span) const {
         if (state == nullptr || state->released) {
@@ -483,6 +486,12 @@ struct Callback {
         return state == nullptr || state->released;
     }
 };
+
+template <typename Fn>
+void trace_value(const Callback<Fn>& callback,
+                 CycleVisitor& visitor) {
+    visitor.visit(callback.state);
+}
 
 
 } // namespace frt

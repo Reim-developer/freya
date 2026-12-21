@@ -160,7 +160,7 @@ void cpp_emit_callback_bridges(Codegen *gen) {
         }
         cpp_block_end(gen);
         cpp_block_end(gen);
-        cpp_line(gen, "static inline std::array<std::shared_ptr<"
+        cpp_line(gen, "static inline std::array<frt::Shared<"
                       "frt::Callback<Fn>::State>, 32> slots;");
         cpp_line(gen, "static inline std::mutex mutex;");
         cpp_line(gen, "template <int Slot>");
@@ -197,7 +197,7 @@ void cpp_emit_callback_bridges(Codegen *gen) {
         cpp_line(gen, "std::lock_guard<std::mutex> lock(mutex);");
         cpp_block_begin(gen, "for (int slot = 0; slot < 32; slot++) {");
         cpp_block_begin(gen, "if (slots[slot] == nullptr) {");
-        cpp_line(gen, "auto state = std::make_shared<"
+        cpp_line(gen, "auto state = frt::make_shared_node<"
                       "frt::Callback<Fn>::State>();");
         cpp_line(gen, "state->fn = std::move(fn);");
         cpp_line(gen, "state->pointer = table[slot];");
