@@ -113,8 +113,13 @@ cc_library(
     includes = ["src/headers"],
     # ARGTYPE 3 disables the argument-check macros, whose
     # noreturn declaration ARM GCC warns about under our
-    # -Werror policy in every file including tomcrypt.h.
-    defines = ["ARGTYPE=3"],
+    # -Werror policy in every file including tomcrypt.h;
+    # LTC_NO_PROTOTYPES drops its malloc-family prototypes,
+    # whose dll linkage MSVC rejects under /WX.
+    defines = [
+        "ARGTYPE=3",
+        "LTC_NO_PROTOTYPES",
+    ],
     linkstatic = True,
 )
 """,
