@@ -132,8 +132,18 @@ proxy, so the credential cannot leak to an intermediary.
   receiving, and `total_timeout_ms` bounds the whole request
   including redirects and proxy negotiation; 0 selects the
   30 second default for connect and read and disables the
-  total deadline. A timeout is `Err` naming which deadline
-  fired. Values are capped at 600000 milliseconds.
+  total deadline. Name resolution shares the connect budget:
+  resolving the target, the proxy, or a `socks5://` target
+  locally starts that connection's budget, the connect wait
+  gets whatever remains, and the total deadline caps
+  resolution when it expires first. The read timeout never
+  bounds resolution. A timeout is `Err` naming which
+  deadline fired: `dns resolution timeout exceeded` when the
+  connect budget expires during resolution, `connect timeout
+  exceeded` while connecting, `read timeout exceeded` on
+  inactivity, and `total timeout exceeded` at the total
+  deadline in any phase. Values are capped at 600000
+  milliseconds.
 - A peer that aborts mid-handshake or mid-response is `Err`,
   never a process exit.
 - Content encoding is explicit: `accept_encoding` lists the

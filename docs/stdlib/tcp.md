@@ -12,7 +12,7 @@ import "std/tcp" as tcp
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `tcp.TcpStream::connect(host, port)` | `Result<tcp.TcpStream, string>` | Connects to `host:port`. |
+| `tcp.TcpStream::connect(host, port)` | `Result<tcp.TcpStream, string>` | Connects to `host:port`. Name resolution and connection establishment together are bounded by 30 seconds. |
 | `stream.read(max)` | `Result<string, string>` | Up to `max` bytes; empty at end of stream. |
 | `stream.write(text)` | `Result<int, string>` | Bytes sent. |
 | `stream.close()` | `void` | Closes the socket; closing twice is a no-op. |
