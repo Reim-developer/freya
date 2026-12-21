@@ -32,20 +32,10 @@ static void print_constant(const FreyaValue *value, FILE *out) {
         size_t i;
         fputc('"', out);
         for (i = 0; i < value->string->length; i++) {
-            unsigned char c = (unsigned char)value->string->data[i];
-            if (c == '"' || c == '\\') {
-                fprintf(out, "\\%c", c);
-            } else if (c == '\n') {
-                fputs("\\n", out);
-            } else if (c == '\t') {
-                fputs("\\t", out);
-            } else if (c == '\r') {
-                fputs("\\r", out);
-            } else if (c < 0x20 || c == 0x7F) {
-                fprintf(out, "\\x%02x", c);
-            } else {
-                fputc(c, out);
-            }
+            char escaped[5];
+            size_t count = freya_escape_byte(
+                (unsigned char)value->string->data[i], 0, escaped);
+            fwrite(escaped, 1, count, out);
         }
         fputc('"', out);
         break;

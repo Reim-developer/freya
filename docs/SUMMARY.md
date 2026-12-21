@@ -70,4 +70,5 @@
 - [Native testing](advanced/testing.md)
 - [Bytecode reference](advanced/bytecode.md)
 - [Baseline JIT](advanced/jit.md)
+- [C++ code generation](advanced/cpp-codegen.md)
 - [Benchmarks](advanced/benchmarks.md)

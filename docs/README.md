@@ -3,11 +3,12 @@
 Freya is a statically typed programming language implemented in C.
 Programs are type-checked as a whole before anything runs, compile
 to bytecode for a stack-based virtual machine, and compile further
-to native code with a baseline JIT on supported platforms. This
+to native code with a baseline JIT on supported platforms, and
+can be translated to self-contained C++20 source. This
 documentation has four parts, in the order most readers need them:
 a guide that teaches the language, a reference that states the
 exact rules, a standard library reference, and advanced chapters on
-testing, bytecode, and the JIT.
+testing, bytecode, the JIT, benchmarks, and C++ code generation.
 
 Every Freya example in this documentation is extracted and run or
 checked by the test suite (`bazel test //:docs_examples`), so the output
@@ -88,13 +89,18 @@ The exact rules, chapter by chapter.
 ## Command line and advanced
 
 - [Command line reference](cli.md) - `run`, `check`, `disasm`,
-  `test`, flags, and exit codes.
+  `build`, `test`, flags, and exit codes.
 - [Native testing](advanced/testing.md) - discovery, test blocks,
   assertions, setup and teardown, and exit status.
 - [Bytecode reference](advanced/bytecode.md) - the machine model
   and instruction set.
 - [Baseline JIT](advanced/jit.md) - platform matrix, the scalar and
   general paths, ownership, and optimization.
+- [Benchmarks](advanced/benchmarks.md) - workloads, runner, and
+  methodology.
+- [C++ code generation](advanced/cpp-codegen.md) - the
+  `freya build --target cpp` target, supported subset, and memory
+  model.
 
 ---
 

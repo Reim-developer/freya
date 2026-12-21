@@ -192,6 +192,18 @@ typedef struct {
 
 FreyaInternStats freya_arena_intern_stats(const FreyaArena *arena);
 
+/* Escapes one byte for a double-quoted string literal, writing
+   into out (at least 5 bytes) and returning the byte count.
+   Quote, backslash, and the whitespace controls use their
+   named escapes; other control bytes use \xNN. Printable
+   bytes pass through, and bytes at or above 0x80 pass through
+   unless ascii_only is set, in which case they use \xNN so
+   the literal is plain ASCII. This is the one escape table
+   every literal writer (disassembler, assertion display, C++
+   code generation) shares. */
+size_t freya_escape_byte(unsigned char byte, int ascii_only,
+                         char out[5]);
+
 /* Growable vector backed by the arena. Growth allocates a fresh buffer and
    abandons the old one to the arena, which keeps ownership trivial. */
 typedef struct {
