@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Generated C++ programs reaching `std/crypto` hashes,
+  `std/tcp`, or `std/https` are self-contained with respect to
+  the support bundle: `freya build --target cpp` writes the
+  bundled support archive beside the generated file, and the
+  generated header names the one compile command linking that
+  sibling archive and platform libraries only. No distribution
+  library path is located or linked, and programs reaching
+  none of those primitives get no archive. The embedding API
+  reports the same need through `freya_embed_generate_cpp_ex`
+  and returns the archive bytes through
+  `freya_embed_cpp_support_bundle_copy`.
+
 - The C++ target collects reference cycles through suspended
   coroutine and generator frames while they are suspended,
   and cycle collection runs while threads are active instead

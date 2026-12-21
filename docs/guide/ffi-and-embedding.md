@@ -358,6 +358,8 @@ supported API. The surface is:
 | `freya_embed_run_main` | Run `main()` when declared. |
 | `freya_embed_eval` | Evaluate one expression against the loaded program. |
 | `freya_embed_generate_cpp` | Generate C++20 from source, with reachable registered natives in generated form. |
+| `freya_embed_generate_cpp_ex` | Generate C++20 and report whether the program reaches the support primitives. |
+| `freya_embed_cpp_support_bundle_filename` / `freya_embed_cpp_support_bundle_length` / `freya_embed_cpp_support_bundle_copy` | Name, length, and bytes of the bundled support archive to write beside a generated file that reaches `std/crypto` hashes, `std/tcp`, or `std/https`. |
 | `freya_cpp_register_host` | Register a host callback by name in a generated program; implemented by the generated file. |
 | `freya_embed_last_error` | Message for the most recent error. |
 | `freya_embed_version` | Library version string. |

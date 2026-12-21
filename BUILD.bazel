@@ -816,11 +816,13 @@ pkg_files(
     prefix = "bin",
 )
 
-# The bundled support archive ships beside the libraries in
-# lib/; see freya_cpp_support_bundle above.
+# The bundled support archive does not ship in lib/: it is
+# embedded in the compiler library and written beside each
+# generated file that needs it, so no distribution library
+# path is part of compiling a generated program.
 pkg_files(
     name = "dist_lib",
-    srcs = DIST_LIBRARIES + [":freya_cpp_support_bundle_dist"],
+    srcs = DIST_LIBRARIES,
     prefix = "lib",
 )
 

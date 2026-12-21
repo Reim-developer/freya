@@ -9,12 +9,13 @@ static void walk_stmt(Codegen *gen, FreyaIrStmt *stmt);
 static void walk_block(Codegen *gen, FreyaVec *body);
 void cpp_mark_function(Codegen *gen, int index);
 
-/* Primitives whose generated code calls the support library
-   (libfreya_cpp_support): crypto hashes, TCP sockets, and
+/* Primitives whose generated code calls the support engine
+   in the bundled archive: crypto hashes, TCP sockets, and
    HTTP/HTTPS requests. Reaching one embeds the net runtime
-   template and adds the explicit link line to the generated
-   header; crypto.random_bytes stays in the embedded runtime
-   and needs no link. */
+   template, reports the archive need, and adds the explicit
+   sibling-archive compile command to the generated header;
+   crypto.random_bytes stays in the embedded runtime and
+   needs no archive. */
 static int std_needs_net_support(FreyaStdFn id) {
     switch (id) {
     case FREYA_STD_CRYPTO_SHA256:
