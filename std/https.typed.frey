@@ -35,25 +35,25 @@ pub const DEFAULT_MAX_REDIRECTS: int = 10
 // (or the file named by SSL_CERT_FILE when set). Redirects
 // are not followed.
 pub function get(url: string) -> Result<string, string>:
-	return builtin::https_get(url)
+	return https::get(url)
 end
 
 // GET an https:// URL, verified against an explicit CA bundle
 // in PEM form, for private PKI and local test servers.
 // Redirects are not followed.
 pub function get_ca(url: string, ca_pem: string) -> Result<string, string>:
-	return builtin::https_get_ca(url, ca_pem)
+	return https::get_ca(url, ca_pem)
 end
 
 // Async form of get: the fetch runs off the event loop and the
 // future completes with the same Result.
 pub async function get_async(url: string) -> Future<Result<string, string>>:
-	return await builtin::async_https_get(url)
+	return await https::get_async(url)
 end
 
 // Async form of get_ca.
 pub async function get_ca_async(url: string, ca_pem: string) -> Future<Result<string, string>>:
-	return await builtin::async_https_get_ca(url, ca_pem)
+	return await https::get_ca_async(url, ca_pem)
 end
 
 // GET an http:// or https:// URL, verified against the system
@@ -61,7 +61,7 @@ end
 // connection is always direct. Prefer get when the URL must be
 // https: this form accepts plain http by design.
 pub function get_any_scheme(url: string) -> Result<string, string>:
-	return builtin::http_get(url)
+	return https::get_any_scheme(url)
 end
 
 // One HTTP or HTTPS request with explicit redirect and proxy
@@ -109,7 +109,7 @@ pub function request(method: string, url: string, headers: string[], body: strin
 	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
 	use_cookie_jar: bool = false, cookie_jar: string[] = [],
 	allow_ntlm_proxy_auth: bool = false) -> Result<string, string>:
-	return builtin::http_request(method, url, headers, body, max_redirects, allow_https_downgrade,
+	return https::request(method, url, headers, body, max_redirects, allow_https_downgrade,
 		ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms,
 		read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem,
 		client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth)
@@ -126,7 +126,7 @@ pub async function request_async(method: string, url: string, headers: string[],
 	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
 	use_cookie_jar: bool = false, cookie_jar: string[] = [],
 	allow_ntlm_proxy_auth: bool = false) -> Future<Result<string, string>>:
-	return await builtin::async_http_request(method, url, headers, body, max_redirects,
+	return await https::request_async(method, url, headers, body, max_redirects,
 		allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy,
 		connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding,
 		client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth)
@@ -198,7 +198,7 @@ pub function request_full(method: string, url: string, headers: string[], body: 
 	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
 	use_cookie_jar: bool = false, cookie_jar: string[] = [],
 	allow_ntlm_proxy_auth: bool = false) -> Result<HttpResponse, string>:
-	match builtin::http_request_full(method, url, headers, body, max_redirects, allow_https_downgrade,
+	match https::request_full(method, url, headers, body, max_redirects, allow_https_downgrade,
 		ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms,
 		read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem,
 		client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth):
@@ -223,7 +223,7 @@ pub async function request_full_async(method: string, url: string, headers: stri
 	"gzip, deflate, br", client_cert_pem: string = "", client_key_pem: string = "",
 	use_cookie_jar: bool = false, cookie_jar: string[] =
 	[], allow_ntlm_proxy_auth: bool = false) -> Future<Result<HttpResponse, string>>:
-	match await builtin::async_http_request_full(method, url, headers, body, max_redirects,
+	match await https::request_full_async(method, url, headers, body, max_redirects,
 		allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy,
 		connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding,
 		client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth):
@@ -377,12 +377,12 @@ impl Session:
 	function post_json(var self: Session, url: string, value: JsonValue, headers: string[] =
 		[]) -> Result<HttpResponse, string>:
 		return self.request("POST", url, headers: with_json_content_type(headers),
-			body: builtin::json_stringify(value))
+			body: json::stringify(value))
 	end
 	function put_json(var self: Session, url: string, value: JsonValue, headers: string[] =
 		[]) -> Result<HttpResponse, string>:
 		return self.request("PUT", url, headers: with_json_content_type(headers),
-			body: builtin::json_stringify(value))
+			body: json::stringify(value))
 	end
 end
 
@@ -401,7 +401,7 @@ end
 // Parse a response body as JSON. A body that is not JSON is
 // Err with the parser message.
 pub function response_json(response: HttpResponse) -> Result<JsonValue, string>:
-	return builtin::json_parse(response.body)
+	return json::parse(response.body)
 end
 
 // Whether the status is 2xx, the requests-style success

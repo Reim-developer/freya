@@ -499,15 +499,16 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                              FreyaType *expected) {
     const char *name = expr->left->text;
     size_t i;
-    if (expr->module_alias != NULL &&
-        strcmp(expr->module_alias, "builtin") == 0) {
+    if (expr->module_alias != NULL) {
+        /* A qualified call the loader could not resolve to an
+           import or a local type: an owner::primitive call
+           inside a standard library module, or a spelling the
+           primitive table diagnoses with guidance. */
         return freya_checker_check_std_call(checker, expr, expected);
     }
-    if (expr->module_alias == NULL &&
-        freya_checker_is_plain_builtin(name) &&
+    if (freya_checker_is_plain_builtin(name) &&
         freya_checker_lookup_symbol(checker, name) == NULL &&
         freya_checker_find_function(checker, name) == NULL) {
-        expr->module_alias = "builtin";
         return freya_checker_check_std_call(checker, expr, expected);
     }
     if (expr->left->kind != FREYA_EXPR_NAME ||
@@ -563,15 +564,6 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             }
         }
         return callee->return_type;
-    }
-    if (expr->module_alias != NULL) {
-        freya_checker_diag(checker, expr->span, "unknown module '%s'",
-             expr->module_alias);
-        for (i = 0; i < expr->args.count; i++) {
-            freya_checker_check_expr(checker,
-                       *(FreyaExpr **)freya_vec_get(&expr->args, i), NULL);
-        }
-        return freya_checker_error_type(checker, expr->span);
     }
     if (freya_checker_is_builtin_name(name) && expr->type_args.count > 0) {
         freya_checker_diag(checker, expr->span, "builtin '%s' is not generic", name);

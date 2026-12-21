@@ -7,19 +7,19 @@
 // never a runtime error; invalid UTF-8 content is
 // Err("path: invalid UTF-8"). Files over 64 MiB are Err.
 pub function read(path: string) -> Result<string, string>:
-	return builtin::read_file(path)
+	return fs::read_file(path)
 end
 
 // Like read, then CRLF and CR line endings are normalized to LF.
 // The only newline translation on read, explicit in the name.
 pub function read_text(path: string) -> Result<string, string>:
-	return builtin::read_text_file(path)
+	return fs::read_text_file(path)
 end
 
 // Creates or truncates and writes the exact string bytes; Ok is
 // bytes written. Failure is Err as in read.
 pub function write(path: string, content: string) -> Result<int, string>:
-	return builtin::write_file(path, content)
+	return fs::write_file(path, content)
 end
 
 // Like write, but LF line endings are written as CRLF, the
@@ -27,37 +27,37 @@ end
 // stays one CRLF and a lone CR is written as data. Ok is the
 // byte count on disk, after translation.
 pub function write_text(path: string, content: string) -> Result<int, string>:
-	return builtin::write_text_file(path, content)
+	return fs::write_text_file(path, content)
 end
 
 // Whether the path exists.
 pub function exists(path: string) -> bool:
-	return builtin::fs_exists(path)
+	return fs::exists(path)
 end
 
 // Removes a file or empty directory.
 pub function remove(path: string) -> Result<int, string>:
-	return builtin::fs_remove(path)
+	return fs::remove(path)
 end
 
 // Creates one directory. The parent must already exist.
 pub function mkdir(path: string) -> Result<int, string>:
-	return builtin::fs_mkdir(path)
+	return fs::mkdir(path)
 end
 
 // Entry names in a directory, excluding dot entries.
 pub function read_dir(path: string) -> Result<string[], string>:
-	return builtin::fs_read_dir(path)
+	return fs::read_dir(path)
 end
 
 // Async read: the read runs off the event loop and the future
 // completes with the same Result as read.
 pub async function read_async(path: string) -> Future<Result<string, string>>:
-	return await builtin::async_read_file(path)
+	return await fs::read_async(path)
 end
 
 // Async write: the write runs off the event loop and the future
 // completes with the same Result as write.
 pub async function write_async(path: string, content: string) -> Future<Result<int, string>>:
-	return await builtin::async_write_file(path, content)
+	return await fs::write_async(path, content)
 end

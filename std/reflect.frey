@@ -116,14 +116,14 @@ end
 
 // Every registry name, in deterministic declaration order.
 pub function type_names() -> string[]:
-	return builtin::reflect_type_names()
+	return reflect::type_names()
 end
 
 // Registry entry for a declared type, by exact registry name
 // ("Point", "mod.Box", "Box<int>") or by a unique unqualified
 // name. Unknown or ambiguous names return None.
 pub function type_info(name: string) -> Option<TypeInfo>:
-	let raw: JsonValue = builtin::reflect_type_info(name)
+	let raw: JsonValue = reflect::type_info(name)
 	match raw:
 		JsonValue::Null:
 			return None
@@ -220,14 +220,14 @@ end
 // Declared type name of a value. A dyn value reports its concrete
 // type; a generic instantiation reports "Box<int>".
 pub function type_name<T>(value: T) -> string:
-	return builtin::reflect_type_name(value)
+	return reflect::type_name(value)
 end
 
 // Public field of a struct or class value by name, as JsonValue.
 // Private class fields, unknown fields, dyn values, and
 // non-struct values are Err values, never crashes.
 pub function get_field<T>(value: T, name: string) -> Result<JsonValue, string>:
-	return builtin::reflect_get_field(value, name)
+	return reflect::get_field(value, name)
 end
 
 // Trait method of a dyn value by name, with JsonValue arguments
@@ -235,7 +235,7 @@ end
 // back into the dyn value. Unknown methods and argument shape
 // mismatches are Err values.
 pub function call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>:
-	return builtin::reflect_call_dyn(value, name, args)
+	return reflect::call_dyn(value, name, args)
 end
 
 // Serialize a value to JsonValue by reflection. Struct and class
@@ -245,7 +245,7 @@ end
 // Map<string, V> becomes an object. Function, iterator, and
 // cyclic values are Err values.
 pub function to_json<T>(value: T) -> Result<JsonValue, string>:
-	return builtin::reflect_to_json(value)
+	return reflect::to_json(value)
 end
 
 // Deserialize a JsonValue into T by reflection, the inverse of
@@ -253,5 +253,5 @@ end
 // and neither can dyn, function, or iterator types; shape
 // mismatches are Err values naming the expected form.
 pub function from_json<T>(value: JsonValue) -> Result<T, string>:
-	return builtin::reflect_from_json<T>(value)
+	return reflect::from_json<T>(value)
 end

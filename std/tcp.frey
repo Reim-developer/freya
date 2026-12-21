@@ -13,7 +13,7 @@ pub class TcpStream:
 	// Connects to host:port. Failure is Err, never a runtime
 	// error.
 	pub static function connect(host: string, port: int) -> Result<TcpStream, string>:
-		match builtin::tcp_connect(host, port):
+		match tcp::connect(host, port):
 			Ok(handle):
 				return Ok(TcpStream::new(handle))
 			end
@@ -24,15 +24,15 @@ pub class TcpStream:
 	end
 	// Up to max bytes; empty at end of stream.
 	pub function read(self: Self, max: int) -> Result<string, string>:
-		return builtin::tcp_read(self.handle, max)
+		return tcp::read(self.handle, max)
 	end
 	// Bytes sent.
 	pub function write(self: Self, text: string) -> Result<int, string>:
-		return builtin::tcp_write(self.handle, text)
+		return tcp::write(self.handle, text)
 	end
 	// Closes the socket; closing twice is a no-op.
 	pub function close(self: Self) -> void:
-		builtin::tcp_close(self.handle)
+		tcp::close(self.handle)
 	end
 end
 
@@ -43,7 +43,7 @@ pub class TcpListener:
 	pub init(handle: int)
 	// Listens on port on all interfaces.
 	pub static function bind(port: int) -> Result<TcpListener, string>:
-		match builtin::tcp_listen(port):
+		match tcp::listen(port):
 			Ok(handle):
 				return Ok(TcpListener::new(handle))
 			end
@@ -54,7 +54,7 @@ pub class TcpListener:
 	end
 	// The next connection; blocks until one arrives.
 	pub function accept(self: Self) -> Result<TcpStream, string>:
-		match builtin::tcp_accept(self.handle):
+		match tcp::accept(self.handle):
 			Ok(handle):
 				return Ok(TcpStream::new(handle))
 			end
@@ -65,6 +65,6 @@ pub class TcpListener:
 	end
 	// Closes the listener; closing twice is a no-op.
 	pub function close(self: Self) -> void:
-		builtin::tcp_close(self.handle)
+		tcp::close(self.handle)
 	end
 end
