@@ -58,6 +58,8 @@ void test_regression_052_ntlm_proxy_auth(void);
 void test_regression_050_jit_fused_error_depth(void);
 void test_regression_051_dns_resolution_timeout(void);
 void test_regression_053_map_index_assignment(void);
+void test_regression_054_cpp_codegen_net_support(void);
+void test_regression_055_http_version_embedded_nul(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -116,5 +118,7 @@ int main(void) {
     RUN_TEST(test_regression_050_jit_fused_error_depth);
     RUN_TEST(test_regression_051_dns_resolution_timeout);
     RUN_TEST(test_regression_053_map_index_assignment);
+    RUN_TEST(test_regression_054_cpp_codegen_net_support);
+    RUN_TEST(test_regression_055_http_version_embedded_nul);
     return UNITY_END();
 }

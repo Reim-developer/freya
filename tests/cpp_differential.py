@@ -4,24 +4,34 @@
 Each corpus program runs twice: through the VM (`freya run
 --no-jit`) and as a native binary compiled from the C++20 source
 that `freya build --target cpp` emits. Stdout, stderr, and exit
-status must match exactly. Unsupported constructs must fail at
-build time with a diagnostic naming the construct.
+status must match exactly. Programs that reach std/crypto,
+std/tcp, or std/https link the bundled support archive passed
+as the third argument, exactly as the generated header states;
+every other program must not mention it. Local TCP, HTTP, and
+HTTPS servers on 127.0.0.1 serve the networking corpus, so no
+external network is touched.
 
 A system C++ compiler is required; when none is found the test
 fails loudly instead of silently losing coverage. CXX is honored
 first, then a compiler derived from CC, then c++/g++/clang++/cl.
 """
 
+import gzip
 import os
 import platform
 import shutil
+import socket
+import ssl
 import subprocess
 import sys
 import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 FREYA = str(Path(sys.argv[1]).resolve())
 EXAMPLES = Path(sys.argv[2]).resolve()
+SUPPORT_BUNDLE = str(Path(sys.argv[3]).resolve())
 failures = []
 checks = 0
 
@@ -95,18 +105,27 @@ if not COMPILER:
     sys.exit(1)
 
 
-def compile_cpp(source_path, binary_path, optimize):
+def compile_cpp(source_path, binary_path, optimize,
+                link_support=False, extra=()):
     if KIND == "msvc":
         args = COMPILER + ["/nologo", "/std:c++20", "/EHsc",
                            "/O2" if optimize else "/Od",
                            f"/Fe:{binary_path}", str(source_path)]
+        if link_support:
+            args += [SUPPORT_BUNDLE, "ws2_32.lib", "crypt32.lib",
+                     "bcrypt.lib"]
     else:
         args = COMPILER + ["-std=c++20",
                            "-O2" if optimize else "-O0",
-                           "-Wall", "-Wextra",
-                           str(source_path), "-o", str(binary_path),
-                           "-pthread"] + \
-            ([] if platform.system() == "Windows" else ["-ldl"])
+                           "-Wall", "-Wextra", *extra,
+                           str(source_path), "-o", str(binary_path)]
+        if link_support:
+            args.append(SUPPORT_BUNDLE)
+        args.append("-pthread")
+        if platform.system() != "Windows":
+            args.append("-ldl")
+        elif link_support:
+            args += ["-lws2_32", "-lcrypt32", "-lbcrypt"]
     return subprocess.run(args, capture_output=True, timeout=300)
 
 
@@ -116,7 +135,8 @@ def run_native(binary, args, stdin, env):
 
 
 def differential(name, source, args=(), stdin=b"", env_extra=None,
-                 optimize=False):
+                 optimize=False, link_support=False,
+                 before_run=None):
     """source is Freya text, or a Path to an existing program."""
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
@@ -132,6 +152,8 @@ def differential(name, source, args=(), stdin=b"", env_extra=None,
         env = dict(os.environ)
         if env_extra:
             env.update(env_extra)
+        if before_run is not None:
+            before_run()
         vm = subprocess.run(
             [FREYA, "run", "--no-jit", entry, *args],
             input=stdin, capture_output=True, timeout=30,
@@ -148,14 +170,32 @@ def differential(name, source, args=(), stdin=b"", env_extra=None,
               build.stderr.decode(errors="replace"))
         if build.returncode != 0:
             return
+        # The explicit link story: net programs name the bundle
+        # and embed the net template; other programs do neither.
+        generated_text = generated.read_text(encoding="utf-8",
+                                             errors="replace")
+        if link_support:
+            check(name + " link-story",
+                  "freya_cpp_support_bundle" in generated_text
+                  and "runtime template: freya_cpp_net.hpp"
+                  in generated_text,
+                  "generated header does not name the bundle")
+        else:
+            check(name + " link-story",
+                  "freya_cpp_support_bundle" not in generated_text
+                  and "freya_cpp_net.hpp" not in generated_text,
+                  "non-net program mentions the support bundle")
         binary = work / ("program.exe" if KIND == "msvc"
                          else "program")
-        compiled = compile_cpp(generated, binary, optimize)
+        compiled = compile_cpp(generated, binary, optimize,
+                               link_support=link_support)
         check(name + " cxx", compiled.returncode == 0,
               (compiled.stdout + compiled.stderr).decode(
                errors="replace")[:2000])
         if compiled.returncode != 0:
             return
+        if before_run is not None:
+            before_run()
         native = run_native(binary, args, stdin, env)
         check(name + " match",
               native.stdout == vm.stdout
@@ -694,21 +734,491 @@ for name in ["core.frey", "collections.frey", "traits.frey",
              "generators.frey"]:
     differential("example-" + name, EXAMPLES / name)
 
-unsupported("unsupported-crypto", """
+# ----------------------------------------------------------------
+# Crypto, TCP, HTTP/HTTPS, and cycle corpus. The servers are
+# local and deterministic: responses carry no dates or ports in
+# anything the programs print.
+# ----------------------------------------------------------------
+
+# Test-only certificates, the same CA and localhost server cert
+# tests/test_https.c uses; the private key protects nothing.
+TEST_CA_PEM = '-----BEGIN CERTIFICATE-----\nMIIDETCCAfmgAwIBAgIURY5l6GW7xE8/Xn/HZB/X8J5xYAUwDQYJKoZIhvcNAQEL\nBQAwGDEWMBQGA1UEAwwNRnJleWEgVGVzdCBDQTAeFw0yNjEyMjAwNTUwMDBaFw0z\nNjEyMTcwNTUwMDBaMBgxFjAUBgNVBAMMDUZyZXlhIFRlc3QgQ0EwggEiMA0GCSqG\nSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCOKdP13iIJrR/7IqKy3tGG2+srmeHKK/kY\nWMMfyl5TbBhUOEu7Y+VQ95BYbsq5EhuP/+TRdv7F+0TfsYwQt9eTsizSHsmNlfOW\nLma51qgifSvUUPzgV6YxAK6k4JfZnsXdCZWYqCmWTKVASRygao9/2RmyOwVPDPrf\nCoAJPWPk2M2J1lOCWurNwNDbr8b8DYF/9cVpFXvKvreJAJQFfz7HNLsFr01ga20K\nNxUPN9HPtWGYT2iu/IP5pyLJ0CXj2g1TzqRBmcBH1pzVFi9ARnsCGBL7ypVo2/bH\ngsScsH+/NMl4OMUmzWfKrwThHuEk9iVXuXtb7H9nZSa3lo+soa0xAgMBAAGjUzBR\nMB0GA1UdDgQWBBSEkRlAytVbVQj//h8TjGHlz7683TAfBgNVHSMEGDAWgBSEkRlA\nytVbVQj//h8TjGHlz7683TAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUA\nA4IBAQB+emjrF1/w3fkOutRTvehVzLw4Sn+qq1HvKZzAvmZGTmeu6gR9oBwjjPhD\nga0+HY4+2SxCppguuKxdGFC5Vb2EI6TTBWYJZje6/Ee/dLMYj+FpbW8cu7cWbcR1\n/lmL92clKPYiLSJpkLgUDqzkm//XlVI2BZ2KGFdVeRhp7BIBJzMo5O2A9jTDv5Sn\nLfkYB47b6H2G5iF7mUmhpEXXy+av+MGwz3QAE0fUBruFJZFAg4c9gYDzJj4/nTVl\nz9vG1bjeexYVFhCXhOUmu7t05B6zf8Rl1uy7Ru26LK88DtT9J2QvD39/bPDjVnWo\nt9MNZlikoe/8xqYPGhosjqfILFY8\n-----END CERTIFICATE-----\n'
+TEST_OTHER_CA_PEM = '-----BEGIN CERTIFICATE-----\nMIIDBzCCAe+gAwIBAgIUQ0jC6I6L23tRqg7yA1n7oN18G+wwDQYJKoZIhvcNAQEL\nBQAwEzERMA8GA1UEAwwIT3RoZXIgQ0EwHhcNMjYxMjIwMDU1MDAxWhcNMzYxMjE3\nMDU1MDAxWjATMREwDwYDVQQDDAhPdGhlciBDQTCCASIwDQYJKoZIhvcNAQEBBQAD\nggEPADCCAQoCggEBALmJhGurDYZI4w2aZ5oVsbprk/AshwY+yb8mgWJWo4ifUPJY\nOq+iSA9RnME88cao4tlUvip2WgZ2QB+19YBmXQrvoFNH4RVsY15lx1fi6Xm6UChh\nd4BusNMXbBnx7tEUYRpVTjQCTGufzy9nw33b9Q1O1AdScJy80GbLilPcfxU7xhHa\ng2zqScHD8lu/oMqIpgcbTSlTF7wDkEJ7Q1roNxsWsFCoK5PVuoXUGjmIXgt7t2qT\nEgpUYUmKk2A1WAAHJlT9Gx5896bear45+NX6npb9mBwR8dLpzSkbJLDGW+haFqM1\nKbd32mUkeBrvD19/sFbUeard9GzyIzGps93RD9kCAwEAAaNTMFEwHQYDVR0OBBYE\nFLJSzP5fH6DbN/ebtjWQVWVtJzb8MB8GA1UdIwQYMBaAFLJSzP5fH6DbN/ebtjWQ\nVWVtJzb8MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAHA8majc\n4RF0jOsYAPuKtJkNWS2hMc8tdLibeI3k/8Q0MqM0BmO+Qpel0tvSqWiMAnhsVMHH\nhQM8yXe6r8n2Sf4Eue3M6i381IUCaFZ7s66j8jmdSsceUbL+9XV4exTKTuZgfZa5\nWeuUsHDWXYx3W1xf0nne6kVmRCBuqmAjAbhjGl2huZzgmkBBdKVHvzIRfIpSol39\nDEygrmyhQ92Dm5a2ejaMmzTrP+5HKnTb2GWMAcvrah6uj90mpN4o2sus3xbCsYcL\nDGG5b/OOjBsKZBVTtGoUgLk3i8kivltp3E0cwZsiP5+T8DRsR8ZmnqDk9+Jht8mP\n2GQU80nG1GeTdI0=\n-----END CERTIFICATE-----\n'
+TEST_SERVER_PEM = '-----BEGIN CERTIFICATE-----\nMIIDLTCCAhWgAwIBAgIUH7ZUG9rfvCbUcM+oZh4vtdBe8nswDQYJKoZIhvcNAQEL\nBQAwGDEWMBQGA1UEAwwNRnJleWEgVGVzdCBDQTAeFw0yNjEyMjAwNTUwMDFaFw0z\nNjEyMTcwNTUwMDFaMBQxEjAQBgNVBAMMCWxvY2FsaG9zdDCCASIwDQYJKoZIhvcN\nAQEBBQADggEPADCCAQoCggEBAPtZK0tkUIkCFtmbAGnqZQS98NsOFPvPReul/+m7\nVrBWoxwM4OXdFkexCCkD1SQJWk/opvLPbBiytuEAI9Jnp2fP0bn3S7KNKeYU5N0E\nDhewwq+Fuh4ULBQQbJKeATIIbVlAxMC3HRKgqMdED5EytJOd1r+o80D6OXH0gUsA\nyp3Fqtna11NL5/8rWX54bim3zfWsJ2RkRHrPihn6GE2muvTW9xXOJ5s4mKJSzAul\n2C14Vw6s0KcZ3gmEEG2UheCTYwi/QIivevdfAz7JlATruVeSsZ5pt8yz1npwexwA\nwlecdmKZbVHvfVLKe1bmRJC5E1t7u3gTO5T6/W93QchC2qMCAwEAAaNzMHEwGgYD\nVR0RBBMwEYIJbG9jYWxob3N0hwR/AAABMBMGA1UdJQQMMAoGCCsGAQUFBwMBMB0G\nA1UdDgQWBBS5iftCI6Oms61yZiJ0FSvpIqo88TAfBgNVHSMEGDAWgBSEkRlAytVb\nVQj//h8TjGHlz7683TANBgkqhkiG9w0BAQsFAAOCAQEAduKJsbYvrMY75t5ytaFS\nVKKlZunGp77U63C0KbEoSoVPrVYyW6jlpm1vCGZVLbHooBgBKyBrVIRnY5qj4vb3\nIypZCjudatbOaGEvTQPVBKE64c2bmTWNbuUSYyVsaC4BjiCr/rR/wsoobbchdl1L\n4QFbaQFbPoHtn5q6WX7KO+ESOCwov6JyZEwuZfDNUmwUBNn/aY8PPOtciVx14YLU\nj9uqUfKxkes0VT9+fV7tPfrMpKQ5V/Wr3azQBsxR+86Bbq+68V9r6LS3tbiTnZXv\nEW2qKp0NuQry5KUdymzAtQzZMHDK82ImRVtGJZgOXY0POsusYD9yCQITakoANiKa\nYQ==\n-----END CERTIFICATE-----\n'
+TEST_SERVER_KEY = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQD7WStLZFCJAhbZ\nmwBp6mUEvfDbDhT7z0Xrpf/pu1awVqMcDODl3RZHsQgpA9UkCVpP6Kbyz2wYsrbh\nACPSZ6dnz9G590uyjSnmFOTdBA4XsMKvhboeFCwUEGySngEyCG1ZQMTAtx0SoKjH\nRA+RMrSTnda/qPNA+jlx9IFLAMqdxarZ2tdTS+f/K1l+eG4pt831rCdkZER6z4oZ\n+hhNprr01vcVziebOJiiUswLpdgteFcOrNCnGd4JhBBtlIXgk2MIv0CIr3r3XwM+\nyZQE67lXkrGeabfMs9Z6cHscAMJXnHZimW1R731SyntW5kSQuRNbe7t4EzuU+v1v\nd0HIQtqjAgMBAAECggEAKAokY3YvfiPfD/spLbYxMXgwjjTIEvUJ5mgjRFCblqu2\ngBltGjEGA5Wn/yClK4Bx6pjdP4Dbb3PIvj8Pdc0dVeQ9PKqwXFkwe36Ilsy2kf+O\ng/eBlpkQDIIxSYnyFs5Q3Q78SNbiwrzlJhkpga/aJEnYk9+OIKO70vNoRVJy9H7f\nzwoZWGVuOa8lwYdVgXUEmW+7ZK1y1+6DDybl9PYNb+aiNRqcfrmVw6mEIjy8XnIB\nXQiQSo5KvSklNi4h9/8IArYoD9HiwEvg2LOXU/+UULPZIeZ3uYRdS3OlUH0MR7iY\n/BA//JoppZFkf1jWHUwVHXOTwSDvm4R5gvklPlgAwQKBgQD+tSwNjykYl46cTXzg\nA4BpY2gO2w2d6vP0tN+30Qzwgb/wvoCbAEeyq0yzAYid45lOwtOV/mfl6vhqkn6N\nlHekyn4qv4i6XM0L22Q1yxDxohtbOaGiKca+gyKJ/hYQPgO6xVpy1QsQRb61JISc\nQy3P2nsUsmgj1FKbZTmdrTp4ZwKBgQD8n6I5UyxCk9CKkDIdIwQLWkByRggx5+d5\n/RXvmFu+JCFeuK44nMDsT1E8QgA6mlcXnvoODV1KbOrteU/WA4BgoMabn1HYrdQM\nEeCPq6i/2u4rryOnyEtIns8yu2HZabW/npbDPtmt/Ucpotn4lOU+9FUrqLdu8DoD\nTdqSEhOWZQKBgBQ0rST6OWlhBIgzwXdH79TsdOHQ0Ni5PdcoziKX6+3cbSydADjL\noeRzoGcG9R6JYq0T2ZMplnZv2Hsj2fRDVeZ1xeKARUl7eSy6n82AqXxxvrfS75ac\nt85/Oqs1w+xP7x3O8Cjx66nDzqgyGG8JCUZW77KpoIdPHaqEMjjm+B97AoGBAKdW\nxwraAXOInpdqtQd/7mnmutH3ee41A6xW7XTso7jsDf7ErwNpMpJWaCVWQviOzCol\ncNZmG+n1BBmSRkQpxZw8Y9MqUfkKDHCCVxJUT0/nIeVl+mRl1RihufaNEWAHGhF4\nZ72loGQUZlM6QNDdMI3nI5PsCrY+Au+1XpdryfXRAoGALb3nHYGBFefMkklDi0gm\nTXCdgVG/+Zn+qCF4MLCzyUbtL9aLTrpbEKTAYnye83GCzrBl7RFDu6QJaZs3sJu1\nenakmGtDxMfi+HeD4A20MEYABf0WKDf84Utf7rbI+u/pz8sHPrZUHb7R43BaMrcv\nD/pFHUUQifCAueYIsrVz8vI=\n-----END PRIVATE KEY-----\n'
+
+
+differential("crypto-hashes", r'''
 import "std/crypto" as crypto
 
 function main() -> void:
-	print(crypto.sha256("freya"))
+	print(crypto.sha256("abc"))
+	print(crypto.sha256(""))
+	print(crypto.sha256("héllo, 世界"))
+	print(crypto.sha256("a\0b"))
+	print(crypto.hmac_sha256("key", "abc"))
+	print(crypto.hmac_sha256("", ""))
+	print(crypto.hmac_sha256("k\0y", "a\0b"))
+	print(len(crypto.random_bytes(16)))
 end
-""", "crypto.sha256")
+''', link_support=True)
 
-unsupported("unsupported-https", """
-import "std/https" as https
+# Importing std/crypto without reaching a hash primitive needs
+# no link: random_bytes stays in the embedded runtime.
+differential("crypto-random-only", """
+import "std/crypto" as crypto
 
 function main() -> void:
-	print(https.get("https://example.com").is_ok())
+	print(len(crypto.random_bytes(8)))
 end
-""", "std/https")
+""")
+
+differential("https-validation", """
+import "std/https" as https
+
+function err_text(result: Result<string, string>) -> string:
+	match result:
+		Ok(value):
+			return "ok:" + value
+		end
+		Err(message):
+			return message
+		end
+	end
+end
+
+function main() -> void:
+	print(err_text(https.get("http://127.0.0.1/")))
+	print(https.get("HTTPS://127.0.0.1:1/").is_err())
+	print(err_text(https.get_any_scheme("ftp://127.0.0.1/")))
+	print(err_text(https.request("GET", "http://127.0.0.1/", [],
+		http_version: "3")))
+	print(https.request("GET", "http://127.0.0.1/",
+		["Bad Header"]).is_err())
+	print(https.request("GET", "http://127.0.0.1/", [],
+		ca_pem: "not a pem").is_err())
+end
+""", link_support=True)
+
+differential("https-embedded-nul", r'''
+import "std/https" as https
+
+function err_text(result: Result<string, string>) -> string:
+	match result:
+		Ok(value):
+			return "ok:" + value
+		end
+		Err(message):
+			return message
+		end
+	end
+end
+
+async function probe() -> Future<void>:
+	let upper: Result<string, string> =
+		await https.get_async("HTTPS://127.0.0.1:1/")
+	print(err_text(upper))
+	let nul: Result<string, string> =
+		await https.get_async("https://127.0.0.1:1/\0x")
+	print(nul.is_err())
+end
+
+function main() -> void:
+	print(err_text(https.get("https://127.0.0.1:1/\0x")))
+	print(err_text(https.get_ca("https://127.0.0.1:1/",
+		"ca\0pem")))
+	print(err_text(https.request("GET", "http://127.0.0.1/", [],
+		http_version: "auto\0")))
+	std.block_on(probe())
+end
+''', link_support=True)
+
+differential("tcp-errors", r'''
+import "std/tcp" as tcp
+
+function main() -> void:
+	print(tcp.TcpStream::connect("127.0.0.1", 0).is_err())
+	print(tcp.TcpStream::connect("127.0.0.1", 70000).is_err())
+	print(tcp.TcpStream::connect("bad\0host", 80).is_err())
+	print(tcp.TcpListener::bind(-1).is_err())
+	print(tcp.TcpListener::bind(70000).is_err())
+end
+''', link_support=True)
+
+
+def start_tcp_echo():
+    server = socket.socket()
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    server.bind(("127.0.0.1", 0))
+    server.listen(8)
+
+    def serve():
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return
+            with conn:
+                while True:
+                    data = conn.recv(65536)
+                    if not data:
+                        break
+                    conn.sendall(b"echo:" + data)
+
+    threading.Thread(target=serve, daemon=True).start()
+    return server.getsockname()[1]
+
+
+TCP_PORT = start_tcp_echo()
+
+differential("tcp-echo", """
+import "std/tcp" as tcp
+
+function main() -> void:
+	let port: int = std.args()[0].parse_int().expect("port")
+	var stream: tcp.TcpStream =
+		tcp.TcpStream::connect("127.0.0.1", port).expect("value")
+	print(stream.write("hello").expect("value"))
+	print(stream.read(64).expect("value"))
+	print(stream.write("a\\0b").expect("value"))
+	let reply: string = stream.read(64).expect("value")
+	print(len(reply))
+	stream.close()
+	stream.close()
+	print(stream.read(1).is_err())
+	print(stream.write("x").is_err())
+end
+""", args=(str(TCP_PORT),), link_support=True)
+
+
+def free_port():
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    return port
+
+
+LISTEN_PORT = free_port()
+
+
+def tcp_client_once():
+    def client():
+        for _ in range(200):
+            try:
+                with socket.create_connection(
+                        ("127.0.0.1", LISTEN_PORT), timeout=5) as conn:
+                    conn.sendall(b"ping")
+                    reply = conn.recv(64)
+                    assert reply == b"pong", reply
+                return
+            except OSError:
+                threading.Event().wait(0.05)
+        raise AssertionError("listener never accepted")
+
+    threading.Thread(target=client, daemon=True).start()
+
+
+differential("tcp-listener", """
+import "std/tcp" as tcp
+
+function main() -> void:
+	let port: int = std.args()[0].parse_int().expect("port")
+	var listener: tcp.TcpListener = tcp.TcpListener::bind(port)
+		.expect("value")
+	var stream: tcp.TcpStream = listener.accept().expect("value")
+	print(stream.read(64).expect("value"))
+	print(stream.write("pong").expect("value"))
+	stream.close()
+	listener.close()
+	listener.close()
+	print(listener.accept().is_err())
+end
+""", args=(str(LISTEN_PORT),), link_support=True,
+    before_run=tcp_client_once)
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *ignored):
+        pass
+
+    def _send(self, status, body, extra=()):
+        self.send_response(status)
+        for name, value in extra:
+            self.send_header(name, value)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/hello":
+            self._send(200, b"hello http",
+                       [("X-Freya", "yes")])
+        elif self.path == "/redirect":
+            self._send(302, b"", [("Location", "/hello")])
+        elif self.path == "/gzip":
+            self._send(200, gzip.compress(b"zipped body"),
+                       [("Content-Encoding", "gzip")])
+        elif self.path == "/cookie":
+            self._send(200, b"cookie set",
+                       [("Set-Cookie", "session=abc; Path=/")])
+        else:
+            self._send(404, b"not here")
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length)
+        marker = self.headers.get("X-Marker", "absent")
+        self._send(201, b"posted:" + body + b":" +
+                   marker.encode())
+
+
+def start_http(tls=False):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    if tls:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".pem", delete=False) as cert:
+            cert.write(TEST_SERVER_PEM)
+            cert_path = cert.name
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".pem", delete=False) as key:
+            key.write(TEST_SERVER_KEY)
+            key_path = key.name
+        context.load_cert_chain(cert_path, key_path)
+        server.socket = context.wrap_socket(server.socket,
+                                            server_side=True)
+    threading.Thread(target=server.serve_forever,
+                     daemon=True).start()
+    return server.server_address[1]
+
+
+HTTP_PORT = start_http()
+HTTPS_PORT = start_http(tls=True)
+
+differential("http-local", """
+import "std/https" as https
+
+async function probe(base: string) -> Future<void>:
+	let async_body: Result<string, string> = await https
+		.request_async("GET", base + "/hello", [])
+	print(async_body.expect("value"))
+	let async_full: Result<https.HttpResponse, string> =
+		await https.request_full_async(
+		"GET", base + "/hello", [])
+	print(async_full.expect("value").status)
+end
+
+function main() -> void:
+	let base: string = "http://127.0.0.1:" + std.args()[0]
+	print(https.get_any_scheme(base + "/hello").expect("value"))
+	print(https.get_any_scheme(base + "/missing").expect("value"))
+	print(https.get_follow(base + "/redirect").expect("value"))
+	print(https.get_any_scheme(base + "/redirect").expect("value"))
+	print(https.request("POST", base + "/echo",
+		["X-Marker: present"], body: "payload").expect("value"))
+	print(https.request("GET", base + "/gzip", []).expect("value"))
+	var full: https.HttpResponse = https.request_full(
+		"GET", base + "/hello", []).expect("value")
+	print(full.status)
+	print(full.body)
+	print(full.version)
+	print(https.header(full, "x-freya").unwrap_or("missing"))
+	var session: https.Session = https.session()
+	var first: https.HttpResponse = session.get(base + "/cookie")
+		.expect("value")
+	print(first.body)
+	print(len(session.cookies))
+	std.block_on(probe(base))
+end
+""", args=(str(HTTP_PORT),), link_support=True)
+
+differential("https-local", """
+import "std/https" as https
+
+async function probe(base: string, ca: string) -> Future<void>:
+	let body: Result<string, string> =
+		await https.get_ca_async(base + "/hello", ca)
+	print(body.expect("value"))
+end
+
+function main() -> void:
+	let base: string = "https://localhost:" + std.args()[0]
+	let ca: string = std.args()[1]
+	let other: string = std.args()[2]
+	print(https.get_ca(base + "/hello", ca).expect("value"))
+	print(https.get_ca(base + "/hello", other).is_err())
+	print(https.get(base + "/hello").is_err())
+	var full: https.HttpResponse = https.request_full(
+		"GET", base + "/hello", [], ca_pem: ca).expect("value")
+	print(full.status)
+	print(full.version)
+	print(https.get_follow(base + "/redirect",
+		ca_pem: ca).expect("value"))
+	std.block_on(probe(base, ca))
+end
+""", args=(str(HTTPS_PORT), TEST_CA_PEM, TEST_OTHER_CA_PEM),
+    link_support=True)
+
+# ----------------------------------------------------------------
+# Cycles: the generated collector must reclaim what the VM
+# collects, with identical observable output.
+# ----------------------------------------------------------------
+
+differential("cycle-two-node", """
+struct Node:
+	items: Node[]
+	value: int
+end
+
+function main() -> void:
+	var total: int = 0
+	var i: int = 0
+	while i < 20000:
+		var a: Node[] = [Node { items: [], value: i }]
+		var b: Node[] = [Node { items: a, value: i + 1 }]
+		a[0].items = b
+		total = total + a[0].items[0].value
+		i = i + 1
+	end
+	print(total)
+end
+""")
+
+differential("cycle-map-set", """
+struct Box:
+	held: Map<string, Box>
+	tags: Set<string>
+	value: int
+end
+
+function main() -> void:
+	var total: int = 0
+	var i: int = 0
+	while i < 5000:
+		var a: Box = Box { held: Map<string, Box> {}, tags: Set<string> {},
+			value: i }
+		var b: Box = Box { held: Map<string, Box> {}, tags: Set<string> {},
+			value: i + 2 }
+		a.held.insert("b", b)
+		b.held.insert("a", a)
+		a.tags.add("x")
+		total = total + a.held.get("b").expect("value").value
+		i = i + 1
+	end
+	print(total)
+end
+""")
+
+differential("cycle-closure-cell", """
+function main() -> void:
+	var total: int = 0
+	var i: int = 0
+	while i < 5000:
+		var box: (fn() -> int)[] = []
+		var step: int = i
+		var f: fn() -> int = fn() -> int:
+			return len(box) + step
+		end
+		box.push(f)
+		total = total + box[0]()
+		i = i + 1
+	end
+	print(total)
+end
+""")
+
+differential("cycle-enum-dyn", """
+enum Tree:
+	Leaf(int)
+	Branch(Tree[])
+end
+
+trait Named:
+	function name(self: Self) -> string
+end
+
+struct Holder:
+	held: dyn Named[]
+	value: int
+end
+
+impl Named for Holder:
+	function name(self: Holder) -> string:
+		return "holder"
+	end
+end
+
+function main() -> void:
+	var total: int = 0
+	var i: int = 0
+	while i < 5000:
+		var tree: Tree = Tree::Branch([Tree::Leaf(i)])
+		var holder: Holder = Holder { held: [], value: i }
+		holder.held = [holder]
+		match tree:
+			Tree::Branch(children):
+				total = total + len(children)
+			end
+			Tree::Leaf(value):
+				total = total + value
+			end
+		end
+		total = total + len(holder.held)
+		i = i + 1
+	end
+	print(total)
+end
+""")
+
+# Leak evidence on Linux: the cycle programs under ASan/LSan
+# must exit clean. Other platforms have no leak sanitizer in
+# the documented compiler route, so the check is Linux-only
+# and says so instead of silently passing.
+if platform.system() == "Linux" and KIND == "posix":
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        program = work / "program.frey"
+        program.write_text("""
+struct Node:
+	items: Node[]
+	value: int
+end
+
+function main() -> void:
+	var i: int = 0
+	while i < 20000:
+		var a: Node[] = [Node { items: [], value: i }]
+		var b: Node[] = [Node { items: a, value: i + 1 }]
+		a[0].items = b
+		i = i + 1
+	end
+	print("done")
+end
+""", encoding="utf-8")
+        build = subprocess.run(
+            [FREYA, "build", "--target", "cpp", "program.frey",
+             "-o", "program.cpp"],
+            capture_output=True, timeout=30, cwd=work)
+        check("cycle-leak build", build.returncode == 0,
+              build.stderr.decode(errors="replace"))
+        compiled = compile_cpp(
+            work / "program.cpp", work / "program", True,
+            extra=("-fsanitize=address,leak",))
+        check("cycle-leak cxx", compiled.returncode == 0,
+              (compiled.stdout + compiled.stderr).decode(
+               errors="replace")[:2000])
+        if compiled.returncode == 0:
+            native = run_native(work / "program", (), b"",
+                                dict(os.environ))
+            check("cycle-leak clean",
+                  native.returncode == 0
+                  and native.stdout == b"done\n"
+                  and b"LeakSanitizer" not in native.stderr,
+                  f"rc={native.returncode} "
+                  f"err={native.stderr.decode(errors='replace')[:1000]}")
 
 print(f"{checks} checks, {len(failures)} failures")
 sys.exit(1 if failures else 0)
