@@ -69,6 +69,14 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 
 package(default_visibility = ["//visibility:public"])
 
+config_setting(
+    name = "windows_arm64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:windows",
+    ],
+)
+
 cc_library(
     name = "unity",
     srcs = ["src/unity.c"],
@@ -101,6 +109,14 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 
 package(default_visibility = ["//visibility:public"])
 
+config_setting(
+    name = "windows_arm64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:windows",
+    ],
+)
+
 cc_library(
     name = "libtomcrypt",
     srcs = [
@@ -121,9 +137,9 @@ cc_library(
         "LTC_NO_PROTOTYPES",
     ] + select({
         # LibTomCrypt cannot detect endianness under MSVC
-        # on ARM64; every Windows architecture is little
-        # endian.
-        "@platforms//os:windows": ["ENDIAN_LITTLE"],
+        # on ARM64 (x64 it detects, and a second definition
+        # is a warning); Windows on ARM64 is little endian.
+        ":windows_arm64": ["ENDIAN_LITTLE"],
         "//conditions:default": [],
     }),
     linkstatic = True,
