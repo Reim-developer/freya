@@ -99,17 +99,15 @@ static void emit_callback_call(Codegen *gen, FreyaIrType *fn_type,
                                const char *call_args) {
     switch (fn_type->return_type->kind) {
     case FREYA_TYPE_VOID:
-        cpp_line(gen, "%s(%s);", callee, call_args);
+        cpp_expr_stmtf(gen, "%s(%s)", callee, call_args);
         cpp_return(gen, NULL);
         break;
     case FREYA_TYPE_STRING:
-        cpp_line(gen, "string_result = %s(%s);", callee, call_args);
+        cpp_assignf(gen, "string_result", "%s(%s)", callee, call_args);
         cpp_return(gen, "string_result.c_str()");
         break;
     default:
-        cpp_line(gen, "return %s(%s(%s));",
-                 c_type(gen, fn_type->return_type), callee,
-                 call_args);
+        cpp_returnf(gen, "%s(%s(%s))", c_type(gen, fn_type->return_type), callee, call_args);
         break;
     }
 }
@@ -138,13 +136,10 @@ void cpp_emit_callback_bridges(Codegen *gen) {
                                     fn_type->span));
         }
         cpp_block_begin(gen, "struct CallbackBridge_%zu {", n);
-        cpp_line(gen, "using Fn = %s;", cpp_type(gen, fn_type));
-        cpp_line(gen, "static inline thread_local Fn* current = "
-                      "nullptr;");
-        cpp_line(gen, "static inline thread_local "
-                      "std::exception_ptr* error = nullptr;");
-        cpp_line(gen, "static inline thread_local std::string "
-                      "string_result;");
+        cpp_assign(gen, "using Fn", cpp_type(gen, fn_type));
+        cpp_assign(gen, "static inline thread_local Fn* current", "nullptr");
+        cpp_expr_stmt(gen, "static inline thread_local std::exception_ptr* error = nullptr");
+        cpp_expr_stmt(gen, "static inline thread_local std::string string_result");
         cpp_block_begin(gen, "static %s trampoline(%s) {",
                  c_type(gen, fn_type->return_type), c_params.data);
         cpp_block_begin(gen, "try {");
@@ -152,20 +147,19 @@ void cpp_emit_callback_bridges(Codegen *gen) {
                            call_args.data);
         cpp_block_reopen(gen, "} catch (...) {");
         cpp_block_begin(gen, "if (error != nullptr && !*error) {");
-        cpp_line(gen, "*error = std::current_exception();");
+        cpp_assign(gen, "*error", "std::current_exception()");
         cpp_block_end(gen);
         if (fn_type->return_type->kind != FREYA_TYPE_VOID) {
             cpp_return(gen, c_default(gen, fn_type->return_type));
         }
         cpp_block_end(gen);
         cpp_block_end(gen);
-        cpp_line(gen, "static inline std::array<frt::Shared<"
-                      "frt::Callback<Fn>::State>, 32> slots;");
+        cpp_expr_stmt(gen, "static inline std::array<frt::Shared<frt::Callback<Fn>::State>, 32> slots");
         cpp_expr_stmt(gen, "static inline std::mutex mutex");
         cpp_line(gen, "template <int Slot>");
         cpp_block_begin(gen, "static %s slot_trampoline(%s) {",
                  c_type(gen, fn_type->return_type), c_params.data);
-        cpp_line(gen, "auto state = slots[Slot];");
+        cpp_expr_stmt(gen, "auto state = slots[Slot]");
         cpp_block_begin(gen, "if (state == nullptr || state->released) {");
         if (fn_type->return_type->kind == FREYA_TYPE_VOID) {
             cpp_return(gen, NULL);
@@ -191,24 +185,22 @@ void cpp_emit_callback_bridges(Codegen *gen) {
                      i);
         }
         cpp_block_end_with(gen, "};");
-        cpp_line(gen, "std::lock_guard<std::mutex> lock(mutex);");
+        cpp_expr_stmt(gen, "std::lock_guard<std::mutex> lock(mutex)");
         cpp_block_begin(gen, "for (int slot = 0; slot < 32; slot++) {");
         cpp_block_begin(gen, "if (slots[slot] == nullptr) {");
-        cpp_line(gen, "auto state = frt::make_shared_node<"
-                      "frt::Callback<Fn>::State>();");
-        cpp_line(gen, "state->fn = std::move(fn);");
-        cpp_line(gen, "state->pointer = table[slot];");
-        cpp_line(gen, "state->slot = slot;");
+        cpp_expr_stmt(gen, "auto state = frt::make_shared_node<frt::Callback<Fn>::State>()");
+        cpp_assign(gen, "state->fn", "std::move(fn)");
+        cpp_assign(gen, "state->pointer", "table[slot]");
+        cpp_assign(gen, "state->slot", "slot");
         cpp_block_begin(gen, "state->on_release = [slot]() {");
-        cpp_line(gen, "std::lock_guard<std::mutex> inner(mutex);");
-        cpp_line(gen, "slots[slot].reset();");
+        cpp_expr_stmt(gen, "std::lock_guard<std::mutex> inner(mutex)");
+        cpp_expr_stmt(gen, "slots[slot].reset()");
         cpp_block_end_with(gen, "};");
-        cpp_line(gen, "slots[slot] = state;");
-        cpp_line(gen, "return frt::Callback<Fn>(state);");
+        cpp_assign(gen, "slots[slot]", "state");
+        cpp_return(gen, "frt::Callback<Fn>(state)");
         cpp_block_end(gen);
         cpp_block_end(gen);
-        cpp_line(gen, "frt::fail(span, \"FFI: too many callbacks "
-                      "in flight\");");
+        cpp_expr_stmt(gen, "frt::fail(span, \"FFI: too many callbacks in flight\")");
         cpp_block_end(gen);
         cpp_block_end_with(gen, "};");
         cpp_buf_free(&c_params);
@@ -265,59 +257,37 @@ void cpp_emit_extern_wrapper(Codegen *gen, int index) {
                  params.data, function->name);
     }
     gen->indent++;
-    cpp_line(gen, "frt::DepthGuard depth_guard(%s);",
-             cpp_span(gen, function->span));
-    cpp_line(gen,
-             "static void* symbol = frt::ffi_symbol(%s, %s, %s);",
-             cpp_escape_string(gen, function->extern_library,
-                               strlen(function->extern_library)),
-             cpp_escape_string(gen, function->extern_symbol,
-                               strlen(function->extern_symbol)),
-             cpp_span(gen, function->span));
-    cpp_line(gen, "using FnPtr = %s (*)(%s%s);",
-             c_type(gen, function->return_type), c_params.data,
-             function->is_extern_variadic
+    cpp_expr_stmtf(gen, "frt::DepthGuard depth_guard(%s)", cpp_span(gen, function->span));
+    cpp_expr_stmtf(gen, "static void* symbol = frt::ffi_symbol(%s, %s, %s)", cpp_escape_string(gen, function->extern_library,
+                               strlen(function->extern_library)), cpp_escape_string(gen, function->extern_symbol,
+                               strlen(function->extern_symbol)), cpp_span(gen, function->span));
+    cpp_assignf(gen, "using FnPtr", "%s (*)(%s%s)", c_type(gen, function->return_type), c_params.data, function->is_extern_variadic
                  ? (function->params.count > 0 ? ", ..." : "...")
                  : "");
-    cpp_line(gen, "auto* fn = reinterpret_cast<FnPtr>(symbol);");
+    cpp_expr_stmt(gen, "auto* fn = reinterpret_cast<FnPtr>(symbol)");
     for (i = 0; i < function->params.count; i++) {
         FreyaIrParam *param =
             (FreyaIrParam *)freya_vec_get(&function->params, i);
         if (param->type->kind == FREYA_TYPE_STRING) {
-            cpp_line(gen, "const char* c_a%zu = frt::ffi_cstring("
-                          "a%zu, %s);",
-                     i, i, cpp_span(gen, function->span));
+            cpp_expr_stmtf(gen, "const char* c_a%zu = frt::ffi_cstring(a%zu, %s)", i, i, cpp_span(gen, function->span));
         }
         if (param->type->kind == FREYA_TYPE_FUNCTION) {
             int bridge = cpp_type_list_index(&gen->callback_types,
                                              param->type);
-            cpp_line(gen, "std::exception_ptr callback_error_%zu;", i);
-            cpp_line(gen,
-                     "auto* saved_current_%zu = "
-                     "CallbackBridge_%d::current;",
-                     i, bridge);
-            cpp_line(gen,
-                     "auto* saved_error_%zu = "
-                     "CallbackBridge_%d::error;",
-                     i, bridge);
-            cpp_line(gen, "CallbackBridge_%d::current = &a%zu;",
-                     bridge, i);
-            cpp_line(gen,
-                     "CallbackBridge_%d::error = "
-                     "&callback_error_%zu;",
-                     bridge, i);
+            cpp_expr_stmtf(gen, "std::exception_ptr callback_error_%zu", i);
+            cpp_expr_stmtf(gen, "auto* saved_current_%zu = CallbackBridge_%d::current", i, bridge);
+            cpp_expr_stmtf(gen, "auto* saved_error_%zu = CallbackBridge_%d::error", i, bridge);
+            cpp_expr_stmtf(gen, "CallbackBridge_%d::current = &a%zu", bridge, i);
+            cpp_expr_stmtf(gen, "CallbackBridge_%d::error = &callback_error_%zu", bridge, i);
         }
     }
     if (function->return_type->kind == FREYA_TYPE_VOID) {
-        cpp_line(gen, "fn(%s%s%s);", call_args.data,
-                 function->is_extern_variadic
+        cpp_expr_stmtf(gen, "fn(%s%s%s)", call_args.data, function->is_extern_variadic
                      ? (function->params.count > 0 ? ", rest..."
                                                    : "rest...")
-                     : "",
-                 "");
+                     : "", "");
     } else {
-        cpp_line(gen, "auto result = fn(%s%s);", call_args.data,
-                 function->is_extern_variadic
+        cpp_expr_stmtf(gen, "auto result = fn(%s%s)", call_args.data, function->is_extern_variadic
                      ? (function->params.count > 0 ? ", rest..."
                                                    : "rest...")
                      : "");
@@ -328,16 +298,10 @@ void cpp_emit_extern_wrapper(Codegen *gen, int index) {
         if (param->type->kind == FREYA_TYPE_FUNCTION) {
             int bridge = cpp_type_list_index(&gen->callback_types,
                                              param->type);
-            cpp_line(gen, "CallbackBridge_%d::current = "
-                          "saved_current_%zu;",
-                     bridge, i);
-            cpp_line(gen, "CallbackBridge_%d::error = "
-                          "saved_error_%zu;",
-                     bridge, i);
+            cpp_expr_stmtf(gen, "CallbackBridge_%d::current = saved_current_%zu", bridge, i);
+            cpp_expr_stmtf(gen, "CallbackBridge_%d::error = saved_error_%zu", bridge, i);
             cpp_block_begin(gen, "if (callback_error_%zu) {", i);
-            cpp_line(gen,
-                     "std::rethrow_exception(callback_error_%zu);",
-                     i);
+            cpp_expr_stmtf(gen, "std::rethrow_exception(callback_error_%zu)", i);
             cpp_block_end(gen);
         }
     }

@@ -184,16 +184,14 @@ void cpp_pattern_bind(Codegen *gen, FreyaIrPattern *pattern,
     case FREYA_PATTERN_BINDING: {
         char *cpp_name = cpp_declare_local(gen, pattern->name,
                                            pattern->type, 0);
-        cpp_line(gen, "%s %s = %s;",
-                 cpp_type(gen, pattern->type), cpp_name, path);
+        cpp_decl(gen, cpp_type(gen, pattern->type), cpp_name, path);
         break;
     }
     case FREYA_PATTERN_NAME:
         if (pattern->qualifier == NULL) {
             char *cpp_name = cpp_declare_local(gen, pattern->name,
                                                pattern->type, 0);
-            cpp_line(gen, "%s %s = %s;",
-                     cpp_type(gen, pattern->type), cpp_name, path);
+            cpp_decl(gen, cpp_type(gen, pattern->type), cpp_name, path);
         }
         break;
     case FREYA_PATTERN_VARIANT:
@@ -256,8 +254,7 @@ void cpp_pattern_bind(Codegen *gen, FreyaIrPattern *pattern,
     case FREYA_PATTERN_AT: {
         char *cpp_name = cpp_declare_local(gen, pattern->name,
                                            pattern->type, 0);
-        cpp_line(gen, "%s %s = %s;", cpp_type(gen, pattern->type),
-                 cpp_name, path);
+        cpp_decl(gen, cpp_type(gen, pattern->type), cpp_name, path);
         cpp_pattern_bind(gen, pattern->sub, path, type);
         break;
     }
@@ -274,7 +271,7 @@ void cpp_gen_match_arms(Codegen *gen, const char *scrutinee_temp,
     char *matched = cpp_temp(gen, "match_done");
     (void)span;
     (void)result_type;
-    cpp_line(gen, "bool %s = false;", matched);
+    cpp_expr_stmtf(gen, "bool %s = false", matched);
     for (i = 0; i < arms->count; i++) {
         FreyaIrMatchArm *arm =
             (FreyaIrMatchArm *)freya_vec_get(arms, i);
@@ -295,7 +292,7 @@ void cpp_gen_match_arms(Codegen *gen, const char *scrutinee_temp,
         } else {
             cpp_gen_block(gen, &arm->body);
         }
-        cpp_line(gen, "%s = true;", matched);
+        cpp_assign(gen, matched, "true");
         if (arm->guard != NULL) {
             cpp_block_end(gen);
         }

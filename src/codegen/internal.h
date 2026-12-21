@@ -150,6 +150,18 @@ void cpp_break_stmt(Codegen *gen);
 void cpp_continue_stmt(Codegen *gen);
 void cpp_if_return(Codegen *gen, const char *cond,
                    const char *expr);
+/* Formatted variants: the subexpression is formatted, the
+   node kind and its punctuation stay the builder's. */
+void cpp_returnf(Codegen *gen, const char *format, ...);
+void cpp_expr_stmtf(Codegen *gen, const char *format, ...);
+void cpp_assignf(Codegen *gen, const char *lhs,
+                 const char *format, ...);
+void cpp_decl_value(Codegen *gen, const char *type,
+                    const char *name);
+void cpp_case_return(Codegen *gen, const char *label,
+                     const char *expr);
+void cpp_default_return(Codegen *gen, const char *expr);
+void cpp_default_break(Codegen *gen);
 /* Emits one checked-in runtime template header by name (for
    example "freya_cpp_core.hpp") into the output, with a banner
    naming the template. Templates are the runtime support

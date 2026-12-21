@@ -37,20 +37,19 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
                 : "frt::write_text_file";
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "io");
-        cpp_line(gen, "auto %s = %s(%s);", temp, fn, args);
+        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
         return cpp_result_from_io(gen, expr->type, temp);
     }
     case FREYA_STD_READ_LINE:
         temp = cpp_temp(gen, "line");
-        cpp_line(gen, "auto %s = frt::read_line(%s);", temp, span);
+        cpp_expr_stmtf(gen, "auto %s = frt::read_line(%s)", temp, span);
         return cpp_option_from_optional(gen, expr->type, temp);
     case FREYA_STD_ARGS:
         return cpp_format(gen, "frt::std_args(%s)", span);
     case FREYA_STD_ENV:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         temp = cpp_temp(gen, "env_value");
-        cpp_line(gen, "auto %s = frt::std_env(%s, %s);", temp,
-                 args, span);
+        cpp_expr_stmtf(gen, "auto %s = frt::std_env(%s, %s)", temp, args, span);
         return cpp_option_from_optional(gen, expr->type, temp);
     case FREYA_STD_ENV_SET:
         args = cpp_gen_args(gen, &expr->args, 0, 2);
@@ -73,8 +72,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_STD_STRING_FROM_BYTES:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         temp = cpp_temp(gen, "decoded");
-        cpp_line(gen, "auto %s = frt::string_from_bytes(%s);", temp,
-                 args);
+        cpp_expr_stmtf(gen, "auto %s = frt::string_from_bytes(%s)", temp, args);
         return cpp_result_from_io(gen, expr->type, temp);
     case FREYA_STD_STRING_REVERSE:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
@@ -85,7 +83,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_STD_JSON_PARSE:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         temp = cpp_temp(gen, "parsed_json");
-        cpp_line(gen, "auto %s = frt::json_parse(%s);", temp, args);
+        cpp_expr_stmtf(gen, "auto %s = frt::json_parse(%s)", temp, args);
         return cpp_format(
             gen, "(%s.ok ? %s : %s)", temp,
             cpp_enum_make(gen, expr->type, 0,
@@ -134,8 +132,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
         index = cpp_type_list_index(&gen->getfield_types,
                                     value->type);
         temp = cpp_temp(gen, "field_outcome");
-        cpp_line(gen, "auto %s = getfield_%d(%s, %s);", temp, index,
-                 operand, field);
+        cpp_expr_stmtf(gen, "auto %s = getfield_%d(%s, %s)", temp, index, operand, field);
         return cpp_format(
             gen, "(%s.ok ? %s : %s)", temp,
             cpp_enum_make(gen, expr->type, 0,
@@ -157,8 +154,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
         index = cpp_type_list_index(&gen->calldyn_types,
                                     value->type);
         temp = cpp_temp(gen, "call_outcome");
-        cpp_line(gen, "auto %s = calldyn_%d(%s, %s, %s, %s);",
-                 temp, index, operand, method, call_args, span);
+        cpp_expr_stmtf(gen, "auto %s = calldyn_%d(%s, %s, %s, %s)", temp, index, operand, method, call_args, span);
         return cpp_format(
             gen, "(%s.ok ? %s : %s)", temp,
             cpp_enum_make(gen, expr->type, 0,
@@ -175,8 +171,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
         cpp_demand_tojson(gen, value->type);
         index = cpp_type_list_index(&gen->tojson_types, value->type);
         temp = cpp_temp(gen, "json_outcome");
-        cpp_line(gen, "auto %s = tojson_%d(%s, 0);", temp, index,
-                 operand);
+        cpp_expr_stmtf(gen, "auto %s = tojson_%d(%s, 0)", temp, index, operand);
         return cpp_format(
             gen, "(%s.ok ? %s : %s)", temp,
             cpp_enum_make(gen, expr->type, 0,
@@ -196,13 +191,9 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
         cpp_demand_fromjson(gen, expr->reflect_type);
         index = cpp_type_list_index(&gen->fromjson_types,
                                     expr->reflect_type);
-        cpp_line(gen, "%s %s{};",
-                 cpp_storage_type(gen, expr->reflect_type), out_temp);
-        cpp_line(gen, "std::string %s;", error_temp);
-        cpp_line(gen, "bool %s = fromjson_%d(value_to_json(%s, 0, "
-                      "%s), %s, 0, %s);",
-                 ok_temp, index, operand, span, out_temp,
-                 error_temp);
+        cpp_decl_value(gen, cpp_storage_type(gen, expr->reflect_type), out_temp);
+        cpp_expr_stmtf(gen, "std::string %s", error_temp);
+        cpp_expr_stmtf(gen, "bool %s = fromjson_%d(value_to_json(%s, 0, %s), %s, 0, %s)", ok_temp, index, operand, span, out_temp, error_temp);
         return cpp_format(
             gen, "(%s ? %s : %s)", ok_temp,
             cpp_enum_make(gen, expr->type, 0, out_temp),
@@ -249,7 +240,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
                 cpp_demand_deepcopy(gen, capture->type);
                 copy_index = cpp_type_list_index(
                     &gen->deepcopy_types, capture->type);
-                cpp_line(gen, "frt::DeepCopy %s;", ctx);
+                cpp_expr_stmtf(gen, "frt::DeepCopy %s", ctx);
                 if (i > 0) cpp_buf_puts(&captures, ", ");
                 if (capture->mutable) {
                     cpp_buf_printf(
@@ -309,7 +300,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
         cpp_demand_deepcopy(gen, message->type);
         index = cpp_type_list_index(&gen->deepcopy_types,
                                     message->type);
-        cpp_line(gen, "frt::DeepCopy %s;", ctx);
+        cpp_expr_stmtf(gen, "frt::DeepCopy %s", ctx);
         return cpp_format(gen, "%s.async_send(copy_%d(%s, %s, %s))",
                           channel_value, index, message_value, ctx,
                           span);
@@ -321,7 +312,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
                              : "frt::async_write_file";
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "async_io");
-        cpp_line(gen, "auto %s = %s(%s);", temp, fn, args);
+        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
         return cpp_format(
             gen,
             "frt::map_future(%s, [](auto io) { return %s; }, %s)",
@@ -389,20 +380,18 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
                              : "frt::fs_mkdir";
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         temp = cpp_temp(gen, "fs_outcome");
-        cpp_line(gen, "auto %s = %s(%s);", temp, fn, args);
+        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
         return cpp_result_from_io(gen, expr->type, temp);
     }
     case FREYA_STD_FS_READ_DIR:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         temp = cpp_temp(gen, "dir_outcome");
-        cpp_line(gen, "auto %s = frt::fs_read_dir(%s);", temp,
-                 args);
+        cpp_expr_stmtf(gen, "auto %s = frt::fs_read_dir(%s)", temp, args);
         return cpp_result_from_io(gen, expr->type, temp);
     case FREYA_STD_PROCESS_RUN:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         temp = cpp_temp(gen, "process_outcome");
-        cpp_line(gen, "auto %s = frt::process_run(%s);", temp,
-                 args);
+        cpp_expr_stmtf(gen, "auto %s = frt::process_run(%s)", temp, args);
         return cpp_result_from_io(gen, expr->type, temp);
     case FREYA_STD_RANDOM_BYTES:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
@@ -431,7 +420,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
                                                  : "frt::tcp_write";
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "tcp_outcome");
-        cpp_line(gen, "auto %s = %s(%s);", temp, fn, args);
+        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
         return cpp_result_from_io(gen, expr->type, temp);
     }
     case FREYA_STD_TCP_CLOSE:
@@ -447,7 +436,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
                 : "frt::https_get_ca";
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "http_outcome");
-        cpp_line(gen, "auto %s = %s(%s);", temp, fn, args);
+        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
         return cpp_result_from_io(gen, expr->type, temp);
     }
     case FREYA_STD_HTTP_REQUEST:
@@ -455,10 +444,8 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
         int full = expr->std_id == FREYA_STD_HTTP_REQUEST_FULL;
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "http_outcome");
-        cpp_line(gen, "auto %s = %s(%s);", temp,
-                 full ? "frt::http_request_full"
-                      : "frt::http_request",
-                 args);
+        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, full ? "frt::http_request_full"
+                      : "frt::http_request", args);
         return full ? cpp_result_from_http_outcome(gen, expr->type,
                                                     temp)
                     : cpp_result_from_io(gen, expr->type, temp);
@@ -471,7 +458,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
                 : "frt::async_https_get_ca";
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "async_http");
-        cpp_line(gen, "auto %s = %s(%s);", temp, fn, args);
+        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
         return cpp_format(
             gen,
             "frt::map_future(%s, [](auto io) { return %s; }, %s)",
@@ -484,10 +471,8 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
             expr->std_id == FREYA_STD_ASYNC_HTTP_REQUEST_FULL;
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "async_http");
-        cpp_line(gen, "auto %s = %s(%s);", temp,
-                 full ? "frt::async_http_request_full"
-                      : "frt::async_http_request",
-                 args);
+        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, full ? "frt::async_http_request_full"
+                      : "frt::async_http_request", args);
         return cpp_format(
             gen,
             "frt::map_future(%s, [](auto outcome) { return %s; }, "

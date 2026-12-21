@@ -148,35 +148,23 @@ char *cpp_gen_builtin(Codegen *gen, FreyaIrExpr *expr,
             message = cpp_gen_operand(
                 gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, 2));
         }
-        cpp_line(gen, "bool %s = eq_%d(%s, %s, 0);", temp, eq_index,
-                 actual, expected);
+        cpp_expr_stmtf(gen, "bool %s = eq_%d(%s, %s, 0)", temp, eq_index, actual, expected);
         cpp_block_begin(gen, "if (%s%s) {", temp,
                  strcmp(name, "assert_eq") == 0 ? " == false"
                                                  : " == true");
         cpp_expr_stmt(gen, "frt::Display actual_display");
-        cpp_line(gen, "display_%d(actual_display, %s, 0);",
-                 display_index, actual);
+        cpp_expr_stmtf(gen, "display_%d(actual_display, %s, 0)", display_index, actual);
         if (strcmp(name, "assert_eq") == 0) {
             cpp_expr_stmt(gen, "frt::Display expected_display");
-            cpp_line(gen, "display_%d(expected_display, %s, 0);",
-                     display_index, expected);
-            cpp_line(gen,
-                     "frt::fail(%s, \"assert_eq failed: expected \" "
-                     "+ expected_display.buffer + \", got \" + "
-                     "actual_display.buffer%s);",
-                     span,
-                     message != NULL
+            cpp_expr_stmtf(gen, "display_%d(expected_display, %s, 0)", display_index, expected);
+            cpp_expr_stmtf(gen, "frt::fail(%s, \"assert_eq failed: expected \" + expected_display.buffer + \", got \" + actual_display.buffer%s)", span, message != NULL
                          ? cpp_format(gen,
                                       " + frt::"
                                       "assert_message_suffix(%s)",
                                       message)
                          : "");
         } else {
-            cpp_line(gen,
-                     "frt::fail(%s, \"assert_ne failed: both "
-                     "values are \" + actual_display.buffer%s);",
-                     span,
-                     message != NULL
+            cpp_expr_stmtf(gen, "frt::fail(%s, \"assert_ne failed: both values are \" + actual_display.buffer%s)", span, message != NULL
                          ? cpp_format(gen,
                                       " + frt::"
                                       "assert_message_suffix(%s)",

@@ -254,7 +254,7 @@ char *cpp_gen_binary(Codegen *gen, FreyaOp op, FreyaIrType *left_type,
             {
                 int index = cpp_type_list_index(&gen->eq_types,
                                                 elem);
-                cpp_line(gen, "bool %s = false;", elem_temp);
+                cpp_expr_stmtf(gen, "bool %s = false", elem_temp);
                 cpp_block_begin(gen, "for (const auto& item : *%s.items) {",
                          right);
                 if (index >= 0 && cpp_type_is_user(elem)) {
@@ -269,7 +269,7 @@ char *cpp_gen_binary(Codegen *gen, FreyaOp op, FreyaIrType *left_type,
                     cpp_line(gen, "if (item == %s) {", left);
                 }
                 gen->indent++;
-                cpp_line(gen, "%s = true;", elem_temp);
+                cpp_assign(gen, elem_temp, "true");
                 cpp_break_stmt(gen);
                 cpp_block_end(gen);
                 cpp_block_end(gen);
@@ -364,15 +364,11 @@ char *cpp_gen_iterable(Codegen *gen, FreyaIrExpr *expr,
                         "auto %s = frt::make_iter<%s>(%s, "
                         "[](auto& state) mutable {",
                         temp, elem_type, value);
-        cpp_line(gen, "auto next = state.vt->m_%zu(state.obj.get(), "
-                      "state.aux);",
-                 owner->variant_index);
+        cpp_expr_stmtf(gen, "auto next = state.vt->m_%zu(state.obj.get(), state.aux)", owner->variant_index);
         cpp_block_begin(gen, "if (next.tag == 1) {");
-        cpp_line(gen, "return std::optional<%s>();", elem_type);
+        cpp_returnf(gen, "std::optional<%s>()", elem_type);
         cpp_block_end(gen);
-        cpp_line(gen, "return std::optional<%s>(std::get<0>("
-                      "next.payload));",
-                 elem_type);
+        cpp_returnf(gen, "std::optional<%s>(std::get<0>(next.payload))", elem_type);
         cpp_block_end_with(gen, "});");
         return temp;
     }
@@ -407,16 +403,13 @@ char *cpp_gen_iterable(Codegen *gen, FreyaIrExpr *expr,
                         elem != NULL ? cpp_type(gen, elem)
                                      : "std::int64_t",
                         value);
-        cpp_line(gen, "auto self = state;");
-        cpp_line(gen, "auto next = fn_%d(self);", next_index);
-        cpp_line(gen, "state = self;");
+        cpp_expr_stmt(gen, "auto self = state");
+        cpp_expr_stmtf(gen, "auto next = fn_%d(self)", next_index);
+        cpp_assign(gen, "state", "self");
         cpp_block_begin(gen, "if (next.tag == 1) {");
-        cpp_line(gen, "return std::optional<%s>();",
-                 elem != NULL ? cpp_type(gen, elem) : "std::int64_t");
+        cpp_returnf(gen, "std::optional<%s>()", elem != NULL ? cpp_type(gen, elem) : "std::int64_t");
         cpp_block_end(gen);
-        cpp_line(gen, "return std::optional<%s>(std::get<0>("
-                      "next.payload));",
-                 elem != NULL ? cpp_type(gen, elem) : "std::int64_t");
+        cpp_returnf(gen, "std::optional<%s>(std::get<0>(next.payload))", elem != NULL ? cpp_type(gen, elem) : "std::int64_t");
         cpp_block_end_with(gen, "});");
         return temp;
     }

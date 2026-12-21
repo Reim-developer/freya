@@ -158,15 +158,8 @@ void cpp_emit_host_converter_declarations(Codegen *gen) {
     size_t n;
     for (n = 0; n < gen->host_types.count; n++) {
         FreyaIrType *type = gen->host_types.items[n];
-        cpp_line(gen,
-                 "FreyaCppHostValue host_to_tree_%zu("
-                 "const %s& value, int depth, frt::Span span);",
-                 n, cpp_storage_type(gen, type));
-        cpp_line(gen,
-                 "%s host_from_tree_%zu("
-                 "const FreyaCppHostValue& tree, int depth, "
-                 "frt::Span span);",
-                 cpp_storage_type(gen, type), n);
+        cpp_expr_stmtf(gen, "FreyaCppHostValue host_to_tree_%zu(const %s& value, int depth, frt::Span span)", n, cpp_storage_type(gen, type));
+        cpp_expr_stmtf(gen, "%s host_from_tree_%zu(const FreyaCppHostValue& tree, int depth, frt::Span span)", cpp_storage_type(gen, type), n);
     }
 }
 
@@ -433,9 +426,7 @@ static void emit_from_tree(Codegen *gen, FreyaIrType *type) {
             cpp_block_end(gen);
             cpp_block_end(gen);
             cpp_block_begin(gen, "if (%s == tree.count) {", at);
-            cpp_line(gen,
-                     "frt::fail(span, \"embed struct is missing "
-                     "a field\");");
+            cpp_expr_stmt(gen, "frt::fail(span, \"embed struct is missing a field\")");
             cpp_block_end(gen);
             cpp_block_end(gen);
             cpp_assign(gen, cpp_format(gen, "out.f_%s", field->name),
@@ -506,13 +497,11 @@ void cpp_emit_host_wrapper(Codegen *gen, int index) {
                     cpp_type(gen, function->return_type), index,
                     params.data, function->name);
     cpp_buf_free(&params);
-    cpp_line(gen, "frt::DepthGuard depth_guard(span);");
+    cpp_expr_stmt(gen, "frt::DepthGuard depth_guard(span)");
     cpp_decl(gen, "frt::HostSlot&", "slot",
              cpp_format(gen, "frt::host_slots()[%zu]", slot));
     cpp_block_begin(gen, "if (slot.callback == nullptr) {");
-    cpp_line(gen,
-             "frt::fail(span, \"host function is not "
-             "registered\");");
+    cpp_expr_stmt(gen, "frt::fail(span, \"host function is not registered\")");
     cpp_block_end(gen);
     if (function->params.count > 0) {
         cpp_line(gen, "FreyaCppHostValue args[%zu]{};",
@@ -524,12 +513,11 @@ void cpp_emit_host_wrapper(Codegen *gen, int index) {
                        cpp_format(gen,
                                   "host_to_tree_%d(a%zu, 0, span)",
                                   host_index(gen, param->type), i));
-            cpp_line(gen, "frt::HostTreeGuard guard_%zu(&args[%zu]);",
-                     i, i);
+            cpp_expr_stmtf(gen, "frt::HostTreeGuard guard_%zu(&args[%zu])", i, i);
         }
     }
     cpp_line(gen, "FreyaCppHostValue result{};");
-    cpp_line(gen, "frt::HostTreeGuard result_guard(&result);");
+    cpp_expr_stmt(gen, "frt::HostTreeGuard result_guard(&result)");
     cpp_line(gen, "char error[512]{};");
     cpp_decl(gen, "int", "status",
              cpp_format(gen,
@@ -538,9 +526,7 @@ void cpp_emit_host_wrapper(Codegen *gen, int index) {
                         function->params.count > 0 ? "args" : "nullptr",
                         function->params.count));
     cpp_block_begin(gen, "if (status != 0) {");
-    cpp_line(gen,
-             "frt::fail(span, error[0] != '\\0' ? error : "
-             "\"host function failed\");");
+    cpp_expr_stmt(gen, "frt::fail(span, error[0] != '\\0' ? error : \"host function failed\")");
     cpp_block_end(gen);
     if (function->return_type->kind == FREYA_TYPE_VOID) {
         cpp_expr_stmt(
