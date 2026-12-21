@@ -379,10 +379,50 @@ FREYA_API FreyaEmbedStatus freya_embed_register_native_typed(
    On success *cpp_out owns a malloc string the caller
    frees with free. Register natives before generating,
    exactly as before loading. The loaded program, if any,
-   is unchanged. */
+   is unchanged. A program that reaches the std/crypto hash
+   functions, std/tcp sockets, or std/https requests also
+   links the bundled support archive; use
+   freya_embed_generate_cpp_ex to learn whether it does and
+   freya_embed_cpp_support_bundle_copy to obtain the archive
+   bytes to write beside the generated file. */
 FREYA_API FreyaEmbedStatus freya_embed_generate_cpp(
     FreyaEmbedVm *vm, const char *name, const char *source,
     char **cpp_out);
+
+/* freya_embed_generate_cpp with the support-archive report:
+   on success *uses_support_bundle_out is set exactly when
+   the generated program reaches a primitive the bundled
+   support archive provides, so the host writes the archive
+   beside the generated file; a program that reaches none of
+   them needs no archive. uses_support_bundle_out may be
+   NULL when the host does not need the report. */
+FREYA_API FreyaEmbedStatus freya_embed_generate_cpp_ex(
+    FreyaEmbedVm *vm, const char *name, const char *source,
+    char **cpp_out, int *uses_support_bundle_out);
+
+/* The bundled support archive for generated C++ programs:
+   the support engine plus mbedTLS, nghttp2, zlib, brotli,
+   and LibTomCrypt at the exact versions the engine was
+   built against, for this platform and C runtime. Write
+   these bytes beside the generated file under
+   freya_embed_cpp_support_bundle_filename and link that
+   sibling archive in the compile command the generated
+   header names; no distribution library path is involved,
+   and system copies of the dependencies must not be
+   substituted. The filename is
+   "libfreya_cpp_support_bundle.a", or
+   "freya_cpp_support_bundle.lib" on Windows. */
+FREYA_API const char *freya_embed_cpp_support_bundle_filename(
+    void);
+FREYA_API size_t freya_embed_cpp_support_bundle_length(void);
+
+/* Copies the support archive into destination, which must
+   hold freya_embed_cpp_support_bundle_length() bytes.
+   Returns FREYA_EMBED_OK on success and FREYA_EMBED_ERROR
+   when destination is NULL, capacity is too small, or the
+   embedded archive cannot be inflated. */
+FREYA_API FreyaEmbedStatus freya_embed_cpp_support_bundle_copy(
+    unsigned char *destination, size_t capacity);
 
 /* Host registration for generated C++ programs. The
    generated translation unit from freya_embed_generate_cpp
