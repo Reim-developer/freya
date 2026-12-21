@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* HTTP/HTTPS client core: https.get_any_scheme, https.get,
+/* HTTP/HTTPS client core: https::get_any_scheme, https::get,
  * https.get_ca, https.request, and
  * https.request_full.
  *

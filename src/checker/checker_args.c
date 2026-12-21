@@ -213,7 +213,7 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
    fixed; file errors are Result values, never runtime errors.
    exit diverges: its type is the expected type when one is
    known, void otherwise. */
-/* Widest std signature: https.request carries its whole
+/* Widest std signature: https::request carries its whole
    explicit policy (method, URL, headers, body, redirect and
    downgrade policy, CA bundle, proxy and credentials, env
    opt-in, timeouts, HTTP version, content encoding, client
@@ -709,7 +709,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             freya_checker_diag(
                 checker, expr->span,
                 "reflect::from_json expects exactly one type "
-                "argument, as in reflect.from_json<Point>(value)");
+                "argument, as in reflect::from_json<Point>(value)");
             target = freya_checker_make_type(checker, FREYA_TYPE_ERROR,
                                              expr->span);
         } else {

@@ -1701,7 +1701,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         FREYA_VEC_PUSH(arena, &result.program.structs, FreyaStructDecl, pair);
     }
     {
-        /* Builtin JsonValue for json.parse/json_stringify:
+        /* Builtin JsonValue for json::parse/json::stringify:
            Null | Bool(bool) | Number(float) | String(string) |
            Array(JsonValue[]) | Object(Map<string, JsonValue>).
            Non-generic and recursive through heap payloads. */

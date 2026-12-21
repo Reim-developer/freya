@@ -1003,8 +1003,7 @@ differential("http-local", """
 import "std/https" as https
 
 async function probe(base: string) -> Future<void>:
-	let async_body: Result<string, string> = await https
-		.request_async("GET", base + "/hello", [])
+	let async_body: Result<string, string> = await https::request_async("GET", base + "/hello", [])
 	print(async_body.expect("value"))
 	let async_full: Result<https::HttpResponse, string> =
 		await https::request_full_async(
@@ -1103,10 +1102,10 @@ function main() -> void:
 			value: i }
 		var b: Box = Box { held: Map<string, Box> {}, tags: Set<string> {},
 			value: i + 2 }
-		a::held.insert("b", b)
+		a.held.insert("b", b)
 		b.held.insert("a", a)
-		a::tags.add("x")
-		total = total + a::held.get("b").expect("value").value
+		a.tags.add("x")
+		total = total + a.held.get("b").expect("value").value
 		i = i + 1
 	end
 	print(total)
