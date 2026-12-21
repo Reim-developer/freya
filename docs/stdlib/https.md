@@ -299,7 +299,7 @@ and the environment is not consulted.
   an NTLM-only proxy is `Err` ("proxy authentication
   required (407)"), as is a proxy that still answers 407
   after authentication. The MD4 primitive NTLMv2 requires
-  comes from BoringSSL and HMAC-MD5 from mbedTLS, both
+  comes from LibTomCrypt and HMAC-MD5 from mbedTLS, both
   linked through Bzlmod; legacy cryptography is never
   hand-rolled. For SOCKS5 the
   credentials are the RFC 1929 username/password

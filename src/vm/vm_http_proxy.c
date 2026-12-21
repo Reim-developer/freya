@@ -42,7 +42,7 @@ void freya_http_proxy_choice_free(ProxyChoice *choice) {
    cryptography; the C standard library has no base64 and the
    mbedTLS base64 module is not part of the linked config, so
    the encoder lives here with its alphabet in one place. */
-static char *base64_encode(const char *data, size_t length) {
+static char *proxy_base64_encode(const char *data, size_t length) {
     static const char alphabet[] =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
         "0123456789+/";
@@ -117,7 +117,7 @@ char *freya_http_proxy_auth_value(const FreyaHttpRequest *request,
         *error_out = "out of memory";
         return NULL;
     }
-    encoded = base64_encode(plain.data, plain.length);
+    encoded = proxy_base64_encode(plain.data, plain.length);
     free(plain.data);
     if (encoded == NULL) {
         *error_out = "out of memory";
@@ -1056,7 +1056,7 @@ char *freya_http_digest_auth_value(const ProxyChoice *choice,
    its v2 form (extended session security with target
    information), and never by downgrading to NTLMv1. The one
    legacy primitive v2 needs is MD4 for the NT hash; MD4
-   comes from BoringSSL through Bzlmod because mbedTLS 3
+   comes from LibTomCrypt through Bzlmod because mbedTLS 3
    removed it, and HMAC-MD5 and the random source come from
    mbedTLS. No legacy cryptography is hand-written here:
    this section is message framing, base64, and UTF-16
@@ -1070,7 +1070,7 @@ char *freya_http_digest_auth_value(const ProxyChoice *choice,
 #include <time.h>
 
 #include "mbedtls/platform_util.h"
-#include "openssl/md4.h"
+#include "tomcrypt.h"
 
 #define NTLM_FLAG_UNICODE 0x00000001u
 #define NTLM_FLAG_REQUEST_TARGET 0x00000004u
@@ -1157,7 +1157,7 @@ static int base64_value(char c) {
 /* Strict base64 decode for a challenge token: the token is
    one header value with no whitespace, and a hostile proxy
    gets no lenient parsing to hide a second meaning in. */
-static unsigned char *base64_decode(const char *text, size_t length,
+static unsigned char *proxy_base64_decode(const char *text, size_t length,
                                     size_t *length_out) {
     unsigned char *out;
     size_t at = 0;
@@ -1357,7 +1357,7 @@ static int hmac_md5(const unsigned char *key, size_t key_length,
 
 static char *ntlm_auth_value(const unsigned char *message,
                              size_t length) {
-    char *encoded = base64_encode((const char *)message, length);
+    char *encoded = proxy_base64_encode((const char *)message, length);
     char *value;
     if (encoded == NULL) {
         return NULL;
@@ -1552,8 +1552,15 @@ unsigned char *freya_http_ntlm_type3_message(
         *error_out = "proxy credentials are not valid UTF-8";
         goto fail;
     }
-    /* NT hash: MD4 of the UTF-16LE password, from BoringSSL. */
-    MD4(password16, password16_length, nt_hash);
+    /* NT hash: MD4 of the UTF-16LE password, from
+       LibTomCrypt. */
+    {
+        hash_state md4;
+        md4_init(&md4);
+        md4_process(&md4, password16,
+                    (unsigned long)password16_length);
+        md4_done(&md4, nt_hash);
+    }
     mbedtls_platform_zeroize(password16, password16_length);
     {
         /* NTOWFv2 input: UTF-16LE of the upper-cased user
@@ -1828,7 +1835,7 @@ char *freya_http_ntlm_type3_value(const ProxyChoice *choice,
     while (*token == ' ' || *token == '\t') {
         token++;
     }
-    type2 = base64_decode(token, strlen(token), &type2_length);
+    type2 = proxy_base64_decode(token, strlen(token), &type2_length);
     if (type2 == NULL) {
         *error_out = "proxy NTLM challenge is malformed";
         return NULL;

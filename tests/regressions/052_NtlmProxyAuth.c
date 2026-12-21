@@ -7,11 +7,11 @@
 #include <string.h>
 
 #include "mbedtls/md.h"
-#include "openssl/md4.h"
+#include "tomcrypt.h"
 
 /* Regression: an NTLM-only proxy was unusable, because NTLM
    needs MD4, which mbedTLS 3 removed, and hand-rolling it
-   was not acceptable. MD4 now comes from BoringSSL through
+   was not acceptable. MD4 now comes from LibTomCrypt through
    Bzlmod, HMAC-MD5 from mbedTLS, and NTLMv2 is answered
    only under the explicit allow_ntlm_proxy_auth opt-in.
    The fake proxy below verifies the Type 3 response by
@@ -233,7 +233,13 @@ static int verify_type3(const unsigned char *type1,
         nt + nt_length > type3 + type3_length) {
         return 0;
     }
-    MD4(password16, password16_length, nt_hash);
+    {
+        hash_state md4;
+        md4_init(&md4);
+        md4_process(&md4, password16,
+                    (unsigned long)password16_length);
+        md4_done(&md4, nt_hash);
+    }
     material_length = utf16le("USERDomain", material);
     if (!hmac_md5(nt_hash, 16, material, material_length,
                   ntowfv2)) {
@@ -529,7 +535,12 @@ void test_regression_052_ntlm_proxy_auth(void) {
         static const unsigned char expected_hash[16] = {
             0xa4, 0xf4, 0x9c, 0x40, 0x65, 0x10, 0xbd, 0xca,
             0xb6, 0x82, 0x4e, 0xe7, 0xc3, 0x0f, 0xd8, 0x52};
-        MD4(password16, length, hash);
+        {
+            hash_state md4;
+            md4_init(&md4);
+            md4_process(&md4, password16, (unsigned long)length);
+            md4_done(&md4, hash);
+        }
         TEST_ASSERT_EQUAL_MEMORY(expected_hash, hash, 16);
     }
     run_ntlm_case(0, "http://example.com/", 1, "via ntlm\n");
