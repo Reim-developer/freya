@@ -1520,7 +1520,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                                          expr->span);
         break;
     }
-    case FREYA_EXPR_METHOD_CALL:
+    case FREYA_EXPR_METHOD_CALL: {
         if (expr->left != NULL && expr->left->kind == FREYA_EXPR_NAME &&
             strcmp(expr->left->text, "std") == 0 &&
             freya_checker_lookup_symbol(checker, "std") == NULL) {
@@ -1538,6 +1538,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         }
         result = freya_checker_check_method_call(checker, expr);
         break;
+    }
     default:
         result = freya_checker_error_type(checker, expr->span);
         break;
