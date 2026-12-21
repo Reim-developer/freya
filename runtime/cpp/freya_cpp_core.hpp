@@ -132,6 +132,8 @@ inline void check_call_depth(Span span) {
 // no allocation still reaches a safepoint.
 void cycle_safepoint();
 
+void check_pending_cleanup();
+
 struct DepthGuard {
     explicit DepthGuard(Span span) {
         cycle_safepoint();
@@ -140,19 +142,78 @@ struct DepthGuard {
             fail(span, "recursion limit exceeded (256 nested calls)");
         }
     }
-    ~DepthGuard() { --call_depth(); }
+    ~DepthGuard() noexcept(false) {
+        --call_depth();
+        // Locals and defer guards destruct before this guard;
+        // a generator-drop cleanup parked during that
+        // destruction replaces the return, exactly as the VM
+        // finalizer drain does before the caller resumes.
+        if (std::uncaught_exceptions() == 0) {
+            check_pending_cleanup();
+        }
+    }
     DepthGuard(const DepthGuard&) = delete;
     DepthGuard& operator=(const DepthGuard&) = delete;
 };
 
+// A deferred cleanup that fails or exits while its generator
+// frame is destroyed from a destructor (iterator drop, cycle
+// collection) cannot throw through every container and shared
+// reference that may hold the iterator: some of those
+// destructors are noexcept in the standard library. The first
+// such outcome is parked here and rethrown at the next
+// statement boundary, function exit, or shutdown check, which
+// is where the VM drains its finalizer queue. A cleanup that
+// fails during unwinding is suppressed instead, so the
+// original error or exit wins.
+inline std::exception_ptr& pending_cleanup() {
+    thread_local std::exception_ptr pending;
+    return pending;
+}
+
+inline void record_pending_cleanup() {
+    if (std::uncaught_exceptions() == 0 &&
+        !pending_cleanup()) {
+        pending_cleanup() = std::current_exception();
+    }
+}
+
+inline void check_pending_cleanup() {
+    if (pending_cleanup()) {
+        std::exception_ptr pending = pending_cleanup();
+        pending_cleanup() = nullptr;
+        std::rethrow_exception(pending);
+    }
+}
+
 // Deferred cleanup: runs the closure when the enclosing block
 // exits, on every path (return, break, continue, runtime error,
 // std.exit). Declaration order gives last-registered-first order.
+// During unwinding a cleanup failure or exit is suppressed:
+// the first outcome wins and the remaining cleanups still run.
 template <typename F>
 struct Defer {
     F cleanup;
     explicit Defer(F fn) : cleanup(std::move(fn)) {}
-    ~Defer() noexcept(false) { cleanup(); }
+    ~Defer() noexcept(false) {
+        if (std::uncaught_exceptions() > 0) {
+            try {
+                cleanup();
+            } catch (...) {
+            }
+            return;
+        }
+        if (pending_cleanup()) {
+            std::exception_ptr pending = pending_cleanup();
+            pending_cleanup() = nullptr;
+            try {
+                cleanup();
+            } catch (...) {
+            }
+            std::rethrow_exception(pending);
+        }
+        cleanup();
+    }
     Defer(const Defer&) = delete;
     Defer& operator=(const Defer&) = delete;
 };

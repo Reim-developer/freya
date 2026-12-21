@@ -584,6 +584,9 @@ void freya_value_release_slow(FreyaValue value) {
     }
     if (freya_value_is_array_like(value.kind)) {
         freya_gc_on_array_free(value.array);
+        if (freya_gc_extract_generator_drop(value.array, value.kind)) {
+            return;
+        }
         for (i = 0; i < value.array->length; i++) {
             freya_value_release(value.array->items[i]);
         }

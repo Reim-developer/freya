@@ -56,6 +56,83 @@
  * against large live collections), and once at program exit.
  * Single-threaded: no atomic counts, no concurrent collection. */
 
+/* Suspended generator state layout, shared by the VM (which
+   creates and resumes it) and the collector (which must
+   recognize it in the heap graph to run deferred cleanups when
+   the iterator is dropped). The tag distinguishes a generator
+   state from every other iterator state array; the program
+   pointer identifies which compiled program's function indices
+   the deferred closures name, so a finalizer only ever runs on
+   a VM for that program. */
+enum {
+    FREYA_GEN_SLOT_KIND = 0,
+    FREYA_GEN_SLOT_STACK = 1,
+    FREYA_GEN_SLOT_STACK_COUNT = 2,
+    FREYA_GEN_SLOT_FUNCTION = 3,
+    FREYA_GEN_SLOT_IP = 4,
+    FREYA_GEN_SLOT_STATE = 5,
+    FREYA_GEN_SLOT_DEFERS = 6,
+    FREYA_GEN_SLOT_PROGRAM = 7,
+    FREYA_GEN_SLOT_TAG = 8,
+    FREYA_GEN_SLOTS = 9
+};
+#define FREYA_GENERATOR_STATE_TAG INT64_C(0x465245594147454e)
+/* FREYA_ITER_GENERATOR in freya/bytecode.h; duplicated here so
+   the runtime layer does not depend on the bytecode header.
+   vm_generator.c static-asserts the two agree. */
+#define FREYA_GENERATOR_ITERATOR_KIND 10
+
+/* Suspended future state slots the collector needs; the full
+   layout is in vm_async.c. A dropped pending frame future is
+   cancelled and its deferred cleanups run, like a dropped
+   generator. */
+enum {
+    FREYA_FUT_SLOT_STATE = 0,
+    FREYA_FUT_SLOT_STACK = 1,
+    FREYA_FUT_SLOT_STACK_COUNT = 2,
+    FREYA_FUT_SLOT_FUNCTION = 3,
+    FREYA_FUT_SLOT_WAITING_ON = 6,
+    FREYA_FUT_SLOT_PRIMITIVE = 7,
+    FREYA_FUT_SLOT_DEFERS = 14,
+    FREYA_FUT_SLOT_PROGRAM = 15,
+    FREYA_FUT_SLOT_TAG = 16,
+    FREYA_FUT_SLOTS = 17
+};
+#define FREYA_FUTURE_STATE_TAG INT64_C(0x4652455941465554)
+
+/* One queued suspended-frame finalizer: the generator or
+   future state (already marked done or cancelled, so a
+   resurrected iterator pulls as exhausted and a resurrected
+   task awaits as cancelled), its suspended stack, the future
+   it was waiting on, and its deferred cleanup records. All
+   values are owned by the queue record. */
+typedef struct {
+    FreyaValue state;
+    FreyaValue stack;
+    size_t stack_count;
+    FreyaValue waiting;
+    FreyaValue defers;
+    const void *program;
+} FreyaGeneratorFinalizer;
+
+/* Deterministic drop: called by the value layer when an
+   array-like object's reference count reaches zero, before its
+   elements release. Returns 1 when the object is a suspended
+   generator with deferred cleanups: its stack and cleanups
+   move to the finalizer queue, the state survives with one
+   queue-owned reference (so cleanup may resurrect it), and the
+   caller must not release its elements or pool it. */
+int freya_gc_extract_generator_drop(FreyaArray *array,
+                                    FreyaTypeKind kind);
+/* Takes the oldest queued finalizer for program, if any. */
+int freya_gc_take_generator_finalizer(
+    const void *program, FreyaGeneratorFinalizer *out);
+int freya_gc_has_generator_finalizer(const void *program);
+/* Releases queued finalizers for program without running
+   them. Only for memory-cap recovery, where the embedding VM
+   is poisoned and cleanup allocation could breach again. */
+void freya_gc_discard_generator_finalizers(const void *program);
+
 /* Hooks called by the value layer. */
 void freya_gc_on_array_decrement(FreyaArray *array);
 void freya_gc_on_array_free(FreyaArray *array);

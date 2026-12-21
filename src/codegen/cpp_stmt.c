@@ -82,7 +82,19 @@ int cpp_expr_is_name(Codegen *gen, FreyaIrExpr *expr, char **cpp_name,
 void cpp_gen_block(Codegen *gen, FreyaVec *body) {
     size_t i;
     for (i = 0; i < body->count; i++) {
-        cpp_gen_stmt(gen, *(FreyaIrStmt **)freya_vec_get(body, i));
+        FreyaIrStmt *stmt = *(FreyaIrStmt **)freya_vec_get(body, i);
+        cpp_gen_stmt(gen, stmt);
+        /* A generator dropped by this statement (assignment,
+           scope exit, consuming method) parks its cleanup
+           outcome; surface it before the next statement, as
+           the VM finalizer drain does between instructions.
+           Return, break, and continue surface it at the
+           enclosing block or function exit instead. */
+        if (stmt->kind != FREYA_STMT_RETURN &&
+            stmt->kind != FREYA_STMT_BREAK &&
+            stmt->kind != FREYA_STMT_CONTINUE) {
+            cpp_expr_stmt(gen, "frt::check_pending_cleanup()");
+        }
     }
 }
 
@@ -480,13 +492,19 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
                 cpp_expr_stmtf(gen, "co_return frt::Unit{}");
             } else {
                 char *value = cpp_gen_expr(gen, stmt->expr);
-                cpp_expr_stmtf(gen, "co_return %s", value);
+                char *temp = cpp_temp(gen, "return_value");
+                cpp_decl(gen, "auto", temp, value);
+                cpp_expr_stmt(gen, "frt::check_pending_cleanup()");
+                cpp_expr_stmtf(gen, "co_return %s", temp);
             }
         } else if (stmt->expr == NULL) {
             cpp_return(gen, NULL);
         } else {
             char *value = cpp_gen_expr(gen, stmt->expr);
-            cpp_return(gen, value);
+            char *temp = cpp_temp(gen, "return_value");
+            cpp_decl(gen, "auto", temp, value);
+            cpp_expr_stmt(gen, "frt::check_pending_cleanup()");
+            cpp_return(gen, temp);
         }
         break;
     }
@@ -501,7 +519,10 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
     }
     case FREYA_STMT_YIELD: {
         char *value = cpp_gen_expr(gen, stmt->expr);
-        cpp_expr_stmtf(gen, "co_yield %s", value);
+        char *temp = cpp_temp(gen, "yield_value");
+        cpp_decl(gen, "auto", temp, value);
+        cpp_expr_stmt(gen, "frt::check_pending_cleanup()");
+        cpp_expr_stmtf(gen, "co_yield %s", temp);
         break;
     }
     case FREYA_STMT_DEFER: {

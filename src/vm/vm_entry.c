@@ -188,6 +188,19 @@ static int vm_run_entry(FreyaVm *vm, size_t index, int is_main) {
                      : 0;
         freya_value_release(vm->result);
     }
+    /* Cycle collection and generator-drop finalizers run
+       before the phase ends, so cleanup timing and failure
+       belong to this entry, not a later test phase or process
+       shutdown. A cleanup failure or exit overrides a
+       successful entry (including an int result); after a
+       failed or exited entry it is suppressed. */
+    {
+        int entry_failed = vm->failed;
+        freya_vm_collect_and_drain(vm);
+        if (!entry_failed && vm->failed) {
+            status = vm->exited ? vm->exit_code : 1;
+        }
+    }
     vm->result = freya_value_void();
     vm->failed = 0;
     vm->exited = 0;
@@ -199,31 +212,19 @@ static int vm_run_entry(FreyaVm *vm, size_t index, int is_main) {
     return status;
 }
 
-static void vm_finish(FreyaVm *vm) {
+/* Releases queued async state, collects cycles, and drains
+   generator-drop finalizers while the VM (program, JIT, FFI,
+   stack) is still whole, then frees the VM. With suppress
+   set, cleanup runs but cannot replace the incoming status. */
+static int vm_finish(FreyaVm *vm, int status, int suppress) {
     size_t i;
-    for (i = 0; i < vm->program->function_count; i++) {
-        if (vm->options.jit != NULL) {
-            vm->options.jit->code_free(vm->jit_codes[i]);
-        }
-    }
-    for (i = 0; i < vm->jit_frame_pool_count; i++) {
-        free(vm->jit_frame_pool[i]);
-    }
-    free(vm->jit_codes);
-    free(vm->jit_scalar_entries);
-    free(vm->jit_state);
-    free(vm->jit_osr_ready);
-    free(vm->back_edge_counts);
-    free(vm->call_counts);
     {
         size_t q;
         for (q = vm->run_queue_head; q < vm->run_queue_count; q++) {
             freya_value_release(vm->run_queue[q]);
         }
-        free(vm->run_queue);
+        vm->run_queue_head = vm->run_queue_count;
     }
-    free(vm->poll_stack);
-    free(vm->poll_saved_frames);
     {
         size_t w;
         for (w = 0; w < vm->channel_waiter_count; w++) {
@@ -238,6 +239,47 @@ static void vm_finish(FreyaVm *vm) {
                  q++) {
                 freya_value_release(waiters->receivers[q]);
             }
+            waiters->send_head = waiters->send_count;
+            waiters->recv_head = waiters->recv_count;
+        }
+    }
+    {
+        size_t q;
+        for (q = 0; q < vm->spawned_count; q++) {
+            freya_value_release(vm->spawned[q]);
+        }
+        vm->spawned_count = 0;
+    }
+    if (suppress && !vm->failed) {
+        vm->failed = 1;
+    }
+    freya_vm_collect_and_drain(vm);
+    if (!suppress && vm->failed) {
+        status = vm->exited ? vm->exit_code : 1;
+    }
+    for (i = 0; i < vm->program->function_count; i++) {
+        if (vm->options.jit != NULL) {
+            vm->options.jit->code_free(vm->jit_codes[i]);
+        }
+    }
+    for (i = 0; i < vm->jit_frame_pool_count; i++) {
+        free(vm->jit_frame_pool[i]);
+    }
+    free(vm->jit_codes);
+    free(vm->jit_scalar_entries);
+    free(vm->jit_state);
+    free(vm->jit_osr_ready);
+    free(vm->back_edge_counts);
+    free(vm->call_counts);
+    free(vm->spawned);
+    free(vm->run_queue);
+    free(vm->poll_stack);
+    free(vm->poll_saved_frames);
+    {
+        size_t w;
+        for (w = 0; w < vm->channel_waiter_count; w++) {
+            FreyaChannelWaiters *waiters =
+                &vm->channel_waiters[w];
             free(waiters->senders);
             free(waiters->receivers);
         }
@@ -251,9 +293,20 @@ static void vm_finish(FreyaVm *vm) {
         freya_runtime_set_memory_cap_handler(NULL, NULL);
     }
     freya_runtime_set_memory_cap(0);
-    /* Final collection: unreachable cycles dropped by the program are
-       reclaimed before exit, on success and error paths alike. */
-    freya_gc_collect();
+    return status;
+}
+
+int freya_vm_drain_program_finalizers(
+    FreyaArena *arena, const FreyaCompiledProgram *program,
+    FreyaDiagList *diags, FILE *out, FreyaVmOptions options,
+    int suppress) {
+    FreyaVm vm;
+    vm_init(&vm, arena, program, diags, out, options, NULL);
+    if (suppress) {
+        vm.failed = 1;
+    }
+    freya_vm_collect_and_drain(&vm);
+    return vm_finish(&vm, 0, suppress);
 }
 
 int freya_vm_run_session_chunk(FreyaArena *arena,
@@ -321,8 +374,7 @@ int freya_vm_run_session_chunk(FreyaArena *arena,
     freya_value_release(vm.result);
     *locals = vm.session_locals;
     *local_count = vm.session_local_count;
-    vm_finish(&vm);
-    return status;
+    return vm_finish(&vm, status, status != 0);
 }
 
 int freya_vm_run_with_options(FreyaArena *arena,
@@ -340,8 +392,7 @@ int freya_vm_run_with_options(FreyaArena *arena,
     }
     vm_init(&vm, arena, program, diags, out, options, stats);
     status = vm_run_entry(&vm, (size_t)program->main_index, 1);
-    vm_finish(&vm);
-    return status;
+    return vm_finish(&vm, status, 0);
 }
 
 int freya_vm_run_test(FreyaArena *arena,
@@ -398,8 +449,7 @@ int freya_vm_run_test(FreyaArena *arena,
             }
         }
     }
-    vm_finish(&vm);
-    return status;
+    return vm_finish(&vm, status, status != 0);
 }
 
 int freya_vm_call_function(FreyaArena *arena,
@@ -426,13 +476,14 @@ int freya_vm_call_function(FreyaArena *arena,
         if (options.memory_cap_exceeded != NULL) {
             *options.memory_cap_exceeded = 1;
         }
+        vm.cap_recovery = 1;
         while (vm.cap_root_count > 0) {
             freya_value_release(
                 vm.cap_roots[--vm.cap_root_count]);
         }
         freya_vm_unwind(&vm);
         freya_value_release(vm.result);
-        vm_finish(&vm);
+        vm_finish(&vm, 1, 1);
         freya_runtime_reset_accounting();
         freya_diag_add(arena, diags, freya_span_make(0, 0, 1, 1),
                        "memory cap exceeded");
@@ -460,8 +511,14 @@ int freya_vm_call_function(FreyaArena *arena,
                                          : vm.result;
         vm.result = freya_value_void();
     }
-    vm_finish(&vm);
-    return status;
+    {
+        int finished = vm_finish(&vm, status, status != 0);
+        if (finished != status && status == 0) {
+            freya_value_release(*result_out);
+            *result_out = freya_value_void();
+        }
+        return finished;
+    }
 }
 
 int freya_vm_call_closure(FreyaArena *arena,
@@ -496,8 +553,14 @@ int freya_vm_call_closure(FreyaArena *arena,
                                          : vm.result;
         vm.result = freya_value_void();
     }
-    vm_finish(&vm);
-    return status;
+    {
+        int finished = vm_finish(&vm, status, status != 0);
+        if (finished != status && status == 0) {
+            freya_value_release(*result_out);
+            *result_out = freya_value_void();
+        }
+        return finished;
+    }
 }
 
 int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,

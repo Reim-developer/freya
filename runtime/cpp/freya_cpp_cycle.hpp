@@ -130,6 +130,12 @@ struct CycleNode {
     // Destroys the value, dropping its outgoing references.
     // Idempotent; the shell may outlive it for Weak observers.
     virtual void clear_value() = 0;
+    // Runs deferred cleanups held by a suspended generator or
+    // future frame before the collector clears garbage, while
+    // every value cleanup can reach is still present. Throws
+    // the cleanup outcome; the collector records the first.
+    virtual void finalize_value() {}
+    virtual bool has_finalizer() const { return false; }
     virtual void* value_ptr() = 0;
 };
 
@@ -484,15 +490,113 @@ inline std::size_t collect_cycles(bool wait_for_other = true) {
     // one drops references into the others, and deferred
     // cleanups that run while a frame is destroyed may
     // allocate, but nothing reachable can name the garbage.
+    bool any_finalizer = false;
     for (CycleNode* node : garbage) {
-        node->strong.fetch_add(1, std::memory_order_relaxed);
-        cycle_unregister(node);
+        if (node->has_finalizer()) any_finalizer = true;
+    }
+    std::unordered_map<CycleNode*, long> strong_before;
+    if (any_finalizer) {
+        // Cleanup may resurrect garbage by storing it into a
+        // live value. Hold the whole snapshot so live shells
+        // survive the finalizer phase, and remember garbage
+        // counts so a store into a value created by cleanup
+        // itself is also detected.
+        strong_before.reserve(garbage.size() * 2);
+        for (CycleNode* node : snapshot) {
+            node->strong.fetch_add(1, std::memory_order_relaxed);
+        }
+        for (CycleNode* node : garbage) {
+            strong_before[node] =
+                node->strong.load(std::memory_order_relaxed);
+            cycle_unregister(node);
+        }
+    } else {
+        for (CycleNode* node : garbage) {
+            node->strong.fetch_add(1, std::memory_order_relaxed);
+            cycle_unregister(node);
+        }
     }
     // Mutators resume before clearing: cleanups may block on
     // channels or joins that parked threads must service.
     phase.release();
-    for (CycleNode* node : garbage) node->clear_value();
-    for (CycleNode* node : garbage) cycle_release_strong(node);
+    if (any_finalizer) {
+        // Finalizer phase: destroy suspended generator and
+        // future frames while every garbage value cleanup can
+        // reach is still present. Clearing first would drop
+        // the defer closure environment out from under the
+        // frame. The first cleanup outcome is parked as
+        // pending; remaining finalizers still run.
+        for (CycleNode* node : garbage) {
+            try {
+                node->finalize_value();
+            } catch (...) {
+                record_pending_cleanup();
+            }
+        }
+        // Resurrection: re-mark from roots over the snapshot.
+        // A garbage node reachable from a live root, or whose
+        // count grew during cleanup, was stored back into the
+        // live graph and survives with its reachable subgraph;
+        // a resurrected generator frame is already destroyed,
+        // so it pulls as exhausted.
+        std::unordered_map<CycleNode*, long> internal_after;
+        internal_after.reserve(snapshot.size() * 2);
+        for (CycleNode* node : snapshot) {
+            edges.clear();
+            node->trace(visitor);
+            for (CycleNode* edge : edges) internal_after[edge]++;
+        }
+        std::unordered_set<CycleNode*> live_after;
+        live_after.reserve(snapshot.size() * 2);
+        work.clear();
+        for (CycleNode* node : snapshot) {
+            long inside = 0;
+            auto found = internal_after.find(node);
+            if (found != internal_after.end()) inside = found->second;
+            // One reference is the snapshot hold itself.
+            if (node->strong.load(std::memory_order_relaxed) >
+                inside + 1) {
+                if (live_after.insert(node).second) {
+                    work.push_back(node);
+                }
+            }
+        }
+        for (CycleNode* node : garbage) {
+            if (node->strong.load(std::memory_order_relaxed) >
+                strong_before[node]) {
+                if (live_after.insert(node).second) {
+                    work.push_back(node);
+                }
+            }
+        }
+        while (!work.empty()) {
+            CycleNode* node = work.back();
+            work.pop_back();
+            edges.clear();
+            node->trace(visitor);
+            for (CycleNode* edge : edges) {
+                if (live_after.insert(edge).second) {
+                    work.push_back(edge);
+                }
+            }
+        }
+        std::vector<CycleNode*> dead;
+        for (CycleNode* node : garbage) {
+            if (live_after.find(node) == live_after.end()) {
+                dead.push_back(node);
+            } else {
+                cycle_register(node);
+            }
+        }
+        for (CycleNode* node : dead) node->clear_value();
+        for (CycleNode* node : snapshot) {
+            cycle_release_strong(node);
+        }
+        garbage = dead;
+    } else {
+        for (CycleNode* node : garbage) node->clear_value();
+        for (CycleNode* node : garbage) cycle_release_strong(node);
+    }
     collector.allocated_since_collect.store(
         0, std::memory_order_relaxed);
     long live = static_cast<long>(snapshot.size() -
@@ -520,24 +624,53 @@ inline void maybe_collect_cycles() {
 
 template <typename T>
 struct CycleNodeImpl final : CycleNode {
-    std::optional<T> value;
+    // Manual storage, not std::optional: optional::reset is
+    // noexcept, and a generator or future state destructor
+    // can throw the deferred-cleanup outcome, which must be
+    // parked as pending instead of terminating the process.
+    alignas(T) unsigned char storage[sizeof(T)];
+    bool present = false;
     template <typename... Args>
-    explicit CycleNodeImpl(std::in_place_t, Args&&... args)
-        : value(std::in_place, std::forward<Args>(args)...) {
+    explicit CycleNodeImpl(std::in_place_t, Args&&... args) {
+        new (storage) T(std::forward<Args>(args)...);
+        present = true;
         cycle_register(this);
     }
+    ~CycleNodeImpl() override { clear_value(); }
+    T* value_ptr_typed() {
+        return present ? reinterpret_cast<T*>(storage) : nullptr;
+    }
     void trace(CycleVisitor& visitor) override {
-        if (!value.has_value()) return;
+        T* value = value_ptr_typed();
+        if (value == nullptr) return;
         if constexpr (requires { value->trace_cycle(visitor); }) {
             value->trace_cycle(visitor);
         } else {
             trace_value(*value, visitor);
         }
     }
-    void clear_value() override { value.reset(); }
+    void clear_value() override {
+        T* value = value_ptr_typed();
+        if (value == nullptr) return;
+        present = false;
+        try {
+            value->~T();
+        } catch (...) {
+            record_pending_cleanup();
+        }
+    }
+    void finalize_value() override {
+        T* value = value_ptr_typed();
+        if (value == nullptr) return;
+        if constexpr (requires { value->finalize_cycle(); }) {
+            value->finalize_cycle();
+        }
+    }
+    bool has_finalizer() const override {
+        return requires { std::declval<T&>().finalize_cycle(); };
+    }
     void* value_ptr() override {
-        return value.has_value() ? static_cast<void*>(&*value)
-                                 : nullptr;
+        return static_cast<void*>(value_ptr_typed());
     }
 };
 
@@ -647,7 +780,7 @@ Shared<T> make_shared_node(Args&&... args) {
     maybe_collect_cycles();
     auto* node = new CycleNodeImpl<T>(
         std::in_place, std::forward<Args>(args)...);
-    return Shared<T>(node, &*node->value);
+    return Shared<T>(node, node->value_ptr_typed());
 }
 
 // A shared value whose concrete type is erased to void, for
@@ -657,7 +790,7 @@ Shared<void> make_shared_node_void(T value) {
     maybe_collect_cycles();
     auto* node =
         new CycleNodeImpl<T>(std::in_place, std::move(value));
-    return Shared<void>(node, static_cast<void*>(&*node->value));
+    return Shared<void>(node, static_cast<void*>(node->value_ptr_typed()));
 }
 
 template <typename T, typename U>

@@ -124,11 +124,19 @@ end
 
 Bare `return` or falling off the end ends iteration; returning a
 value is a type error. Locals, loop state, and match state survive
-suspension exactly. Dropping a suspended generator releases its
-locals deterministically, and cycles through generator locals are
-collected like any other cycle. A runtime error inside a generator
-propagates to the pull that resumed it, with the location inside
-the generator.
+suspension exactly. Dropping a suspended generator - the last
+reference going away, an adapter such as `take` finishing, or
+reassignment - runs its deferred cleanups exactly once, in the
+same last-registered-first order interleaved with local release
+as an ordinary block exit, before the next statement observes
+the program. A cleanup failure or `exit` on drop propagates like
+a block-exit cleanup failure; the remaining cleanups still run
+and the first failure wins. Cycles through generator locals are
+collected like any other cycle, and the cleanups run when the
+cycle is collected; if a cleanup resurrects the iterator, the
+generator is already done and pulling it yields nothing. A
+runtime error inside a generator propagates to the pull that
+resumed it, with the location inside the generator.
 
 Generators are cooperative: no value is sent back into a
 generator, and there is no delegation syntax. For suspension

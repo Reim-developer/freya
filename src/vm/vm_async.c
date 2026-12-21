@@ -2,6 +2,8 @@
 
 #include "vm/internal.h"
 
+#include "freya/gc.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -69,7 +71,9 @@
  *   [11] waiters array, or void
  *   [12] queued flag
  *   [13] started flag (frame futures)
- *   [14] deferred cleanup closures array, or void
+ *   [14] deferred cleanup records array, or void
+ *   [15] compiled program pointer, for finalizer routing
+ *   [16] state tag (see freya/gc.h)
  */
 
 enum {
@@ -87,8 +91,10 @@ enum {
     FUT_WAITERS = 11,
     FUT_QUEUED = 12,
     FUT_STARTED = 13,
-    FUT_DEFERS = 14,
-    FUT_SLOTS = 15
+    FUT_DEFERS = FREYA_FUT_SLOT_DEFERS,
+    FUT_PROGRAM = FREYA_FUT_SLOT_PROGRAM,
+    FUT_TAG = FREYA_FUT_SLOT_TAG,
+    FUT_SLOTS = FREYA_FUT_SLOTS
 };
 
 enum {
@@ -208,17 +214,21 @@ static void fut_set_state(FreyaValue future, int64_t state) {
     future.array->items[FUT_STATE] = freya_value_int(state);
 }
 
-static FreyaValue future_new(FreyaTypeKind kind) {
+static FreyaValue future_new(FreyaVm *vm, FreyaTypeKind kind) {
     FreyaValue future = freya_value_heap(kind, FUT_SLOTS);
     future.array->items[FUT_STATE] = freya_value_int(FUT_PENDING);
     future.array->items[FUT_FUNCTION] = freya_value_int(-1);
+    future.array->items[FUT_PROGRAM] =
+        freya_value_int((int64_t)(uintptr_t)vm->program);
+    future.array->items[FUT_TAG] =
+        freya_value_int(FREYA_FUTURE_STATE_TAG);
     return future;
 }
 
 void freya_vm_make_future(FreyaVm *vm, size_t index, size_t argc,
                           FreyaValue *closure_env) {
     const FreyaCompiledFunction *function = &vm->program->functions[index];
-    FreyaValue future = future_new(FREYA_TYPE_FUTURE);
+    FreyaValue future = future_new(vm, FREYA_TYPE_FUTURE);
     FreyaValue stack = freya_value_array_raw(function->max_locals);
     size_t filled = argc;
     size_t i;
@@ -245,8 +255,7 @@ void freya_vm_make_future(FreyaVm *vm, size_t index, size_t argc,
 
 FreyaValue freya_vm_future_primitive(FreyaVm *vm, int primitive,
                                      FreyaValue aux, size_t enum_index) {
-    FreyaValue future = future_new(FREYA_TYPE_FUTURE);
-    (void)vm;
+    FreyaValue future = future_new(vm, FREYA_TYPE_FUTURE);
     future.array->items[FUT_PRIMITIVE] = freya_value_int(primitive);
     future.array->items[FUT_AUX] = aux;
     future.array->items[FUT_ENUM_INDEX] =
@@ -369,6 +378,14 @@ FreyaValue freya_vm_spawn(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     (void)span;
     task = freya_value_retain(future);
     task.kind = FREYA_TYPE_TASK;
+    if (vm->spawned_count == vm->spawned_capacity) {
+        vm->spawned_capacity =
+            vm->spawned_capacity == 0 ? 8 : vm->spawned_capacity * 2;
+        vm->spawned = (FreyaValue *)freya_vm_xrealloc(
+            vm->spawned,
+            vm->spawned_capacity * sizeof *vm->spawned);
+    }
+    vm->spawned[vm->spawned_count++] = freya_value_retain(task);
     freya_vm_future_enqueue(vm, task);
     freya_value_release(future);
     return task;
@@ -742,7 +759,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     size_t saved_depth;
     FreyaValue saved_result;
     int saved_suspended;
-    FreyaValue *saved_defers;
+    FreyaVmDefer *saved_defers;
     size_t saved_defer_count;
     size_t saved_defer_capacity;
     FreyaValue stack_array;
@@ -814,20 +831,8 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     vm->defer_capacity = 0;
     {
         FreyaValue task_defers = future.array->items[FUT_DEFERS];
-        if (task_defers.kind == FREYA_TYPE_ARRAY &&
-            task_defers.array->length > 0) {
-            size_t n = task_defers.array->length;
-            vm->defers = (FreyaValue *)freya_vm_xrealloc(
-                NULL, n * sizeof *vm->defers);
-            memcpy(vm->defers, task_defers.array->items,
-                   n * sizeof *vm->defers);
-            memset(task_defers.array->items, 0,
-                   n * sizeof *vm->defers);
-            vm->defer_count = n;
-            vm->defer_capacity = n;
-        }
         future.array->items[FUT_DEFERS] = freya_value_void();
-        freya_value_release(task_defers);
+        freya_vm_defers_unpack(vm, task_defers);
     }
 
     stack_array = future.array->items[FUT_STACK];
@@ -930,6 +935,14 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
         }
     }
 
+    if (vm->suspended && vm->failed) {
+        /* A generator-drop finalizer failed or exited between
+           the await suspending and this poll resuming: the task
+           fails with that outcome instead of waiting. */
+        freya_value_release(vm->yield_value);
+        vm->yield_value = freya_value_void();
+        vm->suspended = 0;
+    }
     if (vm->suspended) {
         /* Awaited a pending future: record the wait, register as
            a waiter, and enqueue the dependency. */
@@ -945,14 +958,9 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
             freya_value_int((int64_t)vm->frames[0].ip);
         vm->yield_value = freya_value_void();
         vm->suspended = 0;
-        if (vm->defer_count > 0 &&
-            future.array->items[FUT_CANCEL].int_value == 0) {
-            FreyaValue task_defers =
-                freya_value_array_raw(vm->defer_count);
-            memcpy(task_defers.array->items, vm->defers,
-                   vm->defer_count * sizeof *vm->defers);
-            future.array->items[FUT_DEFERS] = task_defers;
-            vm->defer_count = 0;
+        if (future.array->items[FUT_CANCEL].int_value == 0) {
+            future.array->items[FUT_DEFERS] =
+                freya_vm_defers_pack(vm);
         }
         if (future.array->items[FUT_CANCEL].int_value != 0) {
             freya_vm_defer_run_all(vm);
@@ -1062,58 +1070,28 @@ static int poll_future(FreyaVm *vm, FreyaValue future,
     }
     if (future.array->items[FUT_CANCEL].int_value != 0) {
         /* A started task cancelled while waiting still runs its
-           deferred cleanups, with its suspended stack restored
-           so captured cells resolve. */
-        FreyaValue task_defers = future.array->items[FUT_DEFERS];
-        if (task_defers.kind == FREYA_TYPE_ARRAY &&
-            task_defers.array->length > 0) {
-            FreyaValue *saved_defers = vm->defers;
-            size_t saved_defer_count = vm->defer_count;
-            size_t saved_defer_capacity = vm->defer_capacity;
-            FreyaValue *saved_stack = vm->stack;
-            size_t saved_count = vm->stack_count;
-            size_t saved_capacity = vm->stack_capacity;
-            FreyaValue stack_array = future.array->items[FUT_STACK];
+           deferred cleanups against its suspended stack, in
+           local-declaration order. Cancellation is the original
+           outcome: cleanup failure or exit is suppressed. */
+        {
+            FreyaValue task_defers =
+                future.array->items[FUT_DEFERS];
+            FreyaValue stack_array =
+                future.array->items[FUT_STACK];
             size_t count =
                 (size_t)future.array->items[FUT_STACK_COUNT]
                     .int_value;
-            size_t n = task_defers.array->length;
-            vm->defers = (FreyaValue *)freya_vm_xrealloc(
-                NULL, n * sizeof *vm->defers);
-            memcpy(vm->defers, task_defers.array->items,
-                   n * sizeof *vm->defers);
-            memset(task_defers.array->items, 0,
-                   n * sizeof *vm->defers);
-            vm->defer_count = n;
-            vm->defer_capacity = n;
-            vm->stack = (FreyaValue *)freya_vm_xrealloc(
-                NULL, (count == 0 ? 1 : count) * sizeof *vm->stack);
-            if (stack_array.kind == FREYA_TYPE_ARRAY) {
-                memcpy(vm->stack, stack_array.array->items,
-                       count * sizeof *vm->stack);
-                memset(stack_array.array->items, 0,
-                       count * sizeof *vm->stack);
-            }
-            vm->stack_count = count;
-            vm->stack_capacity = count == 0 ? 1 : count;
+            future.array->items[FUT_DEFERS] = freya_value_void();
+            future.array->items[FUT_STACK] = freya_value_void();
+            future.array->items[FUT_STACK_COUNT] =
+                freya_value_int(0);
             vm->failed = 1; /* original outcome wins */
-            freya_vm_defer_run_all(vm);
+            freya_vm_defer_run_saved(vm, stack_array, count,
+                                     task_defers);
             vm->failed = 0;
-            while (vm->stack_count > 0) {
-                freya_value_release(freya_vm_pop(vm));
-            }
-            free(vm->stack);
-            free(vm->defers);
-            vm->stack = saved_stack;
-            vm->stack_count = saved_count;
-            vm->stack_capacity = saved_capacity;
-            vm->defers = saved_defers;
-            vm->defer_count = saved_defer_count;
-            vm->defer_capacity = saved_defer_capacity;
+            freya_value_release(task_defers);
+            freya_value_release(stack_array);
         }
-        future.array->items[FUT_DEFERS] = freya_value_void();
-        freya_value_release(task_defers);
-        future_drop_stack(future);
         future_fail(vm, future, "task cancelled", 1);
         return 1;
     }
@@ -1279,8 +1257,8 @@ static int has_channel_waiters(FreyaVm *vm) {
     return 0;
 }
 
-FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
-                             FreyaSpan span) {
+static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
+                                 FreyaSpan span) {
     freya_vm_future_enqueue(vm, future);
     while (!freya_vm_future_is_done(future) && !vm->exited) {
         int progressed = 0;
@@ -1451,4 +1429,34 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
         freya_vm_runtime_error(vm, span, message);
         return freya_value_void();
     }
+}
+
+/* Outermost block_on exit drops still-pending spawned tasks:
+   their deferred cleanups run (suppressed, as cancellation),
+   they become cancelled, and no background executor keeps
+   them alive for a later block_on. */
+FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
+                             FreyaSpan span) {
+    FreyaValue result;
+    size_t i;
+    vm->block_on_depth++;
+    result = block_on_inner(vm, future, span);
+    vm->block_on_depth--;
+    if (vm->block_on_depth > 0) {
+        return result;
+    }
+    for (i = 0; i < vm->spawned_count; i++) {
+        FreyaValue task = vm->spawned[i];
+        if (!freya_vm_future_is_done(task)) {
+            task.array->items[FUT_CANCEL] = freya_value_int(1);
+            if (fut_state(task) == FUT_WAITING) {
+                fut_set_state(task, FUT_PENDING);
+            }
+            poll_future(vm, task, span);
+        }
+        freya_value_release(task);
+    }
+    vm->spawned_count = 0;
+    freya_vm_drain_finalizers(vm);
+    return result;
 }

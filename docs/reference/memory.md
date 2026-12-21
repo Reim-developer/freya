@@ -107,8 +107,12 @@ the unsafe boundary. Generators and futures suspend and resume
 cooperatively on their owning thread and share this model:
 a suspended future's locals are part of the heap graph, cycles
 through waiters are collected, and dropping a suspended
-generator or future releases its locals deterministically when
-the last reference goes away. See
+generator or future runs its deferred cleanups and releases its
+locals deterministically when the last reference goes away. A
+generator or future reachable only through a reference cycle
+runs its cleanups when the cycle is collected, which happens at
+allocation points and at program shutdown; the exact collection
+point inside a run is not part of the language contract. See
 [Threads and channels](../guide/threads-and-channels.md).
 
 The ownership discipline at the bytecode level is specified in

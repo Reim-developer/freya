@@ -127,7 +127,7 @@
     X(MAKE_DYN, DYN)                                                          \
     X(CALL_DYN, DYN_CALL)                                                     \
     X(AWAIT, NONE)                                                            \
-    X(DEFER_PUSH, NONE)                                                       \
+    X(DEFER_PUSH, U16)                                                       \
     X(DEFER_RUN, U16)
 
 typedef enum {

@@ -54,11 +54,41 @@ struct FutureStateBase {
     FrameTrace frame_trace;
     bool has_deadline = false;
     std::chrono::steady_clock::time_point deadline;
-    virtual ~FutureStateBase() { destroy_frame(); }
+    virtual ~FutureStateBase() noexcept(false) {
+        finalize_cycle();
+    }
     void destroy_frame() {
         if (handle && !frame_destroyed) {
             frame_destroyed = true;
-            handle.destroy();
+            try {
+                handle.destroy();
+            } catch (...) {
+                // A deferred cleanup failure during frame
+                // destruction propagates out of destroy(), not
+                // through the promise. Capture it as the task
+                // outcome; finalize_cycle surfaces it.
+                if (!error) {
+                    error = std::current_exception();
+                }
+                if (status == Status::Pending) {
+                    status = cancel_delivered
+                                 ? Status::Cancelled
+                                 : Status::Failed;
+                }
+            }
+        }
+    }
+    // Cycle-collection finalizer: destroying the suspended
+    // frame runs its deferred cleanups while the garbage graph
+    // is still present. A cleanup failure is stored by the
+    // promise; surface it as the finalizer outcome.
+    void finalize_cycle() {
+        bool was_pending = !done();
+        destroy_frame();
+        if (was_pending && error) {
+            std::exception_ptr captured = error;
+            error = nullptr;
+            std::rethrow_exception(captured);
         }
     }
     bool done() const { return status != Status::Pending; }
@@ -194,9 +224,16 @@ struct Future {
 
     struct promise_type {
         Weak<FutureState<T>> weak;
+        // Direct pointer for unhandled_exception during frame
+        // destruction from the state's own destructor, when
+        // the strong count is already zero and weak.lock()
+        // would fail. The state outlives that call: it is the
+        // object whose destructor is running.
+        FutureState<T>* state_ptr = nullptr;
         Future get_return_object() {
             auto shared = make_future_state<T>();
             weak = shared;
+            state_ptr = shared.get();
             shared->handle =
                 std::coroutine_handle<promise_type>::from_promise(
                     *this);
@@ -231,6 +268,12 @@ struct Future {
                                shared->cancel_delivered
                                    ? FutureStateBase::Status::Cancelled
                                    : FutureStateBase::Status::Failed);
+            } else if (state_ptr != nullptr) {
+                state_ptr->error = std::current_exception();
+                state_ptr->status =
+                    state_ptr->cancel_delivered
+                        ? FutureStateBase::Status::Cancelled
+                        : FutureStateBase::Status::Failed;
             }
         }
     };
@@ -388,7 +431,19 @@ Storage<T> block_on(Future<T> future, Span span) {
         ~DropPending() {
             if (outermost) {
                 for (auto& state : sched.spawned) {
-                    if (!state->done()) state->destroy_frame();
+                    if (!state->done()) {
+                        // Pending-task drop is cancellation:
+                        // cleanups run, their outcome is
+                        // suppressed under the block_on result.
+                        try {
+                            state->finalize_cycle();
+                        } catch (...) {
+                        }
+                        if (!state->done()) {
+                            state->status =
+                                FutureStateBase::Status::Cancelled;
+                        }
+                    }
                 }
                 sched.spawned.clear();
             }
@@ -530,9 +585,32 @@ struct GeneratorState {
         trace_value(current, visitor);
         frame_trace.trace(visitor);
     }
-    ~GeneratorState() {
-        if (handle) handle.destroy();
+    // Destroys the suspended frame, running deferred cleanups
+    // in local declaration order. A cleanup failure or exit is
+    // routed by the coroutine machinery to the promise, which
+    // stores it here; close rethrows it so the drop reports
+    // the first cleanup outcome instead of suppressing it.
+    void close() {
+        if (handle && !done && !running) {
+            done = true;
+            std::coroutine_handle<> frame = handle;
+            handle = nullptr;
+            try {
+                frame.destroy();
+            } catch (...) {
+                if (!error) {
+                    error = std::current_exception();
+                }
+            }
+            if (error) {
+                std::exception_ptr captured = error;
+                error = nullptr;
+                std::rethrow_exception(captured);
+            }
+        }
     }
+    void finalize_cycle() { close(); }
+    ~GeneratorState() noexcept(false) { close(); }
     std::optional<T> next(Span span) {
         if (done) return std::nullopt;
         if (running) {
@@ -555,14 +633,34 @@ struct GeneratorState {
             done = true;
             std::exception_ptr captured = error;
             error = nullptr;
-            handle.destroy();
+            std::coroutine_handle<> frame = handle;
             handle = nullptr;
+            try {
+                frame.destroy();
+            } catch (...) {
+            }
+            // Remaining deferred cleanups ran during frame
+            // destruction; their outcome is suppressed under
+            // the error that ended the pull.
+            error = nullptr;
             std::rethrow_exception(captured);
         }
         if (handle.done()) {
             done = true;
-            handle.destroy();
+            std::coroutine_handle<> frame = handle;
             handle = nullptr;
+            try {
+                frame.destroy();
+            } catch (...) {
+                if (!error) {
+                    error = std::current_exception();
+                }
+            }
+            if (error) {
+                std::exception_ptr captured = error;
+                error = nullptr;
+                std::rethrow_exception(captured);
+            }
             return std::nullopt;
         }
         return std::move(current);
@@ -574,9 +672,11 @@ struct GeneratorState {
 template <typename T>
 struct GeneratorPromise {
     Weak<GeneratorState<T>> weak;
+    GeneratorState<T>* state_ptr = nullptr;
     Iter<T> get_return_object() {
         auto state = make_shared_node<GeneratorState<T>>();
         weak = state;
+        state_ptr = state.get();
         state->handle =
             std::coroutine_handle<GeneratorPromise>::from_promise(
                 *this);
@@ -605,6 +705,11 @@ struct GeneratorPromise {
     void unhandled_exception() {
         if (auto state = weak.lock()) {
             state->error = std::current_exception();
+        } else if (state_ptr != nullptr) {
+            // Frame destruction from the state's destructor:
+            // the strong count is zero, but the state object
+            // is still alive and close() reads the error.
+            state_ptr->error = std::current_exception();
         }
     }
 };
@@ -1085,7 +1190,13 @@ inline void shutdown_generated_runtime() {
     }
     sched.runnable.clear();
     for (auto& state : sched.spawned) {
-        if (!state->done()) state->destroy_frame();
+        if (!state->done()) {
+            try {
+                state->finalize_cycle();
+            } catch (...) {
+                record_pending_cleanup();
+            }
+        }
     }
     sched.spawned.clear();
     sched.timers.clear();

@@ -71,6 +71,7 @@ void test_regression_063_cpp_collect_while_threads_run(void);
 void test_regression_064_cpp_closure_channel_env_copy(void);
 void test_regression_065_cpp_host_tree_types(void);
 void test_regression_066_cpp_ffi_callbacks(void);
+void test_regression_067_generator_drop_defer(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -142,5 +143,6 @@ int main(void) {
     RUN_TEST(test_regression_064_cpp_closure_channel_env_copy);
     RUN_TEST(test_regression_065_cpp_host_tree_types);
     RUN_TEST(test_regression_066_cpp_ffi_callbacks);
+    RUN_TEST(test_regression_067_generator_drop_defer);
     return UNITY_END();
 }

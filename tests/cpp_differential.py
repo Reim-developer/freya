@@ -137,8 +137,10 @@ def run_native(binary, args, stdin, env):
 
 def differential(name, source, args=(), stdin=b"", env_extra=None,
                  optimize=False, link_support=False,
-                 before_run=None):
-    """source is Freya text, or a Path to an existing program."""
+                 before_run=None, files=None):
+    """source is Freya text, or a Path to an existing program.
+    files maps relative paths to companion module sources, for
+    import-chain programs built from the entry file alone."""
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         if isinstance(source, Path):
@@ -150,6 +152,10 @@ def differential(name, source, args=(), stdin=b"", env_extra=None,
             program = work / "program.frey"
             program.write_text(source, encoding="utf-8")
             entry = "program.frey"
+            for relative, text in (files or {}).items():
+                companion = work / relative
+                companion.parent.mkdir(parents=True, exist_ok=True)
+                companion.write_text(text, encoding="utf-8")
         env = dict(os.environ)
         if env_extra:
             env.update(env_extra)
@@ -507,6 +513,61 @@ function main() -> void:
 	print(work())
 end
 """),
+    ("generator-drop-defer", """
+generator function inner() -> Iterator<int>:
+	defer print("inner cleanup")
+	yield 1
+	yield 2
+end
+
+generator function outer() -> Iterator<int>:
+	defer print("outer cleanup")
+	let it: Iterator<int> = inner()
+	print(it.take(1).sum())
+	yield 10
+	yield 20
+end
+
+function main() -> void:
+	print(outer().take(1).sum())
+	var it: Iterator<int> = inner()
+	print(it.take(1).sum())
+	it = [0].map(fn(x: int) -> int => x)
+	print("after")
+end
+"""),
+    ("generator-drop-error", """
+generator function g() -> Iterator<int>:
+	defer print([1][9])
+	defer print("second")
+	yield 1
+	yield 2
+end
+
+function main() -> void:
+	print(g().take(1).sum())
+	print("after")
+end
+"""),
+    ("generator-drop-exit", """
+generator function g() -> Iterator<int>:
+	defer exit(7)
+	yield 1
+	yield 2
+end
+
+function main() -> void:
+	print(g().take(1).sum())
+	print("after")
+end
+"""),
+    ("defer-unwind-suppression", """
+function main() -> void:
+	defer print([1][9])
+	defer exit(7)
+	print([1][8])
+end
+"""),
     ("recursion-limit", """
 function dive(n: int) -> int:
 	return dive(n + 1)
@@ -589,6 +650,26 @@ end
 
 function main() -> void:
 	print(block_on(run()))
+end
+"""),
+    ("async-pending-drop", """
+import "std/async" as async
+
+async function work() -> Future<void>:
+	defer print("task cleanup")
+	await async::sleep(1000)
+	print("work done")
+end
+
+async function run() -> Future<void>:
+	let task: Task<void> = spawn(work())
+	await async::yield_now()
+	print("main done")
+end
+
+function main() -> void:
+	block_on(run())
+	print("after")
 end
 """),
     ("threads-channels", """
@@ -911,6 +992,57 @@ for name, source in CORPUS:
     if name == "stdin":
         kwargs = {"stdin": b"hello\n"}
     differential(name, source, **kwargs)
+
+# Import chain: the entry file imports sub/y, which imports
+# ../x, which imports std/strings, declares a private extern,
+# a struct, and a generator with defer. Building the entry
+# file alone merges every reachable module into one C++
+# translation unit; X and Y are never built separately.
+differential("import-chain", """
+import "sub/y" as y
+import "x" as x
+
+function main() -> void:
+	print(y::run())
+	print(x::magnitude(-7))
+	print(x::label(x::Point { x: 3, y: 4 }))
+end
+""", files={
+    "x.frey": """
+import "std/strings" as strings
+
+pub struct Point:
+	x: int
+	y: int
+end
+
+unsafe extern function c_labs(value: int) -> int from "c" symbol "labs"
+
+pub generator function values() -> Iterator<int>:
+	defer print("x cleanup")
+	yield 3
+	yield 4
+end
+
+pub function label(point: Point) -> string:
+	return "{point.x}-{point.y},{strings::pad_left(
+		"4", 1, "0")}"
+end
+
+pub function magnitude(value: int) -> int:
+	return unsafe c_labs(value)
+end
+""",
+    "sub/y.frey": """
+import "../x" as x
+
+pub function run() -> int:
+	print(x::label(x::Point { x: 0, y: 3 }))
+	print(x::values().take(1).sum())
+	return 10
+end
+""",
+})
 
 # Examples through the codegen target: hello and the realistic
 # word_count program at -O2, a representative subset at -O0. The

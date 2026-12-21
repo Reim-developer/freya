@@ -112,6 +112,8 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
             case FREYA_OPCODE_LOAD_RAW_LOCAL:
             case FREYA_OPCODE_CALL_VALUE:
             case FREYA_OPCODE_ITER_NEXT:
+            case FREYA_OPCODE_DEFER_PUSH:
+            case FREYA_OPCODE_DEFER_RUN:
                 fprintf(out, " %u", peek_u16(chunk, offset));
                 break;
             case FREYA_OPCODE_JUMP:

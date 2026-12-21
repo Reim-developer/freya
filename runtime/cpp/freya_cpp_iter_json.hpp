@@ -288,7 +288,11 @@ Array<T> iter_collect(Iter<T> source, Span span) {
     Array<T> out;
     for (;;) {
         std::optional<T> value = source.next(span);
-        if (!value.has_value()) return out;
+        if (!value.has_value()) {
+            source.impl = nullptr;
+            check_pending_cleanup();
+            return out;
+        }
         out.items->push_back(std::move(*value));
     }
 }
@@ -297,6 +301,8 @@ template <typename T>
 int64_t iter_count(Iter<T> source, Span span) {
     int64_t count = 0;
     while (source.next(span).has_value()) count++;
+    source.impl = nullptr;
+    check_pending_cleanup();
     return count;
 }
 
@@ -305,7 +311,11 @@ T iter_sum(Iter<T> source, Span span) {
     T total = T(0);
     for (;;) {
         std::optional<T> value = source.next(span);
-        if (!value.has_value()) return total;
+        if (!value.has_value()) {
+            source.impl = nullptr;
+            check_pending_cleanup();
+            return total;
+        }
         if constexpr (std::is_floating_point_v<T>) {
             total = static_cast<T>(total + *value);
         } else {
@@ -318,8 +328,16 @@ template <typename T, typename F>
 bool iter_any(Iter<T> source, F fn, Span span) {
     for (;;) {
         std::optional<T> value = source.next(span);
-        if (!value.has_value()) return false;
-        if (fn(*value)) return true;
+        if (!value.has_value()) {
+            source.impl = nullptr;
+            check_pending_cleanup();
+            return false;
+        }
+        if (fn(*value)) {
+            source.impl = nullptr;
+            check_pending_cleanup();
+            return true;
+        }
     }
 }
 
@@ -327,8 +345,16 @@ template <typename T, typename F>
 bool iter_all(Iter<T> source, F fn, Span span) {
     for (;;) {
         std::optional<T> value = source.next(span);
-        if (!value.has_value()) return true;
-        if (!fn(*value)) return false;
+        if (!value.has_value()) {
+            source.impl = nullptr;
+            check_pending_cleanup();
+            return true;
+        }
+        if (!fn(*value)) {
+            source.impl = nullptr;
+            check_pending_cleanup();
+            return false;
+        }
     }
 }
 
@@ -336,8 +362,16 @@ template <typename T, typename F>
 std::optional<T> iter_find(Iter<T> source, F fn, Span span) {
     for (;;) {
         std::optional<T> value = source.next(span);
-        if (!value.has_value()) return std::nullopt;
-        if (fn(*value)) return value;
+        if (!value.has_value()) {
+            source.impl = nullptr;
+            check_pending_cleanup();
+            return std::nullopt;
+        }
+        if (fn(*value)) {
+            source.impl = nullptr;
+            check_pending_cleanup();
+            return value;
+        }
     }
 }
 
@@ -345,7 +379,11 @@ template <typename T, typename F>
 void iter_for_each(Iter<T> source, F fn, Span span) {
     for (;;) {
         std::optional<T> value = source.next(span);
-        if (!value.has_value()) return;
+        if (!value.has_value()) {
+            source.impl = nullptr;
+            check_pending_cleanup();
+            return;
+        }
         fn(std::move(*value));
     }
 }
@@ -355,7 +393,11 @@ Acc iter_fold(Iter<T> source, Acc initial, F fn, Span span) {
     Acc acc = std::move(initial);
     for (;;) {
         std::optional<T> value = source.next(span);
-        if (!value.has_value()) return acc;
+        if (!value.has_value()) {
+            source.impl = nullptr;
+            check_pending_cleanup();
+            return acc;
+        }
         acc = fn(std::move(acc), std::move(*value));
     }
 }

@@ -77,54 +77,186 @@ void freya_vm_runtime_error_at(FreyaVm *vm, const FreyaCompiledFunction *functio
 }
 
 
-static void defer_push(FreyaVm *vm, FreyaValue closure) {
+static void defer_push(FreyaVm *vm, FreyaValue closure,
+                       size_t watermark) {
     if (vm->defer_count == vm->defer_capacity) {
         vm->defer_capacity =
             vm->defer_capacity == 0 ? 8 : vm->defer_capacity * 2;
-        vm->defers = (FreyaValue *)freya_vm_xrealloc(
+        vm->defers = (FreyaVmDefer *)freya_vm_xrealloc(
             vm->defers, vm->defer_capacity * sizeof *vm->defers);
     }
-    vm->defers[vm->defer_count++] = closure;
+    vm->defers[vm->defer_count].closure = closure;
+    vm->defers[vm->defer_count].watermark = watermark;
+    vm->defer_count++;
+}
+
+FreyaValue freya_vm_defers_pack(FreyaVm *vm) {
+    FreyaValue packed;
+    size_t i;
+    if (vm->defer_count == 0) {
+        return freya_value_void();
+    }
+    packed = freya_value_array_raw(vm->defer_count * 2);
+    for (i = 0; i < vm->defer_count; i++) {
+        packed.array->items[i * 2] = vm->defers[i].closure;
+        packed.array->items[i * 2 + 1] =
+            freya_value_int((int64_t)vm->defers[i].watermark);
+    }
+    vm->defer_count = 0;
+    return packed;
+}
+
+void freya_vm_defers_unpack(FreyaVm *vm, FreyaValue packed) {
+    size_t i;
+    size_t count;
+    vm->defers = NULL;
+    vm->defer_count = 0;
+    vm->defer_capacity = 0;
+    if (packed.kind != FREYA_TYPE_ARRAY ||
+        packed.array->length == 0) {
+        freya_value_release(packed);
+        return;
+    }
+    count = packed.array->length / 2;
+    vm->defers = (FreyaVmDefer *)freya_vm_xrealloc(
+        NULL, count * sizeof *vm->defers);
+    for (i = 0; i < count; i++) {
+        vm->defers[i].closure = packed.array->items[i * 2];
+        vm->defers[i].watermark =
+            (size_t)packed.array->items[i * 2 + 1].int_value;
+        packed.array->items[i * 2] = freya_value_void();
+    }
+    vm->defer_count = count;
+    vm->defer_capacity = count;
+    freya_value_release(packed);
+}
+
+/* First-failure-wins outcome for a batch of cleanups. When the
+   VM is already failing or exiting, every cleanup runs with
+   the failure cleared and its own failure or exit is
+   suppressed; the original diagnostic and exit code are
+   restored after each cleanup. When a cleanup is the first to
+   fail or exit, that outcome is recorded and the remaining
+   cleanups run suppressed under it. */
+typedef struct {
+    int had_outcome;
+    int exited;
+    int exit_code;
+    size_t diags_before;
+} CleanupOutcome;
+
+static void cleanup_outcome_begin(FreyaVm *vm,
+                                  CleanupOutcome *outcome) {
+    outcome->had_outcome = vm->failed || vm->exited;
+    outcome->exited = vm->exited;
+    outcome->exit_code = vm->exit_code;
+    outcome->diags_before = vm->diags->items.count;
+}
+
+static void cleanup_outcome_before(FreyaVm *vm,
+                                   CleanupOutcome *outcome) {
+    if (outcome->had_outcome) {
+        vm->failed = 0;
+        vm->exited = 0;
+    }
+}
+
+static void cleanup_outcome_after(FreyaVm *vm,
+                                  CleanupOutcome *outcome) {
+    if (outcome->had_outcome) {
+        vm->failed = 1;
+        vm->exited = outcome->exited;
+        vm->exit_code = outcome->exit_code;
+        vm->diags->items.count = outcome->diags_before;
+    } else if (vm->failed || vm->exited) {
+        outcome->had_outcome = 1;
+        outcome->exited = vm->exited;
+        outcome->exit_code = vm->exit_code;
+        outcome->diags_before = vm->diags->items.count;
+    }
+}
+
+/* Runs one cleanup closure. The result is released; a failure
+   is left in the VM for the outcome state machine. */
+static void run_cleanup_closure(FreyaVm *vm, FreyaValue closure,
+                                FreyaSpan span) {
+    size_t stop = vm->frame_count;
+    freya_vm_push(vm, closure);
+    freya_vm_call_value(vm, 0, span);
+    if (vm->frame_count > stop) {
+        freya_vm_execute(vm, stop);
+    }
+    if (vm->frame_count == stop && vm->stack_count > 0) {
+        freya_value_release(freya_vm_pop(vm));
+    }
+    freya_vm_drain_finalizers(vm);
 }
 
 void freya_vm_defer_run(FreyaVm *vm, size_t count, FreyaSpan span) {
-    int had_failure = vm->failed;
-    size_t diags_before = vm->diags->items.count;
+    CleanupOutcome outcome;
     FreyaValue preserved = freya_value_void();
-    int have_preserved = vm->stack_count > 0;
+    int have_preserved = 0;
+    cleanup_outcome_begin(vm, &outcome);
     if (count > vm->defer_count) {
         count = vm->defer_count;
+    }
+    /* Preserve only an operand above the current frame's
+       locals (a return value). The top local itself must stay
+       in its slot so the watermark release below can drop it
+       in declaration order; preserving it in a C variable
+       would also unroot it during cleanup. */
+    if (vm->frame_count > 0) {
+        FreyaVmFrame *frame = &vm->frames[vm->frame_count - 1];
+        have_preserved =
+            vm->stack_count > frame->base + frame->function->max_locals;
     }
     if (have_preserved) {
         preserved = freya_vm_pop(vm);
     }
     while (count > 0) {
-        FreyaValue closure = vm->defers[--vm->defer_count];
-        size_t stop = vm->frame_count;
+        FreyaVmDefer record = vm->defers[--vm->defer_count];
         count--;
-        if (had_failure) {
-            /* Cleanup runs during unwind, but its own failure
-               never replaces the original diagnostic. */
-            vm->failed = 0;
+        if (record.watermark != (size_t)-1) {
+            /* Operand temporaries above the frame locals pop;
+               local slots at or above the watermark void and
+               release in reverse slot order without shrinking
+               the stack below the frame's local area, which
+               later instructions still address by slot. Slots
+               are voided first so a synchronous collection
+               never sees a stale edge. */
+            size_t floor = record.watermark;
+            size_t i;
+            if (vm->frame_count > 0) {
+                FreyaVmFrame *frame =
+                    &vm->frames[vm->frame_count - 1];
+                size_t locals_end =
+                    frame->base + frame->function->max_locals;
+                if (locals_end > floor) {
+                    floor = locals_end;
+                }
+            }
+            while (vm->stack_count > floor) {
+                FreyaValue old = vm->stack[--vm->stack_count];
+                cleanup_outcome_before(vm, &outcome);
+                freya_value_release(old);
+                freya_vm_drain_finalizers(vm);
+                cleanup_outcome_after(vm, &outcome);
+            }
+            i = vm->stack_count;
+            while (i > record.watermark) {
+                FreyaValue old;
+                i--;
+                old = vm->stack[i];
+                vm->stack[i] = freya_value_void();
+                cleanup_outcome_before(vm, &outcome);
+                freya_value_release(old);
+                freya_vm_drain_finalizers(vm);
+                cleanup_outcome_after(vm, &outcome);
+            }
         }
-        freya_vm_push(vm, closure);
-        freya_vm_call_value(vm, 0, span);
-        freya_vm_execute(vm, stop);
-        if (vm->stack_count > 0 && vm->frame_count == stop) {
-            freya_value_release(freya_vm_pop(vm));
-        }
-        if (had_failure) {
-            vm->failed = 1;
-            vm->diags->items.count = diags_before;
-        } else if (vm->failed) {
-            /* First cleanup failure propagates; remaining
-               cleanups still run, suppressed like unwind. */
-            had_failure = 1;
-            diags_before = vm->diags->items.count;
-        }
-        if (vm->exited) {
-            break;
-        }
+        cleanup_outcome_before(vm, &outcome);
+        run_cleanup_closure(vm, record.closure, span);
+        cleanup_outcome_after(vm, &outcome);
     }
     if (have_preserved) {
         freya_vm_push(vm, preserved);
@@ -142,6 +274,109 @@ void freya_vm_defer_run_all(FreyaVm *vm) {
         }
     }
     freya_vm_defer_run(vm, vm->defer_count, span);
+}
+
+/* Runs deferred cleanups against a suspended frame's saved
+   stack (a dropped generator, a cancelled task): locals at or
+   above each record's watermark release in reverse order
+   before its closure runs, then the remaining saved locals
+   release in reverse order. The packed records' closure slots
+   are voided; the caller releases both array shells. */
+static void defer_run_saved(FreyaVm *vm, FreyaValue stack,
+                            size_t stack_count, FreyaValue packed,
+                            CleanupOutcome *outcome) {
+    size_t count = 0;
+    size_t i;
+    if (packed.kind == FREYA_TYPE_ARRAY) {
+        count = packed.array->length / 2;
+    }
+    i = count;
+    while (i > 0) {
+        FreyaValue closure;
+        size_t watermark;
+        size_t slot;
+        i--;
+        closure = packed.array->items[i * 2];
+        watermark =
+            (size_t)packed.array->items[i * 2 + 1].int_value;
+        packed.array->items[i * 2] = freya_value_void();
+        if (watermark != (size_t)-1 && stack.kind == FREYA_TYPE_ARRAY) {
+            slot = stack_count;
+            while (slot > watermark) {
+                FreyaValue old;
+                slot--;
+                old = stack.array->items[slot];
+                stack.array->items[slot] = freya_value_void();
+                cleanup_outcome_before(vm, outcome);
+                freya_value_release(old);
+                freya_vm_drain_finalizers(vm);
+                cleanup_outcome_after(vm, outcome);
+            }
+        }
+        cleanup_outcome_before(vm, outcome);
+        run_cleanup_closure(vm, closure, freya_span_make(0, 0, 0, 0));
+        cleanup_outcome_after(vm, outcome);
+    }
+    if (stack.kind == FREYA_TYPE_ARRAY) {
+        size_t slot = stack_count;
+        while (slot > 0) {
+            FreyaValue old;
+            slot--;
+            old = stack.array->items[slot];
+            stack.array->items[slot] = freya_value_void();
+            cleanup_outcome_before(vm, outcome);
+            freya_value_release(old);
+            freya_vm_drain_finalizers(vm);
+            cleanup_outcome_after(vm, outcome);
+        }
+    }
+}
+
+void freya_vm_defer_run_saved(FreyaVm *vm, FreyaValue stack,
+                              size_t stack_count, FreyaValue packed) {
+    CleanupOutcome outcome;
+    cleanup_outcome_begin(vm, &outcome);
+    defer_run_saved(vm, stack, stack_count, packed, &outcome);
+}
+
+void freya_vm_drain_finalizers(FreyaVm *vm) {
+    CleanupOutcome outcome;
+    FreyaGeneratorFinalizer record;
+    if (vm->cap_recovery) {
+        freya_gc_discard_generator_finalizers(vm->program);
+        return;
+    }
+    if (!freya_gc_has_generator_finalizer(vm->program)) {
+        return;
+    }
+    cleanup_outcome_begin(vm, &outcome);
+    while (freya_gc_take_generator_finalizer(vm->program, &record)) {
+        defer_run_saved(vm, record.stack, record.stack_count,
+                        record.defers, &outcome);
+        cleanup_outcome_before(vm, &outcome);
+        freya_value_release(record.defers);
+        freya_value_release(record.stack);
+        freya_value_release(record.waiting);
+        freya_value_release(record.state);
+        freya_vm_drain_finalizers(vm);
+        cleanup_outcome_after(vm, &outcome);
+    }
+}
+
+void freya_vm_collect_and_drain(FreyaVm *vm) {
+    if (vm->cap_recovery) {
+        freya_gc_discard_generator_finalizers(vm->program);
+        freya_gc_collect();
+        freya_gc_discard_generator_finalizers(vm->program);
+        return;
+    }
+    for (;;) {
+        freya_gc_collect();
+        if (!freya_gc_has_generator_finalizer(vm->program)) {
+            break;
+        }
+        freya_vm_drain_finalizers(vm);
+    }
 }
 
 uint16_t freya_vm_read_u16(const FreyaChunk *chunk, size_t *ip) {
@@ -939,9 +1174,15 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                 vm->suspended = 1;
             }
             break;
-        case FREYA_OPCODE_DEFER_PUSH:
-            defer_push(vm, freya_vm_pop(vm));
+        case FREYA_OPCODE_DEFER_PUSH: {
+            uint16_t watermark = freya_vm_read_u16(chunk, &frame->ip);
+            size_t absolute =
+                vm->session_frame && vm->frame_count == 1
+                    ? (size_t)-1
+                    : frame->base + watermark;
+            defer_push(vm, freya_vm_pop(vm), absolute);
             break;
+        }
         case FREYA_OPCODE_DEFER_RUN:
             freya_vm_defer_run(
                 vm, freya_vm_read_u16(chunk, &frame->ip), span);
@@ -951,6 +1192,13 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             freya_vm_runtime_error(vm, span, "invalid bytecode instruction");
             break;
         }
+        /* Generator-drop finalizers run between instructions:
+           a drop in the instruction just executed (a store, a
+           scope release, a consuming core method, a return)
+           cleans up before the next instruction observes the
+           program, and a cleanup failure or exit unwinds from
+           exactly this point. */
+        freya_vm_drain_finalizers(vm);
     }
 }
 

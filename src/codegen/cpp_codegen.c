@@ -400,6 +400,7 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
     cpp_expr_stmt(&gen, "frt::init_streams()");
     cpp_expr_stmt(&gen, "frt::set_program_args(argc, argv)");
     cpp_decl(&gen, "int", "exit_code", "0");
+    cpp_decl(&gen, "bool", "main_failed", "false");
     cpp_block_begin(&gen, "try {");
     {
         FreyaIrFunction *main_fn = cpp_function_at(&gen, main_index);
@@ -412,8 +413,11 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
                      main_index);
         }
     }
+    cpp_expr_stmt(&gen, "frt::shutdown_generated_runtime()");
+    cpp_expr_stmt(&gen, "frt::check_pending_cleanup()");
     cpp_block_reopen(&gen, "} catch (const frt::Exit& exit) {");
     cpp_assign(&gen, "exit_code", "exit.code");
+    cpp_assign(&gen, "main_failed", "true");
     cpp_block_reopen(&gen,
                      "} catch (const frt::Error& error) {");
     cpp_block_begin(&gen, "if (error.has_span) {");
@@ -428,8 +432,12 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
                    "error.message.c_str());");
     cpp_block_end(&gen);
     cpp_assign(&gen, "exit_code", "1");
+    cpp_assign(&gen, "main_failed", "true");
     cpp_block_end(&gen);
+    cpp_block_begin(&gen, "if (main_failed) {");
     cpp_expr_stmt(&gen, "frt::shutdown_generated_runtime()");
+    cpp_expr_stmt(&gen, "frt::pending_cleanup() = nullptr");
+    cpp_block_end(&gen);
     cpp_return(&gen, "exit_code");
     cpp_block_end(&gen);
     if (gen.failed) {
