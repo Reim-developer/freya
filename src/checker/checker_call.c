@@ -19,7 +19,8 @@ static const char *display_qualified_name(char *buffer, size_t size,
     memcpy(buffer, name, prefix);
     buffer[prefix] = ':';
     buffer[prefix + 1] = ':';
-    strcpy(buffer + prefix + 2, dot + 1);
+    memcpy(buffer + prefix + 2, dot + 1,
+           strlen(dot + 1) + 1);
     return buffer;
 }
 /* A substituted signature type carries spans from the generic

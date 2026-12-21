@@ -1524,13 +1524,15 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         if (expr->left != NULL && expr->left->kind == FREYA_EXPR_NAME &&
             strcmp(expr->left->text, "std") == 0 &&
             freya_checker_lookup_symbol(checker, "std") == NULL) {
-            size_t i;
+            size_t arg_index;
             freya_checker_diag_removed_std(checker, expr->span,
                                            expr->text);
-            for (i = 0; i < expr->args.count; i++) {
+            for (arg_index = 0; arg_index < expr->args.count;
+                 arg_index++) {
                 freya_checker_check_expr(
                     checker,
-                    *(FreyaExpr **)freya_vec_get(&expr->args, i),
+                    *(FreyaExpr **)freya_vec_get(&expr->args,
+                                                 arg_index),
                     NULL);
             }
             result = freya_checker_error_type(checker, expr->span);
