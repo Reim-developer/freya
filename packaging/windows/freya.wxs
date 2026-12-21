@@ -1,8 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- WiX installer: freya.exe, std library, and Freya.h. -->
+<!-- WiX installer: freya.exe, std library, and Freya.h.
+
+     Arch names the package architecture and must match the
+     payload: without it WiX defaults to x86, which produced
+     a 32-bit package (SummaryInformation Template "Intel;0")
+     carrying a 64-bit freya.exe under ProgramFiles64Folder,
+     and Windows refuses that combination. The release
+     workflow passes -d Arch=x64 or -d Arch=arm64 per build
+     slug; x64 is the default for a bare local build. -->
+<?ifndef Arch?>
+<?define Arch = "x64"?>
+<?endif?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Freya" Manufacturer="Scheherazade"
-           Version="$(var.Version)"
+           Version="$(var.Version)" Arch="$(var.Arch)"
+           Scope="perMachine"
            UpgradeCode="243AF4DA-0476-584C-BB93-1B0C8A914EDC">
     <MajorUpgrade DowngradeErrorMessage="A newer Freya is installed." />
     <MediaTemplate EmbedCab="yes" />
@@ -14,6 +26,11 @@
         <Component Id="FreyaHeader" Guid="*">
           <File Source="$(var.DistRoot)\include\Freya.h" />
         </Component>
+        <Component Id="PathEnvironment" Guid="*">
+          <Environment Id="PathEnvironment" Name="PATH"
+                       Value="[INSTALLFOLDER]" Permanent="no"
+                       Part="last" Action="set" System="yes" />
+        </Component>
         <Directory Id="ShareDir" Name="share">
           <Directory Id="FreyaShare" Name="freya">
             <Directory Id="StdDir" Name="std" />
@@ -24,6 +41,7 @@
     <Feature Id="Main" Title="Freya" Level="1">
       <ComponentRef Id="FreyaExe" />
       <ComponentRef Id="FreyaHeader" />
+      <ComponentRef Id="PathEnvironment" />
       <Files Directory="StdDir"
              Include="$(var.DistRoot)\share\freya\std\**" />
     </Feature>
