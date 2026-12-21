@@ -67,6 +67,14 @@ static void *ffi_open_library(FreyaVm *vm, const char *name,
 #else
     if (strcmp(name, "c") == 0) {
         handle = dlopen(NULL, RTLD_NOW | RTLD_LOCAL);
+        if (handle == NULL) {
+            /* Static binaries (musl) cannot dlopen the main
+               program; RTLD_DEFAULT lookup still resolves
+               process symbols where the platform supports it.
+               The sentinel distinguishes this from failure and
+               is never dlclosed. */
+            handle = (void *)(uintptr_t)1;
+        }
     } else {
         handle = dlopen(name, RTLD_NOW | RTLD_LOCAL);
     }
@@ -106,7 +114,9 @@ void freya_vm_ffi_finish(FreyaVm *vm) {
 #if defined(_WIN32)
         FreeLibrary((HMODULE)vm->ffi_handles[i]);
 #else
-        dlclose(vm->ffi_handles[i]);
+        if (vm->ffi_handles[i] != (void *)(uintptr_t)1) {
+            dlclose(vm->ffi_handles[i]);
+        }
 #endif
         free(vm->ffi_names[i]);
     }
@@ -124,7 +134,10 @@ static void *ffi_lookup(FreyaVm *vm, void *handle, const char *library,
 #if defined(_WIN32)
     address = (void *)GetProcAddress((HMODULE)handle, symbol);
 #else
-    address = dlsym(handle, symbol);
+    address = dlsym(handle == (void *)(uintptr_t)1
+                        ? RTLD_DEFAULT
+                        : handle,
+                    symbol);
 #endif
     if (address == NULL) {
         char message[256];

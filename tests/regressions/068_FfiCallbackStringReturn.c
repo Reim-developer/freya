@@ -4,6 +4,9 @@
 #ifndef _DEFAULT_SOURCE
 #define _DEFAULT_SOURCE 1
 #endif
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE 1
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +31,7 @@ void test_regression_068_ffi_callback_string_return(void) {
     TEST_PASS();
 }
 #else
+#include <dlfcn.h>
 #include <unistd.h>
 
 void test_regression_068_ffi_callback_string_return(void) {
@@ -51,6 +55,19 @@ void test_regression_068_ffi_callback_string_return(void) {
              "cc -shared -fPIC %s/cb.c -o %s/libcb.so",
              dir, dir, dir);
     TEST_ASSERT_EQUAL_INT(0, system(command));
+    {
+        /* A static binary cannot dlopen a shared library;
+           the dynamic platforms cover this regression. */
+        char path[512];
+        void *handle;
+        snprintf(path, sizeof path, "%s/libcb.so", dir);
+        handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+        if (handle == NULL) {
+            TEST_PASS();
+            return;
+        }
+        dlclose(handle);
+    }
 
     snprintf(source, sizeof source,
              "unsafe extern function apply_cb("
