@@ -5,10 +5,10 @@
 import "std/random" as random
 
 function main() -> void:
-	random.seed(42)
-	print(random.int(1, 100))
-	print(len(std.args()))
-	match std.env("FREYA_EXAMPLE_UNSET"):
+	random::seed(42)
+	print(random::int(1, 100))
+	print(len(args()))
+	match env("FREYA_EXAMPLE_UNSET"):
 		Some(value):
 			print(value)
 		end

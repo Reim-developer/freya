@@ -140,7 +140,7 @@ typedef enum {
     FREYA_OP_POS
 } FreyaOp;
 
-/* Native primitives, called as std.name(...) only from inside
+/* Native primitives, called as builtin::name(...) only from
    standard library modules. User programs see the closed list
    of language builtins (exit, args, env, block_on, spawn,
    channel, thread_spawn) under std.*; every other primitive is
@@ -486,6 +486,10 @@ struct FreyaExpr {
     FreyaType *reflect_type; /* reflect.from_json<T>: the T */
     const void *macro_tokens; /* FreyaToken array, MACRO_CALL */
     size_t macro_token_count;
+    int qualified_call; /* parser: A::B(...) carried call parens;
+                           the loader uses it to tell a module
+                           function call from a bare module
+                           function or constant reference */
 };
 
 typedef enum {

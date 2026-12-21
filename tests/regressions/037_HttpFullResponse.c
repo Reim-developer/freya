@@ -7,7 +7,7 @@
 
 /* Regression: the HTTP result exposed only the body, so a
    caller could not see the status or response headers at
-   all. https.request_full returns them as typed values,
+   all. https::request_full returns them as typed values,
    duplicates preserved, and a 404 is Ok. */
 void test_regression_037_http_full_response(void) {
     RegressionServer server;
@@ -22,7 +22,7 @@ void test_regression_037_http_full_response(void) {
     snprintf(source, sizeof source,
              "import \"std/https\" as https\n"
              "function main() -> void:\n"
-             "\tmatch https.request_full(\"GET\", "
+             "\tmatch https::request_full(\"GET\", "
              "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
              "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
              "\t\tOk(parts):\n"

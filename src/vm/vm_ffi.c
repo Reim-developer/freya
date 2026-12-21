@@ -1347,7 +1347,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         size_t slot_index;
         FreyaValue handle;
         if (!freya_vm_has_capability(vm, FREYA_CAP_FFI, span,
-                                     "ffi.callback")) {
+                                     "ffi::callback")) {
             return freya_value_void();
         }
         if (descriptor == NULL || descriptor->arg_count > 6) {
@@ -1386,14 +1386,14 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         if (size <= 0 || size > (int64_t)256 * 1024 * 1024) {
             freya_vm_runtime_error(
                 vm, span,
-                "ffi.alloc size must be between 1 and "
+                "ffi::alloc size must be between 1 and "
                 "268435456 bytes");
             return freya_value_void();
         }
         memory = malloc((size_t)size);
         if (memory == NULL) {
             freya_vm_runtime_error(vm, span,
-                                   "ffi.alloc out of memory");
+                                   "ffi::alloc out of memory");
             return freya_value_void();
         }
         memset(memory, 0, (size_t)size);
@@ -1406,7 +1406,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         char *base = (char *)freya_value_as_ptr(args[0]);
         if (base == NULL) {
             freya_vm_runtime_error(vm, span,
-                                   "ffi.ptr_add on a null pointer");
+                                   "ffi::ptr_add on a null pointer");
             return freya_value_void();
         }
         return freya_value_ptr(base + args[1].int_value);
@@ -1415,7 +1415,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         int64_t value;
         if (freya_value_as_ptr(args[0]) == NULL) {
             freya_vm_runtime_error(vm, span,
-                                   "ffi.read_int on a null pointer");
+                                   "ffi::read_int on a null pointer");
             return freya_value_void();
         }
         memcpy(&value, freya_value_as_ptr(args[0]), sizeof value);
@@ -1425,7 +1425,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         int64_t value = args[1].int_value;
         if (freya_value_as_ptr(args[0]) == NULL) {
             freya_vm_runtime_error(
-                vm, span, "ffi.write_int on a null pointer");
+                vm, span, "ffi::write_int on a null pointer");
             return freya_value_void();
         }
         memcpy(freya_value_as_ptr(args[0]), &value, sizeof value);
@@ -1435,7 +1435,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         double value;
         if (freya_value_as_ptr(args[0]) == NULL) {
             freya_vm_runtime_error(
-                vm, span, "ffi.read_float on a null pointer");
+                vm, span, "ffi::read_float on a null pointer");
             return freya_value_void();
         }
         memcpy(&value, freya_value_as_ptr(args[0]), sizeof value);
@@ -1445,7 +1445,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         double value = args[1].float_value;
         if (freya_value_as_ptr(args[0]) == NULL) {
             freya_vm_runtime_error(
-                vm, span, "ffi.write_float on a null pointer");
+                vm, span, "ffi::write_float on a null pointer");
             return freya_value_void();
         }
         memcpy(freya_value_as_ptr(args[0]), &value, sizeof value);
@@ -1455,7 +1455,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         unsigned char value;
         if (freya_value_as_ptr(args[0]) == NULL) {
             freya_vm_runtime_error(
-                vm, span, "ffi.read_byte on a null pointer");
+                vm, span, "ffi::read_byte on a null pointer");
             return freya_value_void();
         }
         memcpy(&value, freya_value_as_ptr(args[0]), sizeof value);
@@ -1465,7 +1465,7 @@ FreyaValue freya_vm_ffi_primitive(FreyaVm *vm, FreyaStdFn fn,
         unsigned char value = (unsigned char)args[1].int_value;
         if (freya_value_as_ptr(args[0]) == NULL) {
             freya_vm_runtime_error(
-                vm, span, "ffi.write_byte on a null pointer");
+                vm, span, "ffi::write_byte on a null pointer");
             return freya_value_void();
         }
         memcpy(freya_value_as_ptr(args[0]), &value, sizeof value);

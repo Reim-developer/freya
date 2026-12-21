@@ -115,7 +115,7 @@ end
 
 `pop` returns an `Option`, because an empty array has nothing to
 pop; `unwrap_or` supplies the fallback. [Errors and
-testing](errors-and-testing.md) explains `Option` properly.
+testing](errors-and-testing::md) explains `Option` properly.
 
 ## Conditionals and loops
 

@@ -12,7 +12,7 @@ def main() -> int:
     )
 
     def send(obj):
-        body = json.dumps(obj).encode()
+        body = json::dumps(obj).encode()
         proc.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
         proc.stdin.flush()
 
@@ -26,7 +26,7 @@ def main() -> int:
                 length = int(line.split(b":")[1])
             if line in (b"\r\n", b"\n"):
                 break
-        return json.loads(proc.stdout.read(length))
+        return json::loads(proc.stdout.read(length))
 
     send({"jsonrpc": "2.0", "id": 1, "method": "initialize",
           "params": {}})

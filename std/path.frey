@@ -101,7 +101,7 @@ end
 
 // Lexical normalization: "." components drop, ".." cancels a
 // preceding normal component and is kept only when it would
-// escape a relative path. The result uses "/".
+// escape a relative path::The result uses "/".
 pub function normalize(path: string) -> string:
 	let absolute: bool = is_absolute(path)
 	var parts: string[] = []

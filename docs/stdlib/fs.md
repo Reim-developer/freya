@@ -32,18 +32,18 @@ line endings as CRLF on disk and reads them back as LF.
 import "std/fs" as fs
 
 function load(path: string) -> Result<string, string>:
-    let text: string = fs.read(path)?
-    let written: int = fs.write(path + ".copy", text)?
+    let text: string = fs::read(path)?
+    let written: int = fs::write(path + ".copy", text)?
     print(written)
     return Ok(text)
 end
 
 function main() -> void:
     print(load("notes.txt").is_ok())
-    print(fs.exists("notes.txt"))
+    print(fs::exists("notes.txt"))
 end
 ```
 
 ---
 
-Previous: [std/time](time.md) | Next: [std/io](io.md)
+Previous: [std/time](time::md) | Next: [std/io](io::md)

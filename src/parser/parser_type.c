@@ -30,12 +30,19 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         const FreyaToken *first = advance(parser);
         FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_MACRO,
                                    first->span);
-        if (match(parser, FREYA_TOK_DOT)) {
+        if (match(parser, FREYA_TOK_COLONCOLON) ||
+            check(parser, FREYA_TOK_DOT)) {
+            int dotted = match(parser, FREYA_TOK_DOT);
             type->macro_module_alias = first->text;
             type->macro_name =
                 freya_parser_expect(parser, FREYA_TOK_IDENT,
-                       "a macro name after '.'")
+                       "a macro name after '::'")
                     ->text;
+            if (dotted) {
+                freya_parser_error_module_dot(
+                    parser, first->span, type->macro_module_alias,
+                    type->macro_name);
+            }
         } else {
             type->macro_name = first->text;
         }
@@ -130,18 +137,25 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
     if (check(parser, FREYA_TOK_IDENT) &&
         strcmp(peek(parser)->text, "dyn") == 0 &&
         peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
-        /* Trait object type: dyn Trait, dyn module.Trait<args>.
+        /* Trait object type: dyn Trait, dyn module::Trait<args>.
            dyn is contextual in type position, so a type named dyn
            still parses when no trait name follows. */
         FreyaSpan span = advance(parser)->span; /* dyn */
         const FreyaToken *trait = advance(parser);
         FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_DYN, span);
         type->struct_name = trait->text;
-        if (check(parser, FREYA_TOK_DOT) &&
+        if ((check(parser, FREYA_TOK_COLONCOLON) ||
+             check(parser, FREYA_TOK_DOT)) &&
             peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
-            advance(parser); /* . */
+            int dotted = check(parser, FREYA_TOK_DOT);
+            advance(parser); /* :: or . */
             type->module_alias = trait->text;
             type->struct_name = advance(parser)->text;
+            if (dotted) {
+                freya_parser_error_module_dot(parser, span,
+                                              type->module_alias,
+                                              type->struct_name);
+            }
         }
         if (match(parser, FREYA_TOK_LT)) {
             skip_newlines(parser);
@@ -179,14 +193,20 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         freya_parser_error_at(parser, name->span, "type is nested too deeply");
         return freya_parser_new_type(parser, FREYA_TYPE_ERROR, name->span);
     }
-    if (check(parser, FREYA_TOK_DOT)) {
+    if (check(parser, FREYA_TOK_COLONCOLON) ||
+        check(parser, FREYA_TOK_DOT)) {
         const FreyaToken *member;
+        int dotted = check(parser, FREYA_TOK_DOT);
         advance(parser);
         member = freya_parser_expect(parser, FREYA_TOK_IDENT,
                         "a type name after the module qualifier");
         type = freya_parser_new_type(parser, FREYA_TYPE_STRUCT, name->span);
         type->module_alias = name->text;
         type->struct_name = member->text;
+        if (dotted) {
+            freya_parser_error_module_dot(parser, name->span,
+                                          name->text, member->text);
+        }
     } else if (!check(parser, FREYA_TOK_LT)) {
         for (i = 0; i < sizeof BUILTIN_TYPES / sizeof BUILTIN_TYPES[0];
              i++) {
@@ -349,8 +369,9 @@ int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out) {
     return 1;
 }
 
-/* Parses a trait reference: Name, module.Name, or Name<type, ...>.
-   Used for type parameter bounds and trait impl headers. */
+/* Parses a trait reference: Name, module::Name, or
+   Name<type, ...>. Used for type parameter bounds and trait
+   impl headers. */
 void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
     const FreyaToken *name =
         freya_parser_expect(parser, FREYA_TOK_IDENT, "a trait name");
@@ -358,13 +379,19 @@ void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
     bound->span = name->span;
     bound->trait_name = name->text;
     freya_vec_init(&bound->type_args, sizeof(FreyaType *));
-    if (check(parser, FREYA_TOK_DOT) &&
+    if ((check(parser, FREYA_TOK_COLONCOLON) ||
+         check(parser, FREYA_TOK_DOT)) &&
         peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
         const FreyaToken *member;
-        advance(parser); /* . */
+        int dotted = check(parser, FREYA_TOK_DOT);
+        advance(parser); /* :: or . */
         member = advance(parser);
         bound->module_alias = name->text;
         bound->trait_name = member->text;
+        if (dotted) {
+            freya_parser_error_module_dot(parser, name->span,
+                                          name->text, member->text);
+        }
     }
     if (match(parser, FREYA_TOK_LT)) {
         skip_newlines(parser);

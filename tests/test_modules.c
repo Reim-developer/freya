@@ -191,21 +191,21 @@ static void test_diamond_imports_share_one_module(void) {
     write_file("sub/left.frey",
                "import \"../math.frey\" as math\n"
                "pub function left() -> int:\n"
-               "\treturn math.add(1, 2)\n"
+               "\treturn math::add(1, 2)\n"
                "end\n");
     write_file("sub/right.frey",
                "import \"../math.frey\" as m\n"
                "pub function right() -> int:\n"
-               "\treturn m.identity<int>(40)\n"
+               "\treturn m::identity<int>(40)\n"
                "end\n");
     write_file("main.frey",
                "import \"math.frey\" as math\n"
                "import \"sub/left.frey\" as left\n"
                "import \"sub/right.frey\" as right\n"
                "function main() -> void:\n"
-               "\tlet b: math.Box<int> = math.Box<int> { value: "
-               "left.left() + right.right() }\n"
-               "\tprint(math.identity<int>(b.value))\n"
+               "\tlet b: math::Box<int> = math::Box<int> { value: "
+               "left::left() + right::right() }\n"
+               "\tprint(math::identity<int>(b.value))\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
@@ -229,7 +229,7 @@ static void test_private_declarations_are_hidden(void) {
     write_file("main.frey",
                "import \"math.frey\" as math\n"
                "function main() -> void:\n"
-               "\tprint(math.secret())\n"
+               "\tprint(math::secret())\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -238,7 +238,7 @@ static void test_private_declarations_are_hidden(void) {
     write_file("main.frey",
                "import \"math.frey\" as math\n"
                "function main() -> void:\n"
-               "\tlet h: math.Hidden = math.Hidden { value: 1 }\n"
+               "\tlet h: math::Hidden = math::Hidden { value: 1 }\n"
                "\tprint(h.value)\n"
                "end\n");
     result = run_entry("main.frey");
@@ -270,7 +270,7 @@ static void test_import_cycle_is_diagnosed(void) {
     write_file("a.frey",
                "import \"b.frey\" as b\n"
                "pub function a() -> int:\n"
-               "\treturn b.b()\n"
+               "\treturn b::b()\n"
                "end\n"
                "function main() -> void:\n"
                "\tprint(a())\n"
@@ -278,7 +278,7 @@ static void test_import_cycle_is_diagnosed(void) {
     write_file("b.frey",
                "import \"a.frey\" as a\n"
                "pub function b() -> int:\n"
-               "\treturn a.a()\n"
+               "\treturn a::a()\n"
                "end\n");
     result = run_entry("a.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -294,7 +294,7 @@ static void test_missing_import_is_diagnosed(void) {
     write_file("main.frey",
                "import \"nope.frey\" as nope\n"
                "function main() -> void:\n"
-               "\tprint(nope.f())\n"
+               "\tprint(nope::f())\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -315,7 +315,7 @@ static void test_type_error_in_imported_module_blocks_execution(void) {
                "import \"bad.frey\" as bad\n"
                "function main() -> void:\n"
                "\tprint(\"before\")\n"
-               "\tprint(bad.f())\n"
+               "\tprint(bad::f())\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -353,7 +353,7 @@ static void test_duplicate_alias_and_bad_path(void) {
                "import \"math.frey\" as math\n"
                "import \"math.frey\" as math\n"
                "function main() -> void:\n"
-               "\tprint(math.add(1, 2))\n"
+               "\tprint(math::add(1, 2))\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -363,7 +363,7 @@ static void test_duplicate_alias_and_bad_path(void) {
     write_file("main.frey",
                "import \"math\" as math\n"
                "function main() -> void:\n"
-               "\tprint(math.add(1, 2))\n"
+               "\tprint(math::add(1, 2))\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(0, result.status);
@@ -404,26 +404,26 @@ static void test_use_and_pub_use_chain(void) {
     write_lib();
     write_file("mid.frey",
                "import \"lib.frey\" as lib\n"
-               "pub use lib.add\n"
-               "pub use lib.ANSWER\n"
-               "pub use lib.Point\n"
-               "pub use lib.Shape\n"
-               "pub use lib.Meters\n"
-               "use lib.add as plus\n"
+               "pub use lib::add\n"
+               "pub use lib::ANSWER\n"
+               "pub use lib::Point\n"
+               "pub use lib::Shape\n"
+               "pub use lib::Meters\n"
+               "use lib::add as plus\n"
                "pub function via_plus(a: int, b: int) -> int:\n"
                "\treturn plus(a, b)\n"
                "end\n");
     write_file("main.frey",
                "import \"mid.frey\" as mid\n"
-               "use mid.add as sum\n"
-               "use mid.Point\n"
+               "use mid::add as sum\n"
+               "use mid::Point\n"
                "function main() -> void:\n"
-               "\tprint(mid.add(1, 2))\n"
+               "\tprint(mid::add(1, 2))\n"
                "\tprint(sum(3, 4))\n"
-               "\tprint(mid.ANSWER)\n"
+               "\tprint(mid::ANSWER)\n"
                "\tlet p: Point = Point { x: 1, y: 2 }\n"
                "\tprint(p.x + p.y)\n"
-               "\tlet s: mid.Shape = mid.Shape::Circle(2.0)\n"
+               "\tlet s: mid::Shape = mid::Shape::Circle(2.0)\n"
                "\tmatch s:\n"
                "\t\tCircle(r):\n"
                "\t\t\tprint(r)\n"
@@ -432,9 +432,9 @@ static void test_use_and_pub_use_chain(void) {
                "\t\t\tprint(0.0)\n"
                "\t\tend\n"
                "\tend\n"
-               "\tlet d: mid.Meters = 1.5\n"
+               "\tlet d: mid::Meters = 1.5\n"
                "\tprint(d)\n"
-               "\tprint(mid.via_plus(5, 6))\n"
+               "\tprint(mid::via_plus(5, 6))\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(0, result.status);
@@ -448,7 +448,7 @@ static void test_pub_use_private_rejected(void) {
     write_lib();
     write_file("main.frey",
                "import \"lib.frey\" as lib\n"
-               "pub use lib.secret\n"
+               "pub use lib::secret\n"
                "function main() -> void:\n"
                "\tprint(1)\n"
                "end\n");
@@ -465,7 +465,7 @@ static void test_use_unknown_and_collision(void) {
     write_lib();
     write_file("main.frey",
                "import \"lib.frey\" as lib\n"
-               "use lib.nope\n"
+               "use lib::nope\n"
                "function main() -> void:\n"
                "\tprint(1)\n"
                "end\n");
@@ -475,7 +475,7 @@ static void test_use_unknown_and_collision(void) {
         strstr(result.diagnostics, "has no declaration 'nope'"));
     write_file("main.frey",
                "import \"lib.frey\" as lib\n"
-               "use lib.add\n"
+               "use lib::add\n"
                "function add(a: int, b: int) -> int:\n"
                "\treturn a - b\n"
                "end\n"
@@ -486,7 +486,7 @@ static void test_use_unknown_and_collision(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "collides"));
     write_file("main.frey",
-               "use lib.add\n"
+               "use lib::add\n"
                "function main() -> void:\n"
                "\tprint(add(1, 2))\n"
                "end\n");
@@ -502,19 +502,19 @@ static void test_plain_use_does_not_reexport(void) {
     write_lib();
     write_file("mid.frey",
                "import \"lib.frey\" as lib\n"
-               "use lib.add\n"
+               "use lib::add\n"
                "pub function call(a: int, b: int) -> int:\n"
                "\treturn add(a, b)\n"
                "end\n");
     write_file("main.frey",
                "import \"mid.frey\" as mid\n"
                "function main() -> void:\n"
-               "\tprint(mid.add(1, 2))\n"
+               "\tprint(mid::add(1, 2))\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
-        strstr(result.diagnostics, "module function is unknown"));
+        strstr(result.diagnostics, "module member is unknown"));
 }
 
 
@@ -537,8 +537,8 @@ static void test_module_resolution_forms(void) {
                "import \"helper\" as helper\n"
                "import \"helper.frey\" as again\n"
                "function main() -> void:\n"
-               "\tprint(helper.answer() + helper.typed_answer() +\n"
-               "\t      again.answer())\n"
+               "\tprint(helper::answer() + helper::typed_answer() +\n"
+               "\t      again::answer())\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -573,7 +573,7 @@ static void test_module_resolution_forms(void) {
                "import \"greeter\" as greeter\n"
                "import \"local\" as local\n"
                "function main() -> void:\n"
-               "\tprint(greeter.bonus() + local.one())\n"
+               "\tprint(greeter::bonus() + local::one())\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

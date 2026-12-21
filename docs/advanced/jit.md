@@ -138,7 +138,7 @@ collector roots: dropping a suspended generator releases its
 locals deterministically, and a cycle through its locals is
 collected after the drop, exactly as on the VM. Pulling a
 generator that is already running is the same runtime error in
-both modes, and errors, `std.exit`, and the shared 256-call
+both modes, and errors, `exit`, and the shared 256-call
 depth limit behave identically.
 Eligibility rejects corrupt bytecode (bad operands, jump
 targets that are not instruction boundaries, inconsistent operand
@@ -196,7 +196,7 @@ JIT execution is observably identical to VM execution: same
 output, exit status, and runtime diagnostics with
 `file:line:column`, including integer overflow, division and
 modulo by zero, an out-of-range shift count, index and slice
-bounds, assertion failures, `std.exit`, and the recursion limit.
+bounds, assertion failures, `exit`, and the recursion limit.
 
 
 ## Optimization

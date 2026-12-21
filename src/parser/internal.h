@@ -86,6 +86,12 @@ static inline void skip_newlines(Parser *parser) {
 /* Diagnostics and node constructors (parser.c). */
 void freya_parser_error_at(Parser *parser, FreyaSpan span,
                            const char *message);
+/* The removed alias.name module access: a caret diagnostic
+   naming the alias::name form. Parsing continues with the
+   qualified node so one error does not cascade. */
+void freya_parser_error_module_dot(Parser *parser, FreyaSpan span,
+                                   const char *alias,
+                                   const char *name);
 /* Claims the diagnostic slot for one syntax error: returns 1
    when the caller should add its diagnostic, 0 when an
    earlier error in the same construct (or the error cap)

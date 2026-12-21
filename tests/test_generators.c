@@ -269,7 +269,7 @@ static void test_exit_inside_generator(void) {
         "generator function g() -> Iterator<int>:\n"
         "\tlet held: string = \"held\" + \"!\"\n"
         "\tyield len(held)\n"
-        "\tstd.exit(3)\n"
+        "\texit(3)\n"
         "\tyield 2\n"
         "end\n"
         "function main() -> void:\n"

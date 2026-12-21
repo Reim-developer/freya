@@ -1,8 +1,8 @@
 #include "unity.h"
 #include "../test_util.h"
 
-/* Regression: CALL_STD for async.recv and
-   fs.read_async looked the result enum up by the bare
+/* Regression: CALL_STD for async::recv and
+   fs::read_async looked the result enum up by the bare
    name "Option"/"Result", but the declaration carries the
    monomorphized instantiation name, so the enum index was the
    0xFFFF sentinel and completing the future read out of
@@ -12,14 +12,14 @@ void test_regression_027_async_recv_enum_index(void) {
         "import \"std/async\" as async\n"
         "async function produce(ch: Channel<int>) -> "
         "Future<void>:\n"
-        "\tawait async.sleep(1)\n"
+        "\tawait async::sleep(1)\n"
         "\tch.send(7)\n"
         "\tch.close()\n"
         "end\n"
         "async function run() -> Future<void>:\n"
-        "\tlet ch: Channel<int> = std.channel<int>(0)\n"
-        "\tlet task: Task<void> = std.spawn(produce(ch))\n"
-        "\tmatch await async.recv<int>(ch):\n"
+        "\tlet ch: Channel<int> = channel<int>(0)\n"
+        "\tlet task: Task<void> = spawn(produce(ch))\n"
+        "\tmatch await async::recv<int>(ch):\n"
         "\t\tSome(v):\n"
         "\t\t\tprint(v)\n"
         "\t\tend\n"
@@ -30,7 +30,7 @@ void test_regression_027_async_recv_enum_index(void) {
         "\tawait task\n"
         "end\n"
         "function main() -> void:\n"
-        "\tstd.block_on(run())\n"
+        "\tblock_on(run())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);

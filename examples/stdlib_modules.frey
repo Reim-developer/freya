@@ -11,18 +11,18 @@ import "std/env" as env
 import "std/time" as time
 
 function main() -> void:
-	var heap: collections.Heap<int> = collections.heap_new<int>()
+	var heap: collections::Heap<int> = collections::heap_new<int>()
 	for n: int in [5, 1, 9, 3]:
 		heap.push<int>(n)
 	end
 	print(heap.pop<int>().unwrap_or(0))
-	print(strings.pad_left("42", 5, "0"))
-	print(math.gcd(48, 36))
-	print(iter.range_step(0, 10, 3).sum())
-	print(path.normalize("a/./b/../c"))
-	print(len(crypto.sha256("freya")))
-	env.set("FREYA_EXAMPLE_MODE", "on")
-	print(std.env("FREYA_EXAMPLE_MODE").unwrap_or("off"))
-	print(time.format_duration_ms(125000))
-	print(strings.from_bytes([104, 105]).unwrap_or("?"))
+	print(strings::pad_left("42", 5, "0"))
+	print(math::gcd(48, 36))
+	print(iter::range_step(0, 10, 3).sum())
+	print(path::normalize("a/./b/../c"))
+	print(len(crypto::sha256("freya")))
+	env::set("FREYA_EXAMPLE_MODE", "on")
+	print(env("FREYA_EXAMPLE_MODE").unwrap_or("off"))
+	print(time::format_duration_ms(125000))
+	print(strings::from_bytes([104, 105]).unwrap_or("?"))
 end

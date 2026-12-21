@@ -28,7 +28,7 @@ carry LF, CRLF, or CR line endings, mixed in one file; see
 [Lexical structure](reference/lexical.md#source-text). The standard
 streams are binary on every platform: `print` terminates lines
 with one LF byte, string data is written exactly, and
-`io.read_line` accepts LF, CRLF, and CR terminators.
+`io::read_line` accepts LF, CRLF, and CR terminators.
 
 ## freya run
 
@@ -40,13 +40,13 @@ freya run hello.frey first second
 
 Type-checks, compiles, and executes `main` in the entry module.
 Arguments after the script path are available to the program as
-`std.args()`; everything after the path is an argument, including
+`args()`; everything after the path is an argument, including
 text starting with `-`. `--no-jit` is recognized only immediately
 after `run` and disables the baseline JIT, running on the bytecode
 VM with identical semantics. See [Baseline JIT](advanced/jit.md).
 
 Exit status is 0 on success, the `int` returned by `main`, or the
-code passed to `std.exit`. It is 1 on a parse, type, or runtime
+code passed to `exit`. It is 1 on a parse, type, or runtime
 error, and 2 on a command-line or file error such as a missing
 entry file.
 
@@ -103,7 +103,7 @@ and 2 on a command-line or file error, including an unsupported
 freya test
 freya test tests/
 freya test math_test.frey
-freya test --filter clamp examples/testing.frey
+freya test --filter clamp examples/testing::frey
 freya test --list
 freya test --nocapture
 freya test --no-jit
@@ -131,13 +131,13 @@ cannot pass silently. It is 2 on a usage or discovery error:
 unknown option, a missing `--filter` value, a missing path, or a
 path that is neither a `.frey` file nor a directory. Discovery,
 order, setup and teardown, output capture, and the summary format
-are specified in [Native testing](advanced/testing.md).
+are specified in [Native testing](advanced/testing::md).
 
 ## freya fmt
 
 ```sh
 freya fmt main.frey
-freya fmt --check main.frey lib.frey
+freya fmt --check main.frey lib::frey
 ```
 
 Formats each file into the canonical layout, in the shape of
@@ -201,7 +201,7 @@ Each input is checked against everything committed so far, so
 redeclaration is an error and a generic declaration can be
 instantiated by a later input, and then executed exactly once
 against the persistent session bindings. Side effects therefore
-happen once: writing a file appends once, and `io.read_line()`
+happen once: writing a file appends once, and `io::read_line()`
 consumes one line from the session input. Closures capture
 session variables by reference, as in an ordinary program. An
 input that fails to check is reported and not committed. An
@@ -252,7 +252,7 @@ exposed to embedders as `FreyaVmOptions.debug_hook` in
 and the paused instruction offset.
 
 Exit status follows `freya run`: 0 on success, the `int` returned
-by `main`, or the code passed to `std.exit`; 1 on a parse, type, or
+by `main`, or the code passed to `exit`; 1 on a parse, type, or
 runtime error; and 2 on a command-line or file error such as a
 missing entry file.
 
@@ -277,5 +277,5 @@ static libraries under `lib/`, the public headers under
 
 ---
 
-Previous: [std/testing](stdlib/testing.md) | Next: [Native testing](advanced/testing.md)
+Previous: [std/testing](stdlib/testing::md) | Next: [Native testing](advanced/testing::md)
 

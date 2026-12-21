@@ -30,7 +30,7 @@ Learn Freya in reading order, each chapter with runnable examples.
   type arguments, bounds, and operator traits.
 - [Iterators and generators](guide/iterators-and-generators.md) -
   the iterator protocol, lazy adapters, and `yield`.
-- [Errors and testing](guide/errors-and-testing.md) - `Option`,
+- [Errors and testing](guide/errors-and-testing::md) - `Option`,
   `Result`, propagation with `?`, assertions, and native tests.
 - [Modules and the standard library](guide/modules-and-stdlib.md) -
   imports, visibility, re-export, and the two library layers.
@@ -68,29 +68,29 @@ The exact rules, chapter by chapter.
 
 - [Standard library overview](stdlib/index.md) - the closed
   builtin list and module resolution.
-- [Language builtins in std](stdlib/builtins.md) - `std.args`,
-  `std.env`, `std.exit`, and the async and thread runtime.
+- [Language builtins in std](stdlib/builtins.md) - `args`,
+  `env`, `exit`, and the async and thread runtime.
 - [Core methods](stdlib/core-methods.md) - methods on `Option`,
   `Result`, arrays, strings, maps, sets, and iterators.
-- [std/collections](stdlib/collections.md),
-  [std/strings](stdlib/strings.md), [std/math](stdlib/math.md),
-  [std/option](stdlib/option.md), [std/result](stdlib/result.md),
-  [std/iter](stdlib/iter.md), [std/json](stdlib/json.md),
-  [std/reflect](stdlib/reflect.md),
-  [std/path](stdlib/path.md), [std/random](stdlib/random.md),
-  [std/time](stdlib/time.md), [std/fs](stdlib/fs.md),
-  [std/io](stdlib/io.md), [std/async](stdlib/async.md),
-  [std/ffi](stdlib/ffi.md), [std/env](stdlib/env.md),
-  [std/process](stdlib/process.md),
-  [std/crypto](stdlib/crypto.md), [std/tcp](stdlib/tcp.md), and
-  [std/testing](stdlib/testing.md) - one page per module, with
+- [std/collections](stdlib/collections::md),
+  [std/strings](stdlib/strings::md), [std/math](stdlib/math::md),
+  [std/option](stdlib/option::md), [std/result](stdlib/result::md),
+  [std/iter](stdlib/iter::md), [std/json](stdlib/json::md),
+  [std/reflect](stdlib/reflect::md),
+  [std/path](stdlib/path::md), [std/random](stdlib/random::md),
+  [std/time](stdlib/time::md), [std/fs](stdlib/fs::md),
+  [std/io](stdlib/io::md), [std/async](stdlib/async::md),
+  [std/ffi](stdlib/ffi::md), [std/env](stdlib/env::md),
+  [std/process](stdlib/process::md),
+  [std/crypto](stdlib/crypto::md), [std/tcp](stdlib/tcp::md), and
+  [std/testing](stdlib/testing::md) - one page per module, with
   signatures, semantics, and a verified example.
 
 ## Command line and advanced
 
 - [Command line reference](cli.md) - `run`, `check`, `disasm`,
   `build`, `test`, flags, and exit codes.
-- [Native testing](advanced/testing.md) - discovery, test blocks,
+- [Native testing](advanced/testing::md) - discovery, test blocks,
   assertions, setup and teardown, and exit status.
 - [Bytecode reference](advanced/bytecode.md) - the machine model
   and instruction set.

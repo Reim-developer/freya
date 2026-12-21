@@ -31,7 +31,7 @@ void test_regression_042_caret_diagnostics(void) {
         "end\n"
         "function main() -> void:\n"
         "\tlet q: Ponit = Point { x: 1 }\n"
-        "\tprint(std.https_gett(\"x\"))\n"
+        "\tprint(builtin::https_gett(\"x\"))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
@@ -39,5 +39,5 @@ void test_regression_042_caret_diagnostics(void) {
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "= help: did you mean 'Point'?"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
-                                "did you mean 'https.get' from"));
+                                "did you mean 'https::get' from"));
 }

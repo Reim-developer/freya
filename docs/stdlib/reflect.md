@@ -16,7 +16,7 @@ deterministic: declaration order within each kind (structs and
 classes, then enums, then traits), with generic instantiations
 such as `Box<int>` appended in monomorphization order. Registry
 names are the declared name for entry-module types, the qualified
-`module.Name` for imported types, and the instantiation name for
+`module::Name` for imported types, and the instantiation name for
 generic instantiations. Lookup accepts an exact registry name or
 a unique unqualified name; unknown or ambiguous names return
 `None`.
@@ -59,7 +59,7 @@ are listed; `method` walks supertraits.
 ## Functions
 
 Generic functions take explicit type arguments, as everywhere in
-Freya: `reflect.to_json<Config>(config)`.
+Freya: `reflect::to_json<Config>(config)`.
 
 | Function | Semantics |
 | --- | --- |
@@ -118,7 +118,7 @@ struct Config:
 end
 
 function main() -> void:
-    match reflect.type_info("Config"):
+    match reflect::type_info("Config"):
         Some(info):
             print(info.kind)
             print(len(info.fields))
@@ -127,12 +127,12 @@ function main() -> void:
             print("missing")
         end
     end
-    print(reflect.type_info("Nope").is_none())
+    print(reflect::type_info("Nope").is_none())
     let config: Config = Config { host: "localhost", port: 8080 }
-    match reflect.to_json<Config>(config):
+    match reflect::to_json<Config>(config):
         Ok(value):
-            print(json.stringify(value))
-            match reflect.from_json<Config>(value):
+            print(json::stringify(value))
+            match reflect::from_json<Config>(value):
                 Ok(back):
                     print(back.port)
                 end
@@ -156,4 +156,4 @@ end
 
 ---
 
-Previous: [HTTP and HTTPS](https.md) | Next: [std/path](path.md)
+Previous: [HTTP and HTTPS](https::md) | Next: [std/path](path::md)

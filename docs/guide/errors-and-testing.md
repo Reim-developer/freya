@@ -128,7 +128,7 @@ entry file's test blocks are checked before anything runs. A
 skipped test is still type-checked, so it cannot rot silently.
 Setup and teardown blocks, discovery rules, output capture, and
 exit status are specified in
-[Native testing](../advanced/testing.md).
+[Native testing](../advanced/testing::md).
 
 ## Runtime errors
 

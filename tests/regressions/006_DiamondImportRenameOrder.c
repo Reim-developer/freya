@@ -61,7 +61,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     TEST_ASSERT_NOT_NULL(file);
     fputs("import \"math.frey\" as math\n"
           "pub function left() -> int:\n"
-          "\treturn math.add(1, 2)\n"
+          "\treturn math::add(1, 2)\n"
           "end\n",
           file);
     fclose(file);
@@ -72,7 +72,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     fputs("import \"math.frey\" as math\n"
           "import \"left.frey\" as left\n"
           "function main() -> void:\n"
-          "\tprint(math.add(left.left(), 4))\n"
+          "\tprint(math::add(left::left(), 4))\n"
           "end\n",
           file);
     fclose(file);

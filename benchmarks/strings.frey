@@ -16,10 +16,10 @@ function main() -> void:
 		let joined: string = words.join(",")
 		let parts: string[] = joined.split(",")
 		total = total + len(parts) + len(joined)
-		total = total + strings.count_occurrences(joined, "freya")
+		total = total + strings::count_occurrences(joined, "freya")
 		let replaced: string = joined.replace("freya", "FREYA")
 		total = total + len(replaced.upper())
-		total = total + len(strings.reverse(parts[round]))
+		total = total + len(strings::reverse(parts[round]))
 		round = round + 1
 	end
 	print(total)

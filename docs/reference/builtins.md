@@ -101,6 +101,34 @@ end
 // error: assert_eq failed: expected 43, got 42
 ```
 
+## Process and concurrency
+
+These seven builtins are plain names, like `print`: no import
+and no qualifier. They are the complete list; every other
+native operation is reached through an imported standard
+library module with `alias::name(...)` access (see
+[Modules](modules.md)).
+
+| Builtin | Type | Semantics |
+| --- | --- | --- |
+| `args()` | `string[]` | The program arguments after the script name. |
+| `env(name)` | `Option<string>` | The environment variable `name`, or `None` when unset. |
+| `exit(code)` | diverges | Ends the process with `code` after flushing output. |
+| `block_on(future)` | `T` | Runs a `Future<T>` or `Task<T>` to completion on the current thread. |
+| `spawn(future)` | `Task<T>` | Schedules a `Future<T>` on the current thread's scheduler. |
+| `channel<T>(capacity)` | `Channel<T>` | A bounded channel; capacity 0 is a rendezvous channel. |
+| `thread_spawn(fn)` | `JoinHandle<T>` | Runs `fn() -> T` on a new thread with deep-copied captures. |
+
+```freya run
+function main() -> void:
+    print(env("FREYA_BUILTINS_EXAMPLE_UNSET").is_none())
+    print(len(args()))
+end
+// output:
+// true
+// 0
+```
+
 ---
 
 Previous: [Errors and diagnostics](errors.md) | Next: [Standard library overview](../stdlib/index.md)

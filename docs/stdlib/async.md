@@ -1,9 +1,9 @@
 # std/async
 
-Event-loop helpers. The runtime builtins `std.spawn`,
-`std.block_on`, and `std.channel` need no import; timers and
+Event-loop helpers. The runtime builtins `spawn`,
+`block_on`, and `channel` need no import; timers and
 channel waits are explicit imports. See
-[Async and await](../guide/async.md) for the model.
+[Async and await](../guide/async::md) for the model.
 
 ```text
 import "std/async" as async
@@ -20,16 +20,16 @@ import "std/async" as async
 import "std/async" as async
 
 async function run() -> Future<int>:
-    let channel: Channel<int> = std.channel<int>(0)
+    let channel: Channel<int> = channel<int>(0)
     channel.send(41)
-    await async.sleep(1)
-    await async.yield_now()
-    let value: Option<int> = await async.recv<int>(channel)
+    await async::sleep(1)
+    await async::yield_now()
+    let value: Option<int> = await async::recv<int>(channel)
     return value.unwrap_or(0) + 1
 end
 
 function main() -> void:
-    print(std.block_on(run()))
+    print(block_on(run()))
 end
 // output:
 // 42
@@ -37,4 +37,4 @@ end
 
 ---
 
-Previous: [std/io](io.md) | Next: [std/ffi](ffi.md)
+Previous: [std/io](io::md) | Next: [std/ffi](ffi::md)

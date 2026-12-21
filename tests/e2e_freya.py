@@ -64,8 +64,8 @@ def check(name, condition, detail=""):
 def program(source, command="run"):
     with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
-        handle.write(source)
-        path = handle.name
+        handle::write(source)
+        path = handle::name
     return run([command, path])
 
 
@@ -187,8 +187,8 @@ for label, eol in [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")]:
     ])
     with tempfile.NamedTemporaryFile("wb", suffix=".frey",
                                      delete=False) as handle:
-        handle.write(source.encode("utf-8"))
-        path = handle.name
+        handle::write(source.encode("utf-8"))
+        path = handle::name
     done = subprocess.run([FREYA, "run", path], capture_output=True,
                           timeout=30)
     check(f"{label} source runs with LF output",
@@ -204,8 +204,8 @@ for label, eol in [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")]:
     ])
     with tempfile.NamedTemporaryFile("wb", suffix=".frey",
                                      delete=False) as handle:
-        handle.write(bad.encode("utf-8"))
-        path = handle.name
+        handle::write(bad::encode("utf-8"))
+        path = handle::name
     done = subprocess.run([FREYA, "run", path], capture_output=True,
                           timeout=30)
     check(f"{label} source diagnostic position",
@@ -264,8 +264,8 @@ def cycle_churn(iterations):
         "end\n")
     with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
-        handle.write(source)
-        path = handle.name
+        handle::write(source)
+        path = handle::name
     return run_with_peak_rss_kib(path)
 
 rc_small, out_small, rss_small = cycle_churn(100000)
@@ -301,8 +301,8 @@ def module_program(files, entry="main.frey", command="run"):
     directory = tempfile.mkdtemp()
     for name, source in files.items():
         path = Path(directory) / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(source, encoding="utf-8")
+        path::parent.mkdir(parents=True, exist_ok=True)
+        path::write_text(source, encoding="utf-8")
     return run([command, str(Path(directory) / entry)])
 
 
@@ -311,7 +311,7 @@ result = module_program({
     "math.frey": "function secret() -> int:\n\treturn 99\nend\n",
     "main.frey": "import \"math.frey\" as math\n"
                  "function main() -> void:\n"
-                 "\tprint(math.secret())\nend\n",
+                 "\tprint(math::secret())\nend\n",
 })
 check("private access rejected", result.returncode == 1
       and result.stdout == "" and "is private" in result.stderr,
@@ -564,26 +564,26 @@ REFLECT_SOURCE = (
     '\tnext: Option<Node[]>\n'
     'end\n'
     'function main() -> void:\n'
-    '\tprint(reflect.type_info("Nope").is_none())\n'
-    '\tmatch reflect.type_info("Box"):\n'
+    '\tprint(reflect::type_info("Nope").is_none())\n'
+    '\tmatch reflect::type_info("Box"):\n'
     '\t\tSome(info):\n'
-    '\t\t\tprint(reflect.field(info, "value").map(fn(f: reflect.FieldInfo) -> string => f.type_name).unwrap_or("?"))\n'
+    '\t\t\tprint(reflect::field(info, "value").map(fn(f: reflect::FieldInfo) -> string => f.type_name).unwrap_or("?"))\n'
     '\t\tend\n'
     '\t\tNone:\n'
     '\t\t\tprint("missing")\n'
     '\t\tend\n'
     '\tend\n'
     '\tlet boxed: Box<int> = Box<int> { value: 7 }\n'
-    '\tprint(reflect.type_name<Box<int>>(boxed))\n'
-    '\tmatch reflect.type_info("Box<int>"):\n'
+    '\tprint(reflect::type_name<Box<int>>(boxed))\n'
+    '\tmatch reflect::type_info("Box<int>"):\n'
     '\t\tSome(info):\n'
-    '\t\t\tprint(reflect.field(info, "value").map(fn(f: reflect.FieldInfo) -> string => f.type_name).unwrap_or("?"))\n'
+    '\t\t\tprint(reflect::field(info, "value").map(fn(f: reflect::FieldInfo) -> string => f.type_name).unwrap_or("?"))\n'
     '\t\tend\n'
     '\t\tNone:\n'
     '\t\t\tprint("missing")\n'
     '\t\tend\n'
     '\tend\n'
-    '\tmatch reflect.type_info("Node"):\n'
+    '\tmatch reflect::type_info("Node"):\n'
     '\t\tSome(info):\n'
     '\t\t\tprint(len(info.fields))\n'
     '\t\tend\n'
@@ -592,57 +592,57 @@ REFLECT_SOURCE = (
     '\t\tend\n'
     '\tend\n'
     '\tvar counter: Counter = Counter::new(1, 9)\n'
-    '\tmatch reflect.get_field<Counter>(counter, "secret"):\n'
+    '\tmatch reflect::get_field<Counter>(counter, "secret"):\n'
     '\t\tOk(v):\n'
-    '\t\t\tprint(json.stringify(v))\n'
+    '\t\t\tprint(json::stringify(v))\n'
     '\t\tend\n'
     '\t\tErr(m):\n'
     '\t\t\tprint(m)\n'
     '\t\tend\n'
     '\tend\n'
-    '\tmatch reflect.get_field<Counter>(counter, "nope"):\n'
+    '\tmatch reflect::get_field<Counter>(counter, "nope"):\n'
     '\t\tOk(v):\n'
-    '\t\t\tprint(json.stringify(v))\n'
+    '\t\t\tprint(json::stringify(v))\n'
     '\t\tend\n'
     '\t\tErr(m):\n'
     '\t\t\tprint(m)\n'
     '\t\tend\n'
     '\tend\n'
-    '\tmatch reflect.to_json<Counter>(counter):\n'
+    '\tmatch reflect::to_json<Counter>(counter):\n'
     '\t\tOk(v):\n'
-    '\t\t\tprint(json.stringify(v))\n'
+    '\t\t\tprint(json::stringify(v))\n'
     '\t\tend\n'
     '\t\tErr(m):\n'
     '\t\t\tprint(m)\n'
     '\t\tend\n'
     '\tend\n'
     '\tvar dyn_counter: dyn Bump = counter\n'
-    '\tprint(reflect.type_name<dyn Bump>(dyn_counter))\n'
-    '\tmatch reflect.call_dyn<dyn Bump>(dyn_counter, "bump", [JsonValue::Number(5.0)]):\n'
+    '\tprint(reflect::type_name<dyn Bump>(dyn_counter))\n'
+    '\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, "bump", [JsonValue::Number(5.0)]):\n'
     '\t\tOk(v):\n'
-    '\t\t\tprint(json.stringify(v))\n'
+    '\t\t\tprint(json::stringify(v))\n'
     '\t\tend\n'
     '\t\tErr(m):\n'
     '\t\t\tprint(m)\n'
     '\t\tend\n'
     '\tend\n'
-    '\tmatch reflect.call_dyn<dyn Bump>(dyn_counter, "bump", [JsonValue::Number(1.0)]):\n'
+    '\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, "bump", [JsonValue::Number(1.0)]):\n'
     '\t\tOk(v):\n'
-    '\t\t\tprint(json.stringify(v))\n'
+    '\t\t\tprint(json::stringify(v))\n'
     '\t\tend\n'
     '\t\tErr(m):\n'
     '\t\t\tprint(m)\n'
     '\t\tend\n'
     '\tend\n'
-    '\tmatch reflect.call_dyn<dyn Bump>(dyn_counter, "nope", []):\n'
+    '\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, "nope", []):\n'
     '\t\tOk(v):\n'
-    '\t\t\tprint(json.stringify(v))\n'
+    '\t\t\tprint(json::stringify(v))\n'
     '\t\tend\n'
     '\t\tErr(m):\n'
     '\t\t\tprint(m)\n'
     '\t\tend\n'
     '\tend\n'
-    '\tmatch reflect.from_json<Box<int>>(JsonValue::Number(1.0)):\n'
+    '\tmatch reflect::from_json<Box<int>>(JsonValue::Number(1.0)):\n'
     '\t\tOk(v):\n'
     '\t\t\tprint(v.value)\n'
     '\t\tend\n'
@@ -650,7 +650,7 @@ REFLECT_SOURCE = (
     '\t\t\tprint(m)\n'
     '\t\tend\n'
     '\tend\n'
-    '\tmatch reflect.from_json<Counter>(JsonValue::Null):\n'
+    '\tmatch reflect::from_json<Counter>(JsonValue::Null):\n'
     '\t\tOk(v):\n'
     '\t\t\tprint(v.n)\n'
     '\t\tend\n'
@@ -679,10 +679,10 @@ check("reflection registry dyn private hostile",
 # Import cycles name the cycle path.
 result = module_program({
     "a.frey": "import \"b.frey\" as b\n"
-              "pub function a() -> int:\n\treturn b.b()\nend\n"
+              "pub function a() -> int:\n\treturn b::b()\nend\n"
               "function main() -> void:\n\tprint(a())\nend\n",
     "b.frey": "import \"a.frey\" as a\n"
-              "pub function b() -> int:\n\treturn a.a()\nend\n",
+              "pub function b() -> int:\n\treturn a::a()\nend\n",
 }, entry="a.frey")
 check("import cycle diagnosed", result.returncode == 1
       and "import cycle:" in result.stderr
@@ -696,7 +696,7 @@ result = module_program({
                 "\tlet x: int = \"nope\"\n\treturn x\nend\n",
     "main.frey": "import \"bad.frey\" as bad\n"
                  "function main() -> void:\n"
-                 "\tprint(\"before\")\n\tprint(bad.f())\nend\n",
+                 "\tprint(\"before\")\n\tprint(bad::f())\nend\n",
 })
 check("imported type error blocks execution", result.returncode == 1
       and result.stdout == "" and "bad.frey:2:" in result.stderr,
@@ -717,8 +717,8 @@ def generic_cycle_churn(iterations):
         "\tprint(total)\nend\n")
     with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
-        handle.write(source)
-        path = handle.name
+        handle::write(source)
+        path = handle::name
     return run_with_peak_rss_kib(path)
 
 
@@ -740,8 +740,8 @@ print(f"generic cycle churn peak RSS: 100k={rss_small} KiB "
 def differential(name, source):
     with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
-        handle.write(source)
-        path = handle.name
+        handle::write(source)
+        path = handle::name
     jit = run(["run", path])
     vm = run(["run", "--no-jit", path])
     check(f"differential {name}",
@@ -803,8 +803,8 @@ result = module_program({
                 "\treturn n * 2\nend\n",
     "main.frey": "import \"lib.frey\" as lib\n"
                  "function main() -> void:\n"
-                 "\tlet f: lib.IntFn = lib.double\n"
-                 "\tprint(f(1) + lib.LIMIT)\nend\n",
+                 "\tlet f: lib::IntFn = lib::double\n"
+                 "\tprint(f(1) + lib::LIMIT)\nend\n",
 })
 check("module const alias function value", result.returncode == 0
       and result.stdout == "42\n",
@@ -827,9 +827,9 @@ with tempfile.TemporaryDirectory() as directory:
         "import \"std/fs\" as fs\n"
         "import \"std/io\" as io\n"
         "function main() -> void:\n"
-        "\tprint(len(std.args()))\n"
-        "\tprint(std.args()[0])\n"
-        "\tmatch std.env(\"FREYA_E2E_ENV\"):\n"
+        "\tprint(len(args()))\n"
+        "\tprint(args()[0])\n"
+        "\tmatch env(\"FREYA_E2E_ENV\"):\n"
         "\t\tSome(value):\n"
         "\t\t\tprint(value)\n"
         "\t\tend\n"
@@ -837,7 +837,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\t\t\tprint(\"missing\")\n"
         "\t\tend\n"
         "\tend\n"
-        "\tmatch io.read_line():\n"
+        "\tmatch io::read_line():\n"
         "\t\tSome(line):\n"
         "\t\t\tprint(line)\n"
         "\t\tend\n"
@@ -845,7 +845,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\t\t\tprint(\"eof\")\n"
         "\t\tend\n"
         "\tend\n"
-        f"\tmatch fs.write({freya_string_literal(data_path)}, \"payload\\n\"):\n"
+        f"\tmatch fs::write({freya_string_literal(data_path)}, \"payload\\n\"):\n"
         "\t\tOk(n):\n"
         "\t\t\tprint(n)\n"
         "\t\tend\n"
@@ -853,7 +853,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        f"\tmatch fs.read({freya_string_literal(data_path)}):\n"
+        f"\tmatch fs::read({freya_string_literal(data_path)}):\n"
         "\t\tOk(content):\n"
         "\t\t\tprint(content)\n"
         "\t\tend\n"
@@ -861,7 +861,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        "\tmatch fs.read(\"/nonexistent/freya-e2e\"):\n"
+        "\tmatch fs::read(\"/nonexistent/freya-e2e\"):\n"
         "\t\tOk(content):\n"
         "\t\t\tprint(content)\n"
         "\t\tend\n"
@@ -872,8 +872,8 @@ with tempfile.TemporaryDirectory() as directory:
         "end\n")
     with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
-        handle.write(source)
-        stdlib_path = handle.name
+        handle::write(source)
+        stdlib_path = handle::name
     env = dict(os.environ)
     env["FREYA_E2E_ENV"] = "present"
     result = run(["run", stdlib_path, "alpha", "beta"],
@@ -888,7 +888,7 @@ with tempfile.TemporaryDirectory() as directory:
 result = program(
     "function main() -> void:\n"
     "\tprint(\"before\")\n"
-    "\tstd.exit(5)\n"
+    "\texit(5)\n"
     "end\n")
 check("std exit code", result.returncode == 5
       and result.stdout == "before\n" and result.stderr == "",
@@ -906,18 +906,18 @@ with tempfile.TemporaryDirectory() as directory:
     source = (
         "import \"std/fs\" as fs\n"
         "function main() -> void:\n"
-        f"\tprint(fs.write({freya_string_literal(exact_path)}, \"{content}\").unwrap_or(-1))\n"
-        f"\tprint(fs.read({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"{content}\")\n"
-        f"\tprint(fs.read_text({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n"
-        f"\tprint(fs.write_text({freya_string_literal(text_path)}, \"{content}\").unwrap_or(-1))\n"
-        f"\tprint(fs.read({freya_string_literal(text_path)}).unwrap_or(\"?\") == \"a\\r\\nb\\r\\nc\\rd\")\n"
-        f"\tprint(fs.read_text({freya_string_literal(text_path)}).unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n"
+        f"\tprint(fs::write({freya_string_literal(exact_path)}, \"{content}\").unwrap_or(-1))\n"
+        f"\tprint(fs::read({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"{content}\")\n"
+        f"\tprint(fs::read_text({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n"
+        f"\tprint(fs::write_text({freya_string_literal(text_path)}, \"{content}\").unwrap_or(-1))\n"
+        f"\tprint(fs::read({freya_string_literal(text_path)}).unwrap_or(\"?\") == \"a\\r\\nb\\r\\nc\\rd\")\n"
+        f"\tprint(fs::read_text({freya_string_literal(text_path)}).unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n"
         "end\n")
     with tempfile.NamedTemporaryFile("w", suffix=".frey",
                                      encoding="utf-8",
                                      delete=False) as handle:
-        handle.write(source)
-        path = handle.name
+        handle::write(source)
+        path = handle::name
     done = subprocess.run([FREYA, "run", path], capture_output=True,
                           timeout=30)
     check("file newline modes",
@@ -932,30 +932,30 @@ with tempfile.TemporaryDirectory() as directory:
 # even when the string itself contains CRLF.
 with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                  delete=False) as handle:
-    handle.write("function main() -> void:\n"
+    handle::write("function main() -> void:\n"
                  "\tprint(\"a\\r\\nb\")\n"
                  "end\n")
-    path = handle.name
+    path = handle::name
 done = subprocess.run([FREYA, "run", path], capture_output=True,
                       timeout=30)
 check("print exact bytes, LF terminator",
       done.returncode == 0 and done.stdout == b"a\r\nb\n",
       f"rc={done.returncode} out={done.stdout!r} err={done.stderr!r}")
 
-# io.read_line accepts LF, CRLF, and CR terminators, a final line
+# io::read_line accepts LF, CRLF, and CR terminators, a final line
 # without one, and reports end of input as None.
 with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                  delete=False) as handle:
-    handle.write(
+    handle::write(
         "import \"std/io\" as io\n"
         "function main() -> void:\n"
-        "\tprint(io.read_line().unwrap_or(\"<eof>\"))\n"
-        "\tprint(io.read_line().unwrap_or(\"<eof>\"))\n"
-        "\tprint(io.read_line().unwrap_or(\"<eof>\"))\n"
-        "\tprint(io.read_line().unwrap_or(\"<eof>\"))\n"
-        "\tprint(io.read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
+        "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
         "end\n")
-    path = handle.name
+    path = handle::name
 done = subprocess.run([FREYA, "run", path],
                       input=b"one\r\ntwo\rthree\nfour",
                       capture_output=True, timeout=30)
@@ -1016,7 +1016,7 @@ differential("tuples interpolation variadic",
 differential("std exit through hot caller",
              "function boom(n: int) -> int:\n"
              "\tif n > 150:\n"
-             "\t\tstd.exit(7)\n"
+             "\t\texit(7)\n"
              "\tend\n"
              "\treturn n\nend\n"
              "function hot(n: int) -> int:\n"
@@ -1182,7 +1182,7 @@ result = module_program({
                       "function main() -> void:\n"
                       "\tprint(\"main\")\nend\n"
                       "test \"uses lib\":\n"
-                      "\tassert_eq(lib.answer(), 42)\nend\n",
+                      "\tassert_eq(lib::answer(), 42)\nend\n",
 }, entry="main_test.frey", command="test")
 check("freya test entry file only",
       result.returncode == 0
@@ -1232,21 +1232,21 @@ check("no arguments", result.returncode == 2, f"rc={result.returncode}")
 
 # Invalid UTF-8 file content is an Err, never lossy.
 with tempfile.NamedTemporaryFile("wb", suffix=".bin", delete=False) as handle:
-    handle.write(b"hello \xff\xfe")
-    bad_data = handle.name
+    handle::write(b"hello \xff\xfe")
+    bad_data = handle::name
 result = program(
     "import \"std/fs\" as fs\n"
     "function main() -> void:\n"
-    f"\tprint(fs.read({freya_string_literal(bad_data)}).is_err())\n"
+    f"\tprint(fs::read({freya_string_literal(bad_data)}).is_err())\n"
     "end\n")
-check("fs.read invalid utf-8", result.returncode == 0
+check("fs::read invalid utf-8", result.returncode == 0
       and result.stdout == "true\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
 # Hostile source through the real binary.
 with tempfile.NamedTemporaryFile("wb", suffix=".frey", delete=False) as handle:
-    handle.write(b"function main() -> void:\n\tprint(1)\nend\n\x00\xff")
-    hostile = handle.name
+    handle::write(b"function main() -> void:\n\tprint(1)\nend\n\x00\xff")
+    hostile = handle::name
 result = run(["run", hostile])
 check("hostile bytes", result.returncode == 1 and result.stdout == "",
       f"rc={result.returncode} out={result.stdout!r}")

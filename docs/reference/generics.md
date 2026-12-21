@@ -97,7 +97,7 @@ end
 Generic functions and structs are compiled by monomorphization:
 each distinct concrete instantiation becomes its own function or
 struct layout, named for example `identity<int>` or
-`math.Box<Box<int>>` in `freya disasm` output. Instantiations are
+`math::Box<Box<int>>` in `freya disasm` output. Instantiations are
 deduplicated across call sites and across modules. Dispatch on a
 bounded type parameter is static. Dynamic dispatch uses the
 explicit trait object type `dyn Trait`, specified in

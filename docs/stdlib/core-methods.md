@@ -34,8 +34,8 @@ end
 // true
 ```
 
-Further combinators are in [std/option](option.md) and
-[std/result](result.md).
+Further combinators are in [std/option](option::md) and
+[std/result](result::md).
 
 ## Arrays
 
@@ -260,11 +260,11 @@ end
 | `channel.try_recv()` | `Option<T>` | Never blocks; `None` when empty or closed and drained. |
 | `channel.close()` | `void` | Closes the channel and wakes every waiter; queued messages still drain. |
 | `channel.is_closed()` | `bool` | Whether `close` has run. |
-| `handle.join()` | `Result<T, string>` | Waits for the thread; `Err` carries its error, a second join, or its `std.exit` code. |
+| `handle.join()` | `Result<T, string>` | Waits for the thread; `Err` carries its error, a second join, or its `exit` code. |
 
-See [Async and await](../guide/async.md) and
+See [Async and await](../guide/async::md) and
 [Threads and channels](../guide/threads-and-channels.md).
 
 ---
 
-Previous: [Language builtins in std](builtins.md) | Next: [std/collections](collections.md)
+Previous: [Language builtins in std](builtins.md) | Next: [std/collections](collections::md)

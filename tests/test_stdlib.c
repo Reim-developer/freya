@@ -17,7 +17,7 @@ static void test_env_and_args(void) {
 #endif
     result = run_source(
         "function main() -> void:\n"
-        "\tmatch std.env(\"FREYA_TEST_ENV\"):\n"
+        "\tmatch env(\"FREYA_TEST_ENV\"):\n"
         "\t\tSome(value):\n"
         "\t\t\tprint(value)\n"
         "\t\tend\n"
@@ -25,7 +25,7 @@ static void test_env_and_args(void) {
         "\t\t\tprint(\"missing\")\n"
         "\t\tend\n"
         "\tend\n"
-        "\tmatch std.env(\"FREYA_TEST_ENV_ABSENT\"):\n"
+        "\tmatch env(\"FREYA_TEST_ENV_ABSENT\"):\n"
         "\t\tSome(value):\n"
         "\t\t\tprint(value)\n"
         "\t\tend\n"
@@ -33,7 +33,7 @@ static void test_env_and_args(void) {
         "\t\t\tprint(\"missing\")\n"
         "\t\tend\n"
         "\tend\n"
-        "\tprint(len(std.args()))\n"
+        "\tprint(len(args()))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("yes\nmissing\n0\n", result.output);
@@ -43,13 +43,13 @@ static void test_random_deterministic(void) {
     RunResult result = run_source(
         "import \"std/random\" as random\n"
         "function main() -> void:\n"
-        "\trandom.seed(42)\n"
-        "\tprint(random.int(1, 100))\n"
-        "\tprint(random.int(1, 100))\n"
-        "\trandom.seed(42)\n"
-        "\tprint(random.int(1, 100))\n"
-        "\tprint(random.int(1, 100))\n"
-        "\tprint(random.int(7, 7))\n"
+        "\trandom::seed(42)\n"
+        "\tprint(random::int(1, 100))\n"
+        "\tprint(random::int(1, 100))\n"
+        "\trandom::seed(42)\n"
+        "\tprint(random::int(1, 100))\n"
+        "\tprint(random::int(1, 100))\n"
+        "\tprint(random::int(7, 7))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     /* Same seed, same sequence; exact values pin the algorithm. */
@@ -60,9 +60,9 @@ static void test_time_and_sleep(void) {
     RunResult result = run_source(
         "import \"std/time\" as time\n"
         "function main() -> void:\n"
-        "\tlet start: float = time.now()\n"
-        "\ttime.sleep_ms(1)\n"
-        "\tprint(time.now() >= start)\n"
+        "\tlet start: float = time::now()\n"
+        "\ttime::sleep_ms(1)\n"
+        "\tprint(time::now() >= start)\n"
         "\tprint(start > 1000000000.0)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
@@ -73,7 +73,7 @@ static void test_file_error_is_result(void) {
     RunResult result = run_source(
         "import \"std/fs\" as fs\n"
         "function main() -> void:\n"
-        "\tmatch fs.read(\"/nonexistent/freya-test-file\"):\n"
+        "\tmatch fs::read(\"/nonexistent/freya-test-file\"):\n"
         "\t\tOk(content):\n"
         "\t\t\tprint(content)\n"
         "\t\tend\n"
@@ -91,7 +91,7 @@ static void test_exit_code_and_divergence(void) {
     RunResult result = run_source(
         "function pick(flag: bool) -> int:\n"
         "\tif flag:\n"
-        "\t\tstd.exit(3)\n"
+        "\t\texit(3)\n"
         "\tend\n"
         "\treturn 1\n"
         "end\n"
@@ -110,13 +110,13 @@ static void test_unknown_std_function(void) {
         "\tprint(std.nope())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "unknown std"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "module access uses"));
 }
 
 static void test_std_wrong_arguments(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tprint(std.env(1))\n"
+        "\tprint(env(1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "mismatch"));
@@ -131,10 +131,10 @@ static void test_text_file_functions_jit_and_vm_agree(void) {
         "function probe() -> int:\n"
         "\tvar total: int = 0\n"
         "\tfor i: int in 0..200:\n"
-        "\t\tif fs.read_text(\"/nonexistent/freya-text\").is_err():\n"
+        "\t\tif fs::read_text(\"/nonexistent/freya-text\").is_err():\n"
         "\t\t\ttotal += 1\n"
         "\t\tend\n"
-        "\t\tif fs.write_text(\"/nonexistent/freya-text\", \"x\\n\").is_err():\n"
+        "\t\tif fs::write_text(\"/nonexistent/freya-text\", \"x\\n\").is_err():\n"
         "\t\t\ttotal += 1\n"
         "\t\tend\n"
         "\tend\n"

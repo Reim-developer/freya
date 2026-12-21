@@ -1,7 +1,7 @@
 // Typed surface for the native JSON hot path.
 //
 // The standard library follows the Python hybrid model:
-// algorithms and high-level API live in Freya (std/json.frey),
+// algorithms and high-level API live in Freya (std/json::frey),
 // while hot paths are native C exposed through a typed stub like
 // this one. Parsing and stringifying run in yyjson; this
 // module is the user-facing typed declaration of that
@@ -9,9 +9,9 @@
 // Import with: import "std/json" as json
 
 pub function parse(text: string) -> Result<JsonValue, string>:
-	return std.json_parse(text)
+	return builtin::json_parse(text)
 end
 
 pub function stringify(value: JsonValue) -> string:
-	return std.json_stringify(value)
+	return builtin::json_stringify(value)
 end

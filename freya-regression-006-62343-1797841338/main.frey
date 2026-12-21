@@ -1,0 +1,5 @@
+import "math.frey" as math
+import "left.frey" as left
+function main() -> void:
+	print(math::add(left::left(), 4))
+end

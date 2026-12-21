@@ -3,12 +3,12 @@ import "std/json" as json
 
 function main() -> void:
 	let text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
-	match json.parse(text):
+	match json::parse(text):
 		Ok(value):
-			print(json.stringify(value))
+			print(json::stringify(value))
 			match value:
 				JsonValue::Object(fields):
-					print(json.stringify(fields["name"]))
+					print(json::stringify(fields["name"]))
 				end
 				_:
 					print("not an object")
@@ -19,9 +19,9 @@ function main() -> void:
 			print(message)
 		end
 	end
-	match json.parse("[1,"):
+	match json::parse("[1,"):
 		Ok(value):
-			print(json.stringify(value))
+			print(json::stringify(value))
 		end
 		Err(message):
 			print(message)

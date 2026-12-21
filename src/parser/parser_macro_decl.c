@@ -80,7 +80,9 @@ const FreyaToken *freya_parser_collect_delimited(Parser *parser,
     return copy;
 }
 
-/* name!(...) or alias.name!(...) ahead of the cursor. */
+/* name!(...) or alias::name!(...) ahead of the cursor. The
+   removed alias.name!(...) form is also recognized so the
+   parser can name the new form in a diagnostic. */
 int freya_parser_at_macro_invocation(const Parser *parser) {
     if (!check(parser, FREYA_TOK_IDENT)) {
         return 0;
@@ -89,24 +91,46 @@ int freya_parser_at_macro_invocation(const Parser *parser) {
         is_open_delimiter(peek_at(parser, 2)->kind)) {
         return 1;
     }
-    return peek_at(parser, 1)->kind == FREYA_TOK_DOT &&
+    return (peek_at(parser, 1)->kind == FREYA_TOK_COLONCOLON ||
+            peek_at(parser, 1)->kind == FREYA_TOK_DOT) &&
            peek_at(parser, 2)->kind == FREYA_TOK_IDENT &&
            peek_at(parser, 3)->kind == FREYA_TOK_BANG &&
            is_open_delimiter(peek_at(parser, 4)->kind);
+}
+
+/* Consumes the qualifier separator of a macro invocation when
+   one is present, diagnosing the removed dot form. Returns 1
+   when the invocation was qualified. */
+static int parse_macro_qualifier(Parser *parser,
+                                 const FreyaToken *first,
+                                 const char **alias_out,
+                                 const char **name_out) {
+    if (match(parser, FREYA_TOK_COLONCOLON)) {
+        *alias_out = first->text;
+        *name_out = freya_parser_expect(parser, FREYA_TOK_IDENT,
+                            "a macro name after '::'")
+                         ->text;
+        return 1;
+    }
+    if (match(parser, FREYA_TOK_DOT)) {
+        *alias_out = first->text;
+        *name_out = freya_parser_expect(parser, FREYA_TOK_IDENT,
+                            "a macro name after '.'")
+                         ->text;
+        freya_parser_error_module_dot(parser, first->span,
+                                      *alias_out, *name_out);
+        return 1;
+    }
+    *name_out = first->text;
+    return 0;
 }
 
 FreyaExpr *freya_parser_parse_macro_call_expr(Parser *parser) {
     const FreyaToken *first = advance(parser); /* name or alias */
     FreyaExpr *expr = freya_parser_new_expr(parser, FREYA_EXPR_MACRO_CALL,
                                first->span);
-    if (match(parser, FREYA_TOK_DOT)) {
-        expr->module_alias = first->text;
-        expr->text = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                            "a macro name after '.'")
-                         ->text;
-    } else {
-        expr->text = first->text;
-    }
+    parse_macro_qualifier(parser, first, &expr->module_alias,
+                          &expr->text);
     freya_parser_expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
     expr->macro_tokens =
         freya_parser_collect_delimited(parser, &expr->macro_token_count,
@@ -118,14 +142,8 @@ FreyaStmt *freya_parser_parse_macro_call_stmt(Parser *parser) {
     const FreyaToken *first = advance(parser);
     FreyaStmt *stmt = freya_parser_new_stmt(parser, FREYA_STMT_MACRO_CALL,
                                first->span);
-    if (match(parser, FREYA_TOK_DOT)) {
-        stmt->macro_module_alias = first->text;
-        stmt->name = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                            "a macro name after '.'")
-                         ->text;
-    } else {
-        stmt->name = first->text;
-    }
+    parse_macro_qualifier(parser, first,
+                          &stmt->macro_module_alias, &stmt->name);
     freya_parser_expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
     stmt->macro_tokens =
         freya_parser_collect_delimited(parser, &stmt->macro_token_count,
@@ -570,14 +588,8 @@ void freya_parser_parse_item_macro(Parser *parser, FreyaProgram *program) {
     FreyaItemMacro item;
     memset(&item, 0, sizeof item);
     item.span = first->span;
-    if (match(parser, FREYA_TOK_DOT)) {
-        item.module_alias = first->text;
-        item.name = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                           "a macro name after '.'")
-                        ->text;
-    } else {
-        item.name = first->text;
-    }
+    parse_macro_qualifier(parser, first, &item.module_alias,
+                          &item.name);
     freya_parser_expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
     item.tokens =
         freya_parser_collect_delimited(parser, &item.token_count, first->span);

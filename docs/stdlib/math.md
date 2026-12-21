@@ -27,17 +27,17 @@ The builtin math functions `abs`, `min`, `max`, `sqrt`, `floor`,
 import "std/math" as math
 
 function main() -> void:
-    print(math.clamp<int>(42, 0, 10))
-    print(math.sign(-7))
-    print(math.gcd(48, 36))
-    print(math.lcm(4, 6))
-    print(math.pow_int(2, 10))
-    print(math.factorial(5))
-    print(math.is_prime(97))
-    print(math.sum_to(100))
-    print(math.lerp(0.0, 10.0, 0.25))
-    print(math.average([1, 2, 3]).unwrap_or(0.0))
-    print(math.median([3, 1, 2]).unwrap_or(0.0))
+    print(math::clamp<int>(42, 0, 10))
+    print(math::sign(-7))
+    print(math::gcd(48, 36))
+    print(math::lcm(4, 6))
+    print(math::pow_int(2, 10))
+    print(math::factorial(5))
+    print(math::is_prime(97))
+    print(math::sum_to(100))
+    print(math::lerp(0.0, 10.0, 0.25))
+    print(math::average([1, 2, 3]).unwrap_or(0.0))
+    print(math::median([3, 1, 2]).unwrap_or(0.0))
 end
 // output:
 // 10
@@ -55,4 +55,4 @@ end
 
 ---
 
-Previous: [std/strings](strings.md) | Next: [std/option](option.md)
+Previous: [std/strings](strings::md) | Next: [std/option](option::md)

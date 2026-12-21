@@ -16,7 +16,7 @@ import "std/io" as io
 import "std/io" as io
 
 function main() -> void:
-    match io.read_line():
+    match io::read_line():
         Some(line):
             print(line)
         end
@@ -29,4 +29,4 @@ end
 
 ---
 
-Previous: [std/fs](fs.md) | Next: [std/async](async.md)
+Previous: [std/fs](fs::md) | Next: [std/async](async::md)

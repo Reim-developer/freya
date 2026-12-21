@@ -38,7 +38,7 @@ A directory argument is searched recursively for files whose name
 ends in `_test.frey`. Hidden directories are skipped and symlinked
 directories are not followed. An explicit `.frey` file argument is
 tested whatever its name, so tests colocated with ordinary code in
-`math.frey` run with `freya test math.frey`. With no path
+`math::frey` run with `freya test math::frey`. With no path
 arguments the current directory is searched.
 
 Files run in sorted path order and tests in declaration order
@@ -132,7 +132,7 @@ test observes:
 import "std/random" as random
 
 setup:
-	random.seed(42)
+	random::seed(42)
 end
 
 teardown:
@@ -140,7 +140,7 @@ teardown:
 end
 
 test "seeded":
-	assert_true(random.int(0, 1000000) >= 0)
+	assert_true(random::int(0, 1000000) >= 0)
 end
 // output-contains: 1 passed, 0 failed, 0 skipped
 ```
@@ -154,8 +154,8 @@ build fixtures with ordinary helper functions returning values.
 
 Every test runs in a fresh VM: no stack, RNG state, or failure
 leaks between tests. A failing assertion, a runtime error, the
-recursion limit, or `std.exit` with a nonzero code fails that one
-test and the suite continues. `std.exit(0)` ends the current phase
+recursion limit, or `exit` with a nonzero code fails that one
+test and the suite continues. `exit(0)` ends the current phase
 (setup, body, or teardown) without failing it; the runner owns
 the process, so no test can exit the suite.
 
@@ -183,7 +183,7 @@ file nor a directory.
 
 The standard library's own tests are the worked example:
 `freya test tests/freya/std_test.frey` runs them, and
-`examples/testing.frey` in the repository shows tests
+`examples/testing::frey` in the repository shows tests
 colocated with a program.
 
 ---

@@ -4,7 +4,7 @@ Seeded pseudo-random generation. The generator is xorshift64*
 with a fixed default seed: an unseeded program draws the same
 sequence on every run, and `seed` makes a sequence
 reproducible. It is not cryptographic; use
-[std/crypto](crypto.md) `random_bytes` for secrets.
+[std/crypto](crypto::md) `random_bytes` for secrets.
 
 ```text
 import "std/random" as random
@@ -23,19 +23,19 @@ import "std/random" as random
 import "std/random" as random
 
 function main() -> void:
-    random.seed(42)
+    random::seed(42)
     var deck: int[] = [1, 2, 3, 4]
-    random.shuffle<int>(deck)
+    random::shuffle<int>(deck)
     print(deck.sum())
     print(len(deck))
-    print(random.choice<int>([10]).unwrap_or(0))
-    print(random.choice<int>([]).is_none())
-    print(len(random.sample<int>([1, 2, 3], 10)))
-    print(len(random.sample<int>([1, 2, 3], 0)))
-    random.seed(42)
-    let first: bool = random.boolean()
-    random.seed(42)
-    print(first == random.boolean())
+    print(random::choice<int>([10]).unwrap_or(0))
+    print(random::choice<int>([]).is_none())
+    print(len(random::sample<int>([1, 2, 3], 10)))
+    print(len(random::sample<int>([1, 2, 3], 0)))
+    random::seed(42)
+    let first: bool = random::boolean()
+    random::seed(42)
+    print(first == random::boolean())
 end
 // output:
 // 10
@@ -53,4 +53,4 @@ implementation detail of the generator, not a documented contract.
 
 ---
 
-Previous: [std/path](path.md) | Next: [std/time](time.md)
+Previous: [std/path](path::md) | Next: [std/time](time::md)

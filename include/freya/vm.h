@@ -184,10 +184,10 @@ typedef int (*FreyaDebugHook)(void *userdata,
    the embedding API always passes an explicit mask. */
 enum {
     FREYA_CAP_FILE = 1u << 0,   /* std file IO, async_read_file */
-    FREYA_CAP_ENV = 1u << 1,    /* std.env, std.args */
-    FREYA_CAP_EXIT = 1u << 2,   /* std.exit */
+    FREYA_CAP_ENV = 1u << 1,    /* env, args */
+    FREYA_CAP_EXIT = 1u << 2,   /* exit */
     FREYA_CAP_FFI = 1u << 3,    /* extern calls, ffi pointers */
-    FREYA_CAP_THREAD = 1u << 4, /* std.thread_spawn */
+    FREYA_CAP_THREAD = 1u << 4, /* thread_spawn */
     FREYA_CAP_STDIN = 1u << 5,  /* io.read_line */
     FREYA_CAP_NET = 1u << 6,    /* std/tcp, http(s)_get */
     FREYA_CAP_ALL = (1u << 7) - 1
@@ -210,7 +210,7 @@ typedef struct {
 typedef struct {
     int jit_enabled;
     size_t jit_threshold;
-    /* Arguments after the script path, for std.args(). May be NULL
+    /* Arguments after the script path, for args(). May be NULL
        when the count is 0. */
     const char *const *program_args;
     size_t program_arg_count;
@@ -285,7 +285,7 @@ int freya_vm_run_test(FreyaArena *arena,
    itself always runs on the bytecode VM; functions it calls
    follow the JIT options as usual. Returns 0 on success, 1 on a
    runtime error (diagnostic appended to diags), or the
-   std.exit code. The function must not be a generator. */
+   exit code. The function must not be a generator. */
 int freya_vm_run_session_chunk(FreyaArena *arena,
                                const FreyaCompiledProgram *program,
                                size_t function_index,
@@ -299,7 +299,7 @@ int freya_vm_run_session_chunk(FreyaArena *arena,
    values (consumed) in a fresh VM on this thread. On success
    *result_out holds the owned result; on failure it is void and
    a diagnostic is appended. Returns 0 on success, 1 on a
-   runtime error, or the std.exit code. Used by the embedding
+   runtime error, or the exit code. Used by the embedding
    API and by thread entry points. */
 int freya_vm_call_function(FreyaArena *arena,
                            const FreyaCompiledProgram *program,

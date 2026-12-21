@@ -534,16 +534,16 @@ import "std/json" as json
 
 function main() -> void:
 	let parsed: Result<JsonValue, string> =
-		json.parse("{{\"a\": [1, 2.5, null], \"a\": 3}")
+		json::parse("{{\"a\": [1, 2.5, null], \"a\": 3}")
 	match parsed:
 		Ok(value):
-			print(json.stringify(value))
+			print(json::stringify(value))
 		end
 		Err(message):
 			print(message)
 		end
 	end
-	match json.parse("[1,"):
+	match json::parse("[1,"):
 		Ok(value):
 			print("unexpected")
 		end
@@ -551,50 +551,50 @@ function main() -> void:
 			print(message)
 		end
 	end
-	print(json.stringify(JsonValue::Number(-0.0)))
+	print(json::stringify(JsonValue::Number(-0.0)))
 end
 """),
     ("async", """
 import "std/async" as async
 
 async function compute(n: int) -> Future<int>:
-	await async.sleep(1)
+	await async::sleep(1)
 	return n * 2
 end
 
 async function run() -> Future<int>:
-	let task: Task<int> = std.spawn(compute(20))
+	let task: Task<int> = spawn(compute(20))
 	let other: int = await compute(1)
 	return await task + other
 end
 
 function main() -> void:
-	print(std.block_on(run()))
+	print(block_on(run()))
 end
 """),
     ("async-cancel", """
 import "std/async" as async
 
 async function slow() -> Future<int>:
-	await async.sleep(10000)
+	await async::sleep(10000)
 	return 1
 end
 
 async function run() -> Future<string>:
-	let task: Task<int> = std.spawn(slow())
+	let task: Task<int> = spawn(slow())
 	print(task.cancel())
-	await async.yield_now()
+	await async::yield_now()
 	return "cancelled"
 end
 
 function main() -> void:
-	print(std.block_on(run()))
+	print(block_on(run()))
 end
 """),
     ("threads-channels", """
 function main() -> void:
-	let channel: Channel<int> = std.channel<int>(2)
-	let handle: JoinHandle<int> = std.thread_spawn(fn() -> int:
+	let channel: Channel<int> = channel<int>(2)
+	let handle: JoinHandle<int> = thread_spawn(fn() -> int:
 		channel.send(40)
 		channel.send(2)
 		channel.close()
@@ -642,18 +642,18 @@ end
 
 function main() -> void:
 	let config: Config = Config { host: "localhost", port: 8080 }
-	print(reflect.type_name<Config>(config))
-	match reflect.to_json<Config>(config):
+	print(reflect::type_name<Config>(config))
+	match reflect::to_json<Config>(config):
 		Ok(value):
-			print(json.stringify(value))
+			print(json::stringify(value))
 		end
 		Err(message):
 			print(message)
 		end
 	end
-	match reflect.get_field<Config>(config, "port"):
+	match reflect::get_field<Config>(config, "port"):
 		Ok(value):
-			print(json.stringify(value))
+			print(json::stringify(value))
 		end
 		Err(message):
 			print(message)
@@ -671,15 +671,15 @@ end
 """),
     ("args-env", """
 function main() -> void:
-	print(std.args().join(","))
-	print(std.env("FREYA_DIFF_MODE").unwrap_or("unset"))
+	print(args().join(","))
+	print(env("FREYA_DIFF_MODE").unwrap_or("unset"))
 end
 """),
     ("stdin", """
 import "std/io" as io
 
 function main() -> void:
-	match io.read_line():
+	match io::read_line():
 		Some(line):
 			print("got {line}")
 		end
@@ -693,9 +693,9 @@ end
 import "std/random" as random
 
 function main() -> void:
-	random.seed(42)
-	print(random.int(1, 100))
-	print(random.int(1, 100))
+	random::seed(42)
+	print(random::int(1, 100))
+	print(random::int(1, 100))
 end
 """),
     ("modules", """
@@ -704,9 +704,9 @@ import "std/math" as math
 import "std/collections" as collections
 
 function main() -> void:
-	print(strings.pad_left("42", 5, "0"))
-	print(math.gcd(48, 36))
-	var heap: collections.Heap<int> = collections.heap_new<int>()
+	print(strings::pad_left("42", 5, "0"))
+	print(math::gcd(48, 36))
+	var heap: collections::Heap<int> = collections::heap_new<int>()
 	for n: int in [5, 1, 9, 3]:
 		heap.push<int>(n)
 	end
@@ -753,14 +753,14 @@ differential("crypto-hashes", r'''
 import "std/crypto" as crypto
 
 function main() -> void:
-	print(crypto.sha256("abc"))
-	print(crypto.sha256(""))
-	print(crypto.sha256("héllo, 世界"))
-	print(crypto.sha256("a\0b"))
-	print(crypto.hmac_sha256("key", "abc"))
-	print(crypto.hmac_sha256("", ""))
-	print(crypto.hmac_sha256("k\0y", "a\0b"))
-	print(len(crypto.random_bytes(16)))
+	print(crypto::sha256("abc"))
+	print(crypto::sha256(""))
+	print(crypto::sha256("héllo, 世界"))
+	print(crypto::sha256("a\0b"))
+	print(crypto::hmac_sha256("key", "abc"))
+	print(crypto::hmac_sha256("", ""))
+	print(crypto::hmac_sha256("k\0y", "a\0b"))
+	print(len(crypto::random_bytes(16)))
 end
 ''', link_support=True)
 
@@ -770,7 +770,7 @@ differential("crypto-random-only", """
 import "std/crypto" as crypto
 
 function main() -> void:
-	print(len(crypto.random_bytes(8)))
+	print(len(crypto::random_bytes(8)))
 end
 """)
 
@@ -789,14 +789,14 @@ function err_text(result: Result<string, string>) -> string:
 end
 
 function main() -> void:
-	print(err_text(https.get("http://127.0.0.1/")))
-	print(https.get("HTTPS://127.0.0.1:1/").is_err())
-	print(err_text(https.get_any_scheme("ftp://127.0.0.1/")))
-	print(err_text(https.request("GET", "http://127.0.0.1/", [],
+	print(err_text(https::get("http://127.0.0.1/")))
+	print(https::get("HTTPS://127.0.0.1:1/").is_err())
+	print(err_text(https::get_any_scheme("ftp://127.0.0.1/")))
+	print(err_text(https::request("GET", "http://127.0.0.1/", [],
 		http_version: "3")))
-	print(https.request("GET", "http://127.0.0.1/",
+	print(https::request("GET", "http://127.0.0.1/",
 		["Bad Header"]).is_err())
-	print(https.request("GET", "http://127.0.0.1/", [],
+	print(https::request("GET", "http://127.0.0.1/", [],
 		ca_pem: "not a pem").is_err())
 end
 """, link_support=True)
@@ -817,20 +817,20 @@ end
 
 async function probe() -> Future<void>:
 	let upper: Result<string, string> =
-		await https.get_async("HTTPS://127.0.0.1:1/")
+		await https::get_async("HTTPS://127.0.0.1:1/")
 	print(err_text(upper))
 	let nul: Result<string, string> =
-		await https.get_async("https://127.0.0.1:1/\0x")
+		await https::get_async("https://127.0.0.1:1/\0x")
 	print(nul.is_err())
 end
 
 function main() -> void:
-	print(err_text(https.get("https://127.0.0.1:1/\0x")))
-	print(err_text(https.get_ca("https://127.0.0.1:1/",
+	print(err_text(https::get("https://127.0.0.1:1/\0x")))
+	print(err_text(https::get_ca("https://127.0.0.1:1/",
 		"ca\0pem")))
-	print(err_text(https.request("GET", "http://127.0.0.1/", [],
+	print(err_text(https::request("GET", "http://127.0.0.1/", [],
 		http_version: "auto\0")))
-	std.block_on(probe())
+	block_on(probe())
 end
 ''', link_support=True)
 
@@ -838,11 +838,11 @@ differential("tcp-errors", r'''
 import "std/tcp" as tcp
 
 function main() -> void:
-	print(tcp.TcpStream::connect("127.0.0.1", 0).is_err())
-	print(tcp.TcpStream::connect("127.0.0.1", 70000).is_err())
-	print(tcp.TcpStream::connect("bad\0host", 80).is_err())
-	print(tcp.TcpListener::bind(-1).is_err())
-	print(tcp.TcpListener::bind(70000).is_err())
+	print(tcp::TcpStream::connect("127.0.0.1", 0).is_err())
+	print(tcp::TcpStream::connect("127.0.0.1", 70000).is_err())
+	print(tcp::TcpStream::connect("bad\0host", 80).is_err())
+	print(tcp::TcpListener::bind(-1).is_err())
+	print(tcp::TcpListener::bind(70000).is_err())
 end
 ''', link_support=True)
 
@@ -861,10 +861,10 @@ def start_tcp_echo():
                 return
             with conn:
                 while True:
-                    data = conn.recv(65536)
+                    data = conn::recv(65536)
                     if not data:
                         break
-                    conn.sendall(b"echo:" + data)
+                    conn::sendall(b"echo:" + data)
 
     threading.Thread(target=serve, daemon=True).start()
     return server.getsockname()[1]
@@ -876,9 +876,9 @@ differential("tcp-echo", """
 import "std/tcp" as tcp
 
 function main() -> void:
-	let port: int = std.args()[0].parse_int().expect("port")
-	var stream: tcp.TcpStream =
-		tcp.TcpStream::connect("127.0.0.1", port).expect("value")
+	let port: int = args()[0].parse_int().expect("port")
+	var stream: tcp::TcpStream =
+		tcp::TcpStream::connect("127.0.0.1", port).expect("value")
 	print(stream.write("hello").expect("value"))
 	print(stream.read(64).expect("value"))
 	print(stream.write("a\\0b").expect("value"))
@@ -909,8 +909,8 @@ def tcp_client_once():
             try:
                 with socket.create_connection(
                         ("127.0.0.1", LISTEN_PORT), timeout=5) as conn:
-                    conn.sendall(b"ping")
-                    reply = conn.recv(64)
+                    conn::sendall(b"ping")
+                    reply = conn::recv(64)
                     assert reply == b"pong", reply
                 return
             except OSError:
@@ -924,10 +924,10 @@ differential("tcp-listener", """
 import "std/tcp" as tcp
 
 function main() -> void:
-	let port: int = std.args()[0].parse_int().expect("port")
-	var listener: tcp.TcpListener = tcp.TcpListener::bind(port)
+	let port: int = args()[0].parse_int().expect("port")
+	var listener: tcp::TcpListener = tcp::TcpListener::bind(port)
 		.expect("value")
-	var stream: tcp.TcpStream = listener.accept().expect("value")
+	var stream: tcp::TcpStream = listener.accept().expect("value")
 	print(stream.read(64).expect("value"))
 	print(stream.write("pong").expect("value"))
 	stream.close()
@@ -982,12 +982,12 @@ def start_http(tls=False):
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         with tempfile.NamedTemporaryFile(
                 "w", suffix=".pem", delete=False) as cert:
-            cert.write(TEST_SERVER_PEM)
-            cert_path = cert.name
+            cert::write(TEST_SERVER_PEM)
+            cert_path = cert::name
         with tempfile.NamedTemporaryFile(
                 "w", suffix=".pem", delete=False) as key:
-            key.write(TEST_SERVER_KEY)
-            key_path = key.name
+            key::write(TEST_SERVER_KEY)
+            key_path = key::name
         context.load_cert_chain(cert_path, key_path)
         server.socket = context.wrap_socket(server.socket,
                                             server_side=True)
@@ -1006,33 +1006,33 @@ async function probe(base: string) -> Future<void>:
 	let async_body: Result<string, string> = await https
 		.request_async("GET", base + "/hello", [])
 	print(async_body.expect("value"))
-	let async_full: Result<https.HttpResponse, string> =
-		await https.request_full_async(
+	let async_full: Result<https::HttpResponse, string> =
+		await https::request_full_async(
 		"GET", base + "/hello", [])
 	print(async_full.expect("value").status)
 end
 
 function main() -> void:
-	let base: string = "http://127.0.0.1:" + std.args()[0]
-	print(https.get_any_scheme(base + "/hello").expect("value"))
-	print(https.get_any_scheme(base + "/missing").expect("value"))
-	print(https.get_follow(base + "/redirect").expect("value"))
-	print(https.get_any_scheme(base + "/redirect").expect("value"))
-	print(https.request("POST", base + "/echo",
+	let base: string = "http://127.0.0.1:" + args()[0]
+	print(https::get_any_scheme(base + "/hello").expect("value"))
+	print(https::get_any_scheme(base + "/missing").expect("value"))
+	print(https::get_follow(base + "/redirect").expect("value"))
+	print(https::get_any_scheme(base + "/redirect").expect("value"))
+	print(https::request("POST", base + "/echo",
 		["X-Marker: present"], body: "payload").expect("value"))
-	print(https.request("GET", base + "/gzip", []).expect("value"))
-	var full: https.HttpResponse = https.request_full(
+	print(https::request("GET", base + "/gzip", []).expect("value"))
+	var full: https::HttpResponse = https::request_full(
 		"GET", base + "/hello", []).expect("value")
 	print(full.status)
 	print(full.body)
 	print(full.version)
-	print(https.header(full, "x-freya").unwrap_or("missing"))
-	var session: https.Session = https.session()
-	var first: https.HttpResponse = session.get(base + "/cookie")
+	print(https::header(full, "x-freya").unwrap_or("missing"))
+	var session: https::Session = https::session()
+	var first: https::HttpResponse = session.get(base + "/cookie")
 		.expect("value")
 	print(first.body)
 	print(len(session.cookies))
-	std.block_on(probe(base))
+	block_on(probe(base))
 end
 """, args=(str(HTTP_PORT),), link_support=True)
 
@@ -1041,24 +1041,24 @@ import "std/https" as https
 
 async function probe(base: string, ca: string) -> Future<void>:
 	let body: Result<string, string> =
-		await https.get_ca_async(base + "/hello", ca)
+		await https::get_ca_async(base + "/hello", ca)
 	print(body.expect("value"))
 end
 
 function main() -> void:
-	let base: string = "https://localhost:" + std.args()[0]
-	let ca: string = std.args()[1]
-	let other: string = std.args()[2]
-	print(https.get_ca(base + "/hello", ca).expect("value"))
-	print(https.get_ca(base + "/hello", other).is_err())
-	print(https.get(base + "/hello").is_err())
-	var full: https.HttpResponse = https.request_full(
+	let base: string = "https://localhost:" + args()[0]
+	let ca: string = args()[1]
+	let other: string = args()[2]
+	print(https::get_ca(base + "/hello", ca).expect("value"))
+	print(https::get_ca(base + "/hello", other).is_err())
+	print(https::get(base + "/hello").is_err())
+	var full: https::HttpResponse = https::request_full(
 		"GET", base + "/hello", [], ca_pem: ca).expect("value")
 	print(full.status)
 	print(full.version)
-	print(https.get_follow(base + "/redirect",
+	print(https::get_follow(base + "/redirect",
 		ca_pem: ca).expect("value"))
-	std.block_on(probe(base, ca))
+	block_on(probe(base, ca))
 end
 """, args=(str(HTTPS_PORT), TEST_CA_PEM, TEST_OTHER_CA_PEM),
     link_support=True)
@@ -1103,10 +1103,10 @@ function main() -> void:
 			value: i }
 		var b: Box = Box { held: Map<string, Box> {}, tags: Set<string> {},
 			value: i + 2 }
-		a.held.insert("b", b)
+		a::held.insert("b", b)
 		b.held.insert("a", a)
-		a.tags.add("x")
-		total = total + a.held.get("b").expect("value").value
+		a::tags.add("x")
+		total = total + a::held.get("b").expect("value").value
 		i = i + 1
 	end
 	print(total)

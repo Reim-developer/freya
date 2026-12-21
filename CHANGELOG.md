@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Module access is `alias::name` for functions, types,
+  constants, macros, and `use` bindings; the `alias.name` and
+  `std.name` forms are removed with a diagnostic naming the
+  new form. The seven language builtins (`exit`, `args`, `env`,
+  `block_on`, `spawn`, `channel`, `thread_spawn`) are plain
+  names with no qualifier.
+
 - The C++ target now covers `std/crypto` hashes, `std/tcp`
   sockets, and `std/https` requests through a support library
   linking mbedTLS, nghttp2, zlib, and brotli; generated programs

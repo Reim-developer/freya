@@ -653,7 +653,7 @@ FreyaValue freya_vm_channel_new(FreyaVm *vm, int64_t capacity,
     ChannelState *channel;
     if (capacity < 0) {
         freya_vm_runtime_error(vm, span,
-                               "std.channel capacity is negative");
+                               "channel capacity is negative");
         return freya_value_void();
     }
     channel = (ChannelState *)freya_xrealloc(NULL, sizeof *channel);
@@ -930,12 +930,12 @@ FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,
     ThreadJob *job;
     Serial *serialized;
     if (!freya_vm_has_capability(vm, FREYA_CAP_THREAD, span,
-                                 "std.thread_spawn")) {
+                                 "thread_spawn")) {
         return freya_value_void();
     }
     if (closure.kind != FREYA_TYPE_FUNCTION) {
         freya_vm_runtime_error(vm, span,
-                               "std.thread_spawn expects a closure");
+                               "thread_spawn expects a closure");
         return freya_value_void();
     }
     serialized = serialize_or_error(vm, closure, span);

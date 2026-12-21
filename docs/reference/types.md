@@ -109,7 +109,7 @@ not a scalar value. `string + char` and `char + string`
 concatenate. Byte access is explicit: `s.byte_len()` counts bytes,
 `s.bytes()` is the byte values as `int[]`, `s.byte_at(i)` is one
 byte bounds-checked, `s.chars()` is the `char[]` of codepoints, and
-`strings.from_bytes(bytes)` validates and returns
+`strings::from_bytes(bytes)` validates and returns
 `Result<string, string>`.
 
 ```freya run
@@ -120,8 +120,8 @@ function main() -> void:
     print(len(greeting))
     print(greeting.byte_len())
     print(greeting.chars()[0])
-    print(strings.from_bytes([104, 105]).unwrap_or("?"))
-    print(strings.from_bytes([255]).is_err())
+    print(strings::from_bytes([104, 105]).unwrap_or("?"))
+    print(strings::from_bytes([255]).is_err())
 end
 // output:
 // 5
@@ -131,9 +131,9 @@ end
 // true
 ```
 
-Invalid UTF-8 never enters a string silently. `fs.read`
-returns an `Err` for invalid file content; `io.read_line`,
-`std.env`, and `std.args` have no `Result` channel, so invalid
+Invalid UTF-8 never enters a string silently. `fs::read`
+returns an `Err` for invalid file content; `io::read_line`,
+`env`, and `args` have no `Result` channel, so invalid
 UTF-8 there is a runtime error naming the source.
 
 ## Composite types
@@ -166,14 +166,14 @@ UTF-8 there is a runtime error naming the source.
   `second`.
 - `Future<T>` is a suspended async computation producing a `T`;
   `Task<T>` is a future scheduled on the event loop by
-  `std.spawn`. Both are shared references to one computation.
-  See [Async and await](../guide/async.md).
+  `spawn`. Both are shared references to one computation.
+  See [Async and await](../guide/async::md).
 - `Channel<T>` is a handle to a synchronized message queue,
   shared by every copy of the handle, including across threads.
   `JoinHandle<T>` owns one spawned thread's result. See
   [Threads and channels](../guide/threads-and-channels.md).
 - `ptr` is an opaque C pointer for the FFI boundary. It supports
-  no arithmetic in Freya; `ffi.ptr_add` inside `unsafe` is
+  no arithmetic in Freya; `ffi::ptr_add` inside `unsafe` is
   the explicit form. See
   [FFI and embedding](../guide/ffi-and-embedding.md).
 

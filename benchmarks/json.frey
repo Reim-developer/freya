@@ -15,9 +15,9 @@ function main() -> void:
 	var total: int = 0
 	var round: int = 0
 	while round < 30:
-		match json.parse(payload):
+		match json::parse(payload):
 			Ok(value):
-				total = total + len(json.stringify(value))
+				total = total + len(json::stringify(value))
 			end
 			Err(message):
 				print(message)

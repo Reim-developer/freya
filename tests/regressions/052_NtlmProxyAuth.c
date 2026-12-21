@@ -483,7 +483,7 @@ static void run_ntlm_case(int mode, const char *target_url,
     snprintf(source, sizeof source,
              "import \"std/https\" as https\n"
              "function main() -> void:\n"
-             "\tmatch https.request(\"GET\", \"%s\", [], "
+             "\tmatch https::request(\"GET\", \"%s\", [], "
              "proxy_url: \"http://127.0.0.1:%d\", "
              "proxy_username: \"Domain\\\\User\", "
              "proxy_password: \"Password\", "
@@ -553,10 +553,10 @@ void test_regression_052_ntlm_proxy_auth(void) {
     result = run_source(
         "import \"std/https\" as https\n"
         "function main() -> void:\n"
-        "\tprint(https.request(\"GET\", \"http://example.com/\", "
+        "\tprint(https::request(\"GET\", \"http://example.com/\", "
         "[], proxy_url: \"http://127.0.0.1:8080\", "
         "allow_ntlm_proxy_auth: true).is_err())\n"
-        "\tprint(https.request(\"GET\", \"http://example.com/\", "
+        "\tprint(https::request(\"GET\", \"http://example.com/\", "
         "[], proxy_url: \"socks5://127.0.0.1:1080\", "
         "proxy_username: \"Domain\\\\User\", "
         "proxy_password: \"Password\", "

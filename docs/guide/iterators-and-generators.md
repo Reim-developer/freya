@@ -133,11 +133,11 @@ the generator.
 Generators are cooperative: no value is sent back into a
 generator, and there is no delegation syntax. For suspension
 driven by readiness - timers, channels, file reads - see
-[Async and await](async.md).
+[Async and await](async::md).
 Compose with `for` and adapters instead. The
-[std/iter](../stdlib/iter.md) module builds `take_while`, `scan`,
+[std/iter](../stdlib/iter::md) module builds `take_while`, `scan`,
 `range_step`, `repeat`, and `cycle` as generators.
 
 ---
 
-Previous: [Generics and traits](generics-and-traits.md) | Next: [Async and await](async.md)
+Previous: [Generics and traits](generics-and-traits.md) | Next: [Async and await](async::md)

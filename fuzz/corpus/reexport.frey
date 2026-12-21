@@ -1,6 +1,6 @@
 import "lib" as lib
 
-pub use lib.add
+pub use lib::add
 
 function main() -> void:
 	print(add(1, 2))

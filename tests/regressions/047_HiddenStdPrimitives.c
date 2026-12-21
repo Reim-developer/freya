@@ -4,13 +4,14 @@
 #include <string.h>
 
 /* Regression: the public surface exposed every native primitive
-   as std.<name>, including a 20-argument positional HTTP request,
-   beside the typed module APIs. Only the listed language
-   builtins stay under std.*; a user program calling a hidden
-   primitive is rejected with a diagnostic naming the module to
-   import, while the module wrapper itself keeps working. The
-   ffi wrappers are unsafe functions, so hiding the primitives
-   does not swallow the unsafe boundary. */
+   beside the typed module APIs, including a 20-argument
+   positional HTTP request. Only the listed plain language
+   builtins are callable unqualified; a user program calling a
+   hidden primitive, through the removed std. form or through
+   builtin::, is rejected with a diagnostic naming the module
+   to import, while the module wrapper itself keeps working.
+   The ffi wrappers are unsafe functions, so hiding the
+   primitives does not swallow the unsafe boundary. */
 void test_regression_047_hidden_std_primitives(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
@@ -19,11 +20,20 @@ void test_regression_047_hidden_std_primitives(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "'std.json_parse' is not part of the public surface; use "
-        "'json.parse' from \"std/json\""));
+        "'std.json_parse' is not valid: module access uses '::'"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "import \"std/json\" as json and call json.parse(...)"));
+        "import \"std/json\" as json and call json::parse(...)"));
+
+    result = run_source(
+        "function main() -> void:\n"
+        "\tprint(builtin::json_parse(\"1\").is_ok())\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics,
+        "'builtin::json_parse' is not part of the public "
+        "surface; use 'json::parse' from \"std/json\""));
 
     result = run_source(
         "function main() -> void:\n"
@@ -32,17 +42,18 @@ void test_regression_047_hidden_std_primitives(void) {
         "\"auto\", \"\", \"\", \"\", false, []).is_err())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
-                                "use 'https.request' from "
-                                "\"std/https\""));
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics,
+        "import \"std/https\" as https and call "
+        "https::request(...)"));
 
     /* The wrapper surface works, and the listed builtins stay. */
     result = run_source(
         "import \"std/json\" as json\n"
         "function main() -> void:\n"
-        "\tprint(json.parse(\"[1, 2]\").is_ok())\n"
-        "\tprint(len(std.args()))\n"
-        "\tprint(std.env(\"FREYA_REGRESSION_UNSET\").is_none())\n"
+        "\tprint(json::parse(\"[1, 2]\").is_ok())\n"
+        "\tprint(len(args()))\n"
+        "\tprint(env(\"FREYA_REGRESSION_UNSET\").is_none())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
@@ -53,13 +64,13 @@ void test_regression_047_hidden_std_primitives(void) {
     result = run_source(
         "import \"std/ffi\" as ffi\n"
         "function main() -> void:\n"
-        "\tlet p: ptr = ffi.alloc(8)\n"
-        "\tprint(ffi.is_null(p))\n"
+        "\tlet p: ptr = ffi::alloc(8)\n"
+        "\tprint(ffi::is_null(p))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "call to unsafe function 'ffi.alloc' is outside an "
+        "call to unsafe function 'ffi::alloc' is outside an "
         "unsafe expression"));
 
     result = run_source(

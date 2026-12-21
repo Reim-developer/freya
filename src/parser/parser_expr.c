@@ -114,6 +114,13 @@ static void parse_call_args(Parser *parser, FreyaExpr *expr) {
     freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after arguments");
 }
 
+/* Parses ::B, ::B::C, and their call, generic, and struct
+   literal tails after a leading name. One qualifier segment is
+   deliberately ambiguous in the syntax: Enum::Variant,
+   Type::new(...), alias::function(...), alias::CONST, and
+   alias::Struct { ... } share this shape, and the loader
+   resolves which declaration the qualifier names. Two segments
+   are alias::Enum::Variant or alias::Type::new(...). */
 static FreyaExpr *parse_enum_variant_tail(Parser *parser,
                                           const char *enum_name,
                                           const char *module_alias,
@@ -127,7 +134,31 @@ static FreyaExpr *parse_enum_variant_tail(Parser *parser,
     expr->resolved_name = enum_name;
     expr->module_alias = module_alias;
     expr->type_args = type_args;
+    if (module_alias == NULL && check(parser, FREYA_TOK_COLONCOLON) &&
+        peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+        const FreyaToken *member;
+        advance(parser); /* :: */
+        member = advance(parser);
+        expr->module_alias = enum_name;
+        expr->resolved_name = variant->text;
+        expr->text = member->text;
+    }
+    if (check(parser, FREYA_TOK_LT) && expr->type_args.count == 0) {
+        FreyaVec args;
+        if (freya_parser_try_parse_type_args(parser, &args)) {
+            expr->type_args = args;
+        }
+    }
+    if (check(parser, FREYA_TOK_LBRACE) &&
+        !parser->no_struct_literal &&
+        expr->module_alias == NULL) {
+        expr->kind = FREYA_EXPR_STRUCT_LITERAL;
+        expr->module_alias = expr->resolved_name;
+        expr->resolved_name = NULL;
+        return parse_struct_literal_body(parser, expr);
+    }
     if (check(parser, FREYA_TOK_LPAREN)) {
+        expr->qualified_call = 1;
         parse_call_args(parser, expr);
     }
     return expr;
@@ -222,12 +253,19 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
         const FreyaToken *first = advance(parser);
         pattern = new_pattern(parser, FREYA_PATTERN_MACRO,
                               first->span);
-        if (match(parser, FREYA_TOK_DOT)) {
+        if (match(parser, FREYA_TOK_COLONCOLON) ||
+            check(parser, FREYA_TOK_DOT)) {
+            int dotted = match(parser, FREYA_TOK_DOT);
             pattern->module_alias = first->text;
             pattern->name =
                 freya_parser_expect(parser, FREYA_TOK_IDENT,
-                       "a macro name after '.'")
+                       "a macro name after '::'")
                     ->text;
+            if (dotted) {
+                freya_parser_error_module_dot(parser, first->span,
+                                              pattern->module_alias,
+                                              pattern->name);
+            }
         } else {
             pattern->name = first->text;
         }
@@ -423,10 +461,30 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
             const FreyaToken *variant;
             advance(parser);
             variant = freya_parser_expect(parser, FREYA_TOK_IDENT, "a variant name");
-            pattern = new_pattern(parser, FREYA_PATTERN_VARIANT,
-                                  name->span);
-            pattern->qualifier = name->text;
-            pattern->name = variant->text;
+            if (check(parser, FREYA_TOK_COLONCOLON) &&
+                peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+                const FreyaToken *member;
+                advance(parser); /* :: */
+                member = advance(parser);
+                pattern = new_pattern(parser, FREYA_PATTERN_VARIANT,
+                                      name->span);
+                pattern->module_alias = name->text;
+                pattern->qualifier = variant->text;
+                pattern->name = member->text;
+            } else if (check(parser, FREYA_TOK_LBRACE)) {
+                pattern = new_pattern(parser, FREYA_PATTERN_STRUCT,
+                                      name->span);
+                pattern->module_alias = name->text;
+                pattern->qualifier = variant->text;
+                pattern->name = variant->text;
+                parse_struct_pattern_fields(parser, pattern);
+                break;
+            } else {
+                pattern = new_pattern(parser, FREYA_PATTERN_VARIANT,
+                                      name->span);
+                pattern->qualifier = name->text;
+                pattern->name = variant->text;
+            }
             if (match(parser, FREYA_TOK_LPAREN)) {
                 skip_newlines(parser);
                 pattern->sub = freya_parser_parse_pattern(parser);
@@ -443,6 +501,9 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
             const FreyaToken *variant;
             advance(parser); /* . */
             enum_name = advance(parser);
+            freya_parser_error_module_dot(parser, name->span,
+                                          name->text,
+                                          enum_name->text);
             advance(parser); /* :: */
             variant = freya_parser_expect(parser, FREYA_TOK_IDENT, "a variant name");
             pattern = new_pattern(parser, FREYA_PATTERN_VARIANT,
@@ -465,6 +526,9 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
             const FreyaToken *struct_name;
             advance(parser); /* . */
             struct_name = advance(parser);
+            freya_parser_error_module_dot(parser, name->span,
+                                          name->text,
+                                          struct_name->text);
             pattern = new_pattern(parser, FREYA_PATTERN_STRUCT,
                                   name->span);
             pattern->module_alias = name->text;
@@ -675,8 +739,17 @@ static FreyaExpr *parse_primary(Parser *parser) {
                "'fn' after 'generator' in a generator lambda");
         return parse_lambda(parser, token->span, 1, 0);
     case FREYA_TOK_ASYNC:
-        /* async.sleep(...) is a module-qualified call through the
-           async alias; async fn(...) is a lambda. The dot decides. */
+        /* async::sleep(...) is a module-qualified call through
+           the async alias; async fn(...) is a lambda. The '::'
+           decides. The removed async.sleep(...) form parses as
+           a name so the loader can name the new form. */
+        if (peek_at(parser, 1)->kind == FREYA_TOK_COLONCOLON) {
+            FreyaVec empty;
+            advance(parser);
+            freya_vec_init(&empty, sizeof(FreyaType *));
+            return parse_enum_variant_tail(parser, "async", NULL,
+                                           empty, token->span);
+        }
         if (peek_at(parser, 1)->kind == FREYA_TOK_DOT) {
             advance(parser);
             expr = freya_parser_new_expr(parser, FREYA_EXPR_NAME,
@@ -891,6 +964,9 @@ static FreyaExpr *parse_primary(Parser *parser) {
             FreyaVec empty;
             advance(parser); /* . */
             enum_name = advance(parser);
+            freya_parser_error_module_dot(parser, token->span,
+                                          token->text,
+                                          enum_name->text);
             freya_vec_init(&empty, sizeof(FreyaType *));
             return parse_enum_variant_tail(parser, enum_name->text,
                                            token->text, empty,
@@ -1001,6 +1077,9 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
             expr->left->kind == FREYA_EXPR_NAME) {
             FreyaExpr *literal =
                 freya_parser_new_expr(parser, FREYA_EXPR_STRUCT_LITERAL, expr->span);
+            freya_parser_error_module_dot(parser, expr->span,
+                                          expr->left->text,
+                                          expr->text);
             literal->text = expr->text;
             literal->module_alias = expr->left->text;
             expr = parse_struct_literal_body(parser, literal);

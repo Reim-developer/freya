@@ -1358,7 +1358,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         if (main_function->is_async) {
             freya_checker_diag(&checker, main_function->span,
                  "main cannot be an async function; run the future "
-                 "explicitly with std.block_on");
+                 "explicitly with block_on");
         }
         if (main_function->is_extern || main_function->is_host) {
             freya_checker_diag(&checker, main_function->span,

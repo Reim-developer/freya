@@ -12,19 +12,19 @@ import "std/tcp" as tcp
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `tcp.TcpStream::connect(host, port)` | `Result<tcp.TcpStream, string>` | Connects to `host:port`. Name resolution and connection establishment together are bounded by 30 seconds. |
+| `tcp::TcpStream::connect(host, port)` | `Result<tcp::TcpStream, string>` | Connects to `host:port`. Name resolution and connection establishment together are bounded by 30 seconds. |
 | `stream.read(max)` | `Result<string, string>` | Up to `max` bytes; empty at end of stream. |
 | `stream.write(text)` | `Result<int, string>` | Bytes sent. |
 | `stream.close()` | `void` | Closes the socket; closing twice is a no-op. |
-| `tcp.TcpListener::bind(port)` | `Result<tcp.TcpListener, string>` | Listens on `port` on all interfaces. Port 0 asks the system for a free port. |
-| `listener.accept()` | `Result<tcp.TcpStream, string>` | The next connection; blocks until one arrives. |
+| `tcp::TcpListener::bind(port)` | `Result<tcp::TcpListener, string>` | Listens on `port` on all interfaces. Port 0 asks the system for a free port. |
+| `listener.accept()` | `Result<tcp::TcpStream, string>` | The next connection; blocks until one arrives. |
 | `listener.close()` | `void` | Closes the listener; closing twice is a no-op. |
 
 ```freya check
 import "std/tcp" as tcp
 
 function fetch() -> Result<string, string>:
-    let stream: tcp.TcpStream = tcp.TcpStream::connect("127.0.0.1", 8080)?
+    let stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080)?
     let sent: int = stream.write("ping")?
     print(sent)
     let reply: string = stream.read(4096)?
@@ -39,4 +39,4 @@ end
 
 ---
 
-Previous: [std/crypto](crypto.md) | Next: [std/testing](testing.md)
+Previous: [std/crypto](crypto::md) | Next: [std/testing](testing::md)

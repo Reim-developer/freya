@@ -35,8 +35,8 @@
  * cycles, and dropping a pending future releases its locals.
  *
  * Scheduling is explicit. Calling an async function only creates
- * a future; std.spawn enqueues a task, awaiting a future
- * enqueues it, and std.block_on drives the event loop until its
+ * a future; spawn enqueues a task, awaiting a future
+ * enqueues it, and block_on drives the event loop until its
  * future completes. There is no hidden executor: a spawned task
  * that nobody drives does not run, and pending tasks left when
  * main returns are dropped. The loop is cooperative and
@@ -1004,7 +1004,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
             freya_value_release(vm->stack[i]);
         }
         future_fail(vm, future, "task exited", 0);
-        /* vm->failed and vm->exited stay set: std.exit in a task
+        /* vm->failed and vm->exited stay set: exit in a task
            exits the program, and block_on observes it. */
     } else {
         freya_vm_defer_run_all(vm);

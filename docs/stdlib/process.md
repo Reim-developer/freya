@@ -1,7 +1,7 @@
 # std/process
 
-Child processes. Exiting and reading argv are the `std.exit`
-and `std.args` builtins; running another program is an
+Child processes. Exiting and reading argv are the `exit`
+and `args` builtins; running another program is an
 explicit import.
 
 ```text
@@ -16,7 +16,7 @@ import "std/process" as process
 import "std/process" as process
 
 function main() -> void:
-    match process.run_shell("echo freya"):
+    match process::run_shell("echo freya"):
         Ok(status):
             print(status)
         end
@@ -29,4 +29,4 @@ end
 
 ---
 
-Previous: [std/env](env.md) | Next: [std/crypto](crypto.md)
+Previous: [std/env](env::md) | Next: [std/crypto](crypto::md)

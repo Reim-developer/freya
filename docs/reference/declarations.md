@@ -65,7 +65,7 @@ impl        = "impl" [ type-params ]
 ```
 
 Test blocks are native tests, specified in
-[Native testing](../advanced/testing.md): `freya run`, `check`, and
+[Native testing](../advanced/testing::md): `freya run`, `check`, and
 `disasm` ignore them entirely, and `freya test` checks and runs the
 entry file's blocks with no `main` required.
 
@@ -90,7 +90,7 @@ creates a future and runs no body code. Async lambdas are
 `async fn(params) -> Future<T>: block end`, and methods in
 impl, class, and trait declarations may be async, capturing
 `self` by value at the call. See
-[Async and await](../guide/async.md).
+[Async and await](../guide/async::md).
 
 An unsafe function is declared `unsafe function` (or
 `async unsafe function`). Every call site must be inside an
@@ -98,7 +98,7 @@ An unsafe function is declared `unsafe function` (or
 a value. Its body is not implicitly unsafe: each unsafe
 operation inside it is written with its own `unsafe`. The
 standard library uses unsafe functions for the raw pointer
-operations in [std/ffi](../stdlib/ffi.md).
+operations in [std/ffi](../stdlib/ffi::md).
 
 An extern declaration,
 `unsafe extern function name(params) -> type from "library" symbol "symbol"`,
@@ -128,7 +128,7 @@ itself through an array is allowed.
 An enum variant carries zero or one payload value. Construction is
 qualified: `Shape::Circle(1.5)`, `Shape::Point`,
 `Outcome<int>::Ok(7)`, and across modules
-`shapes.Shape::Circle(1.5)` for a `pub enum`. Generic type
+`shapes::Shape::Circle(1.5)` for a `pub enum`. Generic type
 arguments are explicit, apart from the inference exceptions in
 [Types](types.md#inference-exceptions).
 
@@ -194,7 +194,7 @@ Patterns appear in match expressions and match statements, over a
 scrutinee of any type. Patterns nest:
 
 - Variant patterns `Some(pattern)`, `None`, optionally qualified
-  `Shape::Circle(pattern)` or `shapes.Shape::Circle(pattern)`. A
+  `Shape::Circle(pattern)` or `shapes::Shape::Circle(pattern)`. A
   payload variant written without parentheses discards the payload,
   and `Some(_)` discards it explicitly.
 - Tuple patterns `(pattern, pattern)`, including the one-element
@@ -205,7 +205,7 @@ scrutinee of any type. Patterns nest:
   unknown or repeated fields are type errors. Struct patterns take
   no type arguments; the scrutinee type determines the
   instantiation, and module structs qualify as
-  `shapes.Point { .. }`.
+  `shapes::Point { .. }`.
 - Literal patterns for `int`, `float`, `bool`, and `string`,
   including negative numbers and suffixed literals for every sized
   type, matched by equality. `-0.0` matches `0.0`, and no literal

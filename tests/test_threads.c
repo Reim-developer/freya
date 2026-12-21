@@ -21,7 +21,7 @@ static void expect_error(const char *source, const char *needle) {
 static void test_spawn_join_value(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet handle: JoinHandle<int> = std.thread_spawn("
+        "\tlet handle: JoinHandle<int> = thread_spawn("
         "fn() -> int:\n"
         "\t\treturn 40 + 2\n"
         "\tend)\n"
@@ -40,7 +40,7 @@ static void test_spawn_join_value(void) {
 static void test_thread_error_is_value(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet handle: JoinHandle<int> = std.thread_spawn("
+        "\tlet handle: JoinHandle<int> = thread_spawn("
         "fn() -> int:\n"
         "\t\tlet xs: int[] = [1]\n"
         "\t\treturn xs[7]\n"
@@ -68,8 +68,8 @@ static void test_thread_error_is_value(void) {
 static void test_channel_across_threads(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet ch: Channel<int> = std.channel<int>(0)\n"
-        "\tlet handle: JoinHandle<int> = std.thread_spawn("
+        "\tlet ch: Channel<int> = channel<int>(0)\n"
+        "\tlet handle: JoinHandle<int> = thread_spawn("
         "fn() -> int:\n"
         "\t\tvar total: int = 0\n"
         "\t\tfor i: int in 0..5:\n"
@@ -104,8 +104,8 @@ static void test_bounded_channel_backpressure(void) {
        lands, in order, and close drains to None. */
     expect_output(
         "function main() -> void:\n"
-        "\tlet ch: Channel<int> = std.channel<int>(2)\n"
-        "\tlet handle: JoinHandle<int> = std.thread_spawn("
+        "\tlet ch: Channel<int> = channel<int>(2)\n"
+        "\tlet handle: JoinHandle<int> = thread_spawn("
         "fn() -> int:\n"
         "\t\tvar total: int = 0\n"
         "\t\tvar open: bool = true\n"
@@ -142,11 +142,11 @@ static void test_bounded_channel_backpressure(void) {
 static void test_many_producers(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet ch: Channel<int> = std.channel<int>(16)\n"
+        "\tlet ch: Channel<int> = channel<int>(16)\n"
         "\tvar handles: JoinHandle<void>[] = []\n"
         "\tfor p: int in 0..8:\n"
         "\t\tlet base: int = p * 1000\n"
-        "\t\thandles.push(std.thread_spawn(fn() -> void:\n"
+        "\t\thandles.push(thread_spawn(fn() -> void:\n"
         "\t\t\tfor i: int in 0..250:\n"
         "\t\t\t\tch.send(base + i)\n"
         "\t\t\tend\n"
@@ -179,9 +179,9 @@ static void test_deep_copy_isolation(void) {
        received array cannot touch the sender's. */
     expect_output(
         "function main() -> void:\n"
-        "\tlet ch: Channel<int[]> = std.channel<int[]>(0)\n"
+        "\tlet ch: Channel<int[]> = channel<int[]>(0)\n"
         "\tlet mine: int[] = [1, 2, 3]\n"
-        "\tlet handle: JoinHandle<int> = std.thread_spawn("
+        "\tlet handle: JoinHandle<int> = thread_spawn("
         "fn() -> int:\n"
         "\t\tmatch ch.recv():\n"
         "\t\t\tSome(received):\n"
@@ -215,7 +215,7 @@ static void test_future_cannot_cross(void) {
         "end\n"
         "function main() -> void:\n"
         "\tlet ch: Channel<Future<int>> = "
-        "std.channel<Future<int>>(0)\n"
+        "channel<Future<int>>(0)\n"
         "\tprint(ch.send(f()))\n"
         "end\n",
         "cannot");
@@ -224,7 +224,7 @@ static void test_future_cannot_cross(void) {
 static void test_try_recv_and_close(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet ch: Channel<int> = std.channel<int>(0)\n"
+        "\tlet ch: Channel<int> = channel<int>(0)\n"
         "\tprint(ch.try_recv().is_some())\n"
         "\tch.send(7)\n"
         "\tprint(ch.try_recv().is_some())\n"
@@ -240,12 +240,12 @@ static void test_join_handle_crosses_by_reference(void) {
        result still deep-copies back. */
     expect_output(
         "function main() -> void:\n"
-        "\tlet worker: JoinHandle<int> = std.thread_spawn(fn() -> int:\n"
+        "\tlet worker: JoinHandle<int> = thread_spawn(fn() -> int:\n"
         "\t\treturn 42\n"
         "\tend)\n"
-        "\tlet channel: Channel<JoinHandle<int>> = std.channel<JoinHandle<int>>(1)\n"
+        "\tlet channel: Channel<JoinHandle<int>> = channel<JoinHandle<int>>(1)\n"
         "\tprint(channel.send(worker))\n"
-        "\tlet joiner: JoinHandle<int> = std.thread_spawn(fn() -> int:\n"
+        "\tlet joiner: JoinHandle<int> = thread_spawn(fn() -> int:\n"
         "\t\tmatch channel.recv():\n"
         "\t\t\tSome(handle):\n"
         "\t\t\t\tmatch handle.join():\n"
@@ -277,7 +277,7 @@ static void test_join_handle_crosses_by_reference(void) {
 static void test_flat_scalar_array_crossing(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet channel: Channel<float[]> = std.channel<float[]>(1)\n"
+        "\tlet channel: Channel<float[]> = channel<float[]>(1)\n"
         "\tvar xs: float[] = []\n"
         "\tvar i: int = 0\n"
         "\twhile i < 1000:\n"
@@ -304,15 +304,15 @@ static void test_nontransferable_rejected_statically(void) {
         "\treturn 1\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet ch: Channel<Future<int>> = std.channel<Future<int>>(0)\n"
+        "\tlet ch: Channel<Future<int>> = channel<Future<int>>(0)\n"
         "\tprint(ch.send(f()))\n"
         "end\n",
         "cannot carry Future values");
     expect_error(
         "import \"std/async\" as async\n"
         "function main() -> void:\n"
-        "\tlet handle: JoinHandle<Future<int>> = std.thread_spawn(fn() -> Future<int>:\n"
-        "\t\treturn async.sleep(1)\n"
+        "\tlet handle: JoinHandle<Future<int>> = thread_spawn(fn() -> Future<int>:\n"
+        "\t\treturn async::sleep(1)\n"
         "\tend)\n"
         "\tprint(handle.is_done())\n"
         "end\n",

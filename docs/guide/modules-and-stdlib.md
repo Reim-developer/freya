@@ -10,9 +10,9 @@ unqualified names never leak. The alias may be `async`, a
 contextual keyword, so `import "std/async" as async` keeps the
 module's natural name beside `async function` declarations.
 
-This example is two files. First `math.frey`:
+This example is two files. First `math::frey`:
 
-```freya file group=guide-modules file=math.frey
+```freya file group=guide-modules file=math::frey
 pub const ANSWER: int = 42
 
 pub function add(a: int, b: int) -> int:
@@ -29,12 +29,12 @@ Then `main.frey`, in the same directory:
 ```freya run group=guide-modules file=main.frey
 import "math" as math
 
-use math.add as sum
+use math::add as sum
 
 function main() -> void:
-    print(math.add(1, 2))
+    print(math::add(1, 2))
     print(sum(3, 4))
-    print(math.ANSWER)
+    print(math::ANSWER)
 end
 // output:
 // 3
@@ -42,7 +42,7 @@ end
 // 42
 ```
 
-`use math.add as sum` binds one imported declaration under a local
+`use math::add as sum` binds one imported declaration under a local
 name. `pub use` also re-exports it, so importers reach it through
 this module; re-exporting a private declaration is an error, because
 visibility never widens. An import names a module, not a file:
@@ -57,19 +57,19 @@ many modules import it. The exact rules are in
 ## Language builtins in std
 
 The `std` namespace needs no import and holds exactly the
-language builtins: `std.args`, `std.env`, `std.exit`,
-`std.spawn`, `std.block_on`, `std.channel`, and
-`std.thread_spawn`. Everything else is a module, so a
+language builtins: `args`, `env`, `exit`,
+`spawn`, `block_on`, `channel`, and
+`thread_spawn`. Everything else is a module, so a
 program's host surface is visible in its imports.
 
 ```freya run
 import "std/random" as random
 
 function main() -> void:
-    random.seed(42)
-    print(random.int(1, 100))
-    print(len(std.args()))
-    match std.env("FREYA_EXAMPLE_UNSET"):
+    random::seed(42)
+    print(random::int(1, 100))
+    print(len(args()))
+    match env("FREYA_EXAMPLE_UNSET"):
         Some(value):
             print(value)
         end
@@ -84,7 +84,7 @@ end
 // unset
 ```
 
-Arguments after the script path are available as `std.args()`.
+Arguments after the script path are available as `args()`.
 Random is seeded and reproducible: an unseeded program draws the
 same sequence on every run. It is not cryptographic. The closed
 builtin list is specified in
@@ -105,15 +105,15 @@ import "std/iter" as iter
 import "std/path" as path
 
 function main() -> void:
-    var heap: collections.Heap<int> = collections.heap_new<int>()
+    var heap: collections::Heap<int> = collections::heap_new<int>()
     for n: int in [5, 1, 9, 3]:
         heap.push<int>(n)
     end
     print(heap.pop<int>().unwrap_or(0))
-    print(strings.pad_left("42", 5, "0"))
-    print(math.gcd(48, 36))
-    print(iter.range_step(0, 10, 3).sum())
-    print(path.normalize("a/./b/../c"))
+    print(strings::pad_left("42", 5, "0"))
+    print(math::gcd(48, 36))
+    print(iter::range_step(0, 10, 3).sum())
+    print(path::normalize("a/./b/../c"))
 end
 // output:
 // 9
@@ -143,10 +143,10 @@ import "std/json" as json
 
 function main() -> void:
     let text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
-    match json.parse(text):
+    match json::parse(text):
         Ok(value):
-            print(json.stringify(value))
-            print(json.string_field(value, "name").unwrap_or("?"))
+            print(json::stringify(value))
+            print(json::string_field(value, "name").unwrap_or("?"))
         end
         Err(message):
             print(message)
@@ -160,8 +160,8 @@ end
 
 Numbers are `float`, nesting is capped at 128 in both directions,
 and a non-finite number is an explicit error, never a fabricated
-`null`. See [std/json](../stdlib/json.md).
+`null`. See [std/json](../stdlib/json::md).
 
 ---
 
-Previous: [Errors and testing](errors-and-testing.md) | Next: [Lexical structure](../reference/lexical.md)
+Previous: [Errors and testing](errors-and-testing::md) | Next: [Lexical structure](../reference/lexical.md)

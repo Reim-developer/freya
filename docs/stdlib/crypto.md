@@ -1,7 +1,7 @@
 # std/crypto
 
 Cryptographic hashes and random bytes, computed by mbedTLS.
-The seeded generator in [std/random](random.md) is not
+The seeded generator in [std/random](random::md) is not
 cryptographic and never substitutes for `random_bytes` here.
 
 ```text
@@ -18,9 +18,9 @@ import "std/crypto" as crypto
 import "std/crypto" as crypto
 
 function main() -> void:
-    print(len(crypto.sha256("freya")))
-    print(len(crypto.hmac_sha256("key", "freya")))
-    print(len(crypto.random_bytes(16)))
+    print(len(crypto::sha256("freya")))
+    print(len(crypto::hmac_sha256("key", "freya")))
+    print(len(crypto::random_bytes(16)))
 end
 // output:
 // 64
@@ -30,4 +30,4 @@ end
 
 ---
 
-Previous: [std/process](process.md) | Next: [std/tcp](tcp.md)
+Previous: [std/process](process::md) | Next: [std/tcp](tcp::md)

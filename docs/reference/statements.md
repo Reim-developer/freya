@@ -176,7 +176,7 @@ end
 `return` with a value returns from a non-void function; bare
 `return` ends a `void` function, a generator, or a test early. A
 non-void function must return a value of the declared type on every
-path. A path ending in `std.exit(...)` counts as returning.
+path. A path ending in `exit(...)` counts as returning.
 
 `yield expr` is a statement, not an expression, and is valid only
 directly in a generator body: a nested ordinary lambda cannot yield
@@ -225,7 +225,7 @@ generator finishes or fails, not when it yields. The cleanup
 expression captures variables like a lambda, so it observes the
 value at exit time. If a cleanup itself fails, the remaining
 cleanups still run; the first failure propagates, and a failure
-during unwinding never replaces the original error. `std.exit`
+during unwinding never replaces the original error. `exit`
 ends the process and does not run cleanups.
 
 ---
