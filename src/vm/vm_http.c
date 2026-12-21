@@ -1273,16 +1273,21 @@ static void read_framed_response(Conn *conn, const char *method,
                     return;
                 }
                 if (frame == 1) {
-                    conn_set_pending(conn, body + consumed,
-                                     body_length - consumed);
+                    if (body_length > consumed) {
+                        conn_set_pending(conn, body + consumed,
+                                         body_length - consumed);
+                    }
                     body_length = consumed;
                     complete = 1;
                 }
             } else if (content_length >= 0) {
                 if (body_length >= (size_t)content_length) {
-                    conn_set_pending(
-                        conn, body + content_length,
-                        body_length - (size_t)content_length);
+                    if (body_length > (size_t)content_length) {
+                        conn_set_pending(
+                            conn, body + content_length,
+                            body_length -
+                                (size_t)content_length);
+                    }
                     body_length = (size_t)content_length;
                     complete = 1;
                 }
