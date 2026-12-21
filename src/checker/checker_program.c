@@ -199,8 +199,10 @@ static void validate_function_signature(FreyaChecker *checker,
              "'%s' is a builtin and cannot be redeclared",
              function->name);
     }
-    freya_checker_validate_type(checker, function->return_type, 1, "a return type");
-    if (function->is_generator &&
+    if (!function->return_inferred) {
+        freya_checker_validate_type(checker, function->return_type, 1, "a return type");
+    }
+    if (function->is_generator && !function->return_inferred &&
         function->return_type->kind != FREYA_TYPE_ITERATOR) {
         char name_buffer[160];
         freya_checker_diag(
@@ -210,7 +212,7 @@ static void validate_function_signature(FreyaChecker *checker,
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));
     }
-    if (function->is_async &&
+    if (function->is_async && !function->return_inferred &&
         function->return_type->kind != FREYA_TYPE_FUTURE) {
         char name_buffer[160];
         freya_checker_diag(
@@ -363,6 +365,15 @@ static void validate_function_signature(FreyaChecker *checker,
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&function->params, j);
         size_t k;
+        if (param->type == NULL) {
+            freya_checker_diag(
+                checker, param->span,
+                "cannot infer the type of parameter '%s'; "
+                "annotate it, as in '%s: int'",
+                param->name, param->name);
+            param->type = freya_checker_make_type(
+                checker, FREYA_TYPE_INT, param->span);
+        }
         freya_checker_validate_type(checker, param->type, 0, "a parameter");
         if (param->default_value != NULL) {
             FreyaExpr *value = param->default_value;
@@ -426,13 +437,17 @@ static void check_function_body(FreyaChecker *checker,
     int definitely_returns;
     /* Inside an async body, return produces the Future element;
        the declared Future<T> is the call-site type. */
+    checker->inferred_return = NULL;
     checker->return_type =
-        function->is_async &&
-                function->return_type->kind == FREYA_TYPE_FUTURE
-            ? function->return_type->elem
-            : function->return_type;
+        function->return_inferred
+            ? NULL
+            : function->is_async &&
+                      function->return_type->kind ==
+                          FREYA_TYPE_FUTURE
+                  ? function->return_type->elem
+                  : function->return_type;
     checker->yield_type =
-        function->is_generator &&
+        function->is_generator && !function->return_inferred &&
                 function->return_type->kind == FREYA_TYPE_ITERATOR
             ? function->return_type->elem
             : NULL;
@@ -483,6 +498,15 @@ static void check_function_body(FreyaChecker *checker,
         checker->current_is_constructor = 0;
     }
     freya_checker_scope_leave(checker, mark);
+    if (function->return_inferred) {
+        function->return_type =
+            checker->inferred_return != NULL
+                ? checker->inferred_return
+                : freya_checker_make_type(checker, FREYA_TYPE_VOID,
+                                          function->span);
+        function->return_inferred = 0;
+        checker->return_type = function->return_type;
+    }
     if (!function->is_generator &&
         checker->return_type->kind != FREYA_TYPE_VOID &&
         !definitely_returns) {
@@ -1371,28 +1395,50 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
         }
     }
 
-    for (i = 0; i < program->functions.count; i++) {
-        FreyaFunction *function =
-            (FreyaFunction *)freya_vec_get(&program->functions, i);
-        if (!test_block_included(&checker, function)) {
-            continue;
-        }
-        checker.extra_type_params = NULL;
-        checker.current_class_name = NULL;
-        if (!function->is_extern && !function->is_host) {
-            check_function_body(&checker, function);
-        }
-    }
-    for (i = 0; i < program->impls.count; i++) {
-        FreyaImplDecl *impl =
-            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
-        for (j = 0; j < impl->methods.count; j++) {
-            FreyaFunction *method =
-                (FreyaFunction *)freya_vec_get(&impl->methods, j);
-            checker.extra_type_params = &impl->type_params;
-            checker.current_class_name =
-                impl->is_class_body ? impl->receiver->struct_name : NULL;
-            check_function_body(&checker, method);
+    /* Concise inferred-return bodies check first, so every
+       call site sees the concrete return type. */
+    {
+        int pass;
+        for (pass = 0; pass < 2; pass++) {
+            for (i = 0; i < program->functions.count; i++) {
+                FreyaFunction *function =
+                    (FreyaFunction *)freya_vec_get(
+                        &program->functions, i);
+                if (!test_block_included(&checker, function)) {
+                    continue;
+                }
+                if (function->body_checked ||
+                    (pass == 0) != (function->return_inferred != 0)) {
+                    continue;
+                }
+                function->body_checked = 1;
+                checker.extra_type_params = NULL;
+                checker.current_class_name = NULL;
+                if (!function->is_extern && !function->is_host) {
+                    check_function_body(&checker, function);
+                }
+            }
+            for (i = 0; i < program->impls.count; i++) {
+                FreyaImplDecl *impl =
+                    (FreyaImplDecl *)freya_vec_get(&program->impls, i);
+                for (j = 0; j < impl->methods.count; j++) {
+                    FreyaFunction *method =
+                        (FreyaFunction *)freya_vec_get(
+                            &impl->methods, j);
+                    if (method->body_checked ||
+                        (pass == 0) !=
+                            (method->return_inferred != 0)) {
+                        continue;
+                    }
+                    method->body_checked = 1;
+                    checker.extra_type_params = &impl->type_params;
+                    checker.current_class_name =
+                        impl->is_class_body
+                            ? impl->receiver->struct_name
+                            : NULL;
+                    check_function_body(&checker, method);
+                }
+            }
         }
     }
     checker.current_class_name = NULL;
