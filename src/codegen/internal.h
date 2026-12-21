@@ -4,6 +4,7 @@
 #include "freya/cpp_codegen.h"
 #include "compiler/internal.h"
 #include "compiler/monomorphize.h"
+#include "machine/machine.h"
 
 #include <stdarg.h>
 #include <stdio.h>

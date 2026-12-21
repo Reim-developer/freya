@@ -6,6 +6,7 @@
 #include "jit/codegen.h"
 #include "jit/emit.h"
 #include "jit/internal.h"
+#include "machine/machine.h"
 
 
 /* Baseline scalar template codegen for x86-64 (the ARM64 scalar
@@ -1091,7 +1092,17 @@ static FreyaJitCode *compile_common(
     const FreyaCompiledProgram *program, size_t function_index,
     int osr) {
 #if FREYA_JIT_SUPPORTED
+    /* The emitters assume the machine description's baseline:
+       128-bit SIMD (SSE2 doubles / NEON) and the argument
+       registers it names. If the description ever disagrees
+       with the compiled target, stay on the VM rather than
+       emit code for the wrong machine. */
+    const FreyaMachineDesc *machine = freya_machine_desc();
     FreyaJitKind kind = FREYA_JIT_NONE;
+    if (machine->simd_width_bits < 128 ||
+        machine->arg_register_count == 0) {
+        return NULL;
+    }
     size_t max_stack = 0;
     size_t chunk_count = program->functions[function_index].chunk.count;
     int32_t *depths =

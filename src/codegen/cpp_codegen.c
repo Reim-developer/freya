@@ -12,7 +12,8 @@
    docs/advanced/cpp-codegen.md). */
 static const char *const runtime_templates[] = {
     "freya_cpp_core.hpp",       "freya_cpp_cycle.hpp",
-    "freya_cpp_collections.hpp", "freya_cpp_function.hpp",
+    "freya_cpp_collections.hpp", "freya_cpp_simd.hpp",
+    "freya_cpp_function.hpp",
     "freya_cpp_iter_json.hpp",  "freya_cpp_std_ffi.hpp",
     "freya_cpp_async.hpp",
 };
