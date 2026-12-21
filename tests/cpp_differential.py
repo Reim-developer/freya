@@ -152,7 +152,8 @@ def differential(name, source, args=(), stdin=b"", env_extra=None,
                          else "program")
         compiled = compile_cpp(generated, binary, optimize)
         check(name + " cxx", compiled.returncode == 0,
-              compiled.stderr.decode(errors="replace")[:2000])
+              (compiled.stdout + compiled.stderr).decode(
+               errors="replace")[:2000])
         if compiled.returncode != 0:
             return
         native = run_native(binary, args, stdin, env)

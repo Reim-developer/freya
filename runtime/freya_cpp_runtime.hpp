@@ -1702,6 +1702,14 @@ struct Json {
     std::string text;
     std::vector<Json> items;
     std::vector<JsonEntry> entries;
+    // Defined after JsonEntry: the vector<JsonEntry> member
+    // needs a complete element type in the special members.
+    Json();
+    ~Json();
+    Json(const Json& other);
+    Json(Json&& other) noexcept;
+    Json& operator=(const Json& other);
+    Json& operator=(Json&& other) noexcept;
     static Json make_bool(bool value) {
         Json json;
         json.kind = Kind::Bool;
@@ -1743,6 +1751,13 @@ struct JsonEntry {
     std::string first;
     Json second;
 };
+
+inline Json::Json() = default;
+inline Json::~Json() = default;
+inline Json::Json(const Json& other) = default;
+inline Json::Json(Json&& other) noexcept = default;
+inline Json& Json::operator=(const Json& other) = default;
+inline Json& Json::operator=(Json&& other) noexcept = default;
 
 inline const Json* Json::find(const std::string& key) const {
     if (kind != Kind::Object) return nullptr;
