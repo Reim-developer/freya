@@ -123,7 +123,7 @@ void freya_embed_destroy(FreyaEmbedVm *vm) {
 }
 
 const char *freya_embed_version(void) {
-    return "0.1.0";
+    return "0.1.1";
 }
 
 const char *freya_embed_last_error(const FreyaEmbedVm *vm) {

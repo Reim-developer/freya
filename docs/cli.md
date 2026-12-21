@@ -14,7 +14,7 @@ freya --version
 ```
 
 `freya --help` (or `-h`) prints the usage text and exits 0.
-`freya --version` prints the version, for example `freya 0.1.0`, and
+`freya --version` prints the version, for example `freya 0.1.1`, and
 exits 0. Any other command line shape is a usage error: the usage
 text goes to stderr and the exit status is 2.
 
