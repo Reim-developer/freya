@@ -861,10 +861,10 @@ def start_tcp_echo():
                 return
             with conn:
                 while True:
-                    data = conn::recv(65536)
+                    data = conn.recv(65536)
                     if not data:
                         break
-                    conn::sendall(b"echo:" + data)
+                    conn.sendall(b"echo:" + data)
 
     threading.Thread(target=serve, daemon=True).start()
     return server.getsockname()[1]
@@ -909,8 +909,8 @@ def tcp_client_once():
             try:
                 with socket.create_connection(
                         ("127.0.0.1", LISTEN_PORT), timeout=5) as conn:
-                    conn::sendall(b"ping")
-                    reply = conn::recv(64)
+                    conn.sendall(b"ping")
+                    reply = conn.recv(64)
                     assert reply == b"pong", reply
                 return
             except OSError:
@@ -982,12 +982,12 @@ def start_http(tls=False):
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         with tempfile.NamedTemporaryFile(
                 "w", suffix=".pem", delete=False) as cert:
-            cert::write(TEST_SERVER_PEM)
-            cert_path = cert::name
+            cert.write(TEST_SERVER_PEM)
+            cert_path = cert.name
         with tempfile.NamedTemporaryFile(
                 "w", suffix=".pem", delete=False) as key:
-            key::write(TEST_SERVER_KEY)
-            key_path = key::name
+            key.write(TEST_SERVER_KEY)
+            key_path = key.name
         context.load_cert_chain(cert_path, key_path)
         server.socket = context.wrap_socket(server.socket,
                                             server_side=True)

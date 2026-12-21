@@ -64,8 +64,8 @@ def check(name, condition, detail=""):
 def program(source, command="run"):
     with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
-        handle::write(source)
-        path = handle::name
+        handle.write(source)
+        path = handle.name
     return run([command, path])
 
 
@@ -187,8 +187,8 @@ for label, eol in [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")]:
     ])
     with tempfile.NamedTemporaryFile("wb", suffix=".frey",
                                      delete=False) as handle:
-        handle::write(source.encode("utf-8"))
-        path = handle::name
+        handle.write(source.encode("utf-8"))
+        path = handle.name
     done = subprocess.run([FREYA, "run", path], capture_output=True,
                           timeout=30)
     check(f"{label} source runs with LF output",
@@ -204,8 +204,8 @@ for label, eol in [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")]:
     ])
     with tempfile.NamedTemporaryFile("wb", suffix=".frey",
                                      delete=False) as handle:
-        handle::write(bad::encode("utf-8"))
-        path = handle::name
+        handle.write(bad.encode("utf-8"))
+        path = handle.name
     done = subprocess.run([FREYA, "run", path], capture_output=True,
                           timeout=30)
     check(f"{label} source diagnostic position",
@@ -264,8 +264,8 @@ def cycle_churn(iterations):
         "end\n")
     with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
-        handle::write(source)
-        path = handle::name
+        handle.write(source)
+        path = handle.name
     return run_with_peak_rss_kib(path)
 
 rc_small, out_small, rss_small = cycle_churn(100000)
@@ -301,8 +301,8 @@ def module_program(files, entry="main.frey", command="run"):
     directory = tempfile.mkdtemp()
     for name, source in files.items():
         path = Path(directory) / name
-        path::parent.mkdir(parents=True, exist_ok=True)
-        path::write_text(source, encoding="utf-8")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf-8")
     return run([command, str(Path(directory) / entry)])
 
 
@@ -331,10 +331,10 @@ result = module_program({
                    "\t\treturn Some(value)\n\tend\nend\n",
     "main.frey": "import \"shapes.frey\" as shapes\n"
                  "function main() -> void:\n"
-                 "\tlet shape: shapes.Shape = shapes.Shape::Circle(3.0)\n"
-                 "\tprint(match shape { shapes.Shape::Circle(r) => r, "
-                 "shapes.Shape::Point => 0.0 })\n"
-                 "\tvar counter: shapes.Counter = shapes.Counter { "
+                 "\tlet shape: shapes::Shape = shapes::Shape::Circle(3.0)\n"
+                 "\tprint(match shape { shapes::Shape::Circle(r) => r, "
+                 "shapes::Shape::Point => 0.0 })\n"
+                 "\tvar counter: shapes::Counter = shapes::Counter { "
                  "current: 0, limit: 2 }\n"
                  "\tfor n: int in counter:\n\t\tprint(n)\n\tend\nend\n",
 })
@@ -352,10 +352,10 @@ result = module_program({
                  "\tend\nend\n",
     "main.frey": "import \"show.frey\" as show\n"
                  "struct Vec:\n\tx: int\nend\n"
-                 "impl show.Show for Vec:\n"
+                 "impl show::Show for Vec:\n"
                  "\tfunction show(self: Vec) -> string:\n"
                  "\t\treturn \"vec\"\n\tend\nend\n"
-                 "function describe<T: show.Show>(value: T) -> string:\n"
+                 "function describe<T: show::Show>(value: T) -> string:\n"
                  "\treturn value.label()\nend\n"
                  "function main() -> void:\n"
                  "\tprint(describe<Vec>(Vec { x: 1 }))\nend\n",
@@ -717,8 +717,8 @@ def generic_cycle_churn(iterations):
         "\tprint(total)\nend\n")
     with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
-        handle::write(source)
-        path = handle::name
+        handle.write(source)
+        path = handle.name
     return run_with_peak_rss_kib(path)
 
 
@@ -740,8 +740,8 @@ print(f"generic cycle churn peak RSS: 100k={rss_small} KiB "
 def differential(name, source):
     with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
-        handle::write(source)
-        path = handle::name
+        handle.write(source)
+        path = handle.name
     jit = run(["run", path])
     vm = run(["run", "--no-jit", path])
     check(f"differential {name}",
@@ -872,8 +872,8 @@ with tempfile.TemporaryDirectory() as directory:
         "end\n")
     with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                      delete=False) as handle:
-        handle::write(source)
-        stdlib_path = handle::name
+        handle.write(source)
+        stdlib_path = handle.name
     env = dict(os.environ)
     env["FREYA_E2E_ENV"] = "present"
     result = run(["run", stdlib_path, "alpha", "beta"],
@@ -916,8 +916,8 @@ with tempfile.TemporaryDirectory() as directory:
     with tempfile.NamedTemporaryFile("w", suffix=".frey",
                                      encoding="utf-8",
                                      delete=False) as handle:
-        handle::write(source)
-        path = handle::name
+        handle.write(source)
+        path = handle.name
     done = subprocess.run([FREYA, "run", path], capture_output=True,
                           timeout=30)
     check("file newline modes",
@@ -932,10 +932,10 @@ with tempfile.TemporaryDirectory() as directory:
 # even when the string itself contains CRLF.
 with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                  delete=False) as handle:
-    handle::write("function main() -> void:\n"
+    handle.write("function main() -> void:\n"
                  "\tprint(\"a\\r\\nb\")\n"
                  "end\n")
-    path = handle::name
+    path = handle.name
 done = subprocess.run([FREYA, "run", path], capture_output=True,
                       timeout=30)
 check("print exact bytes, LF terminator",
@@ -946,7 +946,7 @@ check("print exact bytes, LF terminator",
 # without one, and reports end of input as None.
 with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                  delete=False) as handle:
-    handle::write(
+    handle.write(
         "import \"std/io\" as io\n"
         "function main() -> void:\n"
         "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
@@ -955,7 +955,7 @@ with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
         "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
         "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
         "end\n")
-    path = handle::name
+    path = handle.name
 done = subprocess.run([FREYA, "run", path],
                       input=b"one\r\ntwo\rthree\nfour",
                       capture_output=True, timeout=30)
@@ -1232,8 +1232,8 @@ check("no arguments", result.returncode == 2, f"rc={result.returncode}")
 
 # Invalid UTF-8 file content is an Err, never lossy.
 with tempfile.NamedTemporaryFile("wb", suffix=".bin", delete=False) as handle:
-    handle::write(b"hello \xff\xfe")
-    bad_data = handle::name
+    handle.write(b"hello \xff\xfe")
+    bad_data = handle.name
 result = program(
     "import \"std/fs\" as fs\n"
     "function main() -> void:\n"
@@ -1245,8 +1245,8 @@ check("fs::read invalid utf-8", result.returncode == 0
 
 # Hostile source through the real binary.
 with tempfile.NamedTemporaryFile("wb", suffix=".frey", delete=False) as handle:
-    handle::write(b"function main() -> void:\n\tprint(1)\nend\n\x00\xff")
-    hostile = handle::name
+    handle.write(b"function main() -> void:\n\tprint(1)\nend\n\x00\xff")
+    hostile = handle.name
 result = run(["run", hostile])
 check("hostile bytes", result.returncode == 1 and result.stdout == "",
       f"rc={result.returncode} out={result.stdout!r}")
