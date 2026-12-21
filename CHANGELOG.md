@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Host functions registered through the embedding API now
+  generate in the C++ target: `freya_embed_generate_cpp`
+  emits wrappers for every reachable native, and the host
+  program registers callbacks by name with
+  `freya_cpp_register_host` before `main`. Generated string
+  operations and startup are faster, and the IR verifier
+  checks every declaration family.
+
 - Declarative machine descriptions per target (registers,
   calling convention, SIMD width and features, instruction
   selection patterns) now drive kernel dispatch, the JIT

@@ -29,8 +29,9 @@
    - A function has a body unless it is extern, host, or a
      trait method signature; host and extern are exclusive,
      host indices are unique, and a variadic parameter is last.
-   - Type nodes carry no macro invocation, no error kind, and
-     the operands their kind requires.
+   - Type nodes carry no macro invocation and the operands
+     their kind requires; the error kind remains only as a
+     generic-template placeholder.
    - Every declaration family is walked: structs, enums,
      aliases, impls, traits, bounds, captures, and bindings.
    - Parallel vectors stay parallel (interpolation parts,

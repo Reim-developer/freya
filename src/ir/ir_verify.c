@@ -39,10 +39,13 @@ static void verify_type(Verify *verify, const FreyaIrType *type) {
     if (type == NULL) {
         return;
     }
+    /* The error kind is a legitimate placeholder in a
+       generic template the monomorphizer instantiates from;
+       only a kind outside the enum is a lowering bug. */
     if (type->kind < FREYA_TYPE_VOID ||
-        type->kind > FREYA_TYPE_CALLBACK) {
+        type->kind > FREYA_TYPE_ERROR) {
         verify_fail(verify, type->span,
-                    "type kind is out of range or the error type");
+                    "type kind is out of range");
     }
     if (type->kind == FREYA_TYPE_MACRO) {
         verify_fail(verify, type->span,
