@@ -42,8 +42,9 @@ load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
-load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load("@rules_python//python:defs.bzl", "py_test")
 load("//toolchains:support_bundle.bzl", "support_bundle")
+load("//toolchains:embed_runtime.bzl", "embed_runtime")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -350,10 +351,13 @@ cc_library(
     ],
 )
 
-py_binary(
+# A C program, not a Python script: building Freya must not
+# require a Python toolchain, which rules_python does not
+# publish for every tier-2 platform (FreeBSD).
+cc_binary(
     name = "embed_runtime",
-    srcs = ["tools/embed_runtime.py"],
-    main = "tools/embed_runtime.py",
+    srcs = ["tools/embed_runtime.c"],
+    copts = COPTS,
 )
 
 # The C++ runtime template headers, embedded as text so the
@@ -373,12 +377,11 @@ CPP_RUNTIME_TEMPLATES = [
     "runtime/cpp/freya_cpp_net.hpp",
 ]
 
-genrule(
+embed_runtime(
     name = "runtime_embed",
     srcs = CPP_RUNTIME_TEMPLATES,
-    outs = ["runtime_embed.h"],
-    cmd = "$(location :embed_runtime) $@ $(SRCS)",
-    tools = [":embed_runtime"],
+    out = "runtime_embed.h",
+    tool = ":embed_runtime",
 )
 
 # Typed intermediate representation: the single lowering target
@@ -952,12 +955,13 @@ cc_test(
     name = "test_regressions",
     srcs = [
         "tests/regressions_main.c",
+        "tests/regressions/cpp_program.h",
         "tests/regressions/http_server.h",
         "tests/test_util.h",
     ] + glob(["tests/regressions/*.c"]),
     copts = COPTS,
     data = [":std_files"],
-    # Regression 061 compiles a generated host program with
+    # Regressions 061-065 compile generated programs with
     # the system C++ compiler, located the same way the
     # differential suite locates it.
     env_inherit = [

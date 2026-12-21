@@ -48,6 +48,10 @@ struct FutureStateBase {
     // itself for scheduling without enable_shared_from_this.
     Weak<FutureStateBase> self_weak;
     Scheduler* owner = nullptr;
+    // Frame locals registered by generated code; traced as
+    // edges from this state, so cycles through a suspended
+    // frame are collected while it is suspended.
+    FrameTrace frame_trace;
     bool has_deadline = false;
     std::chrono::steady_clock::time_point deadline;
     virtual ~FutureStateBase() { destroy_frame(); }
@@ -61,11 +65,13 @@ struct FutureStateBase {
     Shared<FutureStateBase> shared_from_this() {
         return self_weak.lock();
     }
-    // Traces the completed value for the cycle collector.
-    // Waiters are weak and the coroutine frame is not traced:
-    // frame locals root what they reference until the frame is
-    // destroyed.
-    virtual void trace_cycle(CycleVisitor&) {}
+    // Traces the completed value and the suspended frame's
+    // registered locals for the cycle collector. Waiters are
+    // weak: a waiter roots this state through its own frame
+    // slot or scheduler queue, never the other way.
+    virtual void trace_cycle(CycleVisitor& visitor) {
+        frame_trace.trace(visitor);
+    }
 };
 
 template <typename T>
@@ -73,6 +79,7 @@ struct FutureState : FutureStateBase {
     std::optional<Storage<T>> value;
     void trace_cycle(CycleVisitor& visitor) override {
         trace_value(value, visitor);
+        frame_trace.trace(visitor);
     }
 };
 
@@ -159,6 +166,7 @@ inline void resume_state(
     state->started = true;
     FutureStateBase* previous = current_task();
     current_task() = state.get();
+    ActiveFrameTrace frame_trace(&state->frame_trace);
     if (++call_depth() > 256) {
         --call_depth();
         current_task() = previous;
@@ -278,22 +286,35 @@ Future<T> make_ready_future(Storage<T> value) {
 
 template <typename T>
 struct FutureAwaiter {
-    Shared<FutureState<T>> state;
+    // Weak on purpose: the awaited future is rooted by the
+    // awaiting frame's slot for the operand (or a scheduler
+    // queue), so the awaiter object in the frame adds no
+    // untraced strong reference that would root a cycle
+    // through the wait. If the awaited state is collected as
+    // part of such a cycle, this frame is collected with it.
+    Weak<FutureState<T>> weak;
     Span span;
-    bool await_ready() const { return state->done(); }
+    bool await_ready() const {
+        auto state = weak.lock();
+        return state != nullptr && state->done();
+    }
     void await_suspend(std::coroutine_handle<>) {
         FutureStateBase* current = current_task();
         if (current != nullptr && current->cancel_requested) {
             current->cancel_delivered = true;
             fail(span, "task cancelled");
         }
+        auto state = weak.lock();
+        if (state == nullptr) return;
         if (current != nullptr) {
             state->waiters.push_back(current->shared_from_this());
         }
         if (!state->started) schedule(state);
     }
     Storage<T> await_resume() {
-        if (state->status == FutureStateBase::Status::Cancelled) {
+        auto state = weak.lock();
+        if (state == nullptr ||
+            state->status == FutureStateBase::Status::Cancelled) {
             fail(span, "task cancelled");
         }
         if (state->status == FutureStateBase::Status::Failed) {
@@ -419,6 +440,7 @@ Storage<T> block_on(Future<T> future, Span span) {
         if (nearest.has_value() || sched.external_waiters > 0) {
             std::unique_lock<std::mutex> lock(sched.mutex);
             if (sched.external.empty()) {
+                SafeRegion safe;
                 if (nearest.has_value()) {
                     sched.cv.wait_until(lock, *nearest);
                 } else {
@@ -450,13 +472,9 @@ inline Future<IoResult<std::string>> async_read_file(std::string path,
     state->started = true;
     Scheduler* owner = state->owner;
     owner->external_waiters++;
-    cycle_collector().external_threads.fetch_add(
-        1, std::memory_order_relaxed);
     std::thread([state, owner, path = std::move(path),
                  text_mode]() {
-        ExternalThreadGuard guard;
-        cycle_collector().external_threads.fetch_sub(
-            1, std::memory_order_relaxed);
+        register_mutator();
         IoResult<std::string> result = read_file(path, text_mode);
         post_external(owner, [state, result = std::move(result),
                               owner]() mutable {
@@ -478,13 +496,9 @@ inline Future<IoResult<int64_t>> async_write_file(std::string path,
     state->started = true;
     Scheduler* owner = state->owner;
     owner->external_waiters++;
-    cycle_collector().external_threads.fetch_add(
-        1, std::memory_order_relaxed);
     std::thread([state, owner, path = std::move(path),
                  data = std::move(data), text_mode]() {
-        ExternalThreadGuard guard;
-        cycle_collector().external_threads.fetch_sub(
-            1, std::memory_order_relaxed);
+        register_mutator();
         IoResult<int64_t> result = write_file(path, data, text_mode);
         post_external(owner, [state, result = std::move(result),
                               owner]() mutable {
@@ -511,8 +525,10 @@ struct GeneratorState {
     std::exception_ptr error;
     bool done = false;
     bool running = false;
+    FrameTrace frame_trace;
     void trace_cycle(CycleVisitor& visitor) {
         trace_value(current, visitor);
+        frame_trace.trace(visitor);
     }
     ~GeneratorState() {
         if (handle) handle.destroy();
@@ -529,7 +545,10 @@ struct GeneratorState {
                  "recursion limit exceeded (256 nested calls)");
         }
         running = true;
-        handle.resume();
+        {
+            ActiveFrameTrace frame(&frame_trace);
+            handle.resume();
+        }
         running = false;
         --call_depth();
         if (error) {
@@ -697,6 +716,7 @@ struct Channel {
                 pump();
                 return true;
             }
+            SafeRegion safe;
             impl->not_full.wait(lock);
         }
     }
@@ -711,6 +731,7 @@ struct Channel {
                 return value;
             }
             if (impl->closed) return std::nullopt;
+            SafeRegion safe;
             impl->not_empty.wait(lock);
         }
     }
@@ -867,14 +888,10 @@ struct JoinOutcome {
 template <typename T, typename F>
 JoinHandle<T> thread_spawn(F fn) {
     auto state = make_shared_node<JoinState<T>>();
-    // Collection pauses while the worker may mutate the
-    // shared graph; the count is taken before the thread
-    // starts so there is no window.
-    cycle_collector().external_threads.fetch_add(
-        1, std::memory_order_relaxed);
     try {
         state->worker =
             std::thread([state, fn = std::move(fn)]() mutable {
+        register_mutator();
         try {
             Storage<T> value = fn();
             std::lock_guard<std::mutex> lock(state->mutex);
@@ -898,12 +915,8 @@ JoinHandle<T> thread_spawn(F fn) {
             state->done = true;
         }
         state->cv.notify_all();
-        cycle_collector().external_threads.fetch_sub(
-            1, std::memory_order_relaxed);
             });
     } catch (...) {
-        cycle_collector().external_threads.fetch_sub(
-            1, std::memory_order_relaxed);
         throw;
     }
     return JoinHandle<T>(state);
@@ -919,7 +932,10 @@ JoinOutcome<T> join_thread(const JoinHandle<T>& handle) {
         return outcome;
     }
     state->joined = true;
-    state->cv.wait(lock, [&state] { return state->done; });
+    {
+        SafeRegion safe;
+        state->cv.wait(lock, [&state] { return state->done; });
+    }
     if (state->has_error) {
         outcome.error = state->error;
     } else {
@@ -927,7 +943,10 @@ JoinOutcome<T> join_thread(const JoinHandle<T>& handle) {
         outcome.value = std::move(*state->value);
     }
     lock.unlock();
-    if (state->worker.joinable()) state->worker.join();
+    if (state->worker.joinable()) {
+        SafeRegion safe;
+        state->worker.join();
+    }
     return outcome;
 }
 

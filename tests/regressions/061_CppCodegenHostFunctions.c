@@ -85,7 +85,7 @@ static FreyaEmbedVm *make_vm(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_unused", "fn(Option<int>) -> int",
+            vm, "host_unused", "fn(Channel<int>) -> int",
             native_add, NULL));
     return vm;
 }
@@ -450,12 +450,14 @@ void test_regression_061_cpp_codegen_host_functions(void) {
             "\ty: int\n"
             "end\n"
             "function main() -> void:\n"
-            "\tprint(host_unused(Option::Some(1)))\n"
+            "\tprint(host_unused(channel<int>(0)))\n"
             "end\n",
             &generated));
     TEST_ASSERT_NULL(generated);
     TEST_ASSERT_NOT_NULL(
         strstr(freya_embed_last_error(vm), "host function type"));
+    TEST_ASSERT_NOT_NULL(strstr(freya_embed_last_error(vm),
+                                "synchronized handles"));
 
     freya_embed_destroy(vm);
 }

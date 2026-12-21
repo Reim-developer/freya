@@ -217,67 +217,24 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
                           cpp_type(gen, expr->type->elem), args,
                           span);
     case FREYA_STD_THREAD_SPAWN: {
+        /* The closure deep-copies into the worker in one
+           DeepCopy context, whether it was created at the
+           spawn site or stored in a variable first: captures,
+           mutable cells, and sharing between captures copy
+           as one graph, matching the VM serializer. */
         FreyaIrExpr *closure =
             *(FreyaIrExpr **)freya_vec_get(&expr->args, 0);
-        char *operand;
-        if (closure->kind == FREYA_EXPR_LAMBDA) {
-            /* Captures deep-copy into the worker at spawn. */
-            int index = cpp_find_function(gen,
-                                          closure->resolved_name);
-            FreyaIrFunction *function = cpp_function_at(gen, index);
-            CppBuf captures;
-            CppBuf call_args;
-            size_t i;
-            cpp_buf_init(&captures);
-            cpp_buf_init(&call_args);
-            for (i = 0; i < closure->captures.count; i++) {
-                FreyaIrCapture *capture = (FreyaIrCapture *)freya_vec_get(
-                    &closure->captures, i);
-                CppLocal *local =
-                    cpp_lookup_local(gen, capture->name);
-                char *ctx = cpp_temp(gen, "copy_ctx");
-                int copy_index;
-                cpp_demand_deepcopy(gen, capture->type);
-                copy_index = cpp_type_list_index(
-                    &gen->deepcopy_types, capture->type);
-                cpp_expr_stmtf(gen, "frt::DeepCopy %s", ctx);
-                if (i > 0) cpp_buf_puts(&captures, ", ");
-                if (capture->mutable) {
-                    cpp_buf_printf(
-                        &captures,
-                        "capture_%zu = frt::make_shared_node<%s>("
-                        "copy_%d(*%s, %s, %s))",
-                        i, cpp_type(gen, capture->type), copy_index,
-                        local->cpp, ctx, span);
-                    cpp_buf_printf(&call_args, "%scapture_%zu",
-                                   i > 0 ? ", " : "", i);
-                } else {
-                    cpp_buf_printf(
-                        &captures,
-                        "capture_%zu = copy_%d(%s%s, %s, %s)", i,
-                        copy_index, local->cell ? "*" : "",
-                        local->cpp, ctx, span);
-                    cpp_buf_printf(&call_args, "%scapture_%zu",
-                                   i > 0 ? ", " : "", i);
-                }
-            }
-            (void)function;
-            operand = cpp_format(
-                gen,
-                "std::function<%s()>{[%s]() -> %s { %sfn_%d(%s); }}",
-                cpp_type(gen, expr->type->elem), captures.data,
-                cpp_type(gen, expr->type->elem),
-                expr->type->elem->kind == FREYA_TYPE_VOID
-                    ? ""
-                    : "return ",
-                index, call_args.data);
-            cpp_buf_free(&captures);
-            cpp_buf_free(&call_args);
-        } else {
-            operand = cpp_gen_operand(gen, closure);
-        }
-        return cpp_format(gen, "frt::thread_spawn<%s>(%s)",
-                          cpp_type(gen, expr->type->elem), operand);
+        char *operand = cpp_gen_operand(gen, closure);
+        char *ctx = cpp_temp(gen, "copy_ctx");
+        int index;
+        cpp_demand_deepcopy(gen, closure->type);
+        index = cpp_type_list_index(&gen->deepcopy_types,
+                                    closure->type);
+        cpp_expr_stmtf(gen, "frt::DeepCopy %s", ctx);
+        return cpp_format(
+            gen, "frt::thread_spawn<%s>(copy_%d(%s, %s, %s))",
+            cpp_type(gen, expr->type->elem), index, operand, ctx,
+            span);
     }
     case FREYA_STD_ASYNC_RECV:
         args = cpp_gen_args(gen, &expr->args, 0, 1);

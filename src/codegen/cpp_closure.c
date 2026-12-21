@@ -9,11 +9,13 @@ char *cpp_gen_closure(Codegen *gen, FreyaIrExpr *expr,
     CppBuf captures;
     CppBuf params;
     CppBuf call_args;
+    CppBuf clone_args;
     size_t i;
     char *result;
     cpp_buf_init(&captures);
     cpp_buf_init(&params);
     cpp_buf_init(&call_args);
+    cpp_buf_init(&clone_args);
     for (i = 0; i < expr->captures.count; i++) {
         FreyaIrCapture *capture =
             (FreyaIrCapture *)freya_vec_get(&expr->captures, i);
@@ -33,6 +35,31 @@ char *cpp_gen_closure(Codegen *gen, FreyaIrExpr *expr,
             cpp_buf_printf(&captures, "*%s", local->cpp);
         } else {
             cpp_buf_printf(&captures, "%s", local->cpp);
+        }
+        /* The capture-clone callable: deep-copies each capture
+           through its generated copy function, mutable cells
+           through clone_cell, all in the one DeepCopy context
+           of the crossing so sharing between captures and
+           recursive closures copy as one graph. */
+        if (i > 0) cpp_buf_puts(&clone_args, ", ");
+        cpp_demand_deepcopy(gen, capture->type);
+        {
+            int copy_index = cpp_type_list_index(
+                &gen->deepcopy_types, capture->type);
+            if (capture->mutable) {
+                cpp_buf_printf(
+                    &clone_args,
+                    "frt::clone_cell(std::get<%zu>(caps), ctx, "
+                    "span, [](const %s& value, "
+                    "frt::DeepCopy& ctx, frt::Span span) { "
+                    "return copy_%d(value, ctx, span); })",
+                    i, cpp_type(gen, capture->type), copy_index);
+            } else {
+                cpp_buf_printf(
+                    &clone_args,
+                    "copy_%d(std::get<%zu>(caps), ctx, span)",
+                    copy_index, i);
+            }
         }
     }
     for (i = 0; i < function->params.count; i++) {
@@ -85,19 +112,23 @@ char *cpp_gen_closure(Codegen *gen, FreyaIrExpr *expr,
         result = cpp_format(
             gen,
             "frt::make_closure<%s>(std::tuple{%s}, "
-            "[](auto& caps%s%s) -> %s { (void)caps; %sfn_%d(%s); })",
+            "[](auto& caps%s%s) -> %s { (void)caps; %sfn_%d(%s); }, "
+            "[](const auto& caps, frt::DeepCopy& ctx, "
+            "frt::Span span) { (void)caps; (void)ctx; "
+            "(void)span; return std::tuple{%s}; })",
             signature.data, captures.data,
             params.length > 0 ? ", " : "", params.data,
             cpp_type(gen, fn_type->return_type),
             fn_type->return_type->kind == FREYA_TYPE_VOID
                 ? ""
                 : "return ",
-            function_index, call_args.data);
+            function_index, call_args.data, clone_args.data);
         cpp_buf_free(&signature);
     }
     cpp_buf_free(&captures);
     cpp_buf_free(&params);
     cpp_buf_free(&call_args);
+    cpp_buf_free(&clone_args);
     return result;
 }
 
@@ -156,7 +187,10 @@ char *cpp_gen_function_ref(Codegen *gen, FreyaIrExpr *expr,
         result = cpp_format(
             gen,
             "frt::make_closure<%s>(std::tuple{}, "
-            "[](auto& caps%s%s) -> %s { (void)caps; %sfn_%d(%s); })",
+            "[](auto& caps%s%s) -> %s { (void)caps; %sfn_%d(%s); }, "
+            "[](const auto& caps, frt::DeepCopy& ctx, "
+            "frt::Span span) { (void)caps; (void)ctx; "
+            "(void)span; return std::tuple{}; })",
             signature.data, params.length > 0 ? ", " : "",
             params.data, cpp_type(gen, fn_type->return_type),
             fn_type->return_type->kind == FREYA_TYPE_VOID
@@ -182,6 +216,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
     size_t count = cpp_dyn_methods(gen, dyn_type, &methods);
     size_t i;
     cpp_expr_stmtf(gen, "dyn_%d %s", dyn_index, temp);
+    cpp_emit_frame_slot(gen, temp, dyn_type);
     if (expr->dyn_mode == FREYA_DYN_UPCAST) {
         int source_index = cpp_dyn_index(gen, expr->left->type);
         cpp_assignf(gen, cpp_format(gen, "%s.obj", temp), "%s.obj", value);

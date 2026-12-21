@@ -143,6 +143,7 @@ void cpp_emit_callback_bridges(Codegen *gen) {
         cpp_block_begin(gen, "static %s trampoline(%s) {",
                  c_type(gen, fn_type->return_type), c_params.data);
         cpp_block_begin(gen, "try {");
+        cpp_expr_stmt(gen, "frt::MutatorScope mutator_scope");
         emit_callback_call(gen, fn_type, "(*current)",
                            call_args.data);
         cpp_block_reopen(gen, "} catch (...) {");
@@ -159,6 +160,7 @@ void cpp_emit_callback_bridges(Codegen *gen) {
         cpp_line(gen, "template <int Slot>");
         cpp_block_begin(gen, "static %s slot_trampoline(%s) {",
                  c_type(gen, fn_type->return_type), c_params.data);
+        cpp_expr_stmt(gen, "frt::MutatorScope mutator_scope");
         cpp_expr_stmt(gen, "auto state = slots[Slot]");
         cpp_block_begin(gen, "if (state == nullptr || state->released) {");
         if (fn_type->return_type->kind == FREYA_TYPE_VOID) {
@@ -281,6 +283,7 @@ void cpp_emit_extern_wrapper(Codegen *gen, int index) {
             cpp_expr_stmtf(gen, "CallbackBridge_%d::error = &callback_error_%zu", bridge, i);
         }
     }
+    cpp_expr_stmt(gen, "frt::SafeRegion safe_region");
     if (function->return_type->kind == FREYA_TYPE_VOID) {
         cpp_expr_stmtf(gen, "fn(%s%s%s)", call_args.data, function->is_extern_variadic
                      ? (function->params.count > 0 ? ", rest..."

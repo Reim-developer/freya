@@ -203,16 +203,28 @@ message. A host function used as a value reports callback
 failures at the reference site.
 
 Values cross as the embedding trees: void, int, float,
-bool, string, array, map, struct, and tuple, with the same
-ownership rules as the VM boundary. Arguments are borrowed
-for the call; the callback transfers ownership of its
-result tree to the generated program. Strings cross as
-NUL-terminated text, and trees nested deeper than 64 levels
-are a runtime error, as in the VM. A reachable signature
-outside the tree types - an `Option`, a set, a function, a
-trait object - is a generation diagnostic naming the type,
-because such a value has no embedding form in either
-backend.
+bool, string, array, map, struct, tuple, enum (including
+`Option` and `Result`), set, range, and `ptr`, with the
+same ownership rules as the VM boundary. An enum tree names
+its type and variant and holds the one payload value, or
+none for a variant without a payload; a set tree holds its
+elements in insertion order; a range tree holds its start,
+its end, and its inclusive flag; a `ptr` tree holds the
+address bits. Arguments are borrowed for the call; the
+callback transfers ownership of its result tree to the
+generated program. Strings cross as NUL-terminated text,
+trees nested deeper than 64 levels are a runtime error, as
+in the VM, and a result tree whose kind or enum variant
+does not match the declared type is the runtime error
+`embed value kind does not match the declared type` in
+both backends. A reachable signature that names execution
+state or a synchronized handle instead of data - a
+function, a trait object, an iterator, a future or task, a
+channel, a join handle, or a callback - is a generation
+diagnostic naming the type and the reason, because no tree
+a host could construct or inspect denotes such a value in
+either backend; pass data, or register a host function and
+call it from Freya.
 
 ## Memory model
 
@@ -242,24 +254,41 @@ Collection runs at allocation points once enough values have
 been allocated since the last cycle, and once more before the
 process exits. Acyclic values never wait for collection.
 
-Two limits are documented rather than hidden:
+A cycle that passes through a suspended coroutine or
+generator frame's locals is collected while the frame is
+suspended: generated code registers each frame local that can
+hold a shared reference with the frame's trace, so frame
+locals are ordinary graph edges, and a suspended frame that
+is reachable only through its own locals is garbage like any
+other cycle. A frame that is still reachable from a live
+value keeps its locals, exactly as a live container keeps
+its elements.
 
-- A cycle that passes through a suspended coroutine frame's
-  locals is rooted by the frame and collected when the frame is
-  destroyed, not before. The same holds for a generator frame.
-- Collection pauses while Freya threads or asynchronous worker
-  threads are active, because another thread may be mutating
-  the shared graph; it resumes at the next allocation after
-  they finish. Cyclic garbage created entirely inside a worker
-  thread is collected after the thread joins or the process
-  exits.
+Collection also runs while Freya threads and asynchronous
+worker threads are active. The trace phase is
+stop-the-world: every thread running generated code is a
+registered mutator, reaches a safepoint at allocation
+points, loop heads, and function entry, and parks while the
+collector traces, so reference counts and graph edges are
+stable during the trace. Threads blocked in channel, join,
+sleep, file, network, FFI, or host-callback waits are in
+safe regions and do not delay the trace. Garbage is cleared
+after the other threads resume, so deferred cleanups may
+allocate, send on channels, or join without deadlocking
+against parked threads. Cyclic garbage created inside a
+worker thread is therefore collected while other threads
+run, not only after they join.
 
 Closure values that cross a thread or channel boundary are
-deep-copied when the closure is created at the spawn or send
-site. A closure stored in a variable first and then sent shares
-its captured environment with the sender in generated code,
-where the VM deep-copies it; send data, strings, or channels
-when isolation matters.
+deep-copied, whether the closure is created at the spawn or
+send site or stored in a variable, struct, array, map, or
+enum first. The captured environment copies as one graph:
+mutable capture cells copy as cells, sharing between
+captures is preserved, and a recursive closure copies to a
+closure that recurses into its own copy, matching the VM.
+The receiver never shares the sender's environment; channel
+and join handles inside a copied graph still cross by
+reference, as in the VM.
 
 ## Errors and exit status
 

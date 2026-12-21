@@ -110,6 +110,33 @@ static void gen_function_body(Codegen *gen, int index) {
             local->cpp = cpp_format(gen, "%s_cell", local->cpp);
         }
     }
+    /* Suspended frame locals: parameters and captures are
+       frame state across every suspension point, so register
+       them with the frame trace before the body runs. */
+    if (function->is_async || function->is_generator) {
+        for (i = 0; i < function->params.count; i++) {
+            FreyaIrParam *param =
+                (FreyaIrParam *)freya_vec_get(&function->params, i);
+            CppLocal *local = cpp_lookup_local(gen, param->name);
+            if (local != NULL) {
+                cpp_emit_frame_slot(
+                    gen, local->cpp,
+                    param->is_captured || param->is_variadic
+                        ? NULL
+                        : param->type);
+            }
+        }
+        for (i = 0; i < function->captures.count; i++) {
+            FreyaIrCapture *capture = (FreyaIrCapture *)freya_vec_get(
+                &function->captures, i);
+            CppLocal *local = cpp_lookup_local(gen, capture->name);
+            if (local != NULL) {
+                cpp_emit_frame_slot(
+                    gen, local->cpp,
+                    capture->mutable ? NULL : capture->type);
+            }
+        }
+    }
     cpp_gen_block(gen, &function->body);
     if (function->is_generator) {
         cpp_expr_stmt(gen, "co_return");
@@ -369,6 +396,7 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
     cpp_emit_reflect_registry(&gen);
     cpp_line(&gen, "} // namespace frt_gen");
     cpp_block_begin(&gen, "int main(int argc, char** argv) {");
+    cpp_expr_stmt(&gen, "frt::register_mutator()");
     cpp_expr_stmt(&gen, "frt::init_streams()");
     cpp_expr_stmt(&gen, "frt::set_program_args(argc, argv)");
     cpp_decl(&gen, "int", "exit_code", "0");

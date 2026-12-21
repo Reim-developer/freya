@@ -82,6 +82,7 @@ char *cpp_gen_method_call(Codegen *gen, FreyaIrExpr *expr) {
         char *receiver = cpp_gen_expr(gen, receiver_expr);
         char *args;
         cpp_decl(gen, "auto", self_temp, receiver);
+        cpp_emit_frame_slot(gen, self_temp, receiver_expr->type);
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         if (expr->type->kind == FREYA_TYPE_VOID) {
             cpp_expr_stmtf(gen, "frt::check_call_depth(%s)", span);
@@ -90,6 +91,7 @@ char *cpp_gen_method_call(Codegen *gen, FreyaIrExpr *expr) {
             char *result = cpp_temp(gen, "method_result");
             cpp_expr_stmtf(gen, "frt::check_call_depth(%s)", span);
             cpp_expr_stmtf(gen, "auto %s = fn_%d(%s%s%s)", result, index, self_temp, expr->args.count > 0 ? ", " : "", args);
+            cpp_emit_frame_slot(gen, result, expr->type);
             if (cpp_expr_is_name(gen, receiver_expr, &named_cpp, &named_cell) &&
                 function->is_method && !function->is_async &&
                 !function->is_generator) {

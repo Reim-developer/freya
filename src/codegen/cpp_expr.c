@@ -113,6 +113,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_EXPR_COLLECTION_LITERAL: {
         char *temp = cpp_temp(gen, "collection");
         cpp_decl(gen, cpp_type(gen, expr->type), temp, NULL);
+        cpp_emit_frame_slot(gen, temp, expr->type);
         if (expr->type->kind == FREYA_TYPE_MAP) {
             for (i = 0; i + 1 < expr->args.count; i += 2) {
                 char *key = cpp_gen_operand(
@@ -304,6 +305,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
         }
         cpp_block_end(gen);
         cpp_expr_stmtf(gen, "auto %s = std::get<0>(%s.payload)", temp, operand);
+        cpp_emit_frame_slot(gen, temp, expr->type);
         return temp;
     }
     case FREYA_EXPR_UNSAFE:
@@ -312,6 +314,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
         char *condition = cpp_gen_operand(gen, expr->left);
         char *temp = cpp_temp(gen, "choice");
         cpp_decl(gen, cpp_storage_type(gen, expr->type), temp, NULL);
+        cpp_emit_frame_slot(gen, temp, expr->type);
         cpp_block_begin(gen, "if (%s) {", condition);
         {
             char *value = cpp_gen_expr(
@@ -331,6 +334,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
         char *scrutinee = cpp_gen_operand(gen, expr->left);
         char *temp = cpp_temp(gen, "match_result");
         cpp_decl(gen, cpp_storage_type(gen, expr->type), temp, NULL);
+        cpp_emit_frame_slot(gen, temp, expr->type);
         cpp_gen_match_arms(gen, scrutinee, expr->left->type,
                            &expr->arms, temp, expr->type,
                            expr->span);

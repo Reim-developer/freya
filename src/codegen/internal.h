@@ -209,6 +209,13 @@ void cpp_demand_fromjson(Codegen *gen, FreyaIrType *type);
 void cpp_demand_getfield(Codegen *gen, FreyaIrType *type);
 void cpp_demand_calldyn(Codegen *gen, FreyaIrType *type);
 void cpp_demand_callback(Codegen *gen, FreyaIrType *fn_type);
+/* Frame-slot registration for suspended coroutine/generator
+   locals: emits an frt::FrameSlot guard beside a declaration
+   in an async or generator body when the type can hold a
+   shared reference; a NULL type forces the slot (cells and
+   guards whose C++ type has no Freya type). */
+void cpp_emit_frame_slot(Codegen *gen, const char *cpp_name,
+                         FreyaIrType *type);
 
 /* One flattened dyn vtable slot: supertrait methods first,
    deduplicated by trait, then the trait's own methods. Parameter

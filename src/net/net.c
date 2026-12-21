@@ -312,6 +312,7 @@ static void resolve_unlock(ResolveLock *lock) {
 }
 #else
 #include <arpa/inet.h>
+#include <netinet/in.h>
 #include <pthread.h>
 typedef pthread_mutex_t ResolveLock;
 #define RESOLVE_LOCK_INIT PTHREAD_MUTEX_INITIALIZER

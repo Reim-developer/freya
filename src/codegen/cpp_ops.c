@@ -30,6 +30,7 @@ char *cpp_gen_operand(Codegen *gen, FreyaIrExpr *expr) {
     if (expr_is_simple(expr)) return value;
     temp = cpp_temp(gen, "operand");
     cpp_decl(gen, "auto", temp, value);
+    cpp_emit_frame_slot(gen, temp, expr->type);
     return temp;
 }
 

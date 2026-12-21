@@ -127,8 +127,14 @@ inline void check_call_depth(Span span) {
     }
 }
 
+// Defined in freya_cpp_cycle.hpp: parks this thread while a
+// cycle collection traces, so a thread in a call loop with
+// no allocation still reaches a safepoint.
+void cycle_safepoint();
+
 struct DepthGuard {
     explicit DepthGuard(Span span) {
+        cycle_safepoint();
         if (++call_depth() > 256) {
             --call_depth();
             fail(span, "recursion limit exceeded (256 nested calls)");
