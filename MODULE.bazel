@@ -110,7 +110,7 @@ cc_library(
         "src/misc/zeromem.c",
     ],
     hdrs = glob(["src/headers/*.h"]),
-    includes = ["src/headers"],
+    system_includes = ["src/headers"],
     linkstatic = True,
 )
 """,
