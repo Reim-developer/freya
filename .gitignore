@@ -4,3 +4,4 @@
 bazel-*
 book/
 freya-modules-test-*/
+freya-regression-*/

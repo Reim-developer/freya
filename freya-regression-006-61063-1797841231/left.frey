@@ -1,4 +1,0 @@
-import "math.frey" as math
-pub function left() -> int:
-	return math.add(1, 2)
-end
