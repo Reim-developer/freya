@@ -43,6 +43,7 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
+load("//toolchains:support_bundle.bzl", "support_bundle")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -492,8 +493,17 @@ cc_library(
 # //:freya_cpp_support and get the same set transitively.
 cc_static_library(
     name = "freya_cpp_support_bundle",
-    visibility = ["//visibility:public"],
     deps = [":freya_cpp_support"],
+)
+
+# The bundle as shipped and as the differential test links it:
+# the same archive, built without sanitizer, coverage, or fuzz
+# instrumentation whatever configuration the outer build uses
+# (see toolchains/support_bundle.bzl).
+support_bundle(
+    name = "freya_cpp_support_bundle_dist",
+    dep = ":freya_cpp_support_bundle",
+    visibility = ["//visibility:public"],
 )
 
 cc_library(
@@ -730,7 +740,7 @@ pkg_files(
 # lib/; see freya_cpp_support_bundle above.
 pkg_files(
     name = "dist_lib",
-    srcs = DIST_LIBRARIES + [":freya_cpp_support_bundle"],
+    srcs = DIST_LIBRARIES + [":freya_cpp_support_bundle_dist"],
     prefix = "lib",
 )
 
@@ -1008,12 +1018,12 @@ py_test(
     args = [
         "$(rootpath :freya)",
         "examples",
-        "$(rootpath :freya_cpp_support_bundle)",
+        "$(rootpath :freya_cpp_support_bundle_dist)",
     ],
     data = [
         ":example_files",
         ":freya",
-        ":freya_cpp_support_bundle",
+        ":freya_cpp_support_bundle_dist",
     ],
     env_inherit = [
         "CC",

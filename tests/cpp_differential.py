@@ -112,6 +112,8 @@ def compile_cpp(source_path, binary_path, optimize,
                            "/O2" if optimize else "/Od",
                            f"/Fe:{binary_path}", str(source_path)]
         if link_support:
+            # The bundle is built against the static CRT.
+            args.insert(3, "/MT")
             args += [SUPPORT_BUNDLE, "ws2_32.lib", "crypt32.lib",
                      "bcrypt.lib"]
     else:
@@ -191,7 +193,7 @@ def differential(name, source, args=(), stdin=b"", env_extra=None,
                                link_support=link_support)
         check(name + " cxx", compiled.returncode == 0,
               (compiled.stdout + compiled.stderr).decode(
-               errors="replace")[:2000])
+               errors="replace")[-3000:])
         if compiled.returncode != 0:
             return
         if before_run is not None:
@@ -1209,7 +1211,7 @@ end
             extra=("-fsanitize=address,leak",))
         check("cycle-leak cxx", compiled.returncode == 0,
               (compiled.stdout + compiled.stderr).decode(
-               errors="replace")[:2000])
+               errors="replace")[-3000:])
         if compiled.returncode == 0:
             native = run_native(work / "program", (), b"",
                                 dict(os.environ))

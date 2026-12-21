@@ -70,10 +70,11 @@ c++ -std=c++20 -O2 program.cpp -o program \
 
 With MSVC, link `freya_cpp_support_bundle.lib` from the
 distribution `lib` directory plus the platform libraries
-`ws2_32.lib`, `crypt32.lib`, and `bcrypt.lib`:
+`ws2_32.lib`, `crypt32.lib`, and `bcrypt.lib`. The bundle is
+built against the static C runtime, so compile with `/MT`:
 
 ```bat
-cl /std:c++20 /EHsc /O2 program.cpp ^
+cl /std:c++20 /EHsc /O2 /MT program.cpp ^
     /link /LIBPATH:<freya>\lib freya_cpp_support_bundle.lib ^
     ws2_32.lib crypt32.lib bcrypt.lib
 ```
