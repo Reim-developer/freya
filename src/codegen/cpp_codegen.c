@@ -4141,13 +4141,15 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *program,
     cpp_line(&gen, "if (error.has_span) {");
     gen.indent++;
     cpp_line(&gen, "std::fprintf(stderr, \"%%s:%%d:%%d: "
-                   "error[E0000]: %%s\\n\", error.span.file, "
+                   "error[%%s]: %%s\\n\", error.span.file, "
                    "error.span.line, error.span.column, "
+                   "frt::error_code_for(error.message), "
                    "error.message.c_str());");
     gen.indent--;
     cpp_line(&gen, "} else {");
     gen.indent++;
-    cpp_line(&gen, "std::fprintf(stderr, \"error[E0000]: %%s\\n\", "
+    cpp_line(&gen, "std::fprintf(stderr, \"error[%%s]: %%s\\n\", "
+                   "frt::error_code_for(error.message), "
                    "error.message.c_str());");
     gen.indent--;
     cpp_line(&gen, "}");

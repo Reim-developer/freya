@@ -131,3 +131,7 @@ header as the VM and exit with status 1. `main` returning an
 cleanups, and the 256 nested-call recursion limit applies with
 the same message. Program arguments are available through
 `std.args()`, excluding the program name.
+
+---
+
+Previous: [Benchmarks](benchmarks.md)
