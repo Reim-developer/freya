@@ -536,6 +536,15 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
     size_t i;
     FreyaValue value;
     int64_t bits;
+    /* Scalar native code has no heap locals, but a queued drop
+       finalizer can still change observable state or exit; drain
+       at the same call boundary the VM drains between the store
+       that queued it and this call. */
+    freya_vm_drain_finalizers(vm);
+    if (vm->failed || vm->exited) {
+        context->error_code = FREYA_JIT_ERROR_VM_FAILED;
+        return 0;
+    }
     if (vm->call_depth >= FREYA_MAX_CALL_DEPTH) {
         context->error_code = FREYA_JIT_ERROR_RECURSION_LIMIT;
         context->error_function = caller_index;
@@ -560,7 +569,8 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
             return 0;
         }
         result = freya_vm_pop(vm);
-        if (vm->failed) {
+        freya_vm_drain_finalizers(vm);
+        if (vm->failed || vm->exited) {
             context->error_code = FREYA_JIT_ERROR_VM_FAILED;
             freya_value_release(result);
             return 0;
@@ -586,7 +596,8 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
         }
         result = freya_vm_invoke_general(vm, (size_t)callee_index, callee->arity,
                                 NULL, (size_t)-1, NULL);
-        if (vm->failed) {
+        freya_vm_drain_finalizers(vm);
+        if (vm->failed || vm->exited) {
             context->error_code = FREYA_JIT_ERROR_VM_FAILED;
             freya_value_release(result);
             return 0;
@@ -611,7 +622,8 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
         freya_vm_push(vm, freya_value_void());
     }
     freya_vm_execute(vm, saved_frames);
-    if (vm->failed) {
+    freya_vm_drain_finalizers(vm);
+    if (vm->failed || vm->exited) {
         context->error_code = FREYA_JIT_ERROR_VM_FAILED;
         return 0;
     }

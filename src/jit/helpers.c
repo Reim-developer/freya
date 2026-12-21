@@ -14,7 +14,13 @@
  * no helper re-reads or re-dispatches bytecode.
  *
  * Ownership contract: a handler consumes its operands exactly once
- * and pushes its result (void on a recorded error). Call-like
+ * and pushes its result (void on a recorded error). Helpers are
+ * also the native code finalizer safepoints: queued generator or
+ * future drop cleanups drain before a helper observes the program
+ * and after it runs, matching the VM drain between instructions.
+ * Inline native stores and releases can queue a finalizer, so the
+ * next helper drains it before a call, method, builtin, return,
+ * yield, or await can observe state the cleanup changes. Call-like
  * handlers may leave nested VM frames on the stack when a callee
  * fails; every slot below the stack count is then still an owned
  * value exactly once, so the frame wrapper can release the whole
@@ -86,11 +92,21 @@ static FreyaSpan helper_span(FreyaVm *vm, FreyaJitFrame *frame,
         .chunk.spans[offset];
 }
 
-static int helper_finish(FreyaVm *vm, FreyaJitFrame *frame) {
+static int helper_sync(FreyaVm *vm, FreyaJitFrame *frame) {
     frame->slots = vm->stack;
     frame->capacity = vm->stack_capacity;
     frame->sp = vm->stack + vm->stack_count;
-    return vm->failed ? -1 : 0;
+    return vm->failed || vm->exited ? -1 : 0;
+}
+
+static int helper_begin(FreyaVm *vm, FreyaJitFrame *frame) {
+    freya_vm_drain_finalizers(vm);
+    return helper_sync(vm, frame);
+}
+
+static int helper_finish(FreyaVm *vm, FreyaJitFrame *frame) {
+    freya_vm_drain_finalizers(vm);
+    return helper_sync(vm, frame);
 }
 
 static uint16_t packed_u16(uint64_t packed, unsigned shift) {
@@ -107,6 +123,9 @@ int freya_jit_op_binary(FreyaJitContext *context, FreyaJitFrame *frame,
     FreyaVm *vm = helper_vm(context);
     FreyaOpcode opcode = (FreyaOpcode)packed;
     FreyaSpan span = helper_span(vm, frame, offset);
+    if (helper_begin(vm, frame) != 0) {
+        return -1;
+    }
     switch (opcode) {
     case FREYA_OPCODE_ADD_INT:
     case FREYA_OPCODE_SUB_INT:
@@ -171,6 +190,9 @@ int freya_jit_op_unary(FreyaJitContext *context, FreyaJitFrame *frame,
     uint16_t second = packed_u16(packed, 32);
     uint16_t third = packed_u16(packed, 48);
     FreyaSpan span = helper_span(vm, frame, offset);
+    if (helper_begin(vm, frame) != 0) {
+        return -1;
+    }
     switch (opcode) {
     case FREYA_OPCODE_NEG_INT:
     case FREYA_OPCODE_BIT_NOT_INT:
@@ -252,6 +274,9 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
     const FreyaChunk *chunk =
         &vm->program->functions[frame->function_index].chunk;
     FreyaSpan span = helper_span(vm, frame, offset);
+    if (helper_begin(vm, frame) != 0) {
+        return -1;
+    }
     switch (opcode) {
     case FREYA_OPCODE_BUILD_ARRAY:
         freya_vm_op_build_array(vm, first);
@@ -295,7 +320,11 @@ int freya_jit_op_call(FreyaJitContext *context, FreyaJitFrame *frame,
     uint16_t argc = packed_u16(packed, 16);
     uint16_t writeback = packed_u16(packed, 32);
     FreyaSpan span = helper_span(vm, frame, offset);
-    size_t saved_frames = vm->frame_count;
+    size_t saved_frames;
+    if (helper_begin(vm, frame) != 0) {
+        return -1;
+    }
+    saved_frames = vm->frame_count;
     if (freya_vm_enter_function(
             vm, callee, argc, NULL,
             writeback == 0xFFFFu ? (size_t)-1 : writeback, NULL, span) &&
@@ -310,9 +339,14 @@ int freya_jit_op_call_value(FreyaJitContext *context,
                             int offset) {
     FreyaVm *vm = helper_vm(context);
     FreyaSpan span = helper_span(vm, frame, offset);
-    size_t saved_frames = vm->frame_count;
+    size_t saved_frames;
+    if (helper_begin(vm, frame) != 0) {
+        return -1;
+    }
+    saved_frames = vm->frame_count;
     freya_vm_call_value(vm, packed_u16(packed, 0), span);
-    if (!vm->failed && vm->frame_count > saved_frames) {
+    if (!vm->failed && !vm->exited &&
+        vm->frame_count > saved_frames) {
         freya_vm_execute(vm, saved_frames);
     }
     return helper_finish(vm, frame);
@@ -326,6 +360,9 @@ int freya_jit_op_core_method(FreyaJitContext *context,
                              int offset) {
     FreyaVm *vm = helper_vm(context);
     FreyaSpan span = helper_span(vm, frame, offset);
+    if (helper_begin(vm, frame) != 0) {
+        return -1;
+    }
     freya_vm_call_core_method(vm, &vm->frames[vm->frame_count - 1],
                               (FreyaCoreMethod)packed_u16(packed, 0),
                               packed_u16(packed, 16),
@@ -345,6 +382,9 @@ int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
     size_t i;
     (void)packed;
     (void)offset;
+    if (helper_begin(vm, frame) != 0) {
+        return -1;
+    }
     value = freya_vm_pop(vm);
     if (frame->writeback_value != NULL && frame->locals > 0) {
         FreyaValue self_value = vm->stack[0];
@@ -380,6 +420,9 @@ int freya_jit_op_yield(FreyaJitContext *context, FreyaJitFrame *frame,
                        uint64_t packed, int offset) {
     FreyaVm *vm = helper_vm(context);
     (void)offset;
+    if (helper_begin(vm, frame) != 0) {
+        return -1;
+    }
     frame->yield_value = freya_vm_pop(vm);
     frame->resume_offset = (size_t)packed;
     frame->suspended = 1;
@@ -394,8 +437,13 @@ int freya_jit_op_yield(FreyaJitContext *context, FreyaJitFrame *frame,
 int freya_jit_op_await(FreyaJitContext *context, FreyaJitFrame *frame,
                        uint64_t packed, int offset) {
     FreyaVm *vm = helper_vm(context);
-    FreyaValue future = freya_vm_pop(vm);
-    int64_t state = future.array->items[0].int_value;
+    FreyaValue future;
+    int64_t state;
+    if (helper_begin(vm, frame) != 0) {
+        return -1;
+    }
+    future = freya_vm_pop(vm);
+    state = future.array->items[0].int_value;
     if (state == 3) {
         freya_vm_push(vm,
                       freya_value_retain(future.array->items[5]));

@@ -16,7 +16,10 @@
    and segfaulted when cleanup resurrected the iterator.
    Statement temporaries also lived until block exit in
    generated code, rooting a dropped generator (and any cycle
-   through it) past its drop point.
+   through it) past its drop point. General JIT code queued
+   the cycle finalizer but did not drain it before later
+   helpers observed the program, so resurrection was invisible
+   until shutdown on JIT platforms.
    Ordinary defer error/exit during unwinding aborted the
    generated program instead of suppressing the cleanup
    outcome. Both backends now run drop cleanups exactly once,
@@ -130,7 +133,10 @@ void test_regression_067_generator_drop_defer(void) {
        any fixed churn count; a root threshold of 1 collects
        when the cycle becomes unreachable instead. The
        generated program collects at its allocation threshold
-       during the churn. */
+       during the churn. The churn loop also makes main
+       eligible for eager general JIT compilation, so this
+       case covers finalizer draining at JIT helper safepoints
+       before len(saved) observes the resurrection. */
     {
         size_t previous = freya_gc_set_root_threshold(1);
         check_both(
