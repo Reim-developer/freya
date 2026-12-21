@@ -29,16 +29,64 @@ static int host_type_supported(Codegen *gen, FreyaIrType *type,
     case FREYA_TYPE_MAP:
     case FREYA_TYPE_STRUCT:
     case FREYA_TYPE_TUPLE:
+    case FREYA_TYPE_ENUM:
+    case FREYA_TYPE_SET:
+    case FREYA_TYPE_RANGE:
+    case FREYA_TYPE_PTR:
         return 1;
     default: {
+        /* Every data type crosses as a tree. What remains
+           names execution or a synchronized handle in one
+           backend - a closure environment, suspended
+           iteration or coroutine state, a channel or thread
+           handle, a native trampoline - so no tree the host
+           could construct or inspect denotes it in either
+           backend. The diagnostic names the type and the
+           reason, at generation time. */
+        static const struct {
+            FreyaTypeKind kind;
+            const char *reason;
+        } reasons[] = {
+            {FREYA_TYPE_FUNCTION,
+             "function values name code and a captured "
+             "environment in one backend"},
+            {FREYA_TYPE_DYN,
+             "dyn values name a backend object layout"},
+            {FREYA_TYPE_ITERATOR,
+             "iterator values name suspended iteration state"},
+            {FREYA_TYPE_FUTURE,
+             "future values name suspended execution"},
+            {FREYA_TYPE_TASK,
+             "task values name suspended execution"},
+            {FREYA_TYPE_CHANNEL,
+             "channel values are synchronized handles shared "
+             "with other threads"},
+            {FREYA_TYPE_JOIN_HANDLE,
+             "join handles name a running thread"},
+            {FREYA_TYPE_CALLBACK,
+             "callback values name a native trampoline"},
+            {FREYA_TYPE_CELL,
+             "cell values name a shared mutable location"},
+        };
         char name[256];
+        const char *reason =
+            "the type has no embedding tree form";
+        size_t i;
         freya_ir_type_name(type, name, sizeof name);
+        for (i = 0; i < sizeof reasons / sizeof reasons[0];
+             i++) {
+            if (reasons[i].kind == type->kind) {
+                reason = reasons[i].reason;
+                break;
+            }
+        }
         cpp_error(gen, span,
                   "C++ code generation does not support the "
-                  "host function type '%s': host values cross "
-                  "as void, int, float, bool, string, array, "
-                  "map, struct, or tuple trees",
-                  name);
+                  "host function type '%s': %s, so it cannot "
+                  "cross the embedding boundary as a value "
+                  "tree; pass data, or register a host "
+                  "function and call it from Freya",
+                  name, reason);
         return 0;
     }
     }
@@ -73,6 +121,36 @@ void cpp_demand_host(Codegen *gen, FreyaIrType *type,
                             span);
         }
         break;
+    case FREYA_TYPE_SET:
+        if (type->type_args.count == 1) {
+            cpp_demand_host(gen,
+                            *(FreyaIrType **)freya_vec_get(
+                                &type->type_args, 0),
+                            span);
+        }
+        break;
+    case FREYA_TYPE_ENUM: {
+        int index = cpp_find_enum_type(gen, type);
+        FreyaIrEnumDecl *decl;
+        if (index < 0) {
+            cpp_error(gen, span,
+                      "C++ code generation cannot find the "
+                      "host enum type '%s'",
+                      type->struct_name);
+            return;
+        }
+        decl = cpp_enum_at(gen, index);
+        for (i = 0; i < decl->variants.count; i++) {
+            FreyaIrEnumVariant *variant =
+                (FreyaIrEnumVariant *)freya_vec_get(
+                    &decl->variants, i);
+            if (variant->payload != NULL &&
+                variant->payload->kind != FREYA_TYPE_VOID) {
+                cpp_demand_host(gen, variant->payload, span);
+            }
+        }
+        break;
+    }
     case FREYA_TYPE_STRUCT: {
         int index = cpp_find_struct_type(gen, type);
         FreyaIrStructDecl *decl;
@@ -154,11 +232,20 @@ void cpp_emit_host_slots(Codegen *gen) {
     cpp_block_end(gen);
 }
 
+/* The to-tree value parameter: by const reference, except
+   ptr, where const void*& would not bind a void* argument. */
+static const char *host_value_param(Codegen *gen,
+                                    FreyaIrType *type) {
+    if (type->kind == FREYA_TYPE_PTR) return "void* value";
+    return cpp_format(gen, "const %s& value",
+                      cpp_storage_type(gen, type));
+}
+
 void cpp_emit_host_converter_declarations(Codegen *gen) {
     size_t n;
     for (n = 0; n < gen->host_types.count; n++) {
         FreyaIrType *type = gen->host_types.items[n];
-        cpp_expr_stmtf(gen, "FreyaCppHostValue host_to_tree_%zu(const %s& value, int depth, frt::Span span)", n, cpp_storage_type(gen, type));
+        cpp_expr_stmtf(gen, "FreyaCppHostValue host_to_tree_%zu(%s, int depth, frt::Span span)", n, host_value_param(gen, type));
         cpp_expr_stmtf(gen, "%s host_from_tree_%zu(const FreyaCppHostValue& tree, int depth, frt::Span span)", cpp_storage_type(gen, type), n);
     }
 }
@@ -288,6 +375,79 @@ static void emit_to_tree(Codegen *gen, FreyaIrType *type) {
         cpp_return(gen, "out");
         break;
     }
+    case FREYA_TYPE_ENUM: {
+        int index = cpp_find_enum_type(gen, type);
+        FreyaIrEnumDecl *decl = cpp_enum_at(gen, index);
+        cpp_block_begin(gen, "switch (value.tag) {");
+        for (i = 0; i < decl->variants.count; i++) {
+            FreyaIrEnumVariant *variant =
+                (FreyaIrEnumVariant *)freya_vec_get(
+                    &decl->variants, i);
+            cpp_line(gen, "case %zu:", i);
+            gen->indent++;
+            if (variant->payload == NULL ||
+                variant->payload->kind == FREYA_TYPE_VOID) {
+                cpp_return(gen,
+                           cpp_format(
+                               gen,
+                               "frt::host_enum(%s, %s)",
+                               cpp_escape_string(
+                                   gen, decl->name,
+                                   strlen(decl->name)),
+                               cpp_escape_string(
+                                   gen, variant->name,
+                                   strlen(variant->name))));
+            } else {
+                cpp_return(
+                    gen,
+                    cpp_format(
+                        gen,
+                        "frt::host_enum_payload(%s, %s, "
+                        "host_to_tree_%d(std::get<%zu>("
+                        "value.payload), depth + 1, span))",
+                        cpp_escape_string(gen, decl->name,
+                                          strlen(decl->name)),
+                        cpp_escape_string(
+                            gen, variant->name,
+                            strlen(variant->name)),
+                        host_index(gen, variant->payload), i));
+            }
+            gen->indent--;
+        }
+        cpp_line(gen, "default:");
+        gen->indent++;
+        cpp_expr_stmt(gen, "frt::host_kind_mismatch(span)");
+        gen->indent--;
+        cpp_block_end(gen);
+        break;
+    }
+    case FREYA_TYPE_SET: {
+        FreyaIrType *elem = *(FreyaIrType **)freya_vec_get(
+            &type->type_args, 0);
+        cpp_decl(gen, "FreyaCppHostValue", "out",
+                 "frt::host_items(FREYA_CPP_HOST_SET, "
+                 "value.impl->entries.size())");
+        cpp_block_begin(
+            gen,
+            "for (std::size_t i = 0; "
+            "i < value.impl->entries.size(); i++) {");
+        cpp_assign(gen, "out.items[i]",
+                   cpp_format(gen,
+                              "host_to_tree_%d("
+                              "value.impl->entries[i], "
+                              "depth + 1, span)",
+                              host_index(gen, elem)));
+        cpp_block_end(gen);
+        cpp_return(gen, "out");
+        break;
+    }
+    case FREYA_TYPE_RANGE:
+        cpp_return(gen, "frt::host_range(value.start, "
+                        "value.end, value.inclusive)");
+        break;
+    case FREYA_TYPE_PTR:
+        cpp_return(gen, "frt::host_ptr(value)");
+        break;
     default:
         cpp_return(gen, "frt::host_value(FREYA_CPP_HOST_VOID)");
         break;
@@ -440,6 +600,116 @@ static void emit_from_tree(Codegen *gen, FreyaIrType *type) {
         cpp_return(gen, "out");
         break;
     }
+    case FREYA_TYPE_ENUM: {
+        int index = cpp_find_enum_type(gen, type);
+        FreyaIrEnumDecl *decl = cpp_enum_at(gen, index);
+        CppBuf names;
+        emit_kind_check(gen, "FREYA_CPP_HOST_ENUM");
+        cpp_block_begin(
+            gen, "if (tree.string_value == nullptr) {");
+        cpp_expr_stmt(gen, "frt::host_kind_mismatch(span)");
+        cpp_block_end(gen);
+        cpp_buf_init(&names);
+        for (i = 0; i < decl->variants.count; i++) {
+            FreyaIrEnumVariant *variant =
+                (FreyaIrEnumVariant *)freya_vec_get(
+                    &decl->variants, i);
+            if (i > 0) cpp_buf_puts(&names, ", ");
+            cpp_buf_puts(&names,
+                         cpp_escape_string(
+                             gen, variant->name,
+                             strlen(variant->name)));
+        }
+        cpp_line(gen, "static const char* const names[] = {%s};",
+                 names.data);
+        cpp_buf_free(&names);
+        cpp_decl(gen, "std::size_t", "tag",
+                 cpp_format(gen, "%zu", decl->variants.count));
+        cpp_block_begin(
+            gen,
+            "for (std::size_t i = 0; i < %zu; i++) {",
+            decl->variants.count);
+        cpp_block_begin(
+            gen,
+            "if (std::strcmp(tree.string_value, names[i]) "
+            "== 0) {");
+        cpp_assign(gen, "tag", "i");
+        cpp_break_stmt(gen);
+        cpp_block_end(gen);
+        cpp_block_end(gen);
+        cpp_block_begin(gen, "switch (tag) {");
+        for (i = 0; i < decl->variants.count; i++) {
+            FreyaIrEnumVariant *variant =
+                (FreyaIrEnumVariant *)freya_vec_get(
+                    &decl->variants, i);
+            int has_payload = variant->payload != NULL &&
+                              variant->payload->kind !=
+                                  FREYA_TYPE_VOID;
+            cpp_line(gen, "case %zu: {", i);
+            gen->indent++;
+            cpp_block_begin(gen, "if (tree.count != %d) {",
+                            has_payload ? 1 : 0);
+            cpp_expr_stmt(gen, "frt::host_kind_mismatch(span)");
+            cpp_block_end(gen);
+            if (has_payload) {
+                cpp_return(
+                    gen,
+                    cpp_enum_make(
+                        gen, type, i,
+                        cpp_format(
+                            gen,
+                            "host_from_tree_%d(tree.items[0], "
+                            "depth + 1, span)",
+                            host_index(gen,
+                                       variant->payload))));
+            } else {
+                cpp_return(gen, cpp_enum_make(gen, type, i, NULL));
+            }
+            gen->indent--;
+            cpp_line(gen, "}");
+        }
+        cpp_line(gen, "default:");
+        gen->indent++;
+        cpp_expr_stmt(gen, "frt::host_kind_mismatch(span)");
+        gen->indent--;
+        cpp_block_end(gen);
+        break;
+    }
+    case FREYA_TYPE_SET: {
+        FreyaIrType *elem = *(FreyaIrType **)freya_vec_get(
+            &type->type_args, 0);
+        emit_kind_check(gen, "FREYA_CPP_HOST_SET");
+        cpp_decl(gen, cpp_type(gen, type), "out", NULL);
+        cpp_block_begin(
+            gen, "for (std::size_t i = 0; i < tree.count; i++) {");
+        cpp_expr_stmt(
+            gen, cpp_format(gen,
+                            "out.add(host_from_tree_%d("
+                            "tree.items[i], depth + 1, span))",
+                            host_index(gen, elem)));
+        cpp_block_end(gen);
+        cpp_return(gen, "out");
+        break;
+    }
+    case FREYA_TYPE_RANGE:
+        emit_kind_check(gen, "FREYA_CPP_HOST_RANGE");
+        cpp_block_begin(
+            gen,
+            "if (tree.count != 1 || tree.items == nullptr || "
+            "tree.items[0].kind != FREYA_CPP_HOST_INT) {");
+        cpp_expr_stmt(gen, "frt::host_kind_mismatch(span)");
+        cpp_block_end(gen);
+        cpp_return(gen,
+                   "frt::Range{tree.int_value, "
+                   "tree.items[0].int_value, "
+                   "tree.bool_value != 0}");
+        break;
+    case FREYA_TYPE_PTR:
+        emit_kind_check(gen, "FREYA_CPP_HOST_PTR");
+        cpp_return(gen,
+                   "reinterpret_cast<void*>(static_cast<"
+                   "std::uintptr_t>(tree.int_value))");
+        break;
     default:
         cpp_return(gen, cpp_format(gen, "%s{}",
                                    cpp_storage_type(gen, type)));
@@ -456,9 +726,9 @@ void cpp_emit_host_converter_definitions(Codegen *gen) {
         cpp_block_begin(
             gen,
             "FreyaCppHostValue host_to_tree_%zu("
-            "const %s& value, int depth, frt::Span span) { "
+            "%s, int depth, frt::Span span) { "
             "// %s",
-            n, cpp_storage_type(gen, type), name);
+            n, host_value_param(gen, type), name);
         emit_to_tree(gen, type);
         cpp_block_end(gen);
         cpp_block_begin(

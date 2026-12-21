@@ -23,7 +23,8 @@
 //
 // Values cross as trees with the same layout and kind
 // numbering as FreyaEmbedValue in Freya.h: void, int, float,
-// bool, string, array, map, struct, and tuple. Arguments are
+// bool, string, array, map, struct, tuple, enum (including
+// Option and Result), set, range, and ptr. Arguments are
 // borrowed for the call; the callback transfers ownership of
 // its result tree to the generated program, which frees it
 // with the same rules as freya_embed_value_free. Returning
@@ -48,7 +49,11 @@ enum FreyaCppHostKind {
     FREYA_CPP_HOST_ARRAY,
     FREYA_CPP_HOST_MAP,
     FREYA_CPP_HOST_STRUCT,
-    FREYA_CPP_HOST_TUPLE
+    FREYA_CPP_HOST_TUPLE,
+    FREYA_CPP_HOST_ENUM,
+    FREYA_CPP_HOST_SET,
+    FREYA_CPP_HOST_RANGE,
+    FREYA_CPP_HOST_PTR
 };
 
 struct FreyaCppHostValue {
@@ -187,6 +192,46 @@ inline FreyaCppHostValue host_struct(const char* type_name,
             value.field_names[i] = nullptr;
         }
     }
+    return value;
+}
+
+inline FreyaCppHostValue host_enum(const char* type_name,
+                                   const char* variant_name) {
+    FreyaCppHostValue value = host_value(FREYA_CPP_HOST_ENUM);
+    value.type_name = host_duplicate(type_name);
+    value.string_value = host_duplicate(variant_name);
+    return value;
+}
+
+// Takes ownership of the payload tree.
+inline FreyaCppHostValue host_enum_payload(
+    const char* type_name, const char* variant_name,
+    FreyaCppHostValue payload) {
+    FreyaCppHostValue value = host_enum(type_name, variant_name);
+    value.count = 1;
+    value.items = static_cast<FreyaCppHostValue*>(
+        host_alloc(sizeof(FreyaCppHostValue)));
+    value.items[0] = payload;
+    return value;
+}
+
+inline FreyaCppHostValue host_range(std::int64_t start,
+                                    std::int64_t end,
+                                    bool inclusive) {
+    FreyaCppHostValue value = host_value(FREYA_CPP_HOST_RANGE);
+    value.int_value = start;
+    value.bool_value = inclusive ? 1 : 0;
+    value.count = 1;
+    value.items = static_cast<FreyaCppHostValue*>(
+        host_alloc(sizeof(FreyaCppHostValue)));
+    value.items[0] = host_int(end);
+    return value;
+}
+
+inline FreyaCppHostValue host_ptr(const void* pointer) {
+    FreyaCppHostValue value = host_value(FREYA_CPP_HOST_PTR);
+    value.int_value = static_cast<std::int64_t>(
+        reinterpret_cast<std::uintptr_t>(pointer));
     return value;
 }
 

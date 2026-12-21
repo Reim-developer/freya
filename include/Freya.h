@@ -28,7 +28,8 @@
  * independent.
  *
  * Values crossing the boundary are trees: void, int, float,
- * bool, string, array, map, struct, and tuple. Constructors
+ * bool, string, array, map, struct, tuple, enum (including
+ * Option and Result), set, range, and ptr. Constructors
  * allocate an owned tree; release it with
  * freya_embed_value_free. Arguments are borrowed for the
  * call, so the caller frees its own tree afterwards. Results
@@ -102,7 +103,18 @@ typedef enum {
     FREYA_EMBED_ARRAY,
     FREYA_EMBED_MAP,
     FREYA_EMBED_STRUCT,
-    FREYA_EMBED_TUPLE
+    FREYA_EMBED_TUPLE,
+    /* type_name is the enum type, string_value the variant
+       name, and items holds the one payload value, or count
+       is 0 for a variant without a payload. */
+    FREYA_EMBED_ENUM,
+    /* items holds the elements, in insertion order. */
+    FREYA_EMBED_SET,
+    /* int_value is the start, items[0] is an int end, count
+       is 1, and bool_value is the inclusive flag. */
+    FREYA_EMBED_RANGE,
+    /* int_value holds the address bits. */
+    FREYA_EMBED_PTR
 } FreyaEmbedKind;
 
 typedef struct FreyaEmbedValue FreyaEmbedValue;
@@ -117,7 +129,7 @@ struct FreyaEmbedValue {
                                  fields, map values */
     FreyaEmbedValue *keys;    /* map keys, parallel to items */
     const char **field_names; /* struct field names */
-    const char *type_name;    /* struct type name */
+    const char *type_name;    /* struct or enum type name */
     size_t count;
 };
 
@@ -221,6 +233,56 @@ static inline FreyaEmbedValue freya_embed_struct(
     return value;
 }
 
+/* An enum value: payload is transferred into the tree, or
+   NULL for a variant without a payload. The type and variant
+   names are copied. */
+static inline FreyaEmbedValue freya_embed_enum(
+    const char *type_name, const char *variant_name,
+    FreyaEmbedValue *payload) {
+    FreyaEmbedValue value = freya_embed_void();
+    value.kind = FREYA_EMBED_ENUM;
+    value.type_name = freya_embed_duplicate(type_name);
+    value.string_value = freya_embed_duplicate(variant_name);
+    if (payload != NULL) {
+        value.items = (FreyaEmbedValue *)malloc(
+            sizeof *value.items);
+        if (value.items != NULL) {
+            value.items[0] = *payload;
+            value.count = 1;
+        }
+    }
+    return value;
+}
+
+static inline FreyaEmbedValue freya_embed_set(
+    FreyaEmbedValue *items, size_t count) {
+    FreyaEmbedValue value = freya_embed_array(items, count);
+    value.kind = FREYA_EMBED_SET;
+    return value;
+}
+
+static inline FreyaEmbedValue freya_embed_range(
+    int64_t start, int64_t end, int inclusive) {
+    FreyaEmbedValue value = freya_embed_void();
+    value.kind = FREYA_EMBED_RANGE;
+    value.int_value = start;
+    value.bool_value = inclusive != 0;
+    value.items =
+        (FreyaEmbedValue *)malloc(sizeof *value.items);
+    if (value.items != NULL) {
+        value.items[0] = freya_embed_int(end);
+        value.count = 1;
+    }
+    return value;
+}
+
+static inline FreyaEmbedValue freya_embed_ptr(void *pointer) {
+    FreyaEmbedValue value = freya_embed_void();
+    value.kind = FREYA_EMBED_PTR;
+    value.int_value = (int64_t)(uintptr_t)pointer;
+    return value;
+}
+
 /* Releases an owned value tree. Safe on a void value and on
    a tree whose children were transferred away only when the
    caller first detached them. */
@@ -311,8 +373,9 @@ FREYA_API FreyaEmbedStatus freya_embed_register_native_typed(
    beside it. Values cross as trees with the FreyaEmbedValue
    layout; the generated file names the exact types. A
    reachable native whose signature cannot cross as a tree
-   (void, int, float, bool, string, array, map, struct, or
-   tuple) is an error here, not in the generated program.
+   (void, int, float, bool, string, array, map, struct,
+   tuple, enum, set, range, or ptr) is an error here, not
+   in the generated program.
    On success *cpp_out owns a malloc string the caller
    frees with free. Register natives before generating,
    exactly as before loading. The loaded program, if any,

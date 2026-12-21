@@ -188,14 +188,53 @@ FreyaEmbedStatus freya_embed_register_native(
    owned tree from a Freya value. Depth is bounded so a
    cyclic host tree is an error, not a stack overflow. */
 static const FreyaIrStructDecl *find_struct_decl(
-    const FreyaCompiledProgram *compiled, const char *name) {
+    const FreyaCompiledProgram *compiled,
+    const FreyaIrType *type) {
     size_t i;
-    if (compiled == NULL || name == NULL) {
+    char mangled[512];
+    if (compiled == NULL || type == NULL ||
+        type->struct_name == NULL) {
         return NULL;
     }
     for (i = 0; i < compiled->struct_count; i++) {
-        if (strcmp(compiled->structs[i]->name, name) == 0) {
+        if (strcmp(compiled->structs[i]->name,
+                   type->struct_name) == 0) {
             return compiled->structs[i];
+        }
+    }
+    /* A substituted generic type may carry the bare
+       declaration name with concrete type arguments where the
+       monomorphized declaration is named Box<int>. */
+    if (type->type_args.count == 0) return NULL;
+    freya_ir_type_mangled_name(type, mangled, sizeof mangled);
+    for (i = 0; i < compiled->struct_count; i++) {
+        if (strcmp(compiled->structs[i]->name, mangled) == 0) {
+            return compiled->structs[i];
+        }
+    }
+    return NULL;
+}
+
+static const FreyaIrEnumDecl *find_enum_decl(
+    const FreyaCompiledProgram *compiled,
+    const FreyaIrType *type) {
+    size_t i;
+    char mangled[512];
+    if (compiled == NULL || type == NULL ||
+        type->struct_name == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < compiled->enum_count; i++) {
+        if (strcmp(compiled->enums[i]->name,
+                   type->struct_name) == 0) {
+            return compiled->enums[i];
+        }
+    }
+    if (type->type_args.count == 0) return NULL;
+    freya_ir_type_mangled_name(type, mangled, sizeof mangled);
+    for (i = 0; i < compiled->enum_count; i++) {
+        if (strcmp(compiled->enums[i]->name, mangled) == 0) {
+            return compiled->enums[i];
         }
     }
     return NULL;
@@ -265,11 +304,11 @@ static int embed_to_value(FreyaEmbedVm *vm,
     case FREYA_TYPE_TUPLE: {
         FreyaValue tuple;
         if (embed->kind != FREYA_EMBED_TUPLE ||
-            embed->count != type->type_args.count) break;
+            embed->count != type->params.count) break;
         tuple = freya_value_tuple(embed->count);
         for (i = 0; i < embed->count; i++) {
             const FreyaIrType *elem =
-                *(FreyaIrType *const *)freya_vec_get(&type->type_args,
+                *(FreyaIrType *const *)freya_vec_get(&type->params,
                                                    i);
             if (!embed_to_value(vm, &embed->items[i], elem,
                                 depth + 1, &tuple.tuple_fields[i])) {
@@ -312,7 +351,7 @@ static int embed_to_value(FreyaEmbedVm *vm,
     }
     case FREYA_TYPE_STRUCT: {
         const FreyaIrStructDecl *decl =
-            find_struct_decl(vm->compiled, type->struct_name);
+            find_struct_decl(vm->compiled, type);
         FreyaValue value;
         if (embed->kind != FREYA_EMBED_STRUCT || decl == NULL ||
             embed->count != decl->fields.count) break;
@@ -349,6 +388,80 @@ static int embed_to_value(FreyaEmbedVm *vm,
         *out = value;
         return 1;
     }
+    case FREYA_TYPE_ENUM: {
+        const FreyaIrEnumDecl *decl =
+            find_enum_decl(vm->compiled, type);
+        size_t variant;
+        if (embed->kind != FREYA_EMBED_ENUM || decl == NULL ||
+            embed->string_value == NULL) {
+            break;
+        }
+        for (variant = 0; variant < decl->variants.count;
+             variant++) {
+            const FreyaIrEnumVariant *entry =
+                (const FreyaIrEnumVariant *)freya_vec_get(
+                    &decl->variants, variant);
+            FreyaValue payload;
+            if (strcmp(entry->name, embed->string_value) != 0) {
+                continue;
+            }
+            if (entry->payload == NULL ||
+                entry->payload->kind == FREYA_TYPE_VOID) {
+                if (embed->count != 0) break;
+                *out = freya_value_enum(decl, variant,
+                                        freya_value_void());
+                return 1;
+            }
+            if (embed->count != 1 || embed->items == NULL) {
+                break;
+            }
+            if (!embed_to_value(vm, &embed->items[0],
+                                entry->payload, depth + 1,
+                                &payload)) {
+                return 0;
+            }
+            *out = freya_value_enum(decl, variant, payload);
+            return 1;
+        }
+        break;
+    }
+    case FREYA_TYPE_SET: {
+        FreyaValue set;
+        const FreyaIrType *elem_type;
+        if (embed->kind != FREYA_EMBED_SET ||
+            type->type_args.count != 1) {
+            break;
+        }
+        elem_type = *(FreyaIrType *const *)freya_vec_get(
+            &type->type_args, 0);
+        set = freya_vm_set_new();
+        for (i = 0; i < embed->count; i++) {
+            FreyaValue element;
+            if (!embed_to_value(vm, &embed->items[i], elem_type,
+                                depth + 1, &element)) {
+                freya_value_release(set);
+                return 0;
+            }
+            freya_vm_set_insert_owned(&set, element);
+        }
+        *out = set;
+        return 1;
+    }
+    case FREYA_TYPE_RANGE:
+        if (embed->kind != FREYA_EMBED_RANGE ||
+            embed->count != 1 || embed->items == NULL ||
+            embed->items[0].kind != FREYA_EMBED_INT) {
+            break;
+        }
+        *out = freya_value_range(embed->int_value,
+                                 embed->items[0].int_value,
+                                 embed->bool_value != 0);
+        return 1;
+    case FREYA_TYPE_PTR:
+        if (embed->kind != FREYA_EMBED_PTR) break;
+        *out = freya_value_ptr(
+            (void *)(uintptr_t)embed->int_value);
+        return 1;
     default:
         break;
     }
@@ -480,6 +593,55 @@ static int value_to_embed(FreyaEmbedVm *vm, FreyaValue value,
         free((void *)names);
         return 1;
     }
+    case FREYA_TYPE_ENUM: {
+        const FreyaIrEnumDecl *decl = value.enum_decl;
+        const FreyaIrEnumVariant *variant =
+            (const FreyaIrEnumVariant *)freya_vec_get(
+                &decl->variants, value.enum_variant);
+        FreyaEmbedValue payload = freya_embed_void();
+        if (variant->payload != NULL &&
+            variant->payload->kind != FREYA_TYPE_VOID) {
+            if (!value_to_embed(vm, *value.enum_payload,
+                                depth + 1, &payload)) {
+                return 0;
+            }
+            *out = freya_embed_enum(decl->name, variant->name,
+                                    &payload);
+        } else {
+            *out = freya_embed_enum(decl->name, variant->name,
+                                    NULL);
+        }
+        return 1;
+    }
+    case FREYA_TYPE_SET: {
+        size_t count = freya_vm_map_count(&value);
+        const FreyaValue *entries = freya_vm_map_entries(&value);
+        FreyaEmbedValue *items = NULL;
+        if (count > 0) {
+            items = (FreyaEmbedValue *)calloc(count,
+                                              sizeof *items);
+            if (items == NULL) exit(1);
+        }
+        for (i = 0; i < count; i++) {
+            if (!value_to_embed(vm, entries[i], depth + 1,
+                                &items[i])) {
+                FreyaEmbedValue tree =
+                    freya_embed_set(items, count);
+                freya_embed_value_free(&tree);
+                return 0;
+            }
+        }
+        *out = freya_embed_set(items, count);
+        return 1;
+    }
+    case FREYA_TYPE_RANGE:
+        *out = freya_embed_range(value.range_start,
+                                 value.range_end,
+                                 value.range_inclusive);
+        return 1;
+    case FREYA_TYPE_PTR:
+        *out = freya_embed_ptr(freya_value_as_ptr(value));
+        return 1;
     default:
         set_error(vm, "result kind has no embed value tree "
                       "form");

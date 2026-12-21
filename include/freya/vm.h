@@ -314,6 +314,8 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out);
    Insert takes ownership of key and value. Entries are
    key/value pairs in insertion order. */
 FreyaValue freya_vm_map_new(void);
+FreyaValue freya_vm_set_new(void);
+void freya_vm_set_insert_owned(FreyaValue *set, FreyaValue element);
 void freya_vm_map_insert_owned(FreyaValue *map, FreyaValue key,
                                FreyaValue value);
 size_t freya_vm_map_count(const FreyaValue *map);
