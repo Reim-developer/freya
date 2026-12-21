@@ -255,7 +255,13 @@ static void emit_add_const(Gen *gen, int reg, int64_t bits,
 }
 
 /* CONST k; int binary-op or comparison. ip points at the
-   operation, whose unfused emission follows in the loop. */
+   operation, whose unfused emission follows in the loop. The
+   fused sequence never materializes the constant as an operand
+   slot, so its error stub reports the depth at the CONST: that
+   is the exact owned top the wrapper releases, and claiming
+   one more slot would release uninitialized or stale buffer
+   contents. The local-update fusion below follows the same
+   rule at its LOAD_LOCAL. */
 static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
                             size_t ip, const uint8_t *is_target,
                             size_t locals, long depth,
@@ -325,7 +331,7 @@ static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
         emit_add_const(gen, 9, bits,
                        opcode == FREYA_OPCODE_SUB_INT);
         emit_cond_error(gen, FREYA_A64_VS, FREYA_JIT_ERROR_OVERFLOW,
-                        ip, locals, depth + 1);
+                        ip, locals, depth);
         freya_a64_stur(gen, 9, TOP, -24);
         freya_a64_b_to(gen, ip + 1);
     } else if (opcode == FREYA_OPCODE_MUL_INT) {
@@ -334,7 +340,7 @@ static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
         freya_a64_alu_reg(gen, FREYA_A64_SMULH, 11, 9, 10);
         freya_a64_cmp_asr(gen, 11, 12, 63);
         emit_cond_error(gen, FREYA_A64_NE, FREYA_JIT_ERROR_OVERFLOW,
-                        ip, locals, depth + 1);
+                        ip, locals, depth);
         freya_a64_stur(gen, 12, TOP, -24);
         freya_a64_b_to(gen, ip + 1);
     } else if (opcode == FREYA_OPCODE_BIT_AND_INT ||
@@ -414,7 +420,7 @@ static int try_local_update(Gen *gen, const FreyaChunk *chunk,
     freya_a64_ldr(gen, 11, 9, 8);                  /* payload */
     emit_add_const(gen, 11, bits, opcode == FREYA_OPCODE_SUB_INT);
     emit_cond_error(gen, FREYA_A64_VS, FREYA_JIT_ERROR_OVERFLOW,
-                    ip + 3, locals, depth + 1);
+                    ip + 3, locals, depth);
     freya_a64_str(gen, 11, 9, 8);
     freya_a64_b_to(gen, ip + 7);                   /* after store */
     freya_a64_patch_here(gen, normal);

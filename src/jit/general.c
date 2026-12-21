@@ -233,7 +233,12 @@ static void emit_binary_result(Gen *gen, FreyaTypeKind kind) {
    unfused instruction emission when the check fails, so sized
    numerics and every other kind keep the shared helper semantics
    and diagnostics. Fused paths jump over the consumed
-   instructions; none of them may be a jump target. */
+   instructions; none of them may be a jump target. A fused
+   sequence never materializes the constant (or the loaded
+   local) as an operand slot, so its error stub reports the
+   depth at the first fused instruction: that is the exact
+   owned top the wrapper releases, and claiming one more slot
+   would release uninitialized or stale buffer contents. */
 static int next_is(const FreyaChunk *chunk, size_t ip,
                    const uint8_t *is_target, FreyaOpcode opcode) {
     return ip < chunk->count && !is_target[ip] &&
@@ -324,7 +329,7 @@ static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
         if (opcode == FREYA_OPCODE_ADD_INT ||
             opcode == FREYA_OPCODE_SUB_INT) {
             emit_cond_error(gen, 0x80, FREYA_JIT_ERROR_OVERFLOW, ip,
-                            locals, depth + 1);
+                            locals, depth);
         }
         EMIT(gen, 0xe9);
         freya_jit_emit_jump_to(gen, ip + 1);
@@ -333,7 +338,7 @@ static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
         EMIT(gen, 0x48, 0x69, 0xc0);               /* imul rax, rax, imm32 */
         freya_emit_u32(&gen->code, (uint32_t)bits);
         emit_cond_error(gen, 0x80, FREYA_JIT_ERROR_OVERFLOW, ip,
-                        locals, depth + 1);
+                        locals, depth);
         EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xe8);
         EMIT(gen, 0xe9);
         freya_jit_emit_jump_to(gen, ip + 1);
@@ -405,7 +410,7 @@ static int try_local_update(Gen *gen, const FreyaChunk *chunk,
          opcode == FREYA_OPCODE_ADD_INT ? 0x41 : 0x69, 0x08);
     freya_emit_u32(&gen->code, (uint32_t)bits);    /* op [rcx+8], imm32 */
     emit_cond_error(gen, 0x80, FREYA_JIT_ERROR_OVERFLOW, ip + 3,
-                    locals, depth + 1);
+                    locals, depth);
     EMIT(gen, 0xe9);                               /* jmp after store */
     freya_jit_emit_jump_to(gen, ip + 7);
     patch_here(gen, normal);
