@@ -9,16 +9,81 @@
      combination Windows refuses to install. The release
      workflow passes -arch x64 or -arch arm64 per build
      slug; the guard below makes a bare build fail loudly
-     instead of silently producing that package again. -->
+     instead of silently producing that package again.
+
+     Build (WiX and the UI extension pinned to 5.0.2):
+
+       dotnet tool install (global) wix, version 5.0.2
+       wix extension add -g WixToolset.UI.wixext/5.0.2
+       wix build packaging/windows/freya.wxs -arch x64 ^
+         -ext WixToolset.UI.wixext ^
+         -d Version=<version> -d DistRoot=<dist root> ^
+         -o freya-windows-x86_64.msi
+
+     Dual-scope (single-package) authoring: the package
+     defaults to a per-user install (ALLUSERS=2 and
+     MSIINSTALLPERUSER=1) under
+     %LOCALAPPDATA%\Programs\Freya, because Windows
+     Installer redirects ProgramFiles64Folder into the
+     user profile for a per-user install. Choosing
+     "all users" in the wizard, or ALLUSERS=1 on the
+     msiexec command line, installs under
+     %ProgramFiles%\Freya instead. INSTALLFOLDER on the
+     command line overrides the folder in either scope.
+     FREYA_ADDTOPATH=1 (the default) adds the install
+     folder to PATH: the user PATH for a per-user
+     install, the system PATH for an all-users install.
+     FREYA_ADDTOPATH=0 leaves PATH unchanged. The PATH
+     entry is removed on uninstall.
+
+     Interactive flow (WixUI_InstallDir dialog set from
+     WixToolset.UI.wixext, with the stock scope dialog
+     inserted and one custom options dialog for PATH):
+     Welcome, License, Installation Scope, Destination
+     Folder (full path, editable, with Browse), Options
+     (PATH checkbox), Ready, Progress, Finish. The
+     finish, failure, and cancel dialogs wait for the
+     user; nothing closes on its own. Silent installs
+     (/qn) skip the wizard and use the properties above. -->
 <?if $(sys.BUILDARCH) = "x86"?>
 <?error Build with -arch x64 or -arch arm64: the payload is not x86.?>
 <?endif?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="Freya" Manufacturer="Scheherazade"
-           Version="$(var.Version)" Scope="perMachine"
+           Version="$(var.Version)" Scope="perUserOrMachine"
            UpgradeCode="243AF4DA-0476-584C-BB93-1B0C8A914EDC">
     <MajorUpgrade DowngradeErrorMessage="A newer Freya is installed." />
     <MediaTemplate EmbedCab="yes" />
+
+    <!-- Public install properties. FREYA_ADDTOPATH defaults
+         to 1, preserving the PATH behavior of the previous
+         per-machine-only package. -->
+    <Property Id="FREYA_ADDTOPATH" Value="1" Secure="yes" />
+    <!-- Default radio selection on the scope dialog. -->
+    <Property Id="WixAppFolder" Value="WixPerUserFolder" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
+              Value="Freya was installed successfully. Open a new terminal and run: freya --version" />
+
+    <!-- The stock InstallScopeDlg reads these WiX variables
+         and this font style; WixUI_Advanced defines them,
+         WixUI_InstallDir does not. -->
+    <WixVariable Id="WixUISupportPerUser" Value="1" />
+    <WixVariable Id="WixUISupportPerMachine" Value="1" />
+    <WixVariable Id="WixUILicenseRtf"
+                 Value="packaging\windows\LICENSE.rtf" />
+
+    <!-- Remember whether INSTALLFOLDER was preset on the
+         command line, before costing resolves the default
+         folder, so the scope dialog does not overwrite a
+         folder the user asked for explicitly. Likewise,
+         preselect the all-users radio when ALLUSERS=1 was
+         preset. -->
+    <SetProperty Id="FreyaInstallFolderPreset" Value="1"
+                 After="AppSearch" Sequence="ui" Condition="INSTALLFOLDER &lt;&gt; &quot;&quot;" />
+    <SetProperty Id="WixAppFolder" Value="WixPerMachineFolder"
+                 After="AppSearch" Sequence="ui" Condition="ALLUSERS = 1" />
+
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Freya">
         <Component Id="FreyaExe" Guid="*">
@@ -27,10 +92,33 @@
         <Component Id="FreyaHeader" Guid="*">
           <File Source="$(var.DistRoot)\include\Freya.h" />
         </Component>
-        <Component Id="PathEnvironment" Guid="6678F5D1-DB79-435A-8B98-4FEF1120ECC5">
-          <Environment Id="PathEnvironment" Name="PATH"
+        <!-- PATH entry, one component per scope so the
+             entry lands in the matching PATH and is
+             removed with the matching uninstall. The
+             HKMU registry value is the key path: it
+             resolves to HKCU for a per-user install and
+             HKLM for an all-users install. The all-users
+             component keeps the GUID of the previous
+             package's PATH component. -->
+        <Component Id="PathEnvironmentMachine"
+                   Guid="6678F5D1-DB79-435A-8B98-4FEF1120ECC5"
+                   Condition="ALLUSERS = 1 AND FREYA_ADDTOPATH = 1">
+          <Environment Id="PathEnvironmentMachine" Name="PATH"
                        Value="[INSTALLFOLDER]" Permanent="no"
                        Part="last" Action="set" System="yes" />
+          <RegistryValue Root="HKMU" Key="Software\Freya"
+                         Name="AddToPath" Value="1"
+                         Type="string" KeyPath="yes" />
+        </Component>
+        <Component Id="PathEnvironmentUser"
+                   Guid="5F10E050-3450-4261-85D3-3679C5FFFB16"
+                   Condition="NOT (ALLUSERS = 1) AND FREYA_ADDTOPATH = 1">
+          <Environment Id="PathEnvironmentUser" Name="PATH"
+                       Value="[INSTALLFOLDER]" Permanent="no"
+                       Part="last" Action="set" System="no" />
+          <RegistryValue Root="HKMU" Key="Software\Freya"
+                         Name="AddToPath" Value="1"
+                         Type="string" KeyPath="yes" />
         </Component>
         <Directory Id="ShareDir" Name="share">
           <Directory Id="FreyaShare" Name="freya">
@@ -39,12 +127,136 @@
         </Directory>
       </Directory>
     </StandardDirectory>
+
     <Feature Id="Main" Title="Freya" Level="1">
       <ComponentRef Id="FreyaExe" />
       <ComponentRef Id="FreyaHeader" />
-      <ComponentRef Id="PathEnvironment" />
+      <ComponentRef Id="PathEnvironmentMachine" />
+      <ComponentRef Id="PathEnvironmentUser" />
       <Files Directory="StdDir"
              Include="$(var.DistRoot)\share\freya\std\**" />
     </Feature>
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <UIRef Id="WixUI_ErrorProgressText" />
+
+    <UI>
+      <TextStyle Id="WixUI_Font_Emphasized" FaceName="Tahoma"
+                 Size="8" Bold="yes" />
+
+      <!-- License -> Scope (stock: License -> Folder). A
+           higher Ordering wins for NewDialog events, which
+           is how the scope and options dialogs are spliced
+           into the stock sequence. -->
+      <Publish Dialog="LicenseAgreementDlg" Control="Next"
+               Event="NewDialog" Value="InstallScopeDlg"
+               Order="2" Condition="LicenseAccepted = &quot;1&quot;" />
+      <Publish Dialog="InstallScopeDlg" Control="Back"
+               Event="NewDialog" Value="LicenseAgreementDlg"
+               Order="1" Condition="1" />
+
+      <!-- Scope Next: apply the choice. The folder default
+           is set explicitly because folder properties are
+           resolved for the scope the package started in
+           (per-user) and do not re-resolve when ALLUSERS
+           changes; %ProgramFiles% is read from the
+           environment for the same reason. A preset
+           INSTALLFOLDER is left alone. FindRelatedProducts
+           runs again so a major upgrade is looked up in
+           the chosen scope, not the starting scope. -->
+      <Publish Dialog="InstallScopeDlg" Control="Next"
+               Property="ALLUSERS" Value="{}" Order="1" Condition="WixAppFolder = &quot;WixPerUserFolder&quot;" />
+      <Publish Dialog="InstallScopeDlg" Control="Next"
+               Property="MSIINSTALLPERUSER" Value="1" Order="2" Condition="WixAppFolder = &quot;WixPerUserFolder&quot;" />
+      <Publish Dialog="InstallScopeDlg" Control="Next"
+               Property="ALLUSERS" Value="1" Order="3" Condition="WixAppFolder = &quot;WixPerMachineFolder&quot;" />
+      <Publish Dialog="InstallScopeDlg" Control="Next"
+               Property="MSIINSTALLPERUSER" Value="{}" Order="4" Condition="WixAppFolder = &quot;WixPerMachineFolder&quot;" />
+      <Publish Dialog="InstallScopeDlg" Control="Next"
+               Property="INSTALLFOLDER"
+               Value="[LocalAppDataFolder]Programs\Freya"
+               Order="5" Condition="WixAppFolder = &quot;WixPerUserFolder&quot; AND NOT FreyaInstallFolderPreset" />
+      <Publish Dialog="InstallScopeDlg" Control="Next"
+               Property="INSTALLFOLDER"
+               Value="[%ProgramFiles]\Freya" Order="6" Condition="WixAppFolder = &quot;WixPerMachineFolder&quot; AND NOT FreyaInstallFolderPreset" />
+      <Publish Dialog="InstallScopeDlg" Control="Next"
+               Event="DoAction" Value="FindRelatedProducts"
+               Order="7" Condition="1" />
+      <Publish Dialog="InstallScopeDlg" Control="Next"
+               Event="NewDialog" Value="InstallDirDlg"
+               Order="8" Condition="1" />
+
+      <!-- Folder Back -> Scope (stock: Folder -> License);
+           Folder Next -> Options (stock: Folder -> Ready),
+           keeping the stock path validation. -->
+      <Publish Dialog="InstallDirDlg" Control="Back"
+               Event="NewDialog" Value="InstallScopeDlg"
+               Order="2" Condition="1" />
+      <Publish Dialog="InstallDirDlg" Control="Next"
+               Event="NewDialog" Value="FreyaOptionsDlg"
+               Order="5" Condition="WIXUI_DONTVALIDATEPATH OR WIXUI_INSTALLDIR_VALID = &quot;1&quot;" />
+
+      <!-- Ready Back -> Options (stock: Ready -> Folder). -->
+      <Publish Dialog="VerifyReadyDlg" Control="Back"
+               Event="NewDialog" Value="FreyaOptionsDlg"
+               Order="3" Condition="NOT Installed" />
+
+      <!-- Options dialog: the one custom dialog. It shows
+           the chosen scope and folder and the PATH
+           checkbox, so every install option is visible
+           before anything is installed. -->
+      <Dialog Id="FreyaOptionsDlg" Width="370" Height="270"
+              Title="[ProductName] Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0"
+                 Width="370" Height="44" TabSkip="yes"
+                 Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44"
+                 Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="15" Y="6"
+                 Width="200" Height="15" TabSkip="yes"
+                 Text="{\WixUI_Font_Title}Installation Options" />
+        <Control Id="Description" Type="Text" X="25" Y="23"
+                 Width="320" Height="15" TabSkip="yes"
+                 Text="Choose whether to add Freya to PATH" />
+        <Control Id="ScopeUser" Type="Text" X="20" Y="60"
+                 Width="330" Height="15" TabSkip="yes"
+                 Text="Scope: install just for you ([LogonUser])" HideCondition="ALLUSERS = 1" />
+        <Control Id="ScopeMachine" Type="Text" X="20" Y="60"
+                 Width="330" Height="15" TabSkip="yes"
+                 Text="Scope: install for all users of this machine" HideCondition="NOT (ALLUSERS = 1)" />
+        <Control Id="Folder" Type="Text" X="20" Y="80"
+                 Width="330" Height="30" TabSkip="yes"
+                 Text="Install folder: [INSTALLFOLDER]" />
+        <Control Id="AddToPath" Type="CheckBox" X="20" Y="120"
+                 Width="330" Height="17"
+                 Property="FREYA_ADDTOPATH" CheckBoxValue="1"
+                 Text="Add Freya to &amp;PATH" />
+        <Control Id="PathUserText" Type="Text" X="35" Y="140"
+                 Width="315" Height="30" TabSkip="yes"
+                 Text="The install folder is added to your user PATH, so freya runs from a new terminal. The entry is removed on uninstall." HideCondition="ALLUSERS = 1" />
+        <Control Id="PathMachineText" Type="Text" X="35" Y="140"
+                 Width="315" Height="30" TabSkip="yes"
+                 Text="The install folder is added to the system PATH for all users, so freya runs from a new terminal. The entry is removed on uninstall." HideCondition="NOT (ALLUSERS = 1)" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234"
+                 Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243"
+                 Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="InstallDirDlg"
+                   Order="1" Condition="1" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243"
+                 Width="56" Height="17" Default="yes"
+                 Text="!(loc.WixUINext)">
+          <Publish Event="NewDialog" Value="VerifyReadyDlg"
+                   Order="1" Condition="1" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243"
+                 Width="56" Height="17" Cancel="yes"
+                 Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg"
+                   Order="1" Condition="1" />
+        </Control>
+      </Dialog>
+    </UI>
   </Package>
 </Wix>
