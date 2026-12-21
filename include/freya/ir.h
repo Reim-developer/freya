@@ -27,8 +27,16 @@
      primitive call, where it is the literal "builtin".
    - An enum variant node has variant_index set.
    - A function has a body unless it is extern, host, or a
-     trait method signature.
-   - Type nodes carry no macro invocation.
+     trait method signature; host and extern are exclusive,
+     host indices are unique, and a variadic parameter is last.
+   - Type nodes carry no macro invocation, no error kind, and
+     the operands their kind requires.
+   - Every declaration family is walked: structs, enums,
+     aliases, impls, traits, bounds, captures, and bindings.
+   - Parallel vectors stay parallel (interpolation parts,
+     argument names, variadic packs), a dyn coercion carries
+     a non-empty vtable, and operator, std, and core method
+     ids are in range. Name patterns are resolved.
 
    Node kinds and operator/primitive/method ids are shared
    with the AST enums (FreyaExprKind, FreyaStmtKind,
