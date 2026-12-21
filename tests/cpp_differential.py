@@ -732,7 +732,7 @@ for name in ["hello.frey", "word_count.frey"]:
 for name in ["core.frey", "collections.frey", "traits.frey",
              "classes.frey", "async.frey", "threads.frey",
              "json.frey", "reflection.frey", "ffi.frey",
-             "generators.frey"]:
+             "generators.frey", "concise.frey"]:
     differential("example-" + name, EXAMPLES / name)
 
 # ----------------------------------------------------------------

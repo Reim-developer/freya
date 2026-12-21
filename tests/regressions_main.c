@@ -63,6 +63,7 @@ void test_regression_055_http_version_embedded_nul(void);
 void test_regression_056_module_access_colon_colon(void);
 void test_regression_057_ir_lowering_verifier(void);
 void test_regression_058_machine_simd_kernels(void);
+void test_regression_059_concise_mode_desugaring(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -126,5 +127,6 @@ int main(void) {
     RUN_TEST(test_regression_056_module_access_colon_colon);
     RUN_TEST(test_regression_057_ir_lowering_verifier);
     RUN_TEST(test_regression_058_machine_simd_kernels);
+    RUN_TEST(test_regression_059_concise_mode_desugaring);
     return UNITY_END();
 }

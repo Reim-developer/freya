@@ -71,6 +71,87 @@ static void test_forward_reference(void) {
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);
 }
 
+static void test_concise_mode_surface(void) {
+    RunResult result = run_source(
+        "enable: concise;\n"
+        "\n"
+        "fib 0 = 0\n"
+        "fib 1 = 1\n"
+        "fib n = fib (n - 1) + fib (n - 2)\n"
+        "\n"
+        "classify x\n"
+        "    | x < 0 = \"negative\"\n"
+        "    | true = \"other\"\n"
+        "\n"
+        "solve = map (+1) >> filter (>0) >> sum\n"
+        "\n"
+        "main = do\n"
+        "    print $ fib 15\n"
+        "    print $ classify (-3)\n"
+        "    print $ solve [1, -2, 3]\n"
+        "    print $ sum [x * x | x <- [1..5], even x]\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(0, result.status);
+    TEST_ASSERT_EQUAL_STRING("610\nnegative\n6\n20\n", result.output);
+}
+
+static void test_concise_header_must_be_first(void) {
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tprint(1)\n"
+        "end\n"
+        "enable: concise;\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.diagnostics, "must be the first declaration"));
+}
+
+static void test_concise_unknown_mode(void) {
+    RunResult result = run_source(
+        "enable: functional;\n"
+        "main = print 1\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "unknown mode"));
+}
+
+static void test_equation_without_header_rejected(void) {
+    RunResult result = run_source("main = print 1\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+}
+
+static void test_concise_ambiguous_inference_diagnostic(void) {
+    RunResult result = run_source(
+        "enable: concise;\n"
+        "\n"
+        "f x = x\n"
+        "main = print $ f 1\n");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.diagnostics, "cannot infer the type"));
+}
+
+static void test_concise_currying_and_class(void) {
+    RunResult result = run_source(
+        "enable: concise;\n"
+        "\n"
+        "add x y = x + y\n"
+        "inc = add 1\n"
+        "\n"
+        "Point = class x: int | y: int:\n"
+        "    norm2 = x * x + y * y\n"
+        "end\n"
+        "\n"
+        "main = do\n"
+        "    let p = Point 3 4\n"
+        "    print $ inc 41\n"
+        "    print p.norm2\n"
+        "    print $ fold (+) 0 [1, 2, 3]\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(0, result.status);
+    TEST_ASSERT_EQUAL_STRING("42\n25\n6\n", result.output);
+}
+
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_greet_shape);
@@ -80,5 +161,11 @@ int main(void) {
     RUN_TEST(test_missing_newline_between_statements);
     RUN_TEST(test_top_level_statement_rejected);
     RUN_TEST(test_forward_reference);
+    RUN_TEST(test_concise_mode_surface);
+    RUN_TEST(test_concise_header_must_be_first);
+    RUN_TEST(test_concise_unknown_mode);
+    RUN_TEST(test_equation_without_header_rejected);
+    RUN_TEST(test_concise_ambiguous_inference_diagnostic);
+    RUN_TEST(test_concise_currying_and_class);
     return UNITY_END();
 }

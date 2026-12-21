@@ -24,6 +24,10 @@ Learn Freya in reading order, each chapter with runnable examples.
   scalars, strings, arrays, conditionals, and loops.
 - [Functions and closures](guide/functions-and-closures.md) -
   parameters, function values, and capture rules.
+- [Concise mode](guide/concise-mode.md) - the opt-in
+  symbol-heavy surface syntax: juxtaposition, currying,
+  sections, composition, pattern equations, comprehensions,
+  and local inference.
 - [Structs, enums, and pattern matching](guide/data-types.md) -
   data types, methods, tuples, match, maps, and sets.
 - [Generics and traits](guide/generics-and-traits.md) - explicit
