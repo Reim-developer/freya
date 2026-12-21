@@ -39,9 +39,10 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
             receiver_type->elem->kind == FREYA_TYPE_INT &&
             freya_machine_select(FREYA_MACHINE_PATTERN_I64_SUM_BOUNDED,
                                  (size_t)-1) != NULL) {
-            char *receiver = cpp_gen_operand(gen, receiver_expr);
+            char *array_receiver =
+                cpp_gen_operand(gen, receiver_expr);
             return cpp_format(gen, "frt::simd_sum_i64(%s, %s)",
-                              receiver, span);
+                              array_receiver, span);
         }
         iterable = cpp_gen_iterable(gen, receiver_expr, expr);
         char *args;
@@ -322,22 +323,22 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
                     freya_machine_select(
                         FREYA_MACHINE_PATTERN_I64_CONTAINS,
                         (size_t)-1) != NULL) {
-                    char *receiver =
+                    char *array_receiver =
                         cpp_gen_operand(gen, receiver_expr);
                     return cpp_format(
                         gen, "frt::simd_contains_i64(%s, %s)",
-                        receiver, args);
+                        array_receiver, args);
                 }
                 if (receiver_type->elem != NULL &&
                     receiver_type->elem->kind == FREYA_TYPE_FLOAT &&
                     freya_machine_select(
                         FREYA_MACHINE_PATTERN_F64_CONTAINS,
                         (size_t)-1) != NULL) {
-                    char *receiver =
+                    char *array_receiver =
                         cpp_gen_operand(gen, receiver_expr);
                     return cpp_format(
                         gen, "frt::simd_contains_f64(%s, %s)",
-                        receiver, args);
+                        array_receiver, args);
                 }
                 cpp_demand_eq(gen, receiver_type->elem);
                 {

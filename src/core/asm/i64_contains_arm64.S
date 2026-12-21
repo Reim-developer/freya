@@ -40,9 +40,9 @@ FREYA_SYMBOL(freya_asm_contains_i64):
 	ld1	{v1.2d}, [x5]
 	cmeq	v1.2d, v1.2d, v2.2d
 	orr	v0.16b, v0.16b, v1.16b
-	umaxv	d0, v0.2d
-	umov	x4, v0.d[0]
-	cbnz	x4, .Lyes
+	umaxv	b0, v0.16b
+	umov	w4, v0.b[0]
+	cbnz	w4, .Lyes
 	add	x3, x3, #8
 	b	.Lloop8
 .Ltail:
