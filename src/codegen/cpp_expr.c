@@ -3,7 +3,7 @@
 /* Expression lowering entry point: dispatch by expression kind to the
    per-family lowering files. */
 
-char *cpp_gen_expr(Codegen *gen, FreyaExpr *expr) {
+char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
     char *span = cpp_span(gen, expr->span);
     size_t i;
     switch (expr->kind) {
@@ -23,7 +23,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaExpr *expr) {
             expr->text_length);
     case FREYA_EXPR_NAME: {
         CppLocal *local = cpp_lookup_local(gen, expr->text);
-        const FreyaConstDecl *constant;
+        const FreyaIrConstDecl *constant;
         if (local != NULL) {
             return local->cell
                        ? cpp_format(gen, "(*%s)", local->cpp)
@@ -72,7 +72,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaExpr *expr) {
     case FREYA_EXPR_SLICE: {
         char *receiver = cpp_gen_operand(gen, expr->left);
         char *lo = expr->has_start
-                       ? cpp_gen_operand(gen, *(FreyaExpr **)
+                       ? cpp_gen_operand(gen, *(FreyaIrExpr **)
                                               freya_vec_get(
                                                   &expr->args, 0))
                        : "std::int64_t(0)";
@@ -116,10 +116,10 @@ char *cpp_gen_expr(Codegen *gen, FreyaExpr *expr) {
         if (expr->type->kind == FREYA_TYPE_MAP) {
             for (i = 0; i + 1 < expr->args.count; i += 2) {
                 char *key = cpp_gen_operand(
-                    gen, *(FreyaExpr **)freya_vec_get(&expr->args,
+                    gen, *(FreyaIrExpr **)freya_vec_get(&expr->args,
                                                       i));
                 char *value = cpp_gen_operand(
-                    gen, *(FreyaExpr **)freya_vec_get(&expr->args,
+                    gen, *(FreyaIrExpr **)freya_vec_get(&expr->args,
                                                       i + 1));
                 cpp_line(gen, "%s.insert(%s, %s);", temp, key,
                          value);
@@ -127,7 +127,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaExpr *expr) {
         } else {
             for (i = 0; i < expr->args.count; i++) {
                 char *value = cpp_gen_operand(
-                    gen, *(FreyaExpr **)freya_vec_get(&expr->args,
+                    gen, *(FreyaIrExpr **)freya_vec_get(&expr->args,
                                                       i));
                 cpp_line(gen, "%s.add(%s);", temp, value);
             }
@@ -139,7 +139,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaExpr *expr) {
             gen, expr->resolved_name != NULL
                      ? expr->resolved_name
                      : expr->type->struct_name);
-        FreyaStructDecl *decl = cpp_struct_at(gen, index);
+        FreyaIrStructDecl *decl = cpp_struct_at(gen, index);
         CppBuf init;
         char **values = (char **)freya_arena_alloc(
             gen->arena, sizeof(char *) *
@@ -150,12 +150,12 @@ char *cpp_gen_expr(Codegen *gen, FreyaExpr *expr) {
         size_t f;
         for (i = 0; i < decl->fields.count; i++) values[i] = NULL;
         for (i = 0; i < expr->fields.count; i++) {
-            FreyaFieldInit *init_field =
-                (FreyaFieldInit *)freya_vec_get(&expr->fields, i);
+            FreyaIrFieldInit *init_field =
+                (FreyaIrFieldInit *)freya_vec_get(&expr->fields, i);
             char *value = cpp_gen_operand(gen, init_field->value);
             for (f = 0; f < decl->fields.count; f++) {
-                FreyaStructField *field =
-                    (FreyaStructField *)freya_vec_get(&decl->fields,
+                FreyaIrStructField *field =
+                    (FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                       f);
                 if (strcmp(field->name, init_field->name) == 0) {
                     values[f] = value;
@@ -166,8 +166,8 @@ char *cpp_gen_expr(Codegen *gen, FreyaExpr *expr) {
         cpp_buf_init(&init);
         cpp_buf_printf(&init, "st_%d{", index);
         for (i = 0; i < decl->fields.count; i++) {
-            FreyaStructField *field =
-                (FreyaStructField *)freya_vec_get(&decl->fields, i);
+            FreyaIrStructField *field =
+                (FreyaIrStructField *)freya_vec_get(&decl->fields, i);
             if (i > 0) cpp_buf_puts(&init, ", ");
             cpp_buf_printf(&init, ".f_%s = %s", field->name,
                            values[i] != NULL ? values[i] : "{}");
@@ -185,7 +185,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaExpr *expr) {
         }
         {
             char *payload = cpp_gen_operand(
-                gen, *(FreyaExpr **)freya_vec_get(&expr->args, 0));
+                gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, 0));
             return cpp_enum_make(gen, expr->type,
                                  expr->variant_index, payload);
         }
@@ -196,7 +196,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaExpr *expr) {
         cpp_buf_init(&buf);
         cpp_buf_puts(&buf, "std::string()");
         for (i = 0; i < expr->interp_parts.count; i++) {
-            FreyaInterpPart *part = (FreyaInterpPart *)freya_vec_get(
+            FreyaIrInterpPart *part = (FreyaIrInterpPart *)freya_vec_get(
                 &expr->interp_parts, i);
             if (part->length > 0) {
                 cpp_buf_printf(
@@ -205,7 +205,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaExpr *expr) {
                     part->length);
             }
             if (i < expr->args.count) {
-                FreyaExpr *value = *(FreyaExpr **)freya_vec_get(
+                FreyaIrExpr *value = *(FreyaIrExpr **)freya_vec_get(
                     &expr->args, i);
                 char *operand = cpp_gen_operand(gen, value);
                 cpp_buf_printf(
@@ -319,13 +319,13 @@ char *cpp_gen_expr(Codegen *gen, FreyaExpr *expr) {
         cpp_block_begin(gen, "if (%s) {", condition);
         {
             char *value = cpp_gen_expr(
-                gen, *(FreyaExpr **)freya_vec_get(&expr->args, 0));
+                gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, 0));
             cpp_line(gen, "%s = %s;", temp, value);
         }
         cpp_block_reopen(gen, "} else {");
         {
             char *value = cpp_gen_expr(
-                gen, *(FreyaExpr **)freya_vec_get(&expr->args, 1));
+                gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, 1));
             cpp_line(gen, "%s = %s;", temp, value);
         }
         cpp_block_end(gen);

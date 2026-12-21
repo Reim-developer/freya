@@ -668,7 +668,7 @@ static size_t merge_attempt(Session *session, Attempt *attempt,
             }
         }
         if (remap.structs[i] == (size_t)-1) {
-            program->structs = (const FreyaStructDecl **)xrealloc(
+            program->structs = (const FreyaIrStructDecl **)xrealloc(
                 program->structs,
                 (program->struct_count + 1) * sizeof *program->structs);
             remap.structs[i] = program->struct_count;
@@ -687,7 +687,7 @@ static size_t merge_attempt(Session *session, Attempt *attempt,
             }
         }
         if (remap.enums[i] == (size_t)-1) {
-            program->enums = (const FreyaEnumDecl **)xrealloc(
+            program->enums = (const FreyaIrEnumDecl **)xrealloc(
                 program->enums,
                 (program->enum_count + 1) * sizeof *program->enums);
             remap.enums[i] = program->enum_count;

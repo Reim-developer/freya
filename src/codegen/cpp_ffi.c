@@ -3,7 +3,7 @@
 /* FFI emission: extern wrappers with lazy symbol loading and callback
    trampoline bridges. */
 
-static char *c_type(Codegen *gen, FreyaType *type) {
+static char *c_type(Codegen *gen, FreyaIrType *type) {
     switch (type->kind) {
     case FREYA_TYPE_VOID:
         return freya_arena_strdup(gen->arena, "void");
@@ -37,7 +37,7 @@ static char *c_type(Codegen *gen, FreyaType *type) {
         cpp_buf_printf(&buf, "%s (*)(", c_type(gen, type->return_type));
         for (i = 0; i < type->params.count; i++) {
             if (i > 0) cpp_buf_puts(&buf, ", ");
-            cpp_buf_puts(&buf, c_type(gen, *(FreyaType **)freya_vec_get(
+            cpp_buf_puts(&buf, c_type(gen, *(FreyaIrType **)freya_vec_get(
                                                &type->params, i)));
         }
         cpp_buf_puts(&buf, ")");
@@ -47,7 +47,7 @@ static char *c_type(Codegen *gen, FreyaType *type) {
     }
     default: {
         char name[256];
-        freya_type_name(type, name, sizeof name);
+        freya_ir_type_name(type, name, sizeof name);
         cpp_error(gen, type->span,
                   "C++ code generation does not support the FFI "
                   "type '%s'",
@@ -58,7 +58,7 @@ static char *c_type(Codegen *gen, FreyaType *type) {
 }
 
 /* Converts a C value expression to the Freya type. */
-static char *c_to_freya(Codegen *gen, FreyaType *type,
+static char *c_to_freya(Codegen *gen, FreyaIrType *type,
                         const char *value, FreyaSpan span) {
     switch (type->kind) {
     case FREYA_TYPE_STRING:
@@ -73,7 +73,7 @@ static char *c_to_freya(Codegen *gen, FreyaType *type,
     }
 }
 
-static char *c_default(Codegen *gen, FreyaType *type) {
+static char *c_default(Codegen *gen, FreyaIrType *type) {
     switch (type->kind) {
     case FREYA_TYPE_STRING:
     case FREYA_TYPE_PTR:
@@ -94,7 +94,7 @@ static char *c_default(Codegen *gen, FreyaType *type) {
    return type. A string result is parked in the bridge
    thread_local so the borrowed const char* stays valid until
    the next callback on this thread. */
-static void emit_callback_call(Codegen *gen, FreyaType *fn_type,
+static void emit_callback_call(Codegen *gen, FreyaIrType *fn_type,
                                const char *callee,
                                const char *call_args) {
     switch (fn_type->return_type->kind) {
@@ -117,15 +117,15 @@ static void emit_callback_call(Codegen *gen, FreyaType *fn_type,
 void cpp_emit_callback_bridges(Codegen *gen) {
     size_t n;
     for (n = 0; n < gen->callback_types.count; n++) {
-        FreyaType *fn_type = gen->callback_types.items[n];
+        FreyaIrType *fn_type = gen->callback_types.items[n];
         size_t i;
         CppBuf c_params;
         CppBuf call_args;
         cpp_buf_init(&c_params);
         cpp_buf_init(&call_args);
         for (i = 0; i < fn_type->params.count; i++) {
-            FreyaType *param =
-                *(FreyaType **)freya_vec_get(&fn_type->params, i);
+            FreyaIrType *param =
+                *(FreyaIrType **)freya_vec_get(&fn_type->params, i);
             if (i > 0) {
                 cpp_buf_puts(&c_params, ", ");
                 cpp_buf_puts(&call_args, ", ");
@@ -220,7 +220,7 @@ void cpp_emit_callback_bridges(Codegen *gen) {
 }
 
 void cpp_emit_extern_wrapper(Codegen *gen, int index) {
-    FreyaFunction *function = cpp_function_at(gen, index);
+    FreyaIrFunction *function = cpp_function_at(gen, index);
     size_t i;
     CppBuf params;
     CppBuf c_params;
@@ -231,8 +231,8 @@ void cpp_emit_extern_wrapper(Codegen *gen, int index) {
     cpp_buf_init(&c_params);
     cpp_buf_init(&call_args);
     for (i = 0; i < function->params.count; i++) {
-        FreyaParam *param =
-            (FreyaParam *)freya_vec_get(&function->params, i);
+        FreyaIrParam *param =
+            (FreyaIrParam *)freya_vec_get(&function->params, i);
         if (i > 0) {
             cpp_buf_puts(&params, ", ");
             cpp_buf_puts(&c_params, ", ");
@@ -284,8 +284,8 @@ void cpp_emit_extern_wrapper(Codegen *gen, int index) {
                  : "");
     cpp_line(gen, "auto* fn = reinterpret_cast<FnPtr>(symbol);");
     for (i = 0; i < function->params.count; i++) {
-        FreyaParam *param =
-            (FreyaParam *)freya_vec_get(&function->params, i);
+        FreyaIrParam *param =
+            (FreyaIrParam *)freya_vec_get(&function->params, i);
         if (param->type->kind == FREYA_TYPE_STRING) {
             cpp_line(gen, "const char* c_a%zu = frt::ffi_cstring("
                           "a%zu, %s);",
@@ -326,8 +326,8 @@ void cpp_emit_extern_wrapper(Codegen *gen, int index) {
                      : "");
     }
     for (i = 0; i < function->params.count; i++) {
-        FreyaParam *param =
-            (FreyaParam *)freya_vec_get(&function->params, i);
+        FreyaIrParam *param =
+            (FreyaIrParam *)freya_vec_get(&function->params, i);
         if (param->type->kind == FREYA_TYPE_FUNCTION) {
             int bridge = cpp_type_list_index(&gen->callback_types,
                                              param->type);

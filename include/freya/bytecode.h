@@ -6,6 +6,7 @@
 
 #include "freya/core.h"
 #include "freya/ast.h"
+#include "freya/ir.h"
 #include "freya/value.h"
 
 /* Bytecode instruction set. Operand kinds: none, u16, i32 jump offset
@@ -229,7 +230,7 @@ typedef struct {
     int is_host;   /* embedding host function, no chunk body */
     /* Borrowed declaration for extern/host signature detail;
        the AST outlives the compiled program. */
-    const FreyaFunction *decl;
+    const FreyaIrFunction *decl;
     size_t max_locals;
     FreyaDebugLocal *debug_locals; /* owned, debug_local_count entries */
     size_t debug_local_count;
@@ -319,9 +320,9 @@ typedef struct {
     size_t function_count;
     FreyaCompiledTest *tests; /* owned, test_count entries */
     size_t test_count;
-    const FreyaStructDecl **structs; /* borrowed from the AST */
+    const FreyaIrStructDecl **structs; /* borrowed from the IR */
     size_t struct_count;
-    const FreyaEnumDecl **enums; /* borrowed from the AST */
+    const FreyaIrEnumDecl **enums; /* borrowed from the IR */
     size_t enum_count;
     FreyaReflectType *reflect_types; /* arena-owned registry */
     size_t reflect_type_count;

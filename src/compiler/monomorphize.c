@@ -1648,6 +1648,7 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
             clone.is_lambda = decl->is_lambda;
             clone.is_generator = decl->is_generator;
             clone.is_async = decl->is_async;
+            clone.has_body = decl->has_body;
             freya_vec_init(&clone.type_params, sizeof(FreyaTypeParam));
             freya_vec_init(&clone.params, sizeof(FreyaParam));
             freya_vec_init(&clone.captures, sizeof(FreyaCapture));

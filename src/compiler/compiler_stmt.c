@@ -7,7 +7,7 @@
 #include <string.h>
 
 /* Statements, control flow, and assignment. */
-static void compile_assign(Compiler *compiler, FreyaStmt *stmt) {
+static void compile_assign(Compiler *compiler, FreyaIrStmt *stmt) {
     PathStep steps[64];
     size_t root_slot;
     size_t step_count = freya_compiler_collect_path(compiler, stmt, steps, &root_slot);
@@ -126,7 +126,7 @@ static void pop_loop(Compiler *compiler) {
     free(loop->continue_jumps);
 }
 
-static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
+static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
     size_t i;
     switch (stmt->kind) {
     case FREYA_STMT_LET:
@@ -139,8 +139,8 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
             hidden = freya_compiler_declare_local(compiler, NULL);
             freya_compiler_emit_store_local(compiler, hidden, stmt->span);
             for (b = 0; b < stmt->bindings.count; b++) {
-                FreyaBinding *binding =
-                    (FreyaBinding *)freya_vec_get(&stmt->bindings, b);
+                FreyaIrBinding *binding =
+                    (FreyaIrBinding *)freya_vec_get(&stmt->bindings, b);
                 size_t binding_slot;
                 if (binding->name == NULL) {
                     continue;
@@ -215,8 +215,8 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
         size_t end_count = 0;
         size_t end_capacity = 0;
         for (i = 0; i < stmt->branches.count; i++) {
-            FreyaBranch *branch =
-                (FreyaBranch *)freya_vec_get(&stmt->branches, i);
+            FreyaIrBranch *branch =
+                (FreyaIrBranch *)freya_vec_get(&stmt->branches, i);
             size_t next_jump = (size_t)-1;
             size_t mark;
             if (branch->condition != NULL) {
@@ -502,15 +502,15 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
                the adapter expression type; find it by mangled name. */
             {
                 char buffer[512];
-                FreyaType option_type;
+                FreyaIrType option_type;
                 memset(&option_type, 0, sizeof option_type);
                 option_type.kind = FREYA_TYPE_ENUM;
                 option_type.struct_name = "Option";
-                freya_vec_init(&option_type.type_args, sizeof(FreyaType *));
-                freya_vec_init(&option_type.params, sizeof(FreyaType *));
+                freya_vec_init(&option_type.type_args, sizeof(FreyaIrType *));
+                freya_vec_init(&option_type.params, sizeof(FreyaIrType *));
                 FREYA_VEC_PUSH(compiler->arena, &option_type.type_args,
-                               FreyaType *, stmt->declared);
-                freya_type_mangled_name(&option_type, buffer, sizeof buffer);
+                               FreyaIrType *, stmt->declared);
+                freya_ir_type_mangled_name(&option_type, buffer, sizeof buffer);
                 option_index = freya_compiler_find_enum_index(compiler, buffer);
             }
             freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, stmt->span);
@@ -561,12 +561,12 @@ static void compile_stmt(Compiler *compiler, FreyaStmt *stmt) {
             int option_index = freya_compiler_find_enum_index(compiler, "Option");
             size_t none_variant = 1;
             if (option_index >= 0) {
-                const FreyaEnumDecl *option =
+                const FreyaIrEnumDecl *option =
                     compiler->compiled->enums[option_index];
                 size_t v;
                 for (v = 0; v < option->variants.count; v++) {
-                    const FreyaEnumVariant *variant =
-                        (const FreyaEnumVariant *)freya_vec_get(
+                    const FreyaIrEnumVariant *variant =
+                        (const FreyaIrEnumVariant *)freya_vec_get(
                             &option->variants, v);
                     if (strcmp(variant->name, "None") == 0) {
                         none_variant = v;
@@ -704,10 +704,10 @@ void freya_compiler_compile_block(Compiler *compiler, const FreyaVec *body) {
     size_t i;
     size_t defer_mark = compiler->defer_depth;
     FreyaSpan span = body->count > 0
-                         ? (*(FreyaStmt **)freya_vec_get(body, 0))->span
+                         ? (*(FreyaIrStmt **)freya_vec_get(body, 0))->span
                          : freya_span_make(0, 0, 0, 0);
     for (i = 0; i < body->count; i++) {
-        compile_stmt(compiler, *(FreyaStmt **)freya_vec_get(body, i));
+        compile_stmt(compiler, *(FreyaIrStmt **)freya_vec_get(body, i));
     }
     /* Block-scope cleanup: defers registered in this block run
        here, last registered first. Exits that leave the block

@@ -3,9 +3,9 @@
 /* Reachability from main: only reachable declarations are generated,
    so an unused std function never rejects a program. */
 
-static void walk_type(Codegen *gen, FreyaType *type);
-static void walk_expr(Codegen *gen, FreyaExpr *expr);
-static void walk_stmt(Codegen *gen, FreyaStmt *stmt);
+static void walk_type(Codegen *gen, FreyaIrType *type);
+static void walk_expr(Codegen *gen, FreyaIrExpr *expr);
+static void walk_stmt(Codegen *gen, FreyaIrStmt *stmt);
 static void walk_block(Codegen *gen, FreyaVec *body);
 void cpp_mark_function(Codegen *gen, int index);
 
@@ -40,17 +40,17 @@ static int std_needs_net_support(FreyaStdFn id) {
     }
 }
 
-static void walk_type(Codegen *gen, FreyaType *type) {
+static void walk_type(Codegen *gen, FreyaIrType *type) {
     size_t i;
     if (type == NULL) return;
     switch (type->kind) {
     case FREYA_TYPE_STRUCT: {
         int index = cpp_find_struct_type(gen, type);
         if (index >= 0 && !gen->struct_reachable[index]) {
-            FreyaStructDecl *decl = cpp_struct_at(gen, index);
+            FreyaIrStructDecl *decl = cpp_struct_at(gen, index);
             gen->struct_reachable[index] = 1;
             for (i = 0; i < decl->fields.count; i++) {
-                walk_type(gen, ((FreyaStructField *)freya_vec_get(
+                walk_type(gen, ((FreyaIrStructField *)freya_vec_get(
                                     &decl->fields, i))
                                    ->type);
             }
@@ -60,10 +60,10 @@ static void walk_type(Codegen *gen, FreyaType *type) {
     case FREYA_TYPE_ENUM: {
         int index = cpp_find_enum_type(gen, type);
         if (index >= 0 && !gen->enum_reachable[index]) {
-            FreyaEnumDecl *decl = cpp_enum_at(gen, index);
+            FreyaIrEnumDecl *decl = cpp_enum_at(gen, index);
             gen->enum_reachable[index] = 1;
             for (i = 0; i < decl->variants.count; i++) {
-                walk_type(gen, ((FreyaEnumVariant *)freya_vec_get(
+                walk_type(gen, ((FreyaIrEnumVariant *)freya_vec_get(
                                     &decl->variants, i))
                                    ->payload);
             }
@@ -92,31 +92,31 @@ static void walk_type(Codegen *gen, FreyaType *type) {
     walk_type(gen, type->return_type);
     for (i = 0; i < type->type_args.count; i++) {
         walk_type(gen,
-                  *(FreyaType **)freya_vec_get(&type->type_args, i));
+                  *(FreyaIrType **)freya_vec_get(&type->type_args, i));
     }
     for (i = 0; i < type->params.count; i++) {
         walk_type(gen,
-                  *(FreyaType **)freya_vec_get(&type->params, i));
+                  *(FreyaIrType **)freya_vec_get(&type->params, i));
     }
 }
 
-static void walk_pattern(Codegen *gen, FreyaPattern *pattern) {
+static void walk_pattern(Codegen *gen, FreyaIrPattern *pattern) {
     size_t i;
     if (pattern == NULL) return;
     walk_type(gen, pattern->type);
     walk_pattern(gen, pattern->sub);
     for (i = 0; i < pattern->fields.count; i++) {
-        walk_pattern(gen, ((FreyaPatternField *)freya_vec_get(
+        walk_pattern(gen, ((FreyaIrPatternField *)freya_vec_get(
                                &pattern->fields, i))
                               ->pattern);
     }
     for (i = 0; i < pattern->elems.count; i++) {
-        walk_pattern(gen, *(FreyaPattern **)freya_vec_get(
+        walk_pattern(gen, *(FreyaIrPattern **)freya_vec_get(
                               &pattern->elems, i));
     }
 }
 
-static void walk_expr(Codegen *gen, FreyaExpr *expr) {
+static void walk_expr(Codegen *gen, FreyaIrExpr *expr) {
     size_t i;
     if (expr == NULL) return;
     walk_type(gen, expr->type);
@@ -124,7 +124,7 @@ static void walk_expr(Codegen *gen, FreyaExpr *expr) {
     walk_type(gen, expr->reflect_type);
     for (i = 0; i < expr->type_args.count; i++) {
         walk_type(gen,
-                  *(FreyaType **)freya_vec_get(&expr->type_args, i));
+                  *(FreyaIrType **)freya_vec_get(&expr->type_args, i));
     }
     switch (expr->kind) {
     case FREYA_EXPR_MACRO_CALL:
@@ -178,8 +178,8 @@ static void walk_expr(Codegen *gen, FreyaExpr *expr) {
     }
     case FREYA_EXPR_DYN_COERCE:
         for (i = 0; i < expr->dyn_vtable.count; i++) {
-            FreyaDynVtableEntry *entry =
-                (FreyaDynVtableEntry *)freya_vec_get(
+            FreyaIrDynVtableEntry *entry =
+                (FreyaIrDynVtableEntry *)freya_vec_get(
                     &expr->dyn_vtable, i);
             size_t a;
             if (expr->dyn_mode == FREYA_DYN_CONCRETE ||
@@ -188,13 +188,13 @@ static void walk_expr(Codegen *gen, FreyaExpr *expr) {
                 if (index >= 0) cpp_mark_function(gen, index);
             }
             for (a = 0; a < entry->type_args.count; a++) {
-                walk_type(gen, *(FreyaType **)freya_vec_get(
+                walk_type(gen, *(FreyaIrType **)freya_vec_get(
                                    &entry->type_args, a));
             }
         }
         break;
     case FREYA_EXPR_NAME: {
-        const FreyaConstDecl *decl = cpp_find_constant(
+        const FreyaIrConstDecl *decl = cpp_find_constant(
             gen, expr->resolved_name != NULL ? expr->resolved_name
                                              : expr->text);
         if (decl != NULL) {
@@ -209,37 +209,37 @@ static void walk_expr(Codegen *gen, FreyaExpr *expr) {
     walk_expr(gen, expr->left);
     walk_expr(gen, expr->right);
     for (i = 0; i < expr->args.count; i++) {
-        walk_expr(gen, *(FreyaExpr **)freya_vec_get(&expr->args, i));
+        walk_expr(gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
     }
     for (i = 0; i < expr->fields.count; i++) {
-        walk_expr(gen, ((FreyaFieldInit *)freya_vec_get(&expr->fields,
+        walk_expr(gen, ((FreyaIrFieldInit *)freya_vec_get(&expr->fields,
                                                         i))
                            ->value);
     }
     for (i = 0; i < expr->arms.count; i++) {
-        FreyaMatchArm *arm =
-            (FreyaMatchArm *)freya_vec_get(&expr->arms, i);
+        FreyaIrMatchArm *arm =
+            (FreyaIrMatchArm *)freya_vec_get(&expr->arms, i);
         walk_pattern(gen, arm->pattern);
         walk_expr(gen, arm->guard);
         walk_expr(gen, arm->value);
         walk_block(gen, &arm->body);
     }
     for (i = 0; i < expr->captures.count; i++) {
-        walk_type(gen, ((FreyaCapture *)freya_vec_get(&expr->captures,
+        walk_type(gen, ((FreyaIrCapture *)freya_vec_get(&expr->captures,
                                                       i))
                            ->type);
     }
 }
 
-static void walk_stmt(Codegen *gen, FreyaStmt *stmt) {
+static void walk_stmt(Codegen *gen, FreyaIrStmt *stmt) {
     size_t i;
     walk_type(gen, stmt->declared);
     for (i = 0; i < stmt->type_args.count; i++) {
         walk_type(gen,
-                  *(FreyaType **)freya_vec_get(&stmt->type_args, i));
+                  *(FreyaIrType **)freya_vec_get(&stmt->type_args, i));
     }
     for (i = 0; i < stmt->bindings.count; i++) {
-        walk_type(gen, ((FreyaBinding *)freya_vec_get(
+        walk_type(gen, ((FreyaIrBinding *)freya_vec_get(
                             &stmt->bindings, i))
                            ->type);
     }
@@ -251,15 +251,15 @@ static void walk_stmt(Codegen *gen, FreyaStmt *stmt) {
     walk_expr(gen, stmt->target);
     walk_expr(gen, stmt->range_end);
     for (i = 0; i < stmt->branches.count; i++) {
-        FreyaBranch *branch =
-            (FreyaBranch *)freya_vec_get(&stmt->branches, i);
+        FreyaIrBranch *branch =
+            (FreyaIrBranch *)freya_vec_get(&stmt->branches, i);
         walk_expr(gen, branch->condition);
         walk_block(gen, &branch->body);
     }
     walk_block(gen, &stmt->body);
     for (i = 0; i < stmt->arms.count; i++) {
-        FreyaMatchArm *arm =
-            (FreyaMatchArm *)freya_vec_get(&stmt->arms, i);
+        FreyaIrMatchArm *arm =
+            (FreyaIrMatchArm *)freya_vec_get(&stmt->arms, i);
         walk_pattern(gen, arm->pattern);
         walk_expr(gen, arm->guard);
         walk_expr(gen, arm->value);
@@ -270,12 +270,12 @@ static void walk_stmt(Codegen *gen, FreyaStmt *stmt) {
 static void walk_block(Codegen *gen, FreyaVec *body) {
     size_t i;
     for (i = 0; i < body->count; i++) {
-        walk_stmt(gen, *(FreyaStmt **)freya_vec_get(body, i));
+        walk_stmt(gen, *(FreyaIrStmt **)freya_vec_get(body, i));
     }
 }
 
 void cpp_mark_function(Codegen *gen, int index) {
-    FreyaFunction *function;
+    FreyaIrFunction *function;
     const char *saved_file;
     size_t i;
     if (index < 0 || gen->function_reachable[index]) return;
@@ -292,13 +292,13 @@ void cpp_mark_function(Codegen *gen, int index) {
     gen->current_file = function->file;
     walk_type(gen, function->return_type);
     for (i = 0; i < function->params.count; i++) {
-        FreyaParam *param =
-            (FreyaParam *)freya_vec_get(&function->params, i);
+        FreyaIrParam *param =
+            (FreyaIrParam *)freya_vec_get(&function->params, i);
         walk_type(gen, param->type);
         walk_expr(gen, param->default_value);
     }
     for (i = 0; i < function->captures.count; i++) {
-        walk_type(gen, ((FreyaCapture *)freya_vec_get(
+        walk_type(gen, ((FreyaIrCapture *)freya_vec_get(
                             &function->captures, i))
                            ->type);
     }

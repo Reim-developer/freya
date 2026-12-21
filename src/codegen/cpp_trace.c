@@ -44,7 +44,7 @@ void cpp_emit_trace_definitions(Codegen *gen) {
     size_t i;
     size_t f;
     for (i = 0; i < gen->program->structs.count; i++) {
-        FreyaStructDecl *decl;
+        FreyaIrStructDecl *decl;
         if (!gen->struct_reachable[i]) continue;
         decl = cpp_struct_at(gen, (int)i);
         cpp_block_begin(gen,
@@ -56,7 +56,7 @@ void cpp_emit_trace_definitions(Codegen *gen) {
             cpp_line(gen, "(void)visitor;");
         }
         for (f = 0; f < decl->fields.count; f++) {
-            FreyaStructField *field = (FreyaStructField *)
+            FreyaIrStructField *field = (FreyaIrStructField *)
                 freya_vec_get(&decl->fields, f);
             cpp_line(gen, "trace_value(value.f_%s, visitor);",
                      field->name);

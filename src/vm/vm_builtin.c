@@ -289,8 +289,8 @@ static void display_value(AssertDisplay *display,
         display_text(display, dot != NULL ? dot + 1 : name);
         display_text(display, " { ");
         for (i = 0; i < value->struct_decl->fields.count; i++) {
-            const FreyaStructField *field =
-                (const FreyaStructField *)freya_vec_get(
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(
                     &value->struct_decl->fields, i);
             if (i > 0) display_text(display, ", ");
             display_text(display, field->name);
@@ -303,8 +303,8 @@ static void display_value(AssertDisplay *display,
         return;
     }
     case FREYA_TYPE_ENUM: {
-        const FreyaEnumVariant *variant =
-            (const FreyaEnumVariant *)freya_vec_get(
+        const FreyaIrEnumVariant *variant =
+            (const FreyaIrEnumVariant *)freya_vec_get(
                 &value->enum_decl->variants, value->enum_variant);
         display_text(display, variant->name);
         if (variant->payload != NULL) {

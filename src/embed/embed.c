@@ -30,6 +30,7 @@ typedef struct {
     char *signature; /* typed registration, or NULL */
     FreyaEmbedVm *owner;
     const FreyaType *fn_type; /* synthesized at load */
+    const FreyaIrType *ir_return_type; /* compiled host decl */
     FreyaEmbedNative callback;
     void *userdata;
 } NativeRegistration;
@@ -185,7 +186,7 @@ FreyaEmbedStatus freya_embed_register_native(
    against the declared Freya type; value_to_embed builds an
    owned tree from a Freya value. Depth is bounded so a
    cyclic host tree is an error, not a stack overflow. */
-static const FreyaStructDecl *find_struct_decl(
+static const FreyaIrStructDecl *find_struct_decl(
     const FreyaCompiledProgram *compiled, const char *name) {
     size_t i;
     if (compiled == NULL || name == NULL) {
@@ -201,7 +202,7 @@ static const FreyaStructDecl *find_struct_decl(
 
 static int embed_to_value(FreyaEmbedVm *vm,
                           const FreyaEmbedValue *embed,
-                          const FreyaType *type, int depth,
+                          const FreyaIrType *type, int depth,
                           FreyaValue *out) {
     size_t i;
     if (depth > 64) {
@@ -266,8 +267,8 @@ static int embed_to_value(FreyaEmbedVm *vm,
             embed->count != type->type_args.count) break;
         tuple = freya_value_tuple(embed->count);
         for (i = 0; i < embed->count; i++) {
-            const FreyaType *elem =
-                *(FreyaType *const *)freya_vec_get(&type->type_args,
+            const FreyaIrType *elem =
+                *(FreyaIrType *const *)freya_vec_get(&type->type_args,
                                                    i);
             if (!embed_to_value(vm, &embed->items[i], elem,
                                 depth + 1, &tuple.tuple_fields[i])) {
@@ -280,14 +281,14 @@ static int embed_to_value(FreyaEmbedVm *vm,
     }
     case FREYA_TYPE_MAP: {
         FreyaValue map;
-        const FreyaType *key_type;
-        const FreyaType *value_type;
+        const FreyaIrType *key_type;
+        const FreyaIrType *value_type;
         if (embed->kind != FREYA_EMBED_MAP ||
             type->type_args.count != 2) break;
         key_type =
-            *(FreyaType *const *)freya_vec_get(&type->type_args, 0);
+            *(FreyaIrType *const *)freya_vec_get(&type->type_args, 0);
         value_type =
-            *(FreyaType *const *)freya_vec_get(&type->type_args, 1);
+            *(FreyaIrType *const *)freya_vec_get(&type->type_args, 1);
         map = freya_vm_map_new();
         for (i = 0; i < embed->count; i++) {
             FreyaValue key;
@@ -309,15 +310,15 @@ static int embed_to_value(FreyaEmbedVm *vm,
         return 1;
     }
     case FREYA_TYPE_STRUCT: {
-        const FreyaStructDecl *decl =
+        const FreyaIrStructDecl *decl =
             find_struct_decl(vm->compiled, type->struct_name);
         FreyaValue value;
         if (embed->kind != FREYA_EMBED_STRUCT || decl == NULL ||
             embed->count != decl->fields.count) break;
         value = freya_value_struct(decl);
         for (i = 0; i < decl->fields.count; i++) {
-            const FreyaStructField *field =
-                (const FreyaStructField *)freya_vec_get(
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(
                     &decl->fields, i);
             size_t at = i;
             if (embed->field_names != NULL) {
@@ -449,7 +450,7 @@ static int value_to_embed(FreyaEmbedVm *vm, FreyaValue value,
         return 1;
     }
     case FREYA_TYPE_STRUCT: {
-        const FreyaStructDecl *decl = value.struct_decl;
+        const FreyaIrStructDecl *decl = value.struct_decl;
         FreyaEmbedValue *fields = NULL;
         const char **names = NULL;
         if (decl->fields.count > 0) {
@@ -460,8 +461,8 @@ static int value_to_embed(FreyaEmbedVm *vm, FreyaValue value,
             if (fields == NULL || names == NULL) exit(1);
         }
         for (i = 0; i < decl->fields.count; i++) {
-            const FreyaStructField *field =
-                (const FreyaStructField *)freya_vec_get(
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(
                     &decl->fields, i);
             names[i] = field->name;
             if (!value_to_embed(vm, value.struct_fields[i],
@@ -675,9 +676,9 @@ static int host_trampoline(void *userdata, const FreyaValue *args,
         freya_embed_value_free(&embed_result);
         return status;
     }
-    if (registration->fn_type == NULL ||
+    if (registration->ir_return_type == NULL ||
         !embed_to_value(registration->owner, &embed_result,
-                        registration->fn_type->return_type, 0,
+                        registration->ir_return_type, 0,
                         result)) {
         snprintf(error, error_capacity, "%s",
                  registration->owner->error);
@@ -806,6 +807,22 @@ static FreyaEmbedStatus load_common(FreyaEmbedVm *vm,
             set_diag_error(vm, &diags, "compilation failed");
         freya_arena_free(arena);
         return result;
+    }
+    {
+        size_t i;
+        size_t j;
+        for (i = 0; i < vm->native_count; i++) {
+            vm->natives[i].ir_return_type = NULL;
+            for (j = 0; j < compiled->function_count; j++) {
+                const FreyaIrFunction *decl =
+                    compiled->functions[j].decl;
+                if (decl != NULL && decl->is_host &&
+                    decl->host_index == i) {
+                    vm->natives[i].ir_return_type =
+                        decl->return_type;
+                }
+            }
+        }
     }
     *compiled_out = compiled;
     *arena_out = arena;
@@ -951,8 +968,8 @@ FreyaEmbedStatus freya_embed_call(FreyaEmbedVm *vm, const char *name,
                              "function");
     }
     for (i = 0; i < argc; i++) {
-        const FreyaParam *param =
-            (const FreyaParam *)freya_vec_get(
+        const FreyaIrParam *param =
+            (const FreyaIrParam *)freya_vec_get(
                 &function->decl->params, i);
         if (!embed_to_value(vm, &args[i], param->type, 0,
                             &values[i])) {

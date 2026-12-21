@@ -37,11 +37,11 @@ void cpp_emit_runtime_template(Codegen *gen, const char *name) {
 }
 
 static void gen_function_body(Codegen *gen, int index) {
-    FreyaFunction *function = cpp_function_at(gen, index);
+    FreyaIrFunction *function = cpp_function_at(gen, index);
     size_t i;
     size_t mark;
     const char *saved_file = gen->current_file;
-    FreyaFunction *saved_function = gen->current_function;
+    FreyaIrFunction *saved_function = gen->current_function;
     gen->current_file = function->file;
     gen->current_function = function;
     gen->indent = 0;
@@ -54,8 +54,8 @@ static void gen_function_body(Codegen *gen, int index) {
         cpp_buf_init(&params);
         mark = cpp_scope_mark(gen);
         for (i = 0; i < function->params.count; i++) {
-            FreyaParam *param =
-                (FreyaParam *)freya_vec_get(&function->params, i);
+            FreyaIrParam *param =
+                (FreyaIrParam *)freya_vec_get(&function->params, i);
             char *cpp_name = cpp_declare_local(
                 gen, param->name, param->type, param->is_captured);
             if (!first) cpp_buf_puts(&params, ", ");
@@ -65,7 +65,7 @@ static void gen_function_body(Codegen *gen, int index) {
                            cpp_name);
         }
         for (i = 0; i < function->captures.count; i++) {
-            FreyaCapture *capture = (FreyaCapture *)freya_vec_get(
+            FreyaIrCapture *capture = (FreyaIrCapture *)freya_vec_get(
                 &function->captures, i);
             char *cpp_name = cpp_declare_local(
                 gen, capture->name, capture->type, capture->mutable);
@@ -92,8 +92,8 @@ static void gen_function_body(Codegen *gen, int index) {
     }
     /* Captured parameters move into shared cells. */
     for (i = 0; i < function->params.count; i++) {
-        FreyaParam *param =
-            (FreyaParam *)freya_vec_get(&function->params, i);
+        FreyaIrParam *param =
+            (FreyaIrParam *)freya_vec_get(&function->params, i);
         if (param->is_captured) {
             CppLocal *local = cpp_lookup_local(gen, param->name);
             cpp_line(gen, "auto %s_cell = frt::make_shared_node<%s>(%s);",
@@ -164,16 +164,17 @@ static void codegen_cleanup(Codegen *gen) {
     free(gen->locals);
 }
 
-char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *program,
+char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
                          const char *entry_path, FreyaDiagList *diags) {
     Codegen gen;
+    FreyaIrProgram ir;
+    FreyaIrProgram *program;
     size_t i;
     int main_index = -1;
     CppBuf *bodies;
     char *result;
     memset(&gen, 0, sizeof gen);
     gen.arena = arena;
-    gen.program = program;
     gen.diags = diags;
     gen.entry_path = entry_path;
     gen.current_file = entry_path;
@@ -182,29 +183,39 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *program,
     /* Remove test blocks, exactly like ordinary compilation. */
     {
         size_t write = 0;
-        for (i = 0; i < program->functions.count; i++) {
+        for (i = 0; i < ast->functions.count; i++) {
             FreyaFunction *function = (FreyaFunction *)freya_vec_get(
-                &program->functions, i);
+                &ast->functions, i);
             FreyaCompileOptions options;
             memset(&options, 0, sizeof options);
             if (freya_compiler_test_block_compiled(options,
                                                    function)) {
                 if (write != i) {
                     *(FreyaFunction *)freya_vec_get(
-                        &program->functions, write) = *function;
+                        &ast->functions, write) = *function;
                 }
                 write++;
             }
         }
-        program->functions.count = write;
+        ast->functions.count = write;
     }
-    freya_compiler_reflect_snapshot(arena, program, &gen.registry);
-    if (!freya_monomorphize(arena, program, diags)) {
+    freya_compiler_reflect_snapshot(arena, ast, &gen.registry);
+    if (!freya_monomorphize(arena, ast, diags)) {
         codegen_cleanup(&gen);
         return NULL;
     }
-    freya_compiler_reflect_append_instantiations(arena, program,
+    freya_compiler_reflect_append_instantiations(arena, ast,
                                                  &gen.registry);
+    /* The backend consumes IR only: lower the checked,
+       monomorphized AST once and verify the invariants before
+       any C++ is emitted. */
+    freya_ir_lower_program(arena, ast, &ir);
+    if (!freya_ir_verify(arena, &ir, diags)) {
+        codegen_cleanup(&gen);
+        return NULL;
+    }
+    program = &ir;
+    gen.program = program;
 
     gen.function_reachable =
         (char *)calloc(program->functions.count == 0
@@ -216,7 +227,7 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *program,
     gen.enum_reachable = (char *)calloc(
         program->enums.count == 0 ? 1 : program->enums.count, 1);
     for (i = 0; i < program->functions.count; i++) {
-        FreyaFunction *function = (FreyaFunction *)freya_vec_get(
+        FreyaIrFunction *function = (FreyaIrFunction *)freya_vec_get(
             &program->functions, i);
         if (strcmp(function->name, "main") == 0) {
             main_index = (int)i;
@@ -238,7 +249,7 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *program,
     bodies = (CppBuf *)calloc(program->functions.count,
                                sizeof(CppBuf));
     for (i = 0; i < program->functions.count; i++) {
-        FreyaFunction *function;
+        FreyaIrFunction *function;
         if (!gen.function_reachable[i]) continue;
         function = cpp_function_at(&gen, (int)i);
         if (function->is_extern || function->is_host) continue;
@@ -308,7 +319,7 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *program,
     cpp_emit_function_prototypes(&gen);
     cpp_emit_callback_bridges(&gen);
     for (i = 0; i < program->functions.count; i++) {
-        FreyaFunction *function;
+        FreyaIrFunction *function;
         if (!gen.function_reachable[i]) continue;
         function = cpp_function_at(&gen, (int)i);
         if (function->is_extern) {
@@ -342,7 +353,7 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *program,
     cpp_block_end(&gen);
     cpp_block_begin(&gen, "try {");
     {
-        FreyaFunction *main_fn = cpp_function_at(&gen, main_index);
+        FreyaIrFunction *main_fn = cpp_function_at(&gen, main_index);
         if (main_fn->return_type->kind == FREYA_TYPE_VOID) {
             cpp_line(&gen, "frt_gen::fn_%d();", main_index);
         } else {

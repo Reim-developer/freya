@@ -34,7 +34,7 @@ static char *sanitize_local(Codegen *gen, const char *name) {
 }
 
 char *cpp_declare_local(Codegen *gen, const char *name,
-                        FreyaType *type, int cell) {
+                        FreyaIrType *type, int cell) {
     CppLocal *local;
     if (gen->local_count == gen->local_capacity) {
         gen->local_capacity =
@@ -68,7 +68,7 @@ CppLocal *cpp_lookup_local(Codegen *gen, const char *name) {
     return NULL;
 }
 
-int cpp_expr_is_name(Codegen *gen, FreyaExpr *expr, char **cpp_name,
+int cpp_expr_is_name(Codegen *gen, FreyaIrExpr *expr, char **cpp_name,
                      int *cell) {
     CppLocal *local;
     if (expr == NULL || expr->kind != FREYA_EXPR_NAME) return 0;
@@ -82,7 +82,7 @@ int cpp_expr_is_name(Codegen *gen, FreyaExpr *expr, char **cpp_name,
 void cpp_gen_block(Codegen *gen, FreyaVec *body) {
     size_t i;
     for (i = 0; i < body->count; i++) {
-        cpp_gen_stmt(gen, *(FreyaStmt **)freya_vec_get(body, i));
+        cpp_gen_stmt(gen, *(FreyaIrStmt **)freya_vec_get(body, i));
     }
 }
 
@@ -92,10 +92,10 @@ void cpp_gen_block(Codegen *gen, FreyaVec *body) {
    VM evaluates them. */
 typedef struct {
     int is_index;
-    FreyaExpr *step;
+    FreyaIrExpr *step;
 } AssignStep;
 
-static size_t collect_assign_steps(FreyaExpr *target,
+static size_t collect_assign_steps(FreyaIrExpr *target,
                                    AssignStep *steps) {
     size_t count = 0;
     size_t i;
@@ -114,7 +114,7 @@ static size_t collect_assign_steps(FreyaExpr *target,
     return count;
 }
 
-static FreyaExpr *assign_root(FreyaExpr *target) {
+static FreyaIrExpr *assign_root(FreyaIrExpr *target) {
     while (target->kind == FREYA_EXPR_FIELD ||
            target->kind == FREYA_EXPR_INDEX) {
         target = target->left;
@@ -122,10 +122,10 @@ static FreyaExpr *assign_root(FreyaExpr *target) {
     return target;
 }
 
-static char *assign_lvalue(Codegen *gen, FreyaStmt *stmt,
+static char *assign_lvalue(Codegen *gen, FreyaIrStmt *stmt,
                            AssignStep *steps, size_t count,
                            char **index_temps) {
-    FreyaExpr *root = assign_root(stmt->target);
+    FreyaIrExpr *root = assign_root(stmt->target);
     CppLocal *local = cpp_lookup_local(gen, root->text);
     char *path;
     size_t i;
@@ -139,7 +139,7 @@ static char *assign_lvalue(Codegen *gen, FreyaStmt *stmt,
     path = local->cell ? cpp_format(gen, "(*%s)", local->cpp)
                        : local->cpp;
     for (i = 0; i < count; i++) {
-        FreyaExpr *step = steps[i].step;
+        FreyaIrExpr *step = steps[i].step;
         if (steps[i].is_index) {
             path = cpp_format(gen, "frt::array_index(%s, %s, %s)",
                               path, index_temps[i],
@@ -154,7 +154,7 @@ static char *assign_lvalue(Codegen *gen, FreyaStmt *stmt,
     return path;
 }
 
-static void gen_assign(Codegen *gen, FreyaStmt *stmt) {
+static void gen_assign(Codegen *gen, FreyaIrStmt *stmt) {
     AssignStep steps[64];
     char *index_temps[64];
     size_t count = collect_assign_steps(stmt->target, steps);
@@ -201,7 +201,7 @@ static void gen_assign(Codegen *gen, FreyaStmt *stmt) {
     }
 }
 
-static void gen_for(Codegen *gen, FreyaStmt *stmt) {
+static void gen_for(Codegen *gen, FreyaIrStmt *stmt) {
     size_t mark = cpp_scope_mark(gen);
     char *var_name = cpp_declare_local(gen, stmt->name,
                                        stmt->declared, 0);
@@ -347,7 +347,7 @@ static void gen_for(Codegen *gen, FreyaStmt *stmt) {
     cpp_scope_leave(gen, mark);
 }
 
-void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
+void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
     size_t i;
     switch (stmt->kind) {
     case FREYA_STMT_LET:
@@ -357,7 +357,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
             char *temp = cpp_temp(gen, "destructured");
             cpp_line(gen, "auto %s = %s;", temp, value);
             for (i = 0; i < stmt->bindings.count; i++) {
-                FreyaBinding *binding = (FreyaBinding *)freya_vec_get(
+                FreyaIrBinding *binding = (FreyaIrBinding *)freya_vec_get(
                     &stmt->bindings, i);
                 char *cpp_name;
                 if (binding->name == NULL) continue;
@@ -428,8 +428,8 @@ void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
     case FREYA_STMT_IF: {
         size_t open_else = 0;
         for (i = 0; i < stmt->branches.count; i++) {
-            FreyaBranch *branch =
-                (FreyaBranch *)freya_vec_get(&stmt->branches, i);
+            FreyaIrBranch *branch =
+                (FreyaIrBranch *)freya_vec_get(&stmt->branches, i);
             size_t mark = cpp_scope_mark(gen);
             if (branch->condition != NULL) {
                 char *condition =
@@ -478,7 +478,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
         cpp_line(gen, "continue;");
         break;
     case FREYA_STMT_RETURN: {
-        FreyaFunction *function = gen->current_function;
+        FreyaIrFunction *function = gen->current_function;
         if (function->is_generator) {
             cpp_line(gen, "co_return;");
         } else if (function->is_async) {

@@ -4,9 +4,9 @@
    combinators, and collection and string methods, dispatched by core
    method id. */
 
-char *cpp_gen_core_method(Codegen *gen, FreyaExpr *expr) {
-    FreyaExpr *receiver_expr = expr->left;
-    FreyaType *receiver_type = receiver_expr->type;
+char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
+    FreyaIrExpr *receiver_expr = expr->left;
+    FreyaIrType *receiver_type = receiver_expr->type;
     FreyaCoreMethod method = expr->core_method;
     char *span = cpp_span(gen, expr->span);
     char *named_cpp = NULL;
@@ -53,8 +53,8 @@ char *cpp_gen_core_method(Codegen *gen, FreyaExpr *expr) {
                               cpp_type(gen, expr->type->elem),
                               iterable);
         case FREYA_CORE_ITER_ZIP: {
-            FreyaExpr *other =
-                *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+            FreyaIrExpr *other =
+                *(FreyaIrExpr **)freya_vec_get(&expr->args, 0);
             char *other_iter = cpp_gen_iterable(gen, other, other);
             return cpp_format(gen, "frt::iter_zip<%s>(%s, %s)",
                               cpp_type(gen, expr->type->elem),
@@ -134,7 +134,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaExpr *expr) {
             cpp_block_end(gen);
             return temp;
         case FREYA_CORE_OPTION_MAP: {
-            FreyaType *result_type = expr->type;
+            FreyaIrType *result_type = expr->type;
             args = cpp_gen_args(gen, &expr->args, 0, 1);
             temp = cpp_temp(gen, "mapped");
             cpp_line(gen, "%s %s;", cpp_type(gen, result_type),
@@ -152,7 +152,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaExpr *expr) {
             return temp;
         }
         case FREYA_CORE_RESULT_MAP: {
-            FreyaType *result_type = expr->type;
+            FreyaIrType *result_type = expr->type;
             args = cpp_gen_args(gen, &expr->args, 0, 1);
             temp = cpp_temp(gen, "mapped");
             cpp_line(gen, "%s %s;", cpp_type(gen, result_type),
@@ -362,7 +362,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaExpr *expr) {
                                                  : "frt::parse_int";
             temp = cpp_temp(gen, "parsed");
             cpp_line(gen, "auto %s = %s<%s>(%s);", temp, fn,
-                     cpp_type(gen, *(FreyaType **)freya_vec_get(
+                     cpp_type(gen, *(FreyaIrType **)freya_vec_get(
                               &expr->type->type_args, 0)),
                      receiver);
             return cpp_format(
@@ -435,8 +435,8 @@ char *cpp_gen_core_method(Codegen *gen, FreyaExpr *expr) {
         case FREYA_CORE_FUTURE_IS_DONE:
             return cpp_format(gen, "%s.is_done()", receiver);
         case FREYA_CORE_CHANNEL_SEND: {
-            FreyaType *message_type =
-                (*(FreyaExpr **)freya_vec_get(&expr->args, 0))->type;
+            FreyaIrType *message_type =
+                (*(FreyaIrExpr **)freya_vec_get(&expr->args, 0))->type;
             args = cpp_gen_args(gen, &expr->args, 0, 1);
             cpp_demand_deepcopy(gen, message_type);
             {
@@ -463,7 +463,7 @@ char *cpp_gen_core_method(Codegen *gen, FreyaExpr *expr) {
         case FREYA_CORE_CHANNEL_IS_CLOSED:
             return cpp_format(gen, "%s.is_closed()", receiver);
         case FREYA_CORE_JOIN_HANDLE_JOIN: {
-            FreyaType *value_type = *(FreyaType **)freya_vec_get(
+            FreyaIrType *value_type = *(FreyaIrType **)freya_vec_get(
                 &expr->type->type_args, 0);
             temp = cpp_temp(gen, "joined");
             cpp_line(gen, "auto %s = frt::join_thread(%s);", temp,

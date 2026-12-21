@@ -2,7 +2,7 @@
 
 /* Generated per-type JSON conversion helpers. */
 
-char *cpp_tojson_call(Codegen *gen, FreyaType *type,
+char *cpp_tojson_call(Codegen *gen, FreyaIrType *type,
                          const char *value) {
     int index = cpp_type_list_index(&gen->tojson_types, type);
     if (index < 0) {
@@ -18,7 +18,7 @@ char *cpp_tojson_call(Codegen *gen, FreyaType *type,
 void cpp_emit_tojson_definitions(Codegen *gen) {
     size_t n;
     for (n = 0; n < gen->tojson_types.count; n++) {
-        FreyaType *type = gen->tojson_types.items[n];
+        FreyaIrType *type = gen->tojson_types.items[n];
         size_t i;
         cpp_block_begin(gen, "frt::JsonOutcome tojson_%zu(const %s& value, "
                       "int depth) {",
@@ -106,7 +106,7 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
                 cpp_line(gen, "auto converted = %s;",
                          cpp_tojson_call(
                              gen,
-                             *(FreyaType **)freya_vec_get(
+                             *(FreyaIrType **)freya_vec_get(
                                  &type->params, i),
                              cpp_format(gen, "std::get<%zu>(value)",
                                         i)));
@@ -120,11 +120,11 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
             break;
         case FREYA_TYPE_STRUCT: {
             int index = cpp_find_struct_type(gen, type);
-            FreyaStructDecl *decl = cpp_struct_at(gen, index);
+            FreyaIrStructDecl *decl = cpp_struct_at(gen, index);
             cpp_line(gen, "out.value.kind = frt::Json::Kind::Object;");
             for (i = 0; i < decl->fields.count; i++) {
-                FreyaStructField *field =
-                    (FreyaStructField *)freya_vec_get(&decl->fields,
+                FreyaIrStructField *field =
+                    (FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                       i);
                 if (!field->is_pub) continue;
                 cpp_block_begin(gen, "{");
@@ -144,14 +144,14 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
         }
         case FREYA_TYPE_ENUM: {
             int index = cpp_find_enum_type(gen, type);
-            FreyaEnumDecl *decl = cpp_enum_at(gen, index);
+            FreyaIrEnumDecl *decl = cpp_enum_at(gen, index);
             if (cpp_type_is_option(type)) {
                 cpp_block_begin(gen, "if (value.tag == 1) {");
                 cpp_line(gen, "out.ok = true;");
                 cpp_line(gen, "return out;");
                 cpp_block_end(gen);
-                FreyaEnumVariant *some =
-                    (FreyaEnumVariant *)freya_vec_get(&decl->variants,
+                FreyaIrEnumVariant *some =
+                    (FreyaIrEnumVariant *)freya_vec_get(&decl->variants,
                                                       0);
                 if (some->payload == NULL ||
                     some->payload->kind == FREYA_TYPE_VOID) {
@@ -167,8 +167,8 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
             cpp_line(gen, "out.value.kind = frt::Json::Kind::Object;");
             cpp_line(gen, "switch (value.tag) {");
             for (i = 0; i < decl->variants.count; i++) {
-                FreyaEnumVariant *variant =
-                    (FreyaEnumVariant *)freya_vec_get(&decl->variants,
+                FreyaIrEnumVariant *variant =
+                    (FreyaIrEnumVariant *)freya_vec_get(&decl->variants,
                                                       i);
                 cpp_block_begin(gen, "case %zu:", i);
                 cpp_line(gen, "out.value.put(\"variant\", "
@@ -200,10 +200,10 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
             break;
         }
         case FREYA_TYPE_MAP: {
-            FreyaType *key =
-                *(FreyaType **)freya_vec_get(&type->type_args, 0);
-            FreyaType *value_type =
-                *(FreyaType **)freya_vec_get(&type->type_args, 1);
+            FreyaIrType *key =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 0);
+            FreyaIrType *value_type =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 1);
             if (key->kind != FREYA_TYPE_STRING) {
                 cpp_line(gen, "out.error = \"only Map<string, V> "
                               "reflects to a JSON object\";");
@@ -224,8 +224,8 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
             break;
         }
         case FREYA_TYPE_SET: {
-            FreyaType *elem =
-                *(FreyaType **)freya_vec_get(&type->type_args, 0);
+            FreyaIrType *elem =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 0);
             cpp_line(gen, "out.value.kind = frt::Json::Kind::Array;");
             cpp_block_begin(gen, "for (const auto& entry : "
                           "value.impl->entries) {");
@@ -258,7 +258,7 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
     }
 }
 
-char *cpp_fromjson_call(Codegen *gen, FreyaType *type,
+char *cpp_fromjson_call(Codegen *gen, FreyaIrType *type,
                            const char *json, const char *out) {
     int index = cpp_type_list_index(&gen->fromjson_types, type);
     if (index < 0) {
@@ -278,7 +278,7 @@ static void emit_shape_fail(Codegen *gen, const char *expected) {
 void cpp_emit_fromjson_definitions(Codegen *gen) {
     size_t n;
     for (n = 0; n < gen->fromjson_types.count; n++) {
-        FreyaType *type = gen->fromjson_types.items[n];
+        FreyaIrType *type = gen->fromjson_types.items[n];
         size_t i;
         cpp_block_begin(gen, "bool fromjson_%zu(const frt::Json& json, "
                       "%s& out, int depth, std::string& error) {",
@@ -439,7 +439,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
                 cpp_line(gen, "if (!%s) return false;",
                          cpp_fromjson_call(
                              gen,
-                             *(FreyaType **)freya_vec_get(
+                             *(FreyaIrType **)freya_vec_get(
                                  &type->params, i),
                              cpp_format(gen, "json.items[%zu]", i),
                              cpp_format(gen, "std::get<%zu>(out)",
@@ -449,11 +449,11 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             break;
         case FREYA_TYPE_STRUCT: {
             int index = cpp_find_struct_type(gen, type);
-            FreyaStructDecl *decl = cpp_struct_at(gen, index);
+            FreyaIrStructDecl *decl = cpp_struct_at(gen, index);
             int has_private = 0;
             for (i = 0; i < decl->fields.count; i++) {
-                FreyaStructField *field =
-                    (FreyaStructField *)freya_vec_get(&decl->fields,
+                FreyaIrStructField *field =
+                    (FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                       i);
                 if (!field->is_pub) has_private = 1;
             }
@@ -463,8 +463,8 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             cpp_block_end(gen);
             if (has_private) {
                 for (i = 0; i < decl->fields.count; i++) {
-                    FreyaStructField *field =
-                        (FreyaStructField *)freya_vec_get(
+                    FreyaIrStructField *field =
+                        (FreyaIrStructField *)freya_vec_get(
                             &decl->fields, i);
                     if (!field->is_pub) {
                         cpp_line(gen,
@@ -487,8 +487,8 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
                     cpp_buf_puts(&cond, "false");
                 }
                 for (i = 0; i < decl->fields.count; i++) {
-                    FreyaStructField *field =
-                        (FreyaStructField *)freya_vec_get(
+                    FreyaIrStructField *field =
+                        (FreyaIrStructField *)freya_vec_get(
                             &decl->fields, i);
                     if (i > 0) cpp_buf_puts(&cond, " || ");
                     cpp_buf_printf(&cond, "entry.first == \"%s\"",
@@ -503,8 +503,8 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             cpp_block_end(gen);
             cpp_block_end(gen);
             for (i = 0; i < decl->fields.count; i++) {
-                FreyaStructField *field =
-                    (FreyaStructField *)freya_vec_get(&decl->fields,
+                FreyaIrStructField *field =
+                    (FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                       i);
                 cpp_block_begin(gen, "{");
                 cpp_line(gen, "const frt::Json* found = "
@@ -526,10 +526,10 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
         }
         case FREYA_TYPE_ENUM: {
             int index = cpp_find_enum_type(gen, type);
-            FreyaEnumDecl *decl = cpp_enum_at(gen, index);
+            FreyaIrEnumDecl *decl = cpp_enum_at(gen, index);
             if (cpp_type_is_option(type)) {
-                FreyaEnumVariant *some =
-                    (FreyaEnumVariant *)freya_vec_get(&decl->variants,
+                FreyaIrEnumVariant *some =
+                    (FreyaIrEnumVariant *)freya_vec_get(&decl->variants,
                                                       0);
                 cpp_block_begin(gen, "if (json.kind == "
                               "frt::Json::Kind::Null) {");
@@ -562,8 +562,8 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             emit_shape_fail(gen, "enum object {variant, payload}");
             cpp_block_end(gen);
             for (i = 0; i < decl->variants.count; i++) {
-                FreyaEnumVariant *variant =
-                    (FreyaEnumVariant *)freya_vec_get(&decl->variants,
+                FreyaIrEnumVariant *variant =
+                    (FreyaIrEnumVariant *)freya_vec_get(&decl->variants,
                                                       i);
                 cpp_block_begin(gen, "if (variant->text == \"%s\") {",
                          variant->name);
@@ -600,10 +600,10 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             break;
         }
         case FREYA_TYPE_MAP: {
-            FreyaType *key =
-                *(FreyaType **)freya_vec_get(&type->type_args, 0);
-            FreyaType *value_type =
-                *(FreyaType **)freya_vec_get(&type->type_args, 1);
+            FreyaIrType *key =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 0);
+            FreyaIrType *value_type =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 1);
             if (key->kind != FREYA_TYPE_STRING) {
                 cpp_line(gen, "error = \"only Map<string, V> "
                               "deserializes from a JSON object\";");
@@ -628,8 +628,8 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             break;
         }
         case FREYA_TYPE_SET: {
-            FreyaType *elem =
-                *(FreyaType **)freya_vec_get(&type->type_args, 0);
+            FreyaIrType *elem =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 0);
             cpp_block_begin(gen, "if (json.kind != "
                           "frt::Json::Kind::Array) {");
             emit_shape_fail(gen, "array");
