@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "freya/gc.h"
 #include "unity.h"
 #include "cpp_program.h"
 
@@ -13,6 +14,9 @@
    generator in a reference cycle (the collector cleared the
    defer closure environment before destroying the frame),
    and segfaulted when cleanup resurrected the iterator.
+   Statement temporaries also lived until block exit in
+   generated code, rooting a dropped generator (and any cycle
+   through it) past its drop point.
    Ordinary defer error/exit during unwinding aborted the
    generated program instead of suppressing the cleanup
    outcome. Both backends now run drop cleanups exactly once,
@@ -33,7 +37,8 @@ static void check_both(const char *tag, const char *source,
 
     TEST_ASSERT_EQUAL_INT_MESSAGE(expected_status, result.status,
                                   result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING(expected_output, result.output);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(expected_output, result.output,
+                                     "VM half");
     if (expected_error != NULL) {
         TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                     expected_error));
@@ -43,7 +48,8 @@ static void check_both(const char *tag, const char *source,
     status = cpp_regression_build_run(tag, generated, NULL,
                                       &out, &err);
     TEST_ASSERT_EQUAL_INT_MESSAGE(expected_status, status, err);
-    TEST_ASSERT_EQUAL_STRING(expected_output, out);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(expected_output, out,
+                                     "generated half");
     if (expected_error != NULL) {
         TEST_ASSERT_NOT_NULL(strstr(err, expected_error));
     } else {
@@ -119,7 +125,15 @@ void test_regression_067_generator_drop_defer(void) {
         "end\n",
         1, "", "array index 8 is out of bounds");
 
-    check_both(
+    /* The VM allocation interval scales with the live heap,
+       which earlier regressions in this process inflate past
+       any fixed churn count; a root threshold of 1 collects
+       when the cycle becomes unreachable instead. The
+       generated program collects at its allocation threshold
+       during the churn. */
+    {
+        size_t previous = freya_gc_set_root_threshold(1);
+        check_both(
         "067e",
         "function main() -> void:\n"
         "\tvar holder: Iterator<int> = [0].map("
@@ -135,20 +149,46 @@ void test_regression_067_generator_drop_defer(void) {
         "\tholder = make()\n"
         "\tprint(holder.take(1).sum())\n"
         "\tholder = [0].map(fn(x: int) -> int => x)\n"
+        "\tvar sink: int[][] = []\n"
         "\tvar i: int = 0\n"
-        "\twhile i < 5000000:\n"
-        "\t\tlet churn: int[] = [i]\n"
-        "\t\ti += len(churn)\n"
+        "\twhile i < 10000:\n"
+        "\t\tsink.push([i])\n"
+        "\t\ti += 1\n"
         "\tend\n"
+        "\tprint(sink[9999][0])\n"
         "\tprint(len(saved))\n"
         "\tif len(saved) > 0:\n"
         "\t\tprint(saved[0].take(1).sum())\n"
         "\tend\n"
         "end\n",
-        0, "1\n1\n0\n", NULL);
+        0, "1\n9999\n1\n0\n", NULL);
+        freya_gc_set_root_threshold(previous);
+    }
 
     check_both(
         "067f",
+        "generator function g() -> Iterator<int>:\n"
+        "\tdefer print(\"cleanup\")\n"
+        "\tyield 1\n"
+        "\tyield 2\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tvar it: Iterator<int> = [0].map("
+        "fn(x: int) -> int => x)\n"
+        "\tit = g()\n"
+        "\tprint(it.take(1).sum())\n"
+        "\tit = [0].map(fn(x: int) -> int => x)\n"
+        "\tprint(\"after assign\")\n"
+        "\tvar jt: Iterator<int> = [g()][0]\n"
+        "\tprint(jt.take(1).sum())\n"
+        "\tjt = [0].map(fn(x: int) -> int => x)\n"
+        "\tprint(\"after decl\")\n"
+        "end\n",
+        0, "1\ncleanup\nafter assign\n"
+           "1\ncleanup\nafter decl\n", NULL);
+
+    check_both(
+        "067g",
         "import \"std/async\" as async\n"
         "async function work() -> Future<void>:\n"
         "\tdefer print(\"task cleanup\")\n"

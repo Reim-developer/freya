@@ -536,6 +536,25 @@ function main() -> void:
 	print("after")
 end
 """),
+    ("statement-temporary-scope", """
+generator function g() -> Iterator<int>:
+	defer print("cleanup")
+	yield 1
+	yield 2
+end
+
+function main() -> void:
+	var it: Iterator<int> = [0].map(fn(x: int) -> int => x)
+	it = g()
+	print(it.take(1).sum())
+	it = [0].map(fn(x: int) -> int => x)
+	print("after assign")
+	var jt: Iterator<int> = [g()][0]
+	print(jt.take(1).sum())
+	jt = [0].map(fn(x: int) -> int => x)
+	print("after decl")
+end
+"""),
     ("generator-drop-error", """
 generator function g() -> Iterator<int>:
 	defer print([1][9])
