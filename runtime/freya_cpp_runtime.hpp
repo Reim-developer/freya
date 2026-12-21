@@ -1732,23 +1732,8 @@ struct Json {
         json.entries = std::move(values);
         return json;
     }
-    const Json* find(const std::string& key) const {
-        if (kind != Kind::Object) return nullptr;
-        for (const auto& entry : entries) {
-            if (entry.first == key) return &entry.second;
-        }
-        return nullptr;
-    }
-    void put(std::string key, Json value) {
-        for (auto& entry : entries) {
-            if (entry.first == key) {
-                entry.second = std::move(value);
-                return;
-            }
-        }
-        entries.push_back(
-            JsonEntry{std::move(key), std::move(value)});
-    }
+    const Json* find(const std::string& key) const;
+    void put(std::string key, Json value);
 };
 
 // A named struct rather than std::pair: pair<string, Json> is
@@ -1758,6 +1743,24 @@ struct JsonEntry {
     std::string first;
     Json second;
 };
+
+inline const Json* Json::find(const std::string& key) const {
+    if (kind != Kind::Object) return nullptr;
+    for (const auto& entry : entries) {
+        if (entry.first == key) return &entry.second;
+    }
+    return nullptr;
+}
+
+inline void Json::put(std::string key, Json value) {
+    for (auto& entry : entries) {
+        if (entry.first == key) {
+            entry.second = std::move(value);
+            return;
+        }
+    }
+    entries.push_back(JsonEntry{std::move(key), std::move(value)});
+}
 
 struct JsonOutcome {
     bool ok = false;
