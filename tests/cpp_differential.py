@@ -709,6 +709,116 @@ function main() -> void:
 	print(unsafe c_strlen("freya"))
 end
 """),
+    ("ffi-callbacks", r"""
+import "std/ffi" as ffi
+unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+
+function fill(p: ptr) -> void:
+	var values: int[] = [3, 1, 2]
+	for i: int in 0..3:
+		unsafe ffi::write_int(unsafe ffi::ptr_add(p, i * 8), values[i])
+	end
+end
+
+function show(p: ptr) -> void:
+	for i: int in 0..3:
+		print(unsafe ffi::read_int(unsafe ffi::ptr_add(p, i * 8)))
+	end
+end
+
+function main() -> void:
+	let p: ptr = unsafe ffi::alloc(24)
+	fill(p)
+	unsafe c_qsort(p, u64(3), u64(8), fn(a: ptr, b: ptr) -> int:
+		let x: int = unsafe ffi::read_int(a)
+		let y: int = unsafe ffi::read_int(b)
+		if x < y:
+			return -1
+		end
+		if x > y:
+			return 1
+		end
+		return 0
+	end)
+	show(p)
+	let cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:
+		let x: int = unsafe ffi::read_int(a)
+		let y: int = unsafe ffi::read_int(b)
+		if x > y:
+			return -1
+		end
+		if x < y:
+			return 1
+		end
+		return 0
+	end)
+	print(cmp.is_released())
+	print(unsafe ffi::is_null(unsafe cmp.ptr()))
+	unsafe c_qsort(p, u64(3), u64(8), cmp)
+	show(p)
+	print(cmp.release())
+	print(cmp.release())
+	print(cmp.is_released())
+	print(unsafe ffi::is_null(unsafe cmp.ptr()))
+	unsafe ffi::free(p)
+end
+"""),
+    ("ffi-structs-variadic", r"""
+import "std/ffi" as ffi
+repr(c) struct DivResult:
+	quot: i32
+	rem: i32
+end
+repr(c) struct LDivResult:
+	quot: int
+	rem: int
+end
+unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
+unsafe extern function c_ldiv(numer: int, denom: int) -> LDivResult from "c" symbol "ldiv"
+unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
+
+function main() -> void:
+	let d: DivResult = unsafe c_div(i32(17), i32(5))
+	print(d.quot)
+	print(d.rem)
+	let l: LDivResult = unsafe c_ldiv(100, 7)
+	print(l.quot)
+	print(l.rem)
+	let buf: ptr = unsafe ffi::alloc(128)
+	print(unsafe sprintf(buf, "%d %s %.2f %lld", i32(42), "freya", 1.5, 99))
+	print(unsafe ffi::read_byte(buf))
+	unsafe ffi::free(buf)
+end
+"""),
+    ("ffi-callback-error", r"""
+import "std/ffi" as ffi
+unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+
+function main() -> void:
+	let p: ptr = unsafe ffi::alloc(16)
+	unsafe ffi::write_int(p, 2)
+	unsafe ffi::write_int(unsafe ffi::ptr_add(p, 8), 1)
+	unsafe c_qsort(p, u64(2), u64(8), fn(a: ptr, b: ptr) -> int:
+		print([1][9])
+		return 0
+	end)
+	print("after")
+end
+"""),
+    ("ffi-nul-string", r"""
+unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
+
+function main() -> void:
+	print(unsafe c_strlen("a\u{0}b"))
+end
+"""),
+    ("ffi-missing-symbol", """
+unsafe extern function nope(x: int) -> int from "c" symbol "freya_no_such_symbol_xyz"
+
+function main() -> void:
+	print(unsafe nope(1))
+end
+"""),
     ("reflection", """
 import "std/reflect" as reflect
 import "std/json" as json

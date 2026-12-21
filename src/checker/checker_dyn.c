@@ -526,7 +526,7 @@ int freya_checker_check_dyn_method_call(FreyaChecker *checker,
         freya_vec_init(&empty_args, sizeof(FreyaType *));
         freya_checker_normalize_args(checker, expr, &params, 1,
                                      &empty_params, &empty_args,
-                                     "method", expr->text);
+                                     "method", expr->text, 0);
         expr->trait_name = entry->trait->name;
         expr->variant_index = i;
         *result_out = freya_checker_substitute_trait_type(

@@ -1184,7 +1184,7 @@ FreyaType *freya_checker_check_trait_method_call(
     freya_vec_init(&empty_args, sizeof(FreyaType *));
     freya_checker_normalize_args(checker, expr, &params, 1,
                                  &empty_params, &empty_args, "method",
-                                 expr->text);
+                                 expr->text, 0);
     freya_checker_annotate_trait_dispatch(checker, expr, match, receiver,
                                           expr->text);
     return freya_checker_substitute_trait_type(

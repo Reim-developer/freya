@@ -324,8 +324,8 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
         cpp_demand_callback(gen, closure->type);
         index = cpp_type_list_index(&gen->callback_types,
                                     closure->type);
-        return cpp_format(gen, "callback_%d::make(%s, %s)", index,
-                          operand, span);
+        return cpp_format(gen, "CallbackBridge_%d::make(%s, %s)",
+                          index, operand, span);
     }
     case FREYA_STD_FS_EXISTS:
         args = cpp_gen_args(gen, &expr->args, 0, 1);

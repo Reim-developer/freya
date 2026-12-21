@@ -143,13 +143,13 @@ end
 // 9
 ```
 
-Callback parameters and results are integer-class, `string`,
-or `ptr`; float callback arguments are rejected by the checker.
-The function pointer is valid only for the duration of the
-extern call. A runtime error inside a callback returns 0 to C
-and propagates as the extern call's error afterwards.
-Callback parameters and results may be `float`/`f32` as well
-as integer-class, `string`, and `ptr`.
+Callback parameters and results may be integer-class,
+`float`/`f32`, `string`, or `ptr`. The function pointer is
+valid only for the duration of the extern call. A runtime
+error inside a callback returns the default value to C and
+propagates as the extern call's error afterwards; `exit`
+inside a callback is reported the same way and does not end
+the process from inside C.
 
 For a callback C keeps beyond one call - an `atexit` handler,
 a comparator stored by a library - create an explicit handle:
@@ -194,11 +194,17 @@ end
 
 The handle owns the closure until `release()`; dropping the
 handle does not release it, because C may still hold the
-pointer. `release()` returns whether this call released it,
-and a released or wrong-thread invocation returns zero to C
-instead of touching a dead heap. `unsafe cmp.ptr()` exposes
-the raw C function pointer for APIs that take `ptr`. At most
-32 callbacks are in flight at once.
+pointer. A handle fills an extern callback parameter
+directly, as above; it is not a Freya function value and
+cannot be assigned to, passed as, or returned as an
+`fn(...) -> T`. `release()` returns whether this call
+released it, and a released or wrong-thread invocation
+returns the default value to C instead of touching a dead
+heap. Passing a released handle to an extern call is a
+runtime error. `unsafe cmp.ptr()` exposes the raw C
+function pointer for APIs that take `ptr`, and returns a
+null pointer after release. At most 32 callbacks are in
+flight at once.
 
 ### Pointer operations
 

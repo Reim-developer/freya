@@ -500,7 +500,7 @@ static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
         freya_checker_normalize_args(checker, expr, &match.method->params,
                                      0, &class_decl->type_params,
                                      &expr->type_args, "static method",
-                                     expr->text);
+                                     expr->text, 0);
         name_expr = (FreyaExpr *)freya_arena_alloc(checker->arena,
                                                    sizeof *name_expr);
         memset(name_expr, 0, sizeof *name_expr);

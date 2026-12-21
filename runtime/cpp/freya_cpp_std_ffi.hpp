@@ -412,6 +412,14 @@ inline std::string ffi_string(const char* text, Span span) {
     return std::string(text);
 }
 
+inline std::string ffi_callback_string(const char* text,
+                                       Span span) {
+    if (text == nullptr) {
+        fail(span, "FFI callback received a null string");
+    }
+    return std::string(text);
+}
+
 inline void* ffi_alloc(int64_t bytes, Span span) {
     if (bytes < 1 || bytes > 268435456) {
         fail(span, "ffi.alloc size must be between 1 and "
@@ -470,8 +478,16 @@ struct Callback {
     struct State {
         Fn fn;
         void* pointer = nullptr;
-        bool released = false;
+        std::atomic<bool> released{false};
         int slot = -1;
+        std::thread::id owner{};
+        /* Temporary callback for one extern call: the first
+           failure is parked here and rethrown by the wrapper
+           after C returns. Persistent handles leave this null
+           and their failures return the default to C. */
+        std::exception_ptr* error = nullptr;
+        Span call_span{};
+        std::mutex mutex;
         std::function<void()> on_release;
         void trace_cycle(CycleVisitor& visitor) {
             trace_value(fn, visitor);
@@ -481,14 +497,32 @@ struct Callback {
     Callback() = default;
     explicit Callback(Shared<State> s)
         : state(std::move(s)) {}
-    void* ptr(Span span) const {
-        if (state == nullptr || state->released) {
-            fail(span, "FFI: callback handle was released");
+    bool release() {
+        std::function<void()> on_release;
+        if (state == nullptr) return false;
+        {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            if (state->released.exchange(true)) {
+                return false;
+            }
+            on_release = std::move(state->on_release);
+            state->on_release = nullptr;
+            /* Drop the closure now, as the VM slot does; an
+               invocation already running copied the Function
+               value before calling it. */
+            state->fn = Fn{};
+        }
+        if (on_release) on_release();
+        return true;
+    }
+    void* ptr(Span) const {
+        if (state == nullptr || state->released.load()) {
+            return nullptr;
         }
         return state->pointer;
     }
     bool is_released() const {
-        return state == nullptr || state->released;
+        return state == nullptr || state->released.load();
     }
 };
 

@@ -85,6 +85,11 @@ static void walk_type(Codegen *gen, FreyaIrType *type) {
         free(methods);
         break;
     }
+    case FREYA_TYPE_CALLBACK:
+        if (type->elem != NULL) {
+            cpp_demand_callback(gen, type->elem);
+        }
+        break;
     default:
         break;
     }
@@ -309,6 +314,10 @@ void cpp_mark_function(Codegen *gen, int index) {
         FreyaIrParam *param =
             (FreyaIrParam *)freya_vec_get(&function->params, i);
         walk_type(gen, param->type);
+        if (function->is_extern &&
+            param->type->kind == FREYA_TYPE_FUNCTION) {
+            cpp_demand_callback(gen, param->type);
+        }
         walk_expr(gen, param->default_value);
     }
     for (i = 0; i < function->captures.count; i++) {

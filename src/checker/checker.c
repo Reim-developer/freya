@@ -680,9 +680,11 @@ void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int all
     }
 }
 
-void freya_checker_expect_type(FreyaChecker *checker, FreyaSpan span,
-                        const FreyaType *expected, const FreyaType *actual,
-                        const char *context) {
+static void expect_type(FreyaChecker *checker, FreyaSpan span,
+                        const FreyaType *expected,
+                        const FreyaType *actual,
+                        const char *context,
+                        int allow_callback) {
     char expected_name[160];
     char actual_name[160];
     if (expected->kind == FREYA_TYPE_ERROR ||
@@ -692,8 +694,22 @@ void freya_checker_expect_type(FreyaChecker *checker, FreyaSpan span,
     if (expected->kind == FREYA_TYPE_FUNCTION &&
         actual->kind == FREYA_TYPE_CALLBACK && actual->elem != NULL &&
         freya_type_equal(expected, actual->elem)) {
-        /* A persistent callback handle fills a callback
-           parameter; the handle keeps its own lifetime. */
+        if (allow_callback) {
+            /* A persistent callback handle fills an extern
+               callback parameter; the handle keeps its own
+               lifetime and C receives its slot trampoline. */
+            return;
+        }
+        freya_checker_diag(
+            checker, span,
+            "%s: expected %s, found %s; a Callback handle is "
+            "not a Freya function value and can only fill an "
+            "extern callback parameter directly",
+            context,
+            freya_type_name(expected, expected_name,
+                            sizeof expected_name),
+            freya_type_name(actual, actual_name,
+                            sizeof actual_name));
         return;
     }
     if (!freya_type_equal(expected, actual)) {
@@ -701,6 +717,20 @@ void freya_checker_expect_type(FreyaChecker *checker, FreyaSpan span,
              freya_type_name(expected, expected_name, sizeof expected_name),
              freya_type_name(actual, actual_name, sizeof actual_name));
     }
+}
+
+void freya_checker_expect_type(FreyaChecker *checker, FreyaSpan span,
+                        const FreyaType *expected, const FreyaType *actual,
+                        const char *context) {
+    expect_type(checker, span, expected, actual, context, 0);
+}
+
+void freya_checker_expect_extern_arg(FreyaChecker *checker,
+                                     FreyaSpan span,
+                                     const FreyaType *expected,
+                                     const FreyaType *actual) {
+    expect_type(checker, span, expected, actual,
+                "argument type mismatch", 1);
 }
 
 const FreyaCheckerSymbol *freya_checker_find_symbol(const FreyaChecker *checker, const char *name) {

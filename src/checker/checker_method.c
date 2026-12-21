@@ -315,7 +315,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
     }
     freya_checker_normalize_args(checker, expr, &match.method->params, 1,
                                  &params, &expr->type_args, "method",
-                                 expr->text);
+                                 expr->text, 0);
     if (params.count > 0 && expr->type_args.count == params.count) {
         return freya_checker_substitute_type(checker, match.method->return_type,
                                &params, &expr->type_args);
