@@ -212,10 +212,14 @@ static FreyaGeneratorFinalizer enqueue_generator_finalizer(
             array->items[FREYA_GEN_SLOT_PROGRAM].int_value;
     }
     if (retain) {
+        /* Cycle extraction: the queue takes a new reference to
+           the state, whose cycle edges still point at it, but
+           stack, waiting, and defers ownership transfers out
+           of the state slots voided below. Retaining them as
+           well would leave a phantom reference after the queue
+           releases its record, rooting the suspended stack
+           forever. */
         array->refcount++;
-        record.stack = freya_value_retain(record.stack);
-        record.waiting = freya_value_retain(record.waiting);
-        record.defers = freya_value_retain(record.defers);
     } else {
         /* The deterministic drop already decremented the count
            to zero; the queue takes that reference back. */
