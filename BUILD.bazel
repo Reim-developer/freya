@@ -164,6 +164,8 @@ CORE_ASM = select({
         "src/core/asm/utf8_count_x86_64.S",
         "src/core/asm/utf8_is_ascii_x86_64.S",
         "src/core/asm/utf8_offset_x86_64.S",
+        "src/core/asm/i64_contains_x86_64.S",
+        "src/core/asm/i64_sum_x86_64.S",
     ],
     ":macos_x86_64": [
         "src/core/asm/ascii_case_x86_64.S",
@@ -171,6 +173,8 @@ CORE_ASM = select({
         "src/core/asm/utf8_count_x86_64.S",
         "src/core/asm/utf8_is_ascii_x86_64.S",
         "src/core/asm/utf8_offset_x86_64.S",
+        "src/core/asm/i64_contains_x86_64.S",
+        "src/core/asm/i64_sum_x86_64.S",
     ],
     ":linux_arm64": [
         "src/core/asm/ascii_case_arm64.S",
@@ -178,6 +182,8 @@ CORE_ASM = select({
         "src/core/asm/utf8_count_arm64.S",
         "src/core/asm/utf8_is_ascii_arm64.S",
         "src/core/asm/utf8_offset_arm64.S",
+        "src/core/asm/i64_contains_arm64.S",
+        "src/core/asm/i64_sum_arm64.S",
     ],
     ":macos_arm64": [
         "src/core/asm/ascii_case_arm64.S",
@@ -185,6 +191,8 @@ CORE_ASM = select({
         "src/core/asm/utf8_count_arm64.S",
         "src/core/asm/utf8_is_ascii_arm64.S",
         "src/core/asm/utf8_offset_arm64.S",
+        "src/core/asm/i64_contains_arm64.S",
+        "src/core/asm/i64_sum_arm64.S",
     ],
     ":windows_x86_64": [
         "src/core/asm/ascii_case_x86_64_masm.asm",
@@ -192,6 +200,8 @@ CORE_ASM = select({
         "src/core/asm/utf8_count_x86_64_masm.asm",
         "src/core/asm/utf8_is_ascii_x86_64_masm.asm",
         "src/core/asm/utf8_offset_x86_64_masm.asm",
+        "src/core/asm/i64_contains_x86_64_masm.asm",
+        "src/core/asm/i64_sum_x86_64_masm.asm",
     ],
     # Windows ARM64 takes the portable fallback: the Bazel MSVC
     # ARM toolchain has no assembler rule for .asm sources
@@ -212,6 +222,8 @@ cc_library(
         "src/core/bytes.c",
         "src/core/core.c",
         "src/core/utf8.c",
+        "src/machine/kernels.c",
+        "src/machine/machine.c",
     ],
     hdrs = [
         "include/freya/core.h",
@@ -219,6 +231,7 @@ cc_library(
         "src/core/bytes.h",
         "src/core/checked.h",
         "src/core/utf8.h",
+        "src/machine/machine.h",
     ],
     copts = COPTS,
     defines = DEFINES + select({
@@ -350,6 +363,7 @@ CPP_RUNTIME_TEMPLATES = [
     "runtime/cpp/freya_cpp_core.hpp",
     "runtime/cpp/freya_cpp_cycle.hpp",
     "runtime/cpp/freya_cpp_collections.hpp",
+    "runtime/cpp/freya_cpp_simd.hpp",
     "runtime/cpp/freya_cpp_function.hpp",
     "runtime/cpp/freya_cpp_iter_json.hpp",
     "runtime/cpp/freya_cpp_std_ffi.hpp",
