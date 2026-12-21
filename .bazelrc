@@ -22,6 +22,10 @@ common --enable_platform_specific_config
 build:linux --sandbox_add_mount_pair=/home
 build:macos --sandbox_add_mount_pair=/Users
 build:windows --sandbox_add_mount_pair=C:\Users
+# FreeBSD has no /usr/local/bin/bash (Bazel's default genrule
+# shell) unless the bash package is installed; dependency
+# genrules (zlib) need a shell, and /bin/sh is always there.
+build:freebsd --shell_executable=/bin/sh
 
 # Tests print their output on failure without extra flags.
 test --test_output=errors
