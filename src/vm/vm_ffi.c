@@ -355,7 +355,8 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
         slot->string_result =
             (char *)freya_xrealloc(NULL, result.string->length + 1);
         memcpy(slot->string_result, result.string->data,
-               result.string->length + 1);
+               result.string->length);
+        slot->string_result[result.string->length] = '\0';
         freya_value_release(result);
         out.i = (int64_t)(uintptr_t)slot->string_result;
         return out;
@@ -1197,16 +1198,20 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             failed = 1;
         }
     }
-    for (i = 0; i < callback_count; i++) {
-        callback_slot_free(callback_slots_used[i]);
-    }
-    for (i = 0; i < argc; i++) {
-        freya_value_release(args[i]);
-    }
     if (failed) {
+        for (i = 0; i < callback_count; i++) {
+            callback_slot_free(callback_slots_used[i]);
+        }
+        for (i = 0; i < argc; i++) {
+            freya_value_release(args[i]);
+        }
         freya_vm_push(vm, freya_value_void());
         return;
     }
+    /* Convert the result before freeing temporary callback
+       slots or releasing arguments: C may return the borrowed
+       string a callback produced or a string argument it was
+       handed, and both buffers die with the slot or argument. */
     switch (decl->return_type->kind) {
     case FREYA_TYPE_VOID:
         freya_vm_push(vm, freya_value_void());
@@ -1270,6 +1275,12 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
     default:
         freya_vm_push(vm, freya_value_void());
         break;
+    }
+    for (i = 0; i < callback_count; i++) {
+        callback_slot_free(callback_slots_used[i]);
+    }
+    for (i = 0; i < argc; i++) {
+        freya_value_release(args[i]);
     }
 }
 
