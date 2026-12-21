@@ -1157,8 +1157,12 @@ int freya_http_socks5_connect(Conn *conn, const FreyaUrl *target,
             unsigned char addr[16];
             int is_ipv6 = 0;
             const char *resolve_error = NULL;
-            if (!freya_net_resolve(target->host, addr, &is_ipv6,
-                                   &resolve_error)) {
+            int resolve_timed_out = 0;
+            if (!freya_net_resolve_timeout(
+                    target->host, addr, &is_ipv6,
+                    conn->timing.connect_timeout_ms,
+                    conn->timing.deadline_ms, &resolve_error,
+                    &resolve_timed_out)) {
                 StrBuf message;
                 memset(&message, 0, sizeof message);
                 freya_http_buf_append_text(

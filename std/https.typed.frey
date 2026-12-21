@@ -74,10 +74,14 @@ end
 // proxy_url is "" for no explicit proxy; use_env_proxy opts
 // into HTTP_PROXY, HTTPS_PROXY, ALL_PROXY, and NO_PROXY when
 // no explicit proxy is named. connect_timeout_ms bounds
-// establishing each connection, read_timeout_ms bounds
-// inactivity while sending and receiving, and
-// total_timeout_ms bounds the whole request including
-// redirects (0 disables the total deadline).
+// establishing each connection including its name
+// resolution, read_timeout_ms bounds inactivity while
+// sending and receiving, and total_timeout_ms bounds the
+// whole request including redirects and resolution (0
+// disables the total deadline). A resolution that outlives
+// the connect budget is Err "dns resolution timeout
+// exceeded"; one that outlives the total deadline is Err
+// "total timeout exceeded".
 // http_version is "auto" (HTTP/2 over ALPN for https,
 // HTTP/1.1 for http), "1.1", or "2" (required: ALPN for
 // https, prior knowledge for http, never a silent

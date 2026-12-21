@@ -39,24 +39,49 @@ typedef int FreyaSocket;
    a process exit. Returns 0 only when Winsock startup fails. */
 int freya_net_init(void);
 
-/* Connects to host:port, trying every resolved address, with
-   the client socket timeout applied. Returns the connected
+/* Connects to host:port, trying every resolved address. Name
+   resolution and connection establishment together are bounded
+   by the 30 second client timeout, and the socket timeout is
+   applied to the connected socket. Returns the connected
    socket or FREYA_INVALID_SOCKET with a static error message
    in *error_out. */
 FreyaSocket freya_net_connect(const char *host, int port,
                               const char **error_out);
+
+/* The system resolver entry point, named so tests can
+   substitute a resolver with controlled latency. This is an
+   internal seam, not a user surface: production code never
+   replaces it, and passing NULL restores getaddrinfo. The
+   substitute has getaddrinfo's contract, including returning
+   a freeaddrinfo-owned result. */
+struct addrinfo;
+typedef int (*FreyaResolveFn)(const char *host,
+                              const char *service,
+                              const struct addrinfo *hints,
+                              struct addrinfo **out);
+void freya_net_set_resolver(FreyaResolveFn resolver);
 
 /* Monotonic milliseconds for deadlines; never wall time, so
    clock changes cannot extend or shorten a timeout. */
 int64_t freya_net_now_ms(void);
 
 /* Connects with an explicit connect timeout and an optional
-   total deadline (freya_net_now_ms scale, 0 for none): the
-   connect wait is bounded by whichever expires first, and
-   *timed_out_out reports 1 for the connect timeout and 2
-   for the total deadline when the wait expires. DNS
-   resolution itself is the system resolver's and is not
-   bounded; the deadline is checked again after it. */
+   total deadline (freya_net_now_ms scale, 0 for none). Name
+   resolution and connection establishment share the connect
+   budget: resolution starts the budget, and the connect wait
+   gets whatever remains, so neither phase can outlive it.
+   The total deadline caps both phases when it expires first.
+   *timed_out_out reports 1 for the connect budget and 2 for
+   the total deadline; when the budget expires during
+   resolution the error is "dns resolution timeout exceeded"
+   (connect budget) or "total timeout exceeded" (total
+   deadline), so the phase that timed out is named. The read
+   timeout never bounds resolution. Resolution runs on a
+   helper thread because getaddrinfo has no deadline; on
+   timeout the caller returns at the deadline and the helper
+   is abandoned to finish and free its own result, with the
+   number of resolutions in flight capped. Numeric literals
+   resolve synchronously and never touch the network. */
 FreyaSocket freya_net_connect_timeout(const char *host, int port,
                                       int64_t connect_timeout_ms,
                                       int64_t deadline_ms,
@@ -74,12 +99,21 @@ void freya_net_close(FreyaSocket sock);
 
 /* Resolves host to its first address for a SOCKS5 proxy
    with local DNS: 4 bytes in addr with *is_ipv6 clear, or
-   16 bytes with it set. Returns 0 with a static error
-   message when resolution fails. The caller asked for local
-   resolution explicitly (the socks5:// scheme); remote DNS
-   (socks5h://) never calls this. */
-int freya_net_resolve(const char *host, unsigned char addr[16],
-                      int *is_ipv6, const char **error_out);
+   16 bytes with it set. Resolution gets its own connect
+   budget, capped by the total deadline, with the same
+   timeout errors as freya_net_connect_timeout. Returns 0
+   with a static error message when resolution fails or
+   times out, and *timed_out_out reports 1 or 2 as there.
+   The caller asked for local resolution explicitly (the
+   socks5:// scheme); remote DNS (socks5h://) never calls
+   this. */
+int freya_net_resolve_timeout(const char *host,
+                              unsigned char addr[16],
+                              int *is_ipv6,
+                              int64_t connect_timeout_ms,
+                              int64_t deadline_ms,
+                              const char **error_out,
+                              int *timed_out_out);
 
 /* Sends all of data or returns 0. */
 int freya_net_send_all(FreyaSocket sock, const char *data,
