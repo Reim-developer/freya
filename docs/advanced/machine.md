@@ -66,6 +66,18 @@ which macOS and Windows reserve. The JIT reads the
 description for the target it emits for and stays on the VM
 if the description ever disagrees with the compiled target.
 
+## Platform tiers
+
+Tier 1 cells build and test the full suite: Linux, macOS,
+and Windows on x86-64 and ARM64. Tier 2 cells cross-compile
+a test subset and run it under emulation or a virtual
+machine: Linux armv7, Linux riscv64, Linux x86-64 and ARM64
+with musl (statically linked, verified to carry no ELF
+interpreter), and FreeBSD x86-64. Targets without a machine
+description (riscv64 today) use the portable description:
+scalar kernels, no pattern selection, VM fallback for the
+JIT, and identical semantics.
+
 ---
 
 Previous: [C++ code generation](cpp-codegen.md)
