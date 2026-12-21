@@ -471,6 +471,27 @@ inline void ffi_write_byte(void* at, int64_t value, Span span) {
         static_cast<unsigned char>(value);
 }
 
+/* The VM allows at most 32 callbacks in flight across every
+   signature; generated bridges share this budget instead of
+   granting 32 slots per signature. */
+inline std::atomic<int>& callback_budget() {
+    static std::atomic<int> in_flight{0};
+    return in_flight;
+}
+inline bool callback_budget_acquire() {
+    int current = callback_budget().load();
+    while (current < 32) {
+        if (callback_budget().compare_exchange_weak(
+                current, current + 1)) {
+            return true;
+        }
+    }
+    return false;
+}
+inline void callback_budget_release() {
+    callback_budget().fetch_sub(1);
+}
+
 // A persistent callback handle: a closure exposed to C as a
 // function pointer through a generated trampoline slot.
 template <typename Fn>

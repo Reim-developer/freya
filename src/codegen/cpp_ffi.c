@@ -228,6 +228,9 @@ void cpp_emit_callback_bridges(Codegen *gen) {
                      i);
         }
         cpp_block_end_with(gen, "};");
+        cpp_block_begin(gen, "if (!frt::callback_budget_acquire()) {");
+        cpp_expr_stmt(gen, "frt::fail(span, limit_message)");
+        cpp_block_end(gen);
         cpp_expr_stmt(gen, "std::lock_guard<std::mutex> lock(mutex)");
         cpp_block_begin(gen, "for (int slot = 0; slot < 32; slot++) {");
         cpp_block_begin(gen, "if (slots[slot] == nullptr) {");
@@ -241,11 +244,13 @@ void cpp_emit_callback_bridges(Codegen *gen) {
         cpp_block_begin(gen, "state->on_release = [slot]() {");
         cpp_expr_stmt(gen, "std::lock_guard<std::mutex> inner(mutex)");
         cpp_expr_stmt(gen, "slots[slot].reset()");
+        cpp_expr_stmt(gen, "frt::callback_budget_release()");
         cpp_block_end_with(gen, "};");
         cpp_assign(gen, "slots[slot]", "state");
         cpp_return(gen, "frt::Callback<Fn>(state)");
         cpp_block_end(gen);
         cpp_block_end(gen);
+        cpp_expr_stmt(gen, "frt::callback_budget_release()");
         cpp_expr_stmt(gen, "frt::fail(span, limit_message)");
         cpp_block_end(gen);
         cpp_block_begin(gen, "static frt::Callback<Fn> make(Fn fn, "
