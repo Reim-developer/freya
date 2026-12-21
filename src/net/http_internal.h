@@ -1,22 +1,22 @@
 #ifndef FREYA_VM_HTTP_INTERNAL_H
 #define FREYA_VM_HTTP_INTERNAL_H
 
-#include "vm/net.h"
+#include "net/net_internal.h"
 
 #include <stdint.h>
 
 /* Shared internals of the HTTP/HTTPS client, split by
  * responsibility:
  *
- *   vm_http_url.c    owned-string helpers, URL parsing and
+ *   http_url.c    owned-string helpers, URL parsing and
  *                    redirect resolution, request headers.
- *   vm_http_proxy.c  proxy selection (explicit proxy_url,
+ *   http_proxy.c  proxy selection (explicit proxy_url,
  *                    environment opt-in, NO_PROXY matching)
  *                    and proxy authentication: Basic, Digest,
  *                    NTLMv2, and the SOCKS5 handshake.
- *   vm_http_tls.c    TLS over mbedTLS with mandatory
+ *   http_tls.c    TLS over mbedTLS with mandatory
  *                    certificate verification.
- *   vm_http.c        response parsing, connection opening
+ *   http.c        response parsing, connection opening
  *                    (direct, plain proxy, CONNECT and
  *                    SOCKS tunnels), redirect policy, and
  *                    std dispatch.
@@ -261,7 +261,7 @@ void freya_http_parse_response(char *response, size_t length,
 int freya_http_response_reserve(char **buffer, size_t *capacity,
                                 size_t length, size_t extra);
 
-/* One TLS session over a Conn (vm_http_tls.c). The session
+/* One TLS session over a Conn (http_tls.c). The session
    for an https:// proxy lives in Conn.tls; the session for
    an https:// origin is created per hop over the Conn, so
    origin TLS nests inside proxy TLS when both apply. */
@@ -347,7 +347,7 @@ int freya_http_tls_recv(FreyaHttpTls *tls, char *data,
                         size_t length);
 void freya_http_tls_free(FreyaHttpTls *tls);
 
-/* Content-encoding (vm_http_encoding.c): parses the
+/* Content-encoding (http_encoding.c): parses the
    caller's accept_encoding list into a mask, and decodes a
    response body per its Content-Encoding headers. A coding
    outside the accepted mask, an unknown coding, and a
@@ -359,7 +359,7 @@ int freya_http_decode_body(char **headers, size_t header_count,
                            size_t *length_io,
                            const char **error_out);
 
-/* Cookie jar (vm_http_cookie.c), explicit opt-in: entries
+/* Cookie jar (http_cookie.c), explicit opt-in: entries
    in, updated entries out, nothing persisted implicitly. */
 typedef struct FreyaCookieJar FreyaCookieJar;
 
@@ -378,7 +378,7 @@ char *freya_http_cookie_jar_header(FreyaCookieJar *jar,
 char **freya_http_cookie_jar_entries(FreyaCookieJar *jar,
                                      size_t *count_out);
 
-/* HTTP/2 hop (vm_http2.c) over nghttp2. origin_tls is the
+/* HTTP/2 hop (http2.c) over nghttp2. origin_tls is the
    origin TLS session for https, NULL for h2c prior
    knowledge on a plain or tunneled connection. */
 void freya_http2_fetch(Conn *conn, FreyaHttpTls *origin_tls,

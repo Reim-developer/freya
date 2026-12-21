@@ -427,6 +427,57 @@ cc_library(
     ],
 )
 
+# Support library for generated C++ programs: the cryptography,
+# TCP, and HTTP/HTTPS engine behind std/crypto, std/tcp, and
+# std/https, shared with the VM so both surfaces behave
+# identically. Generated programs that reach those primitives
+# link this library; mbedTLS, nghttp2, zlib, and brotli come
+# with it as Bzlmod dependencies, never hand-rolled.
+cc_library(
+    name = "freya_cpp_support",
+    srcs = [
+        "src/net/crypto.c",
+        "src/net/http.c",
+        "src/net/http2.c",
+        "src/net/http_cookie.c",
+        "src/net/http_encoding.c",
+        "src/net/http_proxy.c",
+        "src/net/http_tls.c",
+        "src/net/http_url.c",
+        "src/net/net.c",
+    ],
+    hdrs = [
+        "include/freya/cpp_support.h",
+        "src/net/http_internal.h",
+        "src/net/net_internal.h",
+    ],
+    copts = COPTS,
+    # nghttp2 is linked statically; without this its header
+    # declares dllimport functions on Windows.
+    defines = DEFINES + ["NGHTTP2_STATICLIB"],
+    includes = ["include"],
+    linkopts = select({
+        "@platforms//os:windows": [
+            "ws2_32.lib",
+            "crypt32.lib",
+            "bcrypt.lib",
+        ],
+        "//conditions:default": [
+            "-lpthread",
+        ],
+    }),
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "@libtomcrypt",
+        "@brotli//:brotlidec",
+        "@brotli//:brotlienc",
+        "@mbedtls",
+        "@nghttp2//:nghttp2",
+        "@zlib//:zlib",
+    ],
+)
+
 cc_library(
     name = "freya_vm",
     srcs = [
@@ -444,12 +495,6 @@ cc_library(
         "src/vm/vm_generator.c",
         "src/vm/vm_json.c",
         "src/vm/vm_http.c",
-        "src/vm/vm_http2.c",
-        "src/vm/vm_http_cookie.c",
-        "src/vm/vm_http_encoding.c",
-        "src/vm/vm_http_proxy.c",
-        "src/vm/vm_http_tls.c",
-        "src/vm/vm_http_url.c",
         "src/vm/vm_net.c",
         "src/vm/vm_ops.c",
         "src/vm/vm_reflect.c",
@@ -459,15 +504,12 @@ cc_library(
     hdrs = [
         "include/freya/c_layout.h",
         "include/freya/vm.h",
-        "src/vm/http_internal.h",
         "src/vm/internal.h",
         "src/vm/net.h",
         "src/vm/platform.h",
     ],
     copts = COPTS,
-    # nghttp2 is linked statically; without this its header
-    # declares dllimport functions on Windows.
-    defines = DEFINES + ["NGHTTP2_STATICLIB"],
+    defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
     # dlopen and pthreads for the FFI and OS threads; both are
@@ -490,13 +532,9 @@ cc_library(
     }),
     deps = [
         ":freya_bytecode",
-        "@libtomcrypt",
-        "@brotli//:brotlidec",
-        "@brotli//:brotlienc",
+        ":freya_cpp_support",
         "@mbedtls",
-        "@nghttp2//:nghttp2",
         "@yyjson",
-        "@zlib//:zlib",
     ],
 )
 
@@ -608,6 +646,7 @@ FREYA_LIBRARIES = [
     ":freya_compiler",
     ":freya_comptime",
     ":freya_core",
+    ":freya_cpp_support",
     ":freya_embed",
     ":freya_jit",
     ":freya_lexer",
@@ -677,7 +716,10 @@ pkg_files(
 
 pkg_files(
     name = "dist_include",
-    srcs = ["include/Freya.h"],
+    srcs = [
+        "include/Freya.h",
+        "include/freya/cpp_support.h",
+    ],
     prefix = "include",
     strip_prefix = "include",
 )

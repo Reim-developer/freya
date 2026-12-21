@@ -15,8 +15,6 @@
 #endif
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/entropy.h"
-#include "mbedtls/md.h"
-#include "mbedtls/sha256.h"
 #if defined(_MSC_VER)
 #pragma warning(pop)
 #endif
@@ -411,13 +409,8 @@ static uint64_t random_next(FreyaVm *vm) {
 }
 
 
-/* SHA-256 and HMAC run in mbedTLS, the same ecosystem library
-   that provides TLS (vm_net.c); no hand-rolled cryptography. */
-static void sha256(const unsigned char *data, size_t length,
-                   unsigned char out[32]) {
-    mbedtls_sha256(data, length, out, 0);
-}
-
+/* SHA-256 and HMAC run in the support library (src/net/
+   crypto.c) through mbedTLS; no hand-rolled cryptography. */
 static FreyaValue hex_value(const unsigned char *bytes,
                             size_t length) {
     static const char digits[] = "0123456789abcdef";
@@ -958,21 +951,21 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         break;
     }
     case FREYA_STD_CRYPTO_SHA256: {
-        unsigned char digest[32];
-        sha256((const unsigned char *)args[0].string->data,
-               args[0].string->length, digest);
+        char hex[65];
+        freya_crypto_sha256_hex(
+            (const unsigned char *)args[0].string->data,
+            args[0].string->length, hex);
         freya_value_release(args[0]);
-        freya_vm_push(vm, hex_value(digest, 32));
+        freya_vm_push(vm, freya_value_string(hex, 64));
         break;
     }
     case FREYA_STD_CRYPTO_HMAC_SHA256: {
-        unsigned char digest[32];
-        int ok = mbedtls_md_hmac(
-                     mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
-                     (const unsigned char *)args[0].string->data,
-                     args[0].string->length,
-                     (const unsigned char *)args[1].string->data,
-                     args[1].string->length, digest) == 0;
+        char hex[65];
+        int ok = freya_crypto_hmac_sha256_hex(
+            (const unsigned char *)args[0].string->data,
+            args[0].string->length,
+            (const unsigned char *)args[1].string->data,
+            args[1].string->length, hex);
         freya_value_release(args[0]);
         freya_value_release(args[1]);
         if (!ok) {
@@ -981,7 +974,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
             freya_vm_push(vm, freya_value_string("", 0));
             break;
         }
-        freya_vm_push(vm, hex_value(digest, 32));
+        freya_vm_push(vm, freya_value_string(hex, 64));
         break;
     }
     case FREYA_STD_RANDOM_BYTES: {

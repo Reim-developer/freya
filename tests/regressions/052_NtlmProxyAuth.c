@@ -1,7 +1,7 @@
 #include "unity.h"
 #include "../test_util.h"
 #include "http_server.h"
-#include "vm/http_internal.h"
+#include "net/http_internal.h"
 
 #include <stdio.h>
 #include <string.h>
