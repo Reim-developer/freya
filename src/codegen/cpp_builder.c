@@ -189,6 +189,54 @@ void cpp_block_reopen(Codegen *gen, const char *format, ...) {
     gen->indent++;
 }
 
+/* Typed statement nodes. Lowering families state the node
+   they mean; the builder owns the punctuation, so a return,
+   a declaration, or an assignment cannot drift in spelling
+   between families. cpp_line remains for genuinely
+   unstructured lines (declarations with attributes, switch
+   labels, multi-part headers). */
+void cpp_return(Codegen *gen, const char *expr) {
+    if (expr == NULL) {
+        cpp_line(gen, "return;");
+    } else {
+        cpp_line(gen, "return %s;", expr);
+    }
+}
+
+void cpp_expr_stmt(Codegen *gen, const char *expr) {
+    cpp_line(gen, "%s;", expr);
+}
+
+void cpp_decl(Codegen *gen, const char *type, const char *name,
+              const char *init) {
+    if (init == NULL) {
+        cpp_line(gen, "%s %s;", type, name);
+    } else {
+        cpp_line(gen, "%s %s = %s;", type, name, init);
+    }
+}
+
+void cpp_assign(Codegen *gen, const char *lhs, const char *rhs) {
+    cpp_line(gen, "%s = %s;", lhs, rhs);
+}
+
+void cpp_break_stmt(Codegen *gen) {
+    cpp_line(gen, "break;");
+}
+
+void cpp_continue_stmt(Codegen *gen) {
+    cpp_line(gen, "continue;");
+}
+
+void cpp_if_return(Codegen *gen, const char *cond,
+                   const char *expr) {
+    if (expr == NULL) {
+        cpp_line(gen, "if (%s) return;", cond);
+    } else {
+        cpp_line(gen, "if (%s) return %s;", cond, expr);
+    }
+}
+
 void cpp_push_buffer(Codegen *gen) {
     gen->buffer_depth++;
     cpp_buf_init(cpp_out(gen));

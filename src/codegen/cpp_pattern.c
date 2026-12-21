@@ -291,7 +291,7 @@ void cpp_gen_match_arms(Codegen *gen, const char *scrutinee_temp,
         }
         if (result_temp != NULL) {
             char *value = cpp_gen_expr(gen, arm->value);
-            cpp_line(gen, "%s = %s;", result_temp, value);
+            cpp_assign(gen, result_temp, value);
         } else {
             cpp_gen_block(gen, &arm->body);
         }

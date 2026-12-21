@@ -156,14 +156,12 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
             cpp_line(gen, "%s %s;", cpp_type(gen, result_type),
                      temp);
             cpp_block_begin(gen, "if (%s.tag == 0) {", receiver);
-            cpp_line(gen, "%s = %s;", temp,
-                     cpp_enum_make(
+            cpp_assign(gen, temp, cpp_enum_make(
                          gen, result_type, 0,
                          cpp_format(gen, "%s(std::get<0>(%s.payload))",
                                     args, receiver)));
             cpp_block_reopen(gen, "} else {");
-            cpp_line(gen, "%s = %s;", temp,
-                     cpp_enum_make(gen, result_type, 1, ""));
+            cpp_assign(gen, temp, cpp_enum_make(gen, result_type, 1, ""));
             cpp_block_end(gen);
             return temp;
         }
@@ -174,14 +172,12 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
             cpp_line(gen, "%s %s;", cpp_type(gen, result_type),
                      temp);
             cpp_block_begin(gen, "if (%s.tag == 0) {", receiver);
-            cpp_line(gen, "%s = %s;", temp,
-                     cpp_enum_make(
+            cpp_assign(gen, temp, cpp_enum_make(
                          gen, result_type, 0,
                          cpp_format(gen, "%s(std::get<0>(%s.payload))",
                                     args, receiver)));
             cpp_block_reopen(gen, "} else {");
-            cpp_line(gen, "%s = %s;", temp,
-                     cpp_enum_make(
+            cpp_assign(gen, temp, cpp_enum_make(
                          gen, result_type, 1,
                          cpp_format(gen,
                                     "std::get<1>(%s.payload)",

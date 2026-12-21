@@ -134,6 +134,16 @@ void cpp_block_begin(Codegen *gen, const char *format, ...);
 void cpp_block_end(Codegen *gen);
 void cpp_block_end_with(Codegen *gen, const char *format, ...);
 void cpp_block_reopen(Codegen *gen, const char *format, ...);
+/* Typed statement nodes; see cpp_builder.c. */
+void cpp_return(Codegen *gen, const char *expr);
+void cpp_expr_stmt(Codegen *gen, const char *expr);
+void cpp_decl(Codegen *gen, const char *type, const char *name,
+              const char *init);
+void cpp_assign(Codegen *gen, const char *lhs, const char *rhs);
+void cpp_break_stmt(Codegen *gen);
+void cpp_continue_stmt(Codegen *gen);
+void cpp_if_return(Codegen *gen, const char *cond,
+                   const char *expr);
 /* Emits one checked-in runtime template header by name (for
    example "freya_cpp_core.hpp") into the output, with a banner
    naming the template. Templates are the runtime support

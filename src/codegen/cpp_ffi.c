@@ -100,11 +100,11 @@ static void emit_callback_call(Codegen *gen, FreyaIrType *fn_type,
     switch (fn_type->return_type->kind) {
     case FREYA_TYPE_VOID:
         cpp_line(gen, "%s(%s);", callee, call_args);
-        cpp_line(gen, "return;");
+        cpp_return(gen, NULL);
         break;
     case FREYA_TYPE_STRING:
         cpp_line(gen, "string_result = %s(%s);", callee, call_args);
-        cpp_line(gen, "return string_result.c_str();");
+        cpp_return(gen, "string_result.c_str()");
         break;
     default:
         cpp_line(gen, "return %s(%s(%s));",
@@ -155,24 +155,22 @@ void cpp_emit_callback_bridges(Codegen *gen) {
         cpp_line(gen, "*error = std::current_exception();");
         cpp_block_end(gen);
         if (fn_type->return_type->kind != FREYA_TYPE_VOID) {
-            cpp_line(gen, "return %s;",
-                     c_default(gen, fn_type->return_type));
+            cpp_return(gen, c_default(gen, fn_type->return_type));
         }
         cpp_block_end(gen);
         cpp_block_end(gen);
         cpp_line(gen, "static inline std::array<frt::Shared<"
                       "frt::Callback<Fn>::State>, 32> slots;");
-        cpp_line(gen, "static inline std::mutex mutex;");
+        cpp_expr_stmt(gen, "static inline std::mutex mutex");
         cpp_line(gen, "template <int Slot>");
         cpp_block_begin(gen, "static %s slot_trampoline(%s) {",
                  c_type(gen, fn_type->return_type), c_params.data);
         cpp_line(gen, "auto state = slots[Slot];");
         cpp_block_begin(gen, "if (state == nullptr || state->released) {");
         if (fn_type->return_type->kind == FREYA_TYPE_VOID) {
-            cpp_line(gen, "return;");
+            cpp_return(gen, NULL);
         } else {
-            cpp_line(gen, "return %s;",
-                     c_default(gen, fn_type->return_type));
+            cpp_return(gen, c_default(gen, fn_type->return_type));
         }
         cpp_block_end(gen);
         cpp_block_begin(gen, "try {");
@@ -180,8 +178,7 @@ void cpp_emit_callback_bridges(Codegen *gen) {
                            call_args.data);
         cpp_block_reopen(gen, "} catch (...) {");
         if (fn_type->return_type->kind != FREYA_TYPE_VOID) {
-            cpp_line(gen, "return %s;",
-                     c_default(gen, fn_type->return_type));
+            cpp_return(gen, c_default(gen, fn_type->return_type));
         }
         cpp_block_end(gen);
         cpp_block_end(gen);
@@ -345,8 +342,7 @@ void cpp_emit_extern_wrapper(Codegen *gen, int index) {
         }
     }
     if (function->return_type->kind != FREYA_TYPE_VOID) {
-        cpp_line(gen, "return %s;",
-                 c_to_freya(gen, function->return_type, "result",
+        cpp_return(gen, c_to_freya(gen, function->return_type, "result",
                             function->span));
     }
     cpp_block_end(gen);

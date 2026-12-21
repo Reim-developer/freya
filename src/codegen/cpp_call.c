@@ -81,7 +81,7 @@ char *cpp_gen_method_call(Codegen *gen, FreyaIrExpr *expr) {
         char *self_temp = cpp_temp(gen, "self");
         char *receiver = cpp_gen_expr(gen, receiver_expr);
         char *args;
-        cpp_line(gen, "auto %s = %s;", self_temp, receiver);
+        cpp_decl(gen, "auto", self_temp, receiver);
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         if (expr->type->kind == FREYA_TYPE_VOID) {
             cpp_line(gen, "frt::check_call_depth(%s);", span);

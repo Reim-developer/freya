@@ -83,17 +83,17 @@ void cpp_emit_eq_definitions(Codegen *gen) {
         cpp_block_begin(gen, "bool eq_%zu(const %s& a, const %s& b, "
                       "int depth) {",
                  n, cpp_type(gen, type), cpp_type(gen, type));
-        cpp_line(gen, "if (depth > 64) return false;");
+        cpp_if_return(gen, "depth > 64", "false");
         switch (type->kind) {
         case FREYA_TYPE_ARRAY:
-            cpp_line(gen, "if (a.size() != b.size()) return false;");
+            cpp_if_return(gen, "a.size() != b.size()", "false");
             cpp_block_begin(gen, "for (std::size_t i = 0; i < "
                           "a.items->size(); i++) {");
             cpp_line(gen, "if (!%s) return false;",
                      eq_call(gen, type->elem, "(*a.items)[i]",
                              "(*b.items)[i]"));
             cpp_block_end(gen);
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         case FREYA_TYPE_TUPLE: {
             CppBuf cond;
@@ -142,7 +142,7 @@ void cpp_emit_eq_definitions(Codegen *gen) {
         case FREYA_TYPE_ENUM: {
             int index = cpp_find_enum_type(gen, type);
             FreyaIrEnumDecl *decl = cpp_enum_at(gen, index);
-            cpp_line(gen, "if (a.tag != b.tag) return false;");
+            cpp_if_return(gen, "a.tag != b.tag", "false");
             cpp_line(gen, "switch (a.tag) {");
             for (i = 0; i < decl->variants.count; i++) {
                 FreyaIrEnumVariant *variant =
@@ -164,35 +164,35 @@ void cpp_emit_eq_definitions(Codegen *gen) {
                                                 i)));
                 }
             }
-            cpp_line(gen, "default: return false;");
+            cpp_expr_stmt(gen, "default: return false");
             cpp_line(gen, "}");
             break;
         }
         case FREYA_TYPE_MAP: {
             FreyaIrType *value =
                 *(FreyaIrType **)freya_vec_get(&type->type_args, 1);
-            cpp_line(gen, "if (a.size() != b.size()) return false;");
+            cpp_if_return(gen, "a.size() != b.size()", "false");
             cpp_block_begin(gen, "for (const auto& entry : "
                           "a.impl->entries) {");
             cpp_line(gen, "auto found = b.get(entry.first);");
             cpp_block_begin(gen, "if (!found.has_value() || !%s) {",
                      eq_call(gen, value, "entry.second", "*found"));
-            cpp_line(gen, "return false;");
+            cpp_return(gen, "false");
             cpp_block_end(gen);
             cpp_block_end(gen);
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         }
         case FREYA_TYPE_SET:
-            cpp_line(gen, "if (a.size() != b.size()) return false;");
+            cpp_if_return(gen, "a.size() != b.size()", "false");
             cpp_block_begin(gen, "for (const auto& entry : "
                           "a.impl->entries) {");
-            cpp_line(gen, "if (!b.contains(entry)) return false;");
+            cpp_if_return(gen, "!b.contains(entry)", "false");
             cpp_block_end(gen);
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         case FREYA_TYPE_VOID:
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         default:
             cpp_line(gen, "return a == b;");
@@ -221,18 +221,18 @@ void cpp_emit_display_definitions(Codegen *gen) {
         cpp_block_begin(gen, "void display_%zu(frt::Display& out, "
                       "const %s& value, int depth) {",
                  n, cpp_type(gen, type));
-        cpp_line(gen, "if (out.truncated) return;");
+        cpp_expr_stmt(gen, "if (out.truncated) return");
         cpp_block_begin(gen, "if (depth > 16) {");
         cpp_line(gen, "out.append(\"...\");");
-        cpp_line(gen, "return;");
+        cpp_return(gen, NULL);
         cpp_block_end(gen);
         switch (type->kind) {
         case FREYA_TYPE_STRING:
-            cpp_line(gen, "out.quoted(value);");
+            cpp_expr_stmt(gen, "out.quoted(value)");
             break;
         case FREYA_TYPE_CHAR:
             cpp_line(gen, "out.append(\"'\");");
-            cpp_line(gen, "out.append(frt::char_string(value));");
+            cpp_expr_stmt(gen, "out.append(frt::char_string(value))");
             cpp_line(gen, "out.append(\"'\");");
             break;
         case FREYA_TYPE_RANGE:
@@ -248,7 +248,7 @@ void cpp_emit_display_definitions(Codegen *gen) {
             cpp_line(gen, "%s;",
                      display_call(gen, type->elem,
                                   "(*value.items)[i]"));
-            cpp_line(gen, "if (out.truncated) return;");
+            cpp_expr_stmt(gen, "if (out.truncated) return");
             cpp_block_end(gen);
             cpp_line(gen, "out.append(\"]\");");
             break;
@@ -316,10 +316,10 @@ void cpp_emit_display_definitions(Codegen *gen) {
                                             i)));
                     cpp_line(gen, "out.append(\")\");");
                 }
-                cpp_line(gen, "break;");
+                cpp_break_stmt(gen);
                 gen->indent--;
             }
-            cpp_line(gen, "default: break;");
+            cpp_expr_stmt(gen, "default: break");
             cpp_line(gen, "}");
             break;
         }
@@ -339,7 +339,7 @@ void cpp_emit_display_definitions(Codegen *gen) {
             cpp_line(gen, "%s;",
                      display_call(gen, value_type,
                                   "value.impl->entries[i].second"));
-            cpp_line(gen, "if (out.truncated) return;");
+            cpp_expr_stmt(gen, "if (out.truncated) return");
             cpp_block_end(gen);
             cpp_line(gen, "out.append(\"}\");");
             break;
@@ -354,7 +354,7 @@ void cpp_emit_display_definitions(Codegen *gen) {
             cpp_line(gen, "%s;",
                      display_call(gen, elem,
                                   "value.impl->entries[i]"));
-            cpp_line(gen, "if (out.truncated) return;");
+            cpp_expr_stmt(gen, "if (out.truncated) return");
             cpp_block_end(gen);
             cpp_line(gen, "out.append(\"}\");");
             break;
@@ -363,7 +363,7 @@ void cpp_emit_display_definitions(Codegen *gen) {
             cpp_line(gen, "out.append(\"void\");");
             break;
         default:
-            cpp_line(gen, "out.append(frt::format_scalar(value));");
+            cpp_expr_stmt(gen, "out.append(frt::format_scalar(value))");
             break;
         }
         cpp_block_end(gen);
@@ -389,7 +389,7 @@ void cpp_emit_hash_definitions(Codegen *gen) {
                  n, cpp_type(gen, type));
         switch (type->kind) {
         case FREYA_TYPE_RANGE:
-            cpp_line(gen, "return frt::hash_scalar(value);");
+            cpp_return(gen, "frt::hash_scalar(value)");
             break;
         case FREYA_TYPE_TUPLE: {
             cpp_line(gen, "std::size_t seed = 0;");
@@ -402,7 +402,7 @@ void cpp_emit_hash_definitions(Codegen *gen) {
                              cpp_format(gen, "std::get<%zu>(value)",
                                         i)));
             }
-            cpp_line(gen, "return seed;");
+            cpp_return(gen, "seed");
             break;
         }
         case FREYA_TYPE_ENUM: {
@@ -431,13 +431,13 @@ void cpp_emit_hash_definitions(Codegen *gen) {
                                            i)));
                 }
             }
-            cpp_line(gen, "default: break;");
+            cpp_expr_stmt(gen, "default: break");
             cpp_line(gen, "}");
-            cpp_line(gen, "return seed;");
+            cpp_return(gen, "seed");
             break;
         }
         default:
-            cpp_line(gen, "return frt::hash_scalar(value);");
+            cpp_return(gen, "frt::hash_scalar(value)");
             break;
         }
         cpp_block_end(gen);
@@ -477,7 +477,7 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
                           "{");
             cpp_line(gen, "%s out;", cpp_type(gen, type));
             cpp_line(gen, "out.items = found;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             cpp_block_end(gen);
             cpp_line(gen, "%s out;", cpp_type(gen, type));
             cpp_line(gen, "ctx.remember(value.items, out.items);");
@@ -486,7 +486,7 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
             cpp_line(gen, "out.items->push_back(%s);",
                      copy_call(gen, type->elem, "item"));
             cpp_block_end(gen);
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         case FREYA_TYPE_MAP: {
             FreyaIrType *key =
@@ -497,7 +497,7 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
                           "{");
             cpp_line(gen, "%s out;", cpp_type(gen, type));
             cpp_line(gen, "out.impl = found;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             cpp_block_end(gen);
             cpp_line(gen, "%s out;", cpp_type(gen, type));
             cpp_line(gen, "ctx.remember(value.impl, out.impl);");
@@ -507,7 +507,7 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
                      copy_call(gen, key, "entry.first"),
                      copy_call(gen, value_type, "entry.second"));
             cpp_block_end(gen);
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         }
         case FREYA_TYPE_SET: {
@@ -517,7 +517,7 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
                           "{");
             cpp_line(gen, "%s out;", cpp_type(gen, type));
             cpp_line(gen, "out.impl = found;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             cpp_block_end(gen);
             cpp_line(gen, "%s out;", cpp_type(gen, type));
             cpp_line(gen, "ctx.remember(value.impl, out.impl);");
@@ -526,7 +526,7 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
             cpp_line(gen, "out.add(%s);",
                      copy_call(gen, elem, "entry"));
             cpp_block_end(gen);
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         }
         case FREYA_TYPE_TUPLE: {
@@ -560,7 +560,7 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
                                    cpp_format(gen, "value.f_%s",
                                               field->name)));
             }
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         }
         case FREYA_TYPE_ENUM: {
@@ -587,12 +587,12 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
                                                  i))));
                 }
             }
-            cpp_line(gen, "default: return value;");
+            cpp_expr_stmt(gen, "default: return value");
             cpp_line(gen, "}");
             break;
         }
         case FREYA_TYPE_DYN:
-            cpp_line(gen, "if (value.vt == nullptr) return value;");
+            cpp_if_return(gen, "value.vt == nullptr", "value");
             cpp_line(gen, "return value.vt->clone(value, ctx, span);");
             break;
         case FREYA_TYPE_ITERATOR:
@@ -613,19 +613,19 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
             break;
         }
         case FREYA_TYPE_CELL:
-            cpp_line(gen, "if (value == nullptr) return value;");
+            cpp_if_return(gen, "value == nullptr", "value");
             cpp_block_begin(gen, "if (auto found = ctx.lookup(value)) {");
-            cpp_line(gen, "return found;");
+            cpp_return(gen, "found");
             cpp_block_end(gen);
             cpp_line(gen, "auto out = frt::make_shared_node<%s>();",
                      cpp_type(gen, type->elem));
             cpp_line(gen, "ctx.remember(value, out);");
             cpp_line(gen, "*out = %s;",
                      copy_call(gen, type->elem, "*value"));
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         default:
-            cpp_line(gen, "return value;");
+            cpp_return(gen, "value");
             break;
         }
         cpp_block_end(gen);
