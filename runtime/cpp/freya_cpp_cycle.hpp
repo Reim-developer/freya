@@ -44,13 +44,27 @@ namespace frt {
 // with std::shared_ptr. Collection runs at allocation points
 // once enough nodes have been allocated since the last cycle
 // (amortized against the live heap size), and once more from
-// the generated main wrapper before exit. It pauses while
-// Freya threads or async worker threads are active, because
-// another thread may be mutating the graph; it resumes at the
-// next allocation after they finish. Coroutine frames are not
-// traced: a cycle that passes through a suspended frame's
-// locals is rooted by the frame and collected when the frame
-// is destroyed, not before.
+// the generated main wrapper before exit.
+//
+// Collection is stop-the-world for the trace phase only.
+// Every thread that can run generated code is a registered
+// mutator; the collector requests a safepoint and waits until
+// each other mutator parks at an allocation point, a function
+// entry, a loop head, or a blocking region (channel wait,
+// join, sleep, external call) where it cannot mutate the
+// graph. Parked stack references still count in the strong
+// counts, so they root exactly what they name. Once garbage
+// is selected, held, and unregistered, mutators resume and
+// the garbage is cleared concurrently: nothing reachable can
+// name it, and deferred cleanups may allocate, block, or send
+// on channels without deadlocking against parked threads.
+//
+// Suspended coroutine and generator frames are part of the
+// graph: generated code registers each frame local that can
+// hold a shared reference in the frame state's trace list
+// (FrameSlot below), so a cycle through frame locals is
+// collected while the frame is suspended, not only when the
+// frame is destroyed.
 // ----------------------------------------------------------------
 
 struct CycleNode;
@@ -119,13 +133,27 @@ struct CycleNode {
     virtual void* value_ptr() = 0;
 };
 
+// One registered thread that may mutate the shared graph.
+// parked is true exactly while the thread cannot mutate: at a
+// safepoint, or inside a blocking region (safe_depth > 0).
+// Both fields are guarded by the collector mutex.
+struct Mutator {
+    bool parked = false;
+    int safe_depth = 0;
+};
+
 struct CycleCollector {
     std::mutex mutex;
+    std::condition_variable cv;
     std::unordered_set<CycleNode*> nodes;
+    std::vector<Mutator*> mutators;
     std::atomic<long> allocated_since_collect{0};
     std::atomic<long> collect_threshold{1024};
-    std::atomic<int> external_threads{0};
-    bool collecting = false;
+    // Set while the collector traces; mutators park until it
+    // clears. The clear phase runs with it cleared.
+    std::atomic<bool> collect_requested{false};
+    std::atomic<bool> collecting{false};
+    std::thread::id collector_id;
 };
 
 inline std::atomic<bool>& cycle_collector_created() {
@@ -142,6 +170,57 @@ inline CycleCollector& cycle_collector() {
         return new CycleCollector();
     }();
     return *collector;
+}
+
+// Registration lives in thread-local storage and unregisters
+// at thread exit, after the thread's other thread-local
+// values (constructed later) are gone. A thread that exits
+// while a collection waits for it notifies the collector
+// instead of leaving it waiting on a dead mutator.
+struct MutatorRegistration {
+    Mutator* mutator = nullptr;
+    ~MutatorRegistration() {
+        if (mutator == nullptr) return;
+        if (!cycle_collector_created().load(
+                std::memory_order_relaxed)) {
+            return;
+        }
+        CycleCollector& collector = cycle_collector();
+        {
+            std::lock_guard<std::mutex> lock(collector.mutex);
+            std::vector<Mutator*>& mutators = collector.mutators;
+            mutators.erase(
+                std::remove(mutators.begin(), mutators.end(),
+                            mutator),
+                mutators.end());
+        }
+        collector.cv.notify_all();
+        delete mutator;
+    }
+};
+
+inline MutatorRegistration& mutator_registration() {
+    thread_local MutatorRegistration registration;
+    return registration;
+}
+
+// Registers the calling thread as a mutator, once. Generated
+// main, thread workers, async workers, and callback
+// trampolines call this at entry; allocation registers as a
+// fallback so no thread mutates the graph unregistered.
+inline Mutator* register_mutator() {
+    MutatorRegistration& registration = mutator_registration();
+    if (registration.mutator != nullptr) {
+        return registration.mutator;
+    }
+    CycleCollector& collector = cycle_collector();
+    Mutator* mutator = new Mutator();
+    {
+        std::lock_guard<std::mutex> lock(collector.mutex);
+        collector.mutators.push_back(mutator);
+    }
+    registration.mutator = mutator;
+    return mutator;
 }
 
 inline void cycle_register(CycleNode* node) {
@@ -184,46 +263,187 @@ inline void cycle_release_weak(CycleNode* node) {
     }
 }
 
-// Counts threads that may mutate the shared graph (Freya
-// threads and async workers). Collection pauses while the
-// count is positive.
-struct ExternalThreadGuard {
-    ExternalThreadGuard() {
-        cycle_collector().external_threads.fetch_add(
-            1, std::memory_order_relaxed);
+// Parks the calling mutator until the trace phase ends. The
+// caller must not hold a lock the trace takes (channel and
+// join traces lock their own mutexes) and must not mutate
+// the graph while parked; stack references stay counted, so
+// they root what they name.
+inline void park_mutator(Mutator* mutator) {
+    CycleCollector& collector = cycle_collector();
+    std::unique_lock<std::mutex> lock(collector.mutex);
+    mutator->parked = true;
+    collector.cv.notify_all();
+    collector.cv.wait(lock, [&collector] {
+        return !collector.collect_requested.load(
+            std::memory_order_relaxed);
+    });
+    mutator->parked = mutator->safe_depth > 0;
+}
+
+// A safepoint: generated function entries, loop heads, and
+// allocation points call this. It is one atomic load while
+// no collection is tracing.
+inline void cycle_safepoint() {
+    if (!cycle_collector_created().load(
+            std::memory_order_relaxed)) {
+        return;
     }
-    ~ExternalThreadGuard() {
-        cycle_collector().external_threads.fetch_sub(
-            1, std::memory_order_relaxed);
+    if (!cycle_collector().collect_requested.load(
+            std::memory_order_relaxed)) {
+        return;
     }
-    ExternalThreadGuard(const ExternalThreadGuard&) = delete;
-    ExternalThreadGuard& operator=(const ExternalThreadGuard&) =
-        delete;
+    park_mutator(register_mutator());
+}
+
+// Marks a blocking region where the thread cannot mutate the
+// graph: a channel or join wait, sleep, file or network IO,
+// or an external (FFI or host) call. The collector traces
+// while the thread is inside; leaving waits for the trace
+// phase to end before the thread mutates again. A callback
+// re-entering generated code from inside the region leaves
+// it through MutatorScope, never by mutating directly.
+struct SafeRegion {
+    Mutator* mutator;
+    SafeRegion() : mutator(register_mutator()) {
+        CycleCollector& collector = cycle_collector();
+        std::lock_guard<std::mutex> lock(collector.mutex);
+        mutator->safe_depth++;
+        mutator->parked = true;
+        collector.cv.notify_all();
+    }
+    ~SafeRegion() {
+        CycleCollector& collector = cycle_collector();
+        std::unique_lock<std::mutex> lock(collector.mutex);
+        collector.cv.wait(lock, [&collector] {
+            return !collector.collect_requested.load(
+                std::memory_order_relaxed);
+        });
+        mutator->safe_depth--;
+        mutator->parked = mutator->safe_depth > 0;
+    }
+    SafeRegion(const SafeRegion&) = delete;
+    SafeRegion& operator=(const SafeRegion&) = delete;
 };
 
-// Collects unreachable cyclic garbage; returns how many nodes
-// were cleared. A no-op while external threads are active or a
-// collection is already running (clearing garbage can run
-// deferred cleanups, which may allocate).
-inline std::size_t collect_cycles() {
-    CycleCollector& collector = cycle_collector();
-    if (collector.collecting ||
-        collector.external_threads.load(
-            std::memory_order_relaxed) > 0) {
-        return 0;
+// Entry to generated code from a callback trampoline. When
+// the calling thread is inside a SafeRegion (an extern call
+// that called back), this leaves the region for the duration
+// of the callback, waiting out any trace phase first, and
+// re-enters it on return. A thread that was never registered
+// (a C thread calling the trampoline) registers here and
+// stays registered until it exits.
+struct MutatorScope {
+    Mutator* mutator;
+    bool was_safe;
+    MutatorScope() : mutator(register_mutator()) {
+        was_safe = mutator->safe_depth > 0;
+        if (was_safe) {
+            CycleCollector& collector = cycle_collector();
+            std::unique_lock<std::mutex> lock(collector.mutex);
+            collector.cv.wait(lock, [&collector] {
+                return !collector.collect_requested.load(
+                    std::memory_order_relaxed);
+            });
+            mutator->safe_depth--;
+            mutator->parked = mutator->safe_depth > 0;
+        } else {
+            cycle_safepoint();
+        }
     }
+    ~MutatorScope() {
+        if (!was_safe) return;
+        CycleCollector& collector = cycle_collector();
+        std::lock_guard<std::mutex> lock(collector.mutex);
+        mutator->safe_depth++;
+        mutator->parked = true;
+        collector.cv.notify_all();
+    }
+    MutatorScope(const MutatorScope&) = delete;
+    MutatorScope& operator=(const MutatorScope&) = delete;
+};
+
+// Collects unreachable cyclic garbage; returns how many
+// nodes were cleared. With wait_for_other false (allocation
+// points) a collection already running makes this a no-op:
+// the threshold stays crossed and the next allocation
+// retries, so a thread never waits on a clear phase whose
+// deferred cleanups may be waiting on it. The explicit form
+// (shutdown) waits for a running collection, then collects
+// again. Re-entry from a deferred cleanup on the collector
+// thread is a no-op.
+inline std::size_t collect_cycles(bool wait_for_other = true) {
+    CycleCollector& collector = cycle_collector();
+    Mutator* self = register_mutator();
     std::vector<CycleNode*> snapshot;
     {
-        std::lock_guard<std::mutex> lock(collector.mutex);
+        std::unique_lock<std::mutex> lock(collector.mutex);
+        while (collector.collecting.load(
+                   std::memory_order_relaxed) &&
+               collector.collector_id !=
+                   std::this_thread::get_id()) {
+            if (!wait_for_other) return 0;
+            // Park while waiting so the running collector's
+            // trace phase is never waiting on this thread.
+            self->parked = true;
+            collector.cv.notify_all();
+            collector.cv.wait(lock);
+            self->parked = self->safe_depth > 0;
+        }
+        if (collector.collecting.load(
+                std::memory_order_relaxed)) {
+            return 0; // deferred cleanup re-entry
+        }
+        collector.collecting.store(true,
+                                   std::memory_order_relaxed);
+        collector.collector_id = std::this_thread::get_id();
+        collector.collect_requested.store(
+            true, std::memory_order_relaxed);
+        collector.cv.wait(lock, [&collector, self] {
+            for (Mutator* mutator : collector.mutators) {
+                if (mutator != self && !mutator->parked) {
+                    return false;
+                }
+            }
+            return true;
+        });
         snapshot.assign(collector.nodes.begin(),
                         collector.nodes.end());
     }
+    // Every other mutator is parked until collect_requested
+    // clears, so counts and edges are stable through the
+    // trace. The guard releases them on every exit path,
+    // including an allocation failure while tracing.
+    struct TracePhase {
+        CycleCollector& collector;
+        bool released = false;
+        void release() {
+            if (released) return;
+            released = true;
+            {
+                std::lock_guard<std::mutex> lock(
+                    collector.mutex);
+                collector.collect_requested.store(
+                    false, std::memory_order_relaxed);
+            }
+            collector.cv.notify_all();
+        }
+        ~TracePhase() {
+            release();
+            {
+                std::lock_guard<std::mutex> lock(
+                    collector.mutex);
+                collector.collecting.store(
+                    false, std::memory_order_relaxed);
+            }
+            collector.cv.notify_all();
+        }
+    };
+    TracePhase phase{collector};
     if (snapshot.empty()) {
         collector.allocated_since_collect.store(
             0, std::memory_order_relaxed);
         return 0;
     }
-    collector.collecting = true;
     std::unordered_map<CycleNode*, long> internal;
     internal.reserve(snapshot.size() * 2);
     std::vector<CycleNode*> edges;
@@ -268,6 +488,9 @@ inline std::size_t collect_cycles() {
         node->strong.fetch_add(1, std::memory_order_relaxed);
         cycle_unregister(node);
     }
+    // Mutators resume before clearing: cleanups may block on
+    // channels or joins that parked threads must service.
+    phase.release();
     for (CycleNode* node : garbage) node->clear_value();
     for (CycleNode* node : garbage) cycle_release_strong(node);
     collector.allocated_since_collect.store(
@@ -276,18 +499,23 @@ inline std::size_t collect_cycles() {
                                   garbage.size());
     collector.collect_threshold.store(
         live > 1024 ? live : 1024, std::memory_order_relaxed);
-    collector.collecting = false;
     return garbage.size();
 }
 
 inline void maybe_collect_cycles() {
+    register_mutator();
     CycleCollector& collector = cycle_collector();
     if (collector.allocated_since_collect.load(
             std::memory_order_relaxed) >=
         collector.collect_threshold.load(
             std::memory_order_relaxed)) {
-        collect_cycles();
+        if (!collector.collecting.load(
+                std::memory_order_relaxed)) {
+            collect_cycles(false);
+            return;
+        }
     }
+    cycle_safepoint();
 }
 
 template <typename T>
@@ -522,5 +750,95 @@ struct Weak {
         return Shared<T>();
     }
 };
+
+
+// ----------------------------------------------------------------
+// Suspended frame tracing. A future or generator state owns a
+// FrameTrace; generated code registers every frame local that
+// can hold a shared reference with a FrameSlot guard beside
+// the local's declaration. The guard unregisters at scope
+// exit, before the local is destroyed, so the trace list
+// names exactly the locals alive across each suspension
+// point, each exactly once. The state's trace enumerates the
+// slots, making frame locals ordinary graph edges: a cycle
+// through a suspended frame is collected while suspended,
+// and a reachable frame roots its locals through the state.
+//
+// Registration goes through the active frame trace, set by
+// the resume path for the duration of each resume. Locals of
+// ordinary functions called from a coroutine need no slot:
+// they are stack roots while running and gone at suspension.
+// ----------------------------------------------------------------
+
+struct FrameTrace {
+    struct Slot {
+        const void* ptr;
+        void (*trace)(const void*, CycleVisitor&);
+    };
+    std::vector<Slot> slots;
+    void add(const void* ptr,
+              void (*trace)(const void*, CycleVisitor&)) {
+        slots.push_back(Slot{ptr, trace});
+    }
+    void remove(const void* ptr) {
+        for (std::size_t i = slots.size(); i > 0; i--) {
+            if (slots[i - 1].ptr == ptr) {
+                slots.erase(slots.begin() +
+                            static_cast<std::ptrdiff_t>(i - 1));
+                return;
+            }
+        }
+    }
+    void trace(CycleVisitor& visitor) const {
+        for (const Slot& slot : slots) {
+            slot.trace(slot.ptr, visitor);
+        }
+    }
+};
+
+inline FrameTrace*& active_frame_trace() {
+    thread_local FrameTrace* trace = nullptr;
+    return trace;
+}
+
+// Sets the active frame trace for one resume; nested resumes
+// (a generator pulled inside a task) restore the outer trace.
+struct ActiveFrameTrace {
+    FrameTrace* previous;
+    explicit ActiveFrameTrace(FrameTrace* trace)
+        : previous(active_frame_trace()) {
+        active_frame_trace() = trace;
+    }
+    ~ActiveFrameTrace() { active_frame_trace() = previous; }
+    ActiveFrameTrace(const ActiveFrameTrace&) = delete;
+    ActiveFrameTrace& operator=(const ActiveFrameTrace&) =
+        delete;
+};
+
+template <typename T>
+struct FrameSlot {
+    FrameTrace* owner;
+    const T* ptr;
+    explicit FrameSlot(const T& value)
+        : owner(active_frame_trace()), ptr(&value) {
+        if (owner != nullptr) owner->add(ptr, &trace_slot);
+    }
+    ~FrameSlot() {
+        if (owner != nullptr) owner->remove(ptr);
+    }
+    FrameSlot(const FrameSlot&) = delete;
+    FrameSlot& operator=(const FrameSlot&) = delete;
+    static void trace_slot(const void* at,
+                           CycleVisitor& visitor) {
+        trace_value(*static_cast<const T*>(at), visitor);
+    }
+};
+
+// A deferred cleanup holds its closure by value, so tracing
+// the guard traces the closure environment it will run.
+template <typename F>
+void trace_value(const Defer<F>& defer, CycleVisitor& visitor) {
+    trace_value(defer.cleanup, visitor);
+}
 
 } // namespace frt

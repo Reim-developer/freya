@@ -182,6 +182,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
     size_t count = cpp_dyn_methods(gen, dyn_type, &methods);
     size_t i;
     cpp_expr_stmtf(gen, "dyn_%d %s", dyn_index, temp);
+    cpp_emit_frame_slot(gen, temp, dyn_type);
     if (expr->dyn_mode == FREYA_DYN_UPCAST) {
         int source_index = cpp_dyn_index(gen, expr->left->type);
         cpp_assignf(gen, cpp_format(gen, "%s.obj", temp), "%s.obj", value);

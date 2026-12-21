@@ -34,6 +34,7 @@ inline std::string os_error(const std::string& path) {
 
 inline IoResult<std::string> read_file(const std::string& path,
                                        bool text_mode) {
+    SafeRegion safe;
     IoResult<std::string> out;
     std::FILE* file = std::fopen(path.c_str(), "rb");
     if (file == nullptr) {
@@ -91,6 +92,7 @@ inline IoResult<std::string> read_file(const std::string& path,
 inline IoResult<int64_t> write_file(const std::string& path,
                                     const std::string& data,
                                     bool text_mode) {
+    SafeRegion safe;
     IoResult<int64_t> out;
     std::string bytes = data;
     if (text_mode) {
@@ -186,6 +188,7 @@ inline IoResult<Array<std::string>> fs_read_dir(
 }
 
 inline std::optional<std::string> read_line(Span span) {
+    SafeRegion safe;
     std::string line;
     int c = std::getchar();
     if (c == EOF) return std::nullopt;
@@ -243,6 +246,7 @@ inline double time_now() {
 
 inline void sleep_ms(int64_t ms, Span span) {
     if (ms < 0) fail(span, "time.sleep_ms duration is negative");
+    SafeRegion safe;
     std::this_thread::sleep_for(std::chrono::milliseconds(ms));
 }
 
@@ -306,6 +310,7 @@ inline std::string random_bytes_hex(int64_t count, Span span) {
 }
 
 inline IoResult<int64_t> process_run(const std::string& command) {
+    SafeRegion safe;
     IoResult<int64_t> out;
     out.ok = true;
     out.value = std::system(command.c_str());

@@ -152,7 +152,12 @@ inline IoResult<int64_t> tcp_connect(const std::string& host,
         host.find('\0') == std::string::npos ? host.c_str()
                                              : nullptr;
     const char* error = nullptr;
-    if (freya_tcp_connect(host_c, port, &out.value, &error)) {
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tcp_connect(host_c, port, &out.value, &error) != 0;
+    }
+    if (done) {
         out.ok = true;
     } else {
         out.error = error;
@@ -163,7 +168,12 @@ inline IoResult<int64_t> tcp_connect(const std::string& host,
 inline IoResult<int64_t> tcp_listen(int64_t port) {
     IoResult<int64_t> out;
     const char* error = nullptr;
-    if (freya_tcp_listen(port, &out.value, &error)) {
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tcp_listen(port, &out.value, &error) != 0;
+    }
+    if (done) {
         out.ok = true;
     } else {
         out.error = error;
@@ -174,7 +184,12 @@ inline IoResult<int64_t> tcp_listen(int64_t port) {
 inline IoResult<int64_t> tcp_accept(int64_t listener) {
     IoResult<int64_t> out;
     const char* error = nullptr;
-    if (freya_tcp_accept(listener, &out.value, &error)) {
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tcp_accept(listener, &out.value, &error) != 0;
+    }
+    if (done) {
         out.ok = true;
     } else {
         out.error = error;
@@ -188,7 +203,12 @@ inline IoResult<std::string> tcp_read(int64_t handle,
     char* data = nullptr;
     size_t length = 0;
     const char* error = nullptr;
-    if (freya_tcp_read(handle, want, &data, &length, &error)) {
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tcp_read(handle, want, &data, &length, &error) != 0;
+    }
+    if (done) {
         out.ok = true;
         out.value.assign(data, length);
         std::free(data);
@@ -202,8 +222,13 @@ inline IoResult<int64_t> tcp_write(int64_t handle,
                                    const std::string& text) {
     IoResult<int64_t> out;
     const char* error = nullptr;
-    if (freya_tcp_write(handle, text.data(), text.size(),
-                        &out.value, &error)) {
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tcp_write(handle, text.data(), text.size(),
+                               &out.value, &error) != 0;
+    }
+    if (done) {
         out.ok = true;
     } else {
         out.error = error;
@@ -283,6 +308,7 @@ inline IoResult<std::string> http_legacy_get(
     const std::string& url, const std::string* ca, bool has_ca,
     bool require_https, bool async_form) {
     FreyaHttpResult result;
+    SafeRegion safe;
     freya_http_legacy_get(
         url.data(), url.size(),
         ca != nullptr ? ca->data() : nullptr,
@@ -427,15 +453,14 @@ Future<Outcome> http_request_async(FreyaHttpRequest request,
     state->started = true;
     Scheduler* owner = state->owner;
     owner->external_waiters++;
-    cycle_collector().external_threads.fetch_add(
-        1, std::memory_order_relaxed);
     std::thread([state, owner, request, convert]() mutable {
-        ExternalThreadGuard guard;
-        cycle_collector().external_threads.fetch_sub(
-            1, std::memory_order_relaxed);
+        register_mutator();
         FreyaHttpResult result;
-        freya_http_request_execute(&request, &result);
-        freya_http_request_free(&request);
+        {
+            SafeRegion safe;
+            freya_http_request_execute(&request, &result);
+            freya_http_request_free(&request);
+        }
         Outcome outcome = convert(result);
         post_external(
             owner,
@@ -461,17 +486,16 @@ Future<Outcome> http_legacy_async(std::string url,
     state->started = true;
     Scheduler* owner = state->owner;
     owner->external_waiters++;
-    cycle_collector().external_threads.fetch_add(
-        1, std::memory_order_relaxed);
     std::thread([state, owner, url = std::move(url),
                  ca = std::move(ca), has_ca, convert]() mutable {
-        ExternalThreadGuard guard;
-        cycle_collector().external_threads.fetch_sub(
-            1, std::memory_order_relaxed);
+        register_mutator();
         FreyaHttpResult result;
-        freya_http_legacy_get(url.data(), url.size(), ca.data(),
-                              ca.size(), has_ca ? 1 : 0, 1, 1,
-                              &result);
+        {
+            SafeRegion safe;
+            freya_http_legacy_get(url.data(), url.size(),
+                                  ca.data(), ca.size(),
+                                  has_ca ? 1 : 0, 1, 1, &result);
+        }
         Outcome outcome = convert(result);
         post_external(
             owner,
@@ -501,8 +525,11 @@ IoResult<std::string> http_request(Args&&... args) {
         return out;
     }
     FreyaHttpResult result;
-    freya_http_request_execute(&request, &result);
-    freya_http_request_free(&request);
+    {
+        SafeRegion safe;
+        freya_http_request_execute(&request, &result);
+        freya_http_request_free(&request);
+    }
     return http_body_from(result);
 }
 
@@ -516,8 +543,11 @@ HttpOutcome http_request_full(Args&&... args) {
         return out;
     }
     FreyaHttpResult result;
-    freya_http_request_execute(&request, &result);
-    freya_http_request_free(&request);
+    {
+        SafeRegion safe;
+        freya_http_request_execute(&request, &result);
+        freya_http_request_free(&request);
+    }
     return http_outcome_from(result);
 }
 

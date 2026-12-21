@@ -185,6 +185,7 @@ void cpp_pattern_bind(Codegen *gen, FreyaIrPattern *pattern,
         char *cpp_name = cpp_declare_local(gen, pattern->name,
                                            pattern->type, 0);
         cpp_decl(gen, cpp_type(gen, pattern->type), cpp_name, path);
+        cpp_emit_frame_slot(gen, cpp_name, pattern->type);
         break;
     }
     case FREYA_PATTERN_NAME:
@@ -192,6 +193,7 @@ void cpp_pattern_bind(Codegen *gen, FreyaIrPattern *pattern,
             char *cpp_name = cpp_declare_local(gen, pattern->name,
                                                pattern->type, 0);
             cpp_decl(gen, cpp_type(gen, pattern->type), cpp_name, path);
+            cpp_emit_frame_slot(gen, cpp_name, pattern->type);
         }
         break;
     case FREYA_PATTERN_VARIANT:
@@ -255,6 +257,7 @@ void cpp_pattern_bind(Codegen *gen, FreyaIrPattern *pattern,
         char *cpp_name = cpp_declare_local(gen, pattern->name,
                                            pattern->type, 0);
         cpp_decl(gen, cpp_type(gen, pattern->type), cpp_name, path);
+        cpp_emit_frame_slot(gen, cpp_name, pattern->type);
         cpp_pattern_bind(gen, pattern->sub, path, type);
         break;
     }

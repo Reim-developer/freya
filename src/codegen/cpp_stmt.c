@@ -166,6 +166,7 @@ static void gen_assign(Codegen *gen, FreyaIrStmt *stmt) {
         char *value = cpp_gen_expr(gen, stmt->expr);
         char *temp = cpp_temp(gen, "assign_value");
         cpp_decl(gen, "auto", temp, value);
+        cpp_emit_frame_slot(gen, temp, stmt->expr->type);
         for (i = 0; i < count; i++) {
             if (steps[i].is_index) {
                 char *index = cpp_gen_expr(gen, steps[i].step->right);
@@ -192,6 +193,7 @@ static void gen_assign(Codegen *gen, FreyaIrStmt *stmt) {
         char *path;
         char *combined;
         cpp_decl(gen, "auto", rhs_temp, rhs);
+        cpp_emit_frame_slot(gen, rhs_temp, stmt->expr->type);
         path = assign_lvalue(gen, stmt, steps, count, index_temps);
         combined = cpp_gen_binary(gen, stmt->op, stmt->target->type,
                                   stmt->expr->type, path, rhs_temp,
@@ -206,6 +208,7 @@ static void gen_for(Codegen *gen, FreyaIrStmt *stmt) {
                                        stmt->declared, 0);
     cpp_block_begin(gen, "{");
     cpp_decl_value(gen, cpp_type(gen, stmt->declared), var_name);
+    cpp_emit_frame_slot(gen, var_name, stmt->declared);
     switch (stmt->iterable_kind) {
     case FREYA_ITERABLE_RANGE: {
         char *start;
@@ -239,6 +242,7 @@ static void gen_for(Codegen *gen, FreyaIrStmt *stmt) {
                  "done = (current == %s), "
                  "current += (current == %s ? 0 : 1)) {",
                  start, inclusive, end, end, end, end);
+        cpp_expr_stmt(gen, "frt::cycle_safepoint()");
         cpp_assign(gen, var_name, "current");
         {
             size_t body_mark = cpp_scope_mark(gen);
@@ -263,9 +267,11 @@ static void gen_for(Codegen *gen, FreyaIrStmt *stmt) {
         char *length_temp = cpp_temp(gen, "for_length");
         char *index_temp = cpp_temp(gen, "for_index");
         cpp_decl(gen, "auto", array_temp, iterable);
+        cpp_emit_frame_slot(gen, array_temp, NULL);
         cpp_expr_stmtf(gen, "std::int64_t %s = std::int64_t(%s.items->size())", length_temp, array_temp);
         cpp_block_begin(gen, "for (std::int64_t %s = 0; %s < %s; %s++) {",
                  index_temp, index_temp, length_temp, index_temp);
+        cpp_expr_stmt(gen, "frt::cycle_safepoint()");
         cpp_expr_stmtf(gen, "if (%s >= std::int64_t(%s.items->size())) break", index_temp, array_temp);
         cpp_assignf(gen, var_name, "(*%s.items)[static_cast<std::size_t>(%s)]", array_temp, index_temp);
         {
@@ -286,6 +292,7 @@ static void gen_for(Codegen *gen, FreyaIrStmt *stmt) {
         if (!named) {
             char *state = cpp_gen_expr(gen, stmt->expr);
             cpp_decl(gen, "auto", state_temp, state);
+            cpp_emit_frame_slot(gen, state_temp, stmt->expr->type);
             state_name = state_temp;
         }
         cpp_block_begin(gen, "for (;;) {");
@@ -316,9 +323,11 @@ static void gen_for(Codegen *gen, FreyaIrStmt *stmt) {
         iterable = cpp_gen_iterable(gen, stmt->expr, stmt->expr);
         char *iter_temp = cpp_temp(gen, "for_iter");
         cpp_decl(gen, "auto", iter_temp, iterable);
+        cpp_emit_frame_slot(gen, iter_temp, NULL);
         cpp_block_begin(gen, "for (;;) {");
         {
             char *option_temp = cpp_temp(gen, "for_next");
+            cpp_expr_stmt(gen, "frt::cycle_safepoint()");
             cpp_expr_stmtf(gen, "auto %s = %s.next(%s)", option_temp, iter_temp, cpp_span(gen, stmt->span));
             cpp_expr_stmtf(gen, "if (!%s.has_value()) break", option_temp);
             cpp_assignf(gen, var_name, "std::move(*%s)", option_temp);
@@ -345,6 +354,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
             char *value = cpp_gen_expr(gen, stmt->expr);
             char *temp = cpp_temp(gen, "destructured");
             cpp_decl(gen, "auto", temp, value);
+            cpp_emit_frame_slot(gen, temp, stmt->expr->type);
             for (i = 0; i < stmt->bindings.count; i++) {
                 FreyaIrBinding *binding = (FreyaIrBinding *)freya_vec_get(
                     &stmt->bindings, i);
@@ -357,8 +367,10 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
                 if (stmt->kind == FREYA_STMT_VAR &&
                     binding->is_captured) {
                     cpp_expr_stmtf(gen, "auto %s = frt::make_shared_node<%s>(std::get<%zu>(%s))", cpp_name, cpp_type(gen, binding->type), i, temp);
+                    cpp_emit_frame_slot(gen, cpp_name, NULL);
                 } else {
                     cpp_assignf(gen, cpp_format(gen, "%s %s", cpp_type(gen, binding->type), cpp_name), "std::get<%zu>(%s)", i, temp);
+                    cpp_emit_frame_slot(gen, cpp_name, binding->type);
                 }
             }
             break;
@@ -372,6 +384,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
                                                stmt->declared, 1);
             char *value;
             cpp_expr_stmtf(gen, "auto %s = frt::make_shared_node<%s>()", cpp_name, cpp_type(gen, stmt->declared));
+            cpp_emit_frame_slot(gen, cpp_name, NULL);
             value = cpp_gen_expr(gen, stmt->expr);
             cpp_assign(gen, cpp_format(gen, "*%s", cpp_name), value);
             break;
@@ -384,8 +397,10 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
                                                stmt->declared, cell);
             if (cell) {
                 cpp_expr_stmtf(gen, "auto %s = frt::make_shared_node<%s>(%s)", cpp_name, cpp_type(gen, stmt->declared), value);
+                cpp_emit_frame_slot(gen, cpp_name, NULL);
             } else {
                 cpp_decl(gen, cpp_type(gen, stmt->declared), cpp_name, value);
+                cpp_emit_frame_slot(gen, cpp_name, stmt->declared);
             }
         }
         break;
@@ -434,6 +449,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
     }
     case FREYA_STMT_WHILE: {
         cpp_block_begin(gen, "while (true) {");
+        cpp_expr_stmt(gen, "frt::cycle_safepoint()");
         {
             char *condition = cpp_gen_expr(gen, stmt->expr);
             cpp_expr_stmtf(gen, "if (!(%s)) break", condition);
@@ -478,6 +494,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
         char *scrutinee = cpp_gen_expr(gen, stmt->expr);
         char *temp = cpp_temp(gen, "match_value");
         cpp_decl(gen, "auto", temp, scrutinee);
+        cpp_emit_frame_slot(gen, temp, stmt->expr->type);
         cpp_gen_match_arms(gen, temp, stmt->expr->type, &stmt->arms,
                            NULL, NULL, stmt->span);
         break;
@@ -492,9 +509,9 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
         char *fn_temp = cpp_temp(gen, "defer_fn");
         char *guard = cpp_temp(gen, "defer_guard");
         cpp_decl(gen, "auto", fn_temp, value);
-        cpp_line(gen,
-                 "frt::Defer %s{[%s]() mutable { %s(); }};",
-                 guard, fn_temp, fn_temp);
+        cpp_line(gen, "frt::Defer %s{std::move(%s)};", guard,
+                 fn_temp);
+        cpp_emit_frame_slot(gen, guard, NULL);
         break;
     }
     case FREYA_STMT_USING: {
@@ -510,16 +527,18 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
                                      stmt->is_captured);
         if (stmt->is_captured) {
             cpp_expr_stmtf(gen, "auto %s = frt::make_shared_node<%s>(%s)", cpp_name, cpp_type(gen, stmt->declared), value);
+            cpp_emit_frame_slot(gen, cpp_name, NULL);
         } else {
             cpp_decl(gen, cpp_type(gen, stmt->declared), cpp_name, value);
+            cpp_emit_frame_slot(gen, cpp_name, stmt->declared);
         }
         close_value = cpp_gen_expr(gen, stmt->target);
         fn_temp = cpp_temp(gen, "using_close");
         guard = cpp_temp(gen, "using_guard");
         cpp_decl(gen, "auto", fn_temp, close_value);
-        cpp_line(gen,
-                 "frt::Defer %s{[%s]() mutable { %s(); }};",
-                 guard, fn_temp, fn_temp);
+        cpp_line(gen, "frt::Defer %s{std::move(%s)};", guard,
+                 fn_temp);
+        cpp_emit_frame_slot(gen, guard, NULL);
         cpp_gen_block(gen, &stmt->body);
         cpp_block_end(gen);
         cpp_scope_leave(gen, mark);

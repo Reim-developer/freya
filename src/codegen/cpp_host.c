@@ -519,12 +519,17 @@ void cpp_emit_host_wrapper(Codegen *gen, int index) {
     cpp_line(gen, "FreyaCppHostValue result{};");
     cpp_expr_stmt(gen, "frt::HostTreeGuard result_guard(&result)");
     cpp_line(gen, "char error[512]{};");
-    cpp_decl(gen, "int", "status",
-             cpp_format(gen,
-                        "slot.callback(slot.userdata, %s, %zu, "
-                        "&result, error, sizeof error)",
-                        function->params.count > 0 ? "args" : "nullptr",
-                        function->params.count));
+    cpp_decl(gen, "int", "status", NULL);
+    cpp_block_begin(gen, "{");
+    cpp_expr_stmt(gen, "frt::SafeRegion safe_region");
+    cpp_assign(gen, "status",
+               cpp_format(gen,
+                          "slot.callback(slot.userdata, %s, %zu, "
+                          "&result, error, sizeof error)",
+                          function->params.count > 0 ? "args"
+                                                     : "nullptr",
+                          function->params.count));
+    cpp_block_end(gen);
     cpp_block_begin(gen, "if (status != 0) {");
     cpp_expr_stmt(gen, "frt::fail(span, error[0] != '\\0' ? error : \"host function failed\")");
     cpp_block_end(gen);

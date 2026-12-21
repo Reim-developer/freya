@@ -309,6 +309,106 @@ int cpp_type_is_result(FreyaIrType *type) {
             strncmp(type->struct_name, "Result<", 7) == 0);
 }
 
+
+/* Whether a value of this type can hold a shared reference,
+   directly or nested. Conservative on recursive declarations:
+   a cycle back to a declaration already being walked counts
+   as holding, so the slot is emitted and the trace decides. */
+static int type_may_hold_shared(Codegen *gen, FreyaIrType *type,
+                                const char **seen,
+                                size_t seen_count) {
+    size_t i;
+    if (type == NULL) return 0;
+    switch (type->kind) {
+    case FREYA_TYPE_ARRAY:
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET:
+    case FREYA_TYPE_FUNCTION:
+    case FREYA_TYPE_ITERATOR:
+    case FREYA_TYPE_FUTURE:
+    case FREYA_TYPE_TASK:
+    case FREYA_TYPE_CHANNEL:
+    case FREYA_TYPE_JOIN_HANDLE:
+    case FREYA_TYPE_CALLBACK:
+    case FREYA_TYPE_DYN:
+    case FREYA_TYPE_CELL:
+        return 1;
+    case FREYA_TYPE_TUPLE:
+        for (i = 0; i < type->params.count; i++) {
+            if (type_may_hold_shared(
+                    gen,
+                    *(FreyaIrType **)freya_vec_get(&type->params,
+                                                   i),
+                    seen, seen_count)) {
+                return 1;
+            }
+        }
+        return 0;
+    case FREYA_TYPE_STRUCT: {
+        int index = cpp_find_struct_type(gen, type);
+        FreyaIrStructDecl *decl;
+        if (index < 0) return 1;
+        decl = cpp_struct_at(gen, index);
+        for (i = 0; i < seen_count; i++) {
+            if (strcmp(seen[i], decl->name) == 0) return 1;
+        }
+        if (seen_count >= 64) return 1;
+        seen[seen_count] = decl->name;
+        for (i = 0; i < decl->fields.count; i++) {
+            FreyaIrStructField *field =
+                (FreyaIrStructField *)freya_vec_get(&decl->fields,
+                                                    i);
+            if (type_may_hold_shared(gen, field->type, seen,
+                                     seen_count + 1)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    case FREYA_TYPE_ENUM: {
+        int index = cpp_find_enum_type(gen, type);
+        FreyaIrEnumDecl *decl;
+        if (index < 0) return 1;
+        decl = cpp_enum_at(gen, index);
+        for (i = 0; i < seen_count; i++) {
+            if (strcmp(seen[i], decl->name) == 0) return 1;
+        }
+        if (seen_count >= 64) return 1;
+        seen[seen_count] = decl->name;
+        for (i = 0; i < decl->variants.count; i++) {
+            FreyaIrEnumVariant *variant =
+                (FreyaIrEnumVariant *)freya_vec_get(&decl->variants,
+                                                    i);
+            if (variant->payload != NULL &&
+                type_may_hold_shared(gen, variant->payload, seen,
+                                     seen_count + 1)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    default:
+        return 0;
+    }
+}
+
+void cpp_emit_frame_slot(Codegen *gen, const char *cpp_name,
+                         FreyaIrType *type) {
+    const char *seen[64];
+    char *slot;
+    if (gen->current_function == NULL ||
+        (!gen->current_function->is_async &&
+         !gen->current_function->is_generator)) {
+        return;
+    }
+    if (type != NULL &&
+        !type_may_hold_shared(gen, type, seen, 0)) {
+        return;
+    }
+    slot = cpp_temp(gen, "frame_slot");
+    cpp_expr_stmtf(gen, "frt::FrameSlot %s{%s}", slot, cpp_name);
+}
+
 char *cpp_type(Codegen *gen, FreyaIrType *type) {
     size_t i;
     CppBuf buf;
