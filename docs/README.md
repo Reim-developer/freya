@@ -98,6 +98,8 @@ The exact rules, chapter by chapter.
   and instruction set.
 - [Baseline JIT](advanced/jit.md) - platform matrix, the scalar and
   general paths, ownership, and optimization.
+- [Machine description and SIMD kernels](advanced/machine.md) -
+  target descriptions, pattern selection, and dispatch.
 - [Benchmarks](advanced/benchmarks.md) - workloads, runner, and
   methodology.
 - [C++ code generation](advanced/cpp-codegen.md) - the
