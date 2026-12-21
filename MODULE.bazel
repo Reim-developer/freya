@@ -119,7 +119,13 @@ cc_library(
     defines = [
         "ARGTYPE=3",
         "LTC_NO_PROTOTYPES",
-    ],
+    ] + select({
+        # LibTomCrypt cannot detect endianness under MSVC
+        # on ARM64; every Windows architecture is little
+        # endian.
+        "@platforms//os:windows": ["ENDIAN_LITTLE"],
+        "//conditions:default": [],
+    }),
     linkstatic = True,
 )
 """,
