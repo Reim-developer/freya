@@ -29,6 +29,23 @@ void freya_parser_error_at(Parser *parser, FreyaSpan span, const char *message) 
     }
 }
 
+void freya_parser_error_module_dot(Parser *parser, FreyaSpan span,
+                                   const char *alias,
+                                   const char *name) {
+    char help[192];
+    if (parser->error_count >= FREYA_PARSER_MAX_ERRORS) {
+        return;
+    }
+    parser->failed = 1;
+    parser->error_count++;
+    snprintf(help, sizeof help, "write '%s::%s'", alias, name);
+    freya_diag_add_ex(parser->arena, parser->diags, span,
+                      "module access uses '::'", help,
+                      "module access uses '::', not '.': "
+                      "'%s.%s' is not valid",
+                      alias, name);
+}
+
 const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
                                 const char *what) {
     if (check(parser, kind)) {
@@ -1352,9 +1369,17 @@ static void parse_use(Parser *parser, FreyaProgram *program, int is_pub) {
                                   "a module alias after 'use'");
     const FreyaToken *name;
     FreyaUse use;
-    freya_parser_expect(parser, FREYA_TOK_DOT, "'.' after the module alias in 'use'");
-    name = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                  "a declaration name after '.' in 'use'");
+    if (match(parser, FREYA_TOK_DOT)) {
+        name = freya_parser_expect(parser, FREYA_TOK_IDENT,
+                      "a declaration name after '.' in 'use'");
+        freya_parser_error_module_dot(parser, span, alias->text,
+                                      name->text);
+    } else {
+        freya_parser_expect(parser, FREYA_TOK_COLONCOLON,
+                            "'::' after the module alias in 'use'");
+        name = freya_parser_expect(parser, FREYA_TOK_IDENT,
+                      "a declaration name after '::' in 'use'");
+    }
     use.module_alias = alias->text;
     use.name = name->text;
     use.as_name = name->text;
@@ -1676,7 +1701,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         FREYA_VEC_PUSH(arena, &result.program.structs, FreyaStructDecl, pair);
     }
     {
-        /* Builtin JsonValue for json.parse/json_stringify:
+        /* Builtin JsonValue for json::parse/json::stringify:
            Null | Bool(bool) | Number(float) | String(string) |
            Array(JsonValue[]) | Object(Map<string, JsonValue>).
            Non-generic and recursive through heap payloads. */

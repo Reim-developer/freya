@@ -92,14 +92,14 @@ static void test_invalid_utf8_explicit(void) {
     expect_output(
         "import \"std/strings\" as strings\n"
         "function main() -> void:\n"
-        "\tprint(strings.from_bytes([104, 195, 169])"
+        "\tprint(strings::from_bytes([104, 195, 169])"
         ".unwrap_or(\"bad\"))\n"
-        "\tprint(strings.from_bytes([255]).is_err())\n"
-        "\tprint(strings.from_bytes([195]).is_err())\n"
-        "\tprint(strings.from_bytes([237, 160, 128]).is_err())\n"
-        "\tprint(strings.from_bytes([256]).is_err())\n"
-        "\tprint(strings.from_bytes([-1]).is_err())\n"
-        "\tprint(strings.from_bytes([]).unwrap_or(\"bad\"))\n"
+        "\tprint(strings::from_bytes([255]).is_err())\n"
+        "\tprint(strings::from_bytes([195]).is_err())\n"
+        "\tprint(strings::from_bytes([237, 160, 128]).is_err())\n"
+        "\tprint(strings::from_bytes([256]).is_err())\n"
+        "\tprint(strings::from_bytes([-1]).is_err())\n"
+        "\tprint(strings::from_bytes([]).unwrap_or(\"bad\"))\n"
         "end\n",
         "h\xc3\xa9\ntrue\ntrue\ntrue\ntrue\ntrue\n\n");
 }

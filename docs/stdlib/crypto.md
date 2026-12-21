@@ -18,9 +18,9 @@ import "std/crypto" as crypto
 import "std/crypto" as crypto
 
 function main() -> void:
-    print(len(crypto.sha256("freya")))
-    print(len(crypto.hmac_sha256("key", "freya")))
-    print(len(crypto.random_bytes(16)))
+    print(len(crypto::sha256("freya")))
+    print(len(crypto::hmac_sha256("key", "freya")))
+    print(len(crypto::random_bytes(16)))
 end
 // output:
 // 64

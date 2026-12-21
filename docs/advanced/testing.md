@@ -132,7 +132,7 @@ test observes:
 import "std/random" as random
 
 setup:
-	random.seed(42)
+	random::seed(42)
 end
 
 teardown:
@@ -140,7 +140,7 @@ teardown:
 end
 
 test "seeded":
-	assert_true(random.int(0, 1000000) >= 0)
+	assert_true(random::int(0, 1000000) >= 0)
 end
 // output-contains: 1 passed, 0 failed, 0 skipped
 ```
@@ -154,8 +154,8 @@ build fixtures with ordinary helper functions returning values.
 
 Every test runs in a fresh VM: no stack, RNG state, or failure
 leaks between tests. A failing assertion, a runtime error, the
-recursion limit, or `std.exit` with a nonzero code fails that one
-test and the suite continues. `std.exit(0)` ends the current phase
+recursion limit, or `exit` with a nonzero code fails that one
+test and the suite continues. `exit(0)` ends the current phase
 (setup, body, or teardown) without failing it; the runner owns
 the process, so no test can exit the suite.
 

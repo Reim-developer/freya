@@ -16,13 +16,13 @@ void test_regression_028_async_jit_sanitizer_entry(void) {
         "\tfor i: int in 0..x:\n"
         "\t\ttotal += i\n"
         "\t\tif i % 3 == 0:\n"
-        "\t\t\tawait async.yield_now()\n"
+        "\t\t\tawait async::yield_now()\n"
         "\t\tend\n"
         "\tend\n"
         "\treturn total\n"
         "end\n"
         "function main() -> void:\n"
-        "\tprint(std.block_on(step(10)))\n"
+        "\tprint(block_on(step(10)))\n"
         "end\n";
     RunResult jit = run_source_options(source, 1, 1);
     RunResult plain = run_source_options(source, 0, 1);

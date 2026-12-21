@@ -26,7 +26,7 @@ void test_regression_044_cookie_jar_opt_in(void) {
     snprintf(source, sizeof source,
              "import \"std/https\" as https\n"
              "function main() -> void:\n"
-             "\tmatch https.request_full(\"GET\", "
+             "\tmatch https::request_full(\"GET\", "
              "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
              "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", "
              "\"\", \"\", true, []):\n"

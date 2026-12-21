@@ -90,7 +90,7 @@ typedef struct FreyaEmbedVm FreyaEmbedVm;
 typedef enum {
     FREYA_EMBED_OK = 0,
     FREYA_EMBED_ERROR = 1,  /* see freya_embed_last_error */
-    FREYA_EMBED_EXITED = 2  /* std.exit; see exit code out */
+    FREYA_EMBED_EXITED = 2  /* exit; see exit code out */
 } FreyaEmbedStatus;
 
 typedef enum {
@@ -315,7 +315,7 @@ FREYA_API FreyaEmbedStatus freya_embed_load_file(FreyaEmbedVm *vm,
 
 /* Calls an entry-module function by name. Argument kinds must
    match the declared parameters. On FREYA_EMBED_EXITED,
-   *exit_code_out (when non-NULL) holds the std.exit code. */
+   *exit_code_out (when non-NULL) holds the exit code. */
 FREYA_API FreyaEmbedStatus freya_embed_call(FreyaEmbedVm *vm, const char *name,
                                   const FreyaEmbedValue *args,
                                   size_t argc,

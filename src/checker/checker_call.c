@@ -1,6 +1,28 @@
 #include "checker/internal.h"
 
+#include <string.h>
+
 /* Call checking: free functions, builtins, assertions. */
+/* Internal qualified names join module and member with '.';
+   diagnostics show the source form, alias::member. */
+static const char *display_qualified_name(char *buffer, size_t size,
+                                          const char *name) {
+    const char *dot = strrchr(name, '.');
+    size_t prefix;
+    if (dot == NULL) {
+        return name;
+    }
+    prefix = (size_t)(dot - name);
+    if (prefix + strlen(dot + 1) + 3 > size) {
+        return name;
+    }
+    memcpy(buffer, name, prefix);
+    buffer[prefix] = ':';
+    buffer[prefix + 1] = ':';
+    memcpy(buffer + prefix + 2, dot + 1,
+           strlen(dot + 1) + 1);
+    return buffer;
+}
 /* A substituted signature type carries spans from the generic
    declaration, possibly in another module; diagnostics about the
    instantiation belong at the call site. */
@@ -150,7 +172,14 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
     const char *name = expr->left->text;
     size_t i;
     if (expr->module_alias != NULL &&
-        strcmp(expr->module_alias, "std") == 0) {
+        strcmp(expr->module_alias, "builtin") == 0) {
+        return freya_checker_check_std_call(checker, expr, expected);
+    }
+    if (expr->module_alias == NULL &&
+        freya_checker_is_plain_builtin(name) &&
+        freya_checker_lookup_symbol(checker, name) == NULL &&
+        freya_checker_find_function(checker, name) == NULL) {
+        expr->module_alias = "builtin";
         return freya_checker_check_std_call(checker, expr, expected);
     }
     if (expr->left->kind != FREYA_EXPR_NAME ||
@@ -497,20 +526,26 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         freya_checker_check_bounds(checker, &function->type_params,
                                    &expr->type_args, expr->span, name);
         if (function->is_unsafe && !checker->in_unsafe) {
+            char display[192];
+            const char *shown =
+                display_qualified_name(display, sizeof display, name);
             freya_checker_diag(
                 checker, expr->span,
                 "call to unsafe function '%s' is outside an unsafe "
                 "expression; write unsafe %s(...) at the unsafe "
                 "boundary",
-                name, name);
+                shown, shown);
         }
         if (function->is_extern && !checker->in_unsafe) {
+            char display[192];
+            const char *shown =
+                display_qualified_name(display, sizeof display, name);
             freya_checker_diag(
                 checker, expr->span,
                 "call to extern function '%s' is outside an unsafe "
                 "expression; write unsafe %s(...) at the FFI "
                 "boundary",
-                name, name);
+                shown, shown);
         }
         if (function->is_extern_variadic) {
             /* Fixed parameters check against their declared

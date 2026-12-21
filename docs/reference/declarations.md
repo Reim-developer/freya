@@ -128,7 +128,7 @@ itself through an array is allowed.
 An enum variant carries zero or one payload value. Construction is
 qualified: `Shape::Circle(1.5)`, `Shape::Point`,
 `Outcome<int>::Ok(7)`, and across modules
-`shapes.Shape::Circle(1.5)` for a `pub enum`. Generic type
+`shapes::Shape::Circle(1.5)` for a `pub enum`. Generic type
 arguments are explicit, apart from the inference exceptions in
 [Types](types.md#inference-exceptions).
 
@@ -194,7 +194,7 @@ Patterns appear in match expressions and match statements, over a
 scrutinee of any type. Patterns nest:
 
 - Variant patterns `Some(pattern)`, `None`, optionally qualified
-  `Shape::Circle(pattern)` or `shapes.Shape::Circle(pattern)`. A
+  `Shape::Circle(pattern)` or `shapes::Shape::Circle(pattern)`. A
   payload variant written without parentheses discards the payload,
   and `Some(_)` discards it explicitly.
 - Tuple patterns `(pattern, pattern)`, including the one-element
@@ -205,7 +205,7 @@ scrutinee of any type. Patterns nest:
   unknown or repeated fields are type errors. Struct patterns take
   no type arguments; the scrutinee type determines the
   instantiation, and module structs qualify as
-  `shapes.Point { .. }`.
+  `shapes::Point { .. }`.
 - Literal patterns for `int`, `float`, `bool`, and `string`,
   including negative numbers and suffixed literals for every sized
   type, matched by equality. `-0.0` matches `0.0`, and no literal

@@ -201,10 +201,10 @@ when isolation matters.
 
 Runtime errors print the same `file:line:column: error[E0000]:`
 header as the VM and exit with status 1. `main` returning an
-`int` sets the exit status, `std.exit` unwinds through deferred
+`int` sets the exit status, `exit` unwinds through deferred
 cleanups, and the 256 nested-call recursion limit applies with
 the same message. Program arguments are available through
-`std.args()`, excluding the program name.
+`args()`, excluding the program name.
 
 ---
 

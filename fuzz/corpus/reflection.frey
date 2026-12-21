@@ -43,42 +43,42 @@ struct Config:
 end
 
 function main() -> void:
-	match reflect.type_info("Item"):
+	match reflect::type_info("Item"):
 		Some(info):
 			print(info.kind)
 			print(len(info.fields))
-			print(reflect.field(info, "secret").map(fn(f: reflect.FieldInfo) -> bool => f.is_pub).unwrap_or(true))
-			print(reflect.method(info, "tag").map(fn(m: reflect.MethodInfo) -> string => m.declaring_trait.unwrap_or("?")).unwrap_or("?"))
+			print(reflect::field(info, "secret").map(fn(f: reflect::FieldInfo) -> bool => f.is_pub).unwrap_or(true))
+			print(reflect::method(info, "tag").map(fn(m: reflect::MethodInfo) -> string => m.declaring_trait.unwrap_or("?")).unwrap_or("?"))
 		end
 		None:
 			print("missing")
 		end
 	end
-	print(reflect.type_info("Nope").is_none())
+	print(reflect::type_info("Nope").is_none())
 	let item: Item = Item::new(1, "s3cret")
-	print(reflect.type_name<Item>(item))
-	match reflect.get_field<Item>(item, "secret"):
+	print(reflect::type_name<Item>(item))
+	match reflect::get_field<Item>(item, "secret"):
 		Ok(value):
-			print(json.stringify(value))
+			print(json::stringify(value))
 		end
 		Err(message):
 			print(message)
 		end
 	end
 	var shown: dyn Tagged = item
-	match reflect.call_dyn<dyn Tagged>(shown, "tag", []):
+	match reflect::call_dyn<dyn Tagged>(shown, "tag", []):
 		Ok(value):
-			print(json.stringify(value))
+			print(json::stringify(value))
 		end
 		Err(message):
 			print(message)
 		end
 	end
 	let config: Config = Config { host: "localhost", port: 8080, tags: ["a", "b"] }
-	match reflect.to_json<Config>(config):
+	match reflect::to_json<Config>(config):
 		Ok(value):
-			print(json.stringify(value))
-			match reflect.from_json<Config>(value):
+			print(json::stringify(value))
+			match reflect::from_json<Config>(value):
 				Ok(back):
 					print(back.host)
 					print(back.port)

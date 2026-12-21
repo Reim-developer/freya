@@ -39,24 +39,24 @@ An array becomes an `Iterator<T>` through an adapter, for example
 import "std/iter" as iter
 
 function main() -> void:
-    print(iter.take_while<int>(
+    print(iter::take_while<int>(
         (0..100).map(fn(x: int) -> int => x),
         fn(x: int) -> bool => x < 4).sum())
-    print(iter.drop_while<int>(
+    print(iter::drop_while<int>(
         [1, 2, 3, 1].map(fn(x: int) -> int => x),
         fn(x: int) -> bool => x < 3).sum())
-    print(iter.scan<int, int>(
+    print(iter::scan<int, int>(
         [1, 2, 3].map(fn(x: int) -> int => x), 0,
         fn(acc: int, x: int) -> int => acc + x).collect()[2])
-    print(iter.range_step(0, 10, 3).sum())
-    print(iter.range_step(10, 0, -3).sum())
-    print(iter.repeat<int>(7).take(3).sum())
-    print(iter.cycle<int>([1, 2]).take(5).sum())
-    print(len(iter.chunks<int>([1, 2, 3, 4, 5], 2)))
-    print(len(iter.windows<int>([1, 2, 3, 4], 3)))
-    print(iter.unique<int>([1, 1, 2, 1, 3]).sum())
+    print(iter::range_step(0, 10, 3).sum())
+    print(iter::range_step(10, 0, -3).sum())
+    print(iter::repeat<int>(7).take(3).sum())
+    print(iter::cycle<int>([1, 2]).take(5).sum())
+    print(len(iter::chunks<int>([1, 2, 3, 4, 5], 2)))
+    print(len(iter::windows<int>([1, 2, 3, 4], 3)))
+    print(iter::unique<int>([1, 1, 2, 1, 3]).sum())
     let parts: (int[], int[]) =
-        iter.partition<int>([1, 2, 3, 4], fn(x: int) -> bool => x % 2 == 0)
+        iter::partition<int>([1, 2, 3, 4], fn(x: int) -> bool => x % 2 == 0)
     print(parts.0.sum())
     print(parts.1.sum())
 end

@@ -7,5 +7,5 @@
 // terminator is Some, and an empty line is Some(""). Invalid
 // UTF-8 input is a runtime error.
 pub function read_line() -> Option<string>:
-	return std.read_line()
+	return builtin::read_line()
 end

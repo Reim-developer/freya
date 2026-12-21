@@ -17,14 +17,14 @@ import "std/time" as time
 import "std/time" as time
 
 function main() -> void:
-    print(time.format_duration_ms(3723000))
-    print(time.format_duration_ms(125000))
-    print(time.format_duration_ms(7000))
-    print(time.format_duration_ms(999))
-    print(time.format_duration_ms(-5))
-    let start: float = time.now()
-    time.sleep_ms(1)
-    print(time.elapsed_ms(start) >= 0)
+    print(time::format_duration_ms(3723000))
+    print(time::format_duration_ms(125000))
+    print(time::format_duration_ms(7000))
+    print(time::format_duration_ms(999))
+    print(time::format_duration_ms(-5))
+    let start: float = time::now()
+    time::sleep_ms(1)
+    print(time::elapsed_ms(start) >= 0)
 end
 // output:
 // 1h 02m 03s

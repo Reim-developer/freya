@@ -22,19 +22,19 @@ import "std/option" as option
 import "std/option" as option
 
 function main() -> void:
-    print(option.zip<int, int>(Some(2), Some(3))
+    print(option::zip<int, int>(Some(2), Some(3))
         .map(fn(pair: (int, int)) -> int => pair.0 * pair.1)
         .unwrap_or(0))
-    print(option.flatten<int>(Some(Some(7))).unwrap_or(0))
-    print(option.filter<int>(Some(4), fn(n: int) -> bool => n % 2 == 0)
+    print(option::flatten<int>(Some(Some(7))).unwrap_or(0))
+    print(option::filter<int>(Some(4), fn(n: int) -> bool => n % 2 == 0)
         .unwrap_or(-1))
     let missing: Option<int> = None
-    print(option.or_else<int>(missing, fn() -> Option<int> => Some(9))
+    print(option::or_else<int>(missing, fn() -> Option<int> => Some(9))
         .unwrap_or(0))
-    print(option.map_or<int, string>(Some(1), "none",
+    print(option::map_or<int, string>(Some(1), "none",
         fn(n: int) -> string => "some"))
-    print(option.contains<int>(Some(3), 3))
-    print(option.transpose<int, string>(Some(Ok(5))).unwrap_or(None)
+    print(option::contains<int>(Some(3), 3))
+    print(option::transpose<int, string>(Some(Ok(5))).unwrap_or(None)
         .unwrap_or(0))
 end
 // output:

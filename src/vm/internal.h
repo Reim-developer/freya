@@ -217,7 +217,7 @@ FreyaValue freya_vm_set_new(void);
 void freya_vm_set_insert_owned(FreyaValue *set, FreyaValue element);
 size_t freya_vm_map_count(const FreyaValue *map);
 const FreyaValue *freya_vm_map_entries(const FreyaValue *map);
-/* json.parse / json.stringify; see vm_json.c. Both take
+/* json::parse / json::stringify; see vm_json.c. Both take
    ownership of the argument and return an owned result. */
 FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
                                FreyaValue text);

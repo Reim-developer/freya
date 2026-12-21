@@ -39,9 +39,9 @@ readable.
 import "std/testing" as testing
 
 function main() -> int:
-    testing.assert_eq_int(42, 42, "answer")
-    testing.assert_eq_string("freya", "freya", "name")
-    var harness: testing.Harness = testing.harness_new()
+    testing::assert_eq_int(42, 42, "answer")
+    testing::assert_eq_string("freya", "freya", "name")
+    var harness: testing::Harness = testing::harness_new()
     harness.check("one is one", 1 == 1)
     harness.check_eq_int("sum", 1 + 2, 3)
     harness.check_eq_string("join", "fre" + "ya", "freya")

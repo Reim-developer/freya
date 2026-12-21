@@ -10,16 +10,16 @@ void test_regression_026_jit_ptr_retain(void) {
     const char *source =
         "import \"std/ffi\" as ffi\n"
         "function main() -> void:\n"
-        "\tlet p: ptr = unsafe ffi.alloc(40)\n"
+        "\tlet p: ptr = unsafe ffi::alloc(40)\n"
         "\tfor i: int in 0..5:\n"
-        "\t\tunsafe ffi.write_int("
-        "unsafe ffi.ptr_add(p, i * 8), 100 + i)\n"
+        "\t\tunsafe ffi::write_int("
+        "unsafe ffi::ptr_add(p, i * 8), 100 + i)\n"
         "\tend\n"
         "\tfor i: int in 0..5:\n"
-        "\t\tprint(unsafe ffi.read_int("
-        "unsafe ffi.ptr_add(p, i * 8)))\n"
+        "\t\tprint(unsafe ffi::read_int("
+        "unsafe ffi::ptr_add(p, i * 8)))\n"
         "\tend\n"
-        "\tunsafe ffi.free(p)\n"
+        "\tunsafe ffi::free(p)\n"
         "end\n";
     RunResult jit = run_source_options(source, 1, 1);
     RunResult plain = run_source_options(source, 0, 1);

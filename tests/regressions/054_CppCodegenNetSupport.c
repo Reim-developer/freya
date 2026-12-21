@@ -40,8 +40,8 @@ void test_regression_054_cpp_codegen_net_support(void) {
         "import \"std/crypto\" as crypto\n"
         "import \"std/https\" as https\n"
         "function main() -> void:\n"
-        "\tprint(crypto.sha256(\"freya\"))\n"
-        "\tprint(https.get(\"https://example.com\").is_ok())\n"
+        "\tprint(crypto::sha256(\"freya\"))\n"
+        "\tprint(https::get(\"https://example.com\").is_ok())\n"
         "end\n");
     char *plain;
     TEST_ASSERT_NOT_NULL_MESSAGE(

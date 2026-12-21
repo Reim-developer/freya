@@ -96,6 +96,23 @@ static void loader_diag(Loader *loader, const char *file, FreyaSpan span,
     loader->failed = 1;
 }
 
+/* The removed alias.name module access, diagnosed where the
+   loader knows the qualifier is an import alias. */
+static void loader_diag_module_dot(Loader *loader, const char *file,
+                                   FreyaSpan span, const char *alias,
+                                   const char *name) {
+    char help[192];
+    snprintf(help, sizeof help, "write '%s::%s'", alias, name);
+    loader->diags->current_file = file;
+    freya_diag_add_ex(loader->arena, loader->diags, span,
+                      "module access uses '::'", help,
+                      "module access uses '::', not '.': "
+                      "'%s.%s' is not valid",
+                      alias, name);
+    loader->diags->current_file = NULL;
+    loader->failed = 1;
+}
+
 static int is_separator(char c) {
     return c == '/'
 #if defined(_WIN32)
@@ -1740,22 +1757,10 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
         expr->left->kind == FREYA_EXPR_NAME &&
         !rewrite_is_local(rewrite, expr->left->text) &&
         find_import(rewrite, expr->left->text) != NULL) {
-        FreyaExpr *name_expr = (FreyaExpr *)freya_arena_alloc(
-            rewrite->loader->arena, sizeof *name_expr);
-        memset(name_expr, 0, sizeof *name_expr);
-        name_expr->kind = FREYA_EXPR_NAME;
-        name_expr->span = expr->span;
-        name_expr->text = expr->text;
-        freya_vec_init(&name_expr->args, sizeof(FreyaExpr *));
-        freya_vec_init(&name_expr->fields, sizeof(FreyaFieldInit));
-        freya_vec_init(&name_expr->type_args, sizeof(FreyaType *));
-        freya_vec_init(&name_expr->arms, sizeof(FreyaMatchArm));
-        freya_vec_init(&name_expr->captures, sizeof(FreyaCapture));
-        name_expr->core_method = -1;
-        name_expr->variant_index = (size_t)-1;
-        expr->module_alias = expr->left->text;
-        expr->left = name_expr;
-        expr->kind = FREYA_EXPR_CALL;
+        loader_diag_module_dot(rewrite->loader,
+                               rewrite->module->path, expr->span,
+                               expr->left->text, expr->text);
+        return;
     }
     if (expr->kind == FREYA_EXPR_NAME && !rewrite_is_local(rewrite, expr->text)) {
         ResolvedDecl resolved = resolve_decl(rewrite->loader,
@@ -1819,6 +1824,97 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                                                  resolved.module,
                                                  resolved.name);
             expr->module_alias = NULL;
+        } else if (strcmp(expr->resolved_name, "builtin") == 0) {
+            /* builtin::name(...) is a native primitive call.
+               The checker owns the signature table and the
+               std-module-only rule. */
+            FreyaExpr *name_expr = (FreyaExpr *)freya_arena_alloc(
+                rewrite->loader->arena, sizeof *name_expr);
+            memset(name_expr, 0, sizeof *name_expr);
+            name_expr->kind = FREYA_EXPR_NAME;
+            name_expr->span = expr->span;
+            name_expr->text = expr->text;
+            freya_vec_init(&name_expr->args, sizeof(FreyaExpr *));
+            freya_vec_init(&name_expr->fields,
+                           sizeof(FreyaFieldInit));
+            freya_vec_init(&name_expr->type_args,
+                           sizeof(FreyaType *));
+            freya_vec_init(&name_expr->arms, sizeof(FreyaMatchArm));
+            freya_vec_init(&name_expr->captures,
+                           sizeof(FreyaCapture));
+            freya_vec_init(&name_expr->arg_names,
+                           sizeof(const char *));
+            freya_vec_init(&name_expr->interp_parts,
+                           sizeof(FreyaInterpPart));
+            freya_vec_init(&name_expr->dyn_vtable,
+                           sizeof(FreyaDynVtableEntry));
+            name_expr->core_method = -1;
+            name_expr->variant_index = (size_t)-1;
+            expr->kind = FREYA_EXPR_CALL;
+            expr->module_alias = "builtin";
+            expr->left = name_expr;
+            expr->resolved_name = NULL;
+        } else if (find_import(rewrite, expr->resolved_name) !=
+                   NULL) {
+            /* alias::member: a module function call, a bare
+               function reference, or a constant. The parser
+               could not tell these from Enum::Variant. */
+            const Module *target =
+                find_import(rewrite, expr->resolved_name);
+            ResolvedDecl resolved = resolve_decl(
+                rewrite->loader, target, expr->text, 1, 0);
+            if (resolved.kind == DECL_FUNCTION && resolved.is_pub &&
+                expr->qualified_call) {
+                FreyaExpr *name_expr = (FreyaExpr *)freya_arena_alloc(
+                    rewrite->loader->arena, sizeof *name_expr);
+                memset(name_expr, 0, sizeof *name_expr);
+                name_expr->kind = FREYA_EXPR_NAME;
+                name_expr->span = expr->span;
+                name_expr->text = qualified_name(
+                    rewrite->loader, resolved.module, resolved.name);
+                freya_vec_init(&name_expr->args, sizeof(FreyaExpr *));
+                freya_vec_init(&name_expr->fields,
+                               sizeof(FreyaFieldInit));
+                freya_vec_init(&name_expr->type_args,
+                               sizeof(FreyaType *));
+                freya_vec_init(&name_expr->arms,
+                               sizeof(FreyaMatchArm));
+                freya_vec_init(&name_expr->captures,
+                               sizeof(FreyaCapture));
+                freya_vec_init(&name_expr->arg_names,
+                               sizeof(const char *));
+                freya_vec_init(&name_expr->interp_parts,
+                               sizeof(FreyaInterpPart));
+                freya_vec_init(&name_expr->dyn_vtable,
+                               sizeof(FreyaDynVtableEntry));
+                name_expr->core_method = -1;
+                name_expr->variant_index = (size_t)-1;
+                expr->kind = FREYA_EXPR_CALL;
+                expr->left = name_expr;
+                expr->resolved_name = NULL;
+            } else if (resolved.kind == DECL_FUNCTION &&
+                       resolved.is_pub) {
+                expr->kind = FREYA_EXPR_FUNCTION_REF;
+                expr->text = qualified_name(rewrite->loader,
+                                            resolved.module,
+                                            resolved.name);
+                expr->resolved_name = NULL;
+            } else if (resolved.kind == DECL_CONST &&
+                       resolved.is_pub && !expr->qualified_call) {
+                expr->kind = FREYA_EXPR_NAME;
+                expr->text = qualified_name(rewrite->loader,
+                                            resolved.module,
+                                            resolved.name);
+                expr->resolved_name = NULL;
+            } else {
+                loader_diag(rewrite->loader, rewrite->module->path,
+                            expr->span,
+                            (resolved.kind == DECL_FUNCTION ||
+                             resolved.kind == DECL_CONST)
+                                ? "module member is private"
+                                : "module member is unknown");
+                return;
+            }
         } else {
             ResolvedDecl resolved = resolve_decl(
                 rewrite->loader, rewrite->module, expr->resolved_name,
@@ -1832,7 +1928,9 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
     }
     if (expr->kind == FREYA_EXPR_CALL && expr->left != NULL &&
         expr->left->kind == FREYA_EXPR_NAME &&
-        !rewrite_is_local(rewrite, expr->left->text)) {
+        !rewrite_is_local(rewrite, expr->left->text) &&
+        !(expr->module_alias != NULL &&
+          strcmp(expr->module_alias, "builtin") == 0)) {
         if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
             ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
@@ -1891,26 +1989,9 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
         expr->left->kind == FREYA_EXPR_NAME &&
         !rewrite_is_local(rewrite, expr->left->text) &&
         find_import(rewrite, expr->left->text) != NULL) {
-        const Module *target = find_import(rewrite, expr->left->text);
-        ResolvedDecl resolved = resolve_decl(rewrite->loader, target,
-                                             expr->text, 1, 0);
-        if (resolved.kind == DECL_CONST && resolved.is_pub) {
-            expr->kind = FREYA_EXPR_NAME;
-            expr->text = qualified_name(rewrite->loader, resolved.module,
-                                        resolved.name);
-            expr->left = NULL;
-        } else if (resolved.kind == DECL_FUNCTION && resolved.is_pub) {
-            expr->kind = FREYA_EXPR_FUNCTION_REF;
-            expr->text = qualified_name(rewrite->loader, resolved.module,
-                                        resolved.name);
-            expr->left = NULL;
-        } else {
-            loader_diag(rewrite->loader, rewrite->module->path, expr->span,
-                        (resolved.kind == DECL_CONST ||
-                         resolved.kind == DECL_FUNCTION)
-                            ? "module member is private"
-                            : "module member is unknown");
-        }
+        loader_diag_module_dot(rewrite->loader,
+                               rewrite->module->path, expr->span,
+                               expr->left->text, expr->text);
     }
 }
 

@@ -72,14 +72,14 @@ import "std/json" as json
 
 function main() -> void:
     let text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
-    match json.parse(text):
+    match json::parse(text):
         Ok(value):
-            print(json.string_field(value, "name").unwrap_or("?"))
-            print(json.number_field(value, "count").unwrap_or(0.0))
-            print(json.get(value, "missing").is_none())
-            print(json.is_null(JsonValue::Null))
-            print(json.stringify(json.from_strings(["x", "y"])))
-            print(json.stringify(json.from_pairs(
+            print(json::string_field(value, "name").unwrap_or("?"))
+            print(json::number_field(value, "count").unwrap_or(0.0))
+            print(json::get(value, "missing").is_none())
+            print(json::is_null(JsonValue::Null))
+            print(json::stringify(json::from_strings(["x", "y"])))
+            print(json::stringify(json::from_pairs(
                 ["a"], [JsonValue::Number(1.0)])))
         end
         Err(message):

@@ -13,7 +13,7 @@
    through include/freya/cpp_support.h. */
 
 /* Argument order, shared by https.request and
-   https.request_async and documented in
+   https::request_async and documented in
    docs/stdlib/https.md:
      0 method, 1 url, 2 headers (string[]), 3 body,
      4 max_redirects, 5 allow_https_downgrade, 6 ca_pem,

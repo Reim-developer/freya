@@ -756,7 +756,7 @@ static FreyaEmbedStatus run_function(FreyaEmbedVm *vm,
     }
     freya_value_release(result);
     if (diags.items.count == 0) {
-        /* No diagnostic means std.exit carried the status. */
+        /* No diagnostic means exit carried the status. */
         if (exit_code_out != NULL) {
             *exit_code_out = status;
         }

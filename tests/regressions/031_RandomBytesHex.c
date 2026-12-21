@@ -1,7 +1,7 @@
 #include "unity.h"
 #include "../test_util.h"
 
-/* Regression: crypto.random_bytes fell back to the seeded PRNG
+/* Regression: crypto::random_bytes fell back to the seeded PRNG
    when /dev/urandom was unavailable, and that fallback loop
    incremented the wrong variable, writing one byte forever
    (or past the buffer). Bytes now come from the mbedTLS
@@ -11,12 +11,12 @@ void test_regression_031_random_bytes_hex(void) {
     RunResult result = run_source(
         "import \"std/crypto\" as crypto\n"
         "function main() -> void:\n"
-        "\tlet a: string = crypto.random_bytes(32)\n"
-        "\tlet b: string = crypto.random_bytes(32)\n"
+        "\tlet a: string = crypto::random_bytes(32)\n"
+        "\tlet b: string = crypto::random_bytes(32)\n"
         "\tprint(len(a))\n"
         "\tprint(len(b))\n"
         "\tprint(a != b)\n"
-        "\tprint(len(crypto.random_bytes(0)))\n"
+        "\tprint(len(crypto::random_bytes(0)))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);

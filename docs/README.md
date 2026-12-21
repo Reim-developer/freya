@@ -68,8 +68,8 @@ The exact rules, chapter by chapter.
 
 - [Standard library overview](stdlib/index.md) - the closed
   builtin list and module resolution.
-- [Language builtins in std](stdlib/builtins.md) - `std.args`,
-  `std.env`, `std.exit`, and the async and thread runtime.
+- [Language builtins in std](stdlib/builtins.md) - `args`,
+  `env`, `exit`, and the async and thread runtime.
 - [Core methods](stdlib/core-methods.md) - methods on `Option`,
   `Result`, arrays, strings, maps, sets, and iterators.
 - [std/collections](stdlib/collections.md),

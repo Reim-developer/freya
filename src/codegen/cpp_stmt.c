@@ -3,7 +3,7 @@
 /* Statement lowering and scopes. Blocks map to C++ blocks, so
    deferred cleanups (RAII guards) run in last-registered-first
    order on every exit path, including break, continue, return,
-   runtime errors and std.exit. */
+   runtime errors and exit. */
 
 size_t cpp_scope_mark(Codegen *gen) {
     return gen->local_count;

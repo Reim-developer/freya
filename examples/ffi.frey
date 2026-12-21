@@ -10,8 +10,8 @@ unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
 function main() -> void:
 	print(unsafe labs(-42))
 	print(unsafe c_strlen("hello"))
-	let p: ptr = unsafe ffi.alloc(8)
-	unsafe ffi.write_int(p, 1234)
-	print(unsafe ffi.read_int(p))
-	unsafe ffi.free(p)
+	let p: ptr = unsafe ffi::alloc(8)
+	unsafe ffi::write_int(p, 1234)
+	print(unsafe ffi::read_int(p))
+	unsafe ffi::free(p)
 end

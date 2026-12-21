@@ -456,7 +456,9 @@ static void handle_request(Server *server, yyjson_val *root) {
                 "function", "struct", "enum", "trait", "impl",
                 "let", "var", "if", "else", "while", "for",
                 "return", "match", "import", "pub", "async",
-                "await", "unsafe", "print", "std", NULL};
+                "await", "unsafe", "print", "exit", "args", "env",
+                "block_on", "spawn", "channel", "thread_spawn",
+                NULL};
             yyjson_mut_val *items = yyjson_mut_arr(doc);
             size_t i;
             for (i = 0; words[i] != NULL; i++) {

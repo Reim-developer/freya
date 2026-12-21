@@ -1,17 +1,17 @@
 # Threads and channels
 
-`std.thread_spawn(closure)` runs a `fn() -> T` closure on a real
+`thread_spawn(closure)` runs a `fn() -> T` closure on a real
 OS thread and returns a `JoinHandle<T>`. `handle.join()` waits
 and returns `Result<T, string>`: `Ok` with the closure result,
 or `Err` with the thread's runtime error message. Joining twice
 is `Err("join handle was already joined")`. Dropping a handle
-detaches the thread. A thread calling `std.exit(code)` joins as
+detaches the thread. A thread calling `exit(code)` joins as
 `Err("thread exited with code N")`; it cannot exit the process.
 
 ```freya run
 function main() -> void:
-    let ch: Channel<int> = std.channel<int>(0)
-    let handle: JoinHandle<int> = std.thread_spawn(fn() -> int:
+    let ch: Channel<int> = channel<int>(0)
+    let handle: JoinHandle<int> = thread_spawn(fn() -> int:
         var total: int = 0
         for i: int in 0..5:
             match ch.recv():
@@ -46,7 +46,7 @@ end
 Each thread owns an isolated heap. Reference counts are
 non-atomic and never shared, because no Freya value is ever
 shared between threads: values cross only as deep copies.
-The closure given to `std.thread_spawn` is deep-copied into the
+The closure given to `thread_spawn` is deep-copied into the
 worker (captures included), the join result is deep-copied
 back, and channel messages are deep-copied at send. Sharing and
 cycles inside a copied graph are preserved. Mutating a received
@@ -78,7 +78,7 @@ work must move.
 
 ## Channels
 
-`std.channel<T>(capacity)` creates a channel; capacity 0 is
+`channel<T>(capacity)` creates a channel; capacity 0 is
 unbounded, a positive capacity bounds the queue and `send`
 blocks while it is full (backpressure). `send` returns `false`
 when the channel is closed. `recv` blocks and returns
@@ -86,12 +86,12 @@ when the channel is closed. `recv` blocks and returns
 `try_recv` never blocks. `close` wakes every waiter; queued
 messages still drain before `recv` reports `None`.
 `is_closed` reports the flag. In async code,
-`await async.recv(channel)` waits without blocking the
+`await async::recv(channel)` waits without blocking the
 event loop.
 
 ```freya run
 function main() -> void:
-    let ch: Channel<int> = std.channel<int>(2)
+    let ch: Channel<int> = channel<int>(2)
     print(ch.try_recv().is_some())
     print(ch.send(7))
     print(ch.recv().unwrap_or(-1))

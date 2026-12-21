@@ -24,23 +24,23 @@ import "std/crypto" as crypto
 import "std/tcp" as tcp
 
 setup:
-	random.seed(42)
+	random::seed(42)
 end
 
 function sorted_ints() -> int[]:
 	return [1, 3, 3, 7, 9]
 end
 
-function filled_heap() -> collections.Heap<int>:
-	var heap: collections.Heap<int> = collections.heap_new<int>()
+function filled_heap() -> collections::Heap<int>:
+	var heap: collections::Heap<int> = collections::heap_new<int>()
 	for n: int in [5, 1, 9, 3, 9]:
 		heap.push<int>(n)
 	end
 	return heap
 end
 
-function filled_deque() -> collections.Deque<string>:
-	var deque: collections.Deque<string> = collections.deque_new<string>()
+function filled_deque() -> collections::Deque<string>:
+	var deque: collections::Deque<string> = collections::deque_new<string>()
 	deque.push_back<string>("b")
 	deque.push_front<string>("a")
 	deque.push_back<string>("c")
@@ -48,38 +48,38 @@ function filled_deque() -> collections.Deque<string>:
 end
 
 function parsed_json() -> JsonValue:
-	return json.parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}").expect("json parses")
+	return json::parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}").expect("json parses")
 end
 
 // collections
 
 test "lower_bound":
-	assert_eq(collections.lower_bound<int>(sorted_ints(), 3), 1)
+	assert_eq(collections::lower_bound<int>(sorted_ints(), 3), 1)
 end
 
 test "upper_bound":
-	assert_eq(collections.upper_bound<int>(sorted_ints(), 3), 3)
+	assert_eq(collections::upper_bound<int>(sorted_ints(), 3), 3)
 end
 
 test "binary_search hit":
-	assert_eq(collections.binary_search<int>(sorted_ints(), 7).unwrap_or(-1), 3)
+	assert_eq(collections::binary_search<int>(sorted_ints(), 7).unwrap_or(-1), 3)
 end
 
 test "binary_search miss":
-	assert_true(collections.binary_search<int>(sorted_ints(), 4).is_none())
+	assert_true(collections::binary_search<int>(sorted_ints(), 4).is_none())
 end
 
 test "binary_search empty":
-	assert_true(collections.binary_search<int>([], 1).is_none())
+	assert_true(collections::binary_search<int>([], 1).is_none())
 end
 
 test "heap peek":
-	var heap: collections.Heap<int> = filled_heap()
+	var heap: collections::Heap<int> = filled_heap()
 	assert_eq(heap.peek<int>().unwrap_or(0), 9)
 end
 
 test "heap order":
-	var heap: collections.Heap<int> = filled_heap()
+	var heap: collections::Heap<int> = filled_heap()
 	var drained: int[] = []
 	while heap.is_empty<int>() == false:
 		drained.push(heap.pop<int>().expect("heap element"))
@@ -88,7 +88,7 @@ test "heap order":
 end
 
 test "heap empty pop":
-	var heap: collections.Heap<int> = filled_heap()
+	var heap: collections::Heap<int> = filled_heap()
 	while heap.is_empty<int>() == false:
 		heap.pop<int>()
 	end
@@ -96,344 +96,341 @@ test "heap empty pop":
 end
 
 test "deque front":
-	var deque: collections.Deque<string> = filled_deque()
+	var deque: collections::Deque<string> = filled_deque()
 	assert_eq(deque.pop_front<string>().unwrap_or("?"), "a")
 end
 
 test "deque back":
-	var deque: collections.Deque<string> = filled_deque()
+	var deque: collections::Deque<string> = filled_deque()
 	assert_eq(deque.pop_back<string>().unwrap_or("?"), "c")
 end
 
 test "deque size":
-	var deque: collections.Deque<string> = filled_deque()
+	var deque: collections::Deque<string> = filled_deque()
 	deque.pop_front<string>()
 	deque.pop_back<string>()
 	assert_eq(deque.size<string>(), 1)
 end
 
 test "frequencies":
-	let counts: Map<string, int> = collections.frequencies<string>(["a", "b", "a"])
+	let counts: Map<string, int> = collections::frequencies<string>(["a", "b", "a"])
 	assert_eq(counts.get("a").unwrap_or(0), 2)
 end
 
 test "group_by":
 	let groups: Map<int, int[]> =
-		collections.group_by<int, int>([1, 2, 3, 4], fn(n: int) -> int => n % 2)
+		collections::group_by<int, int>([1, 2, 3, 4], fn(n: int) -> int => n % 2)
 	assert_eq(len(groups.get(0).unwrap_or([])), 2)
 end
 
 // strings
 
 test "pad_left":
-	assert_eq(strings.pad_left("42", 5, "0"), "00042")
+	assert_eq(strings::pad_left("42", 5, "0"), "00042")
 end
 
 test "pad_right":
-	assert_eq(strings.pad_right("ab", 5, "xy"), "abxyx")
+	assert_eq(strings::pad_right("ab", 5, "xy"), "abxyx")
 end
 
 test "center":
-	assert_eq(strings.center("ab", 6, "-"), "--ab--")
+	assert_eq(strings::center("ab", 6, "-"), "--ab--")
 end
 
 test "lines":
-	assert_eq(len(strings.lines("a\r\nb\n")), 2)
+	assert_eq(len(strings::lines("a\r\nb\n")), 2)
 end
 
 test "lines empty":
-	assert_eq(len(strings.lines("")), 0)
+	assert_eq(len(strings::lines("")), 0)
 end
 
 test "words":
-	assert_eq(strings.words("  a  b\tc ").join(","), "a,b,c")
+	assert_eq(strings::words("  a  b\tc ").join(","), "a,b,c")
 end
 
 test "capitalize":
-	assert_eq(strings.capitalize("freya"), "Freya")
+	assert_eq(strings::capitalize("freya"), "Freya")
 end
 
 test "reverse unicode":
-	assert_eq(strings.reverse("a\u{e9}b"), "b\u{e9}a")
+	assert_eq(strings::reverse("a\u{e9}b"), "b\u{e9}a")
 end
 
 test "count_occurrences":
-	assert_eq(strings.count_occurrences("aaaa", "aa"), 2)
+	assert_eq(strings::count_occurrences("aaaa", "aa"), 2)
 end
 
 test "count empty needle":
-	assert_eq(strings.count_occurrences("aaaa", ""), 0)
+	assert_eq(strings::count_occurrences("aaaa", ""), 0)
 end
 
 test "strip_prefix":
-	assert_eq(strings.strip_prefix("std/math", "std/").unwrap_or("?"), "math")
+	assert_eq(strings::strip_prefix("std/math", "std/").unwrap_or("?"), "math")
 end
 
 test "strip_suffix miss":
-	assert_true(strings.strip_suffix("abc", "x").is_none())
+	assert_true(strings::strip_suffix("abc", "x").is_none())
 end
 
 test "is_blank":
-	assert_true(strings.is_blank("  \t "))
+	assert_true(strings::is_blank("  \t "))
 end
 
 test "truncate":
-	assert_eq(strings.truncate("hello world", 8), "hello...")
+	assert_eq(strings::truncate("hello world", 8), "hello...")
 end
 
 test "truncate short":
-	assert_eq(strings.truncate("hi", 8), "hi")
+	assert_eq(strings::truncate("hi", 8), "hi")
 end
 
 // math
 
 test "clamp":
-	assert_eq(math.clamp<int>(10, 0, 5), 5)
+	assert_eq(math::clamp<int>(10, 0, 5), 5)
 end
 
 test "gcd":
-	assert_eq(math.gcd(48, 36), 12)
+	assert_eq(math::gcd(48, 36), 12)
 end
 
 test "lcm":
-	assert_eq(math.lcm(4, 6), 12)
+	assert_eq(math::lcm(4, 6), 12)
 end
 
 test "pow_int":
-	assert_eq(math.pow_int(2, 10), 1024)
+	assert_eq(math::pow_int(2, 10), 1024)
 end
 
 test "factorial":
-	assert_eq(math.factorial(5), 120)
+	assert_eq(math::factorial(5), 120)
 end
 
 test "is_prime":
-	assert_true(math.is_prime(97) and not math.is_prime(91) and not math.is_prime(1))
+	assert_true(math::is_prime(97) and not math::is_prime(91) and not math::is_prime(1))
 end
 
 test "sum_to":
-	assert_eq(math.sum_to(100), 5050)
+	assert_eq(math::sum_to(100), 5050)
 end
 
 test "average":
-	assert_eq(math.average([1, 2, 3, 4]).unwrap_or(0.0), 2.5)
+	assert_eq(math::average([1, 2, 3, 4]).unwrap_or(0.0), 2.5)
 end
 
 test "median even":
-	assert_eq(math.median([4, 1, 3, 2]).unwrap_or(0.0), 2.5)
+	assert_eq(math::median([4, 1, 3, 2]).unwrap_or(0.0), 2.5)
 end
 
 test "median empty":
-	assert_true(math.median([]).is_none())
+	assert_true(math::median([]).is_none())
 end
 
 // option and result
 
 test "option zip":
-	assert_eq(option.zip<int, int>(Some(2), Some(3))
+	assert_eq(option::zip<int, int>(Some(2), Some(3))
 		.map(fn(pair: (int, int)) -> int => pair.0 * pair.1).unwrap_or(0), 6)
 end
 
 test "option flatten":
-	assert_eq(option.flatten<int>(Some(Some(7))).unwrap_or(0), 7)
+	assert_eq(option::flatten<int>(Some(Some(7))).unwrap_or(0), 7)
 end
 
 test "option filter":
-	assert_true(option.filter<int>(Some(3), fn(n: int) -> bool => n > 5).is_none())
+	assert_true(option::filter<int>(Some(3), fn(n: int) -> bool => n > 5).is_none())
 end
 
 test "option or_else":
-	assert_eq(option.or_else<int>(None, fn() -> Option<int> => Some(9)).unwrap_or(0), 9)
+	assert_eq(option::or_else<int>(None, fn() -> Option<int> => Some(9)).unwrap_or(0), 9)
 end
 
 test "option transpose err":
-	assert_true(option.transpose<int, string>(Some(Err("bad"))).is_err())
+	assert_true(option::transpose<int, string>(Some(Err("bad"))).is_err())
 end
 
 test "result map_err":
-	assert_eq(result.unwrap_or_else<int, string>(result.map_err<int, string, string>(Err("bad"),
+	assert_eq(result::unwrap_or_else<int, string>(result::map_err<int, string, string>(Err("bad"),
 		fn(e: string) -> string => e + "!"), fn(e: string) -> int => len(e)), 4)
 end
 
 test "result collect":
-	assert_eq(result.collect<int, string>([Ok(1), Ok(2)]).unwrap_or([]).sum(), 3)
+	assert_eq(result::collect<int, string>([Ok(1), Ok(2)]).unwrap_or([]).sum(), 3)
 end
 
 test "result collect err":
-	assert_true(result.collect<int, string>([Ok(1), Err("x")]).is_err())
+	assert_true(result::collect<int, string>([Ok(1), Err("x")]).is_err())
 end
 
 test "result transpose":
-	assert_true(result.transpose<int, string>(Err("x")).is_some())
+	assert_true(result::transpose<int, string>(Err("x")).is_some())
 end
 
 // iter
 
 test "take_while":
-	assert_eq(iter
-		.take_while<int>((0..100).map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 4).sum(),
+	assert_eq(iter::take_while<int>((0..100).map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 4).sum(),
 		6)
 end
 
 test "drop_while":
-	assert_eq(iter
-		.drop_while<int>([1, 2, 9, 1].map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 5)
+	assert_eq(iter::drop_while<int>([1, 2, 9, 1].map(fn(x: int) -> int => x), fn(x: int) -> bool => x < 5)
 		.sum(), 10)
 end
 
 test "scan":
-	assert_eq(iter
-		.scan<int, int>([1, 2, 3].map(fn(x: int) -> int => x), 0, fn(acc: int, x: int) -> int =>
+	assert_eq(iter::scan<int, int>([1, 2, 3].map(fn(x: int) -> int => x), 0, fn(acc: int, x: int) -> int =>
 		acc + x).collect()[2], 6)
 end
 
 test "range_step":
-	assert_eq(iter.range_step(10, 0, -3).sum(), 22)
+	assert_eq(iter::range_step(10, 0, -3).sum(), 22)
 end
 
 test "range_step zero":
-	assert_eq(iter.range_step(0, 10, 0).count(), 0)
+	assert_eq(iter::range_step(0, 10, 0).count(), 0)
 end
 
 test "repeat take":
-	assert_eq(iter.repeat<int>(7).take(3).sum(), 21)
+	assert_eq(iter::repeat<int>(7).take(3).sum(), 21)
 end
 
 test "cycle take":
-	assert_eq(iter.cycle<int>([1, 2]).take(5).sum(), 7)
+	assert_eq(iter::cycle<int>([1, 2]).take(5).sum(), 7)
 end
 
 test "chunks":
-	assert_eq(len(iter.chunks<int>([1, 2, 3, 4, 5], 2)), 3)
+	assert_eq(len(iter::chunks<int>([1, 2, 3, 4, 5], 2)), 3)
 end
 
 test "windows":
-	assert_eq(len(iter.windows<int>([1, 2, 3, 4], 3)), 2)
+	assert_eq(len(iter::windows<int>([1, 2, 3, 4], 3)), 2)
 end
 
 test "unique":
-	assert_eq(len(iter.unique<int>([1, 1, 2, 3, 2])), 3)
+	assert_eq(len(iter::unique<int>([1, 1, 2, 3, 2])), 3)
 end
 
 test "partition":
-	let parts: (int[], int[]) = iter.partition<int>([1, 2, 3, 4], fn(x: int) -> bool => x % 2 == 0)
+	let parts: (int[], int[]) = iter::partition<int>([1, 2, 3, 4], fn(x: int) -> bool => x % 2 == 0)
 	assert_eq(len(parts.0) * 10 + len(parts.1), 22)
 end
 
 // json
 
 test "json string_field":
-	assert_eq(json.string_field(parsed_json(), "name").unwrap_or("?"), "freya")
+	assert_eq(json::string_field(parsed_json(), "name").unwrap_or("?"), "freya")
 end
 
 test "json number_field":
-	assert_eq(json.number_field(parsed_json(), "n").unwrap_or(0.0), 42.0)
+	assert_eq(json::number_field(parsed_json(), "n").unwrap_or(0.0), 42.0)
 end
 
 test "json missing field":
-	assert_true(json.get(parsed_json(), "nope").is_none())
+	assert_true(json::get(parsed_json(), "nope").is_none())
 end
 
 test "json from_strings":
-	assert_eq(json.stringify(json.from_strings(["a", "b"])), "[\"a\",\"b\"]")
+	assert_eq(json::stringify(json::from_strings(["a", "b"])), "[\"a\",\"b\"]")
 end
 
 test "json from_pairs":
-	assert_eq(json.stringify(json.from_pairs(["k"], [JsonValue::Bool(true)])), "{{\"k\":true}")
+	assert_eq(json::stringify(json::from_pairs(["k"], [JsonValue::Bool(true)])), "{{\"k\":true}")
 end
 
 test "json is_null":
-	assert_true(json.is_null(JsonValue::Null))
+	assert_true(json::is_null(JsonValue::Null))
 end
 
 test "json typed stub parse":
-	assert_eq(json.stringify(json.parse("[1, 2]").expect("parses")), "[1,2]")
+	assert_eq(json::stringify(json::parse("[1, 2]").expect("parses")), "[1,2]")
 end
 
 test "json typed stub error":
-	assert_true(json.parse("nope").is_err())
+	assert_true(json::parse("nope").is_err())
 end
 
 // path
 
 test "basename":
-	assert_eq(path.basename("a/b/c.txt"), "c.txt")
+	assert_eq(path::basename("a/b/c.txt"), "c.txt")
 end
 
 test "basename trailing":
-	assert_eq(path.basename("a/b/"), "b")
+	assert_eq(path::basename("a/b/"), "b")
 end
 
 test "dirname":
-	assert_eq(path.dirname("a/b/c.txt"), "a/b")
+	assert_eq(path::dirname("a/b/c.txt"), "a/b")
 end
 
 test "dirname bare":
-	assert_eq(path.dirname("c.txt"), ".")
+	assert_eq(path::dirname("c.txt"), ".")
 end
 
 test "extension":
-	assert_eq(path.extension("a/b.tar.gz"), "gz")
+	assert_eq(path::extension("a/b.tar.gz"), "gz")
 end
 
 test "extension dotfile":
-	assert_eq(path.extension(".gitignore"), "")
+	assert_eq(path::extension(".gitignore"), "")
 end
 
 test "stem":
-	assert_eq(path.stem("a/b.txt"), "b")
+	assert_eq(path::stem("a/b.txt"), "b")
 end
 
 test "is_absolute":
-	assert_true(path.is_absolute("/x") and path.is_absolute("C:/x") and not path.is_absolute("a/b"))
+	assert_true(path::is_absolute("/x") and path::is_absolute("C:/x") and not path::is_absolute("a/b"))
 end
 
 test "join":
-	assert_eq(path.join("a/b", "c.txt"), "a/b/c.txt")
+	assert_eq(path::join("a/b", "c.txt"), "a/b/c.txt")
 end
 
 test "join absolute":
-	assert_eq(path.join("a/b", "/c.txt"), "/c.txt")
+	assert_eq(path::join("a/b", "/c.txt"), "/c.txt")
 end
 
 test "normalize":
-	assert_eq(path.normalize("a/./b/../c//d"), "a/c/d")
+	assert_eq(path::normalize("a/./b/../c//d"), "a/c/d")
 end
 
 test "normalize escape":
-	assert_eq(path.normalize("../a"), "../a")
+	assert_eq(path::normalize("../a"), "../a")
 end
 
 test "normalize root":
-	assert_eq(path.normalize("/../a"), "/a")
+	assert_eq(path::normalize("/../a"), "/a")
 end
 
 // random, seeded in setup for determinism
 
 test "shuffle is permutation":
 	var deck: int[] = [1, 2, 3, 4, 5]
-	random.shuffle<int>(deck)
+	random::shuffle<int>(deck)
 	var deck_sorted: int[] = deck
 	let deck_ordered: int[] = deck_sorted.sort()
 	assert_eq(deck_ordered, [1, 2, 3, 4, 5])
 end
 
 test "sample size":
-	assert_eq(len(random.sample<int>([1, 2, 3], 10)), 3)
+	assert_eq(len(random::sample<int>([1, 2, 3], 10)), 3)
 end
 
 test "choice empty":
-	assert_true(random.choice<int>([]).is_none())
+	assert_true(random::choice<int>([]).is_none())
 end
 
 // time
 
 test "format_duration":
-	assert_eq(time.format_duration_ms(3723000), "1h 02m 03s")
+	assert_eq(time::format_duration_ms(3723000), "1h 02m 03s")
 end
 
 test "format_duration short":
-	assert_eq(time.format_duration_ms(7000), "7s")
+	assert_eq(time::format_duration_ms(7000), "7s")
 end
 
 // reflect
@@ -444,27 +441,27 @@ struct ReflectPoint:
 end
 
 test "reflect type_info":
-	match reflect.type_info("ReflectPoint"):
+	match reflect::type_info("ReflectPoint"):
 		Some(info):
 			assert_eq(info.kind, "struct")
 			assert_eq(len(info.fields), 2)
-			assert_true(reflect.field(info, "x").is_some())
-			assert_true(reflect.field(info, "nope").is_none())
+			assert_true(reflect::field(info, "x").is_some())
+			assert_true(reflect::field(info, "nope").is_none())
 		end
 		None:
 			assert_true(false)
 		end
 	end
-	assert_true(reflect.type_info("Nope").is_none())
-	assert_true(reflect.type_names().contains("ReflectPoint"))
+	assert_true(reflect::type_info("Nope").is_none())
+	assert_true(reflect::type_names().contains("ReflectPoint"))
 end
 
 test "reflect json round trip":
 	let point: ReflectPoint = ReflectPoint { x: 1, y: 2 }
-	match reflect.to_json<ReflectPoint>(point):
+	match reflect::to_json<ReflectPoint>(point):
 		Ok(value):
-			assert_eq(json.stringify(value), "{{\"x\":1,\"y\":2}")
-			match reflect.from_json<ReflectPoint>(value):
+			assert_eq(json::stringify(value), "{{\"x\":1,\"y\":2}")
+			match reflect::from_json<ReflectPoint>(value):
 				Ok(back):
 					assert_eq(back.y, 2)
 				end
@@ -481,128 +478,127 @@ end
 
 test "reflect type_name and get_field":
 	let point: ReflectPoint = ReflectPoint { x: 3, y: 4 }
-	assert_eq(reflect.type_name<ReflectPoint>(point), "ReflectPoint")
-	match reflect.get_field<ReflectPoint>(point, "x"):
+	assert_eq(reflect::type_name<ReflectPoint>(point), "ReflectPoint")
+	match reflect::get_field<ReflectPoint>(point, "x"):
 		Ok(value):
-			assert_eq(json.stringify(value), "3")
+			assert_eq(json::stringify(value), "3")
 		end
 		Err(message):
 			assert_eq(message, "")
 		end
 	end
-	assert_true(reflect.get_field<ReflectPoint>(point, "nope").is_err())
+	assert_true(reflect::get_field<ReflectPoint>(point, "nope").is_err())
 end
 
 test "reflect native stub":
-	assert_true(reflect.type_names().contains("ReflectPoint"))
-	assert_eq(reflect.type_name<int>(1), "int")
+	assert_true(reflect::type_names().contains("ReflectPoint"))
+	assert_eq(reflect::type_name<int>(1), "int")
 end
 
 test "https session defaults and json helpers":
-	var session: https.Session = https.session(headers: ["X-App: test"], total_timeout_ms: 5000)
+	var session: https::Session = https::session(headers: ["X-App: test"], total_timeout_ms: 5000)
 	assert_eq(session.max_redirects, 10)
 	assert_eq(session.total_timeout_ms, 5000)
 	assert_eq(len(session.cookies), 0)
 	assert_eq(len(session.headers), 1)
-	let response: https.HttpResponse =
-		https.HttpResponse { status: 200, headers: [], body: "{{\"answer\":42}", cookies: [],
+	let response: https::HttpResponse =
+		https::HttpResponse { status: 200, headers: [], body: "{{\"answer\":42}", cookies: [],
 		version: "HTTP/2" }
-	assert_true(https.ok(response))
-	assert_eq(json
-		.as_number(json.get(https.response_json(response).unwrap_or(JsonValue::Null), "answer")
+	assert_true(https::ok(response))
+	assert_eq(json::as_number(json::get(https::response_json(response).unwrap_or(JsonValue::Null), "answer")
 		.unwrap_or(JsonValue::Null)).unwrap_or(0.0), 42.0)
 end
 
 test "https response header helpers":
-	let response: https.HttpResponse =
-		https.HttpResponse { status: 404,
+	let response: https::HttpResponse =
+		https::HttpResponse { status: 404,
 		headers: ["X-Tag: one", "Content-Type: text/plain", "X-Tag: two"], body: "missing",
 		cookies: [], version: "HTTP/1.1" }
 	assert_eq(response.status, 404)
 	assert_eq(response.body, "missing")
-	assert_eq(https.header(response, "x-tag").unwrap_or("none"), "two")
-	assert_eq(len(https.headers_all(response, "X-Tag")), 2)
-	assert_eq(https.header(response, "content-type").unwrap_or("none"), "text/plain")
-	assert_true(https.header(response, "absent").is_none())
+	assert_eq(https::header(response, "x-tag").unwrap_or("none"), "two")
+	assert_eq(len(https::headers_all(response, "X-Tag")), 2)
+	assert_eq(https::header(response, "content-type").unwrap_or("none"), "text/plain")
+	assert_true(https::header(response, "absent").is_none())
 end
 
 // host modules behind imports
 
 test "strings from_bytes":
-	assert_eq(strings.from_bytes([104, 105]).unwrap_or("?"), "hi")
-	assert_true(strings.from_bytes([255]).is_err())
+	assert_eq(strings::from_bytes([104, 105]).unwrap_or("?"), "hi")
+	assert_true(strings::from_bytes([255]).is_err())
 end
 
 test "random int seeded":
-	random.seed(42)
-	assert_eq(random.int(1, 100), 1)
-	assert_eq(random.int(1, 100), 99)
+	random::seed(42)
+	assert_eq(random::int(1, 100), 1)
+	assert_eq(random::int(1, 100), 99)
 end
 
 test "time now and sleep":
-	let start: float = time.now()
-	time.sleep_ms(1)
-	assert_true(time.elapsed_ms(start) >= 0)
+	let start: float = time::now()
+	time::sleep_ms(1)
+	assert_true(time::elapsed_ms(start) >= 0)
 end
 
 test "fs round trip":
 	let path: string = "freya-std-test.txt"
-	assert_true(fs.write(path, "hello").is_ok())
-	assert_true(fs.exists(path))
-	assert_eq(fs.read(path).unwrap_or("?"), "hello")
-	assert_true(fs.read_dir(".").is_ok())
-	assert_true(fs.remove(path).is_ok())
-	assert_true(not fs.exists(path))
+	assert_true(fs::write(path, "hello").is_ok())
+	assert_true(fs::exists(path))
+	assert_eq(fs::read(path).unwrap_or("?"), "hello")
+	assert_true(fs::read_dir(".").is_ok())
+	assert_true(fs::remove(path).is_ok())
+	assert_true(not fs::exists(path))
 end
 
 test "fs async round trip":
 	let path: string = "freya-std-test-async.txt"
 	let run: fn() -> Future<bool> = async fn() -> Future<bool>:
-		let written: Result<int, string> = await fs.write_async(path, "async hello")
-		let read: Result<string, string> = await fs.read_async(path)
+		let written: Result<int, string> = await fs::write_async(path, "async hello")
+		let read: Result<string, string> = await fs::read_async(path)
 		return written.is_ok() and read.unwrap_or("?") == "async hello"
 	end
-	assert_true(std.block_on(run()))
-	assert_true(fs.remove(path).is_ok())
+	assert_true(block_on(run()))
+	assert_true(fs::remove(path).is_ok())
 end
 
 test "async sleep yield recv send":
 	let run: fn() -> Future<int> = async fn() -> Future<int>:
-		let channel: Channel<int> = std.channel<int>(1)
-		let sent: bool = await async.send<int>(channel, 41)
-		await async.sleep(1)
-		await async.yield_now()
-		let value: Option<int> = await async.recv<int>(channel)
+		let channel: Channel<int> = channel<int>(1)
+		let sent: bool = await async::send<int>(channel, 41)
+		await async::sleep(1)
+		await async::yield_now()
+		let value: Option<int> = await async::recv<int>(channel)
 		return sent ? value.unwrap_or(0) + 1 : 0
 	end
-	assert_eq(std.block_on(run()), 42)
+	assert_eq(block_on(run()), 42)
 end
 
 test "ffi pointer round trip":
-	assert_true(ffi.is_null(ffi.null()))
-	let p: ptr = unsafe ffi.alloc(16)
-	unsafe ffi.write_int(p, 42)
-	assert_eq(unsafe ffi.read_int(p), 42)
-	unsafe ffi.write_byte(unsafe ffi.ptr_add(p, 8), 7)
-	assert_eq(unsafe ffi.read_byte(unsafe ffi.ptr_add(p, 8)), 7)
-	unsafe ffi.free(p)
+	assert_true(ffi::is_null(ffi::null()))
+	let p: ptr = unsafe ffi::alloc(16)
+	unsafe ffi::write_int(p, 42)
+	assert_eq(unsafe ffi::read_int(p), 42)
+	unsafe ffi::write_byte(unsafe ffi::ptr_add(p, 8), 7)
+	assert_eq(unsafe ffi::read_byte(unsafe ffi::ptr_add(p, 8)), 7)
+	unsafe ffi::free(p)
 end
 
 test "env set and process run_shell":
-	env.set("FREYA_STD_TEST_MODE", "on")
-	assert_eq(std.env("FREYA_STD_TEST_MODE").unwrap_or("off"), "on")
-	assert_true(process.run_shell("true").is_ok())
+	env::set("FREYA_STD_TEST_MODE", "on")
+	assert_eq(env("FREYA_STD_TEST_MODE").unwrap_or("off"), "on")
+	assert_true(process::run_shell("true").is_ok())
 end
 
 test "crypto hashes and random bytes":
-	assert_eq(len(crypto.sha256("freya")), 64)
-	assert_eq(crypto.sha256("freya"), crypto.sha256("freya"))
-	assert_eq(len(crypto.hmac_sha256("key", "freya")), 64)
-	assert_eq(len(crypto.random_bytes(16)), 32)
+	assert_eq(len(crypto::sha256("freya")), 64)
+	assert_eq(crypto::sha256("freya"), crypto::sha256("freya"))
+	assert_eq(len(crypto::hmac_sha256("key", "freya")), 64)
+	assert_eq(len(crypto::random_bytes(16)), 32)
 end
 
-function bind_ephemeral(port: int) -> (tcp.TcpListener, int):
-	match tcp.TcpListener::bind(port):
+function bind_ephemeral(port: int) -> (tcp::TcpListener, int):
+	match tcp::TcpListener::bind(port):
 		Ok(listener):
 			return (listener, port)
 		end
@@ -614,9 +610,9 @@ function bind_ephemeral(port: int) -> (tcp.TcpListener, int):
 end
 
 test "tcp loopback":
-	let bound: (tcp.TcpListener, int) = bind_ephemeral(49152)
-	let listener: tcp.TcpListener = bound.0
-	let handle: JoinHandle<string> = std.thread_spawn(fn() -> string:
+	let bound: (tcp::TcpListener, int) = bind_ephemeral(49152)
+	let listener: tcp::TcpListener = bound.0
+	let handle: JoinHandle<string> = thread_spawn(fn() -> string:
 		match listener.accept():
 			Ok(stream):
 				let text: string = stream.read(64).unwrap_or("?")
@@ -629,7 +625,7 @@ test "tcp loopback":
 			end
 		end
 	end)
-	let stream: tcp.TcpStream = tcp.TcpStream::connect("127.0.0.1", bound.1).expect("connect")
+	let stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1).expect("connect")
 	assert_true(stream.write("ping").is_ok())
 	assert_eq(stream.read(64).unwrap_or("?"), "ping!")
 	stream.close()

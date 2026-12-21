@@ -433,7 +433,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
     }
     case FREYA_STMT_EXPR:
         freya_checker_check_expr(checker, stmt->expr, NULL);
-        /* std.exit diverges: the path never falls through. */
+        /* exit diverges: the path never falls through. */
         return stmt->expr->kind == FREYA_EXPR_CALL &&
                stmt->expr->std_id == FREYA_STD_EXIT;
     case FREYA_STMT_IF: {

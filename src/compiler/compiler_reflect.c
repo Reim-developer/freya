@@ -414,7 +414,7 @@ void freya_compiler_reflect_append_instantiations(FreyaArena *arena,
     }
 }
 
-/* Descriptor for one reflect.from_json<T> call, built from the
+/* Descriptor for one reflect::from_json<T> call, built from the
    post-monomorphization T. The CALL_STD enum-index operand carries
    the descriptor index for this one primitive; the descriptor
    itself records the Result<T, string> enum index. */

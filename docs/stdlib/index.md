@@ -1,9 +1,9 @@
 # Standard library overview
 
 The `std` namespace needs no import and holds exactly the
-language builtins: `std.args`, `std.env`, `std.exit`,
-`std.spawn`, `std.block_on`, `std.channel`, and
-`std.thread_spawn`. The list is closed and specified in
+language builtins: `args`, `env`, `exit`,
+`spawn`, `block_on`, `channel`, and
+`thread_spawn`. The list is closed and specified in
 [Language builtins in std](builtins.md). Core methods on
 builtin types and iterator adapters are specified in
 [Core methods](core-methods.md).
@@ -18,7 +18,7 @@ module's typed surface. Import one with a `std/` path:
 import "std/collections" as collections
 
 function main() -> void:
-    var heap: collections.Heap<int> = collections.heap_new<int>()
+    var heap: collections::Heap<int> = collections::heap_new<int>()
     heap.push<int>(3)
     heap.push<int>(9)
     print(heap.pop<int>().unwrap_or(0))

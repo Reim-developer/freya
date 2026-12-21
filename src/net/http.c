@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* HTTP/HTTPS client core: https.get_any_scheme, https.get,
+/* HTTP/HTTPS client core: https::get_any_scheme, https::get,
  * https.get_ca, https.request, and
  * https.request_full.
  *
@@ -2218,7 +2218,7 @@ void freya_http_legacy_get(const char *url, size_t url_length,
         if (!is_https) {
             result->error = freya_http_dup_error(
                 "https_get requires an https:// URL; use "
-                "https.get_any_scheme for plain HTTP");
+                "https::get_any_scheme for plain HTTP");
             return;
         }
     }

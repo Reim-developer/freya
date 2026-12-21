@@ -9,9 +9,9 @@
 // Import with: import "std/json" as json
 
 pub function parse(text: string) -> Result<JsonValue, string>:
-	return std.json_parse(text)
+	return builtin::json_parse(text)
 end
 
 pub function stringify(value: JsonValue) -> string:
-	return std.json_stringify(value)
+	return builtin::json_stringify(value)
 end

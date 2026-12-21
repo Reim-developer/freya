@@ -133,7 +133,7 @@ static void vm_init(FreyaVm *vm, FreyaArena *arena,
 }
 
 /* Runs one zero-argument entry function (main, a test, setup, or
-   teardown). Returns its int result (0 for void), the std.exit
+   teardown). Returns its int result (0 for void), the exit
    code, or 1 on a runtime error (diagnostic appended). Failure
    state is cleared before returning, so a following entry in the
    same VM (teardown after a failing test) runs and reports its
@@ -361,7 +361,7 @@ int freya_vm_run_test(FreyaArena *arena,
     /* Setup, test, and teardown share one VM so setup can seed the
        RNG or prepare files the test observes. A setup failure
        skips the test body; teardown always runs, and its failure
-       fails the test even when the body passed. std.exit in any
+       fails the test even when the body passed. exit in any
        phase ends that phase only: the runner owns the process. */
     {
         const struct {
@@ -387,7 +387,7 @@ int freya_vm_run_test(FreyaArena *arena,
             if (phase_status != 0) {
                 status = 1;
                 if (diags->items.count == diags_before) {
-                    /* std.exit(nonzero) carries no diagnostic. */
+                    /* exit(nonzero) carries no diagnostic. */
                     diags->current_file = test->file;
                     freya_diag_add(
                         arena, diags, freya_span_make(0, 0, 1, 1),

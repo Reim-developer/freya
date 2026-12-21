@@ -35,8 +35,8 @@
  * cycles, and dropping a pending future releases its locals.
  *
  * Scheduling is explicit. Calling an async function only creates
- * a future; std.spawn enqueues a task, awaiting a future
- * enqueues it, and std.block_on drives the event loop until its
+ * a future; spawn enqueues a task, awaiting a future
+ * enqueues it, and block_on drives the event loop until its
  * future completes. There is no hidden executor: a spawned task
  * that nobody drives does not run, and pending tasks left when
  * main returns are dropped. The loop is cooperative and
@@ -450,7 +450,7 @@ static void *file_read_main(void *argument) {
 
 /* HTTP worker: like the file worker, the blocking fetch runs
    on its own thread and completion broadcasts on the reactor,
-   so awaiting https.get_async or https.request_async
+   so awaiting https::get_async or https::request_async
    never blocks the event loop. The request is converted from
    Freya values on the polling thread; the worker touches only
    this state, never Freya values. */
@@ -637,7 +637,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                     memcmp(url.string->data, "https://", 8) != 0) {
                     const char *text =
                         "https_get requires an https:// URL; "
-                        "use https.get_any_scheme for plain HTTP";
+                        "use https::get_any_scheme for plain HTTP";
                     FreyaValue message =
                         freya_value_string(text, strlen(text));
                     freya_mutex_destroy(&state->mutex);
@@ -1004,7 +1004,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
             freya_value_release(vm->stack[i]);
         }
         future_fail(vm, future, "task exited", 0);
-        /* vm->failed and vm->exited stay set: std.exit in a task
+        /* vm->failed and vm->exited stay set: exit in a task
            exits the program, and block_on observes it. */
     } else {
         freya_vm_defer_run_all(vm);

@@ -133,7 +133,7 @@ static void test_capability_sandbox(void) {
             vm, "t.frey",
             "import \"std/fs\" as fs\n"
             "function read_it() -> Result<string, string>:\n"
-            "\treturn fs.read(\"secret.txt\")\n"
+            "\treturn fs::read(\"secret.txt\")\n"
             "end\n"
             "function pure() -> int:\n"
             "\treturn 7\n"
@@ -224,7 +224,7 @@ static void test_exit_is_value(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(vm, "t.frey",
                                 "function main() -> void:\n"
-                                "\tstd.exit(3)\n"
+                                "\texit(3)\n"
                                 "end\n"));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_EXITED,

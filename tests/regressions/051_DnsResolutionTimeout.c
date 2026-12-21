@@ -59,7 +59,7 @@ void test_regression_051_dns_resolution_timeout(void) {
     result = run_source(
         "import \"std/https\" as https\n"
         "function main() -> void:\n"
-        "\tmatch https.request(\"GET\", "
+        "\tmatch https::request(\"GET\", "
         "\"http://slow.example/\", [], "
         "connect_timeout_ms: 300, read_timeout_ms: 300):\n"
         "\t\tOk(body):\n"
@@ -83,7 +83,7 @@ void test_regression_051_dns_resolution_timeout(void) {
     result = run_source(
         "import \"std/https\" as https\n"
         "function main() -> void:\n"
-        "\tmatch https.request(\"GET\", "
+        "\tmatch https::request(\"GET\", "
         "\"http://slow.example/\", [], "
         "connect_timeout_ms: 30000, total_timeout_ms: 300):\n"
         "\t\tOk(body):\n"

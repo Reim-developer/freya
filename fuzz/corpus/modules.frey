@@ -4,6 +4,6 @@ pub struct Pair<A, B>:
 	second: B
 end
 function main() -> void:
-	let p: math.Box<int> = math.Box<int> { value: math.add(1, 2) }
-	print(math.identity<int>(p.value))
+	let p: math::Box<int> = math::Box<int> { value: math::add(1, 2) }
+	print(math::identity<int>(p.value))
 end

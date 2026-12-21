@@ -788,7 +788,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 "await outside an async function or async lambda; "
                 "declare it with 'async function' (or 'async fn') "
                 "returning Future<T>, or drive the future with "
-                "std.block_on");
+                "block_on");
         }
         if (operand->kind == FREYA_TYPE_FUTURE ||
             operand->kind == FREYA_TYPE_TASK) {
@@ -1520,37 +1520,27 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                                          expr->span);
         break;
     }
-    case FREYA_EXPR_METHOD_CALL:
+    case FREYA_EXPR_METHOD_CALL: {
         if (expr->left != NULL && expr->left->kind == FREYA_EXPR_NAME &&
             strcmp(expr->left->text, "std") == 0 &&
             freya_checker_lookup_symbol(checker, "std") == NULL) {
-            /* std.name(args) is the core stdlib namespace. A local
-               named std wins; a module imported as std was already
-               rewritten to a qualified call by the loader. */
-            FreyaExpr *name_expr = (FreyaExpr *)freya_arena_alloc(
-                checker->arena, sizeof *name_expr);
-            memset(name_expr, 0, sizeof *name_expr);
-            name_expr->kind = FREYA_EXPR_NAME;
-            name_expr->span = expr->span;
-            name_expr->text = expr->text;
-            freya_vec_init(&name_expr->args, sizeof(FreyaExpr *));
-            freya_vec_init(&name_expr->fields, sizeof(FreyaFieldInit));
-            freya_vec_init(&name_expr->type_args, sizeof(FreyaType *));
-            freya_vec_init(&name_expr->arms, sizeof(FreyaMatchArm));
-            freya_vec_init(&name_expr->captures, sizeof(FreyaCapture));
-            freya_vec_init(&name_expr->arg_names, sizeof(const char *));
-            freya_vec_init(&name_expr->interp_parts,
-                           sizeof(FreyaInterpPart));
-            name_expr->core_method = -1;
-            name_expr->variant_index = (size_t)-1;
-            expr->kind = FREYA_EXPR_CALL;
-            expr->module_alias = "std";
-            expr->left = name_expr;
-            result = freya_checker_check_std_call(checker, expr, expected);
+            size_t arg_index;
+            freya_checker_diag_removed_std(checker, expr->span,
+                                           expr->text);
+            for (arg_index = 0; arg_index < expr->args.count;
+                 arg_index++) {
+                freya_checker_check_expr(
+                    checker,
+                    *(FreyaExpr **)freya_vec_get(&expr->args,
+                                                 arg_index),
+                    NULL);
+            }
+            result = freya_checker_error_type(checker, expr->span);
             break;
         }
         result = freya_checker_check_method_call(checker, expr);
         break;
+    }
     default:
         result = freya_checker_error_type(checker, expr->span);
         break;

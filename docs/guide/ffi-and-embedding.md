@@ -80,10 +80,10 @@ import "std/ffi" as ffi
 unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
 function main() -> void:
-    let buf: ptr = unsafe ffi.alloc(128)
+    let buf: ptr = unsafe ffi::alloc(128)
     let written: i32 = unsafe sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
     print(written)
-    unsafe ffi.free(buf)
+    unsafe ffi::free(buf)
 end
 ```
 
@@ -114,14 +114,14 @@ import "std/ffi" as ffi
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function main() -> void:
-    let p: ptr = unsafe ffi.alloc(40)
+    let p: ptr = unsafe ffi::alloc(40)
     var values: int[] = [5, 2, 9, 1, 7]
     for i: int in 0..5:
-        unsafe ffi.write_int(unsafe ffi.ptr_add(p, i * 8), values[i])
+        unsafe ffi::write_int(unsafe ffi::ptr_add(p, i * 8), values[i])
     end
     unsafe c_qsort(p, u64(5), u64(8), fn(a: ptr, b: ptr) -> int:
-        let x: int = unsafe ffi.read_int(a)
-        let y: int = unsafe ffi.read_int(b)
+        let x: int = unsafe ffi::read_int(a)
+        let y: int = unsafe ffi::read_int(b)
         if x < y:
             return -1
         end
@@ -131,9 +131,9 @@ function main() -> void:
         return 0
     end)
     for i: int in 0..5:
-        print(unsafe ffi.read_int(unsafe ffi.ptr_add(p, i * 8)))
+        print(unsafe ffi::read_int(unsafe ffi::ptr_add(p, i * 8)))
     end
-    unsafe ffi.free(p)
+    unsafe ffi::free(p)
 end
 // output:
 // 1
@@ -160,9 +160,9 @@ import "std/ffi" as ffi
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function main() -> void:
-    let cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi.callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:
-        let x: int = unsafe ffi.read_int(a)
-        let y: int = unsafe ffi.read_int(b)
+    let cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:
+        let x: int = unsafe ffi::read_int(a)
+        let y: int = unsafe ffi::read_int(b)
         if x < y:
             return -1
         end
@@ -171,18 +171,18 @@ function main() -> void:
         end
         return 0
     end)
-    let p: ptr = unsafe ffi.alloc(24)
+    let p: ptr = unsafe ffi::alloc(24)
     var values: int[] = [3, 1, 2]
     for i: int in 0..3:
-        unsafe ffi.write_int(unsafe ffi.ptr_add(p, i * 8), values[i])
+        unsafe ffi::write_int(unsafe ffi::ptr_add(p, i * 8), values[i])
     end
     unsafe c_qsort(p, u64(3), u64(8), cmp)
     for i: int in 0..3:
-        print(unsafe ffi.read_int(unsafe ffi.ptr_add(p, i * 8)))
+        print(unsafe ffi::read_int(unsafe ffi::ptr_add(p, i * 8)))
     end
     print(cmp.release())
     print(cmp.is_released())
-    unsafe ffi.free(p)
+    unsafe ffi::free(p)
 end
 // output:
 // 1
@@ -202,15 +202,15 @@ the raw C function pointer for APIs that take `ptr`. At most
 
 ### Pointer operations
 
-`ffi.alloc(bytes)` returns zeroed memory the program owns
-and must release with `ffi.free`; sizes outside
-1 byte to 256 MiB are runtime errors. `ffi.ptr_add`,
-`ffi.read_int` / `ffi.write_int`,
-`ffi.read_float` / `ffi.write_float`, and
-`ffi.read_byte` / `ffi.write_byte` operate on `ptr`
+`ffi::alloc(bytes)` returns zeroed memory the program owns
+and must release with `ffi::free`; sizes outside
+1 byte to 256 MiB are runtime errors. `ffi::ptr_add`,
+`ffi::read_int` / `ffi::write_int`,
+`ffi::read_float` / `ffi::write_float`, and
+`ffi::read_byte` / `ffi::write_byte` operate on `ptr`
 values; every one requires `unsafe`, and a null dereference is
-a runtime error, never a crash. `ffi.null()` and
-`ffi.is_null(p)` need no unsafe block. A wild non-null
+a runtime error, never a crash. `ffi::null()` and
+`ffi::is_null(p)` need no unsafe block. A wild non-null
 pointer remains the program's responsibility.
 
 ## Embedding Freya in a C host
@@ -258,7 +258,7 @@ int main(void) {
         "\treturn host_add(x, 22)\n"
         "end\n");
     freya_embed_call(vm, "compute", args, 1, &result, NULL);
-    printf("%lld\n", (long long)result.int_value); /* 42 */
+    printf("%lld\n", (long long)result::int_value); /* 42 */
     freya_embed_destroy(vm);
     return 0;
 }

@@ -1,8 +1,8 @@
 # HTTP and HTTPS
 
 The native client speaks HTTP/1.1 and HTTP/2.
-`https.request` returns the response body as a
-`Result<string, string>`; `https.request_full` returns
+`https::request` returns the response body as a
+`Result<string, string>`; `https::request_full` returns
 the status, headers, body, cookies, and negotiated version
 as typed values. TLS is mbedTLS and HTTP/2 is nghttp2, both
 linked through Bzlmod; neither is hand-rolled. Policy is explicit: redirects are followed
@@ -17,17 +17,17 @@ import "std/https" as https
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `https.get_any_scheme(url)` | `Result<string, string>` | GET an `http://` or `https://` URL. Redirects are not followed and the connection is always direct. |
-| `https.get(url)` | `Result<string, string>` | GET an `https://` URL; an `http://` URL is `Err`. Redirects are not followed. |
-| `https.get_ca(url, ca_pem)` | `Result<string, string>` | GET an `https://` URL verified against an explicit CA bundle in PEM form. |
-| `https.get_async(url)` | `Future<Result<string, string>>` | Async form of `https.get`; the fetch runs off the event loop. |
-| `https.get_ca_async(url, ca_pem)` | `Future<Result<string, string>>` | Async form of `https.get_ca`. |
-| `https.request(method, url, headers, body = "", max_redirects = 10, ...)` | `Result<string, string>` | One request with explicit redirect and proxy policy; every policy argument has a name and a default, listed below. |
-| `https.request_async(method, url, headers, ...)` | `Future<Result<string, string>>` | Async form of `https.request` with the same arguments; the whole redirect chain runs off the event loop. |
-| `https.request_full(method, url, headers, ...)` | `Result<https.HttpResponse, string>` | The same arguments as `https.request`; `Ok` carries `status`, `headers`, `body`, `cookies`, and `version` as typed fields. |
-| `https.request_full_async(method, url, headers, ...)` | `Future<Result<https.HttpResponse, string>>` | Async form of `https.request_full`. |
-| `https.get_follow(url, max_redirects = 10, ...)` | `Result<string, string>` | GET with the redirect and proxy policy of `https.request`. |
-| `https.get_follow_async(url, ...)` | `Future<Result<string, string>>` | Async form of `https.get_follow`. |
+| `https::get_any_scheme(url)` | `Result<string, string>` | GET an `http://` or `https://` URL. Redirects are not followed and the connection is always direct. |
+| `https::get(url)` | `Result<string, string>` | GET an `https://` URL; an `http://` URL is `Err`. Redirects are not followed. |
+| `https::get_ca(url, ca_pem)` | `Result<string, string>` | GET an `https://` URL verified against an explicit CA bundle in PEM form. |
+| `https::get_async(url)` | `Future<Result<string, string>>` | Async form of `https::get`; the fetch runs off the event loop. |
+| `https::get_ca_async(url, ca_pem)` | `Future<Result<string, string>>` | Async form of `https::get_ca`. |
+| `https::request(method, url, headers, body = "", max_redirects = 10, ...)` | `Result<string, string>` | One request with explicit redirect and proxy policy; every policy argument has a name and a default, listed below. |
+| `https::request_async(method, url, headers, ...)` | `Future<Result<string, string>>` | Async form of `https::request` with the same arguments; the whole redirect chain runs off the event loop. |
+| `https::request_full(method, url, headers, ...)` | `Result<https::HttpResponse, string>` | The same arguments as `https::request`; `Ok` carries `status`, `headers`, `body`, `cookies`, and `version` as typed fields. |
+| `https::request_full_async(method, url, headers, ...)` | `Future<Result<https::HttpResponse, string>>` | Async form of `https::request_full`. |
+| `https::get_follow(url, max_redirects = 10, ...)` | `Result<string, string>` | GET with the redirect and proxy policy of `https::request`. |
+| `https::get_follow_async(url, ...)` | `Future<Result<string, string>>` | Async form of `https::get_follow`. |
 
 The policy arguments of `request`, `request_async`,
 `get_follow`, and `get_follow_async` have names and defaults:
@@ -37,11 +37,11 @@ The policy arguments of `request`, `request_async`,
 `total_timeout_ms`, `http_version`, `accept_encoding`,
 `client_cert_pem`, `client_key_pem`, `use_cookie_jar`,
 `cookie_jar`, and `allow_ntlm_proxy_auth`. `request_full` and `request_full_async` return an
-`https.HttpResponse` struct with `status`, `headers`, `body`,
-`cookies`, and `version` fields; `https.header(response, name)` returns the
+`https::HttpResponse` struct with `status`, `headers`, `body`,
+`cookies`, and `version` fields; `https::header(response, name)` returns the
 last value of a response header as an `Option<string>`, and
-`https.headers_all(response, name)` returns every value in
-wire order. `https.DEFAULT_MAX_REDIRECTS` is the default
+`https::headers_all(response, name)` returns every value in
+wire order. `https::DEFAULT_MAX_REDIRECTS` is the default
 redirect budget, 10.
 
 ## HTTP version
@@ -71,7 +71,7 @@ Verification is always required. There is no insecure mode and
 no flag to disable it. The trust roots are, in order:
 
 1. The explicit CA bundle passed as `ca_pem`, for private PKI
-   and local test servers. In `https.request` it applies to
+   and local test servers. In `https::request` it applies to
    every TLS layer of the request: each `https://` hop and an
    `https://` proxy connection, so a redirect may upgrade a
    plain `http://` start to a verified `https://` hop. An
@@ -117,8 +117,8 @@ proxy, so the credential cannot leak to an intermediary.
 - The body is sent as bytes with a `Content-Length` the client
   computes; a body over 64 MiB is `Err`.
 - A final response body is `Ok` whatever the status, including
-  404 and a 3xx that is not followed. `https.request`
-  returns the body alone; `https.request_full` also returns
+  404 and a 3xx that is not followed. `https::request`
+  returns the body alone; `https::request_full` also returns
   the final status and the final response headers as
   `"Name: value"` lines in wire order, duplicates preserved.
   Transport failures, policy rejections, and malformed
@@ -161,7 +161,7 @@ proxy, so the credential cannot leak to an intermediary.
 
 ## Sessions and verb helpers
 
-`https.session(...)` builds a `Session` naming the policy
+`https::session(...)` builds a `Session` naming the policy
 once: default headers, cookie jar, redirect budget, CA
 bundle, proxy, timeouts, HTTP version, content encoding,
 client certificate, and the NTLM opt-in, each an explicit
@@ -171,10 +171,10 @@ the full `HttpResponse` and update the session cookie jar
 from every response, so a login flow is:
 
 ```text
-var session: https.Session = https.session()
-let login: https.HttpResponse =
+var session: https::Session = https::session()
+let login: https::HttpResponse =
     session.post_json(url, credentials).unwrap()
-let page: https.HttpResponse =
+let page: https::HttpResponse =
     session.get(account_url).unwrap()
 ```
 
@@ -184,11 +184,11 @@ any method. Per-request headers append after session
 headers. `post_json` and `put_json` stringify a
 `JsonValue` body and send `Content-Type: application/json`
 unless the caller named a content type;
-`https.response_json(response)` parses a response body as
-JSON, and `https.ok(response)` checks for a 2xx status.
-Module-level `https.post`, `https.put`, `https.patch`,
-`https.delete`, and `https.head` run one request through a
-fresh session with the named policy. `https.get` stays the
+`https::response_json(response)` parses a response body as
+JSON, and `https::ok(response)` checks for a 2xx status.
+Module-level `https::post`, `https::put`, `https::patch`,
+`https::delete`, and `https::head` run one request through a
+fresh session with the named policy. `https::get` stays the
 body-only https form; `session.get` returns the full
 response. Nothing is persisted beyond the session value.
 
@@ -220,7 +220,7 @@ jar cookies, never replaced.
 
 ## Redirect policy
 
-`https.request` follows 301, 302, 303, 307, and 308
+`https::request` follows 301, 302, 303, 307, and 308
 responses that carry a `Location` header, up to
 `max_redirects` hops. The budget must be between 0 and 100.
 A budget of 0 disables following: the 3xx body is returned
@@ -337,17 +337,17 @@ import "std/https" as https
 
 async function fetch(url: string) -> Future<string>:
     let result: Result<string, string> =
-        await https.get_follow_async(url)
+        await https::get_follow_async(url)
     return result.unwrap_or("fetch failed")
 end
 
 function main() -> void:
-    print(https.DEFAULT_MAX_REDIRECTS)
-    print(https.get("http://example.com/").is_err())
-    print(https.get_any_scheme("ftp://example.com/").is_err())
-    print(https.request("GET", "http://example.com/", [],
+    print(https::DEFAULT_MAX_REDIRECTS)
+    print(https::get("http://example.com/").is_err())
+    print(https::get_any_scheme("ftp://example.com/").is_err())
+    print(https::request("GET", "http://example.com/", [],
         max_redirects: -1).is_err())
-    print(https.request_full("GET", "http://example.com/", [],
+    print(https::request_full("GET", "http://example.com/", [],
         proxy_url: "gopher://127.0.0.1:70").is_err())
 end
 // output:
@@ -360,7 +360,7 @@ end
 
 The example checks policy and validation only, so it runs
 without a network. Point `fetch` at a real `https://` endpoint and drive
-it with `std.block_on` to fetch a body, following redirects
+it with `block_on` to fetch a body, following redirects
 with the default budget.
 
 ---

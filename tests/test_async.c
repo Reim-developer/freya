@@ -34,17 +34,17 @@ static void test_await_sleep_and_spawn(void) {
     expect_output(
         "import \"std/async\" as async\n"
         "async function fetch(x: int) -> Future<int>:\n"
-        "\tawait async.sleep(5)\n"
+        "\tawait async::sleep(5)\n"
         "\treturn x * 2\n"
         "end\n"
         "async function both() -> Future<int>:\n"
         "\tlet a: int = await fetch(21)\n"
-        "\tlet task: Task<int> = std.spawn(fetch(100))\n"
+        "\tlet task: Task<int> = spawn(fetch(100))\n"
         "\tlet b: int = await task\n"
         "\treturn a + b\n"
         "end\n"
         "function main() -> void:\n"
-        "\tprint(std.block_on(both()))\n"
+        "\tprint(block_on(both()))\n"
         "end\n",
         "242\n");
 }
@@ -56,17 +56,17 @@ static void test_yield_interleaving(void) {
         "import \"std/async\" as async\n"
         "async function worker(name: string) -> Future<void>:\n"
         "\tprint(name + \"1\")\n"
-        "\tawait async.yield_now()\n"
+        "\tawait async::yield_now()\n"
         "\tprint(name + \"2\")\n"
         "end\n"
         "async function run() -> Future<void>:\n"
-        "\tlet a: Task<void> = std.spawn(worker(\"a\"))\n"
-        "\tlet b: Task<void> = std.spawn(worker(\"b\"))\n"
+        "\tlet a: Task<void> = spawn(worker(\"a\"))\n"
+        "\tlet b: Task<void> = spawn(worker(\"b\"))\n"
         "\tawait a\n"
         "\tawait b\n"
         "end\n"
         "function main() -> void:\n"
-        "\tstd.block_on(run())\n"
+        "\tblock_on(run())\n"
         "end\n",
         "a1\nb1\na2\nb2\n");
 }
@@ -75,12 +75,12 @@ static void test_error_propagation(void) {
     expect_error(
         "import \"std/async\" as async\n"
         "async function boom() -> Future<int>:\n"
-        "\tawait async.yield_now()\n"
+        "\tawait async::yield_now()\n"
         "\tlet xs: int[] = [1]\n"
         "\treturn xs[5]\n"
         "end\n"
         "function main() -> void:\n"
-        "\tprint(std.block_on(boom()))\n"
+        "\tprint(block_on(boom()))\n"
         "end\n",
         "out of bounds");
 }
@@ -89,32 +89,32 @@ static void test_cancellation(void) {
     expect_output(
         "import \"std/async\" as async\n"
         "async function slow() -> Future<int>:\n"
-        "\tawait async.sleep(10000)\n"
+        "\tawait async::sleep(10000)\n"
         "\treturn 1\n"
         "end\n"
         "async function run() -> Future<void>:\n"
-        "\tlet task: Task<int> = std.spawn(slow())\n"
+        "\tlet task: Task<int> = spawn(slow())\n"
         "\tprint(task.cancel())\n"
         "\tprint(task.cancel())\n"
         "end\n"
         "function main() -> void:\n"
-        "\tstd.block_on(run())\n"
+        "\tblock_on(run())\n"
         "end\n",
         "true\nfalse\n");
     /* Awaiting a cancelled task fails at the await point. */
     expect_error(
         "import \"std/async\" as async\n"
         "async function slow() -> Future<int>:\n"
-        "\tawait async.sleep(10000)\n"
+        "\tawait async::sleep(10000)\n"
         "\treturn 1\n"
         "end\n"
         "async function run() -> Future<int>:\n"
-        "\tlet task: Task<int> = std.spawn(slow())\n"
+        "\tlet task: Task<int> = spawn(slow())\n"
         "\ttask.cancel()\n"
         "\treturn await task\n"
         "end\n"
         "function main() -> void:\n"
-        "\tprint(std.block_on(run()))\n"
+        "\tprint(block_on(run()))\n"
         "end\n",
         "task cancelled");
 }
@@ -129,12 +129,12 @@ static void test_deadlock_diagnostic(void) {
         "\tvar tasks: Task<int>[] = []\n"
         "\tlet stuck: fn() -> Future<int> = async fn() -> "
         "Future<int>:\n"
-        "\t\tawait async.yield_now()\n"
+        "\t\tawait async::yield_now()\n"
         "\t\treturn await tasks[0]\n"
         "\tend\n"
-        "\tlet task: Task<int> = std.spawn(stuck())\n"
+        "\tlet task: Task<int> = spawn(stuck())\n"
         "\ttasks.push(task)\n"
-        "\tprint(std.block_on(task))\n"
+        "\tprint(block_on(task))\n"
         "end\n",
         "deadlock");
 }
@@ -156,10 +156,10 @@ static void test_block_on_inside_async_rejected(void) {
         "\treturn 1\n"
         "end\n"
         "async function g() -> Future<int>:\n"
-        "\treturn std.block_on(f())\n"
+        "\treturn block_on(f())\n"
         "end\n"
         "function main() -> void:\n"
-        "\tprint(std.block_on(g()))\n"
+        "\tprint(block_on(g()))\n"
         "end\n",
         "block_on");
 }
@@ -170,12 +170,12 @@ static void test_async_lambda_and_is_done(void) {
         "function main() -> void:\n"
         "\tlet f: fn(int) -> Future<int> = async fn(x: int) -> "
         "Future<int>:\n"
-        "\t\tawait async.yield_now()\n"
+        "\t\tawait async::yield_now()\n"
         "\t\treturn x + 1\n"
         "\tend\n"
         "\tlet future: Future<int> = f(41)\n"
         "\tprint(future.is_done())\n"
-        "\tprint(std.block_on(future))\n"
+        "\tprint(block_on(future))\n"
         "\tprint(future.is_done())\n"
         "end\n",
         "false\n42\ntrue\n");
@@ -185,14 +185,14 @@ static void test_channel_async_recv(void) {
     expect_output(
         "import \"std/async\" as async\n"
         "async function produce(ch: Channel<int>) -> Future<void>:\n"
-        "\tawait async.sleep(1)\n"
+        "\tawait async::sleep(1)\n"
         "\tch.send(7)\n"
         "\tch.close()\n"
         "end\n"
         "async function run() -> Future<void>:\n"
-        "\tlet ch: Channel<int> = std.channel<int>(0)\n"
-        "\tlet task: Task<void> = std.spawn(produce(ch))\n"
-        "\tmatch await async.recv<int>(ch):\n"
+        "\tlet ch: Channel<int> = channel<int>(0)\n"
+        "\tlet task: Task<void> = spawn(produce(ch))\n"
+        "\tmatch await async::recv<int>(ch):\n"
         "\t\tSome(v):\n"
         "\t\t\tprint(v)\n"
         "\t\tend\n"
@@ -203,7 +203,7 @@ static void test_channel_async_recv(void) {
         "\tawait task\n"
         "end\n"
         "function main() -> void:\n"
-        "\tstd.block_on(run())\n"
+        "\tblock_on(run())\n"
         "end\n",
         "7\n");
 }
@@ -216,24 +216,24 @@ static void test_jit_differential(void) {
         "\tfor i: int in 0..x:\n"
         "\t\ttotal += i\n"
         "\t\tif i % 3 == 0:\n"
-        "\t\t\tawait async.yield_now()\n"
+        "\t\t\tawait async::yield_now()\n"
         "\t\tend\n"
         "\tend\n"
         "\treturn total\n"
         "end\n"
         "function main() -> void:\n"
-        "\tprint(std.block_on(step(10)))\n"
-        "\tprint(std.block_on(step(0)))\n"
+        "\tprint(block_on(step(10)))\n"
+        "\tprint(block_on(step(0)))\n"
         "end\n");
     expect_differential(
         "import \"std/async\" as async\n"
         "async function boom() -> Future<int>:\n"
-        "\tawait async.yield_now()\n"
+        "\tawait async::yield_now()\n"
         "\tlet xs: int[] = [1]\n"
         "\treturn xs[9]\n"
         "end\n"
         "function main() -> void:\n"
-        "\tprint(std.block_on(boom()))\n"
+        "\tprint(block_on(boom()))\n"
         "end\n");
 }
 
@@ -246,7 +246,7 @@ static void test_gc_pressure_and_cycles(void) {
         "\tnext: Node[]\n"
         "end\n"
         "async function hold(n: Node) -> Future<int>:\n"
-        "\tawait async.sleep(1)\n"
+        "\tawait async::sleep(1)\n"
         "\treturn len(n.next)\n"
         "end\n"
         "function main() -> void:\n"
@@ -255,7 +255,7 @@ static void test_gc_pressure_and_cycles(void) {
         "\t\tvar a: Node = Node { next: [] }\n"
         "\t\tlet b: Node = Node { next: [a] }\n"
         "\t\ta.next = [b]\n"
-        "\t\ttotal += std.block_on(hold(a))\n"
+        "\t\ttotal += block_on(hold(a))\n"
         "\tend\n"
         "\tprint(total)\n"
         "end\n");
@@ -277,7 +277,7 @@ static void test_async_methods(void) {
         "end\n"
         "impl Counter:\n"
         "\tasync function doubled(self: Counter) -> Future<int>:\n"
-        "\t\tawait async.sleep(1)\n"
+        "\t\tawait async::sleep(1)\n"
         "\t\treturn self.value * 2\n"
         "\tend\n"
         "end\n"
@@ -287,7 +287,7 @@ static void test_async_methods(void) {
         "\t\tself.name = name\n"
         "\tend\n"
         "\tpub async function greet(self: Self) -> Future<string>:\n"
-        "\t\tawait async.yield_now()\n"
+        "\t\tawait async::yield_now()\n"
         "\t\treturn self.name\n"
         "\tend\n"
         "end\n"
@@ -298,21 +298,21 @@ static void test_async_methods(void) {
         "\tprint(await greeter.greet())\n"
         "end\n"
         "function main() -> void:\n"
-        "\tstd.block_on(run())\n"
+        "\tblock_on(run())\n"
         "end\n",
         "42\nfreya\n");
 }
 
 static void test_async_send_backpressure(void) {
-    /* A bounded channel: the second async.send parks until a
+    /* A bounded channel: the second async::send parks until a
        receive frees the slot, then completes with true. */
     expect_output(
         "import \"std/async\" as async\n"
         "async function run() -> Future<void>:\n"
-        "\tlet channel: Channel<int> = std.channel<int>(1)\n"
-        "\tprint(await async.send<int>(channel, 7))\n"
-        "\tlet sender: Task<bool> = std.spawn(async.send<int>(channel, 8))\n"
-        "\tmatch await async.recv<int>(channel):\n"
+        "\tlet channel: Channel<int> = channel<int>(1)\n"
+        "\tprint(await async::send<int>(channel, 7))\n"
+        "\tlet sender: Task<bool> = spawn(async::send<int>(channel, 8))\n"
+        "\tmatch await async::recv<int>(channel):\n"
         "\t\tSome(value):\n"
         "\t\t\tprint(value)\n"
         "\t\tend\n"
@@ -321,7 +321,7 @@ static void test_async_send_backpressure(void) {
         "\t\tend\n"
         "\tend\n"
         "\tprint(await sender)\n"
-        "\tmatch await async.recv<int>(channel):\n"
+        "\tmatch await async::recv<int>(channel):\n"
         "\t\tSome(value):\n"
         "\t\t\tprint(value)\n"
         "\t\tend\n"
@@ -331,17 +331,17 @@ static void test_async_send_backpressure(void) {
         "\tend\n"
         "end\n"
         "function main() -> void:\n"
-        "\tstd.block_on(run())\n"
+        "\tblock_on(run())\n"
         "end\n",
         "true\n7\ntrue\n8\n");
     expect_error(
         "import \"std/async\" as async\n"
         "async function run() -> Future<void>:\n"
-        "\tlet channel: Channel<int> = std.channel<int>(1)\n"
-        "\tprint(await async.send<int>(channel, \"nope\"))\n"
+        "\tlet channel: Channel<int> = channel<int>(1)\n"
+        "\tprint(await async::send<int>(channel, \"nope\"))\n"
         "end\n"
         "function main() -> void:\n"
-        "\tstd.block_on(run())\n"
+        "\tblock_on(run())\n"
         "end\n",
         "argument type mismatch: expected int, found string");
 }
@@ -350,7 +350,7 @@ static void test_async_write_then_read_file(void) {
     expect_output(
         "import \"std/fs\" as fs\n"
         "async function run() -> Future<void>:\n"
-        "\tmatch await fs.write_async(\"freya-async-test.txt\", \"hello async\"):\n"
+        "\tmatch await fs::write_async(\"freya-async-test.txt\", \"hello async\"):\n"
         "\t\tOk(bytes):\n"
         "\t\t\tprint(bytes)\n"
         "\t\tend\n"
@@ -358,7 +358,7 @@ static void test_async_write_then_read_file(void) {
         "\t\t\tprint(message)\n"
         "\t\tend\n"
         "\tend\n"
-        "\tmatch await fs.read_async(\"freya-async-test.txt\"):\n"
+        "\tmatch await fs::read_async(\"freya-async-test.txt\"):\n"
         "\t\tOk(text):\n"
         "\t\t\tprint(text)\n"
         "\t\tend\n"
@@ -368,7 +368,7 @@ static void test_async_write_then_read_file(void) {
         "\tend\n"
         "end\n"
         "function main() -> void:\n"
-        "\tstd.block_on(run())\n"
+        "\tblock_on(run())\n"
         "end\n",
         "11\nhello async\n");
     remove("freya-async-test.txt");
@@ -381,7 +381,7 @@ static void test_channel_wake_from_thread(void) {
         "import \"std/async\" as async\n"
         "import \"std/time\" as time\n"
         "async function waiter(channel: Channel<int>) -> Future<int>:\n"
-        "\tmatch await async.recv<int>(channel):\n"
+        "\tmatch await async::recv<int>(channel):\n"
         "\t\tSome(value):\n"
         "\t\t\treturn value\n"
         "\t\tend\n"
@@ -391,12 +391,12 @@ static void test_channel_wake_from_thread(void) {
         "\tend\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet channel: Channel<int> = std.channel<int>(0)\n"
-        "\tlet producer: JoinHandle<bool> = std.thread_spawn(fn() -> bool:\n"
-        "\t\ttime.sleep_ms(50)\n"
+        "\tlet channel: Channel<int> = channel<int>(0)\n"
+        "\tlet producer: JoinHandle<bool> = thread_spawn(fn() -> bool:\n"
+        "\t\ttime::sleep_ms(50)\n"
         "\t\treturn channel.send(99)\n"
         "\tend)\n"
-        "\tprint(std.block_on(waiter(channel)))\n"
+        "\tprint(block_on(waiter(channel)))\n"
         "\tmatch producer.join():\n"
         "\t\tOk(sent):\n"
         "\t\t\tprint(sent)\n"

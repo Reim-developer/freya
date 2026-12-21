@@ -38,17 +38,17 @@ static void test_pointer_primitives(void) {
     expect_output(
         "import \"std/ffi\" as ffi\n"
         "function main() -> void:\n"
-        "\tlet p: ptr = unsafe ffi.alloc(16)\n"
-        "\tprint(ffi.is_null(p))\n"
-        "\tprint(ffi.is_null(ffi.null()))\n"
-        "\tunsafe ffi.write_int(p, 1234)\n"
-        "\tprint(unsafe ffi.read_int(p))\n"
-        "\tlet q: ptr = unsafe ffi.ptr_add(p, 8)\n"
-        "\tunsafe ffi.write_float(q, 2.5)\n"
-        "\tprint(unsafe ffi.read_float(q))\n"
-        "\tunsafe ffi.write_byte(p, 65)\n"
-        "\tprint(unsafe ffi.read_byte(p))\n"
-        "\tunsafe ffi.free(p)\n"
+        "\tlet p: ptr = unsafe ffi::alloc(16)\n"
+        "\tprint(ffi::is_null(p))\n"
+        "\tprint(ffi::is_null(ffi::null()))\n"
+        "\tunsafe ffi::write_int(p, 1234)\n"
+        "\tprint(unsafe ffi::read_int(p))\n"
+        "\tlet q: ptr = unsafe ffi::ptr_add(p, 8)\n"
+        "\tunsafe ffi::write_float(q, 2.5)\n"
+        "\tprint(unsafe ffi::read_float(q))\n"
+        "\tunsafe ffi::write_byte(p, 65)\n"
+        "\tprint(unsafe ffi::read_byte(p))\n"
+        "\tunsafe ffi::free(p)\n"
         "end\n",
         "false\ntrue\n1234\n2.5\n65\n");
 }
@@ -64,8 +64,8 @@ static void test_unsafe_boundary_required(void) {
     expect_error(
         "import \"std/ffi\" as ffi\n"
         "function main() -> void:\n"
-        "\tlet p: ptr = ffi.alloc(8)\n"
-        "\tprint(ffi.is_null(p))\n"
+        "\tlet p: ptr = ffi::alloc(8)\n"
+        "\tprint(ffi::is_null(p))\n"
         "end\n",
         "unsafe");
 }
@@ -74,23 +74,23 @@ static void test_hostile_inputs_are_errors(void) {
     expect_error(
         "import \"std/ffi\" as ffi\n"
         "function main() -> void:\n"
-        "\tprint(unsafe ffi.read_int(ffi.null()))\n"
+        "\tprint(unsafe ffi::read_int(ffi::null()))\n"
         "end\n",
         "null");
     expect_error(
         "import \"std/ffi\" as ffi\n"
         "function main() -> void:\n"
-        "\tlet p: ptr = unsafe ffi.alloc(-8)\n"
-        "\tprint(ffi.is_null(p))\n"
+        "\tlet p: ptr = unsafe ffi::alloc(-8)\n"
+        "\tprint(ffi::is_null(p))\n"
         "end\n",
-        "ffi.alloc");
+        "ffi::alloc");
     expect_error(
         "import \"std/ffi\" as ffi\n"
         "function main() -> void:\n"
-        "\tlet p: ptr = unsafe ffi.alloc(1099511627776)\n"
-        "\tprint(ffi.is_null(p))\n"
+        "\tlet p: ptr = unsafe ffi::alloc(1099511627776)\n"
+        "\tprint(ffi::is_null(p))\n"
         "end\n",
-        "ffi.alloc");
+        "ffi::alloc");
     expect_error(
         "unsafe extern function nope(x: int) -> int from \"c\" "
         "symbol \"freya_no_such_symbol_xyz\"\n"
@@ -136,15 +136,15 @@ static void test_qsort_callback(void) {
         "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
         "\"c\" symbol \"qsort\"\n"
         "function main() -> void:\n"
-        "\tlet p: ptr = unsafe ffi.alloc(40)\n"
+        "\tlet p: ptr = unsafe ffi::alloc(40)\n"
         "\tvar values: int[] = [5, 2, 9, 1, 7]\n"
         "\tfor i: int in 0..5:\n"
-        "\t\tunsafe ffi.write_int("
-        "unsafe ffi.ptr_add(p, i * 8), values[i])\n"
+        "\t\tunsafe ffi::write_int("
+        "unsafe ffi::ptr_add(p, i * 8), values[i])\n"
         "\tend\n"
         "\tunsafe c_qsort(p, u64(5), u64(8), fn(a: ptr, b: ptr) -> int:\n"
-        "\t\tlet x: int = unsafe ffi.read_int(a)\n"
-        "\t\tlet y: int = unsafe ffi.read_int(b)\n"
+        "\t\tlet x: int = unsafe ffi::read_int(a)\n"
+        "\t\tlet y: int = unsafe ffi::read_int(b)\n"
         "\t\tif x < y:\n"
         "\t\t\treturn -1\n"
         "\t\tend\n"
@@ -154,10 +154,10 @@ static void test_qsort_callback(void) {
         "\t\treturn 0\n"
         "\tend)\n"
         "\tfor i: int in 0..5:\n"
-        "\t\tprint(unsafe ffi.read_int("
-        "unsafe ffi.ptr_add(p, i * 8)))\n"
+        "\t\tprint(unsafe ffi::read_int("
+        "unsafe ffi::ptr_add(p, i * 8)))\n"
         "\tend\n"
-        "\tunsafe ffi.free(p)\n"
+        "\tunsafe ffi::free(p)\n"
         "end\n",
         "1\n2\n5\n7\n9\n");
 }
@@ -172,8 +172,8 @@ static void test_callback_error_propagates(void) {
         "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
         "\"c\" symbol \"qsort\"\n"
         "function main() -> void:\n"
-        "\tlet p: ptr = unsafe ffi.alloc(16)\n"
-        "\tlet handle: JoinHandle<void> = std.thread_spawn("
+        "\tlet p: ptr = unsafe ffi::alloc(16)\n"
+        "\tlet handle: JoinHandle<void> = thread_spawn("
         "fn() -> void:\n"
         "\t\tunsafe c_qsort(p, u64(2), u64(8), "
         "fn(a: ptr, b: ptr) -> int:\n"
@@ -189,7 +189,7 @@ static void test_callback_error_propagates(void) {
         "\t\t\tprint(e)\n"
         "\t\tend\n"
         "\tend\n"
-        "\tunsafe ffi.free(p)\n"
+        "\tunsafe ffi::free(p)\n"
         "end\n",
         "array index 9 is out of bounds for length 1\n");
 }
@@ -205,12 +205,12 @@ static void test_variadic_extern(void) {
         "fmt: string, ...) -> i32 from \"user32.dll\" symbol "
         "\"wsprintfA\"\n"
         "function main() -> void:\n"
-        "\tlet buf: ptr = unsafe ffi.alloc(128)\n"
+        "\tlet buf: ptr = unsafe ffi::alloc(128)\n"
         "\tlet written: i32 = unsafe wsprintf(buf, "
         "\"%d %s %lld\", i32(42), \"freya\", 99)\n"
         "\tprint(written)\n"
-        "\tprint(unsafe ffi.read_byte(buf))\n"
-        "\tunsafe ffi.free(buf)\n"
+        "\tprint(unsafe ffi::read_byte(buf))\n"
+        "\tunsafe ffi::free(buf)\n"
         "end\n",
         "11\n52\n");
 #else
@@ -219,12 +219,12 @@ static void test_variadic_extern(void) {
         "unsafe extern function sprintf(buf: ptr, "
         "fmt: string, ...) -> i32 from \"c\" symbol \"sprintf\"\n"
         "function main() -> void:\n"
-        "\tlet buf: ptr = unsafe ffi.alloc(128)\n"
+        "\tlet buf: ptr = unsafe ffi::alloc(128)\n"
         "\tlet written: i32 = unsafe sprintf(buf, "
         "\"%d %s %.2f %lld\", i32(42), \"freya\", 1.5, 99)\n"
         "\tprint(written)\n"
-        "\tprint(unsafe ffi.read_byte(buf))\n"
-        "\tunsafe ffi.free(buf)\n"
+        "\tprint(unsafe ffi::read_byte(buf))\n"
+        "\tunsafe ffi::free(buf)\n"
         "end\n",
         "16\n52\n");
 #endif
@@ -233,7 +233,7 @@ static void test_variadic_extern(void) {
         "unsafe extern function sprintf(buf: ptr, "
         "fmt: string, ...) -> i32 from \"c\" symbol \"sprintf\"\n"
         "function main() -> void:\n"
-        "\tlet buf: ptr = unsafe ffi.alloc(8)\n"
+        "\tlet buf: ptr = unsafe ffi::alloc(8)\n"
         "\tprint(unsafe sprintf(buf, \"%d\", [1, 2]))\n"
         "end\n",
         "no C ABI mapping");
@@ -318,9 +318,9 @@ static void test_persistent_callback_handle(void) {
         "\"c\" symbol \"qsort\"\n"
         "function main() -> void:\n"
         "\tlet cmp: Callback<fn(ptr, ptr) -> int> = unsafe "
-        "ffi.callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:\n"
-        "\t\tlet x: int = unsafe ffi.read_int(a)\n"
-        "\t\tlet y: int = unsafe ffi.read_int(b)\n"
+        "ffi::callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:\n"
+        "\t\tlet x: int = unsafe ffi::read_int(a)\n"
+        "\t\tlet y: int = unsafe ffi::read_int(b)\n"
         "\t\tif x < y:\n"
         "\t\t\treturn -1\n"
         "\t\tend\n"
@@ -330,28 +330,28 @@ static void test_persistent_callback_handle(void) {
         "\t\treturn 0\n"
         "\tend)\n"
         "\tprint(cmp.is_released())\n"
-        "\tprint(ffi.is_null(unsafe cmp.ptr()))\n"
-        "\tlet p: ptr = unsafe ffi.alloc(24)\n"
+        "\tprint(ffi::is_null(unsafe cmp.ptr()))\n"
+        "\tlet p: ptr = unsafe ffi::alloc(24)\n"
         "\tvar values: int[] = [3, 1, 2]\n"
         "\tfor i: int in 0..3:\n"
-        "\t\tunsafe ffi.write_int("
-        "unsafe ffi.ptr_add(p, i * 8), values[i])\n"
+        "\t\tunsafe ffi::write_int("
+        "unsafe ffi::ptr_add(p, i * 8), values[i])\n"
         "\tend\n"
         "\tunsafe c_qsort(p, u64(3), u64(8), cmp)\n"
         "\tfor i: int in 0..3:\n"
-        "\t\tprint(unsafe ffi.read_int("
-        "unsafe ffi.ptr_add(p, i * 8)))\n"
+        "\t\tprint(unsafe ffi::read_int("
+        "unsafe ffi::ptr_add(p, i * 8)))\n"
         "\tend\n"
         "\tprint(cmp.release())\n"
         "\tprint(cmp.release())\n"
         "\tprint(cmp.is_released())\n"
-        "\tunsafe ffi.free(p)\n"
+        "\tunsafe ffi::free(p)\n"
         "end\n",
         "false\nfalse\n1\n2\n3\ntrue\nfalse\ntrue\n");
     expect_error(
         "import \"std/ffi\" as ffi\n"
         "function main() -> void:\n"
-        "\tlet cb: Callback<fn() -> void> = ffi.callback<fn() -> void>("
+        "\tlet cb: Callback<fn() -> void> = ffi::callback<fn() -> void>("
         "fn() -> void:\n"
         "\t\tprint(1)\n"
         "\tend)\n"

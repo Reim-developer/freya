@@ -65,7 +65,7 @@ A call or struct literal may carry explicit type arguments between
 the name and the opening parenthesis or brace, as in
 `identity<int>(42)` and `Box<int> { value: 1 }`. The `::` form is a
 static call or an enum variant: `Counter::new("main")`,
-`Box<int>::new(7)`, `shapes.Shape::Circle(1.5)`. Map and set
+`Box<int>::new(7)`, `shapes::Shape::Circle(1.5)`. Map and set
 literals carry their type arguments before the brace:
 `Map<string, int> { "a": 1 }`, `Set<int> { 1, 2 }`, and the empty
 forms `Map<string, int> {}` and `Set<int> {}`. The angle brackets are
@@ -258,7 +258,7 @@ function or lambda; its operand is a `Future<T>` or `Task<T>`
 and its type is `T`. `unsafe expr` marks the FFI boundary: an
 extern call, an unsafe function call, or an `ffi` pointer
 operation is a type error outside it, and the expression itself has the operand's type.
-A macro invocation `name!(...)` (or `alias.name!(...)`) is
+A macro invocation `name!(...)` (or `alias::name!(...)`) is
 expanded before name resolution; macros also expand in
 statement, item, type, and pattern position. See [Async and await](../guide/async.md),
 [FFI and embedding](../guide/ffi-and-embedding.md), and

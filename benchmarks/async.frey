@@ -4,24 +4,24 @@
 import "std/async" as async
 
 async function worker(channel: Channel<int>, value: int) -> Future<void>:
-	await async.yield_now()
-	let sent: bool = await async.send<int>(channel, value)
+	await async::yield_now()
+	let sent: bool = await async::send<int>(channel, value)
 	if not sent:
 		print("send failed")
 	end
 end
 
 async function run() -> Future<int>:
-	let channel: Channel<int> = std.channel<int>(64)
+	let channel: Channel<int> = channel<int>(64)
 	var i: int = 0
 	while i < 2000:
-		let task: Task<void> = std.spawn(worker(channel, i))
+		let task: Task<void> = spawn(worker(channel, i))
 		i = i + 1
 	end
 	var total: int = 0
 	i = 0
 	while i < 2000:
-		match await async.recv<int>(channel):
+		match await async::recv<int>(channel):
 			Some(value):
 				total = total + value
 			end
@@ -36,5 +36,5 @@ async function run() -> Future<int>:
 end
 
 function main() -> void:
-	print(std.block_on(run()))
+	print(block_on(run()))
 end

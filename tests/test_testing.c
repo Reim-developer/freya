@@ -187,16 +187,16 @@ static void test_setup_and_teardown(void) {
         "import \"std/random\" as random\n"
         "setup:\n"
         "\tprint(\"setup\")\n"
-        "\trandom.seed(7)\n"
+        "\trandom::seed(7)\n"
         "end\n"
         "teardown:\n"
         "\tprint(\"teardown\")\n"
         "end\n"
         "test \"seeded\":\n"
-        "\tprint(random.int(0, 1000000))\n"
+        "\tprint(random::int(0, 1000000))\n"
         "end\n"
         "test \"seeded again\":\n"
-        "\tprint(random.int(0, 1000000))\n"
+        "\tprint(random::int(0, 1000000))\n"
         "end\n",
         statuses, 4, output, sizeof output, diagnostics,
         sizeof diagnostics);
@@ -283,7 +283,7 @@ static void test_exit_in_test_is_isolated(void) {
     char diagnostics[1024];
     size_t count = run_tests(
         "test \"exits\":\n"
-        "\tstd.exit(3)\n"
+        "\texit(3)\n"
         "end\n"
         "test \"next\":\n"
         "\tassert_eq(1, 1)\n"

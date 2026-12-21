@@ -5,26 +5,26 @@ produces a `T` from its `return` statements, the same convention
 generators use with `Iterator<T>`. Calling it does not run the
 body; it creates a future. Inside an async function, `await`
 suspends until a `Future<T>` or `Task<T>` completes and evaluates
-to its `T`. Outside one, `std.block_on` drives a future to
+to its `T`. Outside one, `block_on` drives a future to
 completion and returns its value.
 
 ```freya run
 import "std/async" as async
 
 async function fetch(x: int) -> Future<int>:
-    await async.sleep(1)
+    await async::sleep(1)
     return x * 2
 end
 
 async function both() -> Future<int>:
     let a: int = await fetch(21)
-    let task: Task<int> = std.spawn(fetch(100))
+    let task: Task<int> = spawn(fetch(100))
     let b: int = await task
     return a + b
 end
 
 function main() -> void:
-    print(std.block_on(both()))
+    print(block_on(both()))
 end
 // output:
 // 242
@@ -32,9 +32,9 @@ end
 
 ## Spawning and the event loop
 
-`std.spawn(future)` turns a future into a `Task<T>`: the same
+`spawn(future)` turns a future into a `Task<T>`: the same
 computation, scheduled on the event loop. Tasks run only while a
-`std.block_on` call is driving the loop; there is no background
+`block_on` call is driving the loop; there is no background
 thread quietly finishing work after `main` returns. A spawned
 task nobody awaits still runs while the loop is driven for other
 work, and a task still pending when the outermost `block_on`
@@ -44,18 +44,18 @@ was never spawned schedules it the same way.
 Scheduling is cooperative and single-threaded: a task runs until
 it awaits something incomplete, completes, or fails. `await`
 on an already-completed future does not suspend.
-`async.yield_now()` completes on the next turn, which requeues
+`async::yield_now()` completes on the next turn, which requeues
 the caller behind other runnable tasks. Timers
-(`async.sleep(ms)`), channel receives and sends
-(`async.recv<T>(channel)`, completing with `Option<T>`;
-`async.send<T>(channel, value)`, completing with `bool` -
+(`async::sleep(ms)`), channel receives and sends
+(`async::recv<T>(channel)`, completing with `Option<T>`;
+`async::send<T>(channel, value)`, completing with `bool` -
 `false` when the channel closed before the send landed), and
-file reads and writes (`fs.read_async(path)`, completing
-with `Result<string, string>`; `fs.write_async(path,
+file reads and writes (`fs::read_async(path)`, completing
+with `Result<string, string>`; `fs::write_async(path,
 text)`, completing with `Result<int, string>`, the byte count),
-and HTTP/HTTPS fetches (`https.get_async(url)`,
-`https.get_ca_async(url, ca_pem)`, and
-`https.request_async(...)` with its explicit redirect and
+and HTTP/HTTPS fetches (`https::get_async(url)`,
+`https::get_ca_async(url, ca_pem)`, and
+`https::request_async(...)` with its explicit redirect and
 proxy policy, completing with
 `Result<string, string>`; see
 [HTTP and HTTPS](../stdlib/https.md)) are the readiness
@@ -78,7 +78,7 @@ the body do not write back to the caller.
 
 A runtime error inside a task is captured into its future and
 re-raised at the `await` or `block_on` that observes it, with
-the original location. `std.exit` is not captured; it ends the
+the original location. `exit` is not captured; it ends the
 program.
 
 `task.cancel()` requests cooperative cancellation and returns
@@ -96,18 +96,18 @@ registered by the task run when cancellation is delivered.
 import "std/async" as async
 
 async function slow() -> Future<int>:
-    await async.sleep(10000)
+    await async::sleep(10000)
     return 1
 end
 
 async function run() -> Future<void>:
-    let task: Task<int> = std.spawn(slow())
+    let task: Task<int> = spawn(slow())
     print(task.cancel())
     print(task.cancel())
 end
 
 function main() -> void:
-    std.block_on(run())
+    block_on(run())
 end
 // output:
 // true
@@ -119,10 +119,10 @@ directly or through others - is an `async deadlock` runtime
 error, never a spin. Waiting on a channel is not a deadlock: a
 send from another thread can satisfy it.
 
-`await` outside an async function and `std.block_on` inside one
+`await` outside an async function and `block_on` inside one
 are type errors; the diagnostic names the form to use instead.
 `main` cannot be async; drive the entry future with
-`std.block_on`.
+`block_on`.
 
 ---
 

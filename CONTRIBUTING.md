@@ -204,11 +204,11 @@ is an error.
 
 JSON is the first example. Parsing and stringifying run in
 yyjson (a Bzlmod dependency, never copied source) behind the
-`json.parse` and `json.stringify` primitives, with a thin
+`json::parse` and `json::stringify` primitives, with a thin
 C wrapper preserving Freya semantics: the 128 nesting cap,
 duplicate keys taking the last value at the first position,
 numbers as `float` with their precision limits, and explicit
-byte offsets in parse errors. `std/json.typed.frey` declares
+byte offsets in parse errors. `std/json::typed.frey` declares
 that native surface and `std/json.frey` holds the high-level
 helpers written in Freya; `import "std/json"` merges both. A
 new native hot path follows the same shape: native

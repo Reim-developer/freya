@@ -39,7 +39,7 @@
    values carrying the path and the OS error text; they are never
    runtime errors. Random is xorshift64* with a fixed default seed,
    so an unseeded program is deterministic; random.seed
-   reseeds. std.exit sets the exited flag and stops the VM through
+   reseeds. exit sets the exited flag and stops the VM through
    the failed path without a diagnostic, unwinding and releasing
    every live value.
 
@@ -388,7 +388,7 @@ static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index,
     }
     if (!freya_utf8_is_valid(buffer, length)) {
         freya_vm_runtime_error(vm, span,
-                               "io.read_line input is not valid "
+                               "io::read_line input is not valid "
                                "UTF-8");
         free(buffer);
         return freya_vm_option_value(vm, enum_index, 0, freya_value_void());
@@ -477,7 +477,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         break;
     case FREYA_STD_READ_LINE:
         if (!freya_vm_has_capability(vm, FREYA_CAP_STDIN, span,
-                                     "io.read_line")) {
+                                     "io::read_line")) {
             freya_vm_push(vm, freya_value_void());
         } else {
             freya_vm_push(vm, std_read_line(vm, enum_index, span));
@@ -486,7 +486,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_ARGS: {
         FreyaValue array;
         if (!freya_vm_has_capability(vm, FREYA_CAP_ENV, span,
-                                     "std.args")) {
+                                     "args")) {
             freya_vm_push(vm, freya_value_void());
             break;
         }
@@ -510,7 +510,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_ENV: {
         char *name;
         if (!freya_vm_has_capability(vm, FREYA_CAP_ENV, span,
-                                     "std.env")) {
+                                     "env")) {
             freya_value_release(args[0]);
             freya_vm_push(vm, freya_value_void());
             break;
@@ -562,7 +562,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_value_release(args[0]);
         if (ms < 0) {
             freya_vm_runtime_error(vm, span,
-                                   "time.sleep_ms duration is negative");
+                                   "time::sleep_ms duration is negative");
             freya_vm_push(vm, freya_value_void());
             break;
         }
@@ -605,7 +605,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_value_release(args[1]);
         if (min > max) {
             freya_vm_runtime_error(
-                vm, span, "random.int minimum exceeds maximum");
+                vm, span, "random::int minimum exceeds maximum");
             freya_vm_push(vm, freya_value_int(0));
             break;
         }
@@ -663,7 +663,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         break;
     case FREYA_STD_EXIT:
         if (!freya_vm_has_capability(vm, FREYA_CAP_EXIT, span,
-                                     "std.exit")) {
+                                     "exit")) {
             freya_value_release(args[0]);
             freya_vm_push(vm, freya_value_void());
             break;
@@ -681,7 +681,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_value_release(args[0]);
         if (ms < 0) {
             freya_vm_runtime_error(
-                vm, span, "async.sleep duration is negative");
+                vm, span, "async::sleep duration is negative");
             freya_vm_push(vm, freya_value_void());
             break;
         }
@@ -718,7 +718,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         break;
     case FREYA_STD_ASYNC_READ_FILE:
         if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
-                                     "fs.read_async")) {
+                                     "fs::read_async")) {
             freya_value_release(args[0]);
             freya_vm_push(vm, freya_value_void());
             break;
@@ -739,7 +739,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_ASYNC_WRITE_FILE: {
         FreyaValue aux;
         if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
-                                     "fs.write_async")) {
+                                     "fs::write_async")) {
             freya_value_release(args[0]);
             freya_value_release(args[1]);
             freya_vm_push(vm, freya_value_void());
@@ -778,7 +778,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         char *path;
         struct stat info;
         if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
-                                     "fs.exists")) {
+                                     "fs::exists")) {
             freya_value_release(args[0]);
             freya_vm_push(vm, freya_value_void());
             break;
@@ -834,7 +834,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         size_t capacity = 0;
         int ok = 0;
         if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
-                                     "fs.read_dir")) {
+                                     "fs::read_dir")) {
             freya_value_release(args[0]);
             freya_vm_push(vm, freya_value_void());
             break;
@@ -937,7 +937,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         char *command;
         int status;
         if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
-                                     "process.run_shell")) {
+                                     "process::run_shell")) {
             freya_value_release(args[0]);
             freya_vm_push(vm, freya_value_void());
             break;
@@ -970,7 +970,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_value_release(args[1]);
         if (!ok) {
             freya_vm_runtime_error(vm, span,
-                                   "crypto.hmac_sha256 failed");
+                                   "crypto::hmac_sha256 failed");
             freya_vm_push(vm, freya_value_string("", 0));
             break;
         }
@@ -987,7 +987,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         if (count < 0 || count > 1048576) {
             freya_vm_runtime_error(
                 vm, span,
-                "crypto.random_bytes count must be between 0 and "
+                "crypto::random_bytes count must be between 0 and "
                 "1048576");
             freya_vm_push(vm, freya_value_string("", 0));
             break;
@@ -1013,7 +1013,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                caller asked to be cryptographic. */
             free(bytes);
             freya_vm_runtime_error(
-                vm, span, "crypto.random_bytes entropy source failed");
+                vm, span, "crypto::random_bytes entropy source failed");
             freya_vm_push(vm, freya_value_string("", 0));
             break;
         }
