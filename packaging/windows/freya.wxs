@@ -27,7 +27,7 @@
         <Component Id="FreyaHeader" Guid="*">
           <File Source="$(var.DistRoot)\include\Freya.h" />
         </Component>
-        <Component Id="PathEnvironment" Guid="*">
+        <Component Id="PathEnvironment" Guid="6678F5D1-DB79-435A-8B98-4FEF1120ECC5">
           <Environment Id="PathEnvironment" Name="PATH"
                        Value="[INSTALLFOLDER]" Permanent="no"
                        Part="last" Action="set" System="yes" />
