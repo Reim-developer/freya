@@ -99,7 +99,8 @@ int freya_http_request_from_values(FreyaValue *args, size_t argc,
     }
     out->allow_ntlm_proxy_auth = args[20].bool_value;
     if (out->method == NULL || out->url == NULL ||
-        out->body == NULL || out->ca_pem == NULL ||
+        out->body == NULL || version == NULL ||
+        out->ca_pem == NULL ||
         out->proxy_url == NULL || out->proxy_username == NULL ||
         out->proxy_password == NULL || version == NULL ||
         out->accept_encoding == NULL ||
