@@ -4,6 +4,32 @@
 FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
                              FreyaType *expected);
 
+/* Rejects assignment steps the store path cannot honor: string
+   elements are immutable, and map entries are written with
+   insert(key, value), never by index assignment. */
+static void check_assign_path_steps(FreyaChecker *checker,
+                                    FreyaExpr *target) {
+    FreyaExpr *step = target;
+    while (step->kind == FREYA_EXPR_FIELD ||
+           step->kind == FREYA_EXPR_INDEX) {
+        if (step->kind == FREYA_EXPR_INDEX &&
+            step->left->type != NULL &&
+            step->left->type->kind == FREYA_TYPE_STRING) {
+            freya_checker_diag(checker, step->span,
+                 "cannot assign to a string element; strings are "
+                 "immutable");
+        }
+        if (step->kind == FREYA_EXPR_INDEX &&
+            step->left->type != NULL &&
+            step->left->type->kind == FREYA_TYPE_MAP) {
+            freya_checker_diag(checker, step->span,
+                 "cannot assign to a map entry; use "
+                 "insert(key, value) to write map entries");
+        }
+        step = step->left;
+    }
+}
+
 /* Checks an assignment target and returns its type. */
 static FreyaType *check_target(FreyaChecker *checker, FreyaExpr *target) {
     FreyaExpr *root = target;
@@ -27,18 +53,7 @@ static FreyaType *check_target(FreyaChecker *checker, FreyaExpr *target) {
     }
     {
         FreyaType *type = freya_checker_check_expr(checker, target, NULL);
-        FreyaExpr *step = target;
-        while (step->kind == FREYA_EXPR_FIELD ||
-               step->kind == FREYA_EXPR_INDEX) {
-            if (step->kind == FREYA_EXPR_INDEX &&
-                step->left->type != NULL &&
-                step->left->type->kind == FREYA_TYPE_STRING) {
-                freya_checker_diag(checker, step->span,
-                     "cannot assign to a string element; strings are "
-                     "immutable");
-            }
-            step = step->left;
-        }
+        check_assign_path_steps(checker, target);
         return type;
     }
 }
@@ -201,6 +216,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                             &base->type_args);
                     }
                     stmt->target->type = target_type;
+                    check_assign_path_steps(checker, stmt->target);
                     target_checked = 1;
                 } else if (decl != NULL && decl->is_class) {
                     FreyaMethodMatch getter;

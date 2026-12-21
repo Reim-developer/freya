@@ -57,6 +57,7 @@ void test_regression_049_utf8_bom(void);
 void test_regression_052_ntlm_proxy_auth(void);
 void test_regression_050_jit_fused_error_depth(void);
 void test_regression_051_dns_resolution_timeout(void);
+void test_regression_053_map_index_assignment(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -114,5 +115,6 @@ int main(void) {
     RUN_TEST(test_regression_052_ntlm_proxy_auth);
     RUN_TEST(test_regression_050_jit_fused_error_depth);
     RUN_TEST(test_regression_051_dns_resolution_timeout);
+    RUN_TEST(test_regression_053_map_index_assignment);
     return UNITY_END();
 }
