@@ -493,6 +493,11 @@ cc_library(
 # //:freya_cpp_support and get the same set transitively.
 cc_static_library(
     name = "freya_cpp_support_bundle",
+    # Built through the uninstrumented wrapper below; the
+    # manual tag keeps wildcard builds from validating the
+    # archive under sanitizer configurations, where its
+    # objects would carry sanitizer runtime symbols.
+    tags = ["manual"],
     deps = [":freya_cpp_support"],
 )
 

@@ -113,9 +113,8 @@ def compile_cpp(source_path, binary_path, optimize,
                            f"/Fe:{binary_path}", str(source_path)]
         if link_support:
             # The bundle is built against the static CRT.
-            args.insert(3, "/MT")
-            args += [SUPPORT_BUNDLE, "ws2_32.lib", "crypt32.lib",
-                     "bcrypt.lib"]
+            args += ["/MT", SUPPORT_BUNDLE, "ws2_32.lib",
+                     "crypt32.lib", "bcrypt.lib"]
     else:
         args = COMPILER + ["-std=c++20",
                            "-O2" if optimize else "-O0",

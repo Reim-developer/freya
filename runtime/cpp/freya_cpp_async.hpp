@@ -818,6 +818,14 @@ struct JoinState {
     std::optional<Storage<T>> value;
     std::string error;
     bool has_error = false;
+    // The worker itself: join_thread joins it for real, so no
+    // worker code (capture destruction, collector accounting)
+    // can still be running when join returns. A handle dropped
+    // without joining detaches in the destructor.
+    std::thread worker;
+    ~JoinState() {
+        if (worker.joinable()) worker.detach();
+    }
     void trace_cycle(CycleVisitor& visitor) {
         std::lock_guard<std::mutex> lock(mutex);
         trace_value(value, visitor);
@@ -859,7 +867,8 @@ JoinHandle<T> thread_spawn(F fn) {
     cycle_collector().external_threads.fetch_add(
         1, std::memory_order_relaxed);
     try {
-        std::thread([state, fn = std::move(fn)]() mutable {
+        state->worker =
+            std::thread([state, fn = std::move(fn)]() mutable {
         try {
             Storage<T> value = fn();
             std::lock_guard<std::mutex> lock(state->mutex);
@@ -885,7 +894,7 @@ JoinHandle<T> thread_spawn(F fn) {
         state->cv.notify_all();
         cycle_collector().external_threads.fetch_sub(
             1, std::memory_order_relaxed);
-        }).detach();
+            });
     } catch (...) {
         cycle_collector().external_threads.fetch_sub(
             1, std::memory_order_relaxed);
@@ -907,10 +916,12 @@ JoinOutcome<T> join_thread(const JoinHandle<T>& handle) {
     state->cv.wait(lock, [&state] { return state->done; });
     if (state->has_error) {
         outcome.error = state->error;
-        return outcome;
+    } else {
+        outcome.ok = true;
+        outcome.value = std::move(*state->value);
     }
-    outcome.ok = true;
-    outcome.value = std::move(*state->value);
+    lock.unlock();
+    if (state->worker.joinable()) state->worker.join();
     return outcome;
 }
 
