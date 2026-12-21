@@ -281,9 +281,27 @@ CI. The sandbox is explicit in `FreyaEmbedConfig`:
   for the next call.
 
 Values crossing the boundary are trees: void, int, float,
-bool, string, array, map, struct, and tuple. Constructors
-such as `freya_embed_array` and `freya_embed_struct` allocate
-an owned tree, released with `freya_embed_value_free`.
+bool, string, array, map, struct, tuple, enum (including
+`Option` and `Result`), set, range, and `ptr`. Constructors
+such as `freya_embed_array`, `freya_embed_struct`,
+`freya_embed_enum`, `freya_embed_set`, `freya_embed_range`,
+and `freya_embed_ptr` allocate an owned tree, released with
+`freya_embed_value_free`. An enum tree (`FREYA_EMBED_ENUM`)
+names its type in `type_name` and its variant in
+`string_value`, and holds the one payload value in `items`,
+or `count` 0 for a variant without a payload. A set tree
+(`FREYA_EMBED_SET`) holds its elements in `items`, in
+insertion order. A range tree (`FREYA_EMBED_RANGE`) holds
+its start in `int_value`, its end as the one int in
+`items`, and its inclusive flag in `bool_value`. A `ptr`
+tree (`FREYA_EMBED_PTR`) holds the address bits in
+`int_value`. A tree whose kind or enum variant does not
+match the declared type is the error `embed value kind
+does not match the declared type`. Signatures that name
+execution state or a synchronized handle instead of data -
+a function, a trait object, an iterator, a future or task,
+a channel, a join handle, or a callback - have no tree
+form in either backend.
 Arguments are borrowed for the call, so the caller frees its
 own tree afterwards; results are owned by the caller. A
 native callback receives borrowed arguments and transfers
@@ -321,7 +339,7 @@ supported API. The surface is:
 | `FREYA_EMBED_CAP_*` | Capability bits for the config mask. |
 | `FreyaEmbedStatus` | `FREYA_EMBED_OK`, `FREYA_EMBED_ERROR`, `FREYA_EMBED_EXITED`. |
 | `FreyaEmbedKind` | Value kinds crossing the boundary. |
-| `FreyaEmbedValue` | Owned value tree; constructors `freya_embed_void`, `freya_embed_int`, `freya_embed_float`, `freya_embed_bool`, `freya_embed_string`, `freya_embed_array`, `freya_embed_tuple`, `freya_embed_map`, `freya_embed_struct`, released by `freya_embed_value_free`. |
+| `FreyaEmbedValue` | Owned value tree; constructors `freya_embed_void`, `freya_embed_int`, `freya_embed_float`, `freya_embed_bool`, `freya_embed_string`, `freya_embed_array`, `freya_embed_tuple`, `freya_embed_map`, `freya_embed_struct`, `freya_embed_enum`, `freya_embed_set`, `freya_embed_range`, `freya_embed_ptr`, released by `freya_embed_value_free`. |
 | `FreyaEmbedNative` | Native callback signature. |
 | `freya_embed_create` / `freya_embed_destroy` | VM lifecycle. |
 | `freya_embed_register_native` | Register a native function with scalar kinds. |

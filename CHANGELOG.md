@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- The C++ target collects reference cycles through suspended
+  coroutine and generator frames while they are suspended,
+  and cycle collection runs while threads are active instead
+  of pausing until they finish. A closure stored in a
+  variable and then sent on a channel or spawned on a thread
+  deep-copies its captured environment, matching the VM.
+  Host functions may now take and return enums (including
+  `Option` and `Result`), sets, ranges, and `ptr` values in
+  both backends; signatures naming execution state or a
+  synchronized handle are a generation diagnostic naming the
+  type and the reason.
+
 - Host functions registered through the embedding API now
   generate in the C++ target: `freya_embed_generate_cpp`
   emits wrappers for every reachable native, and the host
