@@ -358,6 +358,9 @@ cc_binary(
     name = "embed_runtime",
     srcs = ["tools/embed_runtime.c"],
     copts = COPTS,
+    # Binary mode compresses the support archive with the
+    # pinned zlib; see tools/embed_runtime.c.
+    deps = ["@zlib//:zlib"],
 )
 
 # The C++ runtime template headers, embedded as text so the
@@ -426,6 +429,7 @@ cc_library(
         "src/codegen/cpp_reflect.c",
         "src/codegen/cpp_std.c",
         "src/codegen/cpp_stmt.c",
+        "src/codegen/cpp_support_bundle.c",
         "src/codegen/cpp_trace.c",
         "src/codegen/cpp_types.c",
         "src/compiler/compiler.c",
@@ -442,6 +446,7 @@ cc_library(
         "src/compiler/internal.h",
         "src/compiler/monomorphize.h",
         ":runtime_embed",
+        ":support_bundle_embed",
     ],
     copts = COPTS,
     defines = DEFINES,
@@ -450,6 +455,9 @@ cc_library(
     deps = [
         ":freya_bytecode",
         ":freya_ir",
+        # Inflating the embedded support archive; the same
+        # pinned zlib the support engine links.
+        "@zlib//:zlib",
     ],
 )
 
@@ -537,12 +545,14 @@ cc_library(
 )
 
 # One archive carrying the support library and its ecosystem
-# dependencies at the exact versions it was built against, for
-# manual and CMake links of generated programs: mixing a system
-# mbedTLS of another version silently changes enum values
-# across the boundary, so the distribution ships this bundle
-# and generated code links only it. Bazel users depend on
-# //:freya_cpp_support and get the same set transitively.
+# dependencies at the exact versions it was built against:
+# mixing a system mbedTLS of another version silently changes
+# enum values across the boundary, so generated code links
+# only this bundle. It is embedded into the compiler library
+# below and written beside the generated file, so the user
+# never locates a distribution library path. Bazel users may
+# instead depend on //:freya_cpp_support and get the same set
+# transitively.
 cc_static_library(
     name = "freya_cpp_support_bundle",
     # Built through the uninstrumented wrapper below; the
@@ -553,14 +563,27 @@ cc_static_library(
     deps = [":freya_cpp_support"],
 )
 
-# The bundle as shipped and as the differential test links it:
+# The bundle as embedded and written beside generated files:
 # the same archive, built without sanitizer, coverage, or fuzz
 # instrumentation whatever configuration the outer build uses
-# (see toolchains/support_bundle.bzl).
+# (see toolchains/support_bundle.bzl), for the target platform
+# and C runtime of the freya binary carrying it.
 support_bundle(
     name = "freya_cpp_support_bundle_dist",
     dep = ":freya_cpp_support_bundle",
     visibility = ["//visibility:public"],
+)
+
+# The bundle embedded byte for byte into the compiler library
+# (src/codegen/cpp_support_bundle.c). The archive is built
+# from the pinned ecosystem dependencies; no dependency
+# source is copied into this repository.
+embed_runtime(
+    name = "support_bundle_embed",
+    srcs = [":freya_cpp_support_bundle_dist"],
+    binary = True,
+    out = "support_bundle_embed.h",
+    tool = ":embed_runtime",
 )
 
 cc_library(

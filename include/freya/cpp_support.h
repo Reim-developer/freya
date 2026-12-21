@@ -12,8 +12,10 @@ extern "C" {
    `freya build --target cpp`: the cryptography, TCP, and
    HTTP/HTTPS primitives behind std/crypto, std/tcp, and
    std/https. Generated programs that reach those primitives
-   link this library (libfreya_cpp_support) together with
-   mbedTLS, nghttp2, zlib, and brotli; programs that do not
+   link the bundled support archive written beside the
+   generated file, carrying this library together with
+   mbedTLS, nghttp2, zlib, brotli, and LibTomCrypt at the
+   exact versions it was built against; programs that do not
    reach them link nothing beyond the platform runtimes. The
    VM runs the same engine, so observable behavior - results,
    error messages, redirect and proxy policy - is identical.

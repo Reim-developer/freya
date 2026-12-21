@@ -202,6 +202,57 @@ static char *default_cpp_output(const char *path) {
     return output;
 }
 
+/* The support archive path beside a generated file: the
+   output directory (when the output path names one) plus the
+   platform archive file name. A generated program that
+   reaches std/crypto hashes, std/tcp, or std/https links
+   this sibling archive; no distribution path is involved. */
+static char *support_bundle_path(const char *output_path) {
+    const char *filename = freya_cpp_support_bundle_filename();
+    const char *slash = strrchr(output_path, '/');
+    const char *backslash = strrchr(output_path, '\\');
+    const char *separator = slash;
+    char *path;
+    size_t directory_length;
+    if (backslash != NULL &&
+        (separator == NULL || backslash > separator)) {
+        separator = backslash;
+    }
+    directory_length =
+        separator == NULL
+            ? 0
+            : (size_t)(separator - output_path) + 1;
+    path = (char *)malloc(directory_length + strlen(filename) +
+                          1);
+    if (path == NULL) return NULL;
+    memcpy(path, output_path, directory_length);
+    memcpy(path + directory_length, filename,
+           strlen(filename) + 1);
+    return path;
+}
+
+/* Path equality for the output/archive collision check.
+   Windows file names are case-insensitive, so the comparison
+   is too; elsewhere it is exact. */
+static int same_path(const char *left, const char *right) {
+#if defined(_WIN32)
+    return _stricmp(left, right) == 0;
+#else
+    return strcmp(left, right) == 0;
+#endif
+}
+
+static int write_text_file(const char *path, const char *text) {
+    FILE *out = fopen(path, "wb");
+    size_t length = strlen(text);
+    if (out == NULL) return 0;
+    if (fwrite(text, 1, length, out) != length) {
+        fclose(out);
+        return 0;
+    }
+    return fclose(out) == 0;
+}
+
 static int build_command(int argc, char **argv) {
     const char *target = NULL;
     const char *output_path = NULL;
@@ -268,41 +319,68 @@ static int build_command(int argc, char **argv) {
         FreyaArena *arena = NULL;
         FreyaProgram program;
         FreyaDiagList diags;
-        char *source;
-        FILE *out;
+        FreyaCppOutput generated;
         int status = load_program(path, &arena, &program);
         if (status != 0) {
             free(owned_output);
             return status;
         }
         freya_diag_init(&diags);
-        source = freya_generate_cpp(arena, &program, path, &diags);
-        if (source == NULL) {
+        if (!freya_generate_cpp_output(arena, &program, path,
+                                       &diags, &generated)) {
             freya_diag_print(&diags, path, stderr);
             freya_arena_free(arena);
             free(owned_output);
             return 1;
         }
-        out = fopen(output_path, "wb");
-        if (out == NULL) {
+        /* A program reaching the support primitives gets the
+           bundled archive beside the generated file, written
+           first so a failed archive write leaves no generated
+           file claiming a sibling that is not there. The
+           output path itself must not be the archive path:
+           the two writes would destroy each other. */
+        if (generated.uses_support_bundle) {
+            char *bundle_path =
+                support_bundle_path(output_path);
+            if (bundle_path == NULL) {
+                fputs("freya: out of memory\n", stderr);
+                free(generated.source);
+                freya_arena_free(arena);
+                free(owned_output);
+                return 2;
+            }
+            if (same_path(bundle_path, output_path)) {
+                fprintf(stderr,
+                        "freya: output '%s' is the support "
+                        "archive path; choose another -o "
+                        "path\n",
+                        output_path);
+                free(bundle_path);
+                free(generated.source);
+                freya_arena_free(arena);
+                free(owned_output);
+                return 2;
+            }
+            if (!freya_cpp_support_bundle_write(bundle_path)) {
+                fprintf(stderr, "freya: cannot write '%s'\n",
+                        bundle_path);
+                free(bundle_path);
+                free(generated.source);
+                freya_arena_free(arena);
+                free(owned_output);
+                return 2;
+            }
+            free(bundle_path);
+        }
+        if (!write_text_file(output_path, generated.source)) {
             fprintf(stderr, "freya: cannot write '%s'\n",
                     output_path);
-            free(source);
+            free(generated.source);
             freya_arena_free(arena);
             free(owned_output);
             return 2;
         }
-        if (fwrite(source, 1, strlen(source), out) !=
-                strlen(source) ||
-            fclose(out) != 0) {
-            fprintf(stderr, "freya: cannot write '%s'\n",
-                    output_path);
-            free(source);
-            freya_arena_free(arena);
-            free(owned_output);
-            return 2;
-        }
-        free(source);
+        free(generated.source);
         freya_arena_free(arena);
     }
     free(owned_output);
