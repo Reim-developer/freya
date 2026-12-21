@@ -4,7 +4,9 @@ Freya is a statically typed programming language implemented in C.
 A program is type-checked as a whole before anything runs, compiles
 to bytecode for a stack-based virtual machine, and compiles further
 to native code with a baseline JIT on x86-64 and ARM64 under Linux,
-macOS, and Windows. Source files use the `.frey` extension.
+macOS, and Windows. `freya build --target cpp` also translates a
+program to self-contained C++20 source for compilation with a
+system C++ compiler. Source files use the `.frey` extension.
 
 Explicitness is the design center: annotations are required, type
 arguments are written out, conversions are named calls, absence is
@@ -66,10 +68,13 @@ standard library reference, and advanced chapters. Start at the
   reflect, path, random, time, fs, io, async, ffi, env, process,
   crypto, tcp, and testing.
 - [Command line reference](docs/cli.md) - `run`, `check`, `disasm`,
-  `test`, `fmt`, `repl`, and `debug`, with flags and exit codes.
+  `build`, `test`, `fmt`, `repl`, and `debug`, with flags and exit
+  codes.
 - [Native testing](docs/advanced/testing.md),
-  [Bytecode reference](docs/advanced/bytecode.md), and
-  [Baseline JIT](docs/advanced/jit.md) - the advanced chapters.
+  [Bytecode reference](docs/advanced/bytecode.md),
+  [Baseline JIT](docs/advanced/jit.md), and
+  [C++ code generation](docs/advanced/cpp-codegen.md) - the
+  advanced chapters.
 
 Every Freya example in the documentation is extracted and run or
 checked by the test suite, so the output shown is the output
@@ -83,7 +88,7 @@ Runnable programs tour one feature each in [examples/](examples/):
 `interpolation`, `stdlib`, `stdlib_modules`, `generators`, `json`,
 `traits`, `classes`, `reflection`, `patterns`, `numeric`,
 `unicode`, `collections`, `testing`, `async`, `threads`, `ffi`,
-`https`, `macros`, `defer`, plus the multi-file
+`https`, `macros`, `defer`, `word_count`, plus the multi-file
 `generics/` and `reexport/`
 examples.
 

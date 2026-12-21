@@ -4,6 +4,7 @@
 freya run [--no-jit] <file.frey> [args...]
 freya check <file.frey>
 freya disasm <file.frey>
+freya build --target cpp <file.frey> [-o <output.cpp>]
 freya test [--no-jit] [--list] [--nocapture] [--filter <text>]
            [path ...]
 freya fmt [--check] <file.frey> [file.frey ...]
@@ -75,6 +76,24 @@ per instruction with byte offset, opcode, operands, constant
 annotation, and source line. The instruction set is specified in
 [Bytecode reference](advanced/bytecode.md). Exit status follows
 `check`.
+
+## freya build
+
+```sh
+freya build --target cpp hello.frey
+freya build --target=cpp hello.frey -o hello.cpp
+```
+
+Type-checks the whole program and writes generated C++20 source
+for it. The default output path replaces the `.frey` extension
+with `.cpp`; `-o` selects the output path. The generated file
+is self-contained and compiles with a system C++ compiler; see
+[C++ code generation](advanced/cpp-codegen.md) for the supported
+subset, the memory model, and the constructs that are diagnosed
+instead of generated. Exit status is 0 on success, 1 on a parse,
+type, or code generation diagnostic (no output file is written),
+and 2 on a command-line or file error, including an unsupported
+`--target` value.
 
 ## freya test
 
