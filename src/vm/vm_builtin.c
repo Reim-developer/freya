@@ -240,23 +240,10 @@ static void display_value(AssertDisplay *display,
     case FREYA_TYPE_STRING: {
         display_text(display, "\"");
         for (i = 0; i < value->string->length; i++) {
-            unsigned char c =
-                (unsigned char)value->string->data[i];
-            if (c == '"' || c == '\\') {
-                char escaped[2] = {'\\', (char)c};
-                display_append(display, escaped, 2);
-            } else if (c == '\n') {
-                display_text(display, "\\n");
-            } else if (c == '\t') {
-                display_text(display, "\\t");
-            } else if (c == '\r') {
-                display_text(display, "\\r");
-            } else if (c < 0x20 || c == 0x7F) {
-                snprintf(scalar, sizeof scalar, "\\x%02x", c);
-                display_text(display, scalar);
-            } else {
-                display_append(display, value->string->data + i, 1);
-            }
+            char escaped[5];
+            size_t count = freya_escape_byte(
+                (unsigned char)value->string->data[i], 0, escaped);
+            display_append(display, escaped, count);
             if (display->truncated) return;
         }
         display_text(display, "\"");

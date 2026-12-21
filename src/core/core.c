@@ -6,6 +6,36 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Named escapes, indexed by byte; NULL means no named form. */
+static const char *const escape_names[256] = {
+    ['"'] = "\\\"",
+    ['\\'] = "\\\\",
+    ['\n'] = "\\n",
+    ['\r'] = "\\r",
+    ['\t'] = "\\t",
+};
+
+size_t freya_escape_byte(unsigned char byte, int ascii_only,
+                         char out[5]) {
+    static const char hex[] = "0123456789abcdef";
+    const char *named = escape_names[byte];
+    if (named != NULL) {
+        out[0] = named[0];
+        out[1] = named[1];
+        return 2;
+    }
+    if (byte >= 0x20 && byte != 0x7F &&
+        (byte < 0x80 || !ascii_only)) {
+        out[0] = (char)byte;
+        return 1;
+    }
+    out[0] = '\\';
+    out[1] = 'x';
+    out[2] = hex[byte >> 4];
+    out[3] = hex[byte & 0xF];
+    return 4;
+}
+
 struct FreyaArenaBlock {
     struct FreyaArenaBlock *next;
     size_t capacity;

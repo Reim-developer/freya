@@ -1656,19 +1656,79 @@ static char *gen_core_method(Codegen *gen, FreyaExpr *expr) {
     }
 }
 
+/* Builtin lowering, dispatched by name through one table.
+   Simple builtins are a format over the generated arguments
+   (and span); the rest name a handler below. is_builtin_name
+   reads the same table, so the two cannot drift. */
+enum BuiltinKind {
+    BUILTIN_SIMPLE,
+    BUILTIN_LEN,
+    BUILTIN_CONVERT,
+    BUILTIN_POW,
+    BUILTIN_ASSERT,
+    BUILTIN_ASSERT_EQ
+};
+
+typedef struct {
+    const char *name;
+    enum BuiltinKind kind;
+    size_t argc;
+    const char *format; /* %s args, then %s span when used */
+    int uses_span;
+} BuiltinSpec;
+
+static const BuiltinSpec builtin_specs[] = {
+    {"print", BUILTIN_SIMPLE, 1, "frt::print_value(%s)", 0},
+    {"len", BUILTIN_LEN, 1, NULL, 0},
+    {"int", BUILTIN_CONVERT, 1, NULL, 0},
+    {"i32", BUILTIN_CONVERT, 1, NULL, 0},
+    {"u32", BUILTIN_CONVERT, 1, NULL, 0},
+    {"u64", BUILTIN_CONVERT, 1, NULL, 0},
+    {"float", BUILTIN_CONVERT, 1, NULL, 0},
+    {"f32", BUILTIN_CONVERT, 1, NULL, 0},
+    {"char", BUILTIN_CONVERT, 1, NULL, 0},
+    {"abs", BUILTIN_SIMPLE, 1, "frt::builtin_abs(%s, %s)", 1},
+    {"min", BUILTIN_SIMPLE, 2, "frt::min_value(%s)", 0},
+    {"max", BUILTIN_SIMPLE, 2, "frt::max_value(%s)", 0},
+    {"sqrt", BUILTIN_SIMPLE, 1, "frt::builtin_sqrt(%s, %s)", 1},
+    {"floor", BUILTIN_SIMPLE, 1, "std::floor(%s)", 0},
+    {"ceil", BUILTIN_SIMPLE, 1, "std::ceil(%s)", 0},
+    {"pow", BUILTIN_POW, 2, NULL, 0},
+    {"assert", BUILTIN_ASSERT, 0, NULL, 0},
+    {"assert_true", BUILTIN_ASSERT, 0, NULL, 0},
+    {"assert_false", BUILTIN_ASSERT, 0, NULL, 0},
+    {"assert_eq", BUILTIN_ASSERT_EQ, 0, NULL, 0},
+    {"assert_ne", BUILTIN_ASSERT_EQ, 0, NULL, 0},
+};
+
+static const BuiltinSpec *builtin_spec(const char *name) {
+    size_t i;
+    for (i = 0; i < sizeof builtin_specs / sizeof builtin_specs[0];
+         i++) {
+        if (strcmp(name, builtin_specs[i].name) == 0) {
+            return &builtin_specs[i];
+        }
+    }
+    return NULL;
+}
+
 static char *gen_builtin(Codegen *gen, FreyaExpr *expr,
                          const char *name) {
     char *span = cpp_span(gen, expr->span);
     char *args;
+    const BuiltinSpec *spec = builtin_spec(name);
     FreyaExpr *first = expr->args.count > 0
                            ? *(FreyaExpr **)freya_vec_get(
                                  &expr->args, 0)
                            : NULL;
-    if (strcmp(name, "print") == 0) {
-        args = cpp_gen_args(gen, &expr->args, 0, 1);
-        return cpp_format(gen, "frt::print_value(%s)", args);
-    }
-    if (strcmp(name, "len") == 0) {
+    if (spec == NULL) return NULL;
+    switch (spec->kind) {
+    case BUILTIN_SIMPLE:
+        args = cpp_gen_args(gen, &expr->args, 0, spec->argc);
+        return spec->uses_span
+                   ? cpp_format(gen, spec->format, args, span)
+                   : cpp_format(gen, spec->format, args);
+    case BUILTIN_LEN:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         switch (first->type->kind) {
         case FREYA_TYPE_STRING:
@@ -1681,47 +1741,22 @@ static char *gen_builtin(Codegen *gen, FreyaExpr *expr,
         default:
             return cpp_format(gen, "std::int64_t(%s.size())", args);
         }
-    }
-    if (strcmp(name, "int") == 0 || strcmp(name, "i32") == 0 ||
-        strcmp(name, "u32") == 0 || strcmp(name, "u64") == 0 ||
-        strcmp(name, "float") == 0 || strcmp(name, "f32") == 0 ||
-        strcmp(name, "char") == 0) {
+    case BUILTIN_CONVERT:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         return cpp_format(gen, "frt::convert_number<%s>(%s, %s)",
                           cpp_type(gen, expr->type), args, span);
-    }
-    if (strcmp(name, "abs") == 0) {
-        args = cpp_gen_args(gen, &expr->args, 0, 1);
-        return cpp_format(gen, "frt::builtin_abs(%s, %s)", args, span);
-    }
-    if (strcmp(name, "min") == 0 || strcmp(name, "max") == 0) {
-        args = cpp_gen_args(gen, &expr->args, 0, 2);
-        return cpp_format(gen, "frt::%s_value(%s)", name, args);
-    }
-    if (strcmp(name, "sqrt") == 0) {
-        args = cpp_gen_args(gen, &expr->args, 0, 1);
-        return cpp_format(gen, "frt::builtin_sqrt(%s, %s)", args,
-                          span);
-    }
-    if (strcmp(name, "floor") == 0) {
-        args = cpp_gen_args(gen, &expr->args, 0, 1);
-        return cpp_format(gen, "std::floor(%s)", args);
-    }
-    if (strcmp(name, "ceil") == 0) {
-        args = cpp_gen_args(gen, &expr->args, 0, 1);
-        return cpp_format(gen, "std::ceil(%s)", args);
-    }
-    if (strcmp(name, "pow") == 0) {
+    case BUILTIN_POW:
         args = cpp_gen_args(gen, &expr->args, 0, 2);
         if (freya_kind_is_float(expr->type->kind)) {
             return cpp_format(gen, "std::pow(%s)", args);
         }
         return cpp_format(gen, "frt::checked_pow(%s, %s)", args,
                           span);
+    case BUILTIN_ASSERT:
+    case BUILTIN_ASSERT_EQ:
+        break;
     }
-    if (strcmp(name, "assert") == 0 ||
-        strcmp(name, "assert_true") == 0 ||
-        strcmp(name, "assert_false") == 0) {
+    if (spec->kind == BUILTIN_ASSERT) {
         char *condition = gen_operand(gen, first);
         char *message = NULL;
         if (expr->args.count > 1) {
@@ -1747,8 +1782,7 @@ static char *gen_builtin(Codegen *gen, FreyaExpr *expr,
                 : "std::optional<std::string>()",
             name, span);
     }
-    if (strcmp(name, "assert_eq") == 0 ||
-        strcmp(name, "assert_ne") == 0) {
+    if (spec->kind == BUILTIN_ASSERT_EQ) {
         FreyaExpr *second =
             *(FreyaExpr **)freya_vec_get(&expr->args, 1);
         char *actual = gen_operand(gen, first);
@@ -1810,16 +1844,7 @@ static char *gen_builtin(Codegen *gen, FreyaExpr *expr,
 }
 
 static int is_builtin_name(const char *name) {
-    static const char *names[] = {
-        "print", "len", "int", "float", "i32", "u32", "u64",
-        "f32", "char", "assert", "assert_eq", "assert_ne",
-        "assert_true", "assert_false", "abs", "min", "max",
-        "sqrt", "floor", "ceil", "pow", NULL};
-    int i;
-    for (i = 0; names[i] != NULL; i++) {
-        if (strcmp(name, names[i]) == 0) return 1;
-    }
-    return 0;
+    return builtin_spec(name) != NULL;
 }
 
 static char *gen_std_call(Codegen *gen, FreyaExpr *expr) {
@@ -2259,16 +2284,24 @@ static char *gen_method_call(Codegen *gen, FreyaExpr *expr) {
                     receiver, arg, receiver, arg);
             }
             {
-                FreyaOp op = strcmp(method, "add") == 0 ? FREYA_OP_ADD
-                             : strcmp(method, "sub") == 0
-                                 ? FREYA_OP_SUB
-                             : strcmp(method, "mul") == 0
-                                 ? FREYA_OP_MUL
-                             : strcmp(method, "div") == 0
-                                 ? FREYA_OP_DIV
-                             : strcmp(method, "mod") == 0
-                                 ? FREYA_OP_MOD
-                                 : FREYA_OP_EQ;
+                static const struct {
+                    const char *method;
+                    FreyaOp op;
+                } trait_ops[] = {
+                    {"add", FREYA_OP_ADD}, {"sub", FREYA_OP_SUB},
+                    {"mul", FREYA_OP_MUL}, {"div", FREYA_OP_DIV},
+                    {"mod", FREYA_OP_MOD},
+                };
+                FreyaOp op = FREYA_OP_EQ;
+                size_t i;
+                for (i = 0;
+                     i < sizeof trait_ops / sizeof trait_ops[0];
+                     i++) {
+                    if (strcmp(method, trait_ops[i].method) == 0) {
+                        op = trait_ops[i].op;
+                        break;
+                    }
+                }
                 return cpp_gen_binary(gen, op, receiver_expr->type,
                                       arg_expr->type, receiver, arg,
                                       expr->span, NULL);

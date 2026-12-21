@@ -1,4 +1,6 @@
 #include "codegen/internal.h"
+
+#include <ctype.h>
 #include "runtime_embed.h"
 
 /* Driver, reachability, type mapping, declarations and generated
@@ -189,31 +191,15 @@ char *cpp_escape_string(Codegen *gen, const char *bytes,
     cpp_buf_init(&buf);
     cpp_buf_puts(&buf, "\"");
     for (i = 0; i < length; i++) {
-        unsigned char c = (unsigned char)bytes[i];
-        if (c == '"') {
-            cpp_buf_puts(&buf, "\\\"");
-        } else if (c == '\\') {
-            cpp_buf_puts(&buf, "\\\\");
-        } else if (c == '\n') {
-            cpp_buf_puts(&buf, "\\n");
-        } else if (c == '\r') {
-            cpp_buf_puts(&buf, "\\r");
-        } else if (c == '\t') {
-            cpp_buf_puts(&buf, "\\t");
-        } else if (c >= 0x20 && c < 0x7F) {
-            cpp_buf_putn(&buf, bytes + i, 1);
-        } else {
-            cpp_buf_printf(&buf, "\\x%02x", c);
-            /* A hex escape would swallow a following hex digit;
-               close and reopen the literal instead. */
-            if (i + 1 < length) {
-                unsigned char next = (unsigned char)bytes[i + 1];
-                if ((next >= '0' && next <= '9') ||
-                    (next >= 'a' && next <= 'f') ||
-                    (next >= 'A' && next <= 'F')) {
-                    cpp_buf_puts(&buf, "\" \"");
-                }
-            }
+        char escaped[5];
+        size_t count = freya_escape_byte(
+            (unsigned char)bytes[i], 1, escaped);
+        cpp_buf_putn(&buf, escaped, count);
+        /* A hex escape would swallow a following hex digit;
+           close and reopen the literal instead. */
+        if (count == 4 && i + 1 < length &&
+            isxdigit((unsigned char)bytes[i + 1])) {
+            cpp_buf_puts(&buf, "\" \"");
         }
     }
     cpp_buf_puts(&buf, "\"");
@@ -1451,8 +1437,23 @@ static int function_self_by_ref(FreyaFunction *function) {
     return first->name != NULL && strcmp(first->name, "self") == 0;
 }
 
-/* Function signature types, parameters then captures. A variadic
-   parameter arrives as one array argument. */
+/* The C++ type one parameter arrives as: a variadic parameter
+   is one array argument, a synchronous method self is a
+   reference, everything else is by value. Shared by the
+   prototype and the definition so they cannot drift. */
+static char *param_cpp_type(Codegen *gen, FreyaFunction *function,
+                            size_t index, FreyaParam *param) {
+    if (param->is_variadic) {
+        return cpp_format(gen, "frt::Array<%s>",
+                          cpp_type(gen, param->type));
+    }
+    if (index == 0 && function_self_by_ref(function)) {
+        return cpp_format(gen, "%s&", cpp_type(gen, param->type));
+    }
+    return cpp_type(gen, param->type);
+}
+
+/* Function signature types, parameters then captures. */
 static char *function_param_types(Codegen *gen,
                                   FreyaFunction *function) {
     CppBuf buf;
@@ -1465,14 +1466,8 @@ static char *function_param_types(Codegen *gen,
             (FreyaParam *)freya_vec_get(&function->params, i);
         if (!first) cpp_buf_puts(&buf, ", ");
         first = 0;
-        if (param->is_variadic) {
-            cpp_buf_printf(&buf, "frt::Array<%s>",
-                           cpp_type(gen, param->type));
-        } else if (i == 0 && function_self_by_ref(function)) {
-            cpp_buf_printf(&buf, "%s&", cpp_type(gen, param->type));
-        } else {
-            cpp_buf_puts(&buf, cpp_type(gen, param->type));
-        }
+        cpp_buf_puts(&buf,
+                     param_cpp_type(gen, function, i, param));
     }
     for (i = 0; i < function->captures.count; i++) {
         FreyaCapture *capture =
@@ -1600,6 +1595,30 @@ static char *c_default(Codegen *gen, FreyaType *type) {
     }
 }
 
+/* Calls the Freya closure and converts its result to the C
+   return type. A string result is parked in the bridge
+   thread_local so the borrowed const char* stays valid until
+   the next callback on this thread. */
+static void emit_callback_call(Codegen *gen, FreyaType *fn_type,
+                               const char *callee,
+                               const char *call_args) {
+    switch (fn_type->return_type->kind) {
+    case FREYA_TYPE_VOID:
+        cpp_line(gen, "%s(%s);", callee, call_args);
+        cpp_line(gen, "return;");
+        break;
+    case FREYA_TYPE_STRING:
+        cpp_line(gen, "string_result = %s(%s);", callee, call_args);
+        cpp_line(gen, "return string_result.c_str();");
+        break;
+    default:
+        cpp_line(gen, "return %s(%s(%s));",
+                 c_type(gen, fn_type->return_type), callee,
+                 call_args);
+        break;
+    }
+}
+
 static void emit_callback_bridges(Codegen *gen) {
     size_t n;
     for (n = 0; n < gen->callback_types.count; n++) {
@@ -1637,18 +1656,8 @@ static void emit_callback_bridges(Codegen *gen) {
         gen->indent++;
         cpp_line(gen, "try {");
         gen->indent++;
-        if (fn_type->return_type->kind == FREYA_TYPE_VOID) {
-            cpp_line(gen, "(*current)(%s);", call_args.data);
-            cpp_line(gen, "return;");
-        } else if (fn_type->return_type->kind == FREYA_TYPE_STRING) {
-            cpp_line(gen, "string_result = (*current)(%s);",
-                     call_args.data);
-            cpp_line(gen, "return string_result.c_str();");
-        } else {
-            cpp_line(gen, "return %s((*current)(%s));",
-                     c_type(gen, fn_type->return_type),
-                     call_args.data);
-        }
+        emit_callback_call(gen, fn_type, "(*current)",
+                           call_args.data);
         gen->indent--;
         cpp_line(gen, "} catch (...) {");
         gen->indent++;
@@ -1685,18 +1694,8 @@ static void emit_callback_bridges(Codegen *gen) {
         cpp_line(gen, "}");
         cpp_line(gen, "try {");
         gen->indent++;
-        if (fn_type->return_type->kind == FREYA_TYPE_VOID) {
-            cpp_line(gen, "state->fn(%s);", call_args.data);
-            cpp_line(gen, "return;");
-        } else if (fn_type->return_type->kind == FREYA_TYPE_STRING) {
-            cpp_line(gen, "string_result = state->fn(%s);",
-                     call_args.data);
-            cpp_line(gen, "return string_result.c_str();");
-        } else {
-            cpp_line(gen, "return %s(state->fn(%s));",
-                     c_type(gen, fn_type->return_type),
-                     call_args.data);
-        }
+        emit_callback_call(gen, fn_type, "state->fn",
+                           call_args.data);
         gen->indent--;
         cpp_line(gen, "} catch (...) {");
         gen->indent++;
@@ -3900,16 +3899,9 @@ static void gen_function_body(Codegen *gen, int index) {
                 gen, param->name, param->type, param->is_captured);
             if (!first) cpp_buf_puts(&params, ", ");
             first = 0;
-            if (param->is_variadic) {
-                cpp_buf_printf(&params, "frt::Array<%s> %s",
-                               cpp_type(gen, param->type), cpp_name);
-            } else if (i == 0 && function_self_by_ref(function)) {
-                cpp_buf_printf(&params, "%s& %s",
-                               cpp_type(gen, param->type), cpp_name);
-            } else {
-                cpp_buf_printf(&params, "%s %s",
-                               cpp_type(gen, param->type), cpp_name);
-            }
+            cpp_buf_printf(&params, "%s %s",
+                           param_cpp_type(gen, function, i, param),
+                           cpp_name);
         }
         for (i = 0; i < function->captures.count; i++) {
             FreyaCapture *capture = (FreyaCapture *)freya_vec_get(
