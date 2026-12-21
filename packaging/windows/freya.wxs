@@ -1,20 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- WiX installer: freya.exe, std library, and Freya.h.
 
-     Arch names the package architecture and must match the
-     payload: without it WiX defaults to x86, which produced
-     a 32-bit package (SummaryInformation Template "Intel;0")
-     carrying a 64-bit freya.exe under ProgramFiles64Folder,
-     and Windows refuses that combination. The release
-     workflow passes -d Arch=x64 or -d Arch=arm64 per build
-     slug; x64 is the default for a bare local build. -->
-<?ifndef Arch?>
-<?define Arch = "x64"?>
+     The package architecture must match the payload, and
+     WiX 5 takes it only from the -arch command-line switch
+     (default x86): without it the shipped package was
+     32-bit (SummaryInformation Template "Intel;0") carrying
+     a 64-bit freya.exe under ProgramFiles64Folder, a
+     combination Windows refuses to install. The release
+     workflow passes -arch x64 or -arch arm64 per build
+     slug; the guard below makes a bare build fail loudly
+     instead of silently producing that package again. -->
+<?if $(sys.BUILDARCH) = "x86"?>
+<?error Build with -arch x64 or -arch arm64: the payload is not x86.?>
 <?endif?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Freya" Manufacturer="Scheherazade"
-           Version="$(var.Version)" Arch="$(var.Arch)"
-           Scope="perMachine"
+           Version="$(var.Version)" Scope="perMachine"
            UpgradeCode="243AF4DA-0476-584C-BB93-1B0C8A914EDC">
     <MajorUpgrade DowngradeErrorMessage="A newer Freya is installed." />
     <MediaTemplate EmbedCab="yes" />
