@@ -92,12 +92,17 @@ static inline char *cpp_regression_read(const char *dir,
 }
 
 /* Compiles generated (plus an optional second translation
-   unit) and runs it. Returns 0 on a clean exit, nonzero
-   otherwise; *out and *err own the captured streams. */
-static inline int cpp_regression_build_run(const char *tag,
-                                    const char *generated,
-                                    const char *extra_cpp,
-                                    char **out, char **err) {
+   unit) and runs it. With link_support, the bundled support
+   archive is written beside generated.cpp through the
+   codegen API and named in the compile command exactly as
+   the generated header documents - sibling archive and
+   platform libraries only, no distribution path. Returns 0
+   on a clean exit, nonzero otherwise; *out and *err own the
+   captured streams. */
+static inline int cpp_regression_build_run_impl(
+    const char *tag, const char *generated,
+    const char *extra_cpp, int link_support, char **out,
+    char **err) {
     char dir[256];
     char command[4096];
     const char *compiler = getenv("CXX");
@@ -116,24 +121,31 @@ static inline int cpp_regression_build_run(const char *tag,
     TEST_ASSERT_EQUAL_INT(0, mkdir(dir, 0700));
 #endif
     cpp_regression_write(dir, "generated.cpp", generated);
+    if (link_support) {
+        char bundle_path[512];
+        snprintf(bundle_path, sizeof bundle_path, "%s/%s", dir,
+                 freya_cpp_support_bundle_filename());
+        TEST_ASSERT_TRUE(
+            freya_cpp_support_bundle_write(bundle_path));
+    }
     if (extra_cpp != NULL) {
         cpp_regression_write(dir, "extra.cpp", extra_cpp);
     }
 #if defined(_WIN32)
     if (compiler != NULL) {
         snprintf(command, sizeof command,
-                 "%s /nologo /std:c++20 /EHsc /O2 "
-                 "/Fe:%s/program.exe %s/generated.cpp %s "
-                 "> %s/build.log 2>&1",
-                 compiler, dir, dir,
-                 extra_cpp != NULL ? "extra.cpp" : "", dir);
-        if (extra_cpp != NULL) {
-            snprintf(command, sizeof command,
-                     "%s /nologo /std:c++20 /EHsc /O2 "
-                     "/Fe:%s/program.exe %s/generated.cpp "
-                     "%s/extra.cpp > %s/build.log 2>&1",
-                     compiler, dir, dir, dir, dir);
-        }
+                 "%s /nologo /std:c++20 /EHsc /O2 %s"
+                 "/Fe:%s/program.exe %s/generated.cpp %s%s "
+                 "%s%s > %s/build.log 2>&1",
+                 compiler, link_support ? "/MT " : "", dir, dir,
+                 extra_cpp != NULL ? dir : "",
+                 extra_cpp != NULL ? "/extra.cpp " : "",
+                 link_support ? dir : "",
+                 link_support
+                     ? "/freya_cpp_support_bundle.lib "
+                       "ws2_32.lib crypt32.lib bcrypt.lib"
+                     : "",
+                 dir);
     } else {
         const char *roots[2] = {getenv("ProgramFiles(x86)"),
                                 getenv("ProgramFiles")};
@@ -175,16 +187,24 @@ static inline int cpp_regression_build_run(const char *tag,
         snprintf(command, sizeof command,
                  "cmd /c \"\"%s\\VC\\Auxiliary\\Build\\"
                  "vcvarsall.bat\" %s && cl /nologo /std:c++20 "
-                 "/EHsc /O2 /Fe:%s/program.exe "
-                 "%s/generated.cpp %s%s > %s/build.log 2>&1\"",
+                 "/EHsc /O2 %s/Fe:%s/program.exe "
+                 "%s/generated.cpp %s%s %s%s "
+                 "> %s/build.log 2>&1\"",
                  install,
 #if defined(_M_ARM64)
                  "arm64",
 #else
                  "x64",
 #endif
-                 dir, dir, extra_cpp != NULL ? dir : "",
-                 extra_cpp != NULL ? "/extra.cpp" : "", dir);
+                 link_support ? "/MT " : "", dir, dir,
+                 extra_cpp != NULL ? dir : "",
+                 extra_cpp != NULL ? "/extra.cpp " : "",
+                 link_support ? dir : "",
+                 link_support
+                     ? "/freya_cpp_support_bundle.lib "
+                       "ws2_32.lib crypt32.lib bcrypt.lib"
+                     : "",
+                 dir);
     }
     status = system(command);
     if (status != 0) {
@@ -199,10 +219,15 @@ static inline int cpp_regression_build_run(const char *tag,
 #else
     if (compiler == NULL) compiler = "c++";
     snprintf(command, sizeof command,
-             "%s -std=c++20 -O2 %s/generated.cpp %s%s "
+             "%s -std=c++20 -O2 %s/generated.cpp %s%s %s%s "
              "-o %s/program -pthread -ldl > %s/build.log 2>&1",
              compiler, dir, extra_cpp != NULL ? dir : "",
-             extra_cpp != NULL ? "/extra.cpp" : "", dir, dir);
+             extra_cpp != NULL ? "/extra.cpp " : "",
+             link_support ? dir : "",
+             link_support
+                 ? "/libfreya_cpp_support_bundle.a "
+                 : "",
+             dir, dir);
     status = system(command);
     if (status != 0) {
         *out = cpp_regression_read(dir, "build.log");
@@ -227,6 +252,23 @@ static inline int cpp_regression_build_run(const char *tag,
     *out = cpp_regression_read(dir, "out.txt");
     *err = cpp_regression_read(dir, "err.txt");
     return status;
+}
+
+static inline int cpp_regression_build_run(const char *tag,
+                                           const char *generated,
+                                           const char *extra_cpp,
+                                           char **out,
+                                           char **err) {
+    return cpp_regression_build_run_impl(tag, generated,
+                                         extra_cpp, 0, out,
+                                         err);
+}
+
+static inline int cpp_regression_build_run_support(
+    const char *tag, const char *generated, char **out,
+    char **err) {
+    return cpp_regression_build_run_impl(tag, generated, NULL,
+                                         1, out, err);
 }
 
 #endif

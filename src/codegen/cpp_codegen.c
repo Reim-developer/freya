@@ -8,7 +8,8 @@
 /* Runtime templates in dependency order. The driver emits the
    templates the program needs; a program that reaches the
    networking and cryptography primitives additionally emits
-   freya_cpp_net.hpp and links the support library (see
+   freya_cpp_net.hpp and links the bundled support archive
+   the caller writes beside the generated file (see
    docs/advanced/cpp-codegen.md). */
 static const char *const runtime_templates[] = {
     "freya_cpp_core.hpp",       "freya_cpp_cycle.hpp",
@@ -188,8 +189,11 @@ static void codegen_cleanup(Codegen *gen) {
     free(gen->locals);
 }
 
-char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
-                         const char *entry_path, FreyaDiagList *diags) {
+static char *generate_cpp_internal(FreyaArena *arena,
+                                   FreyaProgram *ast,
+                                   const char *entry_path,
+                                   FreyaDiagList *diags,
+                                   int *uses_support_bundle_out) {
     Codegen gen;
     FreyaIrProgram ir;
     FreyaIrProgram *program;
@@ -298,24 +302,36 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
              entry_path);
     if (gen.uses_net_support) {
         cpp_comment(&gen, "This program uses std/crypto, std/tcp, "
-                       "or std/https and");
-        cpp_comment(&gen, "links the Freya C++ support library. "
-                       "Compile as C++20");
-        cpp_comment(&gen, "with the support library and its "
-                       "dependencies, for example:");
-        cpp_comment(&gen, "  c++ -std=c++20 -O2 program.cpp -o "
-                       "program");
-        cpp_comment(&gen, "      -L<freya>/lib "
-                       "-lfreya_cpp_support_bundle -pthread -ldl");
-        cpp_comment(&gen, "The bundle carries mbedTLS, nghttp2, "
-                       "zlib, brotli, and");
-        cpp_comment(&gen, "LibTomCrypt at the versions the "
-                       "support library was");
-        cpp_comment(&gen, "built against; do not substitute "
-                       "system copies.");
-        cpp_comment(&gen, "Certificate verification is always "
-                       "required; there is");
-        cpp_comment(&gen, "no insecure TLS mode.");
+                       "or std/https.");
+        cpp_comment(&gen, "The support archive "
+                       "libfreya_cpp_support_bundle.a");
+        cpp_comment(&gen, "belongs beside this file: freya build "
+                       "writes it");
+        cpp_comment(&gen, "there, and the embedding API returns "
+                       "its bytes.");
+        cpp_comment(&gen, "Link it in the same command, for "
+                       "example:");
+        cpp_comment(&gen, "  c++ -std=c++20 -O2 program.cpp");
+        cpp_comment(&gen, "      libfreya_cpp_support_bundle.a");
+        cpp_comment(&gen, "      -pthread -ldl -o program");
+        cpp_comment(&gen, "With MSVC the archive is "
+                       "freya_cpp_support_bundle.lib");
+        cpp_comment(&gen, "and the command is:");
+        cpp_comment(&gen, "  cl /std:c++20 /EHsc /O2 /MT "
+                       "program.cpp");
+        cpp_comment(&gen, "      freya_cpp_support_bundle.lib "
+                       "ws2_32.lib");
+        cpp_comment(&gen, "      crypt32.lib bcrypt.lib");
+        cpp_comment(&gen, "The archive carries mbedTLS, nghttp2, "
+                       "zlib, brotli,");
+        cpp_comment(&gen, "and LibTomCrypt at the exact versions "
+                       "the support");
+        cpp_comment(&gen, "engine was built against; do not "
+                       "substitute");
+        cpp_comment(&gen, "system copies. Certificate "
+                       "verification is always");
+        cpp_comment(&gen, "required; there is no insecure TLS "
+                       "mode.");
     } else {
         cpp_comment(&gen, "Compile as C++20, for example:");
         cpp_comment(&gen, "  c++ -std=c++20 -O2 %s -o program",
@@ -325,17 +341,17 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
         cpp_comment(&gen, "trades a larger binary for faster");
         cpp_comment(&gen, "process startup, because the C++");
         cpp_comment(&gen, "runtime is not loaded dynamically.");
-        if (gen.uses_host) {
-            cpp_comment(&gen, "This program calls host functions");
-            cpp_comment(&gen, "registered through the embedding");
-            cpp_comment(&gen, "API. Link a host translation unit");
-            cpp_comment(&gen, "beside this file that registers");
-            cpp_comment(&gen, "each reachable host function by");
-            cpp_comment(&gen, "name with freya_cpp_register_host");
-            cpp_comment(&gen, "before main runs; the declarations");
-            cpp_comment(&gen, "are in the host runtime template");
-            cpp_comment(&gen, "below.");
-        }
+    }
+    if (gen.uses_host) {
+        cpp_comment(&gen, "This program calls host functions");
+        cpp_comment(&gen, "registered through the embedding");
+        cpp_comment(&gen, "API. Link a host translation unit");
+        cpp_comment(&gen, "beside this file that registers");
+        cpp_comment(&gen, "each reachable host function by");
+        cpp_comment(&gen, "name with freya_cpp_register_host");
+        cpp_comment(&gen, "before main runs; the declarations");
+        cpp_comment(&gen, "are in the host runtime template");
+        cpp_comment(&gen, "below.");
     }
     {
         size_t t;
@@ -450,6 +466,29 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
         exit(2);
     }
     memcpy(result, gen.buffers[0].data, gen.buffers[0].length + 1);
+    if (uses_support_bundle_out != NULL) {
+        *uses_support_bundle_out = gen.uses_net_support;
+    }
     codegen_cleanup(&gen);
     return result;
+}
+
+int freya_generate_cpp_output(FreyaArena *arena,
+                              FreyaProgram *program,
+                              const char *entry_path,
+                              FreyaDiagList *diags,
+                              FreyaCppOutput *out) {
+    out->source = NULL;
+    out->uses_support_bundle = 0;
+    out->source = generate_cpp_internal(
+        arena, program, entry_path, diags,
+        &out->uses_support_bundle);
+    return out->source != NULL;
+}
+
+char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *program,
+                         const char *entry_path,
+                         FreyaDiagList *diags) {
+    return generate_cpp_internal(arena, program, entry_path,
+                                 diags, NULL);
 }

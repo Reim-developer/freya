@@ -4,9 +4,10 @@
 // `freya build --target cpp`. Generated programs embed this
 // template only when a reachable primitive from std/crypto,
 // std/tcp, or std/https needs it; such programs link the
-// Freya C++ support library (libfreya_cpp_support) together
-// with mbedTLS, nghttp2, zlib, and brotli. The support
-// library is the same engine the VM runs, so results, error
+// bundled support archive written beside the generated file,
+// carrying the support engine together with mbedTLS,
+// nghttp2, zlib, brotli, and LibTomCrypt. The support
+// engine is the same one the VM runs, so results, error
 // messages, and redirect and proxy policy are identical.
 // TLS is mbedTLS, HTTP/2 is nghttp2, content encoding is
 // zlib and brotli, and hashes are mbedTLS: none of it is
@@ -16,7 +17,8 @@
 // The extern "C" declarations below mirror
 // include/freya/cpp_support.h field for field; generated
 // programs embed them so the single translation unit needs
-// no include path, only the link line.
+// no include path, only the sibling archive in the compile
+// command the generated header names.
 //
 // Copyright 2026 Scheherazade. Licensed under Apache-2.0; see
 // the NOTICE file shipped with Freya.

@@ -53,40 +53,54 @@ the platform C and C++ runtimes.
 
 A program that reaches the `std/crypto` hash functions,
 `std/tcp` sockets, or `std/https` requests additionally links
-the Freya C++ support library. The generated header says so
-explicitly and prints the link line; a program that reaches
-none of those primitives never mentions it. The support
-library is the same engine the VM runs - mbedTLS for TLS and
-hashes, nghttp2 for HTTP/2, zlib and brotli for content
-encoding, LibTomCrypt for the NTLMv2 proxy primitive - so
-results, error messages, and redirect and proxy policy are
-identical, and none of that code is hand-rolled.
+the bundled support archive. `freya build` writes that archive
+beside the generated file - `libfreya_cpp_support_bundle.a`,
+or `freya_cpp_support_bundle.lib` on Windows - exactly when
+the program reaches those primitives, and never otherwise.
+The generated header says so explicitly and prints the compile
+command; a program that reaches none of those primitives
+never mentions the archive and gets none. There is no
+distribution library path to locate: the archive travels with
+the generated file, so move the two together.
 
-The distribution archive ships the support library and its
-dependencies as one bundled archive,
-`lib/libfreya_cpp_support_bundle.a`, at the exact versions the
-support library was built against. Link that bundle; do not
+The archive is the same engine the VM runs - mbedTLS for TLS
+and hashes, nghttp2 for HTTP/2, zlib and brotli for content
+encoding, LibTomCrypt for the NTLMv2 proxy primitive - at the
+exact versions the support engine was built against, so
+results, error messages, and redirect and proxy policy are
+identical, and none of that code is hand-rolled. Do not
 substitute system copies of its dependencies, whose version
-differences change behavior across the boundary.
+differences change behavior across the boundary. Compiling is
+one command naming the generated file, the sibling archive,
+and platform libraries only:
 
 ```sh
-c++ -std=c++20 -O2 program.cpp -o program \
-    -L<freya>/lib -lfreya_cpp_support_bundle -pthread -ldl
+c++ -std=c++20 -O2 program.cpp \
+    libfreya_cpp_support_bundle.a -pthread -ldl -o program
 ```
 
-With MSVC, link `freya_cpp_support_bundle.lib` from the
-distribution `lib` directory plus the platform libraries
-`ws2_32.lib`, `crypt32.lib`, and `bcrypt.lib`. The bundle is
-built against the static C runtime, so compile with `/MT`:
+With MSVC, link the sibling `freya_cpp_support_bundle.lib`
+plus the platform libraries `ws2_32.lib`, `crypt32.lib`, and
+`bcrypt.lib`. The archive is built against the static C
+runtime, so compile with `/MT`:
 
 ```bat
 cl /std:c++20 /EHsc /O2 /MT program.cpp ^
-    /link /LIBPATH:<freya>\lib freya_cpp_support_bundle.lib ^
-    ws2_32.lib crypt32.lib bcrypt.lib
+    freya_cpp_support_bundle.lib ws2_32.lib crypt32.lib ^
+    bcrypt.lib
 ```
 
-With Bazel, depend on the support target and the same
-dependency set arrives transitively:
+The archive matches the platform and C runtime of the `freya`
+binary that wrote it, which is the platform the generated
+program is compiled for in this route. The output path must
+not be the archive path itself; `freya build` refuses that
+collision instead of letting the two writes destroy each
+other, and a failed archive write leaves no generated file
+claiming a sibling that is not there.
+
+With Bazel, either name the sibling archive as a link input
+or depend on the support target and the same dependency set
+arrives transitively:
 
 ```python
 cc_binary(
@@ -96,15 +110,23 @@ cc_binary(
 )
 ```
 
-With CMake, name the bundled archive explicitly:
+With CMake, name the sibling archive beside the generated
+file:
 
 ```cmake
 add_executable(program program.cpp)
 target_compile_features(program PRIVATE cxx_std_20)
 target_link_libraries(program PRIVATE
-    /path/to/freya/lib/libfreya_cpp_support_bundle.a
+    ${CMAKE_CURRENT_SOURCE_DIR}/libfreya_cpp_support_bundle.a
     pthread dl)
 ```
+
+A host generating through the embedding API gets the same
+archive explicitly: `freya_embed_generate_cpp_ex` reports
+whether the generated program reaches the support primitives,
+and `freya_embed_cpp_support_bundle_copy` returns the archive
+bytes to write beside the generated file under
+`freya_embed_cpp_support_bundle_filename()`.
 
 Certificate verification is always required for HTTPS; there
 is no insecure mode. The trust roots are, in order, an explicit
@@ -152,8 +174,8 @@ corpus and the differential test suite:
   the generated form described below;
 - `std/crypto` hashes and random bytes, `std/tcp` sockets, and
   `std/https` requests, synchronous and asynchronous, including
-  sessions, cookie jars, proxies, and mTLS, through the support
-  library described above.
+  sessions, cookie jars, proxies, and mTLS, through the bundled
+  support archive described above.
 
 ## Unsupported constructs
 
@@ -167,9 +189,7 @@ The remaining limits are the language and embedding limits,
 shared with the VM: the FFI signature restrictions and the
 32-callbacks-in-flight bound of
 [FFI and embedding](../guide/ffi-and-embedding.md), the host
-value-tree restrictions below, the support-library link
-requirement above for programs reaching `std/crypto`,
-`std/tcp`, or `std/https`, and the recursion and HTTPS
+value-tree restrictions below, and the recursion and HTTPS
 certificate-verification rules of the language itself. Cycle
 collection runs at allocation points in both backends, so the
 exact statement at which a cyclic generator or future runs its

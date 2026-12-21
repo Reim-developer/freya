@@ -73,6 +73,7 @@ void test_regression_065_cpp_host_tree_types(void);
 void test_regression_066_cpp_ffi_callbacks(void);
 void test_regression_067_generator_drop_defer(void);
 void test_regression_068_ffi_callback_string_return(void);
+void test_regression_069_cpp_codegen_self_contained_support(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -146,5 +147,6 @@ int main(void) {
     RUN_TEST(test_regression_066_cpp_ffi_callbacks);
     RUN_TEST(test_regression_067_generator_drop_defer);
     RUN_TEST(test_regression_068_ffi_callback_string_return);
+    RUN_TEST(test_regression_069_cpp_codegen_self_contained_support);
     return UNITY_END();
 }

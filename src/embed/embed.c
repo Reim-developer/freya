@@ -992,21 +992,23 @@ static FreyaEmbedStatus load_common(FreyaEmbedVm *vm,
     return FREYA_EMBED_OK;
 }
 
-FreyaEmbedStatus freya_embed_generate_cpp(FreyaEmbedVm *vm,
-                                          const char *name,
-                                          const char *source,
-                                          char **cpp_out) {
+FreyaEmbedStatus freya_embed_generate_cpp_ex(
+    FreyaEmbedVm *vm, const char *name, const char *source,
+    char **cpp_out, int *uses_support_bundle_out) {
     FreyaArena *arena;
     FreyaProgram program;
     FreyaDiagList diags;
     FreyaCheckOptions check_options;
-    char *generated;
+    FreyaCppOutput generated;
     int status;
     if (vm == NULL || name == NULL || source == NULL ||
         cpp_out == NULL) {
         return FREYA_EMBED_ERROR;
     }
     *cpp_out = NULL;
+    if (uses_support_bundle_out != NULL) {
+        *uses_support_bundle_out = 0;
+    }
     arena = freya_arena_new();
     freya_diag_init(&diags);
     status = freya_load_program_source(arena, name, source,
@@ -1028,17 +1030,44 @@ FreyaEmbedStatus freya_embed_generate_cpp(FreyaEmbedVm *vm,
         freya_arena_free(arena);
         return result;
     }
-    generated = freya_generate_cpp(arena, &program, name, &diags);
-    if (generated == NULL) {
+    if (!freya_generate_cpp_output(arena, &program, name,
+                                   &diags, &generated)) {
         FreyaEmbedStatus result = set_diag_error(
             vm, &diags, "C++ code generation failed");
         freya_arena_free(arena);
         return result;
     }
     freya_arena_free(arena);
-    *cpp_out = generated;
+    *cpp_out = generated.source;
+    if (uses_support_bundle_out != NULL) {
+        *uses_support_bundle_out =
+            generated.uses_support_bundle;
+    }
     vm->error[0] = '\0';
     return FREYA_EMBED_OK;
+}
+
+FreyaEmbedStatus freya_embed_generate_cpp(FreyaEmbedVm *vm,
+                                          const char *name,
+                                          const char *source,
+                                          char **cpp_out) {
+    return freya_embed_generate_cpp_ex(vm, name, source,
+                                       cpp_out, NULL);
+}
+
+const char *freya_embed_cpp_support_bundle_filename(void) {
+    return freya_cpp_support_bundle_filename();
+}
+
+size_t freya_embed_cpp_support_bundle_length(void) {
+    return freya_cpp_support_bundle_length();
+}
+
+FreyaEmbedStatus freya_embed_cpp_support_bundle_copy(
+    unsigned char *destination, size_t capacity) {
+    return freya_cpp_support_bundle_copy(destination, capacity)
+               ? FREYA_EMBED_OK
+               : FREYA_EMBED_ERROR;
 }
 
 FreyaEmbedStatus freya_embed_load_source(FreyaEmbedVm *vm,
