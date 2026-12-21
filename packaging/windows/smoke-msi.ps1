@@ -1,0 +1,322 @@
+<#
+.SYNOPSIS
+  Build (optionally) and smoke-test the Freya MSI in both
+  install scopes.
+
+.DESCRIPTION
+  With -DistRoot, builds the MSI from that distribution root
+  (bin\freya.exe, include\Freya.h, share\freya\std) with WiX
+  5.0.2 and the pinned WixToolset.UI.wixext 5.0.2 extension.
+  With -MsiPath, smoke-tests an already built MSI instead.
+
+  Cases, each installed silently, verified, uninstalled, and
+  verified clean (executable gone, PATH entry gone):
+    1. Per-user, custom INSTALLFOLDER, FREYA_ADDTOPATH=0.
+    2. Per-user, default folder (%LOCALAPPDATA%\Programs\Freya),
+       PATH on by default (user PATH).
+    3. All-users, custom INSTALLFOLDER, FREYA_ADDTOPATH=1
+       (system PATH).
+    4. All-users, default folder (%ProgramFiles%\Freya),
+       FREYA_ADDTOPATH=0.
+
+  Every case runs the installed freya --version and
+  freya run examples\hello.frey. Any failure throws, prints
+  the msiexec log tail, and exits nonzero. All-users cases
+  need an elevated shell (CI runners qualify); pass
+  -SkipMachine to run only the per-user cases.
+
+.EXAMPLE
+  pwsh packaging\windows\smoke-msi.ps1 -DistRoot C:\dist\freya-0.1.1 -Arch x64
+.EXAMPLE
+  pwsh packaging\windows\smoke-msi.ps1 -MsiPath .\freya-windows-x86_64.msi
+#>
+[CmdletBinding()]
+param(
+    [string]$DistRoot,
+    [string]$MsiPath,
+    [ValidateSet('x64', 'arm64')]
+    [string]$Arch = 'x64',
+    [string]$Version,
+    [string]$HelloPath,
+    [switch]$SkipMachine
+)
+
+$ErrorActionPreference = 'Stop'
+$script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$script:WorkDir = Join-Path ([IO.Path]::GetTempPath()) `
+    ("freya-msi-smoke-" + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $script:WorkDir | Out-Null
+$script:LogDir = Join-Path $script:WorkDir 'logs'
+New-Item -ItemType Directory -Path $script:LogDir | Out-Null
+
+function Assert-True {
+    param([bool]$Condition, [string]$Message)
+    if (-not $Condition) { throw "ASSERT FAILED: $Message" }
+    Write-Host "  ok: $Message"
+}
+
+function Get-NormalizedPath {
+    param([string]$Path)
+    return $Path.Trim().TrimEnd('\').ToLowerInvariant()
+}
+
+function Get-PathEntries {
+    param([ValidateSet('User', 'Machine')][string]$Scope)
+    if ($Scope -eq 'User') {
+        $key = 'HKCU:\Environment'
+    } else {
+        $key = 'HKLM:\SYSTEM\CurrentControlSet\Control\' +
+               'Session Manager\Environment'
+    }
+    $value = (Get-ItemProperty -Path $key -Name 'Path' `
+        -ErrorAction SilentlyContinue).Path
+    if (-not $value) { return @() }
+    return @($value -split ';' | Where-Object { $_.Trim() } |
+        ForEach-Object { Get-NormalizedPath $_ })
+}
+
+function Test-PathEntry {
+    param(
+        [ValidateSet('User', 'Machine')][string]$Scope,
+        [string]$Directory
+    )
+    $entries = Get-PathEntries -Scope $Scope
+    return $entries -contains (Get-NormalizedPath $Directory)
+}
+
+function Assert-PathEntry {
+    param(
+        [ValidateSet('User', 'Machine')][string]$Scope,
+        [string]$Directory,
+        [bool]$Expected,
+        [string]$Label
+    )
+    $actual = Test-PathEntry -Scope $Scope -Directory $Directory
+    Assert-True ($actual -eq $Expected) `
+        "$Label : $Scope PATH contains '$Directory' = $Expected (actual $actual)"
+}
+
+function Invoke-Msiexec {
+    param([string[]]$Arguments, [string]$LogName)
+    $log = Join-Path $script:LogDir $LogName
+    $quoted = foreach ($arg in $Arguments) {
+        if ($arg -match '[\s=]') { '"' + $arg + '"' } else { $arg }
+    }
+    $argLine = ($quoted -join ' ') + " /l*v `"$log`""
+    Write-Host "  msiexec $argLine"
+    $process = Start-Process msiexec.exe -ArgumentList $argLine `
+        -Wait -PassThru
+    # 3010 is success with a reboot requested; /norestart is
+    # always passed, so nothing reboots under the script.
+    if ($process.ExitCode -notin @(0, 3010)) {
+        if (Test-Path $log) {
+            Write-Host "--- tail of $log ---"
+            Get-Content $log -Tail 60 | Write-Host
+            Write-Host "--- end of log tail ---"
+        }
+        throw ("msiexec failed with exit code " +
+               "$($process.ExitCode) (log: $log)")
+    }
+    Write-Host "  msiexec exit code $($process.ExitCode)"
+}
+
+function Invoke-InstalledFreya {
+    param([string]$Directory)
+    $exe = Join-Path $Directory 'freya.exe'
+    Assert-True (Test-Path $exe) "installed executable exists: $exe"
+    $versionOut = & $exe --version 2>&1
+    Assert-True ($LASTEXITCODE -eq 0) `
+        "freya --version exit code 0 (output: $versionOut)"
+    if ($script:Version) {
+        Assert-True ("$versionOut" -match [regex]::Escape($script:Version)) `
+            "freya --version reports $($script:Version) (output: $versionOut)"
+    }
+    $helloOut = & $exe run $script:HelloPath 2>&1
+    Assert-True ($LASTEXITCODE -eq 0) `
+        "freya run hello exit code 0 (output: $helloOut)"
+    Assert-True ("$helloOut" -match 'hello, freya') `
+        "hello output is 'hello, freya' (output: $helloOut)"
+}
+
+function Invoke-SmokeCase {
+    param(
+        [string]$Name,
+        [string[]]$InstallProperties,
+        [string[]]$UninstallProperties,
+        [string]$ExpectedDirectory,
+        [ValidateSet('User', 'Machine', 'None')]
+        [string]$PathScope,
+        [bool]$PathExpected
+    )
+    Write-Host "Case: $Name"
+    $exe = Join-Path $ExpectedDirectory 'freya.exe'
+    Assert-True (-not (Test-Path $exe)) `
+        "no pre-existing executable at $exe"
+    Assert-PathEntry -Scope User -Directory $ExpectedDirectory `
+        -Expected $false -Label 'before install'
+    Assert-PathEntry -Scope Machine -Directory $ExpectedDirectory `
+        -Expected $false -Label 'before install'
+
+    $installed = $false
+    try {
+        Invoke-Msiexec -LogName "$Name-install.log" -Arguments `
+            (@('/i', $script:MsiPath, '/qn', '/norestart') +
+             $InstallProperties)
+        $installed = $true
+        Invoke-InstalledFreya -Directory $ExpectedDirectory
+        if ($PathScope -ne 'None') {
+            Assert-PathEntry -Scope $PathScope `
+                -Directory $ExpectedDirectory `
+                -Expected $PathExpected -Label 'after install'
+            $other = if ($PathScope -eq 'User') { 'Machine' } else { 'User' }
+            Assert-PathEntry -Scope $other `
+                -Directory $ExpectedDirectory `
+                -Expected $false -Label 'after install (other scope)'
+        }
+    } finally {
+        if ($installed) {
+            Invoke-Msiexec -LogName "$Name-uninstall.log" -Arguments `
+                (@('/x', $script:MsiPath, '/qn', '/norestart') +
+                 $UninstallProperties)
+        }
+    }
+    Assert-True (-not (Test-Path $exe)) `
+        "executable removed by uninstall: $exe"
+    Assert-PathEntry -Scope User -Directory $ExpectedDirectory `
+        -Expected $false -Label 'after uninstall'
+    Assert-PathEntry -Scope Machine -Directory $ExpectedDirectory `
+        -Expected $false -Label 'after uninstall'
+    Write-Host "Case passed: $Name"
+}
+
+function Build-Msi {
+    param([string]$DistRoot, [string]$OutPath)
+    foreach ($required in @('bin\freya.exe', 'include\Freya.h',
+                            'share\freya\std')) {
+        $path = Join-Path $DistRoot $required
+        if (-not (Test-Path $path)) {
+            throw "Distribution root is missing $required : $path"
+        }
+    }
+    $toolsDir = Join-Path $env:USERPROFILE '.dotnet\tools'
+    if ($env:PATH -notlike "*$toolsDir*") {
+        $env:PATH = "$env:PATH;$toolsDir"
+    }
+    if (-not (Get-Command wix -ErrorAction SilentlyContinue)) {
+        Write-Host 'Installing WiX 5.0.2 dotnet tool'
+        & dotnet tool install --global wix --version 5.0.2
+        if ($LASTEXITCODE -ne 0) {
+            throw "dotnet tool install wix failed ($LASTEXITCODE)"
+        }
+    }
+    $extensions = & wix extension list -g 2>&1 | Out-String
+    if ($extensions -notmatch 'WixToolset\.UI\.wixext\s+5\.0\.2') {
+        Write-Host 'Adding WixToolset.UI.wixext/5.0.2 extension'
+        & wix extension add -g 'WixToolset.UI.wixext/5.0.2'
+        if ($LASTEXITCODE -ne 0) {
+            throw "wix extension add failed ($LASTEXITCODE)"
+        }
+    }
+    # The license RTF path in freya.wxs is relative to the
+    # repository root, so build from there.
+    Push-Location $script:RepoRoot
+    try {
+        & wix build packaging\windows\freya.wxs -arch $Arch `
+            -ext WixToolset.UI.wixext `
+            -d "Version=$($script:Version)" `
+            -d "DistRoot=$DistRoot" `
+            -o $OutPath
+        if ($LASTEXITCODE -ne 0) {
+            throw "wix build failed ($LASTEXITCODE)"
+        }
+    } finally {
+        Pop-Location
+    }
+    if (-not (Test-Path $OutPath)) {
+        throw "MSI was not produced: $OutPath"
+    }
+    Write-Host "Built MSI: $OutPath"
+}
+
+try {
+    if (-not $HelloPath) {
+        $HelloPath = Join-Path $script:RepoRoot 'examples\hello.frey'
+    }
+    $script:HelloPath = (Resolve-Path $HelloPath).Path
+    if (-not $Version) {
+        $module = Get-Content (Join-Path $script:RepoRoot 'MODULE.bazel') -Raw
+        if ($module -match 'version\s*=\s*"([^"]+)"') {
+            $Version = $Matches[1]
+        }
+    }
+    $script:Version = $Version
+    Write-Host "Freya MSI smoke: version=$Version arch=$Arch"
+    Write-Host "Work directory: $($script:WorkDir)"
+
+    if ($MsiPath) {
+        $script:MsiPath = (Resolve-Path $MsiPath).Path
+    } elseif ($DistRoot) {
+        $script:MsiPath = Join-Path $script:WorkDir "freya-$Arch.msi"
+        Build-Msi -DistRoot (Resolve-Path $DistRoot).Path `
+            -OutPath $script:MsiPath
+    } else {
+        throw 'Pass -DistRoot to build the MSI or -MsiPath to test one.'
+    }
+    Write-Host "MSI under test: $($script:MsiPath)"
+
+    $userDefault = Join-Path $env:LOCALAPPDATA 'Programs\Freya'
+    $machineDefault = Join-Path $env:ProgramFiles 'Freya'
+    foreach ($dir in @($userDefault, $machineDefault)) {
+        if (Test-Path (Join-Path $dir 'freya.exe')) {
+            throw ("An existing Freya install was found at $dir; " +
+                   'uninstall it before running the smoke test.')
+        }
+    }
+
+    $userCustom = Join-Path $script:WorkDir 'user-custom'
+    Invoke-SmokeCase -Name 'per-user-custom-path-off' `
+        -InstallProperties @('MSIINSTALLPERUSER=1', 'ALLUSERS=2',
+            "INSTALLFOLDER=$userCustom", 'FREYA_ADDTOPATH=0') `
+        -UninstallProperties @('MSIINSTALLPERUSER=1', 'ALLUSERS=2') `
+        -ExpectedDirectory $userCustom `
+        -PathScope User -PathExpected $false
+
+    Invoke-SmokeCase -Name 'per-user-default-path-on' `
+        -InstallProperties @() `
+        -UninstallProperties @('MSIINSTALLPERUSER=1', 'ALLUSERS=2') `
+        -ExpectedDirectory $userDefault `
+        -PathScope User -PathExpected $true
+
+    if ($SkipMachine) {
+        Write-Host 'Skipping all-users cases (-SkipMachine).'
+    } else {
+        $principal = New-Object Security.Principal.WindowsPrincipal(
+            [Security.Principal.WindowsIdentity]::GetCurrent())
+        if (-not $principal.IsInRole(
+                [Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw ('All-users cases need an elevated shell; ' +
+                   're-run elevated or pass -SkipMachine.')
+        }
+        $machineCustom = Join-Path $script:WorkDir 'machine-custom'
+        Invoke-SmokeCase -Name 'all-users-custom-path-on' `
+            -InstallProperties @('ALLUSERS=1',
+                "INSTALLFOLDER=$machineCustom", 'FREYA_ADDTOPATH=1') `
+            -UninstallProperties @('ALLUSERS=1') `
+            -ExpectedDirectory $machineCustom `
+            -PathScope Machine -PathExpected $true
+
+        Invoke-SmokeCase -Name 'all-users-default-path-off' `
+            -InstallProperties @('ALLUSERS=1', 'FREYA_ADDTOPATH=0') `
+            -UninstallProperties @('ALLUSERS=1') `
+            -ExpectedDirectory $machineDefault `
+            -PathScope Machine -PathExpected $false
+    }
+
+    Write-Host 'MSI smoke test passed (both scopes).'
+    Write-Host "Logs: $($script:LogDir)"
+    exit 0
+} catch {
+    Write-Host "MSI smoke test FAILED: $($_.Exception.Message)"
+    Write-Host "Logs: $($script:LogDir)"
+    exit 1
+}
