@@ -9,19 +9,22 @@ static void walk_stmt(Codegen *gen, FreyaStmt *stmt);
 static void walk_block(Codegen *gen, FreyaVec *body);
 void cpp_mark_function(Codegen *gen, int index);
 
-static const char *unsupported_std_name(FreyaStdFn id) {
+/* Primitives whose generated code calls the support library
+   (libfreya_cpp_support): crypto hashes, TCP sockets, and
+   HTTP/HTTPS requests. Reaching one embeds the net runtime
+   template and adds the explicit link line to the generated
+   header; crypto.random_bytes stays in the embedded runtime
+   and needs no link. */
+static int std_needs_net_support(FreyaStdFn id) {
     switch (id) {
     case FREYA_STD_CRYPTO_SHA256:
-        return "crypto.sha256";
     case FREYA_STD_CRYPTO_HMAC_SHA256:
-        return "crypto.hmac_sha256";
     case FREYA_STD_TCP_CONNECT:
     case FREYA_STD_TCP_LISTEN:
     case FREYA_STD_TCP_ACCEPT:
     case FREYA_STD_TCP_READ:
     case FREYA_STD_TCP_WRITE:
     case FREYA_STD_TCP_CLOSE:
-        return "std/tcp sockets";
     case FREYA_STD_HTTP_GET:
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_HTTPS_GET_CA:
@@ -31,9 +34,9 @@ static const char *unsupported_std_name(FreyaStdFn id) {
     case FREYA_STD_ASYNC_HTTP_REQUEST:
     case FREYA_STD_HTTP_REQUEST_FULL:
     case FREYA_STD_ASYNC_HTTP_REQUEST_FULL:
-        return "std/https HTTP requests";
+        return 1;
     default:
-        return NULL;
+        return 0;
     }
 }
 
@@ -131,14 +134,8 @@ static void walk_expr(Codegen *gen, FreyaExpr *expr) {
                   expr->text != NULL ? expr->text : "?");
         break;
     case FREYA_EXPR_CALL: {
-        const char *unsupported = unsupported_std_name(expr->std_id);
-        if (unsupported != NULL) {
-            cpp_error(gen, expr->span,
-                      "C++ code generation does not support %s: "
-                      "generated programs are a single C++20 file "
-                      "and link no TLS, HTTP or cryptography "
-                      "library, and that code is never hand-rolled",
-                      unsupported);
+        if (std_needs_net_support(expr->std_id)) {
+            gen->uses_net_support = 1;
         }
         if (expr->std_id == FREYA_STD_REFLECT_TYPE_NAMES ||
             expr->std_id == FREYA_STD_REFLECT_TYPE_INFO) {

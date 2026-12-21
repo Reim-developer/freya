@@ -38,6 +38,7 @@ FreyaJitInterface table the embedder supplies, so freya_vm does
 not link freya_jit.
 """
 
+load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
@@ -339,10 +340,13 @@ py_binary(
 # runtime/cpp/ are the source of truth and ship in the archive.
 CPP_RUNTIME_TEMPLATES = [
     "runtime/cpp/freya_cpp_core.hpp",
+    "runtime/cpp/freya_cpp_cycle.hpp",
     "runtime/cpp/freya_cpp_collections.hpp",
+    "runtime/cpp/freya_cpp_function.hpp",
     "runtime/cpp/freya_cpp_iter_json.hpp",
     "runtime/cpp/freya_cpp_std_ffi.hpp",
     "runtime/cpp/freya_cpp_async.hpp",
+    "runtime/cpp/freya_cpp_net.hpp",
 ]
 
 genrule(
@@ -373,6 +377,7 @@ cc_library(
         "src/codegen/cpp_reflect.c",
         "src/codegen/cpp_std.c",
         "src/codegen/cpp_stmt.c",
+        "src/codegen/cpp_trace.c",
         "src/codegen/cpp_types.c",
         "src/compiler/compiler.c",
         "src/compiler/compiler_expr.c",
@@ -476,6 +481,19 @@ cc_library(
         "@nghttp2//:nghttp2",
         "@zlib//:zlib",
     ],
+)
+
+# One archive carrying the support library and its ecosystem
+# dependencies at the exact versions it was built against, for
+# manual and CMake links of generated programs: mixing a system
+# mbedTLS of another version silently changes enum values
+# across the boundary, so the distribution ships this bundle
+# and generated code links only it. Bazel users depend on
+# //:freya_cpp_support and get the same set transitively.
+cc_static_library(
+    name = "freya_cpp_support_bundle",
+    visibility = ["//visibility:public"],
+    deps = [":freya_cpp_support"],
 )
 
 cc_library(
@@ -708,9 +726,11 @@ pkg_files(
     prefix = "bin",
 )
 
+# The bundled support archive ships beside the libraries in
+# lib/; see freya_cpp_support_bundle above.
 pkg_files(
     name = "dist_lib",
-    srcs = DIST_LIBRARIES,
+    srcs = DIST_LIBRARIES + [":freya_cpp_support_bundle"],
     prefix = "lib",
 )
 
@@ -988,10 +1008,12 @@ py_test(
     args = [
         "$(rootpath :freya)",
         "examples",
+        "$(rootpath :freya_cpp_support_bundle)",
     ],
     data = [
         ":example_files",
         ":freya",
+        ":freya_cpp_support_bundle",
     ],
     env_inherit = [
         "CC",

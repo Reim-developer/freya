@@ -26,10 +26,11 @@ char *cpp_gen_closure(Codegen *gen, FreyaExpr *expr,
                       capture->name);
             cpp_buf_puts(&captures, "0");
         } else if (capture->mutable) {
+            /* The cell itself: shared with the enclosing
+               scope, traced as one edge. */
             cpp_buf_printf(&captures, "%s", local->cpp);
         } else if (local->cell) {
-            cpp_buf_printf(&captures, "capture_%zu = *%s", i,
-                           local->cpp);
+            cpp_buf_printf(&captures, "*%s", local->cpp);
         } else {
             cpp_buf_printf(&captures, "%s", local->cpp);
         }
@@ -57,20 +58,43 @@ char *cpp_gen_closure(Codegen *gen, FreyaExpr *expr,
         if (function->params.count + i > 0) {
             cpp_buf_puts(&call_args, ", ");
         }
-        if (local != NULL && !capture->mutable && local->cell) {
-            cpp_buf_printf(&call_args, "capture_%zu", i);
-        } else if (local != NULL) {
-            cpp_buf_puts(&call_args, local->cpp);
-        } else {
-            cpp_buf_puts(&call_args, "0");
-        }
+        (void)capture;
+        (void)local;
+        cpp_buf_printf(&call_args, "std::get<%zu>(caps)", i);
     }
-    result = cpp_format(
-        gen, "%s{[%s](%s) -> %s { %sfn_%d(%s); }}",
-        cpp_type(gen, fn_type), captures.data, params.data,
-        cpp_type(gen, fn_type->return_type),
-        fn_type->return_type->kind == FREYA_TYPE_VOID ? "" : "return ",
-        function_index, call_args.data);
+    {
+        /* The signature inside frt::Function<...>: return type
+           plus parameter types, variadic as an array. */
+        CppBuf signature;
+        cpp_buf_init(&signature);
+        cpp_buf_printf(&signature, "%s(",
+                       cpp_type(gen, fn_type->return_type));
+        for (i = 0; i < function->params.count; i++) {
+            FreyaParam *param =
+                (FreyaParam *)freya_vec_get(&function->params, i);
+            if (i > 0) cpp_buf_puts(&signature, ", ");
+            if (param->is_variadic) {
+                cpp_buf_printf(&signature, "frt::Array<%s>",
+                               cpp_type(gen, param->type));
+            } else {
+                cpp_buf_puts(&signature,
+                             cpp_type(gen, param->type));
+            }
+        }
+        cpp_buf_puts(&signature, ")");
+        result = cpp_format(
+            gen,
+            "frt::make_closure<%s>(std::tuple{%s}, "
+            "[](auto& caps%s%s) -> %s { (void)caps; %sfn_%d(%s); })",
+            signature.data, captures.data,
+            params.length > 0 ? ", " : "", params.data,
+            cpp_type(gen, fn_type->return_type),
+            fn_type->return_type->kind == FREYA_TYPE_VOID
+                ? ""
+                : "return ",
+            function_index, call_args.data);
+        cpp_buf_free(&signature);
+    }
     cpp_buf_free(&captures);
     cpp_buf_free(&params);
     cpp_buf_free(&call_args);
@@ -103,12 +127,36 @@ char *cpp_gen_function_ref(Codegen *gen, FreyaExpr *expr,
         }
         cpp_buf_printf(&call_args, "p%zu", i);
     }
-    result = cpp_format(
-        gen, "%s{[](%s) -> %s { %sfn_%d(%s); }}",
-        cpp_type(gen, fn_type), params.data,
-        cpp_type(gen, fn_type->return_type),
-        fn_type->return_type->kind == FREYA_TYPE_VOID ? "" : "return ",
-        function_index, call_args.data);
+    {
+        CppBuf signature;
+        cpp_buf_init(&signature);
+        cpp_buf_printf(&signature, "%s(",
+                       cpp_type(gen, fn_type->return_type));
+        for (i = 0; i < function->params.count; i++) {
+            FreyaParam *param =
+                (FreyaParam *)freya_vec_get(&function->params, i);
+            if (i > 0) cpp_buf_puts(&signature, ", ");
+            if (param->is_variadic) {
+                cpp_buf_printf(&signature, "frt::Array<%s>",
+                               cpp_type(gen, param->type));
+            } else {
+                cpp_buf_puts(&signature,
+                             cpp_type(gen, param->type));
+            }
+        }
+        cpp_buf_puts(&signature, ")");
+        result = cpp_format(
+            gen,
+            "frt::make_closure<%s>(std::tuple{}, "
+            "[](auto& caps%s%s) -> %s { (void)caps; %sfn_%d(%s); })",
+            signature.data, params.length > 0 ? ", " : "",
+            params.data, cpp_type(gen, fn_type->return_type),
+            fn_type->return_type->kind == FREYA_TYPE_VOID
+                ? ""
+                : "return ",
+            function_index, call_args.data);
+        cpp_buf_free(&signature);
+    }
     cpp_buf_free(&params);
     cpp_buf_free(&call_args);
     return result;
@@ -134,7 +182,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaExpr *expr) {
         cpp_block_begin(gen, "{");
         cpp_line(gen, "struct AuxPair { const void* vt; "
                       "const void* aux; };");
-        cpp_line(gen, "auto pair = std::make_shared<AuxPair>("
+        cpp_line(gen, "auto pair = frt::make_shared_node<AuxPair>("
                       "AuxPair{%s.vt, %s.aux});",
                  value, value);
         cpp_line(gen, "%s.aux = pair.get();", temp);
@@ -202,7 +250,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaExpr *expr) {
         cpp_line(gen, "out.concrete_name = "
                       "copied_source.concrete_name;");
         cpp_block_begin(gen, "{");
-        cpp_line(gen, "auto new_pair = std::make_shared<AuxPair>("
+        cpp_line(gen, "auto new_pair = frt::make_shared_node<AuxPair>("
                       "AuxPair{source, copied_source.aux});");
         cpp_line(gen, "out.aux = new_pair.get();");
         cpp_line(gen, "out.aux_owner = new_pair;");
@@ -241,7 +289,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaExpr *expr) {
             option_name = cpp_format(gen, "Option<%s>", mangled);
         }
         option_type.struct_name = option_name;
-        cpp_line(gen, "%s.obj = std::make_shared<frt::Iter<%s>>(%s);",
+        cpp_line(gen, "%s.obj = frt::make_shared_node<frt::Iter<%s>>(%s);",
                  temp, cpp_type(gen, elem), iterable);
         cpp_line(gen, "%s.concrete_name = \"Iterator\";", temp);
         cpp_block_begin(gen, "static const dyn_%d::VTable vt_%s = {",
@@ -291,7 +339,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaExpr *expr) {
                 : "value";
         cpp_demand_deepcopy(gen, concrete);
         cpp_demand_tojson(gen, concrete);
-        cpp_line(gen, "%s.obj = std::make_shared<%s>(%s);", temp,
+        cpp_line(gen, "%s.obj = frt::make_shared_node<%s>(%s);", temp,
                  concrete_cpp, value);
         cpp_line(gen, "%s.concrete_name = %s;", temp,
                  cpp_escape_string(gen, concrete_name,
@@ -351,12 +399,12 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaExpr *expr) {
             cpp_line(gen, "out.obj = found;");
             cpp_line(gen, "return out;");
             cpp_block_end(gen);
-            cpp_line(gen, "auto copied = std::make_shared<%s>("
+            cpp_line(gen, "auto copied = frt::make_shared_node<%s>("
                           "copy_%d(*static_cast<const %s*>("
                           "value.obj.get()), ctx, span));",
                      concrete_cpp, copy_index, concrete_cpp);
             cpp_line(gen, "ctx.remember(value.obj, "
-                          "std::static_pointer_cast<void>(copied));");
+                          "frt::static_pointer_cast<void>(copied));");
             cpp_line(gen, "out.obj = copied;");
             cpp_line(gen, "return out;");
             cpp_block_end_with(gen, "},");

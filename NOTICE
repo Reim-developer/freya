@@ -7,3 +7,15 @@ https://github.com/Reim-developer/freya
 This product includes LibTomCrypt, for the MD4 primitive
 used by NTLMv2 proxy authentication.
 https://github.com/libtom/libtomcrypt
+
+This product includes Mbed TLS, for TLS and cryptography.
+https://github.com/Mbed-TLS/mbedtls
+
+This product includes nghttp2, for HTTP/2 framing and HPACK.
+https://github.com/nghttp2/nghttp2
+
+This product includes zlib, for HTTP content encoding.
+https://zlib.net/
+
+This product includes Brotli, for HTTP content encoding.
+https://github.com/google/brotli

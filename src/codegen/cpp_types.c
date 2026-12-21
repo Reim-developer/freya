@@ -358,7 +358,7 @@ char *cpp_type(Codegen *gen, FreyaType *type) {
         return cpp_format(gen, "frt::JoinHandle<%s>",
                           cpp_type(gen, type->elem));
     case FREYA_TYPE_CELL:
-        return cpp_format(gen, "std::shared_ptr<%s>",
+        return cpp_format(gen, "frt::Shared<%s>",
                           cpp_type(gen, type->elem));
     case FREYA_TYPE_CALLBACK:
         cpp_type_list_add(gen, &gen->callback_types, type->elem);
@@ -404,7 +404,7 @@ char *cpp_type(Codegen *gen, FreyaType *type) {
         return result;
     case FREYA_TYPE_FUNCTION:
         cpp_buf_init(&buf);
-        cpp_buf_printf(&buf, "std::function<%s(",
+        cpp_buf_printf(&buf, "frt::Function<%s(",
                        cpp_type(gen, type->return_type));
         for (i = 0; i < type->params.count; i++) {
             if (i > 0) cpp_buf_puts(&buf, ", ");

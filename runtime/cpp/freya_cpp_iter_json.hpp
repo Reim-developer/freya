@@ -11,7 +11,7 @@
 
 #pragma once
 
-#include "freya_cpp_collections.hpp"
+#include "freya_cpp_function.hpp"
 
 namespace frt {
 
@@ -27,28 +27,46 @@ template <typename T>
 struct IterBase {
     virtual ~IterBase() = default;
     virtual std::optional<T> next(Span span) = 0;
+    // Traces the shared references the cursor holds (source
+    // iterator, adapter closure, backing array) for the cycle
+    // collector.
+    virtual void trace_cycle(CycleVisitor&) {}
 };
 
 template <typename T>
 struct Iter {
-    std::shared_ptr<IterBase<T>> impl;
+    Shared<IterBase<T>> impl;
     using promise_type = GeneratorPromise<T>;
     Iter() = default;
-    explicit Iter(std::shared_ptr<IterBase<T>> base)
+    explicit Iter(Shared<IterBase<T>> base)
         : impl(std::move(base)) {}
     std::optional<T> next(Span span = Span{}) const {
         return impl->next(span);
     }
 };
 
-template <typename T, typename F>
-Iter<T> make_iter(F fn) {
+// Adapter over explicit state: the state is traced for the
+// cycle collector, and the captureless callable receives it by
+// reference, so no shared reference hides in a lambda capture.
+template <typename T, typename State, typename F>
+Iter<T> make_iter(State state, F fn) {
     struct Impl : IterBase<T> {
+        State state;
         F fn;
-        explicit Impl(F f) : fn(std::move(f)) {}
-        std::optional<T> next(Span) override { return fn(); }
+        Impl(State s, F f)
+            : state(std::move(s)), fn(std::move(f)) {}
+        std::optional<T> next(Span) override { return fn(state); }
+        void trace_cycle(CycleVisitor& visitor) override {
+            trace_value(state, visitor);
+        }
     };
-    return Iter<T>(std::make_shared<Impl>(std::move(fn)));
+    return Iter<T>(
+        make_shared_node<Impl>(std::move(state), std::move(fn)));
+}
+
+template <typename T>
+void trace_value(const Iter<T>& iter, CycleVisitor& visitor) {
+    visitor.visit(iter.impl);
 }
 
 template <typename T>
@@ -59,6 +77,9 @@ Iter<T> array_iter(Array<T> array) {
         int64_t length;
         explicit Impl(Array<T> a)
             : array(std::move(a)), length(array.size()) {}
+        void trace_cycle(CycleVisitor& visitor) override {
+            trace_value(array, visitor);
+        }
         std::optional<T> next(Span span) override {
             (void)span;
             if (index >= length) return std::nullopt;
@@ -68,7 +89,7 @@ Iter<T> array_iter(Array<T> array) {
             return (*array.items)[static_cast<size_t>(index++)];
         }
     };
-    return Iter<T>(std::make_shared<Impl>(std::move(array)));
+    return Iter<T>(make_shared_node<Impl>(std::move(array)));
 }
 
 inline Iter<char32_t> string_iter(std::string text) {
@@ -85,7 +106,7 @@ inline Iter<char32_t> string_iter(std::string text) {
             return cp;
         }
     };
-    return Iter<char32_t>(std::make_shared<Impl>(std::move(text)));
+    return Iter<char32_t>(make_shared_node<Impl>(std::move(text)));
 }
 
 inline Iter<int64_t> range_iter(Range range) {
@@ -114,7 +135,7 @@ inline Iter<int64_t> range_iter(Range range) {
             return value;
         }
     };
-    return Iter<int64_t>(std::make_shared<Impl>(range));
+    return Iter<int64_t>(make_shared_node<Impl>(range));
 }
 
 template <typename K, typename V, typename Hash, typename Eq>
@@ -134,6 +155,10 @@ Iter<U> iter_map(Iter<T> source, F fn) {
         Iter<T> source;
         F fn;
         Impl(Iter<T> s, F f) : source(std::move(s)), fn(std::move(f)) {}
+        void trace_cycle(CycleVisitor& visitor) override {
+            trace_value(source, visitor);
+            trace_value(fn, visitor);
+        }
         std::optional<U> next(Span span) override {
             std::optional<T> value = source.next(span);
             if (!value.has_value()) return std::nullopt;
@@ -141,7 +166,7 @@ Iter<U> iter_map(Iter<T> source, F fn) {
         }
     };
     return Iter<U>(
-        std::make_shared<Impl>(std::move(source), std::move(fn)));
+        make_shared_node<Impl>(std::move(source), std::move(fn)));
 }
 
 template <typename T, typename F>
@@ -150,6 +175,10 @@ Iter<T> iter_filter(Iter<T> source, F fn) {
         Iter<T> source;
         F fn;
         Impl(Iter<T> s, F f) : source(std::move(s)), fn(std::move(f)) {}
+        void trace_cycle(CycleVisitor& visitor) override {
+            trace_value(source, visitor);
+            trace_value(fn, visitor);
+        }
         std::optional<T> next(Span span) override {
             for (;;) {
                 std::optional<T> value = source.next(span);
@@ -159,7 +188,7 @@ Iter<T> iter_filter(Iter<T> source, F fn) {
         }
     };
     return Iter<T>(
-        std::make_shared<Impl>(std::move(source), std::move(fn)));
+        make_shared_node<Impl>(std::move(source), std::move(fn)));
 }
 
 template <typename T>
@@ -169,6 +198,9 @@ Iter<T> iter_take(Iter<T> source, int64_t count) {
         int64_t remaining;
         Impl(Iter<T> s, int64_t n)
             : source(std::move(s)), remaining(n) {}
+        void trace_cycle(CycleVisitor& visitor) override {
+            trace_value(source, visitor);
+        }
         std::optional<T> next(Span span) override {
             if (remaining <= 0) return std::nullopt;
             remaining--;
@@ -176,7 +208,7 @@ Iter<T> iter_take(Iter<T> source, int64_t count) {
         }
     };
     return Iter<T>(
-        std::make_shared<Impl>(std::move(source), count));
+        make_shared_node<Impl>(std::move(source), count));
 }
 
 template <typename T>
@@ -186,6 +218,9 @@ Iter<T> iter_skip(Iter<T> source, int64_t count) {
         int64_t remaining;
         Impl(Iter<T> s, int64_t n)
             : source(std::move(s)), remaining(n) {}
+        void trace_cycle(CycleVisitor& visitor) override {
+            trace_value(source, visitor);
+        }
         std::optional<T> next(Span span) override {
             while (remaining > 0) {
                 remaining--;
@@ -197,7 +232,7 @@ Iter<T> iter_skip(Iter<T> source, int64_t count) {
         }
     };
     return Iter<T>(
-        std::make_shared<Impl>(std::move(source), count));
+        make_shared_node<Impl>(std::move(source), count));
 }
 
 template <typename Pair, typename T>
@@ -206,6 +241,9 @@ Iter<Pair> iter_enumerate(Iter<T> source) {
         Iter<T> source;
         int64_t index = 0;
         explicit Impl(Iter<T> s) : source(std::move(s)) {}
+        void trace_cycle(CycleVisitor& visitor) override {
+            trace_value(source, visitor);
+        }
         std::optional<Pair> next(Span span) override {
             std::optional<T> value = source.next(span);
             if (!value.has_value()) return std::nullopt;
@@ -216,7 +254,7 @@ Iter<Pair> iter_enumerate(Iter<T> source) {
         }
     };
     return Iter<Pair>(
-        std::make_shared<Impl>(std::move(source)));
+        make_shared_node<Impl>(std::move(source)));
 }
 
 template <typename Pair, typename A, typename B>
@@ -226,6 +264,10 @@ Iter<Pair> iter_zip(Iter<A> left, Iter<B> right) {
         Iter<B> right;
         Impl(Iter<A> a, Iter<B> b)
             : left(std::move(a)), right(std::move(b)) {}
+        void trace_cycle(CycleVisitor& visitor) override {
+            trace_value(left, visitor);
+            trace_value(right, visitor);
+        }
         std::optional<Pair> next(Span span) override {
             std::optional<A> a = left.next(span);
             if (!a.has_value()) return std::nullopt;
@@ -237,7 +279,7 @@ Iter<Pair> iter_zip(Iter<A> left, Iter<B> right) {
             return pair;
         }
     };
-    return Iter<Pair>(std::make_shared<Impl>(std::move(left),
+    return Iter<Pair>(make_shared_node<Impl>(std::move(left),
                                              std::move(right)));
 }
 
@@ -323,18 +365,18 @@ Acc iter_fold(Iter<T> source, Acc initial, F fn, Span span) {
 // through the memo; generated copy functions register each shared
 // allocation before copying its contents, so cycles copy too.
 struct DeepCopy {
-    std::unordered_map<const void*, std::shared_ptr<void>> memo;
+    std::unordered_map<const void*, Shared<void>> memo;
     template <typename T>
-    std::shared_ptr<T> lookup(const std::shared_ptr<T>& source) {
+    Shared<T> lookup(const Shared<T>& source) {
         auto found = memo.find(source.get());
         if (found == memo.end()) return nullptr;
-        return std::static_pointer_cast<T>(found->second);
+        return static_pointer_cast<T>(found->second);
     }
     template <typename T>
-    void remember(const std::shared_ptr<T>& source,
-                  const std::shared_ptr<T>& copy) {
+    void remember(const Shared<T>& source,
+                  const Shared<T>& copy) {
         memo.emplace(source.get(),
-                     std::static_pointer_cast<void>(copy));
+                     static_pointer_cast<void>(copy));
     }
 };
 

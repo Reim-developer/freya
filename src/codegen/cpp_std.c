@@ -2,6 +2,23 @@
 
 /* Standard library primitive lowering, dispatched by std function id. */
 
+/* Converts an frt::HttpOutcome temporary to the full-result
+   Result<(int, string[], string, string[], string), string>. */
+static char *cpp_result_from_http_outcome(Codegen *gen,
+                                          FreyaType *result_type,
+                                          const char *temp) {
+    return cpp_format(
+        gen, "(%s.ok ? %s : %s)", temp,
+        cpp_enum_make(
+            gen, result_type, 0,
+            cpp_format(gen,
+                       "std::tuple{%s.status, %s.headers, "
+                       "%s.body, %s.cookies, %s.version}",
+                       temp, temp, temp, temp, temp)),
+        cpp_enum_make(gen, result_type, 1,
+                      cpp_format(gen, "%s.error", temp)));
+}
+
 char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
     char *span = cpp_span(gen, expr->span);
     char *args;
@@ -237,7 +254,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
                 if (capture->mutable) {
                     cpp_buf_printf(
                         &captures,
-                        "capture_%zu = std::make_shared<%s>("
+                        "capture_%zu = frt::make_shared_node<%s>("
                         "copy_%d(*%s, %s, %s))",
                         i, cpp_type(gen, capture->type), copy_index,
                         local->cpp, ctx, span);
@@ -391,6 +408,97 @@ char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         return cpp_format(gen, "frt::random_bytes_hex(%s, %s)",
                           args, span);
+    case FREYA_STD_CRYPTO_SHA256:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::crypto_sha256(%s)", args);
+    case FREYA_STD_CRYPTO_HMAC_SHA256:
+        args = cpp_gen_args(gen, &expr->args, 0, 2);
+        return cpp_format(gen, "frt::crypto_hmac_sha256(%s, %s)",
+                          args, span);
+    case FREYA_STD_TCP_CONNECT:
+    case FREYA_STD_TCP_LISTEN:
+    case FREYA_STD_TCP_ACCEPT:
+    case FREYA_STD_TCP_READ:
+    case FREYA_STD_TCP_WRITE: {
+        const char *fn =
+            expr->std_id == FREYA_STD_TCP_CONNECT
+                ? "frt::tcp_connect"
+            : expr->std_id == FREYA_STD_TCP_LISTEN
+                ? "frt::tcp_listen"
+            : expr->std_id == FREYA_STD_TCP_ACCEPT
+                ? "frt::tcp_accept"
+            : expr->std_id == FREYA_STD_TCP_READ ? "frt::tcp_read"
+                                                 : "frt::tcp_write";
+        args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
+        temp = cpp_temp(gen, "tcp_outcome");
+        cpp_line(gen, "auto %s = %s(%s);", temp, fn, args);
+        return cpp_result_from_io(gen, expr->type, temp);
+    }
+    case FREYA_STD_TCP_CLOSE:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::tcp_close(%s)", args);
+    case FREYA_STD_HTTP_GET:
+    case FREYA_STD_HTTPS_GET:
+    case FREYA_STD_HTTPS_GET_CA: {
+        const char *fn =
+            expr->std_id == FREYA_STD_HTTP_GET ? "frt::http_get"
+            : expr->std_id == FREYA_STD_HTTPS_GET
+                ? "frt::https_get"
+                : "frt::https_get_ca";
+        args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
+        temp = cpp_temp(gen, "http_outcome");
+        cpp_line(gen, "auto %s = %s(%s);", temp, fn, args);
+        return cpp_result_from_io(gen, expr->type, temp);
+    }
+    case FREYA_STD_HTTP_REQUEST:
+    case FREYA_STD_HTTP_REQUEST_FULL: {
+        int full = expr->std_id == FREYA_STD_HTTP_REQUEST_FULL;
+        args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
+        temp = cpp_temp(gen, "http_outcome");
+        cpp_line(gen, "auto %s = %s(%s);", temp,
+                 full ? "frt::http_request_full"
+                      : "frt::http_request",
+                 args);
+        return full ? cpp_result_from_http_outcome(gen, expr->type,
+                                                    temp)
+                    : cpp_result_from_io(gen, expr->type, temp);
+    }
+    case FREYA_STD_ASYNC_HTTPS_GET:
+    case FREYA_STD_ASYNC_HTTPS_GET_CA: {
+        const char *fn =
+            expr->std_id == FREYA_STD_ASYNC_HTTPS_GET
+                ? "frt::async_https_get"
+                : "frt::async_https_get_ca";
+        args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
+        temp = cpp_temp(gen, "async_http");
+        cpp_line(gen, "auto %s = %s(%s);", temp, fn, args);
+        return cpp_format(
+            gen,
+            "frt::map_future(%s, [](auto io) { return %s; }, %s)",
+            temp, cpp_result_from_io(gen, expr->type->elem, "io"),
+            span);
+    }
+    case FREYA_STD_ASYNC_HTTP_REQUEST:
+    case FREYA_STD_ASYNC_HTTP_REQUEST_FULL: {
+        int full =
+            expr->std_id == FREYA_STD_ASYNC_HTTP_REQUEST_FULL;
+        args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
+        temp = cpp_temp(gen, "async_http");
+        cpp_line(gen, "auto %s = %s(%s);", temp,
+                 full ? "frt::async_http_request_full"
+                      : "frt::async_http_request",
+                 args);
+        return cpp_format(
+            gen,
+            "frt::map_future(%s, [](auto outcome) { return %s; }, "
+            "%s)",
+            temp,
+            full ? cpp_result_from_http_outcome(
+                       gen, expr->type->elem, "outcome")
+                 : cpp_result_from_io(gen, expr->type->elem,
+                                      "outcome"),
+            span);
+    }
     default:
         cpp_error(gen, expr->span,
                   "C++ code generation does not support this "

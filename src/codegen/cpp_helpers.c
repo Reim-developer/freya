@@ -617,7 +617,7 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
             cpp_block_begin(gen, "if (auto found = ctx.lookup(value)) {");
             cpp_line(gen, "return found;");
             cpp_block_end(gen);
-            cpp_line(gen, "auto out = std::make_shared<%s>();",
+            cpp_line(gen, "auto out = frt::make_shared_node<%s>();",
                      cpp_type(gen, type->elem));
             cpp_line(gen, "ctx.remember(value, out);");
             cpp_line(gen, "*out = %s;",
