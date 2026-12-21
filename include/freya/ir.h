@@ -1,0 +1,433 @@
+#ifndef FREYA_IR_H
+#define FREYA_IR_H
+
+#include "freya/core.h"
+#include "freya/ast.h"
+
+/* Typed intermediate representation: the single lowering target
+   between the checked, monomorphized AST and every backend.
+   The bytecode compiler (and through it the JIT) consumes IR;
+   no backend reads the checked AST directly.
+
+   IR is a resolved tree, not a second syntax. Every node
+   carries the type the checker assigned, every call carries
+   its resolved callee (function name, std_id, core_method, or
+   trait dispatch), every enum variant and pattern carries its
+   variant index, and module qualifiers are gone: names are
+   the internal qualified names the loader produced. Macro
+   invocations, imports, and use bindings do not exist here;
+   they were expanded and resolved before lowering.
+
+   Invariants (checked by freya_ir_verify):
+   - No macro node kinds, in any position.
+   - Every expression carries a non-NULL checked type,
+     except a callee name node, which carries resolution
+     instead of a value type.
+   - module_alias is NULL everywhere except a builtin::
+     primitive call, where it is the literal "builtin".
+   - An enum variant node has variant_index set.
+   - A function has a body unless it is extern, host, or a
+     trait method signature.
+   - Type nodes carry no macro invocation.
+
+   Node kinds and operator/primitive/method ids are shared
+   with the AST enums (FreyaExprKind, FreyaStmtKind,
+   FreyaPatternKind, FreyaOp, FreyaStdFn, FreyaCoreMethod):
+   the IR fixes the resolution of each node, not a new set of
+   operations, so one kind table serves both trees and the
+   lowering is a field-by-field transcription that cannot
+   invent semantics. */
+
+typedef struct FreyaIrType {
+    FreyaTypeKind kind;
+    struct FreyaIrType *elem; /* array element type */
+    const char *struct_name; /* struct name, or type parameter name */
+    const char *module_alias; /* qualifier before module resolution */
+    FreyaVec type_args; /* FreyaIrType* for generic struct types */
+    FreyaVec params; /* FreyaIrType* for function types */
+    struct FreyaIrType *return_type; /* function types */
+    FreyaSpan span;
+} FreyaIrType;
+
+typedef struct FreyaIrExpr FreyaIrExpr;
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    FreyaIrExpr *value;
+} FreyaIrFieldInit;
+
+typedef struct FreyaIrStmt FreyaIrStmt;
+
+typedef struct FreyaIrFunction FreyaIrFunction;
+typedef struct FreyaIrPattern FreyaIrPattern;
+typedef struct {
+    const char *name;
+    FreyaIrType *type;
+    int mutable;
+} FreyaIrCapture;
+
+typedef struct {
+    const char *name; /* field name */
+    FreyaSpan span;
+    FreyaIrPattern *pattern;
+    size_t field_index; /* filled by checker */
+} FreyaIrPatternField;
+
+struct FreyaIrPattern {
+    FreyaPatternKind kind;
+    FreyaSpan span;
+    const char *name; /* binding, variant, struct, or at name */
+    const char *qualifier; /* enum/struct qualifier as written, then
+                              the internal qualified name after loading */
+    const char *module_alias;
+    FreyaTypeKind literal_kind; /* LITERAL */
+    int64_t int_value; /* LITERAL int */
+    uint64_t uint_value; /* LITERAL u64 / literal magnitude */
+    double float_value; /* LITERAL float */
+    int bool_value; /* LITERAL bool */
+    const char *text; /* LITERAL string bytes, may contain NUL */
+    size_t text_length;
+    int has_lo; /* RANGE */
+    int has_hi;
+    int inclusive; /* RANGE upper bound */
+    int64_t lo;
+    int64_t hi;
+    FreyaIrPattern *sub; /* VARIANT payload or AT subpattern, or NULL */
+    FreyaVec fields; /* FreyaIrPatternField for STRUCT */
+    FreyaVec elems; /* FreyaIrPattern* for TUPLE */
+    int has_rest; /* STRUCT: .. allows unlisted fields */
+    size_t variant_index; /* VARIANT, filled by checker */
+    FreyaIrType *type; /* matched type, filled by checker */
+};
+
+typedef struct {
+    FreyaIrPattern *pattern;
+    FreyaIrExpr *guard; /* optional if guard */
+    FreyaSpan span;
+    FreyaIrExpr *value; /* match expression arm */
+    FreyaVec body; /* FreyaIrStmt* for match statement arm */
+} FreyaIrMatchArm;
+
+/* One vtable entry of a dyn coercion. In concrete mode name is
+   the lowered impl function (Receiver.Trait.method) and type_args
+   its instantiation arguments. In abstract mode (coercing a
+   bounded type parameter) name is the method name and trait_name
+   the declaring trait; the monomorphizer resolves both. In
+   dyn-to-dyn mode slot is the entry index in the source vtable. */
+typedef struct {
+    const char *name;
+    const char *trait_name;
+    FreyaVec type_args; /* FreyaIrType* */
+    int slot;
+} FreyaIrDynVtableEntry;
+
+
+typedef struct {
+    const char *text; /* literal chunk, may contain NUL */
+    size_t length;
+    /* Format spec of the expression following this chunk:
+       {expr:width}, {expr:width.precision}, {expr:.precision}.
+       -1 means absent. */
+    int format_width;
+    int format_precision;
+} FreyaIrInterpPart;
+
+/* One destructuring binding; name NULL discards the element. */
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    FreyaIrType *type; /* NULL for a discard */
+    int is_captured;
+} FreyaIrBinding;
+
+struct FreyaIrExpr {
+    FreyaExprKind kind;
+    FreyaSpan span;
+    FreyaIrType *type; /* filled by the checker */
+    int64_t int_value;
+    uint64_t uint_value; /* u64 literal, or magnitude for INT64_MIN */
+    FreyaTypeKind literal_kind; /* INT/FLOAT expr suffix kind */
+    double float_value;
+    int bool_value;
+    const char *text; /* string literal, name, field name, struct name */
+    const char *module_alias; /* qualifier on calls and struct literals */
+    FreyaVec type_args; /* FreyaIrType* for generic calls and literals */
+    size_t text_length; /* string literal byte length, may contain NUL */
+    FreyaOp op;
+    FreyaIrExpr *left;
+    FreyaIrExpr *right;
+    FreyaVec args;   /* FreyaIrExpr* for calls and array literals */
+    FreyaVec fields; /* FreyaIrFieldInit for struct literals */
+    FreyaVec arms;   /* FreyaIrMatchArm for match expressions */
+    const char *resolved_name; /* enum/method name after checking */
+    size_t variant_index; /* enum variant after checking */
+    int inclusive; /* range/slice upper bound */
+    int has_start; /* slice */
+    int has_end;   /* slice */
+    FreyaIrFunction *lambda; /* lambda expression */
+    FreyaVec captures; /* FreyaIrCapture, filled by checker */
+    int core_method; /* builtin method id, -1 when none */
+    int is_field_call; /* method-call syntax on a function field */
+    FreyaVec arg_names; /* const char* parallel to args, NULL positional */
+    int pack_variadic; /* checker: pack trailing args into an array */
+    size_t variadic_count; /* trailing args to pack when pack_variadic */
+    FreyaIrType *try_return; /* checker: enclosing return type for ? */
+    int try_is_result;
+    FreyaStdFn std_id; /* CALL: core stdlib function, or NONE */
+    const char *trait_name; /* checker: trait dispatch (method call,
+                               binary/unary operator overload, or
+                               iterator adapter next); resolved_name
+                               is NULL while the receiver is abstract */
+    FreyaVec interp_parts; /* FreyaIrInterpPart, args.count + 1 entries */
+    FreyaVec dyn_vtable; /* FreyaIrDynVtableEntry, DYN_COERCE only */
+    int dyn_mode;        /* FREYA_DYN_* for DYN_COERCE */
+    int is_constructor_literal; /* class init desugaring: omitted
+                                   fields take their zero value */
+    FreyaIrType *reflect_type; /* reflect.from_json<T>: the T */
+    int qualified_call; /* parser: A::B(...) carried call parens;
+                           the loader uses it to tell a module
+                           function call from a bare module
+                           function or constant reference */
+};
+
+typedef struct {
+    FreyaIrExpr *condition; /* NULL for the else branch */
+    FreyaVec body;        /* FreyaIrStmt* */
+} FreyaIrBranch;
+
+struct FreyaIrStmt {
+    FreyaStmtKind kind;
+    FreyaSpan span;
+    const char *name;     /* let/var/for variable name */
+    FreyaIrType *declared;  /* let/var/for annotation */
+    FreyaIrExpr *expr;      /* initializer, condition, value, return value */
+    FreyaIrExpr *target;    /* assignment target */
+    FreyaIrExpr *range_end; /* for loop upper bound */
+    FreyaVec branches;    /* FreyaIrBranch for if */
+    FreyaVec body;        /* FreyaIrStmt* for while/for */
+    FreyaVec arms;        /* FreyaIrMatchArm for match */
+    FreyaVec type_args;   /* iterator method type arguments */
+    FreyaOp op;           /* compound assignment operator */
+    int is_compound;
+    int iterable_kind;    /* FreyaIterableKind, filled by checker */
+    int is_captured;      /* var captured by a lambda: cell storage */
+    const char *resolved_name; /* iterator next function, or trait
+                                  operator function for compound assign */
+    const char *trait_name; /* checker: trait dispatch pending or done */
+    FreyaVec bindings; /* FreyaIrBinding for destructuring let/var */
+    size_t dyn_slot;   /* vtable slot of next for a dyn iterator */
+};
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    FreyaIrType *type; /* element type when is_variadic; local is type[] */
+    int is_var;
+    int is_captured;
+    FreyaIrExpr *default_value; /* literal default, or NULL */
+    int is_variadic; /* last parameter, collects trailing arguments */
+} FreyaIrParam;
+
+/* One trait bound on a type parameter: T: Show, T: Iterator<int>.
+   trait_name is the internal qualified name after loading. */
+typedef struct {
+    const char *trait_name;
+    const char *module_alias; /* qualifier before module resolution */
+    FreyaVec type_args;       /* FreyaIrType* */
+    FreyaSpan span;
+} FreyaIrBound;
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    FreyaVec bounds; /* FreyaIrBound */
+} FreyaIrTypeParam;
+
+struct FreyaIrFunction {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    const char *file; /* defining module path, for diagnostics */
+    FreyaVec type_params; /* FreyaIrTypeParam */
+    FreyaVec params; /* FreyaIrParam */
+    FreyaVec captures; /* FreyaIrCapture for lambdas */
+    FreyaIrType *return_type;
+    FreyaVec body; /* FreyaIrStmt* */
+    int is_method; /* lowered impl method: self writes back */
+    int is_lambda;
+    int is_generator; /* generator function/lambda: yield, Iterator<T> */
+    int is_async; /* async function/lambda: await, Future<T> */
+    /* FFI declaration: unsafe extern function with no body.
+       extern_library is the dlopen name ("c" for the process
+       C library) and extern_symbol the C symbol. */
+    int is_extern;
+    int is_extern_variadic; /* extern declaration ends in ... */
+    const char *extern_library;
+    const char *extern_symbol;
+    /* Host function registered through the embedding API:
+       host_index selects the registered native callback. */
+    int is_host;
+    size_t host_index;
+    int has_body; /* 0 for a trait method signature without a default */
+    /* Native testing: a test block, or the per-file setup/teardown
+       block, lowered to a void function with an internal name that
+       no source identifier can spell. test_name is the display name
+       from test "...":; test_skip marks test "..." skip:. */
+    int is_test;
+    int test_skip;
+    const char *test_name;
+    int is_setup;
+    int is_teardown;
+    /* Class sugar: a method declared in a class body. is_pub is
+       then member visibility (private by default); methods in a
+       separate impl block are not class members and gain no
+       private access. A constructor is a static method named
+       new; a property setter is named $set$<property>. */
+    int is_class_member;
+    int is_static;
+    int is_constructor;
+    int is_property;
+    int is_property_setter;
+    int in_entry_module; /* stamped by the loader on merged functions */
+    /* Declared unsafe: every call site must be inside an unsafe
+       expression, and the function cannot be used as a value.
+       The body is not implicitly unsafe. */
+    int is_unsafe;
+    /* Stamped by the loader when the defining module was loaded
+       through a std/<name> import. Only such functions may call
+       the hidden std.* primitives. */
+    int in_stdlib_module;
+};
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    FreyaIrType *type;
+    int is_pub; /* struct fields are public; class fields are
+                   private unless declared pub */
+} FreyaIrStructField;
+
+typedef struct FreyaIrStructDecl {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    const char *file; /* defining module path, for diagnostics */
+    FreyaVec type_params; /* FreyaIrTypeParam */
+    FreyaVec fields; /* FreyaIrStructField */
+    int is_builtin; /* synthetic Pair declaration */
+    int is_repr_c; /* declared repr(c) struct: C field layout,
+                      passable by value through the FFI */
+    int is_class; /* declared with class: struct plus member
+                     visibility, constructor, static methods,
+                     and properties; values are struct values */
+} FreyaIrStructDecl;
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    FreyaIrType *payload; /* NULL for a unit variant */
+} FreyaIrEnumVariant;
+
+typedef struct FreyaIrEnumDecl {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    int is_builtin; /* synthetic Option declaration */
+    const char *file;
+    FreyaVec type_params; /* FreyaIrTypeParam */
+    FreyaVec variants;    /* FreyaIrEnumVariant */
+} FreyaIrEnumDecl;
+
+typedef struct {
+    FreyaIrType *receiver;
+    FreyaSpan span;
+    const char *file;
+    FreyaVec type_params; /* FreyaIrTypeParam */
+    FreyaVec methods;     /* FreyaIrFunction */
+    const char *trait_name; /* NULL for an inherent impl */
+    const char *trait_module_alias;
+    FreyaVec trait_args; /* FreyaIrType* for impl Iterator<int> for T */
+    int is_class_body; /* inherent impl desugared from a class body;
+                          only its methods see private members */
+} FreyaIrImplDecl;
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    int is_builtin; /* synthetic Add/Eq/Iterator/... declaration */
+    const char *file;
+    FreyaVec type_params; /* FreyaIrTypeParam */
+    /* Supertraits as written: trait Named: Show + Eq. A bound on
+       this trait implies each supertrait, and an impl of this
+       trait requires an impl of each supertrait for the same
+       receiver. */
+    FreyaVec supertraits; /* FreyaIrBound */
+    FreyaVec methods;     /* FreyaIrFunction; has_body = default method */
+} FreyaIrTraitDecl;
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    const char *file;
+    FreyaIrType *type;
+} FreyaIrAliasDecl;
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    const char *file;
+    FreyaIrType *type;
+    FreyaIrExpr *value;
+} FreyaIrConstDecl;
+
+typedef struct {
+    FreyaVec functions; /* FreyaIrFunction */
+    FreyaVec structs;   /* FreyaIrStructDecl */
+    FreyaVec enums;     /* FreyaIrEnumDecl */
+    FreyaVec impls;     /* FreyaIrImplDecl */
+    FreyaVec traits;    /* FreyaIrTraitDecl */
+    FreyaVec aliases;   /* FreyaIrAliasDecl */
+    FreyaVec constants; /* FreyaIrConstDecl */
+} FreyaIrProgram;
+
+/* Builder: typed node construction in the arena. Nodes are
+   zero-initialized with their vec fields ready to push and
+   the sentinel fields (core_method, variant_index) set. */
+FreyaIrType *freya_ir_type_new(FreyaArena *arena, FreyaTypeKind kind,
+                               FreyaSpan span);
+FreyaIrExpr *freya_ir_expr_new(FreyaArena *arena, FreyaExprKind kind,
+                               FreyaSpan span);
+FreyaIrStmt *freya_ir_stmt_new(FreyaArena *arena, FreyaStmtKind kind,
+                               FreyaSpan span);
+FreyaIrPattern *freya_ir_pattern_new(FreyaArena *arena,
+                                     FreyaPatternKind kind,
+                                     FreyaSpan span);
+void freya_ir_program_init(FreyaIrProgram *program);
+
+/* Lowering: checked, monomorphized AST to IR. The one place
+   that reads the AST on behalf of the backends. */
+void freya_ir_lower_program(FreyaArena *arena,
+                            const FreyaProgram *program,
+                            FreyaIrProgram *out);
+
+/* Verifier: validates the invariants above, appending a
+   diagnostic per violation. Returns 1 when the IR is valid. */
+int freya_ir_verify(FreyaArena *arena, const FreyaIrProgram *program,
+                    FreyaDiagList *diags);
+
+/* Printer: deterministic text dump of the IR, one declaration
+   per block, for freya disasm --ir. */
+void freya_ir_print(const FreyaIrProgram *program, FILE *out);
+
+/* Type names for IR types, same spellings as the AST helpers. */
+char *freya_ir_type_name(const FreyaIrType *type, char *buffer,
+                         size_t size);
+char *freya_ir_type_mangled_name(const FreyaIrType *type,
+                                 char *buffer, size_t size);
+int freya_ir_type_equal(const FreyaIrType *a, const FreyaIrType *b);
+
+#endif
