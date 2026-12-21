@@ -42,6 +42,11 @@ typedef struct {
     int no_struct_literal; /* match scrutinee: { opens the arms */
     int no_range; /* slice bounds: .. separates the bounds */
     size_t test_count; /* internal names for test/setup/teardown */
+    int concise; /* enable: concise; header seen for this file */
+    int no_application; /* equation parameter list: juxtaposition
+                           is pattern application, not a call */
+    int no_pipe; /* comprehension element: | separates, not or */
+    int no_in; /* let initializer: in separates, not membership */
 } Parser;
 
 static inline const FreyaToken *peek(const Parser *parser) {
@@ -118,7 +123,39 @@ FreyaType *freya_parser_new_type(Parser *parser, FreyaTypeKind kind,
                                  FreyaSpan span);
 void freya_parser_expect_statement_end(Parser *parser);
 FreyaStmt *freya_parser_parse_stmt(Parser *parser);
+void freya_parser_finish_constructor(Parser *parser,
+                                     FreyaFunction *function,
+                                     const FreyaStructDecl *decl);
 void freya_parser_parse_block(Parser *parser, FreyaVec *body);
+
+/* Concise mode (parser_concise.c): pure syntax sugar that
+   desugars to the ordinary AST, so no backend knows it exists. */
+int freya_parser_concise_header(Parser *parser);
+int freya_parser_at_concise_decl(const Parser *parser);
+void freya_parser_parse_concise_decl(Parser *parser,
+                                    FreyaProgram *program,
+                                    int is_pub);
+FreyaExpr *freya_parser_concise_lambda(Parser *parser,
+                                      FreyaSpan span);
+FreyaExpr *freya_parser_concise_section(Parser *parser);
+FreyaExpr *freya_parser_concise_prelude(Parser *parser,
+                                       const FreyaToken *name);
+FreyaExpr *freya_parser_concise_apply(Parser *parser,
+                                     FreyaExpr *callee,
+                                     FreyaVec *args);
+FreyaExpr *freya_parser_concise_compose(Parser *parser,
+                                       FreyaExpr *left,
+                                       FreyaExpr *right);
+FreyaExpr *freya_parser_concise_let(Parser *parser,
+                                   FreyaSpan span);
+FreyaExpr *freya_parser_concise_do(Parser *parser,
+                                   FreyaSpan span);
+FreyaExpr *freya_parser_concise_comprehension(Parser *parser,
+                                             FreyaSpan span,
+                                             FreyaExpr *element);
+FreyaPattern *freya_parser_new_pattern(Parser *parser,
+                                      FreyaPatternKind kind,
+                                      FreyaSpan span);
 
 /* Expressions and patterns (parser_expr.c). */
 FreyaExpr *freya_parser_parse_expr(Parser *parser);
@@ -126,6 +163,7 @@ FreyaExpr *freya_parser_parse_binary(Parser *parser,
                                      int min_precedence);
 FreyaExpr *freya_parser_parse_conditional_no_range(Parser *parser);
 FreyaExpr *freya_parser_parse_postfix(Parser *parser);
+FreyaExpr *freya_parser_parse_unary(Parser *parser);
 FreyaPattern *freya_parser_parse_pattern(Parser *parser);
 FreyaMatchArm freya_parser_parse_match_arm(Parser *parser,
                                            int is_expr);
