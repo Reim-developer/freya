@@ -39,18 +39,18 @@ void cpp_emit_getfield_definitions(Codegen *gen) {
         cpp_block_begin(gen, "frt::JsonOutcome getfield_%zu(const %s& "
                       "value, const std::string& name) {",
                  n, cpp_type(gen, type));
-        cpp_line(gen, "frt::JsonOutcome out;");
+        cpp_expr_stmt(gen, "frt::JsonOutcome out");
         cpp_line(gen, "int depth = -1;");
         if (type->kind == FREYA_TYPE_DYN) {
             cpp_line(gen, "out.error = \"dyn values expose trait "
                           "methods only; fields are not "
                           "reflected\";");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
         } else if (type->kind != FREYA_TYPE_STRUCT) {
             cpp_line(gen, "out.error = \"value of type %s has no "
                           "reflected fields\";",
                      value_type_name(gen, type));
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
         } else {
             int index = cpp_find_struct_type(gen, type);
             FreyaIrStructDecl *decl = cpp_struct_at(gen, index);
@@ -65,11 +65,10 @@ void cpp_emit_getfield_definitions(Codegen *gen) {
                              "is private; reflection does not "
                              "bypass visibility\";",
                              field->name, decl->name);
-                    cpp_line(gen, "return out;");
+                    cpp_return(gen, "out");
                 } else {
                     cpp_demand_tojson(gen, field->type);
-                    cpp_line(gen, "return %s;",
-                             cpp_tojson_call(
+                    cpp_return(gen, cpp_tojson_call(
                                  gen, field->type,
                                  cpp_format(gen, "value.f_%s",
                                             field->name)));
@@ -79,7 +78,7 @@ void cpp_emit_getfield_definitions(Codegen *gen) {
             cpp_line(gen, "out.error = \"type %s has no field '\" + "
                           "name + \"'\";",
                      decl->name);
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
         }
         cpp_block_end(gen);
     }
@@ -101,13 +100,13 @@ void cpp_emit_calldyn_definitions(Codegen *gen) {
                       "const frt::Array<en_%d>& args, "
                       "frt::Span span) {",
                  n, cpp_type(gen, type), json_index);
-        cpp_line(gen, "frt::JsonOutcome out;");
+        cpp_expr_stmt(gen, "frt::JsonOutcome out");
         cpp_line(gen, "(void)span;");
         if (type->kind != FREYA_TYPE_DYN) {
             cpp_line(gen, "out.error = \"reflect_call_dyn expects "
                           "a dyn trait object as its first "
                           "argument\";");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
         } else {
             for (i = 0; i < count; i++) {
                 size_t p;
@@ -121,7 +120,7 @@ void cpp_emit_calldyn_definitions(Codegen *gen) {
                          "std::to_string(args.size());",
                          methods[i].method->name,
                          methods[i].param_count);
-                cpp_line(gen, "return out;");
+                cpp_return(gen, "out");
                 cpp_block_end(gen);
                 for (p = 0; p < methods[i].param_count; p++) {
                     cpp_demand_fromjson(gen,
@@ -131,7 +130,7 @@ void cpp_emit_calldyn_definitions(Codegen *gen) {
                                  gen, methods[i].param_types[p]),
                              p);
                     cpp_block_begin(gen, "{");
-                    cpp_line(gen, "std::string error;");
+                    cpp_expr_stmt(gen, "std::string error");
                     cpp_line(gen, "int depth = -1;");
                     cpp_block_begin(gen,
                              "if (!%s) {",
@@ -144,7 +143,7 @@ void cpp_emit_calldyn_definitions(Codegen *gen) {
                                      p),
                                  cpp_format(gen, "arg_%zu", p)));
                     cpp_line(gen, "out.error = error;");
-                    cpp_line(gen, "return out;");
+                    cpp_return(gen, "out");
                     cpp_block_end(gen);
                     cpp_block_end(gen);
                 }
@@ -164,33 +163,32 @@ void cpp_emit_calldyn_definitions(Codegen *gen) {
                         FREYA_TYPE_VOID) {
                         cpp_line(gen, "%s;", call.data);
                         cpp_line(gen, "out.ok = true;");
-                        cpp_line(gen, "return out;");
+                        cpp_return(gen, "out");
                     } else {
                         cpp_demand_tojson(gen,
                                           methods[i].return_type);
                         cpp_line(gen, "auto result = %s;",
                                  call.data);
                         cpp_line(gen, "int depth = -1;");
-                        cpp_line(gen, "return %s;",
-                                 cpp_tojson_call(
+                        cpp_return(gen, cpp_tojson_call(
                                      gen, methods[i].return_type,
                                      "result"));
                     }
                     cpp_buf_free(&call);
                 }
                 cpp_block_reopen(gen, "} catch (const frt::Exit&) {");
-                cpp_line(gen, "throw;");
+                cpp_expr_stmt(gen, "throw");
                 cpp_block_reopen(gen, "} catch (const frt::Error&) {");
                 cpp_line(gen, "out.error = \"dyn method call "
                               "failed\";");
-                cpp_line(gen, "return out;");
+                cpp_return(gen, "out");
                 cpp_block_end(gen);
                 cpp_block_end(gen);
             }
             cpp_line(gen, "out.error = \"trait %s has no method '\" "
                           "+ name + \"' to call by name\";",
                      type->struct_name);
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
         }
         cpp_block_end(gen);
         free(methods);
@@ -261,24 +259,24 @@ void cpp_emit_json_converters(Codegen *gen) {
     cpp_line(gen, "case 3: return frt::Json::make_string("
                   "std::get<3>(value.payload));");
     cpp_block_begin(gen, "case 4: {");
-    cpp_line(gen, "frt::Json out;");
+    cpp_expr_stmt(gen, "frt::Json out");
     cpp_line(gen, "out.kind = frt::Json::Kind::Array;");
     cpp_block_begin(gen, "for (const auto& item : "
                   "*std::get<4>(value.payload).items) {");
     cpp_line(gen, "out.items.push_back(value_to_json(item, "
                   "depth + 1, span));");
     cpp_block_end(gen);
-    cpp_line(gen, "return out;");
+    cpp_return(gen, "out");
     cpp_block_end(gen);
     cpp_block_begin(gen, "case 5: {");
-    cpp_line(gen, "frt::Json out;");
+    cpp_expr_stmt(gen, "frt::Json out");
     cpp_line(gen, "out.kind = frt::Json::Kind::Object;");
     cpp_block_begin(gen, "for (const auto& entry : "
                   "std::get<5>(value.payload).impl->entries) {");
     cpp_line(gen, "out.put(entry.first, value_to_json("
                   "entry.second, depth + 1, span));");
     cpp_block_end(gen);
-    cpp_line(gen, "return out;");
+    cpp_return(gen, "out");
     cpp_block_end(gen);
     cpp_line(gen, "default: return frt::Json{};");
     cpp_line(gen, "}");
@@ -295,14 +293,14 @@ void cpp_emit_reflect_registry(Codegen *gen) {
     size_t i;
     if (!gen->uses_reflect_registry) return;
     cpp_block_begin(gen, "frt::Array<std::string> reflect_type_names() {");
-    cpp_line(gen, "frt::Array<std::string> names;");
+    cpp_decl(gen, "frt::Array<std::string>", "names", NULL);
     for (i = 0; i < gen->registry.count; i++) {
         cpp_line(gen, "names.items->push_back(%s);",
                  cpp_escape_string(gen, gen->registry.types[i].name,
                                    strlen(gen->registry.types[i]
                                               .name)));
     }
-    cpp_line(gen, "return names;");
+    cpp_return(gen, "names");
     cpp_block_end(gen);
     cpp_block_begin(gen, "frt::Json reflect_type_info(const std::string& "
                   "name) {");
@@ -335,7 +333,7 @@ void cpp_emit_reflect_registry(Codegen *gen) {
     cpp_block_begin(gen, "if (found < 0 && unqualified_count == 1) {");
     cpp_line(gen, "found = unqualified;");
     cpp_block_end(gen);
-    cpp_line(gen, "frt::Json out;");
+    cpp_expr_stmt(gen, "frt::Json out");
     cpp_line(gen, "switch (found) {");
     for (i = 0; i < gen->registry.count; i++) {
         FreyaReflectType *type = &gen->registry.types[i];
@@ -349,7 +347,7 @@ void cpp_emit_reflect_registry(Codegen *gen) {
         cpp_line(gen, "out.put(\"is_pub\", frt::Json::make_bool(%s));",
                  type->is_pub ? "true" : "false");
         cpp_block_begin(gen, "{");
-        cpp_line(gen, "frt::Json list;");
+        cpp_expr_stmt(gen, "frt::Json list");
         cpp_line(gen, "list.kind = frt::Json::Kind::Array;");
         for (j = 0; j < type->type_param_count; j++) {
             cpp_line(gen, "list.items.push_back(%s);",
@@ -359,11 +357,11 @@ void cpp_emit_reflect_registry(Codegen *gen) {
         cpp_line(gen, "out.put(\"type_params\", std::move(list));");
         cpp_block_end(gen);
         cpp_block_begin(gen, "{");
-        cpp_line(gen, "frt::Json list;");
+        cpp_expr_stmt(gen, "frt::Json list");
         cpp_line(gen, "list.kind = frt::Json::Kind::Array;");
         for (j = 0; j < type->field_count; j++) {
             cpp_block_begin(gen, "{");
-            cpp_line(gen, "frt::Json entry;");
+            cpp_expr_stmt(gen, "frt::Json entry");
             cpp_line(gen, "entry.kind = frt::Json::Kind::Object;");
             cpp_line(gen, "entry.put(\"name\", %s);",
                      json_string_literal(gen, type->fields[j].name));
@@ -373,19 +371,19 @@ void cpp_emit_reflect_registry(Codegen *gen) {
             cpp_line(gen, "entry.put(\"is_pub\", "
                           "frt::Json::make_bool(%s));",
                      type->fields[j].is_pub ? "true" : "false");
-            cpp_line(gen, "list.items.push_back(std::move(entry));");
+            cpp_expr_stmt(gen, "list.items.push_back(std::move(entry))");
             cpp_block_end(gen);
         }
         cpp_line(gen, "out.put(\"fields\", std::move(list));");
         cpp_block_end(gen);
         cpp_block_begin(gen, "{");
-        cpp_line(gen, "frt::Json list;");
+        cpp_expr_stmt(gen, "frt::Json list");
         cpp_line(gen, "list.kind = frt::Json::Kind::Array;");
         for (j = 0; j < type->method_count; j++) {
             FreyaReflectMethod *method = &type->methods[j];
             size_t p;
             cpp_block_begin(gen, "{");
-            cpp_line(gen, "frt::Json entry;");
+            cpp_expr_stmt(gen, "frt::Json entry");
             cpp_line(gen, "entry.kind = frt::Json::Kind::Object;");
             cpp_line(gen, "entry.put(\"name\", %s);",
                      json_string_literal(gen, method->name));
@@ -395,7 +393,7 @@ void cpp_emit_reflect_registry(Codegen *gen) {
                      json_string_literal(gen,
                                          method->declaring_trait));
             cpp_block_begin(gen, "{");
-            cpp_line(gen, "frt::Json params;");
+            cpp_expr_stmt(gen, "frt::Json params");
             cpp_line(gen, "params.kind = frt::Json::Kind::Array;");
             for (p = 0; p < method->param_count; p++) {
                 cpp_line(gen, "params.items.push_back(%s);",
@@ -429,17 +427,17 @@ void cpp_emit_reflect_registry(Codegen *gen) {
             cpp_line(gen, "entry.put(\"has_default\", "
                           "frt::Json::make_bool(%s));",
                      method->has_default ? "true" : "false");
-            cpp_line(gen, "list.items.push_back(std::move(entry));");
+            cpp_expr_stmt(gen, "list.items.push_back(std::move(entry))");
             cpp_block_end(gen);
         }
         cpp_line(gen, "out.put(\"methods\", std::move(list));");
         cpp_block_end(gen);
         cpp_block_begin(gen, "{");
-        cpp_line(gen, "frt::Json list;");
+        cpp_expr_stmt(gen, "frt::Json list");
         cpp_line(gen, "list.kind = frt::Json::Kind::Array;");
         for (j = 0; j < type->variant_count; j++) {
             cpp_block_begin(gen, "{");
-            cpp_line(gen, "frt::Json entry;");
+            cpp_expr_stmt(gen, "frt::Json entry");
             cpp_line(gen, "entry.kind = frt::Json::Kind::Object;");
             cpp_line(gen, "entry.put(\"name\", %s);",
                      json_string_literal(gen,
@@ -447,13 +445,13 @@ void cpp_emit_reflect_registry(Codegen *gen) {
             cpp_line(gen, "entry.put(\"payload_type_name\", %s);",
                      json_string_literal(
                          gen, type->variants[j].payload_type_name));
-            cpp_line(gen, "list.items.push_back(std::move(entry));");
+            cpp_expr_stmt(gen, "list.items.push_back(std::move(entry))");
             cpp_block_end(gen);
         }
         cpp_line(gen, "out.put(\"variants\", std::move(list));");
         cpp_block_end(gen);
         cpp_block_begin(gen, "{");
-        cpp_line(gen, "frt::Json list;");
+        cpp_expr_stmt(gen, "frt::Json list");
         cpp_line(gen, "list.kind = frt::Json::Kind::Array;");
         for (j = 0; j < type->supertrait_count; j++) {
             cpp_line(gen, "list.items.push_back(%s);",
@@ -463,7 +461,7 @@ void cpp_emit_reflect_registry(Codegen *gen) {
         cpp_line(gen, "out.put(\"supertraits\", std::move(list));");
         cpp_block_end(gen);
         cpp_block_begin(gen, "{");
-        cpp_line(gen, "frt::Json list;");
+        cpp_expr_stmt(gen, "frt::Json list");
         cpp_line(gen, "list.kind = frt::Json::Kind::Array;");
         for (j = 0; j < type->implemented_trait_count; j++) {
             cpp_line(gen, "list.items.push_back(%s);",
@@ -473,12 +471,12 @@ void cpp_emit_reflect_registry(Codegen *gen) {
         cpp_line(gen, "out.put(\"implemented_traits\", "
                       "std::move(list));");
         cpp_block_end(gen);
-        cpp_line(gen, "break;");
+        cpp_break_stmt(gen);
         cpp_block_end(gen);
     }
-    cpp_line(gen, "default: break;");
+    cpp_expr_stmt(gen, "default: break");
     cpp_line(gen, "}");
-    cpp_line(gen, "return out;");
+    cpp_return(gen, "out");
     cpp_block_end(gen);
 }
 

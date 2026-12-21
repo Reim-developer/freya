@@ -165,16 +165,15 @@ static void gen_assign(Codegen *gen, FreyaIrStmt *stmt) {
            matching the VM. */
         char *value = cpp_gen_expr(gen, stmt->expr);
         char *temp = cpp_temp(gen, "assign_value");
-        cpp_line(gen, "auto %s = %s;", temp, value);
+        cpp_decl(gen, "auto", temp, value);
         for (i = 0; i < count; i++) {
             if (steps[i].is_index) {
                 char *index = cpp_gen_expr(gen, steps[i].step->right);
                 index_temps[i] = cpp_temp(gen, "assign_index");
-                cpp_line(gen, "auto %s = %s;", index_temps[i], index);
+                cpp_decl(gen, "auto", index_temps[i], index);
             }
         }
-        cpp_line(gen, "%s = %s;",
-                 assign_lvalue(gen, stmt, steps, count, index_temps),
+        cpp_assign(gen, assign_lvalue(gen, stmt, steps, count, index_temps),
                  temp);
         return;
     }
@@ -184,7 +183,7 @@ static void gen_assign(Codegen *gen, FreyaIrStmt *stmt) {
         if (steps[i].is_index) {
             char *index = cpp_gen_expr(gen, steps[i].step->right);
             index_temps[i] = cpp_temp(gen, "assign_index");
-            cpp_line(gen, "auto %s = %s;", index_temps[i], index);
+            cpp_decl(gen, "auto", index_temps[i], index);
         }
     }
     {
@@ -192,12 +191,12 @@ static void gen_assign(Codegen *gen, FreyaIrStmt *stmt) {
         char *rhs_temp = cpp_temp(gen, "assign_rhs");
         char *path;
         char *combined;
-        cpp_line(gen, "auto %s = %s;", rhs_temp, rhs);
+        cpp_decl(gen, "auto", rhs_temp, rhs);
         path = assign_lvalue(gen, stmt, steps, count, index_temps);
         combined = cpp_gen_binary(gen, stmt->op, stmt->target->type,
                                   stmt->expr->type, path, rhs_temp,
                                   stmt->span, stmt->resolved_name);
-        cpp_line(gen, "%s = %s;", path, combined);
+        cpp_assign(gen, path, combined);
     }
 }
 
@@ -264,7 +263,7 @@ static void gen_for(Codegen *gen, FreyaIrStmt *stmt) {
         char *array_temp = cpp_temp(gen, "for_array");
         char *length_temp = cpp_temp(gen, "for_length");
         char *index_temp = cpp_temp(gen, "for_index");
-        cpp_line(gen, "auto %s = %s;", array_temp, iterable);
+        cpp_decl(gen, "auto", array_temp, iterable);
         cpp_line(gen, "std::int64_t %s = std::int64_t(%s.items->size());", length_temp,
                  array_temp);
         cpp_block_begin(gen, "for (std::int64_t %s = 0; %s < %s; %s++) {",
@@ -290,7 +289,7 @@ static void gen_for(Codegen *gen, FreyaIrStmt *stmt) {
         int next_index = cpp_find_function(gen, stmt->resolved_name);
         if (!named) {
             char *state = cpp_gen_expr(gen, stmt->expr);
-            cpp_line(gen, "auto %s = %s;", state_temp, state);
+            cpp_decl(gen, "auto", state_temp, state);
             state_name = state_temp;
         }
         cpp_block_begin(gen, "for (;;) {");
@@ -324,7 +323,7 @@ static void gen_for(Codegen *gen, FreyaIrStmt *stmt) {
         }
         iterable = cpp_gen_iterable(gen, stmt->expr, stmt->expr);
         char *iter_temp = cpp_temp(gen, "for_iter");
-        cpp_line(gen, "auto %s = %s;", iter_temp, iterable);
+        cpp_decl(gen, "auto", iter_temp, iterable);
         cpp_block_begin(gen, "for (;;) {");
         {
             char *option_temp = cpp_temp(gen, "for_next");
@@ -355,7 +354,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
         if (stmt->bindings.count > 0) {
             char *value = cpp_gen_expr(gen, stmt->expr);
             char *temp = cpp_temp(gen, "destructured");
-            cpp_line(gen, "auto %s = %s;", temp, value);
+            cpp_decl(gen, "auto", temp, value);
             for (i = 0; i < stmt->bindings.count; i++) {
                 FreyaIrBinding *binding = (FreyaIrBinding *)freya_vec_get(
                     &stmt->bindings, i);
@@ -472,15 +471,15 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
         gen_for(gen, stmt);
         break;
     case FREYA_STMT_BREAK:
-        cpp_line(gen, "break;");
+        cpp_break_stmt(gen);
         break;
     case FREYA_STMT_CONTINUE:
-        cpp_line(gen, "continue;");
+        cpp_continue_stmt(gen);
         break;
     case FREYA_STMT_RETURN: {
         FreyaIrFunction *function = gen->current_function;
         if (function->is_generator) {
-            cpp_line(gen, "co_return;");
+            cpp_expr_stmt(gen, "co_return");
         } else if (function->is_async) {
             if (stmt->expr == NULL) {
                 cpp_line(gen, "co_return frt::Unit{};");
@@ -489,17 +488,17 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
                 cpp_line(gen, "co_return %s;", value);
             }
         } else if (stmt->expr == NULL) {
-            cpp_line(gen, "return;");
+            cpp_return(gen, NULL);
         } else {
             char *value = cpp_gen_expr(gen, stmt->expr);
-            cpp_line(gen, "return %s;", value);
+            cpp_return(gen, value);
         }
         break;
     }
     case FREYA_STMT_MATCH: {
         char *scrutinee = cpp_gen_expr(gen, stmt->expr);
         char *temp = cpp_temp(gen, "match_value");
-        cpp_line(gen, "auto %s = %s;", temp, scrutinee);
+        cpp_decl(gen, "auto", temp, scrutinee);
         cpp_gen_match_arms(gen, temp, stmt->expr->type, &stmt->arms,
                            NULL, NULL, stmt->span);
         break;
@@ -513,7 +512,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
         char *value = cpp_gen_expr(gen, stmt->expr);
         char *fn_temp = cpp_temp(gen, "defer_fn");
         char *guard = cpp_temp(gen, "defer_guard");
-        cpp_line(gen, "auto %s = %s;", fn_temp, value);
+        cpp_decl(gen, "auto", fn_temp, value);
         cpp_line(gen,
                  "frt::Defer %s{[%s]() mutable { %s(); }};",
                  guard, fn_temp, fn_temp);
@@ -540,7 +539,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
         close_value = cpp_gen_expr(gen, stmt->target);
         fn_temp = cpp_temp(gen, "using_close");
         guard = cpp_temp(gen, "using_guard");
-        cpp_line(gen, "auto %s = %s;", fn_temp, close_value);
+        cpp_decl(gen, "auto", fn_temp, close_value);
         cpp_line(gen,
                  "frt::Defer %s{[%s]() mutable { %s(); }};",
                  guard, fn_temp, fn_temp);

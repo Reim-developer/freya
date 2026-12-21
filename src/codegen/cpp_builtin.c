@@ -153,11 +153,11 @@ char *cpp_gen_builtin(Codegen *gen, FreyaIrExpr *expr,
         cpp_block_begin(gen, "if (%s%s) {", temp,
                  strcmp(name, "assert_eq") == 0 ? " == false"
                                                  : " == true");
-        cpp_line(gen, "frt::Display actual_display;");
+        cpp_expr_stmt(gen, "frt::Display actual_display");
         cpp_line(gen, "display_%d(actual_display, %s, 0);",
                  display_index, actual);
         if (strcmp(name, "assert_eq") == 0) {
-            cpp_line(gen, "frt::Display expected_display;");
+            cpp_expr_stmt(gen, "frt::Display expected_display");
             cpp_line(gen, "display_%d(expected_display, %s, 0);",
                      display_index, expected);
             cpp_line(gen,

@@ -29,7 +29,7 @@ char *cpp_gen_operand(Codegen *gen, FreyaIrExpr *expr) {
     char *temp;
     if (expr_is_simple(expr)) return value;
     temp = cpp_temp(gen, "operand");
-    cpp_line(gen, "auto %s = %s;", temp, value);
+    cpp_decl(gen, "auto", temp, value);
     return temp;
 }
 
@@ -270,7 +270,7 @@ char *cpp_gen_binary(Codegen *gen, FreyaOp op, FreyaIrType *left_type,
                 }
                 gen->indent++;
                 cpp_line(gen, "%s = true;", elem_temp);
-                cpp_line(gen, "break;");
+                cpp_break_stmt(gen);
                 cpp_block_end(gen);
                 cpp_block_end(gen);
             }

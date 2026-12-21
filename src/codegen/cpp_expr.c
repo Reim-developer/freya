@@ -228,7 +228,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
                      expr->op == FREYA_OP_AND ? "" : " == false");
             {
                 char *right = cpp_gen_expr(gen, expr->right);
-                cpp_line(gen, "%s = %s;", temp, right);
+                cpp_assign(gen, temp, right);
             }
             cpp_block_end(gen);
             return temp;
@@ -295,8 +295,7 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
                                           operand)
                              : ""));
         } else {
-            cpp_line(gen, "return %s;",
-                     cpp_enum_make(
+            cpp_return(gen, cpp_enum_make(
                          gen, expr->try_return, 1,
                          is_result
                              ? cpp_format(gen,
@@ -320,13 +319,13 @@ char *cpp_gen_expr(Codegen *gen, FreyaIrExpr *expr) {
         {
             char *value = cpp_gen_expr(
                 gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, 0));
-            cpp_line(gen, "%s = %s;", temp, value);
+            cpp_assign(gen, temp, value);
         }
         cpp_block_reopen(gen, "} else {");
         {
             char *value = cpp_gen_expr(
                 gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, 1));
-            cpp_line(gen, "%s = %s;", temp, value);
+            cpp_assign(gen, temp, value);
         }
         cpp_block_end(gen);
         return temp;

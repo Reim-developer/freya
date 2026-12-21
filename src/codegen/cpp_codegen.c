@@ -115,7 +115,7 @@ static void gen_function_body(Codegen *gen, int index) {
     }
     cpp_gen_block(gen, &function->body);
     if (function->is_generator) {
-        cpp_line(gen, "co_return;");
+        cpp_expr_stmt(gen, "co_return");
     } else if (function->is_async) {
         if (function->return_type->elem != NULL &&
             function->return_type->elem->kind == FREYA_TYPE_VOID) {
@@ -126,9 +126,9 @@ static void gen_function_body(Codegen *gen, int index) {
                                       function->return_type->elem));
         }
     } else if (function->return_type->kind == FREYA_TYPE_VOID) {
-        cpp_line(gen, "return;");
+        cpp_return(gen, NULL);
     } else if (function->return_type->kind == FREYA_TYPE_PTR) {
-        cpp_line(gen, "return nullptr;");
+        cpp_return(gen, "nullptr");
     } else {
         cpp_line(gen, "return %s{};",
                  cpp_type(gen, function->return_type));

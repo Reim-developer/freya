@@ -256,7 +256,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
         cpp_line(gen, "out.aux_owner = new_pair;");
         cpp_block_end(gen);
         cpp_line(gen, "out.vt = value.vt;");
-        cpp_line(gen, "return out;");
+        cpp_return(gen, "out");
         cpp_block_end_with(gen, "},");
         cpp_block_begin(gen, "[](void* obj, const void* aux, int depth) "
                       "-> frt::JsonOutcome {");
@@ -302,11 +302,9 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
                      cpp_type(gen, elem));
             cpp_line(gen, "auto next = iter.next(frt::Span{});");
             cpp_block_begin(gen, "if (!next.has_value()) {");
-            cpp_line(gen, "return %s;",
-                     cpp_enum_make(gen, &option_type, 1, ""));
+            cpp_return(gen, cpp_enum_make(gen, &option_type, 1, ""));
             cpp_block_end(gen);
-            cpp_line(gen, "return %s;",
-                     cpp_enum_make(gen, &option_type, 0, "*next"));
+            cpp_return(gen, cpp_enum_make(gen, &option_type, 0, "*next"));
             cpp_block_end_with(gen, "},");
         }
         cpp_block_begin(gen, "[](const dyn_%d&, frt::DeepCopy&, "
@@ -318,10 +316,10 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
         cpp_block_end_with(gen, "},");
         cpp_block_begin(gen, "[](void*, const void*, int) -> "
                       "frt::JsonOutcome {");
-        cpp_line(gen, "frt::JsonOutcome out;");
+        cpp_expr_stmt(gen, "frt::JsonOutcome out");
         cpp_line(gen, "out.error = \"function, iterator, and cell "
                       "values cannot be reflected to JSON\";");
-        cpp_line(gen, "return out;");
+        cpp_return(gen, "out");
         cpp_block_end(gen);
         cpp_block_end_with(gen, "};");
         cpp_line(gen, "%s.vt = &vt_%s;", temp, temp);
@@ -376,7 +374,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
                 cpp_line(gen, "auto result = fn_%d(copy%s);",
                          fn_index, args.data);
                 cpp_line(gen, "self = copy;");
-                cpp_line(gen, "return result;");
+                cpp_return(gen, "result");
             }
             cpp_block_end_with(gen, "},");
             cpp_buf_free(&params);
@@ -397,7 +395,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
             cpp_block_begin(gen, "if (auto found = ctx.lookup(value.obj)) "
                           "{");
             cpp_line(gen, "out.obj = found;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             cpp_block_end(gen);
             cpp_line(gen, "auto copied = frt::make_shared_node<%s>("
                           "copy_%d(*static_cast<const %s*>("
@@ -406,7 +404,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
             cpp_line(gen, "ctx.remember(value.obj, "
                           "frt::static_pointer_cast<void>(copied));");
             cpp_line(gen, "out.obj = copied;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             cpp_block_end_with(gen, "},");
             cpp_block_begin(gen, "[](void* obj, const void*, int depth) "
                           "-> frt::JsonOutcome {");

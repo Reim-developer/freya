@@ -190,7 +190,7 @@ static void emit_enum_definition(Codegen *gen, int index) {
     cpp_block_begin(gen, "struct en_%d { // %s", index, decl->name);
     cpp_line(gen, "using Payload = %s;", payload.data);
     cpp_line(gen, "int tag = 0;");
-    cpp_line(gen, "Payload payload;");
+    cpp_expr_stmt(gen, "Payload payload");
     cpp_block_end_with(gen, "};");
     cpp_buf_free(&payload);
 }
@@ -202,9 +202,9 @@ static void emit_dyn_definition(Codegen *gen, int index) {
     size_t i;
     cpp_block_begin(gen, "struct dyn_%d { // dyn %s", index,
              type->struct_name);
-    cpp_line(gen, "frt::Shared<void> obj;");
+    cpp_decl(gen, "frt::Shared<void>", "obj", NULL);
     cpp_line(gen, "const void* aux = nullptr;");
-    cpp_line(gen, "frt::Shared<void> aux_owner;");
+    cpp_decl(gen, "frt::Shared<void>", "aux_owner", NULL);
     cpp_line(gen, "const char* concrete_name = \"\";");
     cpp_block_begin(gen, "struct VTable {");
     for (i = 0; i < count; i++) {

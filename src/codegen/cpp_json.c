@@ -23,22 +23,22 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
         cpp_block_begin(gen, "frt::JsonOutcome tojson_%zu(const %s& value, "
                       "int depth) {",
                  n, cpp_type(gen, type));
-        cpp_line(gen, "frt::JsonOutcome out;");
+        cpp_expr_stmt(gen, "frt::JsonOutcome out");
         cpp_block_begin(gen, "if (depth > 128) {");
         cpp_line(gen, "out.error = \"value is nested deeper than "
                       "128 (or cyclic) and cannot be reflected to "
                       "JSON\";");
-        cpp_line(gen, "return out;");
+        cpp_return(gen, "out");
         cpp_block_end(gen);
         switch (type->kind) {
         case FREYA_TYPE_VOID:
             cpp_line(gen, "out.ok = true;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         case FREYA_TYPE_BOOL:
             cpp_line(gen, "out.ok = true;");
             cpp_line(gen, "out.value = frt::Json::make_bool(value);");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         case FREYA_TYPE_INT:
         case FREYA_TYPE_I32:
@@ -47,7 +47,7 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
             cpp_line(gen, "out.ok = true;");
             cpp_line(gen, "out.value = frt::Json::make_number("
                           "static_cast<double>(value));");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         case FREYA_TYPE_FLOAT:
         case FREYA_TYPE_F32:
@@ -55,24 +55,24 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
                           "value))) {");
             cpp_line(gen, "out.error = \"non-finite float cannot be "
                           "reflected to JSON\";");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             cpp_block_end(gen);
             cpp_line(gen, "out.ok = true;");
             cpp_line(gen, "out.value = frt::Json::make_number("
                           "static_cast<double>(value));");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         case FREYA_TYPE_CHAR:
             cpp_line(gen, "out.ok = true;");
             cpp_line(gen, "out.value = frt::Json::make_string("
                           "frt::char_string(value));");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         case FREYA_TYPE_STRING:
             cpp_line(gen, "out.ok = true;");
             cpp_line(gen, "out.value = "
                           "frt::Json::make_string(value);");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         case FREYA_TYPE_RANGE:
             cpp_line(gen, "out.ok = true;");
@@ -85,19 +85,19 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
                           "value.end)));");
             cpp_line(gen, "out.value.put(\"inclusive\", "
                           "frt::Json::make_bool(value.inclusive));");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         case FREYA_TYPE_ARRAY:
             cpp_line(gen, "out.value.kind = frt::Json::Kind::Array;");
             cpp_block_begin(gen, "for (const auto& item : *value.items) {");
             cpp_line(gen, "auto converted = %s;",
                      cpp_tojson_call(gen, type->elem, "item"));
-            cpp_line(gen, "if (!converted.ok) return converted;");
+            cpp_if_return(gen, "!converted.ok", "converted");
             cpp_line(gen, "out.value.items.push_back("
                           "std::move(converted.value));");
             cpp_block_end(gen);
             cpp_line(gen, "out.ok = true;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         case FREYA_TYPE_TUPLE:
             cpp_line(gen, "out.value.kind = frt::Json::Kind::Array;");
@@ -110,13 +110,13 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
                                  &type->params, i),
                              cpp_format(gen, "std::get<%zu>(value)",
                                         i)));
-                cpp_line(gen, "if (!converted.ok) return converted;");
+                cpp_if_return(gen, "!converted.ok", "converted");
                 cpp_line(gen, "out.value.items.push_back("
                               "std::move(converted.value));");
                 cpp_block_end(gen);
             }
             cpp_line(gen, "out.ok = true;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         case FREYA_TYPE_STRUCT: {
             int index = cpp_find_struct_type(gen, type);
@@ -132,14 +132,14 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
                          cpp_tojson_call(gen, field->type,
                                      cpp_format(gen, "value.f_%s",
                                                 field->name)));
-                cpp_line(gen, "if (!converted.ok) return converted;");
+                cpp_if_return(gen, "!converted.ok", "converted");
                 cpp_line(gen, "out.value.put(\"%s\", "
                               "std::move(converted.value));",
                          field->name);
                 cpp_block_end(gen);
             }
             cpp_line(gen, "out.ok = true;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         }
         case FREYA_TYPE_ENUM: {
@@ -148,7 +148,7 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
             if (cpp_type_is_option(type)) {
                 cpp_block_begin(gen, "if (value.tag == 1) {");
                 cpp_line(gen, "out.ok = true;");
-                cpp_line(gen, "return out;");
+                cpp_return(gen, "out");
                 cpp_block_end(gen);
                 FreyaIrEnumVariant *some =
                     (FreyaIrEnumVariant *)freya_vec_get(&decl->variants,
@@ -156,10 +156,9 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
                 if (some->payload == NULL ||
                     some->payload->kind == FREYA_TYPE_VOID) {
                     cpp_line(gen, "out.ok = true;");
-                    cpp_line(gen, "return out;");
+                    cpp_return(gen, "out");
                 } else {
-                    cpp_line(gen, "return %s;",
-                             cpp_tojson_call(gen, some->payload,
+                    cpp_return(gen, cpp_tojson_call(gen, some->payload,
                                          "std::get<0>(value.payload)"));
                 }
                 break;
@@ -190,13 +189,13 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
                                   "std::move(converted.value));");
                     cpp_block_end(gen);
                 }
-                cpp_line(gen, "break;");
+                cpp_break_stmt(gen);
                 gen->indent--;
             }
-            cpp_line(gen, "default: break;");
+            cpp_expr_stmt(gen, "default: break");
             cpp_line(gen, "}");
             cpp_line(gen, "out.ok = true;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         }
         case FREYA_TYPE_MAP: {
@@ -207,7 +206,7 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
             if (key->kind != FREYA_TYPE_STRING) {
                 cpp_line(gen, "out.error = \"only Map<string, V> "
                               "reflects to a JSON object\";");
-                cpp_line(gen, "return out;");
+                cpp_return(gen, "out");
                 break;
             }
             cpp_line(gen, "out.value.kind = frt::Json::Kind::Object;");
@@ -215,12 +214,12 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
                           "value.impl->entries) {");
             cpp_line(gen, "auto converted = %s;",
                      cpp_tojson_call(gen, value_type, "entry.second"));
-            cpp_line(gen, "if (!converted.ok) return converted;");
+            cpp_if_return(gen, "!converted.ok", "converted");
             cpp_line(gen, "out.value.put(entry.first, "
                           "std::move(converted.value));");
             cpp_block_end(gen);
             cpp_line(gen, "out.ok = true;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         }
         case FREYA_TYPE_SET: {
@@ -231,18 +230,18 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
                           "value.impl->entries) {");
             cpp_line(gen, "auto converted = %s;",
                      cpp_tojson_call(gen, elem, "entry"));
-            cpp_line(gen, "if (!converted.ok) return converted;");
+            cpp_if_return(gen, "!converted.ok", "converted");
             cpp_line(gen, "out.value.items.push_back("
                           "std::move(converted.value));");
             cpp_block_end(gen);
             cpp_line(gen, "out.ok = true;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         }
         case FREYA_TYPE_DYN:
             cpp_block_begin(gen, "if (value.vt == nullptr) {");
             cpp_line(gen, "out.ok = true;");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             cpp_block_end(gen);
             cpp_line(gen, "return value.vt->to_json(value.obj.get(), "
                           "value.aux, depth + 1);");
@@ -251,7 +250,7 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
             cpp_line(gen, "out.error = \"function, iterator, and "
                           "cell values cannot be reflected to "
                           "JSON\";");
-            cpp_line(gen, "return out;");
+            cpp_return(gen, "out");
             break;
         }
         cpp_block_end(gen);
@@ -272,7 +271,7 @@ static void emit_shape_fail(Codegen *gen, const char *expected) {
     cpp_line(gen, "error = \"JSON value does not match the "
                   "reflected type: expected %s\";",
              expected);
-    cpp_line(gen, "return false;");
+    cpp_return(gen, "false");
 }
 
 void cpp_emit_fromjson_definitions(Codegen *gen) {
@@ -286,7 +285,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
         cpp_block_begin(gen, "if (depth > 128) {");
         cpp_line(gen, "error = \"JSON value is nested deeper than "
                       "128\";");
-        cpp_line(gen, "return false;");
+        cpp_return(gen, "false");
         cpp_block_end(gen);
         switch (type->kind) {
         case FREYA_TYPE_VOID:
@@ -294,14 +293,14 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             emit_shape_fail(gen, "null");
             cpp_block_end(gen);
             cpp_line(gen, "out = frt::Unit{};");
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         case FREYA_TYPE_BOOL:
             cpp_block_begin(gen, "if (json.kind != frt::Json::Kind::Bool) {");
             emit_shape_fail(gen, "bool");
             cpp_block_end(gen);
             cpp_line(gen, "out = json.boolean;");
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         case FREYA_TYPE_INT:
         case FREYA_TYPE_I32:
@@ -352,7 +351,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             cpp_block_end(gen);
             cpp_line(gen, "out = %s(json.number);",
                      cpp_type(gen, type));
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         }
         case FREYA_TYPE_FLOAT:
@@ -363,7 +362,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             cpp_block_end(gen);
             cpp_line(gen, "out = %s(json.number);",
                      cpp_type(gen, type));
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         case FREYA_TYPE_CHAR:
             cpp_block_begin(gen, "if (json.kind != "
@@ -380,7 +379,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             cpp_block_end(gen);
             cpp_line(gen, "out = cp;");
             cpp_block_end(gen);
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         case FREYA_TYPE_STRING:
             cpp_block_begin(gen, "if (json.kind != "
@@ -388,7 +387,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             emit_shape_fail(gen, "string");
             cpp_block_end(gen);
             cpp_line(gen, "out = json.text;");
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         case FREYA_TYPE_RANGE:
             cpp_block_begin(gen, "{");
@@ -411,7 +410,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
                           "static_cast<std::int64_t>(end->number), "
                           "inclusive->boolean};");
             cpp_block_end(gen);
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         case FREYA_TYPE_ARRAY:
             cpp_block_begin(gen, "if (json.kind != "
@@ -427,7 +426,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
                                    "element"));
             cpp_line(gen, "out.items->push_back(std::move(element));");
             cpp_block_end(gen);
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         case FREYA_TYPE_TUPLE:
             cpp_block_begin(gen, "if (json.kind != frt::Json::Kind::Array "
@@ -445,7 +444,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
                              cpp_format(gen, "std::get<%zu>(out)",
                                         i)));
             }
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         case FREYA_TYPE_STRUCT: {
             int index = cpp_find_struct_type(gen, type);
@@ -472,7 +471,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
                                  "field '%s' and cannot be "
                                  "deserialized by reflection\";",
                                  decl->name, field->name);
-                        cpp_line(gen, "return false;");
+                        cpp_return(gen, "false");
                         break;
                     }
                 }
@@ -521,7 +520,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
                                         field->name)));
                 cpp_block_end(gen);
             }
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         }
         case FREYA_TYPE_ENUM: {
@@ -535,7 +534,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
                               "frt::Json::Kind::Null) {");
                 cpp_line(gen, "out = %s;",
                          cpp_enum_make(gen, type, 1, ""));
-                cpp_line(gen, "return true;");
+                cpp_return(gen, "true");
                 cpp_block_end(gen);
                 if (some->payload == NULL ||
                     some->payload->kind == FREYA_TYPE_VOID) {
@@ -551,7 +550,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
                 cpp_line(gen, "out = %s;",
                          cpp_enum_make(gen, type, 0, "payload"));
                 cpp_block_end(gen);
-                cpp_line(gen, "return true;");
+                cpp_return(gen, "true");
                 break;
             }
             cpp_block_begin(gen, "{");
@@ -576,7 +575,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
                     cpp_block_end(gen);
                     cpp_line(gen, "out = %s;",
                              cpp_enum_make(gen, type, i, ""));
-                    cpp_line(gen, "return true;");
+                    cpp_return(gen, "true");
                 } else {
                     cpp_line(gen, "const frt::Json* payload = "
                                   "json.find(\"payload\");");
@@ -591,7 +590,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
                     cpp_line(gen, "out = %s;",
                              cpp_enum_make(gen, type, i,
                                            "converted"));
-                    cpp_line(gen, "return true;");
+                    cpp_return(gen, "true");
                 }
                 cpp_block_end(gen);
             }
@@ -607,7 +606,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             if (key->kind != FREYA_TYPE_STRING) {
                 cpp_line(gen, "error = \"only Map<string, V> "
                               "deserializes from a JSON object\";");
-                cpp_line(gen, "return false;");
+                cpp_return(gen, "false");
                 break;
             }
             cpp_block_begin(gen, "if (json.kind != "
@@ -624,7 +623,7 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
             cpp_line(gen, "out.insert(entry.first, "
                           "std::move(converted));");
             cpp_block_end(gen);
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         }
         case FREYA_TYPE_SET: {
@@ -640,16 +639,16 @@ void cpp_emit_fromjson_definitions(Codegen *gen) {
                      cpp_storage_type(gen, elem));
             cpp_line(gen, "if (!%s) return false;",
                      cpp_fromjson_call(gen, elem, "item", "converted"));
-            cpp_line(gen, "out.add(std::move(converted));");
+            cpp_expr_stmt(gen, "out.add(std::move(converted))");
             cpp_block_end(gen);
-            cpp_line(gen, "return true;");
+            cpp_return(gen, "true");
             break;
         }
         default:
             cpp_line(gen, "error = \"dyn, function, iterator, and "
                           "type parameter values cannot be "
                           "deserialized by reflection\";");
-            cpp_line(gen, "return false;");
+            cpp_return(gen, "false");
             break;
         }
         cpp_block_end(gen);

@@ -15,7 +15,7 @@ void cpp_emit_trace_declarations(Codegen *gen) {
     cpp_comment(gen, "Cycle traces: one overload per reachable "
                      "type, enumerating");
     cpp_comment(gen, "each shared reference exactly once.");
-    cpp_line(gen, "using frt::trace_value;");
+    cpp_expr_stmt(gen, "using frt::trace_value");
     for (i = 0; i < gen->program->structs.count; i++) {
         if (gen->struct_reachable[i]) {
             cpp_line(gen,
@@ -81,8 +81,8 @@ void cpp_emit_trace_definitions(Codegen *gen) {
                         "inline void trace_value(const dyn_%zu& "
                         "value, frt::CycleVisitor& visitor) {",
                         i);
-        cpp_line(gen, "visitor.visit(value.obj);");
-        cpp_line(gen, "visitor.visit(value.aux_owner);");
+        cpp_expr_stmt(gen, "visitor.visit(value.obj)");
+        cpp_expr_stmt(gen, "visitor.visit(value.aux_owner)");
         cpp_block_end(gen);
     }
 }
