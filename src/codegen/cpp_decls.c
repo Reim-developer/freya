@@ -308,6 +308,12 @@ static char *function_param_types(Codegen *gen,
     int first = 1;
     char *result;
     cpp_buf_init(&buf);
+    if (function->is_host) {
+        /* The wrapper takes the call-site span first so a
+           callback failure reports where the VM reports it. */
+        cpp_buf_puts(&buf, "frt::Span");
+        first = 0;
+    }
     for (i = 0; i < function->params.count; i++) {
         FreyaIrParam *param =
             (FreyaIrParam *)freya_vec_get(&function->params, i);

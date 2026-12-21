@@ -23,6 +23,7 @@
      cpp_reach.c       reachability from main
      cpp_decls.c       generated type declarations, prototypes
      cpp_ffi.c         extern wrappers, callback bridges
+     cpp_host.c        host wrappers, value-tree converters
      cpp_helpers.c     equality, display, hash, deep copy helpers
      cpp_json.c        JSON conversion helpers
      cpp_reflect.c     reflection helpers and registry
@@ -98,6 +99,11 @@ typedef struct Codegen {
     CppTypeList getfield_types;
     CppTypeList calldyn_types;
     CppTypeList callback_types;
+    CppTypeList host_types;
+    /* A reachable host function: embed the host runtime
+       template and emit the registration table. */
+    int uses_host;
+    size_t host_slot_count;
     int uses_reflect_registry;
     int uses_json_converters;
     /* A reachable crypto/TCP/HTTP primitive: embed the net
@@ -262,6 +268,14 @@ char *cpp_param_type(Codegen *gen, FreyaIrFunction *function,
 /* FFI (cpp_ffi.c). */
 void cpp_emit_callback_bridges(Codegen *gen);
 void cpp_emit_extern_wrapper(Codegen *gen, int index);
+
+/* Host functions (cpp_host.c). */
+void cpp_demand_host(Codegen *gen, FreyaIrType *type,
+                     FreyaSpan span);
+void cpp_emit_host_slots(Codegen *gen);
+void cpp_emit_host_converter_declarations(Codegen *gen);
+void cpp_emit_host_converter_definitions(Codegen *gen);
+void cpp_emit_host_wrapper(Codegen *gen, int index);
 
 /* Helpers (cpp_helpers.c, cpp_json.c, cpp_reflect.c). */
 int cpp_json_value_enum_index(Codegen *gen);

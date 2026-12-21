@@ -142,6 +142,8 @@ corpus and the differential test suite:
 - threads and channels with deep-copy message passing;
 - FFI: `unsafe extern` declarations, callbacks, and the
   `std/ffi` pointer operations;
+- host functions registered through the embedding API, in
+  the generated form described below;
 - `std/crypto` hashes and random bytes, `std/tcp` sockets, and
   `std/https` requests, synchronous and asynchronous, including
   sessions, cookie jars, proxies, and mTLS, through the support
@@ -151,10 +153,66 @@ corpus and the differential test suite:
 
 A construct outside the subset is a compile-time diagnostic
 naming the construct; generation never emits silently wrong
-code. Host functions registered through the embedding API have
-no generated form and are diagnosed when reachable. Only
-reachable code is diagnosed: importing `std/crypto` without
-calling `sha256` builds successfully and links nothing.
+code. Only reachable code is diagnosed: importing
+`std/crypto` without calling `sha256` builds successfully
+and links nothing.
+
+## Host functions
+
+A program that calls functions registered through the
+embedding API generates through
+`freya_embed_generate_cpp` instead of the CLI: register the
+natives on a VM exactly as for loading, then generate C++
+from source that declares `main`. Every registered native
+reachable from `main` becomes a generated wrapper; an
+unreachable registration generates nothing and is never
+diagnosed.
+
+The generated program is linked beside a host translation
+unit that registers each reachable host function by name
+before `main` runs, for example from a static initializer:
+
+```cpp
+#include <Freya.h>
+
+static int host_add(void* userdata,
+                    const FreyaEmbedValue* args,
+                    std::size_t argc,
+                    FreyaEmbedValue* result,
+                    char* error, std::size_t error_capacity) {
+    *result = freya_embed_int(args[0].int_value +
+                              args[1].int_value);
+    return 0;
+}
+
+static int registered = freya_cpp_register_host(
+    "host_add", host_add, nullptr);
+```
+
+`freya_cpp_register_host` is implemented by the generated
+file, not by the embedding library, and is declared in
+`Freya.h` beside the value-tree types it uses. It returns 0
+on success, 1 for a name no reachable host function has, 2
+for a name already registered, and 3 for a null callback.
+Registration is explicit: calling a host function nobody
+registered is the runtime error `host function is not
+registered` at the call site, exactly as in the VM, and a
+callback returning nonzero with a message in `error` makes
+the call a runtime error at its call site with that
+message. A host function used as a value reports callback
+failures at the reference site.
+
+Values cross as the embedding trees: void, int, float,
+bool, string, array, map, struct, and tuple, with the same
+ownership rules as the VM boundary. Arguments are borrowed
+for the call; the callback transfers ownership of its
+result tree to the generated program. Strings cross as
+NUL-terminated text, and trees nested deeper than 64 levels
+are a runtime error, as in the VM. A reachable signature
+outside the tree types - an `Option`, a set, a function, a
+trait object - is a generation diagnostic naming the type,
+because such a value has no embedding form in either
+backend.
 
 ## Memory model
 

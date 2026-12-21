@@ -282,10 +282,24 @@ void cpp_mark_function(Codegen *gen, int index) {
     gen->function_reachable[index] = 1;
     function = cpp_function_at(gen, index);
     if (function->is_host) {
+        /* A reachable host function generates a wrapper that
+           calls the callback the host program registers by
+           name; see cpp_host.c. Its signature types must
+           cross as embedding value trees. */
+        gen->uses_host = 1;
+        gen->host_slot_count++;
+        saved_file = gen->current_file;
         gen->current_file = function->file;
-        cpp_error(gen, function->span,
-                  "C++ code generation does not support host "
-                  "functions registered through the embedding API");
+        walk_type(gen, function->return_type);
+        cpp_demand_host(gen, function->return_type,
+                        function->span);
+        for (i = 0; i < function->params.count; i++) {
+            FreyaIrParam *param =
+                (FreyaIrParam *)freya_vec_get(&function->params, i);
+            walk_type(gen, param->type);
+            cpp_demand_host(gen, param->type, function->span);
+        }
+        gen->current_file = saved_file;
         return;
     }
     saved_file = gen->current_file;

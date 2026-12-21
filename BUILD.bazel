@@ -369,6 +369,7 @@ CPP_RUNTIME_TEMPLATES = [
     "runtime/cpp/freya_cpp_iter_json.hpp",
     "runtime/cpp/freya_cpp_std_ffi.hpp",
     "runtime/cpp/freya_cpp_async.hpp",
+    "runtime/cpp/freya_cpp_host.hpp",
     "runtime/cpp/freya_cpp_net.hpp",
 ]
 
@@ -414,6 +415,7 @@ cc_library(
         "src/codegen/cpp_expr.c",
         "src/codegen/cpp_ffi.c",
         "src/codegen/cpp_helpers.c",
+        "src/codegen/cpp_host.c",
         "src/codegen/cpp_json.c",
         "src/codegen/cpp_ops.c",
         "src/codegen/cpp_pattern.c",

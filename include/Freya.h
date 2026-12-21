@@ -301,6 +301,43 @@ FREYA_API FreyaEmbedStatus freya_embed_register_native_typed(
     FreyaEmbedVm *vm, const char *name, const char *signature,
     FreyaEmbedNative callback, void *userdata);
 
+/* Generates a self-contained C++20 translation unit from
+   source that declares main, with every registered native
+   function reachable from main in generated form: the
+   generated program calls the callback the host registers
+   by name with freya_cpp_register_host (declared in the
+   generated file) before main runs, for example from a
+   static initializer in a second translation unit linked
+   beside it. Values cross as trees with the FreyaEmbedValue
+   layout; the generated file names the exact types. A
+   reachable native whose signature cannot cross as a tree
+   (void, int, float, bool, string, array, map, struct, or
+   tuple) is an error here, not in the generated program.
+   On success *cpp_out owns a malloc string the caller
+   frees with free. Register natives before generating,
+   exactly as before loading. The loaded program, if any,
+   is unchanged. */
+FREYA_API FreyaEmbedStatus freya_embed_generate_cpp(
+    FreyaEmbedVm *vm, const char *name, const char *source,
+    char **cpp_out);
+
+/* Host registration for generated C++ programs. The
+   generated translation unit from freya_embed_generate_cpp
+   implements freya_cpp_register_host; the embedding library
+   does not, so a host program that calls it links the
+   generated file beside its own. The value tree and
+   callback types are the embedding types above, so one
+   callback serves both the VM and the generated program.
+   Register each reachable native by name before main runs,
+   for example from a static initializer. Returns 0 on
+   success, 1 for an unknown name, 2 for a name already
+   registered, and 3 for a null callback. */
+typedef FreyaEmbedValue FreyaCppHostValue;
+typedef FreyaEmbedNative FreyaCppHostCallback;
+int freya_cpp_register_host(const char *name,
+                            FreyaCppHostCallback callback,
+                            void *userdata);
+
 /* Library version string, for example "0.1.1". */
 FREYA_API const char *freya_embed_version(void);
 

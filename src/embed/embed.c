@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "freya/checker.h"
+#include "freya/cpp_codegen.h"
 #include "freya/compiler.h"
 #include "freya/core.h"
 #include "freya/jit.h"
@@ -826,6 +827,55 @@ static FreyaEmbedStatus load_common(FreyaEmbedVm *vm,
     }
     *compiled_out = compiled;
     *arena_out = arena;
+    return FREYA_EMBED_OK;
+}
+
+FreyaEmbedStatus freya_embed_generate_cpp(FreyaEmbedVm *vm,
+                                          const char *name,
+                                          const char *source,
+                                          char **cpp_out) {
+    FreyaArena *arena;
+    FreyaProgram program;
+    FreyaDiagList diags;
+    FreyaCheckOptions check_options;
+    char *generated;
+    int status;
+    if (vm == NULL || name == NULL || source == NULL ||
+        cpp_out == NULL) {
+        return FREYA_EMBED_ERROR;
+    }
+    *cpp_out = NULL;
+    arena = freya_arena_new();
+    freya_diag_init(&diags);
+    status = freya_load_program_source(arena, name, source,
+                                       strlen(source), &program,
+                                       &diags);
+    if (status != 0) {
+        FreyaEmbedStatus result =
+            set_diag_error(vm, &diags, "could not load program");
+        freya_arena_free(arena);
+        return result;
+    }
+    synthesize_host_decls(vm, arena, &program);
+    memset(&check_options, 0, sizeof check_options);
+    check_options.require_main = 1;
+    if (!freya_check_with_options(arena, &program, &diags,
+                                  check_options)) {
+        FreyaEmbedStatus result =
+            set_diag_error(vm, &diags, "type check failed");
+        freya_arena_free(arena);
+        return result;
+    }
+    generated = freya_generate_cpp(arena, &program, name, &diags);
+    if (generated == NULL) {
+        FreyaEmbedStatus result = set_diag_error(
+            vm, &diags, "C++ code generation failed");
+        freya_arena_free(arena);
+        return result;
+    }
+    freya_arena_free(arena);
+    *cpp_out = generated;
+    vm->error[0] = '\0';
     return FREYA_EMBED_OK;
 }
 

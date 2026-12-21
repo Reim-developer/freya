@@ -162,6 +162,7 @@ static void codegen_cleanup(Codegen *gen) {
     free(gen->getfield_types.items);
     free(gen->calldyn_types.items);
     free(gen->callback_types.items);
+    free(gen->host_types.items);
     free(gen->locals);
 }
 
@@ -302,6 +303,17 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
         cpp_line(&gen, "// trades a larger binary for faster");
         cpp_line(&gen, "// process startup, because the C++");
         cpp_line(&gen, "// runtime is not loaded dynamically.");
+        if (gen.uses_host) {
+            cpp_line(&gen, "// This program calls host functions");
+            cpp_line(&gen, "// registered through the embedding");
+            cpp_line(&gen, "// API. Link a host translation unit");
+            cpp_line(&gen, "// beside this file that registers");
+            cpp_line(&gen, "// each reachable host function by");
+            cpp_line(&gen, "// name with freya_cpp_register_host");
+            cpp_line(&gen, "// before main runs; the declarations");
+            cpp_line(&gen, "// are in the host runtime template");
+            cpp_line(&gen, "// below.");
+        }
     }
     {
         size_t t;
@@ -311,17 +323,23 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
             cpp_emit_runtime_template(&gen,
                                       runtime_templates[t]);
         }
+        if (gen.uses_host) {
+            cpp_emit_runtime_template(&gen,
+                                      "freya_cpp_host.hpp");
+        }
         if (gen.uses_net_support) {
             cpp_emit_runtime_template(&gen,
                                       "freya_cpp_net.hpp");
         }
     }
+    cpp_emit_host_slots(&gen);
     cpp_line(&gen, "namespace frt_gen {");
     cpp_emit_forward_declarations(&gen);
     cpp_emit_trace_declarations(&gen);
     cpp_emit_definitions(&gen);
     cpp_emit_trace_definitions(&gen);
     cpp_emit_helper_declarations(&gen);
+    cpp_emit_host_converter_declarations(&gen);
     cpp_emit_function_prototypes(&gen);
     cpp_emit_callback_bridges(&gen);
     for (i = 0; i < program->functions.count; i++) {
@@ -330,6 +348,9 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
         function = cpp_function_at(&gen, (int)i);
         if (function->is_extern) {
             cpp_emit_extern_wrapper(&gen, (int)i);
+        }
+        if (function->is_host) {
+            cpp_emit_host_wrapper(&gen, (int)i);
         }
     }
     for (i = 0; i < program->functions.count; i++) {
@@ -349,6 +370,7 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *ast,
     cpp_emit_getfield_definitions(&gen);
     cpp_emit_calldyn_definitions(&gen);
     cpp_emit_json_converters(&gen);
+    cpp_emit_host_converter_definitions(&gen);
     cpp_emit_reflect_registry(&gen);
     cpp_line(&gen, "} // namespace frt_gen");
     cpp_block_begin(&gen, "int main(int argc, char** argv) {");

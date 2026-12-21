@@ -195,9 +195,19 @@ char *cpp_gen_call(Codegen *gen, FreyaIrExpr *expr) {
                                            expr->args.count);
                 cpp_buf_puts(&args, plain);
             }
-            result = cpp_format(
-                gen, "(frt::check_call_depth(%s), fn_%d(%s))",
-                cpp_span(gen, expr->span), index, args.data);
+            if (function->is_host) {
+                result = cpp_format(
+                    gen,
+                    "(frt::check_call_depth(%s), "
+                    "fn_%d(%s%s%s))",
+                    cpp_span(gen, expr->span), index,
+                    cpp_span(gen, expr->span),
+                    args.data[0] != '\0' ? ", " : "", args.data);
+            } else {
+                result = cpp_format(
+                    gen, "(frt::check_call_depth(%s), fn_%d(%s))",
+                    cpp_span(gen, expr->span), index, args.data);
+            }
             cpp_buf_free(&args);
             return result;
         }

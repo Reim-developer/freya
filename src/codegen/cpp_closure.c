@@ -111,11 +111,19 @@ char *cpp_gen_function_ref(Codegen *gen, FreyaIrExpr *expr,
     char *result;
     cpp_buf_init(&params);
     cpp_buf_init(&call_args);
+    if (function->is_host) {
+        /* A host function reference reports callback
+           failures at the reference site; a direct call
+           reports its own call site. */
+        cpp_buf_puts(&call_args, cpp_span(gen, expr->span));
+    }
     for (i = 0; i < function->params.count; i++) {
         FreyaIrParam *param =
             (FreyaIrParam *)freya_vec_get(&function->params, i);
         if (i > 0) {
             cpp_buf_puts(&params, ", ");
+        }
+        if (i > 0 || function->is_host) {
             cpp_buf_puts(&call_args, ", ");
         }
         if (param->is_variadic) {
