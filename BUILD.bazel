@@ -957,6 +957,19 @@ cc_test(
     ] + glob(["tests/regressions/*.c"]),
     copts = COPTS,
     data = [":std_files"],
+    # Regression 061 compiles a generated host program with
+    # the system C++ compiler, located the same way the
+    # differential suite locates it.
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
     defines = DEFINES,
     linkopts = STACK_LINKOPTS,
     linkstatic = True,

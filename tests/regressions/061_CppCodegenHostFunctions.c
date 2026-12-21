@@ -258,13 +258,68 @@ static int build_and_run(const char *extra_define) {
     const char *compiler = getenv("CXX");
     int status;
 #if defined(_WIN32)
-    if (compiler == NULL) compiler = "cl";
-    snprintf(command, sizeof command,
-             "%s /nologo /std:c++20 /EHsc /O2 %s "
-             "/Fe:%s/program.exe %s/generated.cpp %s/host.cpp "
-             "> %s/build.log 2>&1",
-             compiler, extra_define, test_dir, test_dir, test_dir,
-             test_dir);
+    if (compiler != NULL) {
+        snprintf(command, sizeof command,
+                 "%s /nologo /std:c++20 /EHsc /O2 %s "
+                 "/Fe:%s/program.exe %s/generated.cpp "
+                 "%s/host.cpp > %s/build.log 2>&1",
+                 compiler, extra_define, test_dir, test_dir,
+                 test_dir, test_dir);
+    } else {
+        /* The Bazel test environment has no cl on PATH;
+           locate MSVC through vswhere, as the differential
+           suite does, and build under vcvarsall. */
+        const char *roots[2] = {getenv("ProgramFiles(x86)"),
+                                getenv("ProgramFiles")};
+        char install[1024] = "";
+        int r;
+        for (r = 0; r < 2 && install[0] == '\0'; r++) {
+            char vswhere[1024];
+            char probe[2048];
+            FILE *file;
+            if (roots[r] == NULL) continue;
+            snprintf(vswhere, sizeof vswhere,
+                     "%s\\Microsoft Visual Studio\\Installer\\"
+                     "vswhere.exe",
+                     roots[r]);
+            file = fopen(vswhere, "rb");
+            if (file == NULL) continue;
+            fclose(file);
+            snprintf(probe, sizeof probe,
+                     "\"%s\" -latest -products * -requires "
+                     "Microsoft.VisualStudio.Component.VC.Tools."
+                     "x86.x64 -property installationPath "
+                     "> %s/vswhere.txt 2>&1",
+                     vswhere, test_dir);
+            if (system(probe) != 0) continue;
+            {
+                char *text = read_file("vswhere.txt");
+                size_t length = strlen(text);
+                while (length > 0 &&
+                       (text[length - 1] == '\n' ||
+                        text[length - 1] == '\r')) {
+                    text[--length] = '\0';
+                }
+                snprintf(install, sizeof install, "%s", text);
+                free(text);
+            }
+        }
+        TEST_ASSERT_NOT_EQUAL(0, install[0]);
+        snprintf(command, sizeof command,
+                 "cmd /c \"\"%s\\VC\\Auxiliary\\Build\\"
+                 "vcvarsall.bat\" %s && cl /nologo /std:c++20 "
+                 "/EHsc /O2 %s /Fe:%s/program.exe "
+                 "%s/generated.cpp %s/host.cpp "
+                 "> %s/build.log 2>&1\"",
+                 install,
+#if defined(_M_ARM64)
+                 "arm64",
+#else
+                 "x64",
+#endif
+                 extra_define, test_dir, test_dir, test_dir,
+                 test_dir);
+    }
     status = system(command);
     if (status != 0) return -1;
     snprintf(command, sizeof command,
