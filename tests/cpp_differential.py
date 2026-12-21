@@ -672,6 +672,24 @@ function main() -> void:
 	print("after")
 end
 """),
+    ("async-pending-drop-error", """
+import "std/async" as async
+
+async function work() -> Future<void>:
+	defer print([1][9])
+	await async::sleep(1000)
+end
+
+async function run() -> Future<void>:
+	let task: Task<void> = spawn(work())
+	await async::yield_now()
+end
+
+function main() -> void:
+	block_on(run())
+	print("after")
+end
+"""),
     ("threads-channels", """
 function main() -> void:
 	let channel: Channel<int> = channel<int>(2)

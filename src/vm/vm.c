@@ -176,20 +176,55 @@ static void cleanup_outcome_after(FreyaVm *vm,
     }
 }
 
+
+/* Unwinds frames a failed synchronous call left behind: its
+   registered defers run suppressed under the failure, then
+   frame locals and operands release and the stack truncates
+   to the caller's height. Without this, a suppressed cleanup
+   or callback failure would leave its frame on the VM stack
+   and the next execute would resume it mid-expression. */
+static void unwind_failed_call(FreyaVm *vm, size_t stop_frames,
+                               size_t defer_floor,
+                               size_t stack_floor, FreyaSpan span) {
+    size_t i;
+    if (vm->defer_count > defer_floor) {
+        freya_vm_defer_run(vm, vm->defer_count - defer_floor,
+                           span);
+    }
+    if (vm->frame_count > stop_frames) {
+        vm->call_depth -= vm->frame_count - stop_frames;
+        vm->frame_count = stop_frames;
+    }
+    for (i = stack_floor; i < vm->stack_count; i++) {
+        FreyaValue old = vm->stack[i];
+        vm->stack[i] = freya_value_void();
+        freya_value_release(old);
+    }
+    if (vm->stack_count > stack_floor) {
+        vm->stack_count = stack_floor;
+    }
+    freya_vm_drain_finalizers(vm);
+}
+
 /* Runs one cleanup closure. The result is released; a failure
    is left in the VM for the outcome state machine. */
 static void run_cleanup_closure(FreyaVm *vm, FreyaValue closure,
                                 FreyaSpan span) {
     size_t stop = vm->frame_count;
+    size_t defer_floor = vm->defer_count;
+    size_t stack_floor = vm->stack_count;
     freya_vm_push(vm, closure);
     freya_vm_call_value(vm, 0, span);
     if (vm->frame_count > stop) {
         freya_vm_execute(vm, stop);
     }
-    if (vm->frame_count == stop && vm->stack_count > 0) {
+    if (vm->failed || vm->exited) {
+        unwind_failed_call(vm, stop, defer_floor, stack_floor,
+                           span);
+    } else if (vm->frame_count == stop && vm->stack_count > 0) {
         freya_value_release(freya_vm_pop(vm));
+        freya_vm_drain_finalizers(vm);
     }
-    freya_vm_drain_finalizers(vm);
 }
 
 void freya_vm_defer_run(FreyaVm *vm, size_t count, FreyaSpan span) {
@@ -570,6 +605,8 @@ FreyaValue freya_vm_call_sync(FreyaVm *vm, size_t index, FreyaValue *args,
                               size_t argc, FreyaValue *closure_env,
                               FreyaValue *writeback_value, FreyaSpan span) {
     size_t saved_frames = vm->frame_count;
+    size_t defer_floor = vm->defer_count;
+    size_t stack_floor = vm->stack_count;
     size_t i;
     for (i = 0; i < argc; i++) {
         freya_vm_push(vm, args[i]);
@@ -584,7 +621,9 @@ FreyaValue freya_vm_call_sync(FreyaVm *vm, size_t index, FreyaValue *args,
     if (vm->frame_count > saved_frames) {
         freya_vm_execute(vm, saved_frames);
     }
-    if (vm->failed) {
+    if (vm->failed || vm->exited) {
+        unwind_failed_call(vm, saved_frames, defer_floor,
+                           stack_floor, span);
         return freya_value_void();
     }
     return freya_vm_pop(vm);
