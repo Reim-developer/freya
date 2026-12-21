@@ -7,7 +7,9 @@
    generated file linked no TLS, HTTP, or cryptography library.
    Those primitives now lower to the support library: generation
    succeeds, the net runtime template is embedded, and the
-   generated header names the bundled archive to link. A program
+   generated header names the sibling bundled archive to link
+   (regression 069 covers the self-contained archive itself).
+   A program
    that reaches none of them must mention neither, so the
    single-file build story stays exact. */
 

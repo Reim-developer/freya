@@ -5,9 +5,15 @@ Each corpus program runs twice: through the VM (`freya run
 --no-jit`) and as a native binary compiled from the C++20 source
 that `freya build --target cpp` emits. Stdout, stderr, and exit
 status must match exactly. Programs that reach std/crypto,
-std/tcp, or std/https link the bundled support archive passed
-as the third argument, exactly as the generated header states;
-every other program must not mention it. Local TCP, HTTP, and
+std/tcp, or std/https link the bundled support archive that
+freya build writes beside the generated file, exactly as the
+generated header states; the compile command names only that
+sibling archive and platform libraries, never a Freya
+distribution path. The third argument is the bundle target
+output, used only to verify the written sibling archive is
+byte-identical to it. Every other program must neither
+mention the archive nor have one written beside it. Local
+TCP, HTTP, and
 HTTPS servers on 127.0.0.1 serve the networking corpus, so no
 external network is touched.
 
@@ -105,6 +111,15 @@ if not COMPILER:
     sys.exit(1)
 
 
+def sibling_bundle(source_path):
+    """The support archive freya build writes beside the
+    generated file, under its platform file name."""
+    name = ("freya_cpp_support_bundle.lib"
+            if platform.system() == "Windows"
+            else "libfreya_cpp_support_bundle.a")
+    return Path(source_path).parent / name
+
+
 def compile_cpp(source_path, binary_path, optimize,
                 link_support=False, extra=()):
     if KIND == "msvc":
@@ -113,15 +128,17 @@ def compile_cpp(source_path, binary_path, optimize,
                            f"/Fe:{binary_path}", str(source_path)]
         if link_support:
             # The bundle is built against the static CRT.
-            args += ["/MT", SUPPORT_BUNDLE, "ws2_32.lib",
-                     "crypt32.lib", "bcrypt.lib"]
+            # Only the sibling archive and platform libraries
+            # are named: no distribution path.
+            args += ["/MT", str(sibling_bundle(source_path)),
+                     "ws2_32.lib", "crypt32.lib", "bcrypt.lib"]
     else:
         args = COMPILER + ["-std=c++20",
                            "-O2" if optimize else "-O0",
                            "-Wall", "-Wextra", *extra,
                            str(source_path), "-o", str(binary_path)]
         if link_support:
-            args.append(SUPPORT_BUNDLE)
+            args.append(str(sibling_bundle(source_path)))
         args.append("-pthread")
         if platform.system() != "Windows":
             args.append("-ldl")
@@ -177,21 +194,36 @@ def differential(name, source, args=(), stdin=b"", env_extra=None,
               build.stderr.decode(errors="replace"))
         if build.returncode != 0:
             return
-        # The explicit link story: net programs name the bundle
-        # and embed the net template; other programs do neither.
+        # The explicit link story: net programs name the
+        # sibling bundle, embed the net template, and have the
+        # archive written beside the generated file byte-
+        # identical to the bundle target; other programs do
+        # none of that. No distribution path may appear.
         generated_text = generated.read_text(encoding="utf-8",
                                              errors="replace")
+        sibling = sibling_bundle(generated)
         if link_support:
             check(name + " link-story",
                   "freya_cpp_support_bundle" in generated_text
                   and "runtime template: freya_cpp_net.hpp"
-                  in generated_text,
-                  "generated header does not name the bundle")
+                  in generated_text
+                  and "-L<freya>" not in generated_text
+                  and "LIBPATH" not in generated_text,
+                  "generated header does not name the sibling "
+                  "bundle")
+            check(name + " sibling-archive",
+                  sibling.exists()
+                  and sibling.read_bytes()
+                  == Path(SUPPORT_BUNDLE).read_bytes(),
+                  "sibling archive missing or differs from "
+                  "the bundle target")
         else:
             check(name + " link-story",
                   "freya_cpp_support_bundle" not in generated_text
-                  and "freya_cpp_net.hpp" not in generated_text,
-                  "non-net program mentions the support bundle")
+                  and "freya_cpp_net.hpp" not in generated_text
+                  and not sibling.exists(),
+                  "non-net program mentions or receives the "
+                  "support bundle")
         binary = work / ("program.exe" if KIND == "msvc"
                          else "program")
         compiled = compile_cpp(generated, binary, optimize,
