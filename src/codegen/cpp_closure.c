@@ -50,10 +50,10 @@ char *cpp_gen_closure(Codegen *gen, FreyaIrExpr *expr,
                 cpp_buf_printf(
                     &clone_args,
                     "frt::clone_cell(std::get<%zu>(caps), ctx, "
-                    "span, [](const %s& value, "
+                    "span, [](%s value, "
                     "frt::DeepCopy& ctx, frt::Span span) { "
                     "return copy_%d(value, ctx, span); })",
-                    i, cpp_type(gen, capture->type), copy_index);
+                    i, cpp_const_ref_type(gen, capture->type), copy_index);
             } else {
                 cpp_buf_printf(
                     &clone_args,

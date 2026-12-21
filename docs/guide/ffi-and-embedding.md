@@ -20,10 +20,13 @@ end
 // 5
 ```
 
-The library `"c"` is the process C library. Any other name is
-passed to the platform loader as written (`dlopen` /
-`LoadLibrary`). Loading is lazy, at the first call; a missing
-library or symbol is a runtime error at that call, not a crash.
+The library `"c"` is the process C library. On Windows it
+searches the main executable, then `ucrtbase.dll`, then the
+legacy `msvcrt.dll` for stdio symbols the universal CRT does
+not export. Any other name is passed to the platform loader
+as written (`dlopen` / `LoadLibrary`). Loading is lazy, at
+the first call; a missing library or symbol is a runtime
+error at that call, not a crash.
 The declared signature is trusted, never verified against the
 real function: a wrong declaration is undefined behavior, as in
 C. That is what `unsafe` marks.

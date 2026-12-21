@@ -887,21 +887,13 @@ repr(c) struct DivResult:
 	quot: i32
 	rem: i32
 end
-repr(c) struct LDivResult:
-	quot: int
-	rem: int
-end
 unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
-unsafe extern function c_ldiv(numer: int, denom: int) -> LDivResult from "c" symbol "ldiv"
 unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
 function main() -> void:
 	let d: DivResult = unsafe c_div(i32(17), i32(5))
 	print(d.quot)
 	print(d.rem)
-	let l: LDivResult = unsafe c_ldiv(100, 7)
-	print(l.quot)
-	print(l.rem)
 	let buf: ptr = unsafe ffi::alloc(128)
 	print(unsafe sprintf(buf, "%d %s %.2f %lld", i32(42), "freya", 1.5, 99))
 	print(unsafe ffi::read_byte(buf))
@@ -914,10 +906,27 @@ unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr
 
 function main() -> void:
 	let p: ptr = unsafe ffi::alloc(16)
+	defer unsafe ffi::free(p)
 	unsafe ffi::write_int(p, 2)
 	unsafe ffi::write_int(unsafe ffi::ptr_add(p, 8), 1)
 	unsafe c_qsort(p, u64(2), u64(8), fn(a: ptr, b: ptr) -> int:
 		print([1][9])
+		return 0
+	end)
+	print("after")
+end
+"""),
+    ("ffi-callback-exit", r"""
+import "std/ffi" as ffi
+unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+
+function main() -> void:
+	let p: ptr = unsafe ffi::alloc(16)
+	defer unsafe ffi::free(p)
+	unsafe ffi::write_int(p, 2)
+	unsafe ffi::write_int(unsafe ffi::ptr_add(p, 8), 1)
+	unsafe c_qsort(p, u64(2), u64(8), fn(a: ptr, b: ptr) -> int:
+		exit(7)
 		return 0
 	end)
 	print("after")

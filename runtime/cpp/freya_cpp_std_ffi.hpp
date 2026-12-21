@@ -362,6 +362,16 @@ inline void* ffi_symbol(const std::string& library,
         found = reinterpret_cast<void*>(
             GetProcAddress(handle, symbol.c_str()));
         if (found == nullptr) {
+            // Stdio entry points MSVC inlines over
+            // __stdio_common_* are not exported by
+            // ucrtbase.dll; the legacy system CRT exports them.
+            HMODULE legacy = LoadLibraryA("msvcrt.dll");
+            if (legacy != nullptr) {
+                found = reinterpret_cast<void*>(
+                    GetProcAddress(legacy, symbol.c_str()));
+            }
+        }
+        if (found == nullptr) {
             fail(span, "FFI: library '" + library +
                            "' has no symbol '" + symbol + "'");
         }

@@ -551,6 +551,17 @@ char *cpp_type(Codegen *gen, FreyaIrType *type) {
     }
 }
 
+/* Const reference to a value type. Pointer types need the
+   const after the star: const void*& is a reference to a
+   pointer to const, which neither binds a void* argument
+   nor returns as void*. */
+char *cpp_const_ref_type(Codegen *gen, FreyaIrType *type) {
+    if (type != NULL && type->kind == FREYA_TYPE_PTR) {
+        return freya_arena_strdup(gen->arena, "void* const&");
+    }
+    return cpp_format(gen, "const %s&", cpp_type(gen, type));
+}
+
 char *cpp_storage_type(Codegen *gen, FreyaIrType *type) {
     if (type != NULL && type->kind == FREYA_TYPE_VOID) {
         return freya_arena_strdup(gen->arena, "frt::Unit");

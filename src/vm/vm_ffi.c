@@ -137,6 +137,28 @@ static void *ffi_lookup(FreyaVm *vm, void *handle, const char *library,
     void *address;
 #if defined(_WIN32)
     address = (void *)GetProcAddress((HMODULE)handle, symbol);
+    if (address == NULL && strcmp(library, "c") == 0) {
+        /* Some C library symbols (sprintf and the other stdio
+           entry points MSVC inlines over __stdio_common_*)
+           are not exported by ucrtbase.dll; the legacy system
+           CRT still exports them. Search the process, the
+           universal CRT, then msvcrt, in that order. */
+        static const char *const modules[] = {
+            NULL, "ucrtbase.dll", "msvcrt.dll"
+        };
+        size_t i;
+        for (i = 0; i < sizeof modules / sizeof modules[0] && address == NULL; i++) {
+            HMODULE module = modules[i] == NULL
+                                 ? GetModuleHandleA(NULL)
+                                 : GetModuleHandleA(modules[i]);
+            if (module == NULL && modules[i] != NULL) {
+                module = LoadLibraryA(modules[i]);
+            }
+            if (module != NULL) {
+                address = (void *)GetProcAddress(module, symbol);
+            }
+        }
+    }
 #else
     address = dlsym(handle == (void *)(uintptr_t)1
                         ? RTLD_DEFAULT
@@ -313,7 +335,7 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
     for (i = 0; i < slot->param_count; i++) {
         freya_value_release(args[i]);
     }
-    if (slot->vm->failed) {
+    if (slot->vm->failed || slot->vm->exited) {
         if (!slot->has_error) {
             slot->has_error = 1;
             snprintf(slot->error, sizeof slot->error,
@@ -324,10 +346,18 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
                     slot->vm->diags->items.count - 1);
                 snprintf(slot->error, sizeof slot->error, "%s",
                          diag->message);
-                slot->vm->diags->items.count = diags_before;
             }
         }
+        /* Every invocation's diagnostics are captured into the
+           slot, not only the first: C may call the callback
+           again after an error, and the extern call reports
+           the first failure once at its own span. Exit inside
+           a callback likewise becomes that extern-call error,
+           never a process exit from inside C. */
+        slot->vm->diags->items.count = diags_before;
         slot->vm->failed = 0;
+        slot->vm->exited = 0;
+        slot->vm->exit_code = 0;
         freya_value_release(result);
         return out;
     }

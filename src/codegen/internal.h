@@ -192,6 +192,7 @@ FreyaIrEnumDecl *cpp_enum_at(Codegen *gen, int index);
 /* Types. */
 char *cpp_type(Codegen *gen, FreyaIrType *type);
 char *cpp_storage_type(Codegen *gen, FreyaIrType *type);
+char *cpp_const_ref_type(Codegen *gen, FreyaIrType *type);
 int cpp_dyn_index(Codegen *gen, FreyaIrType *type);
 int cpp_type_is_option(FreyaIrType *type);
 int cpp_type_is_result(FreyaIrType *type);

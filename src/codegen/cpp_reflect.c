@@ -36,9 +36,9 @@ void cpp_emit_getfield_definitions(Codegen *gen) {
     for (n = 0; n < gen->getfield_types.count; n++) {
         FreyaIrType *type = gen->getfield_types.items[n];
         size_t i;
-        cpp_block_begin(gen, "frt::JsonOutcome getfield_%zu(const %s& "
+        cpp_block_begin(gen, "frt::JsonOutcome getfield_%zu(%s "
                       "value, const std::string& name) {",
-                 n, cpp_type(gen, type));
+                 n, cpp_const_ref_type(gen, type));
         cpp_expr_stmt(gen, "frt::JsonOutcome out");
         cpp_decl(gen, "int", "depth", "-1");
         if (type->kind == FREYA_TYPE_DYN) {
@@ -89,7 +89,7 @@ void cpp_emit_calldyn_definitions(Codegen *gen) {
                       "const std::string& name, "
                       "const frt::Array<en_%d>& args, "
                       "frt::Span span) {",
-                 n, cpp_type(gen, type), json_index);
+                 n, cpp_const_ref_type(gen, type), json_index);
         cpp_expr_stmt(gen, "frt::JsonOutcome out");
         cpp_expr_stmt(gen, "(void)span");
         if (type->kind != FREYA_TYPE_DYN) {
