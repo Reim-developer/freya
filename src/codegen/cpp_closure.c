@@ -1,0 +1,376 @@
+#include "codegen/internal.h"
+
+/* Closure, function reference, and dyn coercion lowering. */
+
+char *cpp_gen_closure(Codegen *gen, FreyaExpr *expr,
+                         int function_index) {
+    FreyaFunction *function = cpp_function_at(gen, function_index);
+    FreyaType *fn_type = expr->type;
+    CppBuf captures;
+    CppBuf params;
+    CppBuf call_args;
+    size_t i;
+    char *result;
+    cpp_buf_init(&captures);
+    cpp_buf_init(&params);
+    cpp_buf_init(&call_args);
+    for (i = 0; i < expr->captures.count; i++) {
+        FreyaCapture *capture =
+            (FreyaCapture *)freya_vec_get(&expr->captures, i);
+        CppLocal *local = cpp_lookup_local(gen, capture->name);
+        if (i > 0) cpp_buf_puts(&captures, ", ");
+        if (local == NULL) {
+            cpp_error(gen, expr->span,
+                      "C++ code generation does not support the "
+                      "unknown capture '%s'",
+                      capture->name);
+            cpp_buf_puts(&captures, "0");
+        } else if (capture->mutable) {
+            cpp_buf_printf(&captures, "%s", local->cpp);
+        } else if (local->cell) {
+            cpp_buf_printf(&captures, "capture_%zu = *%s", i,
+                           local->cpp);
+        } else {
+            cpp_buf_printf(&captures, "%s", local->cpp);
+        }
+    }
+    for (i = 0; i < function->params.count; i++) {
+        FreyaParam *param =
+            (FreyaParam *)freya_vec_get(&function->params, i);
+        if (i > 0) {
+            cpp_buf_puts(&params, ", ");
+            cpp_buf_puts(&call_args, ", ");
+        }
+        if (param->is_variadic) {
+            cpp_buf_printf(&params, "frt::Array<%s> p%zu",
+                           cpp_type(gen, param->type), i);
+        } else {
+            cpp_buf_printf(&params, "%s p%zu",
+                           cpp_type(gen, param->type), i);
+        }
+        cpp_buf_printf(&call_args, "p%zu", i);
+    }
+    for (i = 0; i < expr->captures.count; i++) {
+        FreyaCapture *capture =
+            (FreyaCapture *)freya_vec_get(&expr->captures, i);
+        CppLocal *local = cpp_lookup_local(gen, capture->name);
+        if (function->params.count + i > 0) {
+            cpp_buf_puts(&call_args, ", ");
+        }
+        if (local != NULL && !capture->mutable && local->cell) {
+            cpp_buf_printf(&call_args, "capture_%zu", i);
+        } else if (local != NULL) {
+            cpp_buf_puts(&call_args, local->cpp);
+        } else {
+            cpp_buf_puts(&call_args, "0");
+        }
+    }
+    result = cpp_format(
+        gen, "%s{[%s](%s) -> %s { %sfn_%d(%s); }}",
+        cpp_type(gen, fn_type), captures.data, params.data,
+        cpp_type(gen, fn_type->return_type),
+        fn_type->return_type->kind == FREYA_TYPE_VOID ? "" : "return ",
+        function_index, call_args.data);
+    cpp_buf_free(&captures);
+    cpp_buf_free(&params);
+    cpp_buf_free(&call_args);
+    return result;
+}
+
+char *cpp_gen_function_ref(Codegen *gen, FreyaExpr *expr,
+                              int function_index) {
+    FreyaFunction *function = cpp_function_at(gen, function_index);
+    FreyaType *fn_type = expr->type;
+    CppBuf params;
+    CppBuf call_args;
+    size_t i;
+    char *result;
+    cpp_buf_init(&params);
+    cpp_buf_init(&call_args);
+    for (i = 0; i < function->params.count; i++) {
+        FreyaParam *param =
+            (FreyaParam *)freya_vec_get(&function->params, i);
+        if (i > 0) {
+            cpp_buf_puts(&params, ", ");
+            cpp_buf_puts(&call_args, ", ");
+        }
+        if (param->is_variadic) {
+            cpp_buf_printf(&params, "frt::Array<%s> p%zu",
+                           cpp_type(gen, param->type), i);
+        } else {
+            cpp_buf_printf(&params, "%s p%zu",
+                           cpp_type(gen, param->type), i);
+        }
+        cpp_buf_printf(&call_args, "p%zu", i);
+    }
+    result = cpp_format(
+        gen, "%s{[](%s) -> %s { %sfn_%d(%s); }}",
+        cpp_type(gen, fn_type), params.data,
+        cpp_type(gen, fn_type->return_type),
+        fn_type->return_type->kind == FREYA_TYPE_VOID ? "" : "return ",
+        function_index, call_args.data);
+    cpp_buf_free(&params);
+    cpp_buf_free(&call_args);
+    return result;
+}
+
+/* Dyn coercion: the concrete value moves into a shared box; the
+   vtable thunks copy it out, call the impl function, and write
+   back, so var self mutation lands in the shared value. */
+char *cpp_gen_dyn_coerce(Codegen *gen, FreyaExpr *expr) {
+    FreyaType *dyn_type = expr->type;
+    int dyn_index = cpp_dyn_index(gen, dyn_type);
+    char *value = cpp_gen_operand(gen, expr->left);
+    char *temp = cpp_temp(gen, "dyn_value");
+    CppDynMethod *methods = NULL;
+    size_t count = cpp_dyn_methods(gen, dyn_type, &methods);
+    size_t i;
+    cpp_line(gen, "dyn_%d %s;", dyn_index, temp);
+    if (expr->dyn_mode == FREYA_DYN_UPCAST) {
+        int source_index = cpp_dyn_index(gen, expr->left->type);
+        cpp_line(gen, "%s.obj = %s.obj;", temp, value);
+        cpp_line(gen, "%s.concrete_name = %s.concrete_name;", temp,
+                 value);
+        cpp_block_begin(gen, "{");
+        cpp_line(gen, "struct AuxPair { const void* vt; "
+                      "const void* aux; };");
+        cpp_line(gen, "auto pair = std::make_shared<AuxPair>("
+                      "AuxPair{%s.vt, %s.aux});",
+                 value, value);
+        cpp_line(gen, "%s.aux = pair.get();", temp);
+        cpp_line(gen, "%s.aux_owner = pair;", temp);
+        cpp_block_end(gen);
+        cpp_block_begin(gen, "static const dyn_%d::VTable vt_%s = {",
+                 dyn_index, temp);
+        for (i = 0; i < count; i++) {
+            FreyaDynVtableEntry *entry =
+                (FreyaDynVtableEntry *)freya_vec_get(
+                    &expr->dyn_vtable, i);
+            CppBuf params;
+            CppBuf args;
+            size_t p;
+            cpp_buf_init(&params);
+            cpp_buf_init(&args);
+            cpp_buf_puts(&params, "void* obj, const void* aux");
+            for (p = 0; p < methods[i].param_count; p++) {
+                cpp_buf_printf(&params, ", %s a%zu",
+                               cpp_type(gen,
+                                        methods[i].param_types[p]),
+                               p);
+                cpp_buf_printf(&args, ", a%zu", p);
+            }
+            cpp_block_begin(gen, "[](%s) -> %s {", params.data,
+                     cpp_type(gen, methods[i].return_type));
+            cpp_line(gen, "struct AuxPair { const void* vt; "
+                          "const void* aux; };");
+            cpp_line(gen, "const auto* pair = "
+                          "static_cast<const AuxPair*>(aux);");
+            cpp_line(gen, "const auto* source = static_cast<const "
+                          "dyn_%d::VTable*>(pair->vt);",
+                     source_index);
+            cpp_line(gen, "%ssource->m_%d(obj, pair->aux%s);",
+                     methods[i].return_type->kind == FREYA_TYPE_VOID
+                         ? ""
+                         : "return ",
+                     entry->slot, args.data);
+            cpp_block_end_with(gen, "},");
+            cpp_buf_free(&params);
+            cpp_buf_free(&args);
+        }
+        cpp_block_begin(gen, "[](const dyn_%d& value, frt::DeepCopy& ctx, "
+                      "frt::Span span) -> dyn_%d {",
+                 dyn_index, dyn_index);
+        cpp_line(gen, "struct AuxPair { const void* vt; "
+                      "const void* aux; };");
+        cpp_line(gen, "const auto* pair = static_cast<const "
+                      "AuxPair*>(value.aux);");
+        cpp_line(gen, "const auto* source = static_cast<const "
+                      "dyn_%d::VTable*>(pair->vt);",
+                 source_index);
+        cpp_line(gen, "dyn_%d source_value;", source_index);
+        cpp_line(gen, "source_value.obj = value.obj;");
+        cpp_line(gen, "source_value.aux = pair->aux;");
+        cpp_line(gen, "source_value.aux_owner = value.aux_owner;");
+        cpp_line(gen, "source_value.concrete_name = "
+                      "value.concrete_name;");
+        cpp_line(gen, "source_value.vt = source;");
+        cpp_line(gen, "dyn_%d copied_source = source->clone("
+                      "source_value, ctx, span);",
+                 source_index);
+        cpp_line(gen, "dyn_%d out;", dyn_index);
+        cpp_line(gen, "out.obj = copied_source.obj;");
+        cpp_line(gen, "out.concrete_name = "
+                      "copied_source.concrete_name;");
+        cpp_block_begin(gen, "{");
+        cpp_line(gen, "auto new_pair = std::make_shared<AuxPair>("
+                      "AuxPair{source, copied_source.aux});");
+        cpp_line(gen, "out.aux = new_pair.get();");
+        cpp_line(gen, "out.aux_owner = new_pair;");
+        cpp_block_end(gen);
+        cpp_line(gen, "out.vt = value.vt;");
+        cpp_line(gen, "return out;");
+        cpp_block_end_with(gen, "},");
+        cpp_block_begin(gen, "[](void* obj, const void* aux, int depth) "
+                      "-> frt::JsonOutcome {");
+        cpp_line(gen, "struct AuxPair { const void* vt; "
+                      "const void* aux; };");
+        cpp_line(gen, "const auto* pair = static_cast<const "
+                      "AuxPair*>(aux);");
+        cpp_line(gen, "const auto* source = static_cast<const "
+                      "dyn_%d::VTable*>(pair->vt);",
+                 source_index);
+        cpp_line(gen, "return source->to_json(obj, pair->aux, "
+                      "depth);");
+        cpp_block_end(gen);
+        cpp_block_end_with(gen, "};");
+        cpp_line(gen, "%s.vt = &vt_%s;", temp, temp);
+        free(methods);
+        return temp;
+    }
+    if (expr->dyn_mode == FREYA_DYN_ITERATOR) {
+        FreyaType *elem = *(FreyaType **)freya_vec_get(
+            &dyn_type->type_args, 0);
+        char *iterable = cpp_gen_iterable(gen, expr->left, expr);
+        char *option_name;
+        FreyaType option_type;
+        memset(&option_type, 0, sizeof option_type);
+        option_type.kind = FREYA_TYPE_ENUM;
+        {
+            char mangled[512];
+            freya_type_mangled_name(elem, mangled, sizeof mangled);
+            option_name = cpp_format(gen, "Option<%s>", mangled);
+        }
+        option_type.struct_name = option_name;
+        cpp_line(gen, "%s.obj = std::make_shared<frt::Iter<%s>>(%s);",
+                 temp, cpp_type(gen, elem), iterable);
+        cpp_line(gen, "%s.concrete_name = \"Iterator\";", temp);
+        cpp_block_begin(gen, "static const dyn_%d::VTable vt_%s = {",
+                 dyn_index, temp);
+        for (i = 0; i < count; i++) {
+            cpp_block_begin(gen, "[](void* obj, const void*) -> %s {",
+                     cpp_type(gen, methods[i].return_type));
+            cpp_line(gen, "auto& iter = *static_cast<frt::Iter<%s>*"
+                          ">(obj);",
+                     cpp_type(gen, elem));
+            cpp_line(gen, "auto next = iter.next(frt::Span{});");
+            cpp_block_begin(gen, "if (!next.has_value()) {");
+            cpp_line(gen, "return %s;",
+                     cpp_enum_make(gen, &option_type, 1, ""));
+            cpp_block_end(gen);
+            cpp_line(gen, "return %s;",
+                     cpp_enum_make(gen, &option_type, 0, "*next"));
+            cpp_block_end_with(gen, "},");
+        }
+        cpp_block_begin(gen, "[](const dyn_%d&, frt::DeepCopy&, "
+                      "frt::Span span) -> dyn_%d {",
+                 dyn_index, dyn_index);
+        cpp_line(gen, "frt::fail(span, \"a iterator value cannot "
+                      "be sent between threads; send data, "
+                      "strings, closures, or channels instead\");");
+        cpp_block_end_with(gen, "},");
+        cpp_block_begin(gen, "[](void*, const void*, int) -> "
+                      "frt::JsonOutcome {");
+        cpp_line(gen, "frt::JsonOutcome out;");
+        cpp_line(gen, "out.error = \"function, iterator, and cell "
+                      "values cannot be reflected to JSON\";");
+        cpp_line(gen, "return out;");
+        cpp_block_end(gen);
+        cpp_block_end_with(gen, "};");
+        cpp_line(gen, "%s.vt = &vt_%s;", temp, temp);
+        free(methods);
+        return temp;
+    }
+    /* Concrete and abstract modes: entries name impl functions. */
+    {
+        FreyaType *concrete = expr->left->type;
+        char *concrete_cpp = cpp_type(gen, concrete);
+        const char *concrete_name =
+            concrete->kind == FREYA_TYPE_STRUCT ||
+                    concrete->kind == FREYA_TYPE_ENUM
+                ? concrete->struct_name
+                : "value";
+        cpp_demand_deepcopy(gen, concrete);
+        cpp_demand_tojson(gen, concrete);
+        cpp_line(gen, "%s.obj = std::make_shared<%s>(%s);", temp,
+                 concrete_cpp, value);
+        cpp_line(gen, "%s.concrete_name = %s;", temp,
+                 cpp_escape_string(gen, concrete_name,
+                                   strlen(concrete_name)));
+        cpp_block_begin(gen, "static const dyn_%d::VTable vt_%s = {",
+                 dyn_index, temp);
+        for (i = 0; i < count; i++) {
+            FreyaDynVtableEntry *entry =
+                (FreyaDynVtableEntry *)freya_vec_get(
+                    &expr->dyn_vtable, i);
+            int fn_index = cpp_find_function(gen, entry->name);
+            CppBuf params;
+            CppBuf args;
+            size_t p;
+            cpp_buf_init(&params);
+            cpp_buf_init(&args);
+            cpp_buf_puts(&params, "void* obj, const void*");
+            for (p = 0; p < methods[i].param_count; p++) {
+                cpp_buf_printf(&params, ", %s a%zu",
+                               cpp_type(gen,
+                                        methods[i].param_types[p]),
+                               p);
+                cpp_buf_printf(&args, ", a%zu", p);
+            }
+            cpp_block_begin(gen, "[](%s) -> %s {", params.data,
+                     cpp_type(gen, methods[i].return_type));
+            cpp_line(gen, "%s& self = *static_cast<%s*>(obj);",
+                     concrete_cpp, concrete_cpp);
+            cpp_line(gen, "%s copy = self;", concrete_cpp);
+            if (methods[i].return_type->kind == FREYA_TYPE_VOID) {
+                cpp_line(gen, "fn_%d(copy%s);", fn_index, args.data);
+                cpp_line(gen, "self = copy;");
+            } else {
+                cpp_line(gen, "auto result = fn_%d(copy%s);",
+                         fn_index, args.data);
+                cpp_line(gen, "self = copy;");
+                cpp_line(gen, "return result;");
+            }
+            cpp_block_end_with(gen, "},");
+            cpp_buf_free(&params);
+            cpp_buf_free(&args);
+        }
+        {
+            int copy_index = cpp_type_list_index(
+                &gen->deepcopy_types, concrete);
+            int tojson_index = cpp_type_list_index(
+                &gen->tojson_types, concrete);
+            cpp_block_begin(gen, "[](const dyn_%d& value, "
+                          "frt::DeepCopy& ctx, frt::Span span) -> "
+                          "dyn_%d {",
+                     dyn_index, dyn_index);
+            cpp_line(gen, "dyn_%d out;", dyn_index);
+            cpp_line(gen, "out.concrete_name = value.concrete_name;");
+            cpp_line(gen, "out.vt = value.vt;");
+            cpp_block_begin(gen, "if (auto found = ctx.lookup(value.obj)) "
+                          "{");
+            cpp_line(gen, "out.obj = found;");
+            cpp_line(gen, "return out;");
+            cpp_block_end(gen);
+            cpp_line(gen, "auto copied = std::make_shared<%s>("
+                          "copy_%d(*static_cast<const %s*>("
+                          "value.obj.get()), ctx, span));",
+                     concrete_cpp, copy_index, concrete_cpp);
+            cpp_line(gen, "ctx.remember(value.obj, "
+                          "std::static_pointer_cast<void>(copied));");
+            cpp_line(gen, "out.obj = copied;");
+            cpp_line(gen, "return out;");
+            cpp_block_end_with(gen, "},");
+            cpp_block_begin(gen, "[](void* obj, const void*, int depth) "
+                          "-> frt::JsonOutcome {");
+            cpp_line(gen, "return tojson_%d(*static_cast<const %s*>"
+                          "(obj), depth);",
+                     tojson_index, concrete_cpp);
+            cpp_block_end(gen);
+        }
+        cpp_block_end_with(gen, "};");
+        cpp_line(gen, "%s.vt = &vt_%s;", temp, temp);
+    }
+    free(methods);
+    return temp;
+}
+

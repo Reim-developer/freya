@@ -1,0 +1,401 @@
+#include "codegen/internal.h"
+
+/* Standard library primitive lowering, dispatched by std function id. */
+
+char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
+    char *span = cpp_span(gen, expr->span);
+    char *args;
+    char *temp;
+    switch (expr->std_id) {
+    case FREYA_STD_READ_FILE:
+    case FREYA_STD_READ_TEXT_FILE:
+    case FREYA_STD_WRITE_FILE:
+    case FREYA_STD_WRITE_TEXT_FILE: {
+        const char *fn =
+            expr->std_id == FREYA_STD_READ_FILE ? "frt::read_file"
+            : expr->std_id == FREYA_STD_READ_TEXT_FILE
+                ? "frt::read_text_file"
+            : expr->std_id == FREYA_STD_WRITE_FILE
+                ? "frt::write_file"
+                : "frt::write_text_file";
+        args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
+        temp = cpp_temp(gen, "io");
+        cpp_line(gen, "auto %s = %s(%s);", temp, fn, args);
+        return cpp_result_from_io(gen, expr->type, temp);
+    }
+    case FREYA_STD_READ_LINE:
+        temp = cpp_temp(gen, "line");
+        cpp_line(gen, "auto %s = frt::read_line(%s);", temp, span);
+        return cpp_option_from_optional(gen, expr->type, temp);
+    case FREYA_STD_ARGS:
+        return cpp_format(gen, "frt::std_args(%s)", span);
+    case FREYA_STD_ENV:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        temp = cpp_temp(gen, "env_value");
+        cpp_line(gen, "auto %s = frt::std_env(%s, %s);", temp,
+                 args, span);
+        return cpp_option_from_optional(gen, expr->type, temp);
+    case FREYA_STD_ENV_SET:
+        args = cpp_gen_args(gen, &expr->args, 0, 2);
+        return cpp_format(gen, "frt::std_env_set(%s)", args);
+    case FREYA_STD_TIME_NOW:
+        return freya_arena_strdup(gen->arena, "frt::time_now()");
+    case FREYA_STD_SLEEP_MS:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::sleep_ms(%s, %s)", args, span);
+    case FREYA_STD_RANDOM_SEED:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::random_seed(%s)", args);
+    case FREYA_STD_RANDOM_INT:
+        args = cpp_gen_args(gen, &expr->args, 0, 2);
+        return cpp_format(gen, "frt::random_int(%s, %s)", args,
+                          span);
+    case FREYA_STD_EXIT:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::exit_program(%s)", args);
+    case FREYA_STD_STRING_FROM_BYTES:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        temp = cpp_temp(gen, "decoded");
+        cpp_line(gen, "auto %s = frt::string_from_bytes(%s);", temp,
+                 args);
+        return cpp_result_from_io(gen, expr->type, temp);
+    case FREYA_STD_STRING_REVERSE:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::string_reverse(%s)", args);
+    case FREYA_STD_STRING_COUNT:
+        args = cpp_gen_args(gen, &expr->args, 0, 2);
+        return cpp_format(gen, "frt::string_count(%s)", args);
+    case FREYA_STD_JSON_PARSE:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        temp = cpp_temp(gen, "parsed_json");
+        cpp_line(gen, "auto %s = frt::json_parse(%s);", temp, args);
+        return cpp_format(
+            gen, "(%s.ok ? %s : %s)", temp,
+            cpp_enum_make(gen, expr->type, 0,
+                          cpp_format(gen, "json_to_value(%s.value)",
+                                     temp)),
+            cpp_enum_make(gen, expr->type, 1,
+                          cpp_format(gen, "%s.error", temp)));
+    case FREYA_STD_JSON_STRINGIFY:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(
+            gen, "frt::json_stringify(value_to_json(%s, 0, %s), %s)",
+            args, span, span);
+    case FREYA_STD_REFLECT_TYPE_NAMES:
+        return freya_arena_strdup(gen->arena,
+                                  "reflect_type_names()");
+    case FREYA_STD_REFLECT_TYPE_INFO:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "json_to_value(reflect_type_info(%s))",
+                          args);
+    case FREYA_STD_REFLECT_TYPE_NAME: {
+        FreyaExpr *value =
+            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        char *operand = cpp_gen_operand(gen, value);
+        if (value->type->kind == FREYA_TYPE_DYN) {
+            return cpp_format(gen,
+                              "std::string(%s.concrete_name)",
+                              operand);
+        }
+        {
+            char buffer[512];
+            freya_type_name(value->type, buffer,
+                                    sizeof buffer);
+            return cpp_format(gen, "(%s, std::string(%s))", operand,
+                              cpp_escape_string(gen, buffer,
+                                                strlen(buffer)));
+        }
+    }
+    case FREYA_STD_REFLECT_GET_FIELD: {
+        FreyaExpr *value =
+            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        char *operand = cpp_gen_operand(gen, value);
+        char *field = cpp_gen_operand(
+            gen, *(FreyaExpr **)freya_vec_get(&expr->args, 1));
+        int index;
+        cpp_demand_getfield(gen, value->type);
+        index = cpp_type_list_index(&gen->getfield_types,
+                                    value->type);
+        temp = cpp_temp(gen, "field_outcome");
+        cpp_line(gen, "auto %s = getfield_%d(%s, %s);", temp, index,
+                 operand, field);
+        return cpp_format(
+            gen, "(%s.ok ? %s : %s)", temp,
+            cpp_enum_make(gen, expr->type, 0,
+                          cpp_format(gen, "json_to_value(%s.value)",
+                                     temp)),
+            cpp_enum_make(gen, expr->type, 1,
+                          cpp_format(gen, "%s.error", temp)));
+    }
+    case FREYA_STD_REFLECT_CALL_DYN: {
+        FreyaExpr *value =
+            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        char *operand = cpp_gen_operand(gen, value);
+        char *method = cpp_gen_operand(
+            gen, *(FreyaExpr **)freya_vec_get(&expr->args, 1));
+        char *call_args = cpp_gen_operand(
+            gen, *(FreyaExpr **)freya_vec_get(&expr->args, 2));
+        int index;
+        cpp_demand_calldyn(gen, value->type);
+        index = cpp_type_list_index(&gen->calldyn_types,
+                                    value->type);
+        temp = cpp_temp(gen, "call_outcome");
+        cpp_line(gen, "auto %s = calldyn_%d(%s, %s, %s, %s);",
+                 temp, index, operand, method, call_args, span);
+        return cpp_format(
+            gen, "(%s.ok ? %s : %s)", temp,
+            cpp_enum_make(gen, expr->type, 0,
+                          cpp_format(gen, "json_to_value(%s.value)",
+                                     temp)),
+            cpp_enum_make(gen, expr->type, 1,
+                          cpp_format(gen, "%s.error", temp)));
+    }
+    case FREYA_STD_REFLECT_TO_JSON: {
+        FreyaExpr *value =
+            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        char *operand = cpp_gen_operand(gen, value);
+        int index;
+        cpp_demand_tojson(gen, value->type);
+        index = cpp_type_list_index(&gen->tojson_types, value->type);
+        temp = cpp_temp(gen, "json_outcome");
+        cpp_line(gen, "auto %s = tojson_%d(%s, 0);", temp, index,
+                 operand);
+        return cpp_format(
+            gen, "(%s.ok ? %s : %s)", temp,
+            cpp_enum_make(gen, expr->type, 0,
+                          cpp_format(gen, "json_to_value(%s.value)",
+                                     temp)),
+            cpp_enum_make(gen, expr->type, 1,
+                          cpp_format(gen, "%s.error", temp)));
+    }
+    case FREYA_STD_REFLECT_FROM_JSON: {
+        FreyaExpr *value =
+            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        char *operand = cpp_gen_operand(gen, value);
+        int index;
+        char *out_temp = cpp_temp(gen, "from_value");
+        char *error_temp = cpp_temp(gen, "from_error");
+        char *ok_temp = cpp_temp(gen, "from_ok");
+        cpp_demand_fromjson(gen, expr->reflect_type);
+        index = cpp_type_list_index(&gen->fromjson_types,
+                                    expr->reflect_type);
+        cpp_line(gen, "%s %s{};",
+                 cpp_storage_type(gen, expr->reflect_type), out_temp);
+        cpp_line(gen, "std::string %s;", error_temp);
+        cpp_line(gen, "bool %s = fromjson_%d(value_to_json(%s, 0, "
+                      "%s), %s, 0, %s);",
+                 ok_temp, index, operand, span, out_temp,
+                 error_temp);
+        return cpp_format(
+            gen, "(%s ? %s : %s)", ok_temp,
+            cpp_enum_make(gen, expr->type, 0, out_temp),
+            cpp_enum_make(gen, expr->type, 1, error_temp));
+    }
+    case FREYA_STD_ASYNC_SLEEP:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::async_sleep(%s, %s)", args,
+                          span);
+    case FREYA_STD_ASYNC_YIELD:
+        return cpp_format(gen, "frt::YieldAwaiter{%s}", span);
+    case FREYA_STD_SPAWN:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::spawn_task(%s)", args);
+    case FREYA_STD_BLOCK_ON:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::block_on(%s, %s)", args, span);
+    case FREYA_STD_CHANNEL:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::make_channel<%s>(%s, %s)",
+                          cpp_type(gen, expr->type->elem), args,
+                          span);
+    case FREYA_STD_THREAD_SPAWN: {
+        FreyaExpr *closure =
+            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        char *operand;
+        if (closure->kind == FREYA_EXPR_LAMBDA) {
+            /* Captures deep-copy into the worker at spawn. */
+            int index = cpp_find_function(gen,
+                                          closure->resolved_name);
+            FreyaFunction *function = cpp_function_at(gen, index);
+            CppBuf captures;
+            CppBuf call_args;
+            size_t i;
+            cpp_buf_init(&captures);
+            cpp_buf_init(&call_args);
+            for (i = 0; i < closure->captures.count; i++) {
+                FreyaCapture *capture = (FreyaCapture *)freya_vec_get(
+                    &closure->captures, i);
+                CppLocal *local =
+                    cpp_lookup_local(gen, capture->name);
+                char *ctx = cpp_temp(gen, "copy_ctx");
+                int copy_index;
+                cpp_demand_deepcopy(gen, capture->type);
+                copy_index = cpp_type_list_index(
+                    &gen->deepcopy_types, capture->type);
+                cpp_line(gen, "frt::DeepCopy %s;", ctx);
+                if (i > 0) cpp_buf_puts(&captures, ", ");
+                if (capture->mutable) {
+                    cpp_buf_printf(
+                        &captures,
+                        "capture_%zu = std::make_shared<%s>("
+                        "copy_%d(*%s, %s, %s))",
+                        i, cpp_type(gen, capture->type), copy_index,
+                        local->cpp, ctx, span);
+                    cpp_buf_printf(&call_args, "%scapture_%zu",
+                                   i > 0 ? ", " : "", i);
+                } else {
+                    cpp_buf_printf(
+                        &captures,
+                        "capture_%zu = copy_%d(%s%s, %s, %s)", i,
+                        copy_index, local->cell ? "*" : "",
+                        local->cpp, ctx, span);
+                    cpp_buf_printf(&call_args, "%scapture_%zu",
+                                   i > 0 ? ", " : "", i);
+                }
+            }
+            (void)function;
+            operand = cpp_format(
+                gen,
+                "std::function<%s()>{[%s]() -> %s { %sfn_%d(%s); }}",
+                cpp_type(gen, expr->type->elem), captures.data,
+                cpp_type(gen, expr->type->elem),
+                expr->type->elem->kind == FREYA_TYPE_VOID
+                    ? ""
+                    : "return ",
+                index, call_args.data);
+            cpp_buf_free(&captures);
+            cpp_buf_free(&call_args);
+        } else {
+            operand = cpp_gen_operand(gen, closure);
+        }
+        return cpp_format(gen, "frt::thread_spawn<%s>(%s)",
+                          cpp_type(gen, expr->type->elem), operand);
+    }
+    case FREYA_STD_ASYNC_RECV:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(
+            gen,
+            "frt::map_future(%s.async_recv(), [](auto received) "
+            "{ return %s; }, %s)",
+            args,
+            cpp_option_from_optional(gen, expr->type->elem, "received"),
+            span);
+    case FREYA_STD_ASYNC_SEND: {
+        FreyaExpr *channel =
+            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        FreyaExpr *message =
+            *(FreyaExpr **)freya_vec_get(&expr->args, 1);
+        char *channel_value = cpp_gen_operand(gen, channel);
+        char *message_value = cpp_gen_operand(gen, message);
+        char *ctx = cpp_temp(gen, "copy_ctx");
+        int index;
+        cpp_demand_deepcopy(gen, message->type);
+        index = cpp_type_list_index(&gen->deepcopy_types,
+                                    message->type);
+        cpp_line(gen, "frt::DeepCopy %s;", ctx);
+        return cpp_format(gen, "%s.async_send(copy_%d(%s, %s, %s))",
+                          channel_value, index, message_value, ctx,
+                          span);
+    }
+    case FREYA_STD_ASYNC_READ_FILE:
+    case FREYA_STD_ASYNC_WRITE_FILE: {
+        const char *fn = expr->std_id == FREYA_STD_ASYNC_READ_FILE
+                             ? "frt::async_read_file"
+                             : "frt::async_write_file";
+        args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
+        temp = cpp_temp(gen, "async_io");
+        cpp_line(gen, "auto %s = %s(%s);", temp, fn, args);
+        return cpp_format(
+            gen,
+            "frt::map_future(%s, [](auto io) { return %s; }, %s)",
+            temp, cpp_result_from_io(gen, expr->type->elem, "io"),
+            span);
+    }
+    case FREYA_STD_FFI_NULL:
+        return freya_arena_strdup(gen->arena, "nullptr");
+    case FREYA_STD_FFI_ALLOC:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::ffi_alloc(%s, %s)", args,
+                          span);
+    case FREYA_STD_FFI_FREE:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::ffi_free(%s)", args);
+    case FREYA_STD_FFI_PTR_ADD:
+        args = cpp_gen_args(gen, &expr->args, 0, 2);
+        return cpp_format(gen, "frt::ffi_ptr_add(%s, %s)", args,
+                          span);
+    case FREYA_STD_FFI_READ_INT:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::ffi_read_int(%s, %s)", args,
+                          span);
+    case FREYA_STD_FFI_WRITE_INT:
+        args = cpp_gen_args(gen, &expr->args, 0, 2);
+        return cpp_format(gen, "frt::ffi_write_int(%s, %s)", args,
+                          span);
+    case FREYA_STD_FFI_READ_FLOAT:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::ffi_read_float(%s, %s)", args,
+                          span);
+    case FREYA_STD_FFI_WRITE_FLOAT:
+        args = cpp_gen_args(gen, &expr->args, 0, 2);
+        return cpp_format(gen, "frt::ffi_write_float(%s, %s)",
+                          args, span);
+    case FREYA_STD_FFI_READ_BYTE:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::ffi_read_byte(%s, %s)", args,
+                          span);
+    case FREYA_STD_FFI_WRITE_BYTE:
+        args = cpp_gen_args(gen, &expr->args, 0, 2);
+        return cpp_format(gen, "frt::ffi_write_byte(%s, %s)",
+                          args, span);
+    case FREYA_STD_FFI_IS_NULL:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "(%s == nullptr)", args);
+    case FREYA_STD_FFI_CALLBACK: {
+        FreyaExpr *closure =
+            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        char *operand = cpp_gen_operand(gen, closure);
+        int index;
+        cpp_demand_callback(gen, closure->type);
+        index = cpp_type_list_index(&gen->callback_types,
+                                    closure->type);
+        return cpp_format(gen, "callback_%d::make(%s, %s)", index,
+                          operand, span);
+    }
+    case FREYA_STD_FS_EXISTS:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::fs_exists(%s)", args);
+    case FREYA_STD_FS_REMOVE:
+    case FREYA_STD_FS_MKDIR: {
+        const char *fn = expr->std_id == FREYA_STD_FS_REMOVE
+                             ? "frt::fs_remove"
+                             : "frt::fs_mkdir";
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        temp = cpp_temp(gen, "fs_outcome");
+        cpp_line(gen, "auto %s = %s(%s);", temp, fn, args);
+        return cpp_result_from_io(gen, expr->type, temp);
+    }
+    case FREYA_STD_FS_READ_DIR:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        temp = cpp_temp(gen, "dir_outcome");
+        cpp_line(gen, "auto %s = frt::fs_read_dir(%s);", temp,
+                 args);
+        return cpp_result_from_io(gen, expr->type, temp);
+    case FREYA_STD_PROCESS_RUN:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        temp = cpp_temp(gen, "process_outcome");
+        cpp_line(gen, "auto %s = frt::process_run(%s);", temp,
+                 args);
+        return cpp_result_from_io(gen, expr->type, temp);
+    case FREYA_STD_RANDOM_BYTES:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::random_bytes_hex(%s, %s)",
+                          args, span);
+    default:
+        cpp_error(gen, expr->span,
+                  "C++ code generation does not support this "
+                  "standard library primitive");
+        return freya_arena_strdup(gen->arena, "frt::Unit{}");
+    }
+}
+

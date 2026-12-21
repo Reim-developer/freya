@@ -333,23 +333,47 @@ py_binary(
     main = "tools/embed_runtime.py",
 )
 
-# The C++ runtime header, embedded as text so the codegen emits
-# one self-contained C++20 translation unit. The header in
-# runtime/ is the source of truth and ships in the archive.
+# The C++ runtime template headers, embedded as text so the
+# codegen emits one self-contained C++20 translation unit with
+# exactly the templates a program needs. The headers in
+# runtime/cpp/ are the source of truth and ship in the archive.
+CPP_RUNTIME_TEMPLATES = [
+    "runtime/cpp/freya_cpp_core.hpp",
+    "runtime/cpp/freya_cpp_collections.hpp",
+    "runtime/cpp/freya_cpp_iter_json.hpp",
+    "runtime/cpp/freya_cpp_std_ffi.hpp",
+    "runtime/cpp/freya_cpp_async.hpp",
+]
+
 genrule(
     name = "runtime_embed",
-    srcs = ["runtime/freya_cpp_runtime.hpp"],
+    srcs = CPP_RUNTIME_TEMPLATES,
     outs = ["runtime_embed.h"],
-    cmd = "$(location :embed_runtime) $< $@",
+    cmd = "$(location :embed_runtime) $@ $(SRCS)",
     tools = [":embed_runtime"],
 )
 
 cc_library(
     name = "freya_compiler",
     srcs = [
+        "src/codegen/cpp_builder.c",
+        "src/codegen/cpp_builtin.c",
+        "src/codegen/cpp_call.c",
+        "src/codegen/cpp_closure.c",
         "src/codegen/cpp_codegen.c",
+        "src/codegen/cpp_core_method.c",
+        "src/codegen/cpp_decls.c",
         "src/codegen/cpp_expr.c",
+        "src/codegen/cpp_ffi.c",
+        "src/codegen/cpp_helpers.c",
+        "src/codegen/cpp_json.c",
+        "src/codegen/cpp_ops.c",
+        "src/codegen/cpp_pattern.c",
+        "src/codegen/cpp_reach.c",
+        "src/codegen/cpp_reflect.c",
+        "src/codegen/cpp_std.c",
         "src/codegen/cpp_stmt.c",
+        "src/codegen/cpp_types.c",
         "src/compiler/compiler.c",
         "src/compiler/compiler_expr.c",
         "src/compiler/compiler_reflect.c",
@@ -667,7 +691,7 @@ pkg_files(
 
 pkg_files(
     name = "dist_cpp_runtime",
-    srcs = ["runtime/freya_cpp_runtime.hpp"],
+    srcs = ["runtime/freya_cpp_runtime.hpp"] + CPP_RUNTIME_TEMPLATES,
     prefix = "share/freya/cpp",
     strip_prefix = "runtime",
 )

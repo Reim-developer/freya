@@ -205,8 +205,7 @@ static void gen_for(Codegen *gen, FreyaStmt *stmt) {
     size_t mark = cpp_scope_mark(gen);
     char *var_name = cpp_declare_local(gen, stmt->name,
                                        stmt->declared, 0);
-    cpp_line(gen, "{");
-    gen->indent++;
+    cpp_block_begin(gen, "{");
     cpp_line(gen, "%s %s{};", cpp_type(gen, stmt->declared),
              var_name);
     switch (stmt->iterable_kind) {
@@ -236,21 +235,19 @@ static void gen_for(Codegen *gen, FreyaStmt *stmt) {
             end = cpp_format(gen, "%s.end", temp);
             inclusive = cpp_format(gen, "%s.inclusive", temp);
         }
-        cpp_line(gen,
+        cpp_block_begin(gen,
                  "for (std::int64_t current = %s, done = 0; "
                  "!done && (%s ? current <= %s : current < %s); "
                  "done = (current == %s), "
                  "current += (current == %s ? 0 : 1)) {",
                  start, inclusive, end, end, end, end);
-        gen->indent++;
         cpp_line(gen, "%s = current;", var_name);
         {
             size_t body_mark = cpp_scope_mark(gen);
             cpp_gen_block(gen, &stmt->body);
             cpp_scope_leave(gen, body_mark);
         }
-        gen->indent--;
-        cpp_line(gen, "}");
+        cpp_block_end(gen);
         break;
     }
     case FREYA_ITERABLE_ARRAY: {
@@ -270,9 +267,8 @@ static void gen_for(Codegen *gen, FreyaStmt *stmt) {
         cpp_line(gen, "auto %s = %s;", array_temp, iterable);
         cpp_line(gen, "std::int64_t %s = std::int64_t(%s.items->size());", length_temp,
                  array_temp);
-        cpp_line(gen, "for (std::int64_t %s = 0; %s < %s; %s++) {",
+        cpp_block_begin(gen, "for (std::int64_t %s = 0; %s < %s; %s++) {",
                  index_temp, index_temp, length_temp, index_temp);
-        gen->indent++;
         cpp_line(gen, "if (%s >= std::int64_t(%s.items->size())) break;", index_temp,
                  array_temp);
         cpp_line(gen, "%s = (*%s.items)[static_cast<std::size_t>(%s)];",
@@ -282,8 +278,7 @@ static void gen_for(Codegen *gen, FreyaStmt *stmt) {
             cpp_gen_block(gen, &stmt->body);
             cpp_scope_leave(gen, body_mark);
         }
-        gen->indent--;
-        cpp_line(gen, "}");
+        cpp_block_end(gen);
         break;
     }
     case FREYA_ITERABLE_USER: {
@@ -298,8 +293,7 @@ static void gen_for(Codegen *gen, FreyaStmt *stmt) {
             cpp_line(gen, "auto %s = %s;", state_temp, state);
             state_name = state_temp;
         }
-        cpp_line(gen, "for (;;) {");
-        gen->indent++;
+        cpp_block_begin(gen, "for (;;) {");
         {
             char *self_temp = cpp_temp(gen, "for_self");
             char *option_temp = cpp_temp(gen, "for_next");
@@ -318,8 +312,7 @@ static void gen_for(Codegen *gen, FreyaStmt *stmt) {
             cpp_gen_block(gen, &stmt->body);
             cpp_scope_leave(gen, body_mark);
         }
-        gen->indent--;
-        cpp_line(gen, "}");
+        cpp_block_end(gen);
         break;
     }
     default: {
@@ -332,8 +325,7 @@ static void gen_for(Codegen *gen, FreyaStmt *stmt) {
         iterable = cpp_gen_iterable(gen, stmt->expr, stmt->expr);
         char *iter_temp = cpp_temp(gen, "for_iter");
         cpp_line(gen, "auto %s = %s;", iter_temp, iterable);
-        cpp_line(gen, "for (;;) {");
-        gen->indent++;
+        cpp_block_begin(gen, "for (;;) {");
         {
             char *option_temp = cpp_temp(gen, "for_next");
             cpp_line(gen, "auto %s = %s.next(%s);", option_temp,
@@ -347,13 +339,11 @@ static void gen_for(Codegen *gen, FreyaStmt *stmt) {
             cpp_gen_block(gen, &stmt->body);
             cpp_scope_leave(gen, body_mark);
         }
-        gen->indent--;
-        cpp_line(gen, "}");
+        cpp_block_end(gen);
         break;
     }
     }
-    gen->indent--;
-    cpp_line(gen, "}");
+    cpp_block_end(gen);
     cpp_scope_leave(gen, mark);
 }
 
@@ -444,13 +434,11 @@ void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
             if (branch->condition != NULL) {
                 char *condition =
                     cpp_gen_expr(gen, branch->condition);
-                cpp_line(gen, "if (%s) {", condition);
-                gen->indent++;
+                cpp_block_begin(gen, "if (%s) {", condition);
                 cpp_gen_block(gen, &branch->body);
                 gen->indent--;
                 if (i + 1 < stmt->branches.count) {
-                    cpp_line(gen, "} else {");
-                    gen->indent++;
+                    cpp_block_begin(gen, "} else {");
                     open_else++;
                 } else {
                     cpp_line(gen, "}");
@@ -461,15 +449,13 @@ void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
             cpp_scope_leave(gen, mark);
         }
         while (open_else > 0) {
-            gen->indent--;
-            cpp_line(gen, "}");
+            cpp_block_end(gen);
             open_else--;
         }
         break;
     }
     case FREYA_STMT_WHILE: {
-        cpp_line(gen, "while (true) {");
-        gen->indent++;
+        cpp_block_begin(gen, "while (true) {");
         {
             char *condition = cpp_gen_expr(gen, stmt->expr);
             cpp_line(gen, "if (!(%s)) break;", condition);
@@ -479,8 +465,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
             cpp_gen_block(gen, &stmt->body);
             cpp_scope_leave(gen, mark);
         }
-        gen->indent--;
-        cpp_line(gen, "}");
+        cpp_block_end(gen);
         break;
     }
     case FREYA_STMT_FOR:
@@ -541,8 +526,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
         char *close_value;
         char *fn_temp;
         char *guard;
-        cpp_line(gen, "{");
-        gen->indent++;
+        cpp_block_begin(gen, "{");
         value = cpp_gen_expr(gen, stmt->expr);
         cpp_name = cpp_declare_local(gen, stmt->name, stmt->declared,
                                      stmt->is_captured);
@@ -561,8 +545,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaStmt *stmt) {
                  "frt::Defer %s{[%s]() mutable { %s(); }};",
                  guard, fn_temp, fn_temp);
         cpp_gen_block(gen, &stmt->body);
-        gen->indent--;
-        cpp_line(gen, "}");
+        cpp_block_end(gen);
         cpp_scope_leave(gen, mark);
         break;
     }
