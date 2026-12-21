@@ -89,7 +89,7 @@ void cpp_emit_calldyn_definitions(Codegen *gen) {
                       "const std::string& name, "
                       "const frt::Array<en_%d>& args, "
                       "frt::Span span) {",
-                 n, cpp_const_ref_type(gen, type), json_index);
+                 n, cpp_type(gen, type), json_index);
         cpp_expr_stmt(gen, "frt::JsonOutcome out");
         cpp_expr_stmt(gen, "(void)span");
         if (type->kind != FREYA_TYPE_DYN) {
