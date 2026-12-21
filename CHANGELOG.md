@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The C++ target now covers `std/crypto` hashes, `std/tcp`
+  sockets, and `std/https` requests through a support library
+  linking mbedTLS, nghttp2, zlib, and brotli; generated programs
+  that reach them link the bundled support archive named in the
+  generated header. Reference cycles in generated code are
+  collected instead of leaking until process exit.
+
 ## 0.1.1
 
 - Fix a JIT generator error-path defect that could release an

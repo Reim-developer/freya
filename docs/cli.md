@@ -87,7 +87,9 @@ freya build --target=cpp hello.frey -o hello.cpp
 Type-checks the whole program and writes generated C++20 source
 for it. The default output path replaces the `.frey` extension
 with `.cpp`; `-o` selects the output path. The generated file
-is self-contained and compiles with a system C++ compiler; see
+compiles with a system C++ compiler; programs reaching the
+crypto, TCP, or HTTPS primitives also link the bundled support
+archive named in the generated header. See
 [C++ code generation](advanced/cpp-codegen.md) for the supported
 subset, the memory model, and the constructs that are diagnosed
 instead of generated. Exit status is 0 on success, 1 on a parse,

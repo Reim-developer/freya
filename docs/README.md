@@ -4,7 +4,7 @@ Freya is a statically typed programming language implemented in C.
 Programs are type-checked as a whole before anything runs, compile
 to bytecode for a stack-based virtual machine, and compile further
 to native code with a baseline JIT on supported platforms, and
-can be translated to self-contained C++20 source. This
+can be translated to C++20 source. This
 documentation has four parts, in the order most readers need them:
 a guide that teaches the language, a reference that states the
 exact rules, a standard library reference, and advanced chapters on
