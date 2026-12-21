@@ -60,7 +60,7 @@
 
 #define FREYA_VERSION_MAJOR 0
 #define FREYA_VERSION_MINOR 1
-#define FREYA_VERSION_PATCH 0
+#define FREYA_VERSION_PATCH 1
 
 /* Export annotation for the public API. Internal symbols are
    not annotated and stay hidden in a shared-library build;
@@ -301,7 +301,7 @@ FREYA_API FreyaEmbedStatus freya_embed_register_native_typed(
     FreyaEmbedVm *vm, const char *name, const char *signature,
     FreyaEmbedNative callback, void *userdata);
 
-/* Library version string, for example "0.1.0". */
+/* Library version string, for example "0.1.1". */
 FREYA_API const char *freya_embed_version(void);
 
 /* Loads and compiles source. name is the display path used in
