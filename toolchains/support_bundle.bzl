@@ -17,6 +17,11 @@ def _uninstrumented_impl(settings, attr):
         "//command_line_option:copt": [],
         "//command_line_option:linkopt": [],
         "//command_line_option:collect_code_coverage": False,
+        # One CRT for the whole bundle: the ecosystem
+        # dependencies otherwise mix static and dynamic CRT
+        # objects, and no generated program can link that.
+        # Static matches the documented MSVC route (/MT).
+        "//command_line_option:dynamic_runtime": False,
     }
 
 _uninstrumented = transition(
@@ -26,6 +31,7 @@ _uninstrumented = transition(
         "//command_line_option:copt",
         "//command_line_option:linkopt",
         "//command_line_option:collect_code_coverage",
+        "//command_line_option:dynamic_runtime",
     ],
 )
 
