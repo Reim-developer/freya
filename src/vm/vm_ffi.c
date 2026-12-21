@@ -12,6 +12,10 @@
 #include <windows.h>
 #else
 #include <dlfcn.h>
+#ifndef RTLD_DEFAULT
+/* glibc hides it without _GNU_SOURCE; the value is NULL. */
+#define RTLD_DEFAULT ((void *)0)
+#endif
 #endif
 
 /* The FFI boundary.
