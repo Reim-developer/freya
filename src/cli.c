@@ -11,6 +11,7 @@
 #include "freya/checker.h"
 #include "freya/core.h"
 #include "freya/compiler.h"
+#include "freya/cpp_codegen.h"
 #include "freya/jit.h"
 #include "freya/vm.h"
 #include "freya/loader.h"
@@ -29,6 +30,8 @@ static void print_usage(FILE *out) {
     fputs("usage: freya run [--no-jit] <file.frey> [args...]\n"
           "       freya check <file.frey>\n"
           "       freya disasm <file.frey>\n"
+          "       freya build --target cpp <file.frey> "
+          "[-o <output.cpp>]\n"
           "       freya test [--no-jit] [--list] [--nocapture]\n"
           "                  [--filter <text>] [path ...]\n"
           "       freya fmt [--check] <file.frey> [file.frey ...]\n"
@@ -162,6 +165,130 @@ static int check_command(const char *path) {
     return status;
 }
 
+static char *default_cpp_output(const char *path) {
+    size_t length = strlen(path);
+    char *output;
+    if (length > 5 && strcmp(path + length - 5, ".frey") == 0) {
+        output = (char *)malloc(length - 1);
+        if (output == NULL) return NULL;
+        memcpy(output, path, length - 5);
+        memcpy(output + length - 5, ".cpp", 5);
+        return output;
+    }
+    output = (char *)malloc(length + 5);
+    if (output == NULL) return NULL;
+    memcpy(output, path, length);
+    memcpy(output + length, ".cpp", 5);
+    return output;
+}
+
+static int build_command(int argc, char **argv) {
+    const char *target = NULL;
+    const char *output_path = NULL;
+    const char *path = NULL;
+    char *owned_output = NULL;
+    int i;
+    for (i = 2; i < argc; i++) {
+        const char *arg = argv[i];
+        if (strcmp(arg, "--target") == 0) {
+            if (i + 1 >= argc) {
+                fputs("freya build: --target expects a value\n",
+                      stderr);
+                print_usage(stderr);
+                return 2;
+            }
+            target = argv[++i];
+        } else if (strncmp(arg, "--target=", 9) == 0) {
+            target = arg + 9;
+        } else if (strcmp(arg, "-o") == 0) {
+            if (i + 1 >= argc) {
+                fputs("freya build: -o expects a value\n", stderr);
+                print_usage(stderr);
+                return 2;
+            }
+            output_path = argv[++i];
+        } else if (arg[0] == '-' && arg[1] != '\0') {
+            fprintf(stderr, "freya build: unknown option '%s'\n",
+                    arg);
+            print_usage(stderr);
+            return 2;
+        } else if (path != NULL) {
+            fputs("freya build: exactly one input file is "
+                  "expected\n",
+                  stderr);
+            print_usage(stderr);
+            return 2;
+        } else {
+            path = arg;
+        }
+    }
+    if (target == NULL || path == NULL) {
+        fputs("freya build: --target and an input file are "
+              "required\n",
+              stderr);
+        print_usage(stderr);
+        return 2;
+    }
+    if (strcmp(target, "cpp") != 0) {
+        fprintf(stderr,
+                "freya build: unsupported target '%s'; the "
+                "supported target is 'cpp'\n",
+                target);
+        return 2;
+    }
+    if (output_path == NULL) {
+        owned_output = default_cpp_output(path);
+        if (owned_output == NULL) {
+            fputs("freya: out of memory\n", stderr);
+            return 2;
+        }
+        output_path = owned_output;
+    }
+    {
+        FreyaArena *arena = NULL;
+        FreyaProgram program;
+        FreyaDiagList diags;
+        char *source;
+        FILE *out;
+        int status = load_program(path, &arena, &program);
+        if (status != 0) {
+            free(owned_output);
+            return status;
+        }
+        freya_diag_init(&diags);
+        source = freya_generate_cpp(arena, &program, path, &diags);
+        if (source == NULL) {
+            freya_diag_print(&diags, path, stderr);
+            freya_arena_free(arena);
+            free(owned_output);
+            return 1;
+        }
+        out = fopen(output_path, "wb");
+        if (out == NULL) {
+            fprintf(stderr, "freya: cannot write '%s'\n",
+                    output_path);
+            free(source);
+            freya_arena_free(arena);
+            free(owned_output);
+            return 2;
+        }
+        if (fwrite(source, 1, strlen(source), out) !=
+                strlen(source) ||
+            fclose(out) != 0) {
+            fprintf(stderr, "freya: cannot write '%s'\n",
+                    output_path);
+            free(source);
+            freya_arena_free(arena);
+            free(owned_output);
+            return 2;
+        }
+        free(source);
+        freya_arena_free(arena);
+    }
+    free(owned_output);
+    return 0;
+}
+
 static int test_command(int argc, char **argv) {
     FreyaTestOptions options;
     const char **paths;
@@ -241,6 +368,9 @@ int main(int argc, char **argv) {
         program_args = (const char *const *)(argv + 4);
         program_arg_count = (size_t)(argc - 4);
         return run_command(argv[3]);
+    }
+    if (argc >= 2 && strcmp(argv[1], "build") == 0) {
+        return build_command(argc, argv);
     }
     if (argc >= 2 && strcmp(argv[1], "test") == 0) {
         return test_command(argc, argv);

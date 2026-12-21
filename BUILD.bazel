@@ -41,7 +41,7 @@ not link freya_jit.
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
-load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -327,9 +327,29 @@ cc_library(
     ],
 )
 
+py_binary(
+    name = "embed_runtime",
+    srcs = ["tools/embed_runtime.py"],
+    main = "tools/embed_runtime.py",
+)
+
+# The C++ runtime header, embedded as text so the codegen emits
+# one self-contained C++20 translation unit. The header in
+# runtime/ is the source of truth and ships in the archive.
+genrule(
+    name = "runtime_embed",
+    srcs = ["runtime/freya_cpp_runtime.hpp"],
+    outs = ["runtime_embed.h"],
+    cmd = "$(location :embed_runtime) $< $@",
+    tools = [":embed_runtime"],
+)
+
 cc_library(
     name = "freya_compiler",
     srcs = [
+        "src/codegen/cpp_codegen.c",
+        "src/codegen/cpp_expr.c",
+        "src/codegen/cpp_stmt.c",
         "src/compiler/compiler.c",
         "src/compiler/compiler_expr.c",
         "src/compiler/compiler_reflect.c",
@@ -338,8 +358,11 @@ cc_library(
     ],
     hdrs = [
         "include/freya/compiler.h",
+        "include/freya/cpp_codegen.h",
+        "src/codegen/internal.h",
         "src/compiler/internal.h",
         "src/compiler/monomorphize.h",
+        ":runtime_embed",
     ],
     copts = COPTS,
     defines = DEFINES,
@@ -643,6 +666,13 @@ pkg_files(
 )
 
 pkg_files(
+    name = "dist_cpp_runtime",
+    srcs = ["runtime/freya_cpp_runtime.hpp"],
+    prefix = "share/freya/cpp",
+    strip_prefix = "runtime",
+)
+
+pkg_files(
     name = "dist_docs",
     srcs = [
         "LICENSE",
@@ -655,6 +685,7 @@ pkg_tar(
     name = "dist",
     srcs = [
         ":dist_bin",
+        ":dist_cpp_runtime",
         ":dist_docs",
         ":dist_include",
         ":dist_lib",
@@ -879,4 +910,23 @@ py_test(
         "tests/freya/std_test.frey",
     ],
     main = "tests/std_native.py",
+)
+
+# Differential tests for the C++ code generation target: corpus
+# programs and examples run through the VM and as native binaries
+# compiled from the generated C++20, comparing stdout, stderr,
+# and exit status. Requires a system C++ compiler.
+py_test(
+    name = "cpp_differential",
+    srcs = ["tests/cpp_differential.py"],
+    args = [
+        "$(rootpath :freya)",
+        "examples",
+    ],
+    data = [
+        ":example_files",
+        ":freya",
+    ],
+    main = "tests/cpp_differential.py",
+    size = "large",
 )
