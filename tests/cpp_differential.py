@@ -52,8 +52,15 @@ def find_compiler():
                 else "posix"
             return kind, [found]
     if platform.system() == "Windows":
-        vswhere = Path(os.environ.get("ProgramFiles(x86)", "")) / \
-            "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
+        roots = [os.environ.get("ProgramFiles(x86)", ""),
+                 os.environ.get("ProgramFiles", ""),
+                 r"C:\Program Files (x86)", r"C:\Program Files"]
+        vswhere = next(
+            (Path(root) / "Microsoft Visual Studio" / "Installer" /
+             "vswhere.exe" for root in roots if root and
+             (Path(root) / "Microsoft Visual Studio" / "Installer" /
+              "vswhere.exe").exists()),
+            Path("vswhere.exe"))
         if vswhere.exists():
             result = subprocess.run(
                 [str(vswhere), "-latest", "-products", "*",

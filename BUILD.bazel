@@ -927,6 +927,16 @@ py_test(
         ":example_files",
         ":freya",
     ],
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
     main = "tests/cpp_differential.py",
     size = "large",
 )
