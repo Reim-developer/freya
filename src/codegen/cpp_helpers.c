@@ -540,6 +540,9 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
             cpp_line(gen, "}");
             break;
         }
+        case FREYA_TYPE_FUNCTION:
+            cpp_return(gen, "value.clone(ctx, span)");
+            break;
         case FREYA_TYPE_DYN:
             cpp_if_return(gen, "value.vt == nullptr", "value");
             cpp_return(gen, "value.vt->clone(value, ctx, span)");

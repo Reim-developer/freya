@@ -20,8 +20,18 @@ namespace frt {
 // the cycle collector can trace exactly the shared references
 // the closure holds - the property std::function cannot give,
 // because its captures are opaque. Generated code builds
-// closures with make_closure; a plain function reference is a
-// closure with an empty capture tuple.
+// closures with make_closure, passing a second captureless
+// callable that deep-copies the capture tuple through the
+// generated per-type copy functions; a plain function
+// reference is a closure with an empty capture tuple.
+//
+// Deep copy is the thread and channel boundary semantics,
+// matching the VM serializer: a closure stored in a variable
+// and then sent or spawned copies its environment, mutable
+// capture cells included, so the receiver never shares the
+// sender's environment. The copy is memoized in the
+// DeepCopy context before captures copy, so a recursive
+// closure and sharing between captures copy as one graph.
 template <typename Signature>
 struct Function;
 
@@ -31,6 +41,9 @@ struct Function<R(Args...)> {
         virtual ~ImplBase() = default;
         virtual R call(Args... args) = 0;
         virtual void trace_cycle(CycleVisitor& visitor) = 0;
+        virtual Function<R(Args...)> clone(
+            const Shared<ImplBase>& self, DeepCopy& ctx,
+            Span span) = 0;
     };
     Shared<ImplBase> impl;
 
@@ -42,6 +55,13 @@ struct Function<R(Args...)> {
     }
     R operator()(Args... args) const {
         return impl->call(std::forward<Args>(args)...);
+    }
+    Function clone(DeepCopy& ctx, Span span) const {
+        if (impl == nullptr) return Function();
+        if (auto found = ctx.lookup(impl)) {
+            return Function(found);
+        }
+        return impl->clone(impl, ctx, span);
     }
     bool operator==(const Function& other) const {
         return impl == other.impl;
@@ -57,19 +77,36 @@ void trace_value(const Function<R(Args...)>& function,
     visitor.visit(function.impl);
 }
 
+// Copies one mutable capture cell: the new cell is memoized
+// before its contents copy, so a cell that (transitively)
+// contains the closure being cloned resolves to the clone.
+template <typename T, typename Copy>
+Shared<T> clone_cell(const Shared<T>& cell, DeepCopy& ctx,
+                     Span span, Copy copy) {
+    if (cell == nullptr) return cell;
+    if (auto found = ctx.lookup(cell)) return found;
+    auto copied = make_shared_node<T>();
+    ctx.remember(cell, copied);
+    *copied = copy(*cell, ctx, span);
+    return copied;
+}
+
 template <typename Signature>
 struct ClosureMaker;
 
 template <typename R, typename... Args>
 struct ClosureMaker<R(Args...)> {
-    template <typename Captures, typename F>
-    static Function<R(Args...)> make(Captures captures, F fn) {
+    template <typename Captures, typename F, typename Clone>
+    static Function<R(Args...)> make(Captures captures, F fn,
+                                     Clone clone_captures) {
         struct Impl final : Function<R(Args...)>::ImplBase {
             Captures captures;
             F fn;
-            Impl(Captures captured, F callable)
+            Clone clone_captures;
+            Impl(Captures captured, F callable, Clone clone)
                 : captures(std::move(captured)),
-                  fn(std::move(callable)) {}
+                  fn(std::move(callable)),
+                  clone_captures(std::move(clone)) {}
             R call(Args... args) override {
                 return fn(captures,
                           std::forward<Args>(args)...);
@@ -77,16 +114,42 @@ struct ClosureMaker<R(Args...)> {
             void trace_cycle(CycleVisitor& visitor) override {
                 trace_value(captures, visitor);
             }
+            Function<R(Args...)> clone(
+                const Shared<typename Function<
+                    R(Args...)>::ImplBase>& self,
+                DeepCopy& ctx, Span span) override {
+                // The placeholder is memoized before captures
+                // copy, so a capture graph that reaches this
+                // closure again resolves to the clone. Capture
+                // types are default-constructible values, and
+                // the placeholder is filled before it can be
+                // called.
+                auto copied = make_shared_node<Impl>(
+                    Captures{}, fn, clone_captures);
+                ctx.remember(
+                    self,
+                    Shared<typename Function<
+                        R(Args...)>::ImplBase>(copied));
+                copied->captures =
+                    clone_captures(captures, ctx, span);
+                return Function<R(Args...)>(
+                    Shared<typename Function<
+                        R(Args...)>::ImplBase>(copied));
+            }
         };
         return Function<R(Args...)>(make_shared_node<Impl>(
-            std::move(captures), std::move(fn)));
+            std::move(captures), std::move(fn),
+            std::move(clone_captures)));
     }
 };
 
-template <typename Signature, typename Captures, typename F>
-Function<Signature> make_closure(Captures captures, F fn) {
-    return ClosureMaker<Signature>::make(std::move(captures),
-                                         std::move(fn));
+template <typename Signature, typename Captures, typename F,
+          typename Clone>
+Function<Signature> make_closure(Captures captures, F fn,
+                                 Clone clone_captures) {
+    return ClosureMaker<Signature>::make(
+        std::move(captures), std::move(fn),
+        std::move(clone_captures));
 }
 
 } // namespace frt

@@ -752,6 +752,27 @@ struct Weak {
 };
 
 
+// Deep-copy context for thread and channel boundaries: maps
+// each source shared node to its copy, so sharing and cycles
+// inside a copied graph are preserved exactly as the VM
+// serializer preserves them. One context per crossing.
+struct DeepCopy {
+    std::unordered_map<const void*, Shared<void>> memo;
+    template <typename T>
+    Shared<T> lookup(const Shared<T>& source) {
+        auto found = memo.find(source.get());
+        if (found == memo.end()) return nullptr;
+        return static_pointer_cast<T>(found->second);
+    }
+    template <typename T>
+    void remember(const Shared<T>& source,
+                  const Shared<T>& copy) {
+        memo.emplace(source.get(),
+                     static_pointer_cast<void>(copy));
+    }
+};
+
+
 // ----------------------------------------------------------------
 // Suspended frame tracing. A future or generator state owns a
 // FrameTrace; generated code registers every frame local that

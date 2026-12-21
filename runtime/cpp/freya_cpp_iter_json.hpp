@@ -360,26 +360,6 @@ Acc iter_fold(Iter<T> source, Acc initial, F fn, Span span) {
     }
 }
 
-// Deep-copy context for values crossing thread and channel
-// boundaries. Shared identity inside the copied graph is preserved
-// through the memo; generated copy functions register each shared
-// allocation before copying its contents, so cycles copy too.
-struct DeepCopy {
-    std::unordered_map<const void*, Shared<void>> memo;
-    template <typename T>
-    Shared<T> lookup(const Shared<T>& source) {
-        auto found = memo.find(source.get());
-        if (found == memo.end()) return nullptr;
-        return static_pointer_cast<T>(found->second);
-    }
-    template <typename T>
-    void remember(const Shared<T>& source,
-                  const Shared<T>& copy) {
-        memo.emplace(source.get(),
-                     static_pointer_cast<void>(copy));
-    }
-};
-
 // ----------------------------------------------------------------
 // JSON. Numbers are float, duplicate object keys take the last
 // value at the first position, nesting is capped at 128 in both
