@@ -66,7 +66,7 @@ void cpp_emit_helper_declarations(Codegen *gen) {
     }
 }
 
-static char *eq_call(Codegen *gen, FreyaType *type, const char *a,
+static char *eq_call(Codegen *gen, FreyaIrType *type, const char *a,
                      const char *b) {
     int index = cpp_type_list_index(&gen->eq_types, type);
     if (index < 0) {
@@ -78,7 +78,7 @@ static char *eq_call(Codegen *gen, FreyaType *type, const char *a,
 void cpp_emit_eq_definitions(Codegen *gen) {
     size_t n;
     for (n = 0; n < gen->eq_types.count; n++) {
-        FreyaType *type = gen->eq_types.items[n];
+        FreyaIrType *type = gen->eq_types.items[n];
         size_t i;
         cpp_block_begin(gen, "bool eq_%zu(const %s& a, const %s& b, "
                       "int depth) {",
@@ -105,7 +105,7 @@ void cpp_emit_eq_definitions(Codegen *gen) {
                 cpp_buf_puts(
                     &cond,
                     eq_call(gen,
-                            *(FreyaType **)freya_vec_get(
+                            *(FreyaIrType **)freya_vec_get(
                                 &type->params, i),
                             cpp_format(gen, "std::get<%zu>(a)", i),
                             cpp_format(gen, "std::get<%zu>(b)", i)));
@@ -117,14 +117,14 @@ void cpp_emit_eq_definitions(Codegen *gen) {
         }
         case FREYA_TYPE_STRUCT: {
             int index = cpp_find_struct_type(gen, type);
-            FreyaStructDecl *decl = cpp_struct_at(gen, index);
+            FreyaIrStructDecl *decl = cpp_struct_at(gen, index);
             CppBuf cond;
             cpp_buf_init(&cond);
             cpp_buf_puts(&cond, "return ");
             if (decl->fields.count == 0) cpp_buf_puts(&cond, "true");
             for (i = 0; i < decl->fields.count; i++) {
-                FreyaStructField *field =
-                    (FreyaStructField *)freya_vec_get(&decl->fields,
+                FreyaIrStructField *field =
+                    (FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                       i);
                 if (i > 0) cpp_buf_puts(&cond, " && ");
                 cpp_buf_puts(&cond,
@@ -141,12 +141,12 @@ void cpp_emit_eq_definitions(Codegen *gen) {
         }
         case FREYA_TYPE_ENUM: {
             int index = cpp_find_enum_type(gen, type);
-            FreyaEnumDecl *decl = cpp_enum_at(gen, index);
+            FreyaIrEnumDecl *decl = cpp_enum_at(gen, index);
             cpp_line(gen, "if (a.tag != b.tag) return false;");
             cpp_line(gen, "switch (a.tag) {");
             for (i = 0; i < decl->variants.count; i++) {
-                FreyaEnumVariant *variant =
-                    (FreyaEnumVariant *)freya_vec_get(&decl->variants,
+                FreyaIrEnumVariant *variant =
+                    (FreyaIrEnumVariant *)freya_vec_get(&decl->variants,
                                                       i);
                 if (variant->payload == NULL ||
                     variant->payload->kind == FREYA_TYPE_VOID) {
@@ -169,8 +169,8 @@ void cpp_emit_eq_definitions(Codegen *gen) {
             break;
         }
         case FREYA_TYPE_MAP: {
-            FreyaType *value =
-                *(FreyaType **)freya_vec_get(&type->type_args, 1);
+            FreyaIrType *value =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 1);
             cpp_line(gen, "if (a.size() != b.size()) return false;");
             cpp_block_begin(gen, "for (const auto& entry : "
                           "a.impl->entries) {");
@@ -202,7 +202,7 @@ void cpp_emit_eq_definitions(Codegen *gen) {
     }
 }
 
-static char *display_call(Codegen *gen, FreyaType *type,
+static char *display_call(Codegen *gen, FreyaIrType *type,
                           const char *value) {
     int index = cpp_type_list_index(&gen->display_types, type);
     if (index < 0) {
@@ -216,7 +216,7 @@ static char *display_call(Codegen *gen, FreyaType *type,
 void cpp_emit_display_definitions(Codegen *gen) {
     size_t n;
     for (n = 0; n < gen->display_types.count; n++) {
-        FreyaType *type = gen->display_types.items[n];
+        FreyaIrType *type = gen->display_types.items[n];
         size_t i;
         cpp_block_begin(gen, "void display_%zu(frt::Display& out, "
                       "const %s& value, int depth) {",
@@ -259,7 +259,7 @@ void cpp_emit_display_definitions(Codegen *gen) {
                 cpp_line(gen, "%s;",
                          display_call(
                              gen,
-                             *(FreyaType **)freya_vec_get(
+                             *(FreyaIrType **)freya_vec_get(
                                  &type->params, i),
                              cpp_format(gen, "std::get<%zu>(value)",
                                         i)));
@@ -271,7 +271,7 @@ void cpp_emit_display_definitions(Codegen *gen) {
             break;
         case FREYA_TYPE_STRUCT: {
             int index = cpp_find_struct_type(gen, type);
-            FreyaStructDecl *decl = cpp_struct_at(gen, index);
+            FreyaIrStructDecl *decl = cpp_struct_at(gen, index);
             const char *name = decl->name;
             const char *dot = strrchr(name, '.');
             cpp_line(gen, "out.append(%s);",
@@ -281,8 +281,8 @@ void cpp_emit_display_definitions(Codegen *gen) {
                                                           : name)));
             cpp_line(gen, "out.append(\" { \");");
             for (i = 0; i < decl->fields.count; i++) {
-                FreyaStructField *field =
-                    (FreyaStructField *)freya_vec_get(&decl->fields,
+                FreyaIrStructField *field =
+                    (FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                       i);
                 if (i > 0) cpp_line(gen, "out.append(\", \");");
                 cpp_line(gen, "out.append(\"%s: \");", field->name);
@@ -296,11 +296,11 @@ void cpp_emit_display_definitions(Codegen *gen) {
         }
         case FREYA_TYPE_ENUM: {
             int index = cpp_find_enum_type(gen, type);
-            FreyaEnumDecl *decl = cpp_enum_at(gen, index);
+            FreyaIrEnumDecl *decl = cpp_enum_at(gen, index);
             cpp_line(gen, "switch (value.tag) {");
             for (i = 0; i < decl->variants.count; i++) {
-                FreyaEnumVariant *variant =
-                    (FreyaEnumVariant *)freya_vec_get(&decl->variants,
+                FreyaIrEnumVariant *variant =
+                    (FreyaIrEnumVariant *)freya_vec_get(&decl->variants,
                                                       i);
                 cpp_block_begin(gen, "case %zu:", i);
                 cpp_line(gen, "out.append(\"%s\");", variant->name);
@@ -324,10 +324,10 @@ void cpp_emit_display_definitions(Codegen *gen) {
             break;
         }
         case FREYA_TYPE_MAP: {
-            FreyaType *key =
-                *(FreyaType **)freya_vec_get(&type->type_args, 0);
-            FreyaType *value_type =
-                *(FreyaType **)freya_vec_get(&type->type_args, 1);
+            FreyaIrType *key =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 0);
+            FreyaIrType *value_type =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 1);
             cpp_line(gen, "out.append(\"{\");");
             cpp_block_begin(gen, "for (std::size_t i = 0; i < "
                           "value.impl->entries.size(); i++) {");
@@ -345,8 +345,8 @@ void cpp_emit_display_definitions(Codegen *gen) {
             break;
         }
         case FREYA_TYPE_SET: {
-            FreyaType *elem =
-                *(FreyaType **)freya_vec_get(&type->type_args, 0);
+            FreyaIrType *elem =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 0);
             cpp_line(gen, "out.append(\"{\");");
             cpp_block_begin(gen, "for (std::size_t i = 0; i < "
                           "value.impl->entries.size(); i++) {");
@@ -370,7 +370,7 @@ void cpp_emit_display_definitions(Codegen *gen) {
     }
 }
 
-static char *hash_call(Codegen *gen, FreyaType *type,
+static char *hash_call(Codegen *gen, FreyaIrType *type,
                        const char *value) {
     int index = cpp_type_list_index(&gen->hash_types, type);
     if (index < 0) {
@@ -382,7 +382,7 @@ static char *hash_call(Codegen *gen, FreyaType *type,
 void cpp_emit_hash_definitions(Codegen *gen) {
     size_t n;
     for (n = 0; n < gen->hash_types.count; n++) {
-        FreyaType *type = gen->hash_types.items[n];
+        FreyaIrType *type = gen->hash_types.items[n];
         size_t i;
         cpp_block_begin(gen, "std::size_t hash_%zu::operator()(const %s& "
                       "value) const {",
@@ -397,7 +397,7 @@ void cpp_emit_hash_definitions(Codegen *gen) {
                 cpp_line(gen, "seed = frt::hash_combine(seed, %s);",
                          hash_call(
                              gen,
-                             *(FreyaType **)freya_vec_get(
+                             *(FreyaIrType **)freya_vec_get(
                                  &type->params, i),
                              cpp_format(gen, "std::get<%zu>(value)",
                                         i)));
@@ -407,13 +407,13 @@ void cpp_emit_hash_definitions(Codegen *gen) {
         }
         case FREYA_TYPE_ENUM: {
             int index = cpp_find_enum_type(gen, type);
-            FreyaEnumDecl *decl = cpp_enum_at(gen, index);
+            FreyaIrEnumDecl *decl = cpp_enum_at(gen, index);
             cpp_line(gen, "std::size_t seed = frt::hash_scalar("
                           "value.tag);");
             cpp_line(gen, "switch (value.tag) {");
             for (i = 0; i < decl->variants.count; i++) {
-                FreyaEnumVariant *variant =
-                    (FreyaEnumVariant *)freya_vec_get(&decl->variants,
+                FreyaIrEnumVariant *variant =
+                    (FreyaIrEnumVariant *)freya_vec_get(&decl->variants,
                                                       i);
                 if (variant->payload == NULL ||
                     variant->payload->kind == FREYA_TYPE_VOID) {
@@ -456,7 +456,7 @@ void cpp_emit_hash_definitions(Codegen *gen) {
     }
 }
 
-static char *copy_call(Codegen *gen, FreyaType *type,
+static char *copy_call(Codegen *gen, FreyaIrType *type,
                        const char *value) {
     int index = cpp_type_list_index(&gen->deepcopy_types, type);
     if (index < 0) return freya_arena_strdup(gen->arena, value);
@@ -466,7 +466,7 @@ static char *copy_call(Codegen *gen, FreyaType *type,
 void cpp_emit_deepcopy_definitions(Codegen *gen) {
     size_t n;
     for (n = 0; n < gen->deepcopy_types.count; n++) {
-        FreyaType *type = gen->deepcopy_types.items[n];
+        FreyaIrType *type = gen->deepcopy_types.items[n];
         size_t i;
         cpp_block_begin(gen, "%s copy_%zu(const %s& value, "
                       "frt::DeepCopy& ctx, frt::Span span) {",
@@ -489,10 +489,10 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
             cpp_line(gen, "return out;");
             break;
         case FREYA_TYPE_MAP: {
-            FreyaType *key =
-                *(FreyaType **)freya_vec_get(&type->type_args, 0);
-            FreyaType *value_type =
-                *(FreyaType **)freya_vec_get(&type->type_args, 1);
+            FreyaIrType *key =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 0);
+            FreyaIrType *value_type =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 1);
             cpp_block_begin(gen, "if (auto found = ctx.lookup(value.impl)) "
                           "{");
             cpp_line(gen, "%s out;", cpp_type(gen, type));
@@ -511,8 +511,8 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
             break;
         }
         case FREYA_TYPE_SET: {
-            FreyaType *elem =
-                *(FreyaType **)freya_vec_get(&type->type_args, 0);
+            FreyaIrType *elem =
+                *(FreyaIrType **)freya_vec_get(&type->type_args, 0);
             cpp_block_begin(gen, "if (auto found = ctx.lookup(value.impl)) "
                           "{");
             cpp_line(gen, "%s out;", cpp_type(gen, type));
@@ -537,7 +537,7 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
                 cpp_buf_puts(
                     &args,
                     copy_call(gen,
-                              *(FreyaType **)freya_vec_get(
+                              *(FreyaIrType **)freya_vec_get(
                                   &type->params, i),
                               cpp_format(gen, "std::get<%zu>(value)",
                                          i)));
@@ -549,11 +549,11 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
         }
         case FREYA_TYPE_STRUCT: {
             int index = cpp_find_struct_type(gen, type);
-            FreyaStructDecl *decl = cpp_struct_at(gen, index);
+            FreyaIrStructDecl *decl = cpp_struct_at(gen, index);
             cpp_line(gen, "%s out;", cpp_type(gen, type));
             for (i = 0; i < decl->fields.count; i++) {
-                FreyaStructField *field =
-                    (FreyaStructField *)freya_vec_get(&decl->fields,
+                FreyaIrStructField *field =
+                    (FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                       i);
                 cpp_line(gen, "out.f_%s = %s;", field->name,
                          copy_call(gen, field->type,
@@ -565,11 +565,11 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
         }
         case FREYA_TYPE_ENUM: {
             int index = cpp_find_enum_type(gen, type);
-            FreyaEnumDecl *decl = cpp_enum_at(gen, index);
+            FreyaIrEnumDecl *decl = cpp_enum_at(gen, index);
             cpp_line(gen, "switch (value.tag) {");
             for (i = 0; i < decl->variants.count; i++) {
-                FreyaEnumVariant *variant =
-                    (FreyaEnumVariant *)freya_vec_get(&decl->variants,
+                FreyaIrEnumVariant *variant =
+                    (FreyaIrEnumVariant *)freya_vec_get(&decl->variants,
                                                       i);
                 if (variant->payload == NULL ||
                     variant->payload->kind == FREYA_TYPE_VOID) {

@@ -6,12 +6,13 @@
 #include <string.h>
 
 #include "freya/core.h"
+#include "freya/ir.h"
 
 /* Declaration types are defined by the parser AST; runtime values
    only borrow pointers to them, so forward declarations keep the
    runtime library free of a parser dependency. */
-typedef struct FreyaStructDecl FreyaStructDecl;
-typedef struct FreyaEnumDecl FreyaEnumDecl;
+/* Struct and enum declarations are IR declarations: values
+   borrow them from the compiled program. */
 
 /* Runtime values and single-threaded reference counting.
  *
@@ -59,7 +60,7 @@ typedef struct FreyaValue {
         FreyaString *string;
         FreyaArray *array;
         struct {
-            const FreyaStructDecl *struct_decl;
+            const FreyaIrStructDecl *struct_decl;
             struct FreyaValue *struct_fields; /* owned, struct only */
         };
         struct {
@@ -67,7 +68,7 @@ typedef struct FreyaValue {
             struct FreyaValue *tuple_fields; /* owned, tuple only */
         };
         struct {
-            const FreyaEnumDecl *enum_decl;
+            const FreyaIrEnumDecl *enum_decl;
             size_t enum_variant;
             struct FreyaValue *enum_payload; /* owned slot, enum only */
         };
@@ -197,9 +198,9 @@ void freya_value_array_reserve(FreyaValue *value, size_t min_capacity);
    geometrically; otherwise a fresh string is allocated and
    neither operand is modified. */
 FreyaValue freya_value_string_append(FreyaValue left, FreyaValue right);
-FreyaValue freya_value_struct(const FreyaStructDecl *decl);
+FreyaValue freya_value_struct(const FreyaIrStructDecl *decl);
 FreyaValue freya_value_tuple(size_t length); /* elements are void */
-FreyaValue freya_value_enum(const FreyaEnumDecl *decl, size_t variant,
+FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
                             FreyaValue payload); /* takes payload */
 static inline FreyaValue freya_value_range(int64_t start, int64_t end,
                                            int inclusive) {

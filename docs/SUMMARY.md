@@ -68,6 +68,7 @@
 # Advanced
 
 - [Native testing](advanced/testing.md)
+- [Intermediate representation](advanced/ir.md)
 - [Bytecode reference](advanced/bytecode.md)
 - [Baseline JIT](advanced/jit.md)
 - [C++ code generation](advanced/cpp-codegen.md)

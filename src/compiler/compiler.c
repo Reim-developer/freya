@@ -213,7 +213,7 @@ int freya_compiler_find_function_index(Compiler *compiler, const char *name) {
     size_t i;
     if (name == NULL) return -1;
     for (i = 0; i < compiler->program->functions.count; i++) {
-        const FreyaFunction *function = (const FreyaFunction *)freya_vec_get(
+        const FreyaIrFunction *function = (const FreyaIrFunction *)freya_vec_get(
             &compiler->program->functions, i);
         if (strcmp(function->name, name) == 0) {
             return (int)i;
@@ -225,7 +225,7 @@ int freya_compiler_find_function_index(Compiler *compiler, const char *name) {
 int freya_compiler_find_struct_index(Compiler *compiler, const char *name) {
     size_t i;
     for (i = 0; i < compiler->program->structs.count; i++) {
-        const FreyaStructDecl *decl = (const FreyaStructDecl *)freya_vec_get(
+        const FreyaIrStructDecl *decl = (const FreyaIrStructDecl *)freya_vec_get(
             &compiler->program->structs, i);
         if (strcmp(decl->name, name) == 0) {
             return (int)i;
@@ -240,7 +240,7 @@ int freya_compiler_find_enum_index(Compiler *compiler, const char *name) {
         return -1;
     }
     for (i = 0; i < compiler->program->enums.count; i++) {
-        const FreyaEnumDecl *decl = (const FreyaEnumDecl *)freya_vec_get(
+        const FreyaIrEnumDecl *decl = (const FreyaIrEnumDecl *)freya_vec_get(
             &compiler->program->enums, i);
         if (strcmp(decl->name, name) == 0) {
             return (int)i;
@@ -249,11 +249,11 @@ int freya_compiler_find_enum_index(Compiler *compiler, const char *name) {
     return -1;
 }
 
-size_t freya_compiler_field_index(const FreyaStructDecl *decl, const char *name) {
+size_t freya_compiler_field_index(const FreyaIrStructDecl *decl, const char *name) {
     size_t i;
     for (i = 0; i < decl->fields.count; i++) {
-        const FreyaStructField *field =
-            (const FreyaStructField *)freya_vec_get(&decl->fields, i);
+        const FreyaIrStructField *field =
+            (const FreyaIrStructField *)freya_vec_get(&decl->fields, i);
         if (strcmp(field->name, name) == 0) {
             return i;
         }
@@ -268,7 +268,7 @@ size_t freya_compiler_field_index(const FreyaStructDecl *decl, const char *name)
    monomorphization field types are concrete, and generic
    instantiations carry mangled declaration names, so struct and
    enum lookup is by the type's struct_name. */
-void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaType *type,
+void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaIrType *type,
                             FreyaSpan span, int depth) {
     size_t i;
     if (type == NULL || depth > 64) {
@@ -323,7 +323,7 @@ void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaType *type,
         for (i = 0; i < type->params.count; i++) {
             freya_compiler_emit_zero_value(
                 compiler,
-                *(FreyaType *const *)freya_vec_get(&type->params, i),
+                *(FreyaIrType *const *)freya_vec_get(&type->params, i),
                 span, depth + 1);
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_TUPLE, span);
@@ -331,15 +331,15 @@ void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaType *type,
         break;
     case FREYA_TYPE_STRUCT: {
         int index = freya_compiler_find_struct_index(compiler, type->struct_name);
-        const FreyaStructDecl *decl =
+        const FreyaIrStructDecl *decl =
             index >= 0 ? compiler->compiled->structs[index] : NULL;
         if (decl == NULL) {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, span);
             break;
         }
         for (i = 0; i < decl->fields.count; i++) {
-            const FreyaStructField *field =
-                (const FreyaStructField *)freya_vec_get(&decl->fields,
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                         i);
             freya_compiler_emit_zero_value(compiler, field->type, span, depth + 1);
         }
@@ -353,7 +353,7 @@ void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaType *type,
     }
     case FREYA_TYPE_ENUM: {
         int index = freya_compiler_find_enum_index(compiler, type->struct_name);
-        const FreyaEnumDecl *decl =
+        const FreyaIrEnumDecl *decl =
             index >= 0 ? compiler->compiled->enums[index] : NULL;
         size_t variant = 0;
         if (decl == NULL || decl->variants.count == 0) {
@@ -365,8 +365,8 @@ void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaType *type,
             variant = 1; /* None */
         }
         {
-            const FreyaEnumVariant *chosen =
-                (const FreyaEnumVariant *)freya_vec_get(
+            const FreyaIrEnumVariant *chosen =
+                (const FreyaIrEnumVariant *)freya_vec_get(
                     &decl->variants, variant);
             if (chosen->payload != NULL && variant == 0) {
                 freya_compiler_emit_zero_value(compiler, chosen->payload, span,
@@ -388,7 +388,7 @@ void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaType *type,
 
 
 static void compile_function(Compiler *compiler,
-                             const FreyaFunction *function,
+                             const FreyaIrFunction *function,
                              FreyaCompiledFunction *out) {
     size_t i;
     memset(out, 0, sizeof *out);
@@ -409,8 +409,8 @@ static void compile_function(Compiler *compiler,
     out->param_kinds = (FreyaTypeKind *)freya_xrealloc(
         NULL, (out->arity == 0 ? 1 : out->arity) * sizeof *out->param_kinds);
     for (i = 0; i < function->params.count; i++) {
-        const FreyaParam *param =
-            (const FreyaParam *)freya_vec_get(&function->params, i);
+        const FreyaIrParam *param =
+            (const FreyaIrParam *)freya_vec_get(&function->params, i);
         out->param_kinds[i] = param->is_variadic ? FREYA_TYPE_ARRAY
                                                  : param->type->kind;
     }
@@ -426,18 +426,18 @@ static void compile_function(Compiler *compiler,
     compiler->defer_depth = 0;
     compiler->current_is_method = function->is_method;
     for (i = 0; i < function->params.count; i++) {
-        const FreyaParam *param =
-            (const FreyaParam *)freya_vec_get(&function->params, i);
+        const FreyaIrParam *param =
+            (const FreyaIrParam *)freya_vec_get(&function->params, i);
         freya_compiler_declare_local(compiler, param->name);
     }
     for (i = 0; i < function->captures.count; i++) {
-        const FreyaCapture *capture =
-            (const FreyaCapture *)freya_vec_get(&function->captures, i);
+        const FreyaIrCapture *capture =
+            (const FreyaIrCapture *)freya_vec_get(&function->captures, i);
         freya_compiler_declare_local(compiler, capture->name);
     }
     for (i = 0; i < function->params.count; i++) {
-        const FreyaParam *param =
-            (const FreyaParam *)freya_vec_get(&function->params, i);
+        const FreyaIrParam *param =
+            (const FreyaIrParam *)freya_vec_get(&function->params, i);
         if (param->is_var && param->is_captured) {
             freya_compiler_emit_load_local(compiler, i, function->span);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, function->span);
@@ -477,35 +477,47 @@ static void compile_function(Compiler *compiler,
 
 
 FreyaCompiledProgram *freya_compile_with_options(
-    FreyaArena *arena, FreyaProgram *program, FreyaDiagList *diags,
+    FreyaArena *arena, FreyaProgram *ast, FreyaDiagList *diags,
     FreyaCompileOptions options) {
     Compiler compiler;
     FreyaCompiledProgram *compiled;
     ReflectRegistry registry;
+    FreyaIrProgram ir;
+    FreyaIrProgram *program;
     size_t i;
     /* Remove test blocks this compilation does not include before
        monomorphization rewrites bodies: unchecked test code must
        never reach the compiler in an ordinary program. */
     {
         size_t write = 0;
-        for (i = 0; i < program->functions.count; i++) {
+        for (i = 0; i < ast->functions.count; i++) {
             FreyaFunction *function = (FreyaFunction *)freya_vec_get(
-                &program->functions, i);
+                &ast->functions, i);
             if (freya_compiler_test_block_compiled(options, function)) {
                 if (write != i) {
                     *(FreyaFunction *)freya_vec_get(
-                        &program->functions, write) = *function;
+                        &ast->functions, write) = *function;
                 }
                 write++;
             }
         }
-        program->functions.count = write;
+        ast->functions.count = write;
     }
-    freya_compiler_reflect_snapshot(arena, program, &registry);
-    if (!freya_monomorphize(arena, program, diags)) {
+    freya_compiler_reflect_snapshot(arena, ast, &registry);
+    if (!freya_monomorphize(arena, ast, diags)) {
         return NULL;
     }
-    freya_compiler_reflect_append_instantiations(arena, program, &registry);
+    freya_compiler_reflect_append_instantiations(arena, ast, &registry);
+    /* The backend consumes IR only: lower the checked,
+       monomorphized AST once and verify the invariants before
+       any bytecode is emitted. The reflection snapshot above
+       reads declarations before monomorphization clears the
+       trait and impl tables it records. */
+    freya_ir_lower_program(arena, ast, &ir);
+    if (!freya_ir_verify(arena, &ir, diags)) {
+        return NULL;
+    }
+    program = &ir;
     memset(&compiler, 0, sizeof compiler);
     compiled = (FreyaCompiledProgram *)freya_xrealloc(NULL, sizeof *compiled);
     memset(compiled, 0, sizeof *compiled);
@@ -515,19 +527,19 @@ FreyaCompiledProgram *freya_compile_with_options(
     memset(compiled->functions, 0,
            compiled->function_count * sizeof *compiled->functions);
     compiled->enum_count = program->enums.count;
-    compiled->enums = (const FreyaEnumDecl **)freya_xrealloc(
+    compiled->enums = (const FreyaIrEnumDecl **)freya_xrealloc(
         NULL, (compiled->enum_count == 0 ? 1 : compiled->enum_count) *
                   sizeof *compiled->enums);
     for (i = 0; i < compiled->enum_count; i++) {
         compiled->enums[i] =
-            (const FreyaEnumDecl *)freya_vec_get(&program->enums, i);
+            (const FreyaIrEnumDecl *)freya_vec_get(&program->enums, i);
     }
     compiled->struct_count = program->structs.count;
-    compiled->structs = (const FreyaStructDecl **)freya_xrealloc(
+    compiled->structs = (const FreyaIrStructDecl **)freya_xrealloc(
         NULL, compiled->struct_count * sizeof *compiled->structs);
     for (i = 0; i < compiled->struct_count; i++) {
         compiled->structs[i] =
-            (const FreyaStructDecl *)freya_vec_get(&program->structs, i);
+            (const FreyaIrStructDecl *)freya_vec_get(&program->structs, i);
     }
     compiled->reflect_types = registry.types;
     compiled->reflect_type_count = registry.count;
@@ -537,8 +549,8 @@ FreyaCompiledProgram *freya_compile_with_options(
     compiler.diags = diags;
     compiler.compiled = compiled;
     for (i = 0; i < compiled->function_count; i++) {
-        const FreyaFunction *function =
-            (const FreyaFunction *)freya_vec_get(&program->functions, i);
+        const FreyaIrFunction *function =
+            (const FreyaIrFunction *)freya_vec_get(&program->functions, i);
         if (strcmp(function->name, "main") == 0) {
             compiled->main_index = (int)i;
         }
@@ -547,8 +559,8 @@ FreyaCompiledProgram *freya_compile_with_options(
     /* Record native tests in declaration order, each with the
        setup/teardown of its own file. */
     for (i = 0; i < program->functions.count; i++) {
-        const FreyaFunction *function =
-            (const FreyaFunction *)freya_vec_get(&program->functions, i);
+        const FreyaIrFunction *function =
+            (const FreyaIrFunction *)freya_vec_get(&program->functions, i);
         if (function->is_test) {
             compiled->test_count++;
         }
@@ -559,8 +571,8 @@ FreyaCompiledProgram *freya_compile_with_options(
     {
         size_t test_index = 0;
         for (i = 0; i < program->functions.count; i++) {
-            const FreyaFunction *function =
-                (const FreyaFunction *)freya_vec_get(
+            const FreyaIrFunction *function =
+                (const FreyaIrFunction *)freya_vec_get(
                     &program->functions, i);
             FreyaCompiledTest *test;
             size_t j;
@@ -575,8 +587,8 @@ FreyaCompiledProgram *freya_compile_with_options(
             test->teardown_index = -1;
             test->skip = function->test_skip;
             for (j = 0; j < program->functions.count; j++) {
-                const FreyaFunction *other =
-                    (const FreyaFunction *)freya_vec_get(
+                const FreyaIrFunction *other =
+                    (const FreyaIrFunction *)freya_vec_get(
                         &program->functions, j);
                 int same_file =
                     (function->file == NULL && other->file == NULL) ||
@@ -601,6 +613,31 @@ FreyaCompiledProgram *freya_compile_with_options(
         return NULL;
     }
     return compiled;
+}
+
+int freya_lower_to_ir(FreyaArena *arena, FreyaProgram *ast,
+                      FreyaDiagList *diags, FreyaIrProgram *out) {
+    FreyaCompileOptions options;
+    size_t write = 0;
+    size_t i;
+    memset(&options, 0, sizeof options);
+    for (i = 0; i < ast->functions.count; i++) {
+        FreyaFunction *function = (FreyaFunction *)freya_vec_get(
+            &ast->functions, i);
+        if (freya_compiler_test_block_compiled(options, function)) {
+            if (write != i) {
+                *(FreyaFunction *)freya_vec_get(&ast->functions,
+                                                write) = *function;
+            }
+            write++;
+        }
+    }
+    ast->functions.count = write;
+    if (!freya_monomorphize(arena, ast, diags)) {
+        return 0;
+    }
+    freya_ir_lower_program(arena, ast, out);
+    return freya_ir_verify(arena, out, diags);
 }
 
 FreyaCompiledProgram *freya_compile(FreyaArena *arena, FreyaProgram *program,

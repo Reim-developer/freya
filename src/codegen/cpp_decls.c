@@ -37,7 +37,7 @@ void cpp_emit_forward_declarations(Codegen *gen) {
     }
 }
 
-static void collect_dependencies(Codegen *gen, FreyaType *type,
+static void collect_dependencies(Codegen *gen, FreyaIrType *type,
                                  int *structs, int *enums,
                                  size_t *struct_count,
                                  size_t *enum_count, int depth) {
@@ -76,12 +76,12 @@ static void collect_dependencies(Codegen *gen, FreyaType *type,
                          struct_count, enum_count, depth + 1);
     for (i = 0; i < type->type_args.count; i++) {
         collect_dependencies(
-            gen, *(FreyaType **)freya_vec_get(&type->type_args, i),
+            gen, *(FreyaIrType **)freya_vec_get(&type->type_args, i),
             structs, enums, struct_count, enum_count, depth + 1);
     }
     for (i = 0; i < type->params.count; i++) {
         collect_dependencies(
-            gen, *(FreyaType **)freya_vec_get(&type->params, i),
+            gen, *(FreyaIrType **)freya_vec_get(&type->params, i),
             structs, enums, struct_count, enum_count, depth + 1);
     }
 }
@@ -115,20 +115,20 @@ static void visit_definition(Codegen *gen, int is_enum, int index) {
     }
     definition_state[slot] = 1;
     if (is_enum) {
-        FreyaEnumDecl *decl = cpp_enum_at(gen, index);
+        FreyaIrEnumDecl *decl = cpp_enum_at(gen, index);
         for (i = 0; i < decl->variants.count; i++) {
             collect_dependencies(
                 gen,
-                ((FreyaEnumVariant *)freya_vec_get(&decl->variants, i))
+                ((FreyaIrEnumVariant *)freya_vec_get(&decl->variants, i))
                     ->payload,
                 structs, enums, &struct_count, &enum_count, 0);
         }
     } else {
-        FreyaStructDecl *decl = cpp_struct_at(gen, index);
+        FreyaIrStructDecl *decl = cpp_struct_at(gen, index);
         for (i = 0; i < decl->fields.count; i++) {
             collect_dependencies(
                 gen,
-                ((FreyaStructField *)freya_vec_get(&decl->fields, i))
+                ((FreyaIrStructField *)freya_vec_get(&decl->fields, i))
                     ->type,
                 structs, enums, &struct_count, &enum_count, 0);
         }
@@ -152,12 +152,12 @@ static void visit_definition(Codegen *gen, int is_enum, int index) {
 }
 
 static void emit_struct_definition(Codegen *gen, int index) {
-    FreyaStructDecl *decl = cpp_struct_at(gen, index);
+    FreyaIrStructDecl *decl = cpp_struct_at(gen, index);
     size_t i;
     cpp_block_begin(gen, "struct st_%d { // %s", index, decl->name);
     for (i = 0; i < decl->fields.count; i++) {
-        FreyaStructField *field =
-            (FreyaStructField *)freya_vec_get(&decl->fields, i);
+        FreyaIrStructField *field =
+            (FreyaIrStructField *)freya_vec_get(&decl->fields, i);
         cpp_line(gen, "%s f_%s{};", cpp_type(gen, field->type),
                  field->name);
     }
@@ -170,14 +170,14 @@ static void emit_struct_definition(Codegen *gen, int index) {
 }
 
 static void emit_enum_definition(Codegen *gen, int index) {
-    FreyaEnumDecl *decl = cpp_enum_at(gen, index);
+    FreyaIrEnumDecl *decl = cpp_enum_at(gen, index);
     size_t i;
     CppBuf payload;
     cpp_buf_init(&payload);
     cpp_buf_puts(&payload, "std::variant<");
     for (i = 0; i < decl->variants.count; i++) {
-        FreyaEnumVariant *variant =
-            (FreyaEnumVariant *)freya_vec_get(&decl->variants, i);
+        FreyaIrEnumVariant *variant =
+            (FreyaIrEnumVariant *)freya_vec_get(&decl->variants, i);
         if (i > 0) cpp_buf_puts(&payload, ", ");
         if (variant->payload == NULL ||
             variant->payload->kind == FREYA_TYPE_VOID) {
@@ -196,7 +196,7 @@ static void emit_enum_definition(Codegen *gen, int index) {
 }
 
 static void emit_dyn_definition(Codegen *gen, int index) {
-    FreyaType *type = gen->dyn_types[index];
+    FreyaIrType *type = gen->dyn_types[index];
     CppDynMethod *methods = NULL;
     size_t count = cpp_dyn_methods(gen, type, &methods);
     size_t i;
@@ -260,13 +260,13 @@ void cpp_emit_definitions(Codegen *gen) {
    passes its self temporary and writes it back to the receiver
    variable on success, matching the VM copy-and-writeback. Async
    and generator methods capture self by value into the frame. */
-int cpp_function_self_by_ref(FreyaFunction *function) {
-    FreyaParam *first;
+int cpp_function_self_by_ref(FreyaIrFunction *function) {
+    FreyaIrParam *first;
     if (!function->is_method || function->is_async ||
         function->is_generator || function->params.count == 0) {
         return 0;
     }
-    first = (FreyaParam *)freya_vec_get(&function->params, 0);
+    first = (FreyaIrParam *)freya_vec_get(&function->params, 0);
     return first->name != NULL && strcmp(first->name, "self") == 0;
 }
 
@@ -274,8 +274,8 @@ int cpp_function_self_by_ref(FreyaFunction *function) {
    is one array argument, a synchronous method self is a
    reference, everything else is by value. Shared by the
    prototype and the definition so they cannot drift. */
-char *cpp_param_type(Codegen *gen, FreyaFunction *function,
-                            size_t index, FreyaParam *param) {
+char *cpp_param_type(Codegen *gen, FreyaIrFunction *function,
+                            size_t index, FreyaIrParam *param) {
     if (param->is_variadic) {
         return cpp_format(gen, "frt::Array<%s>",
                           cpp_type(gen, param->type));
@@ -288,23 +288,23 @@ char *cpp_param_type(Codegen *gen, FreyaFunction *function,
 
 /* Function signature types, parameters then captures. */
 static char *function_param_types(Codegen *gen,
-                                  FreyaFunction *function) {
+                                  FreyaIrFunction *function) {
     CppBuf buf;
     size_t i;
     int first = 1;
     char *result;
     cpp_buf_init(&buf);
     for (i = 0; i < function->params.count; i++) {
-        FreyaParam *param =
-            (FreyaParam *)freya_vec_get(&function->params, i);
+        FreyaIrParam *param =
+            (FreyaIrParam *)freya_vec_get(&function->params, i);
         if (!first) cpp_buf_puts(&buf, ", ");
         first = 0;
         cpp_buf_puts(&buf,
                      cpp_param_type(gen, function, i, param));
     }
     for (i = 0; i < function->captures.count; i++) {
-        FreyaCapture *capture =
-            (FreyaCapture *)freya_vec_get(&function->captures, i);
+        FreyaIrCapture *capture =
+            (FreyaIrCapture *)freya_vec_get(&function->captures, i);
         if (!first) cpp_buf_puts(&buf, ", ");
         first = 0;
         if (capture->mutable) {
@@ -323,7 +323,7 @@ static char *function_param_types(Codegen *gen,
 void cpp_emit_function_prototypes(Codegen *gen) {
     size_t i;
     for (i = 0; i < gen->program->functions.count; i++) {
-        FreyaFunction *function;
+        FreyaIrFunction *function;
         if (!gen->function_reachable[i]) continue;
         function = cpp_function_at(gen, (int)i);
         if (function->is_extern) continue;

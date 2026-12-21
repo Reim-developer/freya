@@ -499,7 +499,7 @@ FreyaValue freya_value_string_append(FreyaValue left, FreyaValue right) {
     return left;
 }
 
-FreyaValue freya_value_struct(const FreyaStructDecl *decl) {
+FreyaValue freya_value_struct(const FreyaIrStructDecl *decl) {
     FreyaValue value = freya_value_void();
     value.kind = FREYA_TYPE_STRUCT;
     value.struct_decl = decl;
@@ -521,7 +521,7 @@ FreyaValue freya_value_tuple(size_t length) {
     return value;
 }
 
-FreyaValue freya_value_enum(const FreyaEnumDecl *decl, size_t variant,
+FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
                             FreyaValue payload) {
     FreyaValue value = freya_value_void();
     value.kind = FREYA_TYPE_ENUM;

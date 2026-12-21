@@ -5,7 +5,7 @@
 /* Operator and operand lowering: literals, binary and unary operators,
    Option/Result adapters, and iterable conversion. */
 
-static int expr_is_simple(FreyaExpr *expr) {
+static int expr_is_simple(FreyaIrExpr *expr) {
     switch (expr->kind) {
     case FREYA_EXPR_INT:
     case FREYA_EXPR_FLOAT:
@@ -24,7 +24,7 @@ static int expr_is_simple(FreyaExpr *expr) {
 
 /* Generates expr, materializing it into a temporary when it is
    not a simple side-effect-free form. */
-char *cpp_gen_operand(Codegen *gen, FreyaExpr *expr) {
+char *cpp_gen_operand(Codegen *gen, FreyaIrExpr *expr) {
     char *value = cpp_gen_expr(gen, expr);
     char *temp;
     if (expr_is_simple(expr)) return value;
@@ -40,8 +40,8 @@ char *cpp_gen_args(Codegen *gen, FreyaVec *args, size_t start,
     char *result;
     cpp_buf_init(&buf);
     for (i = 0; i < count; i++) {
-        FreyaExpr *arg =
-            *(FreyaExpr **)freya_vec_get(args, start + i);
+        FreyaIrExpr *arg =
+            *(FreyaIrExpr **)freya_vec_get(args, start + i);
         if (i > 0) cpp_buf_puts(&buf, ", ");
         cpp_buf_puts(&buf, cpp_gen_operand(gen, arg));
     }
@@ -76,7 +76,7 @@ char *cpp_float_literal(Codegen *gen, double value, int is_f32) {
     return freya_arena_strdup(gen->arena, buffer);
 }
 
-char *cpp_int_literal(Codegen *gen, FreyaExpr *expr) {
+char *cpp_int_literal(Codegen *gen, FreyaIrExpr *expr) {
     switch (expr->literal_kind) {
     case FREYA_TYPE_CHAR:
         return cpp_format(gen, "char32_t(%lld)",
@@ -101,13 +101,13 @@ char *cpp_int_literal(Codegen *gen, FreyaExpr *expr) {
     }
 }
 
-int cpp_type_is_user(FreyaType *type) {
+int cpp_type_is_user(FreyaIrType *type) {
     return type != NULL && (type->kind == FREYA_TYPE_STRUCT ||
                             type->kind == FREYA_TYPE_ENUM);
 }
 
-char *cpp_gen_binary(Codegen *gen, FreyaOp op, FreyaType *left_type,
-                     FreyaType *right_type, const char *left,
+char *cpp_gen_binary(Codegen *gen, FreyaOp op, FreyaIrType *left_type,
+                     FreyaIrType *right_type, const char *left,
                      const char *right, FreyaSpan span,
                      const char *resolved_name) {
     FreyaTypeKind kind = left_type->kind;
@@ -248,7 +248,7 @@ char *cpp_gen_binary(Codegen *gen, FreyaOp op, FreyaType *left_type,
                                   left);
         } else {
             /* Array membership by scalar equality. */
-            FreyaType *elem = right_type->elem;
+            FreyaIrType *elem = right_type->elem;
             char *elem_temp = cpp_temp(gen, "member");
             cpp_demand_eq(gen, elem);
             {
@@ -288,7 +288,7 @@ char *cpp_gen_binary(Codegen *gen, FreyaOp op, FreyaType *left_type,
     }
 }
 
-char *cpp_gen_unary(Codegen *gen, FreyaOp op, FreyaType *type,
+char *cpp_gen_unary(Codegen *gen, FreyaOp op, FreyaIrType *type,
                     const char *operand, FreyaSpan span,
                     const char *resolved_name) {
     if (resolved_name != NULL && cpp_type_is_user(type)) {
@@ -321,7 +321,7 @@ char *cpp_gen_unary(Codegen *gen, FreyaOp op, FreyaType *type,
 
 /* Converts an optional<T> runtime result to the Freya Option<T>
    enum value. */
-char *cpp_option_from_optional(Codegen *gen, FreyaType *option_type,
+char *cpp_option_from_optional(Codegen *gen, FreyaIrType *option_type,
                                   const char *optional_temp) {
     return cpp_format(gen, "(%s.has_value() ? %s : %s)",
                       optional_temp,
@@ -332,7 +332,7 @@ char *cpp_option_from_optional(Codegen *gen, FreyaType *option_type,
 }
 
 /* Converts an IoResult<T> temporary to Result<T, string>. */
-char *cpp_result_from_io(Codegen *gen, FreyaType *result_type,
+char *cpp_result_from_io(Codegen *gen, FreyaIrType *result_type,
                             const char *io_temp) {
     return cpp_format(
         gen, "(%s.ok ? %s : %s)", io_temp,
@@ -344,9 +344,9 @@ char *cpp_result_from_io(Codegen *gen, FreyaType *result_type,
 
 /* Wraps an iterable value as frt::Iter<T>. The owner expression
    carries the checker resolution for user and dyn iterators. */
-char *cpp_gen_iterable(Codegen *gen, FreyaExpr *expr,
-                       FreyaExpr *owner) {
-    FreyaType *type = expr->type;
+char *cpp_gen_iterable(Codegen *gen, FreyaIrExpr *expr,
+                       FreyaIrExpr *owner) {
+    FreyaIrType *type = expr->type;
     char *value;
     if (type->kind == FREYA_TYPE_ITERATOR) {
         return cpp_gen_expr(gen, expr);
@@ -357,7 +357,7 @@ char *cpp_gen_iterable(Codegen *gen, FreyaExpr *expr,
         value = cpp_gen_operand(gen, expr);
         temp = cpp_temp(gen, "dyn_iter");
         elem_type = cpp_type(gen, type->type_args.count > 0
-                                      ? *(FreyaType **)freya_vec_get(
+                                      ? *(FreyaIrType **)freya_vec_get(
                                             &type->type_args, 0)
                                       : type->elem);
         cpp_block_begin(gen,
@@ -395,7 +395,7 @@ char *cpp_gen_iterable(Codegen *gen, FreyaExpr *expr,
             gen, owner->resolved_name != NULL ? owner->resolved_name
                                               : expr->resolved_name);
         char *temp = cpp_temp(gen, "user_iter");
-        FreyaType *elem = NULL;
+        FreyaIrType *elem = NULL;
         if (owner->type != NULL &&
             owner->type->kind == FREYA_TYPE_ITERATOR) {
             elem = owner->type->elem;

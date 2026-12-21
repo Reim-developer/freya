@@ -3,7 +3,7 @@
 ```text
 freya run [--no-jit] <file.frey> [args...]
 freya check <file.frey>
-freya disasm <file.frey>
+freya disasm [--ir] <file.frey>
 freya build --target cpp <file.frey> [-o <output.cpp>]
 freya test [--no-jit] [--list] [--nocapture] [--filter <text>]
            [path ...]
@@ -74,8 +74,11 @@ with generic instantiations named by their concrete type arguments.
 Each function shows its arity and local slot count, then one line
 per instruction with byte offset, opcode, operands, constant
 annotation, and source line. The instruction set is specified in
-[Bytecode reference](advanced/bytecode.md). Exit status follows
-`check`.
+[Bytecode reference](advanced/bytecode.md). With `--ir`, the
+command prints the typed intermediate representation both
+backends consume instead of bytecode; see
+[Intermediate representation](advanced/ir.md). Exit status
+follows `check`.
 
 ## freya build
 

@@ -25,7 +25,7 @@ enum {
 
 #define REFLECT_MAX_DEPTH 128
 
-static const FreyaEnumDecl *json_decl(FreyaVm *vm) {
+static const FreyaIrEnumDecl *json_decl(FreyaVm *vm) {
     size_t i;
     for (i = 0; i < vm->program->enum_count; i++) {
         if (strcmp(vm->program->enums[i]->name, "JsonValue") == 0) {
@@ -347,11 +347,11 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
         return 1;
     }
     case FREYA_TYPE_STRUCT: {
-        const FreyaStructDecl *decl = value->struct_decl;
+        const FreyaIrStructDecl *decl = value->struct_decl;
         FreyaValue map = freya_vm_map_new();
         for (i = 0; i < decl->fields.count; i++) {
-            const FreyaStructField *field =
-                (const FreyaStructField *)freya_vec_get(&decl->fields,
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                         i);
             FreyaValue converted;
             if (!field->is_pub) {
@@ -368,9 +368,9 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
         return 1;
     }
     case FREYA_TYPE_ENUM: {
-        const FreyaEnumDecl *decl = value->enum_decl;
-        const FreyaEnumVariant *variant =
-            (const FreyaEnumVariant *)freya_vec_get(
+        const FreyaIrEnumDecl *decl = value->enum_decl;
+        const FreyaIrEnumVariant *variant =
+            (const FreyaIrEnumVariant *)freya_vec_get(
                 &decl->variants, value->enum_variant);
         int is_option = strcmp(decl->name, "Option") == 0 ||
                         strncmp(decl->name, "Option<", 7) == 0;
@@ -477,7 +477,7 @@ static const FreyaValue *json_object_get(const FreyaValue *value,
     return NULL;
 }
 
-static const FreyaStructDecl *find_struct_decl(FreyaVm *vm,
+static const FreyaIrStructDecl *find_struct_decl(FreyaVm *vm,
                                                const char *name) {
     size_t i;
     if (name == NULL) return NULL;
@@ -489,7 +489,7 @@ static const FreyaStructDecl *find_struct_decl(FreyaVm *vm,
     return NULL;
 }
 
-static const FreyaEnumDecl *find_enum_decl(FreyaVm *vm,
+static const FreyaIrEnumDecl *find_enum_decl(FreyaVm *vm,
                                            const char *name) {
     size_t i;
     if (name == NULL) return NULL;
@@ -501,7 +501,7 @@ static const FreyaEnumDecl *find_enum_decl(FreyaVm *vm,
     return NULL;
 }
 
-static int descriptor_from_type(FreyaVm *vm, const FreyaType *type,
+static int descriptor_from_type(FreyaVm *vm, const FreyaIrType *type,
                                 FreyaReflectDescriptor *out,
                                 FreyaValue *error_out);
 static void descriptor_free(FreyaReflectDescriptor *descriptor);
@@ -664,7 +664,7 @@ static int json_to_value(FreyaVm *vm,
         return 1;
     }
     case FREYA_TYPE_STRUCT: {
-        const FreyaStructDecl *decl =
+        const FreyaIrStructDecl *decl =
             find_struct_decl(vm, descriptor->name);
         FreyaValue result;
         size_t count;
@@ -678,8 +678,8 @@ static int json_to_value(FreyaVm *vm,
             return shape_fail(error_out, "object");
         }
         for (i = 0; i < decl->fields.count; i++) {
-            const FreyaStructField *field =
-                (const FreyaStructField *)freya_vec_get(&decl->fields,
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                         i);
             if (!field->is_pub) {
                 char buffer[256];
@@ -698,8 +698,8 @@ static int json_to_value(FreyaVm *vm,
             size_t j;
             int known = 0;
             for (j = 0; j < decl->fields.count; j++) {
-                const FreyaStructField *field =
-                    (const FreyaStructField *)freya_vec_get(
+                const FreyaIrStructField *field =
+                    (const FreyaIrStructField *)freya_vec_get(
                         &decl->fields, j);
                 if (key->kind == FREYA_TYPE_STRING &&
                     strlen(field->name) == key->string->length &&
@@ -716,8 +716,8 @@ static int json_to_value(FreyaVm *vm,
         }
         result = freya_value_struct(decl);
         for (i = 0; i < decl->fields.count; i++) {
-            const FreyaStructField *field =
-                (const FreyaStructField *)freya_vec_get(&decl->fields,
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                         i);
             const FreyaValue *found = json_object_get(json, field->name);
             /* Field type descriptor: rebuild from the declaration
@@ -747,7 +747,7 @@ static int json_to_value(FreyaVm *vm,
         return 1;
     }
     case FREYA_TYPE_ENUM: {
-        const FreyaEnumDecl *decl = find_enum_decl(vm, descriptor->name);
+        const FreyaIrEnumDecl *decl = find_enum_decl(vm, descriptor->name);
         const FreyaValue *variant_name;
         size_t variant_index;
         int is_option;
@@ -783,8 +783,8 @@ static int json_to_value(FreyaVm *vm,
         }
         variant_index = decl->variants.count;
         for (i = 0; i < decl->variants.count; i++) {
-            const FreyaEnumVariant *variant =
-                (const FreyaEnumVariant *)freya_vec_get(
+            const FreyaIrEnumVariant *variant =
+                (const FreyaIrEnumVariant *)freya_vec_get(
                     &decl->variants, i);
             if (strlen(variant->name) ==
                     variant_name->enum_payload->string->length &&
@@ -800,8 +800,8 @@ static int json_to_value(FreyaVm *vm,
             return shape_fail(error_out, "declared enum variant");
         }
         {
-            const FreyaEnumVariant *variant =
-                (const FreyaEnumVariant *)freya_vec_get(
+            const FreyaIrEnumVariant *variant =
+                (const FreyaIrEnumVariant *)freya_vec_get(
                     &decl->variants, variant_index);
             const FreyaValue *payload_json =
                 json_object_get(json, "payload");
@@ -898,7 +898,7 @@ static int json_to_value(FreyaVm *vm,
 /* Malloc-owned descriptor tree from a declaration type (concrete
    after monomorphization), for struct field and enum payload
    conversion. Freed with descriptor_free. */
-static int descriptor_from_type(FreyaVm *vm, const FreyaType *type,
+static int descriptor_from_type(FreyaVm *vm, const FreyaIrType *type,
                                 FreyaReflectDescriptor *out,
                                 FreyaValue *error_out) {
     size_t i;
@@ -934,7 +934,7 @@ static int descriptor_from_type(FreyaVm *vm, const FreyaType *type,
             if (out->args[i] == NULL ||
                 !descriptor_from_type(
                     vm,
-                    *(FreyaType *const *)freya_vec_get(source, i),
+                    *(FreyaIrType *const *)freya_vec_get(source, i),
                     out->args[i], error_out)) {
                 return 0;
             }
@@ -1384,7 +1384,7 @@ FreyaValue freya_vm_reflect_call(FreyaVm *vm, FreyaStdFn id,
     case FREYA_STD_REFLECT_GET_FIELD: {
         FreyaValue value = args[0];
         FreyaValue name = args[1];
-        const FreyaStructDecl *decl;
+        const FreyaIrStructDecl *decl;
         FreyaValue converted;
         FreyaValue error;
         if (value.kind == FREYA_TYPE_DYN) {
@@ -1407,8 +1407,8 @@ FreyaValue freya_vm_reflect_call(FreyaVm *vm, FreyaStdFn id,
         }
         decl = value.struct_decl;
         for (i = 0; i < decl->fields.count; i++) {
-            const FreyaStructField *field =
-                (const FreyaStructField *)freya_vec_get(&decl->fields,
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                         i);
             if (strlen(field->name) == name.string->length &&
                 memcmp(field->name, name.string->data,

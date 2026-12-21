@@ -2,10 +2,10 @@
 
 /* Closure, function reference, and dyn coercion lowering. */
 
-char *cpp_gen_closure(Codegen *gen, FreyaExpr *expr,
+char *cpp_gen_closure(Codegen *gen, FreyaIrExpr *expr,
                          int function_index) {
-    FreyaFunction *function = cpp_function_at(gen, function_index);
-    FreyaType *fn_type = expr->type;
+    FreyaIrFunction *function = cpp_function_at(gen, function_index);
+    FreyaIrType *fn_type = expr->type;
     CppBuf captures;
     CppBuf params;
     CppBuf call_args;
@@ -15,8 +15,8 @@ char *cpp_gen_closure(Codegen *gen, FreyaExpr *expr,
     cpp_buf_init(&params);
     cpp_buf_init(&call_args);
     for (i = 0; i < expr->captures.count; i++) {
-        FreyaCapture *capture =
-            (FreyaCapture *)freya_vec_get(&expr->captures, i);
+        FreyaIrCapture *capture =
+            (FreyaIrCapture *)freya_vec_get(&expr->captures, i);
         CppLocal *local = cpp_lookup_local(gen, capture->name);
         if (i > 0) cpp_buf_puts(&captures, ", ");
         if (local == NULL) {
@@ -36,8 +36,8 @@ char *cpp_gen_closure(Codegen *gen, FreyaExpr *expr,
         }
     }
     for (i = 0; i < function->params.count; i++) {
-        FreyaParam *param =
-            (FreyaParam *)freya_vec_get(&function->params, i);
+        FreyaIrParam *param =
+            (FreyaIrParam *)freya_vec_get(&function->params, i);
         if (i > 0) {
             cpp_buf_puts(&params, ", ");
             cpp_buf_puts(&call_args, ", ");
@@ -52,8 +52,8 @@ char *cpp_gen_closure(Codegen *gen, FreyaExpr *expr,
         cpp_buf_printf(&call_args, "p%zu", i);
     }
     for (i = 0; i < expr->captures.count; i++) {
-        FreyaCapture *capture =
-            (FreyaCapture *)freya_vec_get(&expr->captures, i);
+        FreyaIrCapture *capture =
+            (FreyaIrCapture *)freya_vec_get(&expr->captures, i);
         CppLocal *local = cpp_lookup_local(gen, capture->name);
         if (function->params.count + i > 0) {
             cpp_buf_puts(&call_args, ", ");
@@ -70,8 +70,8 @@ char *cpp_gen_closure(Codegen *gen, FreyaExpr *expr,
         cpp_buf_printf(&signature, "%s(",
                        cpp_type(gen, fn_type->return_type));
         for (i = 0; i < function->params.count; i++) {
-            FreyaParam *param =
-                (FreyaParam *)freya_vec_get(&function->params, i);
+            FreyaIrParam *param =
+                (FreyaIrParam *)freya_vec_get(&function->params, i);
             if (i > 0) cpp_buf_puts(&signature, ", ");
             if (param->is_variadic) {
                 cpp_buf_printf(&signature, "frt::Array<%s>",
@@ -101,10 +101,10 @@ char *cpp_gen_closure(Codegen *gen, FreyaExpr *expr,
     return result;
 }
 
-char *cpp_gen_function_ref(Codegen *gen, FreyaExpr *expr,
+char *cpp_gen_function_ref(Codegen *gen, FreyaIrExpr *expr,
                               int function_index) {
-    FreyaFunction *function = cpp_function_at(gen, function_index);
-    FreyaType *fn_type = expr->type;
+    FreyaIrFunction *function = cpp_function_at(gen, function_index);
+    FreyaIrType *fn_type = expr->type;
     CppBuf params;
     CppBuf call_args;
     size_t i;
@@ -112,8 +112,8 @@ char *cpp_gen_function_ref(Codegen *gen, FreyaExpr *expr,
     cpp_buf_init(&params);
     cpp_buf_init(&call_args);
     for (i = 0; i < function->params.count; i++) {
-        FreyaParam *param =
-            (FreyaParam *)freya_vec_get(&function->params, i);
+        FreyaIrParam *param =
+            (FreyaIrParam *)freya_vec_get(&function->params, i);
         if (i > 0) {
             cpp_buf_puts(&params, ", ");
             cpp_buf_puts(&call_args, ", ");
@@ -133,8 +133,8 @@ char *cpp_gen_function_ref(Codegen *gen, FreyaExpr *expr,
         cpp_buf_printf(&signature, "%s(",
                        cpp_type(gen, fn_type->return_type));
         for (i = 0; i < function->params.count; i++) {
-            FreyaParam *param =
-                (FreyaParam *)freya_vec_get(&function->params, i);
+            FreyaIrParam *param =
+                (FreyaIrParam *)freya_vec_get(&function->params, i);
             if (i > 0) cpp_buf_puts(&signature, ", ");
             if (param->is_variadic) {
                 cpp_buf_printf(&signature, "frt::Array<%s>",
@@ -165,8 +165,8 @@ char *cpp_gen_function_ref(Codegen *gen, FreyaExpr *expr,
 /* Dyn coercion: the concrete value moves into a shared box; the
    vtable thunks copy it out, call the impl function, and write
    back, so var self mutation lands in the shared value. */
-char *cpp_gen_dyn_coerce(Codegen *gen, FreyaExpr *expr) {
-    FreyaType *dyn_type = expr->type;
+char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
+    FreyaIrType *dyn_type = expr->type;
     int dyn_index = cpp_dyn_index(gen, dyn_type);
     char *value = cpp_gen_operand(gen, expr->left);
     char *temp = cpp_temp(gen, "dyn_value");
@@ -191,8 +191,8 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaExpr *expr) {
         cpp_block_begin(gen, "static const dyn_%d::VTable vt_%s = {",
                  dyn_index, temp);
         for (i = 0; i < count; i++) {
-            FreyaDynVtableEntry *entry =
-                (FreyaDynVtableEntry *)freya_vec_get(
+            FreyaIrDynVtableEntry *entry =
+                (FreyaIrDynVtableEntry *)freya_vec_get(
                     &expr->dyn_vtable, i);
             CppBuf params;
             CppBuf args;
@@ -276,16 +276,16 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaExpr *expr) {
         return temp;
     }
     if (expr->dyn_mode == FREYA_DYN_ITERATOR) {
-        FreyaType *elem = *(FreyaType **)freya_vec_get(
+        FreyaIrType *elem = *(FreyaIrType **)freya_vec_get(
             &dyn_type->type_args, 0);
         char *iterable = cpp_gen_iterable(gen, expr->left, expr);
         char *option_name;
-        FreyaType option_type;
+        FreyaIrType option_type;
         memset(&option_type, 0, sizeof option_type);
         option_type.kind = FREYA_TYPE_ENUM;
         {
             char mangled[512];
-            freya_type_mangled_name(elem, mangled, sizeof mangled);
+            freya_ir_type_mangled_name(elem, mangled, sizeof mangled);
             option_name = cpp_format(gen, "Option<%s>", mangled);
         }
         option_type.struct_name = option_name;
@@ -330,7 +330,7 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaExpr *expr) {
     }
     /* Concrete and abstract modes: entries name impl functions. */
     {
-        FreyaType *concrete = expr->left->type;
+        FreyaIrType *concrete = expr->left->type;
         char *concrete_cpp = cpp_type(gen, concrete);
         const char *concrete_name =
             concrete->kind == FREYA_TYPE_STRUCT ||
@@ -347,8 +347,8 @@ char *cpp_gen_dyn_coerce(Codegen *gen, FreyaExpr *expr) {
         cpp_block_begin(gen, "static const dyn_%d::VTable vt_%s = {",
                  dyn_index, temp);
         for (i = 0; i < count; i++) {
-            FreyaDynVtableEntry *entry =
-                (FreyaDynVtableEntry *)freya_vec_get(
+            FreyaIrDynVtableEntry *entry =
+                (FreyaIrDynVtableEntry *)freya_vec_get(
                     &expr->dyn_vtable, i);
             int fn_index = cpp_find_function(gen, entry->name);
             CppBuf params;

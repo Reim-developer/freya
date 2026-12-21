@@ -92,6 +92,8 @@ The exact rules, chapter by chapter.
   `build`, `test`, flags, and exit codes.
 - [Native testing](advanced/testing.md) - discovery, test blocks,
   assertions, setup and teardown, and exit status.
+- [Intermediate representation](advanced/ir.md) - the typed
+  IR both backends consume, its invariants, and the dump.
 - [Bytecode reference](advanced/bytecode.md) - the machine model
   and instruction set.
 - [Baseline JIT](advanced/jit.md) - platform matrix, the scalar and

@@ -186,10 +186,10 @@ void freya_jit_enum_tag(FreyaValue *sp);
 void freya_jit_enum_payload(FreyaValue *sp);
 void freya_jit_build_array(FreyaValue *sp, uint16_t count);
 void freya_jit_build_tuple(FreyaValue *sp, uint16_t count);
-void freya_jit_build_enum(FreyaValue *sp, const FreyaEnumDecl *decl,
+void freya_jit_build_enum(FreyaValue *sp, const FreyaIrEnumDecl *decl,
                           uint16_t variant);
 void freya_jit_build_struct(FreyaValue *sp,
-                            const FreyaStructDecl *decl,
+                            const FreyaIrStructDecl *decl,
                             const uint8_t *fields, uint16_t count);
 void freya_jit_make_cell(FreyaValue *sp);
 void freya_jit_concat(FreyaValue *sp);

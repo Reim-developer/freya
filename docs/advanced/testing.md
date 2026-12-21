@@ -188,4 +188,4 @@ colocated with a program.
 
 ---
 
-Previous: [Command line reference](../cli.md) | Next: [Bytecode reference](bytecode.md)
+Previous: [Command line reference](../cli.md) | Next: [Intermediate representation](ir.md)

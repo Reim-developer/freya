@@ -663,7 +663,7 @@ void freya_vm_invalidate_callbacks(FreyaVm *vm) {
    otherwise; Win64 passes 1/2/4/8-byte structs by value and
    larger ones by pointer to a copy, returning through a
    hidden first pointer argument. */
-static const FreyaStructDecl *ffi_struct_lookup(const void *context,
+static const FreyaIrStructDecl *ffi_struct_lookup(const void *context,
                                                 const char *name) {
     const FreyaVm *vm = (const FreyaVm *)context;
     size_t i;
@@ -772,16 +772,16 @@ static FreyaValue ffi_read_scalar(const unsigned char *buffer,
     }
 }
 
-static void ffi_marshal_struct(FreyaVm *vm, const FreyaStructDecl *decl,
+static void ffi_marshal_struct(FreyaVm *vm, const FreyaIrStructDecl *decl,
                                FreyaValue value,
                                unsigned char *buffer) {
     size_t offsets[32];
     size_t i;
-    freya_c_struct_layout(decl, ffi_struct_lookup, vm, NULL, offsets,
+    freya_ir_c_struct_layout(decl, ffi_struct_lookup, vm, NULL, offsets,
                           0);
     for (i = 0; i < decl->fields.count; i++) {
-        const FreyaStructField *field =
-            (const FreyaStructField *)freya_vec_get(&decl->fields, i);
+        const FreyaIrStructField *field =
+            (const FreyaIrStructField *)freya_vec_get(&decl->fields, i);
         if (field->type->kind == FREYA_TYPE_STRUCT) {
             ffi_marshal_struct(
                 vm,
@@ -795,16 +795,16 @@ static void ffi_marshal_struct(FreyaVm *vm, const FreyaStructDecl *decl,
 }
 
 static FreyaValue ffi_unmarshal_struct(FreyaVm *vm,
-                                       const FreyaStructDecl *decl,
+                                       const FreyaIrStructDecl *decl,
                                        const unsigned char *buffer) {
     size_t offsets[32];
     size_t i;
     FreyaValue value = freya_value_struct(decl);
-    freya_c_struct_layout(decl, ffi_struct_lookup, vm, NULL, offsets,
+    freya_ir_c_struct_layout(decl, ffi_struct_lookup, vm, NULL, offsets,
                           0);
     for (i = 0; i < decl->fields.count; i++) {
-        const FreyaStructField *field =
-            (const FreyaStructField *)freya_vec_get(&decl->fields, i);
+        const FreyaIrStructField *field =
+            (const FreyaIrStructField *)freya_vec_get(&decl->fields, i);
         if (field->type->kind == FREYA_TYPE_STRUCT) {
             value.struct_fields[i] = ffi_unmarshal_struct(
                 vm, ffi_struct_lookup(vm, field->type->struct_name),
@@ -822,13 +822,13 @@ static FreyaValue ffi_unmarshal_struct(FreyaVm *vm,
 /* Flattened float leaves: count and kind when every leaf is
    the same float kind, else 0. */
 static size_t ffi_float_leaves(FreyaVm *vm,
-                               const FreyaStructDecl *decl,
+                               const FreyaIrStructDecl *decl,
                                FreyaTypeKind *kind) {
     size_t total = 0;
     size_t i;
     for (i = 0; i < decl->fields.count; i++) {
-        const FreyaStructField *field =
-            (const FreyaStructField *)freya_vec_get(&decl->fields, i);
+        const FreyaIrStructField *field =
+            (const FreyaIrStructField *)freya_vec_get(&decl->fields, i);
         if (field->type->kind == FREYA_TYPE_STRUCT) {
             size_t nested = ffi_float_leaves(
                 vm, ffi_struct_lookup(vm, field->type->struct_name),
@@ -858,19 +858,19 @@ static size_t ffi_float_leaves(FreyaVm *vm,
 /* SysV eightbyte class: D only when every leaf overlapping
    the eightbyte is float-class. */
 static int ffi_eightbyte_float(FreyaVm *vm,
-                               const FreyaStructDecl *decl,
+                               const FreyaIrStructDecl *decl,
                                size_t base, size_t chunk) {
     size_t offsets[32];
     size_t i;
     int saw = 0;
-    freya_c_struct_layout(decl, ffi_struct_lookup, vm, NULL, offsets,
+    freya_ir_c_struct_layout(decl, ffi_struct_lookup, vm, NULL, offsets,
                           0);
     for (i = 0; i < decl->fields.count; i++) {
-        const FreyaStructField *field =
-            (const FreyaStructField *)freya_vec_get(&decl->fields, i);
+        const FreyaIrStructField *field =
+            (const FreyaIrStructField *)freya_vec_get(&decl->fields, i);
         size_t start = base + offsets[i];
         size_t size = field->type->kind == FREYA_TYPE_STRUCT
-                          ? freya_c_struct_layout(
+                          ? freya_ir_c_struct_layout(
                                 ffi_struct_lookup(
                                     vm, field->type->struct_name),
                                 ffi_struct_lookup, vm, NULL, NULL, 0)
@@ -898,9 +898,9 @@ static int ffi_eightbyte_float(FreyaVm *vm,
 /* Slot classes for one struct argument or result. Returns the
    slot count, or 0 for the Win64 by-pointer form. */
 static size_t ffi_struct_slots(FreyaVm *vm,
-                               const FreyaStructDecl *decl,
+                               const FreyaIrStructDecl *decl,
                                char *classes) {
-    size_t size = freya_c_struct_layout(decl, ffi_struct_lookup, vm,
+    size_t size = freya_ir_c_struct_layout(decl, ffi_struct_lookup, vm,
                                         NULL, NULL, 0);
 #if defined(_WIN32)
     (void)vm;
@@ -940,13 +940,13 @@ static size_t ffi_struct_slots(FreyaVm *vm,
 void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
                           FreyaSpan span) {
     const FreyaCompiledFunction *function = &vm->program->functions[index];
-    const FreyaFunction *decl = function->decl;
+    const FreyaIrFunction *decl = function->decl;
     FreyaValue args[12];
     FreyaFfiSlot slots[16];
     FreyaFfiSlot result_slots[4];
     unsigned char struct_buffers[12][16];
     unsigned char return_buffer[16];
-    const FreyaStructDecl *return_decl = NULL;
+    const FreyaIrStructDecl *return_decl = NULL;
     size_t slot_count = 0;
     size_t fixed_slots;
     int sret = 0;
@@ -1105,7 +1105,7 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             break;
         }
         case FREYA_TYPE_STRUCT: {
-            const FreyaStructDecl *struct_decl =
+            const FreyaIrStructDecl *struct_decl =
                 ffi_struct_lookup(vm, param->type->struct_name);
             char classes[4];
             size_t count;
@@ -1276,7 +1276,7 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
 void freya_vm_call_host(FreyaVm *vm, size_t index, size_t argc,
                         FreyaSpan span) {
     const FreyaCompiledFunction *function = &vm->program->functions[index];
-    const FreyaFunction *decl = function->decl;
+    const FreyaIrFunction *decl = function->decl;
     FreyaValue args_buffer[16] = {{0}};
     FreyaValue *args = args_buffer;
     FreyaValue result = freya_value_void();

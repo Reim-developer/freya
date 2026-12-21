@@ -497,7 +497,7 @@ static FreyaValue materialize_value(MaterializeState *state,
     case FREYA_TYPE_STRING:
         return freya_value_string(node->bytes, node->length);
     case FREYA_TYPE_STRUCT:
-        value = freya_value_struct((const FreyaStructDecl *)node->decl);
+        value = freya_value_struct((const FreyaIrStructDecl *)node->decl);
         for (i = 0; i < node->length; i++) {
             value.struct_fields[i] =
                 materialize_value(state, node->items[i]);
@@ -512,7 +512,7 @@ static FreyaValue materialize_value(MaterializeState *state,
         return value;
     case FREYA_TYPE_ENUM:
         return freya_value_enum(
-            (const FreyaEnumDecl *)node->decl, node->variant,
+            (const FreyaIrEnumDecl *)node->decl, node->variant,
             materialize_value(state, node->items[0]));
     case FREYA_TYPE_CHANNEL:
         /* The serialized node held one native reference; the

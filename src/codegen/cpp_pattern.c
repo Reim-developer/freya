@@ -3,7 +3,7 @@
 /* Pattern lowering: pattern tests, bindings, and match arm emission. */
 
 static char *literal_pattern_value(Codegen *gen,
-                                   FreyaPattern *pattern) {
+                                   FreyaIrPattern *pattern) {
     switch (pattern->literal_kind) {
     case FREYA_TYPE_FLOAT:
         return cpp_float_literal(gen, pattern->float_value, 0);
@@ -42,8 +42,8 @@ static char *literal_pattern_value(Codegen *gen,
     }
 }
 
-char *cpp_pattern_test(Codegen *gen, FreyaPattern *pattern,
-                       const char *path, FreyaType *type) {
+char *cpp_pattern_test(Codegen *gen, FreyaIrPattern *pattern,
+                       const char *path, FreyaIrType *type) {
     size_t i;
     CppBuf buf;
     char *result;
@@ -88,12 +88,12 @@ char *cpp_pattern_test(Codegen *gen, FreyaPattern *pattern,
         char *test = cpp_format(gen, "(%s.tag == %zu)", path,
                                 pattern->variant_index);
         if (pattern->sub != NULL) {
-            FreyaType *payload_type = NULL;
+            FreyaIrType *payload_type = NULL;
             if (type != NULL && type->kind == FREYA_TYPE_ENUM) {
                 int index = cpp_find_enum_type(gen, type);
                 if (index >= 0) {
-                    FreyaEnumVariant *variant =
-                        (FreyaEnumVariant *)freya_vec_get(
+                    FreyaIrEnumVariant *variant =
+                        (FreyaIrEnumVariant *)freya_vec_get(
                             &cpp_enum_at(gen, index)->variants,
                             pattern->variant_index);
                     payload_type = variant->payload;
@@ -114,15 +114,15 @@ char *cpp_pattern_test(Codegen *gen, FreyaPattern *pattern,
         cpp_buf_puts(&buf, "(");
         if (pattern->fields.count == 0) cpp_buf_puts(&buf, "true");
         for (i = 0; i < pattern->fields.count; i++) {
-            FreyaPatternField *field =
-                (FreyaPatternField *)freya_vec_get(&pattern->fields,
+            FreyaIrPatternField *field =
+                (FreyaIrPatternField *)freya_vec_get(&pattern->fields,
                                                    i);
-            FreyaType *field_type = NULL;
+            FreyaIrType *field_type = NULL;
             if (type != NULL && type->kind == FREYA_TYPE_STRUCT) {
                 int index = cpp_find_struct_type(gen, type);
                 if (index >= 0) {
-                    FreyaStructField *decl_field =
-                        (FreyaStructField *)freya_vec_get(
+                    FreyaIrStructField *decl_field =
+                        (FreyaIrStructField *)freya_vec_get(
                             &cpp_struct_at(gen, index)->fields,
                             field->field_index);
                     field_type = decl_field->type;
@@ -146,17 +146,17 @@ char *cpp_pattern_test(Codegen *gen, FreyaPattern *pattern,
         cpp_buf_puts(&buf, "(");
         if (pattern->elems.count == 0) cpp_buf_puts(&buf, "true");
         for (i = 0; i < pattern->elems.count; i++) {
-            FreyaType *elem_type = NULL;
+            FreyaIrType *elem_type = NULL;
             if (type != NULL && type->kind == FREYA_TYPE_TUPLE &&
                 i < type->params.count) {
-                elem_type = *(FreyaType **)freya_vec_get(
+                elem_type = *(FreyaIrType **)freya_vec_get(
                     &type->params, i);
             }
             if (i > 0) cpp_buf_puts(&buf, " && ");
             cpp_buf_puts(&buf,
                          cpp_pattern_test(
                              gen,
-                             *(FreyaPattern **)freya_vec_get(
+                             *(FreyaIrPattern **)freya_vec_get(
                                  &pattern->elems, i),
                              cpp_format(gen, "std::get<%zu>(%s)", i,
                                         path),
@@ -177,8 +177,8 @@ char *cpp_pattern_test(Codegen *gen, FreyaPattern *pattern,
     }
 }
 
-void cpp_pattern_bind(Codegen *gen, FreyaPattern *pattern,
-                      const char *path, FreyaType *type) {
+void cpp_pattern_bind(Codegen *gen, FreyaIrPattern *pattern,
+                      const char *path, FreyaIrType *type) {
     size_t i;
     switch (pattern->kind) {
     case FREYA_PATTERN_BINDING: {
@@ -198,12 +198,12 @@ void cpp_pattern_bind(Codegen *gen, FreyaPattern *pattern,
         break;
     case FREYA_PATTERN_VARIANT:
         if (pattern->sub != NULL) {
-            FreyaType *payload_type = NULL;
+            FreyaIrType *payload_type = NULL;
             if (type != NULL && type->kind == FREYA_TYPE_ENUM) {
                 int index = cpp_find_enum_type(gen, type);
                 if (index >= 0) {
-                    FreyaEnumVariant *variant =
-                        (FreyaEnumVariant *)freya_vec_get(
+                    FreyaIrEnumVariant *variant =
+                        (FreyaIrEnumVariant *)freya_vec_get(
                             &cpp_enum_at(gen, index)->variants,
                             pattern->variant_index);
                     payload_type = variant->payload;
@@ -218,15 +218,15 @@ void cpp_pattern_bind(Codegen *gen, FreyaPattern *pattern,
         break;
     case FREYA_PATTERN_STRUCT:
         for (i = 0; i < pattern->fields.count; i++) {
-            FreyaPatternField *field =
-                (FreyaPatternField *)freya_vec_get(&pattern->fields,
+            FreyaIrPatternField *field =
+                (FreyaIrPatternField *)freya_vec_get(&pattern->fields,
                                                    i);
-            FreyaType *field_type = NULL;
+            FreyaIrType *field_type = NULL;
             if (type != NULL && type->kind == FREYA_TYPE_STRUCT) {
                 int index = cpp_find_struct_type(gen, type);
                 if (index >= 0) {
-                    FreyaStructField *decl_field =
-                        (FreyaStructField *)freya_vec_get(
+                    FreyaIrStructField *decl_field =
+                        (FreyaIrStructField *)freya_vec_get(
                             &cpp_struct_at(gen, index)->fields,
                             field->field_index);
                     field_type = decl_field->type;
@@ -240,14 +240,14 @@ void cpp_pattern_bind(Codegen *gen, FreyaPattern *pattern,
         break;
     case FREYA_PATTERN_TUPLE:
         for (i = 0; i < pattern->elems.count; i++) {
-            FreyaType *elem_type = NULL;
+            FreyaIrType *elem_type = NULL;
             if (type != NULL && type->kind == FREYA_TYPE_TUPLE &&
                 i < type->params.count) {
-                elem_type = *(FreyaType **)freya_vec_get(
+                elem_type = *(FreyaIrType **)freya_vec_get(
                     &type->params, i);
             }
             cpp_pattern_bind(
-                gen, *(FreyaPattern **)freya_vec_get(&pattern->elems,
+                gen, *(FreyaIrPattern **)freya_vec_get(&pattern->elems,
                                                      i),
                 cpp_format(gen, "std::get<%zu>(%s)", i, path),
                 elem_type);
@@ -267,17 +267,17 @@ void cpp_pattern_bind(Codegen *gen, FreyaPattern *pattern,
 }
 
 void cpp_gen_match_arms(Codegen *gen, const char *scrutinee_temp,
-                        FreyaType *scrutinee_type, FreyaVec *arms,
+                        FreyaIrType *scrutinee_type, FreyaVec *arms,
                         const char *result_temp,
-                        FreyaType *result_type, FreyaSpan span) {
+                        FreyaIrType *result_type, FreyaSpan span) {
     size_t i;
     char *matched = cpp_temp(gen, "match_done");
     (void)span;
     (void)result_type;
     cpp_line(gen, "bool %s = false;", matched);
     for (i = 0; i < arms->count; i++) {
-        FreyaMatchArm *arm =
-            (FreyaMatchArm *)freya_vec_get(arms, i);
+        FreyaIrMatchArm *arm =
+            (FreyaIrMatchArm *)freya_vec_get(arms, i);
         char *test = cpp_pattern_test(gen, arm->pattern,
                                       scrutinee_temp,
                                       scrutinee_type);

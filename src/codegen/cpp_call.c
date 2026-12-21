@@ -2,8 +2,8 @@
 
 /* Method call and function call lowering. */
 
-char *cpp_gen_method_call(Codegen *gen, FreyaExpr *expr) {
-    FreyaExpr *receiver_expr = expr->left;
+char *cpp_gen_method_call(Codegen *gen, FreyaIrExpr *expr) {
+    FreyaIrExpr *receiver_expr = expr->left;
     char *span = cpp_span(gen, expr->span);
     char *named_cpp = NULL;
     int named_cell = 0;
@@ -32,9 +32,9 @@ char *cpp_gen_method_call(Codegen *gen, FreyaExpr *expr) {
         }
         {
             char *arg = cpp_gen_operand(
-                gen, *(FreyaExpr **)freya_vec_get(&expr->args, 0));
-            FreyaExpr *arg_expr =
-                *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+                gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, 0));
+            FreyaIrExpr *arg_expr =
+                *(FreyaIrExpr **)freya_vec_get(&expr->args, 0);
             if (strcmp(method, "cmp") == 0) {
                 return cpp_format(
                     gen, "(%s < %s ? std::int64_t(-1) : %s > %s ? "
@@ -77,7 +77,7 @@ char *cpp_gen_method_call(Codegen *gen, FreyaExpr *expr) {
     }
     {
         int index = cpp_find_function(gen, expr->resolved_name);
-        FreyaFunction *function = cpp_function_at(gen, index);
+        FreyaIrFunction *function = cpp_function_at(gen, index);
         char *self_temp = cpp_temp(gen, "self");
         char *receiver = cpp_gen_expr(gen, receiver_expr);
         char *args;
@@ -120,7 +120,7 @@ char *cpp_gen_method_call(Codegen *gen, FreyaExpr *expr) {
     }
 }
 
-char *cpp_gen_call(Codegen *gen, FreyaExpr *expr) {
+char *cpp_gen_call(Codegen *gen, FreyaIrExpr *expr) {
     char *span = cpp_span(gen, expr->span);
     if (expr->std_id != FREYA_STD_NONE) {
         return cpp_gen_std_call(gen, expr);
@@ -134,7 +134,7 @@ char *cpp_gen_call(Codegen *gen, FreyaExpr *expr) {
     if (expr->left->kind == FREYA_EXPR_NAME) {
         int index = cpp_find_function(gen, expr->left->text);
         if (index >= 0) {
-            FreyaFunction *function = cpp_function_at(gen, index);
+            FreyaIrFunction *function = cpp_function_at(gen, index);
             CppBuf args;
             size_t i;
             char *result;
@@ -142,7 +142,7 @@ char *cpp_gen_call(Codegen *gen, FreyaExpr *expr) {
             if (function->is_extern && function->is_extern_variadic) {
                 size_t named = function->params.count;
                 for (i = 0; i < expr->args.count; i++) {
-                    FreyaExpr *arg = *(FreyaExpr **)freya_vec_get(
+                    FreyaIrExpr *arg = *(FreyaIrExpr **)freya_vec_get(
                         &expr->args, i);
                     char *value = cpp_gen_operand(gen, arg);
                     if (i > 0) cpp_buf_puts(&args, ", ");
@@ -168,13 +168,13 @@ char *cpp_gen_call(Codegen *gen, FreyaExpr *expr) {
             } else if (expr->pack_variadic) {
                 size_t fixed = expr->args.count -
                                expr->variadic_count;
-                FreyaParam *variadic = (FreyaParam *)freya_vec_get(
+                FreyaIrParam *variadic = (FreyaIrParam *)freya_vec_get(
                     &function->params, function->params.count - 1);
                 for (i = 0; i < fixed; i++) {
                     if (i > 0) cpp_buf_puts(&args, ", ");
                     cpp_buf_puts(&args,
                                  cpp_gen_operand(
-                                     gen, *(FreyaExpr **)
+                                     gen, *(FreyaIrExpr **)
                                               freya_vec_get(
                                                   &expr->args, i)));
                 }
@@ -185,7 +185,7 @@ char *cpp_gen_call(Codegen *gen, FreyaExpr *expr) {
                     if (i > 0) cpp_buf_puts(&args, ", ");
                     cpp_buf_puts(
                         &args,
-                        cpp_gen_operand(gen, *(FreyaExpr **)freya_vec_get(
+                        cpp_gen_operand(gen, *(FreyaIrExpr **)freya_vec_get(
                                              &expr->args,
                                              fixed + i)));
                 }

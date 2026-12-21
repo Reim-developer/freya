@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The bytecode compiler and the C++ code generator now consume
+  one typed intermediate representation lowered from the
+  checked, monomorphized program, verified on every lowering.
+  `freya disasm --ir` prints it.
+
 - Module access is `alias::name` for functions, types,
   constants, macros, and `use` bindings; the `alias.name` and
   `std.name` forms are removed with a diagnostic naming the

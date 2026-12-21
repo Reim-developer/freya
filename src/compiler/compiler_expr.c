@@ -81,7 +81,7 @@ static void jump_list_patch_all(Compiler *compiler, JumpList *list) {
    failed test leaks nothing. Every failed test jumps to the next
    arm through the fail list. */
 static void compile_pattern_test(Compiler *compiler,
-                                 const FreyaPattern *pattern,
+                                 const FreyaIrPattern *pattern,
                                  size_t scrutinee_slot,
                                  PatternStep *steps, size_t step_count,
                                  JumpList *fail_jumps, FreyaSpan span) {
@@ -204,8 +204,8 @@ static void compile_pattern_test(Compiler *compiler,
         break;
     case FREYA_PATTERN_STRUCT:
         for (i = 0; i < pattern->fields.count; i++) {
-            const FreyaPatternField *field =
-                (const FreyaPatternField *)freya_vec_get(&pattern->fields,
+            const FreyaIrPatternField *field =
+                (const FreyaIrPatternField *)freya_vec_get(&pattern->fields,
                                                          i);
             steps[step_count].is_payload = 0;
             steps[step_count].field = field->field_index;
@@ -219,7 +219,7 @@ static void compile_pattern_test(Compiler *compiler,
             steps[step_count].field = i;
             compile_pattern_test(
                 compiler,
-                *(FreyaPattern *const *)freya_vec_get(&pattern->elems, i),
+                *(FreyaIrPattern *const *)freya_vec_get(&pattern->elems, i),
                 scrutinee_slot, steps, step_count + 1, fail_jumps, span);
         }
         break;
@@ -228,7 +228,7 @@ static void compile_pattern_test(Compiler *compiler,
 
 /* Stores every binding of a pattern whose tests have passed. */
 static void compile_pattern_bindings(Compiler *compiler,
-                                     const FreyaPattern *pattern,
+                                     const FreyaIrPattern *pattern,
                                      size_t scrutinee_slot,
                                      PatternStep *steps, size_t step_count,
                                      FreyaSpan span) {
@@ -266,8 +266,8 @@ static void compile_pattern_bindings(Compiler *compiler,
         break;
     case FREYA_PATTERN_STRUCT:
         for (i = 0; i < pattern->fields.count; i++) {
-            const FreyaPatternField *field =
-                (const FreyaPatternField *)freya_vec_get(&pattern->fields,
+            const FreyaIrPatternField *field =
+                (const FreyaIrPatternField *)freya_vec_get(&pattern->fields,
                                                          i);
             steps[step_count].is_payload = 0;
             steps[step_count].field = field->field_index;
@@ -282,7 +282,7 @@ static void compile_pattern_bindings(Compiler *compiler,
             steps[step_count].field = i;
             compile_pattern_bindings(
                 compiler,
-                *(FreyaPattern *const *)freya_vec_get(&pattern->elems, i),
+                *(FreyaIrPattern *const *)freya_vec_get(&pattern->elems, i),
                 scrutinee_slot, steps, step_count + 1, span);
         }
         break;
@@ -291,7 +291,7 @@ static void compile_pattern_bindings(Compiler *compiler,
     }
 }
 
-void freya_compiler_compile_match(Compiler *compiler, FreyaExpr *scrutinee,
+void freya_compiler_compile_match(Compiler *compiler, FreyaIrExpr *scrutinee,
                           FreyaVec *arms, int is_expr, FreyaSpan span) {
     size_t mark = compiler->local_count;
     size_t scrutinee_slot;
@@ -302,7 +302,7 @@ void freya_compiler_compile_match(Compiler *compiler, FreyaExpr *scrutinee,
     scrutinee_slot = freya_compiler_declare_local(compiler, NULL);
     freya_compiler_emit_store_local(compiler, scrutinee_slot, span);
     for (i = 0; i < arms->count; i++) {
-        FreyaMatchArm *arm = (FreyaMatchArm *)freya_vec_get(arms, i);
+        FreyaIrMatchArm *arm = (FreyaIrMatchArm *)freya_vec_get(arms, i);
         JumpList fail_jumps = {NULL, 0, 0};
         PatternStep steps[FREYA_MAX_PATTERN_DEPTH];
         size_t arm_mark;
@@ -364,8 +364,8 @@ void freya_compiler_compile_match(Compiler *compiler, FreyaExpr *scrutinee,
     freya_compiler_scope_leave(compiler, mark, span);
 }
 
-FreyaOpcode freya_compiler_binary_opcode(FreyaOp op, const FreyaType *left_type,
-                                 const FreyaType *right_type) {
+FreyaOpcode freya_compiler_binary_opcode(FreyaOp op, const FreyaIrType *left_type,
+                                 const FreyaIrType *right_type) {
     FreyaTypeKind kind = left_type->kind;
     int is_float = freya_kind_is_float(kind);
     int is_string = kind == FREYA_TYPE_STRING;
@@ -475,9 +475,9 @@ static int is_iter_core_method(int method) {
     return method >= FREYA_CORE_ITER_MAP && method <= FREYA_CORE_ITER_FOLD;
 }
 
-void freya_compiler_compile_iterable(Compiler *compiler, FreyaExpr *expr,
-                             FreyaExpr *owner) {
-    FreyaType *type = expr->type;
+void freya_compiler_compile_iterable(Compiler *compiler, FreyaIrExpr *expr,
+                             FreyaIrExpr *owner) {
+    FreyaIrType *type = expr->type;
     int kind;
     size_t aux = 0;
     if (type->kind == FREYA_TYPE_ITERATOR) {
@@ -525,8 +525,8 @@ void freya_compiler_compile_iterable(Compiler *compiler, FreyaExpr *expr,
     freya_compiler_emit_u16(compiler, aux, expr->span);
 }
 
-static size_t core_aux_index(Compiler *compiler, FreyaExpr *expr) {
-    FreyaType *result = expr->type;
+static size_t core_aux_index(Compiler *compiler, FreyaIrExpr *expr) {
+    FreyaIrType *result = expr->type;
     int index;
     if (expr->core_method == FREYA_CORE_ITER_SUM_INT ||
         expr->core_method == FREYA_CORE_ITER_SUM_FLOAT) {
@@ -549,14 +549,14 @@ static size_t core_aux_index(Compiler *compiler, FreyaExpr *expr) {
     return 0;
 }
 
-static void compile_core_method(Compiler *compiler, FreyaExpr *expr) {
+static void compile_core_method(Compiler *compiler, FreyaIrExpr *expr) {
     size_t i;
     size_t writeback = 0xFFFFu;
     size_t argc;
     if (is_iter_core_method(expr->core_method)) {
         freya_compiler_compile_iterable(compiler, expr->left, expr);
         for (i = 0; i < expr->args.count; i++) {
-            FreyaExpr *arg = *(FreyaExpr **)freya_vec_get(&expr->args, i);
+            FreyaIrExpr *arg = *(FreyaIrExpr **)freya_vec_get(&expr->args, i);
             if (expr->core_method == FREYA_CORE_ITER_ZIP && i == 0) {
                 freya_compiler_compile_iterable(compiler, arg, arg);
             } else {
@@ -567,7 +567,7 @@ static void compile_core_method(Compiler *compiler, FreyaExpr *expr) {
         freya_compiler_compile_expr(compiler, expr->left);
         for (i = 0; i < expr->args.count; i++) {
             freya_compiler_compile_expr(compiler,
-                         *(FreyaExpr **)freya_vec_get(&expr->args, i));
+                         *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
         }
         if ((expr->core_method == FREYA_CORE_ARRAY_PUSH ||
              expr->core_method == FREYA_CORE_ARRAY_POP ||
@@ -590,7 +590,7 @@ static void compile_core_method(Compiler *compiler, FreyaExpr *expr) {
     freya_compiler_emit_u16(compiler, core_aux_index(compiler, expr), expr->span);
 }
 
-static void compile_call(Compiler *compiler, FreyaExpr *expr) {
+static void compile_call(Compiler *compiler, FreyaIrExpr *expr) {
     const char *name = expr->left->text;
     size_t i;
     int is_value = expr->left->kind != FREYA_EXPR_NAME ||
@@ -600,14 +600,14 @@ static void compile_call(Compiler *compiler, FreyaExpr *expr) {
     if (is_value) {
         freya_compiler_compile_expr(compiler, expr->left);
         for (i = 0; i < expr->args.count; i++) {
-            freya_compiler_compile_expr(compiler, *(FreyaExpr **)freya_vec_get(&expr->args, i));
+            freya_compiler_compile_expr(compiler, *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_VALUE, expr->span);
         freya_compiler_emit_u16(compiler, expr->args.count, expr->span);
         return;
     }
     for (i = 0; i < expr->args.count; i++) {
-        freya_compiler_compile_expr(compiler, *(FreyaExpr **)freya_vec_get(&expr->args, i));
+        freya_compiler_compile_expr(compiler, *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
         if (expr->pack_variadic && expr->variadic_count > 0 &&
             i + 1 == expr->args.count) {
             /* Trailing variadic elements pack into one array. */
@@ -729,12 +729,12 @@ void freya_compiler_emit_trait_call(Compiler *compiler, const char *resolved_nam
     freya_compiler_emit_u16(compiler, 0xFFFFu, span);
 }
 
-int freya_compiler_is_user_type(const FreyaType *type) {
+int freya_compiler_is_user_type(const FreyaIrType *type) {
     return type != NULL && (type->kind == FREYA_TYPE_STRUCT ||
                             type->kind == FREYA_TYPE_ENUM);
 }
 
-void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
+void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
     size_t i;
     switch (expr->kind) {
     case FREYA_EXPR_INT:
@@ -772,11 +772,11 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_LOAD_LOCAL, expr->span);
             freya_compiler_emit_u16(compiler, slot, expr->span);
         } else {
-            const FreyaConstDecl *decl = NULL;
+            const FreyaIrConstDecl *decl = NULL;
             size_t k;
             for (k = 0; k < compiler->program->constants.count; k++) {
-                const FreyaConstDecl *candidate =
-                    (const FreyaConstDecl *)freya_vec_get(
+                const FreyaIrConstDecl *candidate =
+                    (const FreyaIrConstDecl *)freya_vec_get(
                         &compiler->program->constants, k);
                 if (strcmp(candidate->name,
                            expr->resolved_name != NULL ? expr->resolved_name
@@ -798,8 +798,8 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
         int index = freya_compiler_find_function_index(compiler, expr->resolved_name);
         size_t k;
         for (k = 0; k < expr->captures.count; k++) {
-            FreyaCapture *capture =
-                (FreyaCapture *)freya_vec_get(&expr->captures, k);
+            FreyaIrCapture *capture =
+                (FreyaIrCapture *)freya_vec_get(&expr->captures, k);
             size_t slot;
             if (!freya_compiler_resolve_local(compiler, capture->name, &slot)) {
                 freya_compiler_error(compiler, expr->span, "unknown capture");
@@ -924,7 +924,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
         freya_compiler_emit_op(compiler, FREYA_OPCODE_INDEX_LOAD, expr->span);
         break;
     case FREYA_EXPR_FIELD: {
-        const FreyaStructDecl *decl = NULL;
+        const FreyaIrStructDecl *decl = NULL;
         int index = expr->left->type->kind == FREYA_TYPE_TUPLE
                         ? -1
                         : freya_compiler_find_struct_index(compiler,
@@ -944,7 +944,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
     case FREYA_EXPR_TUPLE:
         for (i = 0; i < expr->args.count; i++) {
             freya_compiler_compile_expr(compiler,
-                         *(FreyaExpr **)freya_vec_get(&expr->args, i));
+                         *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_TUPLE, expr->span);
         freya_compiler_emit_u16(compiler, expr->args.count, expr->span);
@@ -952,7 +952,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
     case FREYA_EXPR_ARRAY_LITERAL:
         for (i = 0; i < expr->args.count; i++) {
             freya_compiler_compile_expr(compiler,
-                         *(FreyaExpr **)freya_vec_get(&expr->args, i));
+                         *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_ARRAY, expr->span);
         freya_compiler_emit_u16(compiler, expr->args.count, expr->span);
@@ -961,7 +961,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
         int is_map = strcmp(expr->text, "Map") == 0;
         for (i = 0; i < expr->args.count; i++) {
             freya_compiler_compile_expr(compiler,
-                         *(FreyaExpr **)freya_vec_get(&expr->args, i));
+                         *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_COLLECTION, expr->span);
         freya_compiler_emit_byte(compiler, (uint8_t)is_map, expr->span);
@@ -972,7 +972,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
     }
     case FREYA_EXPR_STRUCT_LITERAL: {
         int index = freya_compiler_find_struct_index(compiler, expr->text);
-        const FreyaStructDecl *decl =
+        const FreyaIrStructDecl *decl =
             index >= 0 ? compiler->compiled->structs[index] : NULL;
         size_t emitted = expr->fields.count;
         /* Field values evaluate in source order; the instruction
@@ -980,20 +980,20 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
            constructor literal additionally emits the zero value
            of every omitted field. */
         for (i = 0; i < expr->fields.count; i++) {
-            FreyaFieldInit *init =
-                (FreyaFieldInit *)freya_vec_get(&expr->fields, i);
+            FreyaIrFieldInit *init =
+                (FreyaIrFieldInit *)freya_vec_get(&expr->fields, i);
             freya_compiler_compile_expr(compiler, init->value);
         }
         if (expr->is_constructor_literal && decl != NULL) {
             size_t f;
             for (f = 0; f < decl->fields.count; f++) {
-                const FreyaStructField *field =
-                    (const FreyaStructField *)freya_vec_get(
+                const FreyaIrStructField *field =
+                    (const FreyaIrStructField *)freya_vec_get(
                         &decl->fields, f);
                 int provided = 0;
                 for (i = 0; i < expr->fields.count; i++) {
-                    FreyaFieldInit *init =
-                        (FreyaFieldInit *)freya_vec_get(&expr->fields,
+                    FreyaIrFieldInit *init =
+                        (FreyaIrFieldInit *)freya_vec_get(&expr->fields,
                                                         i);
                     if (strcmp(init->name, field->name) == 0) {
                         provided = 1;
@@ -1010,8 +1010,8 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
         freya_compiler_emit_u16(compiler, index >= 0 ? (size_t)index : 0, expr->span);
         freya_compiler_emit_u16(compiler, emitted, expr->span);
         for (i = 0; i < expr->fields.count; i++) {
-            FreyaFieldInit *init =
-                (FreyaFieldInit *)freya_vec_get(&expr->fields, i);
+            FreyaIrFieldInit *init =
+                (FreyaIrFieldInit *)freya_vec_get(&expr->fields, i);
             freya_compiler_emit_u16(compiler,
                      decl != NULL ? freya_compiler_field_index(decl, init->name) : 0,
                      expr->span);
@@ -1019,13 +1019,13 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
         if (expr->is_constructor_literal && decl != NULL) {
             size_t f;
             for (f = 0; f < decl->fields.count; f++) {
-                const FreyaStructField *field =
-                    (const FreyaStructField *)freya_vec_get(
+                const FreyaIrStructField *field =
+                    (const FreyaIrStructField *)freya_vec_get(
                         &decl->fields, f);
                 int provided = 0;
                 for (i = 0; i < expr->fields.count; i++) {
-                    FreyaFieldInit *init =
-                        (FreyaFieldInit *)freya_vec_get(&expr->fields,
+                    FreyaIrFieldInit *init =
+                        (FreyaIrFieldInit *)freya_vec_get(&expr->fields,
                                                         i);
                     if (strcmp(init->name, field->name) == 0) {
                         provided = 1;
@@ -1045,11 +1045,11 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
         else_jump =
             freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE, expr->span);
         freya_compiler_compile_expr(compiler,
-                     *(FreyaExpr **)freya_vec_get(&expr->args, 0));
+                     *(FreyaIrExpr **)freya_vec_get(&expr->args, 0));
         end_jump = freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP, expr->span);
         freya_compiler_patch_jump(compiler, else_jump);
         freya_compiler_compile_expr(compiler,
-                     *(FreyaExpr **)freya_vec_get(&expr->args, 1));
+                     *(FreyaIrExpr **)freya_vec_get(&expr->args, 1));
         freya_compiler_patch_jump(compiler, end_jump);
         break;
     }
@@ -1063,7 +1063,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
         freya_compiler_compile_expr(compiler, expr->left);
         if (expr->has_start) {
             freya_compiler_compile_expr(compiler,
-                         *(FreyaExpr **)freya_vec_get(&expr->args, 0));
+                         *(FreyaIrExpr **)freya_vec_get(&expr->args, 0));
         } else {
             freya_compiler_emit_constant(compiler, freya_value_int(-1), expr->span);
         }
@@ -1086,7 +1086,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
         int index = freya_compiler_find_enum_index(compiler, expr->resolved_name);
         if (expr->args.count > 0) {
             freya_compiler_compile_expr(compiler,
-                         *(FreyaExpr **)freya_vec_get(&expr->args, 0));
+                         *(FreyaIrExpr **)freya_vec_get(&expr->args, 0));
         } else {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
         }
@@ -1102,19 +1102,19 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
         /* Literal chunks and formatted values concatenate left to
            right; each interpolated expression evaluates once, in
            source order. */
-        FreyaInterpPart *first =
-            (FreyaInterpPart *)freya_vec_get(&expr->interp_parts, 0);
+        FreyaIrInterpPart *first =
+            (FreyaIrInterpPart *)freya_vec_get(&expr->interp_parts, 0);
         freya_compiler_emit_constant(compiler,
                       freya_value_string(first->text, first->length),
                       expr->span);
         for (i = 0; i < expr->args.count; i++) {
-            FreyaExpr *inner =
-                *(FreyaExpr **)freya_vec_get(&expr->args, i);
-            FreyaInterpPart *part = (FreyaInterpPart *)freya_vec_get(
+            FreyaIrExpr *inner =
+                *(FreyaIrExpr **)freya_vec_get(&expr->args, i);
+            FreyaIrInterpPart *part = (FreyaIrInterpPart *)freya_vec_get(
                 &expr->interp_parts, i + 1);
             freya_compiler_compile_expr(compiler, inner);
             {
-                FreyaInterpPart *spec = (FreyaInterpPart *)freya_vec_get(
+                FreyaIrInterpPart *spec = (FreyaIrInterpPart *)freya_vec_get(
                     &expr->interp_parts, i);
                 if (spec->format_width >= 0 ||
                     spec->format_precision >= 0) {
@@ -1235,14 +1235,14 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
             char concrete[512];
             if (expr->dyn_mode == FREYA_DYN_ITERATOR) {
                 char elem[256];
-                freya_type_mangled_name(
-                    *(FreyaType **)freya_vec_get(
+                freya_ir_type_mangled_name(
+                    *(FreyaIrType **)freya_vec_get(
                         &expr->type->type_args, 0),
                     elem, sizeof elem);
                 snprintf(concrete, sizeof concrete, "Iterator<%s>",
                          elem);
             } else {
-                freya_type_mangled_name(expr->left->type, concrete,
+                freya_ir_type_mangled_name(expr->left->type, concrete,
                                         sizeof concrete);
             }
             freya_compiler_emit_constant(compiler,
@@ -1260,27 +1260,27 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
         freya_compiler_emit_byte(compiler, (uint8_t)expr->dyn_mode, expr->span);
         freya_compiler_emit_u16(compiler, expr->dyn_vtable.count, expr->span);
         for (k = 0; k < expr->dyn_vtable.count; k++) {
-            FreyaDynVtableEntry *entry =
-                (FreyaDynVtableEntry *)freya_vec_get(&expr->dyn_vtable,
+            FreyaIrDynVtableEntry *entry =
+                (FreyaIrDynVtableEntry *)freya_vec_get(&expr->dyn_vtable,
                                                      k);
             size_t value = 0;
             if (expr->dyn_mode == FREYA_DYN_UPCAST) {
                 value = entry->slot >= 0 ? (size_t)entry->slot : 0;
             } else if (expr->dyn_mode == FREYA_DYN_ITERATOR) {
                 char buffer[512];
-                FreyaType option_type;
+                FreyaIrType option_type;
                 memset(&option_type, 0, sizeof option_type);
                 option_type.kind = FREYA_TYPE_ENUM;
                 option_type.struct_name = "Option";
                 freya_vec_init(&option_type.type_args,
-                               sizeof(FreyaType *));
+                               sizeof(FreyaIrType *));
                 freya_vec_init(&option_type.params,
-                               sizeof(FreyaType *));
+                               sizeof(FreyaIrType *));
                 FREYA_VEC_PUSH(compiler->arena, &option_type.type_args,
-                               FreyaType *,
-                               *(FreyaType **)freya_vec_get(
+                               FreyaIrType *,
+                               *(FreyaIrType **)freya_vec_get(
                                    &expr->type->type_args, 0));
-                freya_type_mangled_name(&option_type, buffer,
+                freya_ir_type_mangled_name(&option_type, buffer,
                                         sizeof buffer);
                 {
                     int found = freya_compiler_find_enum_index(compiler, buffer);
@@ -1311,7 +1311,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
             freya_compiler_compile_expr(compiler, expr->left);
             for (i = 0; i < expr->args.count; i++) {
                 freya_compiler_compile_expr(compiler,
-                             *(FreyaExpr **)freya_vec_get(&expr->args,
+                             *(FreyaIrExpr **)freya_vec_get(&expr->args,
                                                           i));
             }
             freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_DYN, expr->span);
@@ -1338,7 +1338,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
                 left_slot = freya_compiler_declare_local(compiler, NULL);
                 freya_compiler_emit_store_local(compiler, left_slot, expr->span);
                 freya_compiler_compile_expr(compiler,
-                             *(FreyaExpr **)freya_vec_get(&expr->args,
+                             *(FreyaIrExpr **)freya_vec_get(&expr->args,
                                                           0));
                 right_slot = freya_compiler_declare_local(compiler, NULL);
                 freya_compiler_emit_store_local(compiler, right_slot, expr->span);
@@ -1375,7 +1375,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
             freya_compiler_compile_expr(compiler, expr->left);
             if (expr->args.count > 0) {
                 freya_compiler_compile_expr(compiler,
-                             *(FreyaExpr **)freya_vec_get(&expr->args,
+                             *(FreyaIrExpr **)freya_vec_get(&expr->args,
                                                           0));
             }
             if (strcmp(expr->text, "neg") == 0) {
@@ -1412,8 +1412,8 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
             size_t field = 0;
             freya_compiler_compile_expr(compiler, expr->left);
             if (struct_index >= 0) {
-                const FreyaStructDecl *decl =
-                    (const FreyaStructDecl *)freya_vec_get(
+                const FreyaIrStructDecl *decl =
+                    (const FreyaIrStructDecl *)freya_vec_get(
                         &compiler->program->structs, (size_t)struct_index);
                 field = freya_compiler_field_index(decl, expr->text);
             }
@@ -1421,7 +1421,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
             freya_compiler_emit_u16(compiler, field, expr->span);
             for (i = 0; i < expr->args.count; i++) {
                 freya_compiler_compile_expr(compiler,
-                             *(FreyaExpr **)freya_vec_get(&expr->args, i));
+                             *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
             }
             freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_VALUE, expr->span);
             freya_compiler_emit_u16(compiler, expr->args.count, expr->span);
@@ -1432,7 +1432,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
         freya_compiler_compile_expr(compiler, expr->left);
         for (i = 0; i < expr->args.count; i++) {
             freya_compiler_compile_expr(compiler,
-                         *(FreyaExpr **)freya_vec_get(&expr->args, i));
+                         *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
         }
         if (expr->pack_variadic) {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_ARRAY, expr->span);
@@ -1461,9 +1461,9 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr) {
     }
 }
 
-size_t freya_compiler_collect_path(Compiler *compiler, FreyaStmt *stmt,
+size_t freya_compiler_collect_path(Compiler *compiler, FreyaIrStmt *stmt,
                            PathStep *steps, size_t *root_slot_out) {
-    FreyaExpr *target = stmt->target;
+    FreyaIrExpr *target = stmt->target;
     size_t step_count = 0;
     size_t i;
     while (target->kind == FREYA_EXPR_FIELD ||
@@ -1504,7 +1504,7 @@ size_t freya_compiler_collect_path(Compiler *compiler, FreyaStmt *stmt,
     return step_count;
 }
 
-void freya_compiler_emit_store_path(Compiler *compiler, FreyaStmt *stmt,
+void freya_compiler_emit_store_path(Compiler *compiler, FreyaIrStmt *stmt,
                             PathStep *steps, size_t step_count,
                             size_t root_slot) {
     size_t i;

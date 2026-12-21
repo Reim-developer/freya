@@ -3,7 +3,7 @@
 /* Generated reflection helpers: field lookup, dynamic calls, JSON
    converters, and the type registry. */
 
-static const char *value_type_name(Codegen *gen, FreyaType *type) {
+static const char *value_type_name(Codegen *gen, FreyaIrType *type) {
     switch (type->kind) {
     case FREYA_TYPE_VOID: return "void";
     case FREYA_TYPE_INT: return "int";
@@ -34,7 +34,7 @@ static const char *value_type_name(Codegen *gen, FreyaType *type) {
 void cpp_emit_getfield_definitions(Codegen *gen) {
     size_t n;
     for (n = 0; n < gen->getfield_types.count; n++) {
-        FreyaType *type = gen->getfield_types.items[n];
+        FreyaIrType *type = gen->getfield_types.items[n];
         size_t i;
         cpp_block_begin(gen, "frt::JsonOutcome getfield_%zu(const %s& "
                       "value, const std::string& name) {",
@@ -53,10 +53,10 @@ void cpp_emit_getfield_definitions(Codegen *gen) {
             cpp_line(gen, "return out;");
         } else {
             int index = cpp_find_struct_type(gen, type);
-            FreyaStructDecl *decl = cpp_struct_at(gen, index);
+            FreyaIrStructDecl *decl = cpp_struct_at(gen, index);
             for (i = 0; i < decl->fields.count; i++) {
-                FreyaStructField *field =
-                    (FreyaStructField *)freya_vec_get(&decl->fields,
+                FreyaIrStructField *field =
+                    (FreyaIrStructField *)freya_vec_get(&decl->fields,
                                                       i);
                 cpp_block_begin(gen, "if (name == \"%s\") {", field->name);
                 if (!field->is_pub) {
@@ -89,7 +89,7 @@ void cpp_emit_calldyn_definitions(Codegen *gen) {
     size_t n;
     int json_index = cpp_json_value_enum_index(gen);
     for (n = 0; n < gen->calldyn_types.count; n++) {
-        FreyaType *type = gen->calldyn_types.items[n];
+        FreyaIrType *type = gen->calldyn_types.items[n];
         CppDynMethod *methods = NULL;
         size_t count = 0;
         size_t i;

@@ -29,7 +29,7 @@
 static void print_usage(FILE *out) {
     fputs("usage: freya run [--no-jit] <file.frey> [args...]\n"
           "       freya check <file.frey>\n"
-          "       freya disasm <file.frey>\n"
+          "       freya disasm [--ir] <file.frey>\n"
           "       freya build --target cpp <file.frey> "
           "[-o <output.cpp>]\n"
           "       freya test [--no-jit] [--list] [--nocapture]\n"
@@ -131,6 +131,26 @@ static int run_command(const char *path) {
     }
     freya_arena_free(arena);
     return status;
+}
+
+static int disasm_ir_command(const char *path) {
+    FreyaArena *arena = NULL;
+    FreyaProgram program;
+    FreyaDiagList diags;
+    FreyaIrProgram ir;
+    int status = load_program(path, &arena, &program);
+    if (status != 0) {
+        return status;
+    }
+    freya_diag_init(&diags);
+    if (!freya_lower_to_ir(arena, &program, &diags, &ir)) {
+        freya_diag_print(&diags, path, stderr);
+        freya_arena_free(arena);
+        return 1;
+    }
+    freya_ir_print(&ir, stdout);
+    freya_arena_free(arena);
+    return 0;
 }
 
 static int disasm_command(const char *path) {
@@ -424,6 +444,10 @@ int main(int argc, char **argv) {
     }
     if (argc >= 2 && strcmp(argv[1], "pkg") == 0) {
         return freya_pkg_command(argc, argv, stdout, stderr);
+    }
+    if (argc == 4 && strcmp(argv[1], "disasm") == 0 &&
+        strcmp(argv[2], "--ir") == 0) {
+        return disasm_ir_command(argv[3]);
     }
     if (argc >= 3 && strcmp(argv[1], "run") == 0) {
         program_args = (const char *const *)(argv + 3);

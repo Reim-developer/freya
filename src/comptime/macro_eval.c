@@ -1049,7 +1049,7 @@ static int transform_body(FreyaArena *arena, const FreyaToken *body,
 
 /* ---- argument tokens to Ast values ---- */
 
-static FreyaValue ast_value(const FreyaStructDecl *decl,
+static FreyaValue ast_value(const FreyaIrStructDecl *decl,
                             const char *kind, const char *text,
                             size_t text_length,
                             FreyaValue children, int64_t line,
@@ -1065,7 +1065,7 @@ static FreyaValue ast_value(const FreyaStructDecl *decl,
 }
 
 static FreyaValue token_ast_value(FreyaArena *arena,
-                                  const FreyaStructDecl *decl,
+                                  const FreyaIrStructDecl *decl,
                                   const FreyaToken *token) {
     const char *spelling = token_spelling(arena, token);
     return ast_value(decl, "token", spelling, strlen(spelling),
@@ -1075,7 +1075,7 @@ static FreyaValue token_ast_value(FreyaArena *arena,
 }
 
 static FreyaValue tokens_ast_value(FreyaArena *arena,
-                                   const FreyaStructDecl *decl,
+                                   const FreyaIrStructDecl *decl,
                                    const FreyaToken *tokens,
                                    size_t count, FreyaSpan span) {
     FreyaValue children = freya_value_array(count);
@@ -1089,7 +1089,7 @@ static FreyaValue tokens_ast_value(FreyaArena *arena,
 }
 
 static FreyaValue expr_ast_value(FreyaArena *arena,
-                                 const FreyaStructDecl *decl,
+                                 const FreyaIrStructDecl *decl,
                                  const FreyaExpr *expr) {
     char buffer[128];
     size_t i;
@@ -1233,7 +1233,7 @@ static FreyaValue expr_ast_value(FreyaArena *arena,
 }
 
 static FreyaValue arg_ast_value(FreyaArena *arena,
-                                const FreyaStructDecl *decl,
+                                const FreyaIrStructDecl *decl,
                                 const FreyaToken *tokens, size_t count,
                                 FreyaSpan span) {
     FreyaDiagList scratch;
@@ -1801,7 +1801,7 @@ static int evaluate_macro(FreyaArena *arena,
     FreyaDiagList scratch;
     FreyaLexResult lexed;
     FreyaParseResult parsed;
-    const FreyaStructDecl *ast_decl = NULL;
+    const FreyaIrStructDecl *ast_decl = NULL;
     FreyaCompiledProgram *compiled = NULL;
     FreyaValue *call_args = NULL;
     FreyaValue result = freya_value_void();
@@ -1975,19 +1975,22 @@ static int evaluate_macro(FreyaArena *arena,
                      FREYA_TYPE_STRING);
     append_host_decl(arena, &parsed.program, "ast_error", 1,
                      FREYA_TYPE_VOID);
-    for (i = 0; i < parsed.program.structs.count; i++) {
-        const FreyaStructDecl *candidate =
-            (const FreyaStructDecl *)freya_vec_get(
-                &parsed.program.structs, i);
-        if (strcmp(candidate->name, "Ast") == 0) {
-            ast_decl = candidate;
+    {
+        int ast_prelude = 0;
+        for (i = 0; i < parsed.program.structs.count; i++) {
+            const FreyaStructDecl *candidate =
+                (const FreyaStructDecl *)freya_vec_get(
+                    &parsed.program.structs, i);
+            if (strcmp(candidate->name, "Ast") == 0) {
+                ast_prelude = 1;
+            }
         }
-    }
-    if (ast_decl == NULL) {
-        freya_diag_add(arena, diags, span,
-                       "in macro '%s': Ast prelude is missing",
-                       decl->name);
-        goto done;
+        if (!ast_prelude) {
+            freya_diag_add(arena, diags, span,
+                           "in macro '%s': Ast prelude is missing",
+                           decl->name);
+            goto done;
+        }
     }
     /* Macros invoked inside the body expand through the
        registry, with written names resolving to the defining
@@ -2048,6 +2051,20 @@ static int evaluate_macro(FreyaArena *arena,
             (const FreyaDiag *)freya_vec_get(&scratch.items, 0);
         freya_diag_add(arena, diags, span, "in macro '%s': %s",
                        decl->name, diag->message);
+        goto done;
+    }
+    /* Host-built Ast values must carry the compiled program's
+       IR declaration, the same identity struct literals in the
+       macro body produce. */
+    for (i = 0; i < compiled->struct_count; i++) {
+        if (strcmp(compiled->structs[i]->name, "Ast") == 0) {
+            ast_decl = compiled->structs[i];
+        }
+    }
+    if (ast_decl == NULL) {
+        freya_diag_add(arena, diags, span,
+                       "in macro '%s': Ast prelude is missing",
+                       decl->name);
         goto done;
     }
     {

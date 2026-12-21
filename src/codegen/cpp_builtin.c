@@ -60,13 +60,13 @@ static const BuiltinSpec *builtin_spec(const char *name) {
     return NULL;
 }
 
-char *cpp_gen_builtin(Codegen *gen, FreyaExpr *expr,
+char *cpp_gen_builtin(Codegen *gen, FreyaIrExpr *expr,
                          const char *name) {
     char *span = cpp_span(gen, expr->span);
     char *args;
     const BuiltinSpec *spec = builtin_spec(name);
-    FreyaExpr *first = expr->args.count > 0
-                           ? *(FreyaExpr **)freya_vec_get(
+    FreyaIrExpr *first = expr->args.count > 0
+                           ? *(FreyaIrExpr **)freya_vec_get(
                                  &expr->args, 0)
                            : NULL;
     if (spec == NULL) return NULL;
@@ -109,7 +109,7 @@ char *cpp_gen_builtin(Codegen *gen, FreyaExpr *expr,
         char *message = NULL;
         if (expr->args.count > 1) {
             message = cpp_gen_operand(
-                gen, *(FreyaExpr **)freya_vec_get(&expr->args, 1));
+                gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, 1));
         }
         if (strcmp(name, "assert") == 0) {
             return cpp_format(
@@ -131,8 +131,8 @@ char *cpp_gen_builtin(Codegen *gen, FreyaExpr *expr,
             name, span);
     }
     if (spec->kind == BUILTIN_ASSERT_EQ) {
-        FreyaExpr *second =
-            *(FreyaExpr **)freya_vec_get(&expr->args, 1);
+        FreyaIrExpr *second =
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 1);
         char *actual = cpp_gen_operand(gen, first);
         char *expected = cpp_gen_operand(gen, second);
         char *message = NULL;
@@ -146,7 +146,7 @@ char *cpp_gen_builtin(Codegen *gen, FreyaExpr *expr,
                                             first->type);
         if (expr->args.count > 2) {
             message = cpp_gen_operand(
-                gen, *(FreyaExpr **)freya_vec_get(&expr->args, 2));
+                gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, 2));
         }
         cpp_line(gen, "bool %s = eq_%d(%s, %s, 0);", temp, eq_index,
                  actual, expected);

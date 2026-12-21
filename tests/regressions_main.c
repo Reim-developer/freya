@@ -61,6 +61,7 @@ void test_regression_053_map_index_assignment(void);
 void test_regression_054_cpp_codegen_net_support(void);
 void test_regression_055_http_version_embedded_nul(void);
 void test_regression_056_module_access_colon_colon(void);
+void test_regression_057_ir_lowering_verifier(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -122,5 +123,6 @@ int main(void) {
     RUN_TEST(test_regression_054_cpp_codegen_net_support);
     RUN_TEST(test_regression_055_http_version_embedded_nul);
     RUN_TEST(test_regression_056_module_access_colon_colon);
+    RUN_TEST(test_regression_057_ir_lowering_verifier);
     return UNITY_END();
 }

@@ -468,13 +468,13 @@ void freya_jit_build_tuple(FreyaValue *sp, uint16_t count) {
     sp[-(int)count] = tuple;
 }
 
-void freya_jit_build_enum(FreyaValue *sp, const FreyaEnumDecl *decl,
+void freya_jit_build_enum(FreyaValue *sp, const FreyaIrEnumDecl *decl,
                           uint16_t variant) {
     sp[-1] = freya_value_enum(decl, variant, sp[-1]);
 }
 
 void freya_jit_build_struct(FreyaValue *sp,
-                            const FreyaStructDecl *decl,
+                            const FreyaIrStructDecl *decl,
                             const uint8_t *fields, uint16_t count) {
     FreyaValue value = freya_value_struct(decl);
     uint16_t i;

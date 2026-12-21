@@ -52,7 +52,7 @@ enum {
     JSON_OBJECT = 5
 };
 
-static const FreyaEnumDecl *json_decl(FreyaVm *vm) {
+static const FreyaIrEnumDecl *json_decl(FreyaVm *vm) {
     size_t i;
     for (i = 0; i < vm->program->enum_count; i++) {
         if (strcmp(vm->program->enums[i]->name, "JsonValue") == 0) {
@@ -66,7 +66,7 @@ static const FreyaEnumDecl *json_decl(FreyaVm *vm) {
    threaded through conversion: resolving it per value scanned
    every enum declaration with strcmp for every scalar in the
    document. */
-static FreyaValue json_value(const FreyaEnumDecl *decl, size_t variant,
+static FreyaValue json_value(const FreyaIrEnumDecl *decl, size_t variant,
                              FreyaValue payload) {
     return freya_value_enum(decl, variant, payload);
 }
@@ -115,7 +115,7 @@ static size_t depth_exceeded_offset(const char *data, size_t length) {
     return (size_t)-1;
 }
 
-static FreyaValue convert_value(const FreyaEnumDecl *decl,
+static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
                                 yyjson_val *value) {
     if (yyjson_is_null(value)) {
         return json_value(decl, JSON_NULL, freya_value_void());

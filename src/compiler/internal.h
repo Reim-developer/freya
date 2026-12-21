@@ -2,6 +2,7 @@
 #define FREYA_COMPILER_INTERNAL_H
 
 #include "freya/compiler.h"
+#include "freya/ir.h"
 
 /* Compiler internals shared by the translation units that split
    the AST-to-bytecode compiler by responsibility:
@@ -36,7 +37,7 @@ typedef struct {
 
 typedef struct {
     FreyaArena *arena;
-    FreyaProgram *program;
+    FreyaIrProgram *program;
     FreyaDiagList *diags;
     FreyaCompiledProgram *compiled;
     FreyaChunk *chunk;
@@ -64,7 +65,7 @@ typedef struct {
 typedef struct {
     int is_index;
     size_t field;     /* field steps only */
-    FreyaExpr *index; /* index steps only */
+    FreyaIrExpr *index; /* index steps only */
 } PathStep;
 
 /* Controlled reflection registry snapshot. Taken before
@@ -112,37 +113,37 @@ int freya_compiler_find_struct_index(Compiler *compiler,
                                      const char *name);
 int freya_compiler_find_enum_index(Compiler *compiler,
                                    const char *name);
-size_t freya_compiler_field_index(const FreyaStructDecl *decl,
+size_t freya_compiler_field_index(const FreyaIrStructDecl *decl,
                                   const char *name);
 void freya_compiler_emit_zero_value(Compiler *compiler,
-                                    const FreyaType *type,
+                                    const FreyaIrType *type,
                                     FreyaSpan span, int depth);
 
 /* Expressions (compiler_expr.c). */
-void freya_compiler_compile_expr(Compiler *compiler, FreyaExpr *expr);
+void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr);
 void freya_compiler_emit_load_local(Compiler *compiler, size_t slot,
                                     FreyaSpan span);
 void freya_compiler_emit_store_local(Compiler *compiler, size_t slot,
                                      FreyaSpan span);
 void freya_compiler_compile_match(Compiler *compiler,
-                                  FreyaExpr *scrutinee,
+                                  FreyaIrExpr *scrutinee,
                                   FreyaVec *arms, int is_expr,
                                   FreyaSpan span);
 FreyaOpcode freya_compiler_binary_opcode(FreyaOp op,
-                                         const FreyaType *left_type,
-                                         const FreyaType *right_type);
+                                         const FreyaIrType *left_type,
+                                         const FreyaIrType *right_type);
 void freya_compiler_compile_iterable(Compiler *compiler,
-                                     FreyaExpr *expr,
-                                     FreyaExpr *owner);
+                                     FreyaIrExpr *expr,
+                                     FreyaIrExpr *owner);
 void freya_compiler_emit_trait_call(Compiler *compiler,
                                     const char *resolved_name,
                                     size_t argc, FreyaSpan span);
-int freya_compiler_is_user_type(const FreyaType *type);
+int freya_compiler_is_user_type(const FreyaIrType *type);
 size_t freya_compiler_collect_path(Compiler *compiler,
-                                   FreyaStmt *stmt, PathStep *steps,
+                                   FreyaIrStmt *stmt, PathStep *steps,
                                    size_t *root_slot_out);
 void freya_compiler_emit_store_path(Compiler *compiler,
-                                    FreyaStmt *stmt, PathStep *steps,
+                                    FreyaIrStmt *stmt, PathStep *steps,
                                     size_t step_count,
                                     size_t root_slot);
 
@@ -158,7 +159,7 @@ void freya_compiler_reflect_append_instantiations(
     FreyaArena *arena, FreyaProgram *program,
     ReflectRegistry *registry);
 size_t freya_compiler_reflect_descriptor_index(Compiler *compiler,
-                                               FreyaExpr *expr);
+                                               FreyaIrExpr *expr);
 int freya_compiler_test_block_compiled(FreyaCompileOptions options,
                                        const FreyaFunction *function);
 

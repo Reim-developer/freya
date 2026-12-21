@@ -1,0 +1,763 @@
+#include "freya/ir.h"
+
+#include <string.h>
+
+/* AST to IR lowering: a field-by-field transcription of the
+   checked, monomorphized tree. Resolution already happened
+   (loader, checker, monomorphizer); this pass only changes
+   the representation, dropping macro invocations, imports,
+   and use bindings, which cannot exist after checking. It
+   must never invent or drop semantics: every resolved field
+   the backends read is copied, and the verifier rejects the
+   result if a resolution field is missing. */
+
+typedef struct {
+    FreyaArena *arena;
+    const FreyaProgram *program;
+} Lower;
+
+static FreyaIrType *lower_type(Lower *lower, const FreyaType *type);
+static FreyaIrExpr *lower_expr(Lower *lower, const FreyaExpr *expr);
+static FreyaIrStmt *lower_stmt(Lower *lower, const FreyaStmt *stmt);
+static FreyaIrPattern *lower_pattern(Lower *lower,
+                                     const FreyaPattern *pattern);
+static void lower_function(Lower *lower, const FreyaFunction *from,
+                           FreyaIrFunction *to);
+
+static void lower_type_vec(Lower *lower, const FreyaVec *from,
+                           FreyaVec *to) {
+    size_t i;
+    freya_vec_init(to, sizeof(FreyaIrType *));
+    for (i = 0; i < from->count; i++) {
+        FreyaIrType *type = lower_type(
+            lower, *(FreyaType *const *)freya_vec_get(from, i));
+        FREYA_VEC_PUSH(lower->arena, to, FreyaIrType *, type);
+    }
+}
+
+
+/* Monomorphization rewrites a generic struct/enum type to its
+   mangled name (Result<int,string>) and clears type_args; the
+   stale vec buffer was the only place the arguments survived,
+   and backends read them through it. The IR makes the
+   arguments explicit again by parsing them back out of the
+   mangled name, so an IR type carries both the instantiation
+   name and its arguments. */
+static FreyaIrType *parse_mangled_type(Lower *lower,
+                                       const char **cursor,
+                                       FreyaSpan span);
+
+static int is_enum_name(Lower *lower, const char *name) {
+    size_t i;
+    if (lower->program == NULL) {
+        return 0;
+    }
+    for (i = 0; i < lower->program->enums.count; i++) {
+        const FreyaEnumDecl *decl = (const FreyaEnumDecl *)
+            freya_vec_get(&lower->program->enums, i);
+        const char *lt = strchr(decl->name, '<');
+        size_t length = lt == NULL ? strlen(decl->name)
+                                   : (size_t)(lt - decl->name);
+        if (strlen(name) == length &&
+            strncmp(decl->name, name, length) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static const struct {
+    const char *name;
+    FreyaTypeKind kind;
+} PRIMITIVE_TYPES[] = {
+    {"void", FREYA_TYPE_VOID},   {"int", FREYA_TYPE_INT},
+    {"float", FREYA_TYPE_FLOAT}, {"i32", FREYA_TYPE_I32},
+    {"u32", FREYA_TYPE_U32},     {"u64", FREYA_TYPE_U64},
+    {"f32", FREYA_TYPE_F32},     {"char", FREYA_TYPE_CHAR},
+    {"bool", FREYA_TYPE_BOOL},   {"string", FREYA_TYPE_STRING},
+    {"range", FREYA_TYPE_RANGE}, {"ptr", FREYA_TYPE_PTR},
+};
+
+static FreyaIrType *parse_mangled_type(Lower *lower,
+                                       const char **cursor,
+                                       FreyaSpan span) {
+    FreyaIrType *type;
+    const char *start = *cursor;
+    char name[256];
+    size_t length;
+    size_t i;
+    if (**cursor == '(') {
+        (*cursor)++;
+        type = freya_ir_type_new(lower->arena, FREYA_TYPE_TUPLE,
+                                 span);
+        if (**cursor != ')') {
+            for (;;) {
+                FreyaIrType *elem =
+                    parse_mangled_type(lower, cursor, span);
+                if (elem == NULL) return NULL;
+                FREYA_VEC_PUSH(lower->arena, &type->params,
+                               FreyaIrType *, elem);
+                if (**cursor == ',') {
+                    (*cursor)++;
+                    if (**cursor == ')') break;
+                    continue;
+                }
+                break;
+            }
+        }
+        if (**cursor != ')') return NULL;
+        (*cursor)++;
+    } else if (strncmp(*cursor, "fn(", 3) == 0) {
+        *cursor += 3;
+        type = freya_ir_type_new(lower->arena, FREYA_TYPE_FUNCTION,
+                                 span);
+        if (**cursor != ')') {
+            for (;;) {
+                FreyaIrType *elem =
+                    parse_mangled_type(lower, cursor, span);
+                if (elem == NULL) return NULL;
+                FREYA_VEC_PUSH(lower->arena, &type->params,
+                               FreyaIrType *, elem);
+                if (**cursor == ',') {
+                    (*cursor)++;
+                    continue;
+                }
+                break;
+            }
+        }
+        if (strncmp(*cursor, ")->", 3) != 0) return NULL;
+        *cursor += 3;
+        type->return_type = parse_mangled_type(lower, cursor, span);
+        if (type->return_type == NULL) return NULL;
+    } else {
+        while ((**cursor >= 'A' && **cursor <= 'Z') ||
+               (**cursor >= 'a' && **cursor <= 'z') ||
+               (**cursor >= '0' && **cursor <= '9') ||
+               **cursor == '_' || **cursor == '.') {
+            (*cursor)++;
+        }
+        length = (size_t)(*cursor - start);
+        if (length == 0 || length >= sizeof name) return NULL;
+        memcpy(name, start, length);
+        name[length] = '\0';
+        type = freya_ir_type_new(lower->arena, FREYA_TYPE_STRUCT,
+                                 span);
+        for (i = 0; i < sizeof PRIMITIVE_TYPES /
+                            sizeof PRIMITIVE_TYPES[0];
+             i++) {
+            if (strcmp(name, PRIMITIVE_TYPES[i].name) == 0) {
+                type->kind = PRIMITIVE_TYPES[i].kind;
+                break;
+            }
+        }
+        if (type->kind == FREYA_TYPE_STRUCT) {
+            if (strcmp(name, "Map") == 0) {
+                type->kind = FREYA_TYPE_MAP;
+            } else if (strcmp(name, "Set") == 0) {
+                type->kind = FREYA_TYPE_SET;
+            } else if (strcmp(name, "dyn") == 0) {
+                type->kind = FREYA_TYPE_DYN;
+            } else if (is_enum_name(lower, name)) {
+                type->kind = FREYA_TYPE_ENUM;
+            }
+            type->struct_name =
+                freya_arena_strdup(lower->arena, name);
+        }
+        if (**cursor == '<') {
+            (*cursor)++;
+            for (;;) {
+                FreyaIrType *arg =
+                    parse_mangled_type(lower, cursor, span);
+                if (arg == NULL) return NULL;
+                FREYA_VEC_PUSH(lower->arena, &type->type_args,
+                               FreyaIrType *, arg);
+                if (**cursor == ',') {
+                    (*cursor)++;
+                    continue;
+                }
+                break;
+            }
+            if (**cursor != '>') return NULL;
+            (*cursor)++;
+        }
+        /* Wrapper kinds spell as Name<elem> in mangled names. */
+        {
+            static const struct {
+                const char *name;
+                FreyaTypeKind kind;
+            } WRAPPERS[] = {
+                {"Iterator", FREYA_TYPE_ITERATOR},
+                {"Future", FREYA_TYPE_FUTURE},
+                {"Task", FREYA_TYPE_TASK},
+                {"Channel", FREYA_TYPE_CHANNEL},
+                {"Callback", FREYA_TYPE_CALLBACK},
+                {"JoinHandle", FREYA_TYPE_JOIN_HANDLE},
+            };
+            for (i = 0; i < sizeof WRAPPERS / sizeof WRAPPERS[0];
+                 i++) {
+                if (strcmp(name, WRAPPERS[i].name) == 0 &&
+                    type->type_args.count == 1) {
+                    type->kind = WRAPPERS[i].kind;
+                    type->elem = *(FreyaIrType **)freya_vec_get(
+                        &type->type_args, 0);
+                    type->type_args.count = 0;
+                    type->struct_name = NULL;
+                    break;
+                }
+            }
+        }
+        if (type->kind == FREYA_TYPE_DYN &&
+            type->type_args.count == 1) {
+            FreyaIrType *trait_ref = *(FreyaIrType **)freya_vec_get(
+                &type->type_args, 0);
+            type->struct_name = trait_ref->struct_name;
+            type->type_args = trait_ref->type_args;
+        }
+    }
+    while (strncmp(*cursor, "[]", 2) == 0) {
+        FreyaIrType *array = freya_ir_type_new(
+            lower->arena, FREYA_TYPE_ARRAY, span);
+        *cursor += 2;
+        array->elem = type;
+        type = array;
+    }
+    return type;
+}
+
+static FreyaIrType *lower_type(Lower *lower, const FreyaType *type) {
+    FreyaIrType *out;
+    if (type == NULL) {
+        return NULL;
+    }
+    out = freya_ir_type_new(lower->arena, type->kind, type->span);
+    out->elem = lower_type(lower, type->elem);
+    out->struct_name = type->struct_name;
+    out->module_alias = type->module_alias;
+    lower_type_vec(lower, &type->type_args, &out->type_args);
+    if (out->type_args.count == 0 && type->struct_name != NULL &&
+        strchr(type->struct_name, '<') != NULL &&
+        (type->kind == FREYA_TYPE_STRUCT ||
+         type->kind == FREYA_TYPE_ENUM)) {
+        const char *cursor = strchr(type->struct_name, '<') + 1;
+        for (;;) {
+            FreyaIrType *arg =
+                parse_mangled_type(lower, &cursor, type->span);
+            if (arg == NULL) {
+                out->type_args.count = 0;
+                break;
+            }
+            FREYA_VEC_PUSH(lower->arena, &out->type_args,
+                           FreyaIrType *, arg);
+            if (*cursor == ',') {
+                cursor++;
+                continue;
+            }
+            break;
+        }
+    }
+    lower_type_vec(lower, &type->params, &out->params);
+    out->return_type = lower_type(lower, type->return_type);
+    return out;
+}
+
+static void lower_bounds(Lower *lower, const FreyaVec *from,
+                         FreyaVec *to) {
+    size_t i;
+    freya_vec_init(to, sizeof(FreyaIrBound));
+    for (i = 0; i < from->count; i++) {
+        const FreyaBound *bound =
+            (const FreyaBound *)freya_vec_get(from, i);
+        FreyaIrBound out;
+        memset(&out, 0, sizeof out);
+        out.trait_name = bound->trait_name;
+        out.module_alias = bound->module_alias;
+        out.span = bound->span;
+        lower_type_vec(lower, &bound->type_args, &out.type_args);
+        FREYA_VEC_PUSH(lower->arena, to, FreyaIrBound, out);
+    }
+}
+
+static void lower_type_params(Lower *lower, const FreyaVec *from,
+                              FreyaVec *to) {
+    size_t i;
+    freya_vec_init(to, sizeof(FreyaIrTypeParam));
+    for (i = 0; i < from->count; i++) {
+        const FreyaTypeParam *param =
+            (const FreyaTypeParam *)freya_vec_get(from, i);
+        FreyaIrTypeParam out;
+        memset(&out, 0, sizeof out);
+        out.name = param->name;
+        out.span = param->span;
+        lower_bounds(lower, &param->bounds, &out.bounds);
+        FREYA_VEC_PUSH(lower->arena, to, FreyaIrTypeParam, out);
+    }
+}
+
+static void lower_captures(Lower *lower, const FreyaVec *from,
+                           FreyaVec *to) {
+    size_t i;
+    freya_vec_init(to, sizeof(FreyaIrCapture));
+    for (i = 0; i < from->count; i++) {
+        const FreyaCapture *capture =
+            (const FreyaCapture *)freya_vec_get(from, i);
+        FreyaIrCapture out;
+        out.name = capture->name;
+        out.type = lower_type(lower, capture->type);
+        out.mutable = capture->mutable;
+        FREYA_VEC_PUSH(lower->arena, to, FreyaIrCapture, out);
+    }
+}
+
+static FreyaIrPattern *lower_pattern(Lower *lower,
+                                     const FreyaPattern *pattern) {
+    FreyaIrPattern *out;
+    size_t i;
+    if (pattern == NULL) {
+        return NULL;
+    }
+    out = freya_ir_pattern_new(lower->arena, pattern->kind,
+                               pattern->span);
+    out->name = pattern->name;
+    out->qualifier = pattern->qualifier;
+    out->module_alias = pattern->module_alias;
+    out->literal_kind = pattern->literal_kind;
+    out->int_value = pattern->int_value;
+    out->uint_value = pattern->uint_value;
+    out->float_value = pattern->float_value;
+    out->bool_value = pattern->bool_value;
+    out->text = pattern->text;
+    out->text_length = pattern->text_length;
+    out->has_lo = pattern->has_lo;
+    out->has_hi = pattern->has_hi;
+    out->inclusive = pattern->inclusive;
+    out->lo = pattern->lo;
+    out->hi = pattern->hi;
+    out->sub = lower_pattern(lower, pattern->sub);
+    for (i = 0; i < pattern->fields.count; i++) {
+        const FreyaPatternField *field =
+            (const FreyaPatternField *)freya_vec_get(
+                &pattern->fields, i);
+        FreyaIrPatternField out_field;
+        out_field.name = field->name;
+        out_field.span = field->span;
+        out_field.pattern = lower_pattern(lower, field->pattern);
+        out_field.field_index = field->field_index;
+        FREYA_VEC_PUSH(lower->arena, &out->fields,
+                       FreyaIrPatternField, out_field);
+    }
+    for (i = 0; i < pattern->elems.count; i++) {
+        FreyaIrPattern *elem = lower_pattern(
+            lower,
+            *(FreyaPattern *const *)freya_vec_get(&pattern->elems, i));
+        FREYA_VEC_PUSH(lower->arena, &out->elems, FreyaIrPattern *,
+                       elem);
+    }
+    out->has_rest = pattern->has_rest;
+    out->variant_index = pattern->variant_index;
+    out->type = lower_type(lower, pattern->type);
+    return out;
+}
+
+static void lower_arm(Lower *lower, const FreyaMatchArm *arm,
+                      FreyaIrMatchArm *out) {
+    size_t i;
+    memset(out, 0, sizeof *out);
+    out->pattern = lower_pattern(lower, arm->pattern);
+    out->guard = lower_expr(lower, arm->guard);
+    out->span = arm->span;
+    out->value = lower_expr(lower, arm->value);
+    freya_vec_init(&out->body, sizeof(FreyaIrStmt *));
+    for (i = 0; i < arm->body.count; i++) {
+        FreyaIrStmt *stmt = lower_stmt(
+            lower, *(FreyaStmt *const *)freya_vec_get(&arm->body, i));
+        FREYA_VEC_PUSH(lower->arena, &out->body, FreyaIrStmt *, stmt);
+    }
+}
+
+static FreyaIrExpr *lower_expr(Lower *lower, const FreyaExpr *expr) {
+    FreyaIrExpr *out;
+    size_t i;
+    if (expr == NULL) {
+        return NULL;
+    }
+    out = freya_ir_expr_new(lower->arena, expr->kind, expr->span);
+    out->type = lower_type(lower, expr->type);
+    out->int_value = expr->int_value;
+    out->uint_value = expr->uint_value;
+    out->literal_kind = expr->literal_kind;
+    out->float_value = expr->float_value;
+    out->bool_value = expr->bool_value;
+    out->text = expr->text;
+    out->module_alias = expr->module_alias;
+    lower_type_vec(lower, &expr->type_args, &out->type_args);
+    out->text_length = expr->text_length;
+    out->op = expr->op;
+    out->left = lower_expr(lower, expr->left);
+    out->right = lower_expr(lower, expr->right);
+    for (i = 0; i < expr->args.count; i++) {
+        FreyaIrExpr *arg = lower_expr(
+            lower, *(FreyaExpr *const *)freya_vec_get(&expr->args, i));
+        FREYA_VEC_PUSH(lower->arena, &out->args, FreyaIrExpr *, arg);
+    }
+    for (i = 0; i < expr->fields.count; i++) {
+        const FreyaFieldInit *field =
+            (const FreyaFieldInit *)freya_vec_get(&expr->fields, i);
+        FreyaIrFieldInit out_field;
+        out_field.name = field->name;
+        out_field.span = field->span;
+        out_field.value = lower_expr(lower, field->value);
+        FREYA_VEC_PUSH(lower->arena, &out->fields, FreyaIrFieldInit,
+                       out_field);
+    }
+    for (i = 0; i < expr->arms.count; i++) {
+        FreyaIrMatchArm arm;
+        lower_arm(lower,
+                  (const FreyaMatchArm *)freya_vec_get(&expr->arms, i),
+                  &arm);
+        FREYA_VEC_PUSH(lower->arena, &out->arms, FreyaIrMatchArm, arm);
+    }
+    out->resolved_name = expr->resolved_name;
+    out->variant_index = expr->variant_index;
+    out->inclusive = expr->inclusive;
+    out->has_start = expr->has_start;
+    out->has_end = expr->has_end;
+    if (expr->lambda != NULL) {
+        out->lambda = (FreyaIrFunction *)freya_arena_alloc(
+            lower->arena, sizeof *out->lambda);
+        lower_function(lower, expr->lambda, out->lambda);
+    }
+    lower_captures(lower, &expr->captures, &out->captures);
+    out->core_method = expr->core_method;
+    out->is_field_call = expr->is_field_call;
+    for (i = 0; i < expr->arg_names.count; i++) {
+        const char *name =
+            *(const char *const *)freya_vec_get(&expr->arg_names, i);
+        FREYA_VEC_PUSH(lower->arena, &out->arg_names, const char *,
+                       name);
+    }
+    out->pack_variadic = expr->pack_variadic;
+    out->variadic_count = expr->variadic_count;
+    out->try_return = lower_type(lower, expr->try_return);
+    out->try_is_result = expr->try_is_result;
+    out->std_id = expr->std_id;
+    out->trait_name = expr->trait_name;
+    for (i = 0; i < expr->interp_parts.count; i++) {
+        const FreyaInterpPart *part =
+            (const FreyaInterpPart *)freya_vec_get(
+                &expr->interp_parts, i);
+        FreyaIrInterpPart out_part;
+        out_part.text = part->text;
+        out_part.length = part->length;
+        out_part.format_width = part->format_width;
+        out_part.format_precision = part->format_precision;
+        FREYA_VEC_PUSH(lower->arena, &out->interp_parts,
+                       FreyaIrInterpPart, out_part);
+    }
+    for (i = 0; i < expr->dyn_vtable.count; i++) {
+        const FreyaDynVtableEntry *entry =
+            (const FreyaDynVtableEntry *)freya_vec_get(
+                &expr->dyn_vtable, i);
+        FreyaIrDynVtableEntry out_entry;
+        memset(&out_entry, 0, sizeof out_entry);
+        out_entry.name = entry->name;
+        out_entry.trait_name = entry->trait_name;
+        out_entry.slot = entry->slot;
+        lower_type_vec(lower, &entry->type_args, &out_entry.type_args);
+        FREYA_VEC_PUSH(lower->arena, &out->dyn_vtable,
+                       FreyaIrDynVtableEntry, out_entry);
+    }
+    out->dyn_mode = expr->dyn_mode;
+    out->is_constructor_literal = expr->is_constructor_literal;
+    out->reflect_type = lower_type(lower, expr->reflect_type);
+    out->qualified_call = expr->qualified_call;
+    return out;
+}
+
+static FreyaIrStmt *lower_stmt(Lower *lower, const FreyaStmt *stmt) {
+    FreyaIrStmt *out;
+    size_t i;
+    if (stmt == NULL) {
+        return NULL;
+    }
+    out = freya_ir_stmt_new(lower->arena, stmt->kind, stmt->span);
+    out->name = stmt->name;
+    out->declared = lower_type(lower, stmt->declared);
+    out->expr = lower_expr(lower, stmt->expr);
+    out->target = lower_expr(lower, stmt->target);
+    out->range_end = lower_expr(lower, stmt->range_end);
+    for (i = 0; i < stmt->branches.count; i++) {
+        const FreyaBranch *branch =
+            (const FreyaBranch *)freya_vec_get(&stmt->branches, i);
+        FreyaIrBranch out_branch;
+        size_t j;
+        memset(&out_branch, 0, sizeof out_branch);
+        out_branch.condition = lower_expr(lower, branch->condition);
+        freya_vec_init(&out_branch.body, sizeof(FreyaIrStmt *));
+        for (j = 0; j < branch->body.count; j++) {
+            FreyaIrStmt *inner = lower_stmt(
+                lower,
+                *(FreyaStmt *const *)freya_vec_get(&branch->body, j));
+            FREYA_VEC_PUSH(lower->arena, &out_branch.body,
+                           FreyaIrStmt *, inner);
+        }
+        FREYA_VEC_PUSH(lower->arena, &out->branches, FreyaIrBranch,
+                       out_branch);
+    }
+    for (i = 0; i < stmt->body.count; i++) {
+        FreyaIrStmt *inner = lower_stmt(
+            lower, *(FreyaStmt *const *)freya_vec_get(&stmt->body, i));
+        FREYA_VEC_PUSH(lower->arena, &out->body, FreyaIrStmt *, inner);
+    }
+    for (i = 0; i < stmt->arms.count; i++) {
+        FreyaIrMatchArm arm;
+        lower_arm(lower,
+                  (const FreyaMatchArm *)freya_vec_get(&stmt->arms, i),
+                  &arm);
+        FREYA_VEC_PUSH(lower->arena, &out->arms, FreyaIrMatchArm, arm);
+    }
+    lower_type_vec(lower, &stmt->type_args, &out->type_args);
+    out->op = stmt->op;
+    out->is_compound = stmt->is_compound;
+    out->iterable_kind = stmt->iterable_kind;
+    out->is_captured = stmt->is_captured;
+    out->resolved_name = stmt->resolved_name;
+    out->trait_name = stmt->trait_name;
+    for (i = 0; i < stmt->bindings.count; i++) {
+        const FreyaBinding *binding =
+            (const FreyaBinding *)freya_vec_get(&stmt->bindings, i);
+        FreyaIrBinding out_binding;
+        out_binding.name = binding->name;
+        out_binding.span = binding->span;
+        out_binding.type = lower_type(lower, binding->type);
+        out_binding.is_captured = binding->is_captured;
+        FREYA_VEC_PUSH(lower->arena, &out->bindings, FreyaIrBinding,
+                       out_binding);
+    }
+    out->dyn_slot = stmt->dyn_slot;
+    return out;
+}
+
+static void lower_function(Lower *lower, const FreyaFunction *from,
+                           FreyaIrFunction *to) {
+    size_t i;
+    memset(to, 0, sizeof *to);
+    to->name = from->name;
+    to->span = from->span;
+    to->is_pub = from->is_pub;
+    to->file = from->file;
+    lower_type_params(lower, &from->type_params, &to->type_params);
+    freya_vec_init(&to->params, sizeof(FreyaIrParam));
+    for (i = 0; i < from->params.count; i++) {
+        const FreyaParam *param =
+            (const FreyaParam *)freya_vec_get(&from->params, i);
+        FreyaIrParam out;
+        memset(&out, 0, sizeof out);
+        out.name = param->name;
+        out.span = param->span;
+        out.type = lower_type(lower, param->type);
+        out.is_var = param->is_var;
+        out.is_captured = param->is_captured;
+        out.default_value = lower_expr(lower, param->default_value);
+        out.is_variadic = param->is_variadic;
+        FREYA_VEC_PUSH(lower->arena, &to->params, FreyaIrParam, out);
+    }
+    lower_captures(lower, &from->captures, &to->captures);
+    to->return_type = lower_type(lower, from->return_type);
+    freya_vec_init(&to->body, sizeof(FreyaIrStmt *));
+    for (i = 0; i < from->body.count; i++) {
+        FreyaIrStmt *stmt = lower_stmt(
+            lower, *(FreyaStmt *const *)freya_vec_get(&from->body, i));
+        FREYA_VEC_PUSH(lower->arena, &to->body, FreyaIrStmt *, stmt);
+    }
+    to->is_method = from->is_method;
+    to->is_lambda = from->is_lambda;
+    to->is_generator = from->is_generator;
+    to->is_async = from->is_async;
+    to->is_extern = from->is_extern;
+    to->is_extern_variadic = from->is_extern_variadic;
+    to->extern_library = from->extern_library;
+    to->extern_symbol = from->extern_symbol;
+    to->is_host = from->is_host;
+    to->host_index = from->host_index;
+    to->has_body = from->has_body;
+    to->is_test = from->is_test;
+    to->test_skip = from->test_skip;
+    to->test_name = from->test_name;
+    to->is_setup = from->is_setup;
+    to->is_teardown = from->is_teardown;
+    to->is_class_member = from->is_class_member;
+    to->is_static = from->is_static;
+    to->is_constructor = from->is_constructor;
+    to->is_property = from->is_property;
+    to->is_property_setter = from->is_property_setter;
+    to->in_entry_module = from->in_entry_module;
+    to->is_unsafe = from->is_unsafe;
+    to->in_stdlib_module = from->in_stdlib_module;
+}
+
+void freya_ir_lower_program(FreyaArena *arena,
+                            const FreyaProgram *program,
+                            FreyaIrProgram *out) {
+    Lower lower;
+    size_t i;
+    lower.arena = arena;
+    lower.program = program;
+    freya_ir_program_init(out);
+    for (i = 0; i < program->functions.count; i++) {
+        FreyaIrFunction function;
+        lower_function(
+            &lower,
+            (const FreyaFunction *)freya_vec_get(&program->functions,
+                                                 i),
+            &function);
+        FREYA_VEC_PUSH(arena, &out->functions, FreyaIrFunction,
+                       function);
+    }
+    for (i = 0; i < program->structs.count; i++) {
+        const FreyaStructDecl *decl =
+            (const FreyaStructDecl *)freya_vec_get(&program->structs,
+                                                   i);
+        FreyaIrStructDecl out_decl;
+        size_t j;
+        memset(&out_decl, 0, sizeof out_decl);
+        out_decl.name = decl->name;
+        out_decl.span = decl->span;
+        out_decl.is_pub = decl->is_pub;
+        out_decl.file = decl->file;
+        lower_type_params(&lower, &decl->type_params,
+                          &out_decl.type_params);
+        freya_vec_init(&out_decl.fields, sizeof(FreyaIrStructField));
+        for (j = 0; j < decl->fields.count; j++) {
+            const FreyaStructField *field =
+                (const FreyaStructField *)freya_vec_get(&decl->fields,
+                                                        j);
+            FreyaIrStructField out_field;
+            out_field.name = field->name;
+            out_field.span = field->span;
+            out_field.type = lower_type(&lower, field->type);
+            out_field.is_pub = field->is_pub;
+            FREYA_VEC_PUSH(arena, &out_decl.fields,
+                           FreyaIrStructField, out_field);
+        }
+        out_decl.is_builtin = decl->is_builtin;
+        out_decl.is_repr_c = decl->is_repr_c;
+        out_decl.is_class = decl->is_class;
+        FREYA_VEC_PUSH(arena, &out->structs, FreyaIrStructDecl,
+                       out_decl);
+    }
+    for (i = 0; i < program->enums.count; i++) {
+        const FreyaEnumDecl *decl =
+            (const FreyaEnumDecl *)freya_vec_get(&program->enums, i);
+        FreyaIrEnumDecl out_decl;
+        size_t j;
+        memset(&out_decl, 0, sizeof out_decl);
+        out_decl.name = decl->name;
+        out_decl.span = decl->span;
+        out_decl.is_pub = decl->is_pub;
+        out_decl.is_builtin = decl->is_builtin;
+        out_decl.file = decl->file;
+        lower_type_params(&lower, &decl->type_params,
+                          &out_decl.type_params);
+        freya_vec_init(&out_decl.variants,
+                       sizeof(FreyaIrEnumVariant));
+        for (j = 0; j < decl->variants.count; j++) {
+            const FreyaEnumVariant *variant =
+                (const FreyaEnumVariant *)freya_vec_get(
+                    &decl->variants, j);
+            FreyaIrEnumVariant out_variant;
+            out_variant.name = variant->name;
+            out_variant.span = variant->span;
+            out_variant.payload = lower_type(&lower, variant->payload);
+            FREYA_VEC_PUSH(arena, &out_decl.variants,
+                           FreyaIrEnumVariant, out_variant);
+        }
+        FREYA_VEC_PUSH(arena, &out->enums, FreyaIrEnumDecl, out_decl);
+    }
+    for (i = 0; i < program->impls.count; i++) {
+        const FreyaImplDecl *decl =
+            (const FreyaImplDecl *)freya_vec_get(&program->impls, i);
+        FreyaIrImplDecl out_decl;
+        size_t j;
+        memset(&out_decl, 0, sizeof out_decl);
+        out_decl.receiver = lower_type(&lower, decl->receiver);
+        out_decl.span = decl->span;
+        out_decl.file = decl->file;
+        lower_type_params(&lower, &decl->type_params,
+                          &out_decl.type_params);
+        freya_vec_init(&out_decl.methods, sizeof(FreyaIrFunction));
+        for (j = 0; j < decl->methods.count; j++) {
+            FreyaIrFunction method;
+            lower_function(
+                &lower,
+                (const FreyaFunction *)freya_vec_get(&decl->methods,
+                                                     j),
+                &method);
+            FREYA_VEC_PUSH(arena, &out_decl.methods, FreyaIrFunction,
+                           method);
+        }
+        out_decl.trait_name = decl->trait_name;
+        out_decl.trait_module_alias = decl->trait_module_alias;
+        lower_type_vec(&lower, &decl->trait_args,
+                       &out_decl.trait_args);
+        out_decl.is_class_body = decl->is_class_body;
+        FREYA_VEC_PUSH(arena, &out->impls, FreyaIrImplDecl, out_decl);
+    }
+    for (i = 0; i < program->traits.count; i++) {
+        const FreyaTraitDecl *decl =
+            (const FreyaTraitDecl *)freya_vec_get(&program->traits, i);
+        FreyaIrTraitDecl out_decl;
+        size_t j;
+        memset(&out_decl, 0, sizeof out_decl);
+        out_decl.name = decl->name;
+        out_decl.span = decl->span;
+        out_decl.is_pub = decl->is_pub;
+        out_decl.is_builtin = decl->is_builtin;
+        out_decl.file = decl->file;
+        lower_type_params(&lower, &decl->type_params,
+                          &out_decl.type_params);
+        lower_bounds(&lower, &decl->supertraits,
+                     &out_decl.supertraits);
+        freya_vec_init(&out_decl.methods, sizeof(FreyaIrFunction));
+        for (j = 0; j < decl->methods.count; j++) {
+            FreyaIrFunction method;
+            lower_function(
+                &lower,
+                (const FreyaFunction *)freya_vec_get(&decl->methods,
+                                                     j),
+                &method);
+            FREYA_VEC_PUSH(arena, &out_decl.methods, FreyaIrFunction,
+                           method);
+        }
+        FREYA_VEC_PUSH(arena, &out->traits, FreyaIrTraitDecl,
+                       out_decl);
+    }
+    for (i = 0; i < program->aliases.count; i++) {
+        const FreyaAliasDecl *decl =
+            (const FreyaAliasDecl *)freya_vec_get(&program->aliases,
+                                                  i);
+        FreyaIrAliasDecl out_decl;
+        memset(&out_decl, 0, sizeof out_decl);
+        out_decl.name = decl->name;
+        out_decl.span = decl->span;
+        out_decl.is_pub = decl->is_pub;
+        out_decl.file = decl->file;
+        out_decl.type = lower_type(&lower, decl->type);
+        FREYA_VEC_PUSH(arena, &out->aliases, FreyaIrAliasDecl,
+                       out_decl);
+    }
+    for (i = 0; i < program->constants.count; i++) {
+        const FreyaConstDecl *decl =
+            (const FreyaConstDecl *)freya_vec_get(&program->constants,
+                                                  i);
+        FreyaIrConstDecl out_decl;
+        memset(&out_decl, 0, sizeof out_decl);
+        out_decl.name = decl->name;
+        out_decl.span = decl->span;
+        out_decl.is_pub = decl->is_pub;
+        out_decl.file = decl->file;
+        out_decl.type = lower_type(&lower, decl->type);
+        out_decl.value = lower_expr(&lower, decl->value);
+        FREYA_VEC_PUSH(arena, &out->constants, FreyaIrConstDecl,
+                       out_decl);
+    }
+}

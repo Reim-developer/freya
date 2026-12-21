@@ -419,7 +419,7 @@ void freya_compiler_reflect_append_instantiations(FreyaArena *arena,
    the descriptor index for this one primitive; the descriptor
    itself records the Result<T, string> enum index. */
 static FreyaReflectDescriptor *reflect_descriptor(FreyaArena *arena,
-                                                  const FreyaType *type,
+                                                  const FreyaIrType *type,
                                                   int depth) {
     FreyaReflectDescriptor *descriptor =
         (FreyaReflectDescriptor *)freya_arena_alloc(
@@ -446,7 +446,7 @@ static FreyaReflectDescriptor *reflect_descriptor(FreyaArena *arena,
         for (i = 0; i < type->type_args.count; i++) {
             descriptor->args[i] = reflect_descriptor(
                 arena,
-                *(FreyaType *const *)freya_vec_get(&type->type_args, i),
+                *(FreyaIrType *const *)freya_vec_get(&type->type_args, i),
                 depth + 1);
         }
     } else if (type->params.count > 0) {
@@ -456,7 +456,7 @@ static FreyaReflectDescriptor *reflect_descriptor(FreyaArena *arena,
         for (i = 0; i < type->params.count; i++) {
             descriptor->args[i] = reflect_descriptor(
                 arena,
-                *(FreyaType *const *)freya_vec_get(&type->params, i),
+                *(FreyaIrType *const *)freya_vec_get(&type->params, i),
                 depth + 1);
         }
     }
@@ -468,7 +468,7 @@ static FreyaReflectDescriptor *reflect_descriptor(FreyaArena *arena,
 }
 
 size_t freya_compiler_reflect_descriptor_index(Compiler *compiler,
-                                       FreyaExpr *expr) {
+                                       FreyaIrExpr *expr) {
     FreyaCompiledProgram *compiled = compiler->compiled;
     FreyaReflectDescriptor *descriptor =
         reflect_descriptor(compiler->arena, expr->reflect_type, 0);

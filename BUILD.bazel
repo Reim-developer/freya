@@ -295,7 +295,10 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    deps = [":freya_parser"],
+    deps = [
+        ":freya_ir",
+        ":freya_parser",
+    ],
 )
 
 cc_library(
@@ -312,7 +315,10 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    deps = [":freya_parser"],
+    deps = [
+        ":freya_ir",
+        ":freya_parser",
+    ],
 )
 
 cc_library(
@@ -324,6 +330,7 @@ cc_library(
     includes = ["include"],
     linkstatic = True,
     deps = [
+        ":freya_ir",
         ":freya_parser",
         ":freya_runtime",
     ],
@@ -358,6 +365,27 @@ genrule(
     tools = [":embed_runtime"],
 )
 
+# Typed intermediate representation: the single lowering target
+# between the checked, monomorphized AST and the backends.
+# Types, builder, AST lowering, verifier, and printer, one
+# file per responsibility.
+cc_library(
+    name = "freya_ir",
+    srcs = [
+        "src/ir/ir_builder.c",
+        "src/ir/ir_lower.c",
+        "src/ir/ir_print.c",
+        "src/ir/ir_types.c",
+        "src/ir/ir_verify.c",
+    ],
+    hdrs = ["include/freya/ir.h"],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    deps = [":freya_parser"],
+)
+
 cc_library(
     name = "freya_compiler",
     srcs = [
@@ -389,6 +417,7 @@ cc_library(
     hdrs = [
         "include/freya/compiler.h",
         "include/freya/cpp_codegen.h",
+        "include/freya/ir.h",
         "src/codegen/internal.h",
         "src/compiler/internal.h",
         "src/compiler/monomorphize.h",
@@ -398,7 +427,10 @@ cc_library(
     defines = DEFINES,
     includes = ["include"],
     linkstatic = True,
-    deps = [":freya_bytecode"],
+    deps = [
+        ":freya_bytecode",
+        ":freya_ir",
+    ],
 )
 
 # AST macro evaluation: runs macro bodies at compile time in a

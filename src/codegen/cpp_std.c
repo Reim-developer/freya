@@ -5,7 +5,7 @@
 /* Converts an frt::HttpOutcome temporary to the full-result
    Result<(int, string[], string, string[], string), string>. */
 static char *cpp_result_from_http_outcome(Codegen *gen,
-                                          FreyaType *result_type,
+                                          FreyaIrType *result_type,
                                           const char *temp) {
     return cpp_format(
         gen, "(%s.ok ? %s : %s)", temp,
@@ -19,7 +19,7 @@ static char *cpp_result_from_http_outcome(Codegen *gen,
                       cpp_format(gen, "%s.error", temp)));
 }
 
-char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
+char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
     char *span = cpp_span(gen, expr->span);
     char *args;
     char *temp;
@@ -106,8 +106,8 @@ char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
         return cpp_format(gen, "json_to_value(reflect_type_info(%s))",
                           args);
     case FREYA_STD_REFLECT_TYPE_NAME: {
-        FreyaExpr *value =
-            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        FreyaIrExpr *value =
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 0);
         char *operand = cpp_gen_operand(gen, value);
         if (value->type->kind == FREYA_TYPE_DYN) {
             return cpp_format(gen,
@@ -116,7 +116,7 @@ char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
         }
         {
             char buffer[512];
-            freya_type_name(value->type, buffer,
+            freya_ir_type_name(value->type, buffer,
                                     sizeof buffer);
             return cpp_format(gen, "(%s, std::string(%s))", operand,
                               cpp_escape_string(gen, buffer,
@@ -124,11 +124,11 @@ char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
         }
     }
     case FREYA_STD_REFLECT_GET_FIELD: {
-        FreyaExpr *value =
-            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        FreyaIrExpr *value =
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 0);
         char *operand = cpp_gen_operand(gen, value);
         char *field = cpp_gen_operand(
-            gen, *(FreyaExpr **)freya_vec_get(&expr->args, 1));
+            gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, 1));
         int index;
         cpp_demand_getfield(gen, value->type);
         index = cpp_type_list_index(&gen->getfield_types,
@@ -145,13 +145,13 @@ char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
                           cpp_format(gen, "%s.error", temp)));
     }
     case FREYA_STD_REFLECT_CALL_DYN: {
-        FreyaExpr *value =
-            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        FreyaIrExpr *value =
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 0);
         char *operand = cpp_gen_operand(gen, value);
         char *method = cpp_gen_operand(
-            gen, *(FreyaExpr **)freya_vec_get(&expr->args, 1));
+            gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, 1));
         char *call_args = cpp_gen_operand(
-            gen, *(FreyaExpr **)freya_vec_get(&expr->args, 2));
+            gen, *(FreyaIrExpr **)freya_vec_get(&expr->args, 2));
         int index;
         cpp_demand_calldyn(gen, value->type);
         index = cpp_type_list_index(&gen->calldyn_types,
@@ -168,8 +168,8 @@ char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
                           cpp_format(gen, "%s.error", temp)));
     }
     case FREYA_STD_REFLECT_TO_JSON: {
-        FreyaExpr *value =
-            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        FreyaIrExpr *value =
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 0);
         char *operand = cpp_gen_operand(gen, value);
         int index;
         cpp_demand_tojson(gen, value->type);
@@ -186,8 +186,8 @@ char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
                           cpp_format(gen, "%s.error", temp)));
     }
     case FREYA_STD_REFLECT_FROM_JSON: {
-        FreyaExpr *value =
-            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        FreyaIrExpr *value =
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 0);
         char *operand = cpp_gen_operand(gen, value);
         int index;
         char *out_temp = cpp_temp(gen, "from_value");
@@ -226,21 +226,21 @@ char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
                           cpp_type(gen, expr->type->elem), args,
                           span);
     case FREYA_STD_THREAD_SPAWN: {
-        FreyaExpr *closure =
-            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        FreyaIrExpr *closure =
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 0);
         char *operand;
         if (closure->kind == FREYA_EXPR_LAMBDA) {
             /* Captures deep-copy into the worker at spawn. */
             int index = cpp_find_function(gen,
                                           closure->resolved_name);
-            FreyaFunction *function = cpp_function_at(gen, index);
+            FreyaIrFunction *function = cpp_function_at(gen, index);
             CppBuf captures;
             CppBuf call_args;
             size_t i;
             cpp_buf_init(&captures);
             cpp_buf_init(&call_args);
             for (i = 0; i < closure->captures.count; i++) {
-                FreyaCapture *capture = (FreyaCapture *)freya_vec_get(
+                FreyaIrCapture *capture = (FreyaIrCapture *)freya_vec_get(
                     &closure->captures, i);
                 CppLocal *local =
                     cpp_lookup_local(gen, capture->name);
@@ -298,10 +298,10 @@ char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
             cpp_option_from_optional(gen, expr->type->elem, "received"),
             span);
     case FREYA_STD_ASYNC_SEND: {
-        FreyaExpr *channel =
-            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
-        FreyaExpr *message =
-            *(FreyaExpr **)freya_vec_get(&expr->args, 1);
+        FreyaIrExpr *channel =
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 0);
+        FreyaIrExpr *message =
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 1);
         char *channel_value = cpp_gen_operand(gen, channel);
         char *message_value = cpp_gen_operand(gen, message);
         char *ctx = cpp_temp(gen, "copy_ctx");
@@ -369,8 +369,8 @@ char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr) {
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         return cpp_format(gen, "(%s == nullptr)", args);
     case FREYA_STD_FFI_CALLBACK: {
-        FreyaExpr *closure =
-            *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+        FreyaIrExpr *closure =
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 0);
         char *operand = cpp_gen_operand(gen, closure);
         int index;
         cpp_demand_callback(gen, closure->type);
