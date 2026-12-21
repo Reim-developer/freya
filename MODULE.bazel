@@ -7,8 +7,9 @@ archive, platforms for platform constraints, and
 hermetic_cc_toolchain (zig cc) for the cross-compiled tier-2 CI
 targets, yyjson for the native JSON parser/stringifier behind
 std/json, mbedtls for TLS behind std/https and the
-SHA-256/HMAC/random_bytes primitives behind std/crypto, nghttp2 for HTTP/2 framing and HPACK, and zlib
-and brotli for HTTP content-encoding. TLS, cryptography,
+SHA-256/HMAC/random_bytes primitives behind std/crypto,
+nghttp2 for HTTP/2 framing
+and HPACK, and zlib and brotli for HTTP content-encoding. TLS, cryptography,
 HTTP/2, and compression are never hand-rolled. The zig toolchains are not registered here, so ordinary
 builds always use the host compiler (GCC, Clang, or MSVC); cross
 builds opt in explicitly with --extra_toolchains and --platforms,
@@ -68,6 +69,14 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 
 package(default_visibility = ["//visibility:public"])
 
+config_setting(
+    name = "windows_arm64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:windows",
+    ],
+)
+
 cc_library(
     name = "unity",
     srcs = ["src/unity.c"],
@@ -80,5 +89,65 @@ cc_library(
     strip_prefix = "Unity-2.6.0",
     urls = [
         "https://github.com/ThrowTheSwitch/Unity/archive/refs/tags/v2.6.0.tar.gz",
+    ],
+)
+
+# LibTomCrypt, for the MD4 primitive NTLMv2 proxy
+# authentication requires and mbedTLS 3 removed. It is not
+# in the Bazel Central Registry, so it is fetched as a
+# pinned, integrity-checked archive like Unity. Only the
+# MD4 hash and its three support files are compiled: the
+# BCR alternative, BoringSSL, is a whole C++ crypto library
+# for one frozen legacy hash and breaks the tier-2 cross
+# builds, whose GCC toolchains have no C++ compiler.
+# LibTomCrypt is dual-licensed public domain / WTFPL; the
+# license ships in the archive as LICENSE.
+http_archive(
+    name = "libtomcrypt",
+    build_file_content = """
+load("@rules_cc//cc:defs.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+config_setting(
+    name = "windows_arm64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:windows",
+    ],
+)
+
+cc_library(
+    name = "libtomcrypt",
+    srcs = [
+        "src/hashes/md4.c",
+        "src/misc/compare_testvector.c",
+        "src/misc/crypt/crypt_argchk.c",
+        "src/misc/zeromem.c",
+    ],
+    hdrs = glob(["src/headers/*.h"]),
+    includes = ["src/headers"],
+    # ARGTYPE 3 disables the argument-check macros, whose
+    # noreturn declaration ARM GCC warns about under our
+    # -Werror policy in every file including tomcrypt.h;
+    # LTC_NO_PROTOTYPES drops its malloc-family prototypes,
+    # whose dll linkage MSVC rejects under /WX.
+    defines = [
+        "ARGTYPE=3",
+        "LTC_NO_PROTOTYPES",
+    ] + select({
+        # LibTomCrypt cannot detect endianness under MSVC
+        # on ARM64 (x64 it detects, and a second definition
+        # is a warning); Windows on ARM64 is little endian.
+        ":windows_arm64": ["ENDIAN_LITTLE"],
+        "//conditions:default": [],
+    }),
+    linkstatic = True,
+)
+""",
+    integrity = "sha256-lq1MO4M2BQmTxbws9sBXSE8rD592NEgVFWf7q152e4Q=",
+    strip_prefix = "libtomcrypt-1.18.2",
+    urls = [
+        "https://github.com/libtom/libtomcrypt/releases/download/v1.18.2/crypt-1.18.2.tar.xz",
     ],
 )

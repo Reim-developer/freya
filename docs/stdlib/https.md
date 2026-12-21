@@ -35,8 +35,8 @@ The policy arguments of `request`, `request_async`,
 `proxy_url`, `proxy_username`, `proxy_password`,
 `use_env_proxy`, `connect_timeout_ms`, `read_timeout_ms`,
 `total_timeout_ms`, `http_version`, `accept_encoding`,
-`client_cert_pem`, `client_key_pem`, `use_cookie_jar`, and
-`cookie_jar`. `request_full` and `request_full_async` return an
+`client_cert_pem`, `client_key_pem`, `use_cookie_jar`,
+`cookie_jar`, and `allow_ntlm_proxy_auth`. `request_full` and `request_full_async` return an
 `https.HttpResponse` struct with `status`, `headers`, `body`,
 `cookies`, and `version` fields; `https.header(response, name)` returns the
 last value of a response header as an `Option<string>`, and
@@ -164,7 +164,8 @@ proxy, so the credential cannot leak to an intermediary.
 `https.session(...)` builds a `Session` naming the policy
 once: default headers, cookie jar, redirect budget, CA
 bundle, proxy, timeouts, HTTP version, content encoding,
-and client certificate, each an explicit named argument
+client certificate, and the NTLM opt-in, each an explicit
+named argument
 with the same defaults as `request`. Verb methods return
 the full `HttpResponse` and update the session cookie jar
 from every response, so a login flow is:
@@ -280,12 +281,27 @@ and the environment is not consulted.
   challenge, the request is retried once with a Digest
   response (MD5, MD5-sess, SHA-256, and SHA-256-sess, with
   `qop=auth` or no qop), and once more when the proxy reports
-  the nonce stale. There is no NTLM support: NTLM needs
-  MD4 and RC4, which the mbedTLS configuration linked here
-  does not provide, and hand-rolling legacy cryptography is
-  not an acceptable substitute; a proxy that offers only
-  NTLM, or still answers 407 after Basic and Digest, is
-  `Err` ("proxy authentication required (407)"). For SOCKS5 the
+  the nonce stale.
+- NTLM proxy authentication is explicit opt-in:
+  `allow_ntlm_proxy_auth` (default `false`) permits answering
+  an NTLM challenge with NTLMv2. With the opt-in set, no
+  credential is sent preemptively; the challenge decides, in
+  the order Digest, NTLM, then Basic. The handshake runs on
+  the challenged connection for both absolute-form and
+  `CONNECT` hops. `proxy_username` is `DOMAIN\user` or a UPN;
+  the workstation name is never sent. Only NTLMv2 is
+  answered: a challenge without extended session security
+  and target information is `Err`, never an NTLMv1
+  downgrade, and key exchange, signing, and sealing are not
+  offered. The opt-in requires proxy credentials and an
+  `http://` or `https://` proxy; naming it for a SOCKS5
+  proxy or without credentials is `Err`. Without the opt-in
+  an NTLM-only proxy is `Err` ("proxy authentication
+  required (407)"), as is a proxy that still answers 407
+  after authentication. The MD4 primitive NTLMv2 requires
+  comes from LibTomCrypt and HMAC-MD5 from mbedTLS, both
+  linked through Bzlmod; legacy cryptography is never
+  hand-rolled. For SOCKS5 the
   credentials are the RFC 1929 username/password
   authentication, offered as the only method, so an
   authenticated request never silently downgrades to

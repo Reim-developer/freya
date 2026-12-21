@@ -211,6 +211,13 @@ typedef struct {
     int use_cookie_jar;
     char **cookie_jar;
     size_t cookie_jar_count;
+    /* Explicit opt-in to NTLMv2 proxy authentication. When
+       set, Basic credentials are not sent preemptively: the
+       client waits for the proxy challenge and answers
+       Digest first, then NTLM, then Basic. NTLMv1 is never
+       used. Requires proxy credentials and an HTTP or HTTPS
+       proxy. */
+    int allow_ntlm_proxy_auth;
 } FreyaHttpRequest;
 
 void freya_http_request_free(FreyaHttpRequest *request);

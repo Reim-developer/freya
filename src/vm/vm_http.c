@@ -198,9 +198,12 @@ void freya_http_hop_free(HopResult *hop) {
 
 /* Collects the response headers in [headers, end) as
    "Name: value" lines in wire order, duplicates preserved,
-   and picks the Proxy-Authenticate challenge to answer: the
-   first Digest challenge when one is offered, otherwise the
-   first challenge. The status line is skipped. Returns 0 on
+   and picks the Proxy-Authenticate challenge to answer: a
+   Digest challenge when one is offered, else an NTLM
+   challenge, else the first challenge. Digest outranks
+   NTLM because it needs no connection-oriented handshake
+   and no legacy hash; whether NTLM is answered at all is
+   the caller's explicit opt-in, checked later. The status line is skipped. Returns 0 on
    allocation failure or past the header line cap, which
    bounds a hostile peer's header flood. */
 #define FREYA_HTTP_MAX_RESPONSE_HEADERS 1024u
@@ -270,16 +273,32 @@ static int collect_response_headers(const char *headers,
             if (freya_http_range_equal_ci(
                     line, (size_t)(colon - line),
                     "proxy-authenticate")) {
-                int is_digest =
+                int rank =
                     (size_t)(value_end - value) >= 6 &&
-                    freya_http_range_equal_ci(value, 6, "Digest");
-                int held_is_digest =
-                    hop->proxy_authenticate != NULL &&
-                    strlen(hop->proxy_authenticate) >= 6 &&
-                    freya_http_range_equal_ci(
-                        hop->proxy_authenticate, 6, "Digest");
-                if (hop->proxy_authenticate == NULL ||
-                    (is_digest && !held_is_digest)) {
+                            freya_http_range_equal_ci(value, 6,
+                                                      "Digest")
+                        ? 2
+                        : (size_t)(value_end - value) >= 4 &&
+                                  freya_http_range_equal_ci(
+                                      value, 4, "NTLM")
+                              ? 1
+                              : 0;
+                int held_rank =
+                    hop->proxy_authenticate == NULL
+                        ? -1
+                        : strlen(hop->proxy_authenticate) >= 6 &&
+                                  freya_http_range_equal_ci(
+                                      hop->proxy_authenticate, 6,
+                                      "Digest")
+                              ? 2
+                              : strlen(hop->proxy_authenticate) >=
+                                            4 &&
+                                        freya_http_range_equal_ci(
+                                            hop->proxy_authenticate,
+                                            4, "NTLM")
+                                    ? 1
+                                    : 0;
+                if (rank > held_rank) {
                     char *challenge = freya_http_copy_range(
                         value, (size_t)(value_end - value));
                     if (challenge == NULL) {
@@ -510,6 +529,12 @@ int freya_http_conn_recv(Conn *conn, char *data, size_t length) {
         size_t take = available < length ? available : length;
         memcpy(data, conn->pending + conn->pending_at, take);
         conn->pending_at += take;
+        if (conn->pending_at >= conn->pending_length) {
+            free(conn->pending);
+            conn->pending = NULL;
+            conn->pending_length = 0;
+            conn->pending_at = 0;
+        }
         return (int)take;
     }
     if (!freya_http_conn_arm_timeout(conn)) {
@@ -547,6 +572,12 @@ int freya_http_conn_recv_some(Conn *conn, char *data,
         size_t take = available < length ? available : length;
         memcpy(data, conn->pending + conn->pending_at, take);
         conn->pending_at += take;
+        if (conn->pending_at >= conn->pending_length) {
+            free(conn->pending);
+            conn->pending = NULL;
+            conn->pending_length = 0;
+            conn->pending_at = 0;
+        }
         return (int)take;
     }
     got = conn->tls != NULL
@@ -603,6 +634,7 @@ static int conn_read_headers(Conn *conn, char **block_out,
             if (memcmp(buffer + i, "\r\n\r\n", 4) == 0) {
                 size_t header_length = i + 4;
                 if (length > header_length) {
+                    free(conn->pending);
                     conn->pending = freya_http_copy_range(
                         buffer + header_length,
                         length - header_length);
@@ -633,6 +665,11 @@ static int conn_read_headers(Conn *conn, char **block_out,
         buffer[length] = '\0';
     }
 }
+
+static int challenge_is_scheme(const char *challenge,
+                               const char *scheme);
+static void read_framed_response(Conn *conn, const char *method,
+                                 HopResult *hop, int *closed_out);
 
 /* Opens the connection for one hop: direct; through an
    HTTP or HTTPS proxy (absolute-form for an http target,
@@ -708,100 +745,157 @@ static int open_connection(const FreyaHttpRequest *request,
         return 1; /* plain proxy: absolute-form request follows */
     }
     {
-        StrBuf connect_request;
-        char *block = NULL;
-        size_t block_length = 0;
-        int status = 0;
-        memset(&connect_request, 0, sizeof connect_request);
-        freya_http_buf_append_text(&connect_request, "CONNECT ");
-        if (target->host_is_ipv6) {
-            freya_http_buf_append_text(&connect_request, "[");
-        }
-        freya_http_buf_append_text(&connect_request, target->host);
-        if (target->host_is_ipv6) {
-            freya_http_buf_append_text(&connect_request, "]");
-        }
-        freya_http_buf_append_text(&connect_request, ":");
-        freya_http_buf_append_int(&connect_request, target->port);
-        freya_http_buf_append_text(&connect_request, " HTTP/1.1\r\nHost: ");
-        if (target->host_is_ipv6) {
-            freya_http_buf_append_text(&connect_request, "[");
-        }
-        freya_http_buf_append_text(&connect_request, target->host);
-        if (target->host_is_ipv6) {
-            freya_http_buf_append_text(&connect_request, "]");
-        }
-        freya_http_buf_append_text(&connect_request, ":");
-        freya_http_buf_append_int(&connect_request, target->port);
-        freya_http_buf_append_text(&connect_request, "\r\n");
-        if (auth_value != NULL) {
-            freya_http_buf_append_text(&connect_request, "Proxy-Authorization: ");
-            freya_http_buf_append_text(&connect_request, auth_value);
-            freya_http_buf_append_text(&connect_request, "\r\n");
-        }
-        freya_http_buf_append_text(&connect_request, "\r\n");
-        if (connect_request.failed ||
-            !freya_http_conn_send_all(conn, connect_request.data,
-                                      connect_request.length)) {
-            free(connect_request.data);
-            freya_http_conn_close(conn);
-            *error_out = freya_http_dup_error("proxy CONNECT send failed");
-            return 0;
-        }
-        free(connect_request.data);
-        if (!conn_read_headers(conn, &block, &block_length)) {
-            freya_http_conn_close(conn);
-            *error_out = freya_http_dup_error("proxy CONNECT failed");
-            return 0;
-        }
-        if (block_length >= 12 &&
-            memcmp(block, "HTTP/", 5) == 0) {
-            const char *space = strchr(block, ' ');
-            if (space != NULL && isdigit((unsigned char)space[1]) &&
-                isdigit((unsigned char)space[2]) &&
-                isdigit((unsigned char)space[3])) {
-                status = (space[1] - '0') * 100 +
-                         (space[2] - '0') * 10 + (space[3] - '0');
-            }
-        }
-        if (status == 407) {
-            /* Hand the challenge to the caller for a Digest
-               retry on a fresh connection; the 407 body, if
-               any, is not read. */
+        /* CONNECT, with the NTLM legs on this connection
+           when the caller opted in and the proxy challenges
+           with NTLM. Digest and Basic challenges return to
+           the caller for a retry on a fresh connection, as
+           before. A 2xx answer opens the tunnel: bytes past
+           its headers are origin bytes and stay pending. */
+        FreyaNtlmHandshake handshake;
+        char *owned_auth = NULL;
+        const char *auth = auth_value;
+        int ntlm_stage = 0;
+        memset(&handshake, 0, sizeof handshake);
+        for (;;) {
+            StrBuf connect_request;
             HopResult probe;
-            memset(&probe, 0, sizeof probe);
-            if (block_length >= 4 &&
-                collect_response_headers(
-                    block, block + block_length - 4, &probe)) {
-                *challenge_out = probe.proxy_authenticate;
-                probe.proxy_authenticate = NULL;
+            int closed = 1;
+            int status;
+            char *challenge;
+            memset(&connect_request, 0, sizeof connect_request);
+            freya_http_buf_append_text(&connect_request,
+                                       "CONNECT ");
+            if (target->host_is_ipv6) {
+                freya_http_buf_append_text(&connect_request, "[");
             }
+            freya_http_buf_append_text(&connect_request,
+                                       target->host);
+            if (target->host_is_ipv6) {
+                freya_http_buf_append_text(&connect_request, "]");
+            }
+            freya_http_buf_append_text(&connect_request, ":");
+            freya_http_buf_append_int(&connect_request,
+                                      target->port);
+            freya_http_buf_append_text(
+                &connect_request, " HTTP/1.1\r\nHost: ");
+            if (target->host_is_ipv6) {
+                freya_http_buf_append_text(&connect_request, "[");
+            }
+            freya_http_buf_append_text(&connect_request,
+                                       target->host);
+            if (target->host_is_ipv6) {
+                freya_http_buf_append_text(&connect_request, "]");
+            }
+            freya_http_buf_append_text(&connect_request, ":");
+            freya_http_buf_append_int(&connect_request,
+                                      target->port);
+            freya_http_buf_append_text(&connect_request, "\r\n");
+            if (auth != NULL) {
+                freya_http_buf_append_text(
+                    &connect_request, "Proxy-Authorization: ");
+                freya_http_buf_append_text(&connect_request, auth);
+                freya_http_buf_append_text(&connect_request, "\r\n");
+            }
+            freya_http_buf_append_text(
+                &connect_request,
+                "Proxy-Connection: keep-alive\r\n\r\n");
+            if (connect_request.failed ||
+                !freya_http_conn_send_all(conn,
+                                          connect_request.data,
+                                          connect_request.length)) {
+                free(connect_request.data);
+                free(owned_auth);
+                freya_http_ntlm_handshake_free(&handshake);
+                freya_http_conn_close(conn);
+                *error_out =
+                    freya_http_dup_error("proxy CONNECT send failed");
+                return 0;
+            }
+            free(connect_request.data);
+            read_framed_response(conn, "CONNECT", &probe, &closed);
+            if (probe.result.error != NULL) {
+                *error_out = probe.result.error;
+                probe.result.error = NULL;
+                freya_http_hop_free(&probe);
+                free(owned_auth);
+                freya_http_ntlm_handshake_free(&handshake);
+                freya_http_conn_close(conn);
+                return 0;
+            }
+            status = probe.status;
+            challenge = probe.proxy_authenticate;
+            probe.proxy_authenticate = NULL;
             freya_http_hop_free(&probe);
-            free(block);
+            if (status >= 200 && status < 300) {
+                free(challenge);
+                free(owned_auth);
+                freya_http_ntlm_handshake_free(&handshake);
+                return 1;
+            }
+            if (status != 407) {
+                StrBuf message;
+                free(challenge);
+                free(owned_auth);
+                freya_http_ntlm_handshake_free(&handshake);
+                freya_http_conn_close(conn);
+                memset(&message, 0, sizeof message);
+                freya_http_buf_append_text(
+                    &message,
+                    "proxy CONNECT failed with status ");
+                freya_http_buf_append_int(&message, status);
+                *error_out = message.failed
+                                 ? freya_http_dup_error(
+                                       "out of memory")
+                                 : message.data;
+                return 0;
+            }
+            if (proxy->allow_ntlm && proxy->username != NULL &&
+                challenge_is_scheme(challenge, "NTLM")) {
+                const char *ntlm_error = NULL;
+                char *next_auth = NULL;
+                if (closed) {
+                    free(challenge);
+                    free(owned_auth);
+                    freya_http_ntlm_handshake_free(&handshake);
+                    freya_http_conn_close(conn);
+                    *error_out = freya_http_dup_error(
+                        "proxy closed the connection during "
+                        "NTLM authentication");
+                    return 0;
+                }
+                if (ntlm_stage == 0) {
+                    next_auth = freya_http_ntlm_type1_value(
+                        &handshake, &ntlm_error);
+                    ntlm_stage = 1;
+                } else if (ntlm_stage == 1 &&
+                           challenge[4] != '\0') {
+                    next_auth = freya_http_ntlm_type3_value(
+                        proxy, &handshake, challenge, &ntlm_error);
+                    ntlm_stage = 2;
+                }
+                free(challenge);
+                if (next_auth == NULL) {
+                    free(owned_auth);
+                    freya_http_ntlm_handshake_free(&handshake);
+                    freya_http_conn_close(conn);
+                    *error_out = freya_http_dup_error(
+                        ntlm_error != NULL
+                            ? ntlm_error
+                            : "proxy authentication required "
+                              "(407)");
+                    return 0;
+                }
+                free(owned_auth);
+                owned_auth = next_auth;
+                auth = owned_auth;
+                continue;
+            }
+            *challenge_out = challenge;
+            free(owned_auth);
+            freya_http_ntlm_handshake_free(&handshake);
             freya_http_conn_close(conn);
             return -1;
         }
-        free(block);
-        if (status < 200 || status >= 300) {
-            StrBuf message;
-            freya_http_conn_close(conn);
-            memset(&message, 0, sizeof message);
-            if (status != 0) {
-                freya_http_buf_append_text(&message,
-                                "proxy CONNECT failed with "
-                                "status ");
-                freya_http_buf_append_int(&message, status);
-            } else {
-                freya_http_buf_append_text(&message,
-                                "proxy CONNECT response is not "
-                                "HTTP");
-            }
-            *error_out = message.failed
-                             ? freya_http_dup_error("out of memory")
-                             : message.data;
-            return 0;
-        }
-        return 1;
     }
 }
 
@@ -815,7 +909,7 @@ static char *build_request(const FreyaHttpRequest *request,
                            const HeaderList *headers,
                            const char *body, size_t body_length,
                            const ProxyChoice *proxy,
-                           const char *auth_value,
+                           const char *auth_value, int keep_alive,
                            size_t *length_out) {
     StrBuf buf;
     size_t i;
@@ -875,7 +969,9 @@ static char *build_request(const FreyaHttpRequest *request,
         freya_http_buf_append_int(&buf, (long long)body_length);
         freya_http_buf_append_text(&buf, "\r\n");
     }
-    freya_http_buf_append_text(&buf, "Connection: close\r\n\r\n");
+    freya_http_buf_append_text(
+        &buf, keep_alive ? "Connection: keep-alive\r\n\r\n"
+                         : "Connection: close\r\n\r\n");
     if (body_length > 0) {
         freya_http_buf_append(&buf, body, body_length);
     }
@@ -946,13 +1042,443 @@ static void fetch_over(Conn *conn, FreyaHttpTls *origin_tls,
     freya_http_parse_response(response, length, method, hop);
 }
 
+/* ---------------------------------------------------------------- */
+/* Framed proxy responses (NTLM handshake legs)                     */
+
+/* NTLM is connection-oriented: the Type 1 and Type 3 legs
+   must travel on the connection that received the 407, so
+   those responses are read by framing (Content-Length or
+   chunked) instead of to end of stream, and any bytes past
+   the frame stay pending for the next response. A response
+   with neither framing nor a close is bodyless by HTTP
+   rules; a close-framed response ends the connection, and
+   the caller reports that when a handshake leg still
+   needed it. */
+
+static int challenge_is_scheme(const char *challenge,
+                               const char *scheme) {
+    size_t length = strlen(scheme);
+    return challenge != NULL &&
+           freya_http_range_equal_ci(challenge, length, scheme) &&
+           (challenge[length] == '\0' ||
+            challenge[length] == ' ' ||
+            challenge[length] == '\t');
+}
+
+/* Parses a chunked body frame in data[0..length). Returns
+   1 and the consumed length when the terminal chunk and
+   its trailers are complete, 0 when more bytes could
+   complete it, and -1 when it is malformed. */
+static int chunked_frame_length(const char *data, size_t length,
+                                size_t *consumed_out) {
+    size_t at = 0;
+    for (;;) {
+        size_t chunk_size = 0;
+        int saw_digit = 0;
+        while (at < length) {
+            char c = data[at];
+            int digit;
+            if (c >= '0' && c <= '9') {
+                digit = c - '0';
+            } else if (c >= 'a' && c <= 'f') {
+                digit = c - 'a' + 10;
+            } else if (c >= 'A' && c <= 'F') {
+                digit = c - 'A' + 10;
+            } else {
+                break;
+            }
+            chunk_size = chunk_size * 16 + (size_t)digit;
+            if (chunk_size > FREYA_HTTP_RESPONSE_LIMIT) {
+                return -1;
+            }
+            saw_digit = 1;
+            at++;
+        }
+        if (at >= length) {
+            return 0;
+        }
+        if (!saw_digit) {
+            return -1;
+        }
+        while (at < length && data[at] != '\n') {
+            at++;
+        }
+        if (at >= length) {
+            return 0;
+        }
+        at++;
+        if (chunk_size == 0) {
+            /* Trailer lines until an empty line. */
+            for (;;) {
+                size_t line_start = at;
+                while (at < length && data[at] != '\n') {
+                    at++;
+                }
+                if (at >= length) {
+                    return 0;
+                }
+                at++;
+                if (at - line_start <= 2) {
+                    *consumed_out = at;
+                    return 1;
+                }
+            }
+        }
+        if (length - at < chunk_size) {
+            return 0;
+        }
+        at += chunk_size;
+        if (at + 1 < length && data[at] == '\r' &&
+            data[at + 1] == '\n') {
+            at += 2;
+        } else if (at < length && data[at] == '\n') {
+            at++;
+        } else if (at >= length) {
+            return 0;
+        } else {
+            return -1;
+        }
+    }
+}
+
+static void conn_set_pending(Conn *conn, const char *data,
+                             size_t length) {
+    free(conn->pending);
+    conn->pending = NULL;
+    conn->pending_length = 0;
+    conn->pending_at = 0;
+    if (length > 0) {
+        conn->pending = freya_http_copy_range(data, length);
+        if (conn->pending != NULL) {
+            conn->pending_length = length;
+        }
+    }
+}
+
+/* Reads one framed response from conn into hop. The
+   request has already been sent. *closed_out reports that
+   the connection cannot carry another request. */
+static void read_framed_response(Conn *conn, const char *method,
+                                 HopResult *hop, int *closed_out) {
+    memset(hop, 0, sizeof *hop);
+    *closed_out = 1;
+    for (;;) {
+        char *block = NULL;
+        size_t block_length = 0;
+        int status = 0;
+        const char *value;
+        size_t value_length;
+        char *body = NULL;
+        size_t body_length = 0;
+        size_t body_capacity = 0;
+        int close_framed = 0;
+        int chunked = 0;
+        long long content_length = -1;
+        if (!conn_read_headers(conn, &block, &block_length)) {
+            hop->result.error = freya_http_dup_error(
+                conn->timed_out != 0
+                    ? freya_http_timeout_message(conn->timed_out)
+                    : "http read failed");
+            return;
+        }
+        if (block_length >= 12 && memcmp(block, "HTTP/", 5) == 0) {
+            const char *space = strchr(block, ' ');
+            if (space != NULL && isdigit((unsigned char)space[1]) &&
+                isdigit((unsigned char)space[2]) &&
+                isdigit((unsigned char)space[3])) {
+                status = (space[1] - '0') * 100 +
+                         (space[2] - '0') * 10 + (space[3] - '0');
+            }
+        }
+        if (status == 0) {
+            free(block);
+            hop->result.error =
+                freya_http_dup_error("response is not HTTP");
+            return;
+        }
+        if (status >= 100 && status < 200 && status != 101) {
+            free(block);
+            continue;
+        }
+        if (find_header(block, block + block_length - 4,
+                        "transfer-encoding", &value,
+                        &value_length) &&
+            value_contains_token(value, value_length, "chunked")) {
+            chunked = 1;
+        } else if (find_header(block, block + block_length - 4,
+                               "content-length", &value,
+                               &value_length)) {
+            size_t i;
+            content_length = 0;
+            for (i = 0; i < value_length; i++) {
+                if (!isdigit((unsigned char)value[i])) {
+                    content_length = -2;
+                    break;
+                }
+                content_length =
+                    content_length * 10 + (value[i] - '0');
+                if (content_length >
+                    (long long)FREYA_HTTP_RESPONSE_LIMIT) {
+                    content_length = -2;
+                    break;
+                }
+            }
+            if (value_length == 0) {
+                content_length = -2;
+            }
+        }
+        if (find_header(block, block + block_length - 4,
+                        "connection", &value, &value_length) &&
+            value_contains_token(value, value_length, "close")) {
+            close_framed = 1;
+        }
+        if (memcmp(block, "HTTP/1.0", 8) == 0 &&
+            !(find_header(block, block + block_length - 4,
+                          "connection", &value, &value_length) &&
+              value_contains_token(value, value_length,
+                                   "keep-alive"))) {
+            close_framed = 1;
+        }
+        if (freya_http_text_equal_ci(method, "HEAD") ||
+            status == 204 || status == 304 ||
+            (freya_http_text_equal_ci(method, "CONNECT") &&
+             status >= 200 && status < 300)) {
+            /* A successful CONNECT has no body: the tunnel
+               stream follows the headers, whatever a
+               Content-Length header claims. */
+            chunked = 0;
+            content_length = 0;
+        }
+        if (content_length == -2) {
+            free(block);
+            hop->result.error = freya_http_dup_error(
+                "response Content-Length is invalid");
+            return;
+        }
+        /* Read the body frame. Bytes past the frame are the
+           next response and stay pending. */
+        for (;;) {
+            int complete = 0;
+            int got;
+            if (chunked) {
+                size_t consumed = 0;
+                int frame = chunked_frame_length(
+                    body == NULL ? "" : body, body_length,
+                    &consumed);
+                if (frame < 0) {
+                    free(block);
+                    free(body);
+                    hop->result.error = freya_http_dup_error(
+                        "response chunked body is malformed");
+                    return;
+                }
+                if (frame == 1) {
+                    if (body_length > consumed) {
+                        conn_set_pending(conn, body + consumed,
+                                         body_length - consumed);
+                    }
+                    body_length = consumed;
+                    complete = 1;
+                }
+            } else if (content_length >= 0) {
+                if (body_length >= (size_t)content_length) {
+                    if (body_length > (size_t)content_length) {
+                        conn_set_pending(
+                            conn, body + content_length,
+                            body_length -
+                                (size_t)content_length);
+                    }
+                    body_length = (size_t)content_length;
+                    complete = 1;
+                }
+            } else if (!close_framed) {
+                complete = 1;
+            }
+            if (complete) {
+                break;
+            }
+            if (!freya_http_response_reserve(&body, &body_capacity,
+                                             body_length, 8192)) {
+                free(block);
+                free(body);
+                hop->result.error =
+                    freya_http_dup_error("response is too large");
+                return;
+            }
+            got = freya_http_conn_recv(conn, body + body_length,
+                                       8192);
+            if (got < 0) {
+                free(block);
+                free(body);
+                hop->result.error = freya_http_dup_error(
+                    conn->timed_out != 0
+                        ? freya_http_timeout_message(
+                              conn->timed_out)
+                        : "http read failed");
+                return;
+            }
+            if (got == 0) {
+                if (chunked ||
+                    (content_length >= 0 &&
+                     body_length < (size_t)content_length)) {
+                    free(block);
+                    free(body);
+                    hop->result.error = freya_http_dup_error(
+                        "response body is truncated");
+                    return;
+                }
+                close_framed = 1;
+                break;
+            }
+            body_length += (size_t)got;
+        }
+        *closed_out = close_framed;
+        {
+            char *raw = (char *)malloc(block_length + body_length +
+                                       1);
+            if (raw == NULL) {
+                free(block);
+                free(body);
+                hop->result.error =
+                    freya_http_dup_error("out of memory");
+                return;
+            }
+            memcpy(raw, block, block_length);
+            if (body_length > 0) {
+                memcpy(raw + block_length, body, body_length);
+            }
+            raw[block_length + body_length] = '\0';
+            free(block);
+            free(body);
+            freya_http_parse_response(raw,
+                                      block_length + body_length,
+                                      method, hop);
+            return;
+        }
+    }
+}
+
+static void fetch_framed(Conn *conn,
+                         const FreyaHttpRequest *request,
+                         const FreyaUrl *url, const char *method,
+                         const HeaderList *headers,
+                         const char *body, size_t body_length,
+                         const ProxyChoice *proxy,
+                         const char *auth_value, int keep_alive,
+                         HopResult *hop, int *closed_out) {
+    size_t request_length = 0;
+    char *request_text = build_request(
+        request, method, url, headers, body, body_length, proxy,
+        auth_value, keep_alive, &request_length);
+    memset(hop, 0, sizeof *hop);
+    *closed_out = 1;
+    if (request_text == NULL) {
+        hop->result.error = freya_http_dup_error("out of memory");
+        return;
+    }
+    if (!freya_http_conn_send_all(conn, request_text,
+                                  request_length)) {
+        free(request_text);
+        hop->result.error = freya_http_dup_error(
+            conn->timed_out != 0
+                ? freya_http_timeout_message(conn->timed_out)
+                : "http send failed");
+        return;
+    }
+    free(request_text);
+    read_framed_response(conn, method, hop, closed_out);
+}
+
+/* Runs the NTLM Type 1 and Type 3 legs on the connection
+   that answered 407 with a bare NTLM challenge, replacing
+   hop with the final response. */
+static void plain_proxy_ntlm(Conn *conn,
+                             const FreyaHttpRequest *request,
+                             const FreyaUrl *url,
+                             const char *method,
+                             const HeaderList *headers,
+                             const char *body, size_t body_length,
+                             const ProxyChoice *proxy, int closed,
+                             HopResult *hop) {
+    FreyaNtlmHandshake handshake;
+    const char *error = NULL;
+    char *auth_value;
+    int leg_closed = 1;
+    memset(&handshake, 0, sizeof handshake);
+    if (closed) {
+        freya_http_hop_free(hop);
+        memset(hop, 0, sizeof *hop);
+        hop->result.error = freya_http_dup_error(
+            "proxy closed the connection during NTLM "
+            "authentication");
+        return;
+    }
+    freya_http_hop_free(hop);
+    memset(hop, 0, sizeof *hop);
+    auth_value = freya_http_ntlm_type1_value(&handshake, &error);
+    if (auth_value == NULL) {
+        hop->result.error = freya_http_dup_error(error);
+        return;
+    }
+    fetch_framed(conn, request, url, method, headers, body,
+                 body_length, proxy, auth_value, 1, hop,
+                 &leg_closed);
+    free(auth_value);
+    if (hop->result.error != NULL || hop->status != 407) {
+        freya_http_ntlm_handshake_free(&handshake);
+        return;
+    }
+    if (!challenge_is_scheme(hop->proxy_authenticate, "NTLM") ||
+        hop->proxy_authenticate[4] == '\0') {
+        freya_http_ntlm_handshake_free(&handshake);
+        freya_http_hop_free(hop);
+        memset(hop, 0, sizeof *hop);
+        hop->result.error = freya_http_dup_error(
+            "proxy authentication required (407)");
+        return;
+    }
+    if (leg_closed) {
+        freya_http_ntlm_handshake_free(&handshake);
+        freya_http_hop_free(hop);
+        memset(hop, 0, sizeof *hop);
+        hop->result.error = freya_http_dup_error(
+            "proxy closed the connection during NTLM "
+            "authentication");
+        return;
+    }
+    auth_value = freya_http_ntlm_type3_value(
+        proxy, &handshake, hop->proxy_authenticate, &error);
+    freya_http_ntlm_handshake_free(&handshake);
+    freya_http_hop_free(hop);
+    memset(hop, 0, sizeof *hop);
+    if (auth_value == NULL) {
+        hop->result.error = freya_http_dup_error(error);
+        return;
+    }
+    fetch_framed(conn, request, url, method, headers, body,
+                 body_length, proxy, auth_value, 0, hop,
+                 &leg_closed);
+    free(auth_value);
+    if (hop->result.error == NULL && hop->status == 407) {
+        freya_http_hop_free(hop);
+        memset(hop, 0, sizeof *hop);
+        hop->result.error = freya_http_dup_error(
+            "proxy authentication required (407)");
+    }
+}
+
 /* One hop, with proxy authentication negotiation. The first
    attempt carries Basic credentials when the caller gave
-   them. A 407 answer carrying a Digest challenge is
-   answered once with a Digest response on a fresh
-   connection (the proxy did not forward the request, so
-   resending the body is safe), and once more when the
-   proxy reports the nonce stale. A 407 that cannot be
+   them, unless the caller opted into NTLM: then no
+   credential is sent preemptively and the proxy challenge
+   decides, Digest first, then NTLM, then Basic. A 407
+   answer carrying a Digest challenge is answered once with
+   a Digest response on a fresh connection (the proxy did
+   not forward the request, so resending the body is safe),
+   and once more when the proxy reports the nonce stale.
+   NTLM legs run on the connection that was challenged,
+   inside open_connection for CONNECT and in
+   plain_proxy_ntlm for a plain proxy. A 407 that cannot be
    answered is an error, never a body. SOCKS5 authentication
    happens inside its handshake and never reaches here. */
 static void fetch_once(const FreyaHttpRequest *request,
@@ -964,6 +1490,7 @@ static void fetch_once(const FreyaHttpRequest *request,
     const char *error = NULL;
     char *auth_value = NULL;
     int digest_attempts = 0;
+    int basic_attempted = 0;
     memset(hop, 0, sizeof *hop);
     if (request->client_cert_pem != NULL &&
         request->client_cert_pem[0] != '\0' && !url->is_https) {
@@ -990,7 +1517,8 @@ static void fetch_once(const FreyaHttpRequest *request,
             "http proxy");
         return;
     }
-    if (proxy.basic_value != NULL) {
+    if (proxy.basic_value != NULL && !proxy.allow_ntlm) {
+        basic_attempted = 1;
         auth_value = freya_http_dup_text(proxy.basic_value);
         if (auth_value == NULL) {
             freya_http_proxy_choice_free(&proxy);
@@ -1063,10 +1591,25 @@ static void fetch_once(const FreyaHttpRequest *request,
                     freya_http2_fetch(&conn, origin_tls, request,
                                       url, method, headers, body,
                                       body_length, hop);
+                } else if (plain_proxy && proxy.allow_ntlm &&
+                           proxy.username != NULL) {
+                    int closed = 1;
+                    fetch_framed(&conn, request, url, method,
+                                 headers, body, body_length,
+                                 &proxy, auth_value, 1, hop,
+                                 &closed);
+                    if (hop->result.error == NULL &&
+                        hop->status == 407 &&
+                        challenge_is_scheme(
+                            hop->proxy_authenticate, "NTLM")) {
+                        plain_proxy_ntlm(
+                            &conn, request, url, method, headers,
+                            body, body_length, &proxy, closed, hop);
+                    }
                 } else {
                     request_text = build_request(
                         request, method, url, headers, body,
-                        body_length, &proxy, auth_value,
+                        body_length, &proxy, auth_value, 0,
                         &request_length);
                     if (request_text == NULL) {
                         hop->result.error =
@@ -1092,6 +1635,22 @@ static void fetch_once(const FreyaHttpRequest *request,
         }
         /* A 407 to answer: CONNECT (opened < 0) or a
            plain-proxy response. */
+        if (challenge_is_scheme(challenge, "Basic") &&
+            proxy.username != NULL && !basic_attempted &&
+            proxy.basic_value != NULL) {
+            /* Only reachable under the NTLM opt-in, where
+               Basic was withheld until challenged. */
+            basic_attempted = 1;
+            free(challenge);
+            free(auth_value);
+            auth_value = freya_http_dup_text(proxy.basic_value);
+            if (auth_value == NULL) {
+                hop->result.error =
+                    freya_http_dup_error("out of memory");
+                break;
+            }
+            continue;
+        }
         {
             int stale = 0;
             const char *digest_error = NULL;
@@ -1247,6 +1806,14 @@ static int validate_request(const FreyaHttpRequest *request,
             return 0;
         }
     }
+    if (request->allow_ntlm_proxy_auth &&
+        (request->proxy_username == NULL ||
+         request->proxy_username[0] == '\0')) {
+        *error_out = "allow_ntlm_proxy_auth requires "
+                     "proxy_username and proxy_password";
+        freya_http_headers_free(headers);
+        return 0;
+    }
     if (request->proxy_url != NULL &&
         request->proxy_url[0] != '\0') {
         FreyaUrl proxy;
@@ -1257,6 +1824,14 @@ static int validate_request(const FreyaHttpRequest *request,
             return 0;
         }
         freya_http_url_free(&proxy);
+        if (request->allow_ntlm_proxy_auth &&
+            (kind == FREYA_PROXY_SOCKS5 ||
+             kind == FREYA_PROXY_SOCKS5H)) {
+            *error_out = "allow_ntlm_proxy_auth requires an "
+                         "http:// or https:// proxy";
+            freya_http_headers_free(headers);
+            return 0;
+        }
         if ((kind == FREYA_PROXY_SOCKS5 ||
              kind == FREYA_PROXY_SOCKS5H) &&
             ((request->proxy_username != NULL &&
@@ -1690,8 +2265,8 @@ void freya_http_request_free(FreyaHttpRequest *request) {
      14 http_version ("auto", "1.1", or "2"),
      15 accept_encoding, 16 client_cert_pem,
      17 client_key_pem, 18 use_cookie_jar,
-     19 cookie_jar (string[]). */
-#define FREYA_HTTP_REQUEST_ARGC 20
+     19 cookie_jar (string[]), 20 allow_ntlm_proxy_auth. */
+#define FREYA_HTTP_REQUEST_ARGC 21
 
 static int copy_string_array(FreyaValue value, char ***out,
                              size_t *count_out,
@@ -1764,6 +2339,7 @@ int freya_http_request_from_values(FreyaValue *args, size_t argc,
                            &out->cookie_jar_count, error_out)) {
         goto fail;
     }
+    out->allow_ntlm_proxy_auth = args[20].bool_value;
     if (out->method == NULL || out->url == NULL ||
         out->body == NULL || out->ca_pem == NULL ||
         out->proxy_url == NULL || out->proxy_username == NULL ||
