@@ -71,5 +71,6 @@
 - [Intermediate representation](advanced/ir.md)
 - [Bytecode reference](advanced/bytecode.md)
 - [Baseline JIT](advanced/jit.md)
-- [C++ code generation](advanced/cpp-codegen.md)
 - [Benchmarks](advanced/benchmarks.md)
+- [C++ code generation](advanced/cpp-codegen.md)
+- [Machine description and SIMD kernels](advanced/machine.md)

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Declarative machine descriptions per target (registers,
+  calling convention, SIMD width and features, instruction
+  selection patterns) now drive kernel dispatch, the JIT
+  target check, and C++ code generation pattern recognition:
+  array `contains` over `int`/`float` and iterator `sum`
+  over an `int` array lower to SIMD kernels (AVX2 with
+  runtime dispatch, SSE2/NEON baselines with assembly and
+  MASM twins, portable fallback) with scalar-identical
+  semantics.
+
 - The bytecode compiler and the C++ code generator now consume
   one typed intermediate representation lowered from the
   checked, monomorphized program, verified on every lowering.

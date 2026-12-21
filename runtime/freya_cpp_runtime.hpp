@@ -19,6 +19,7 @@
 #include "cpp/freya_cpp_core.hpp"
 #include "cpp/freya_cpp_cycle.hpp"
 #include "cpp/freya_cpp_collections.hpp"
+#include "cpp/freya_cpp_simd.hpp"
 #include "cpp/freya_cpp_function.hpp"
 #include "cpp/freya_cpp_iter_json.hpp"
 #include "cpp/freya_cpp_std_ffi.hpp"

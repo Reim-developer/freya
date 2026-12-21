@@ -208,4 +208,4 @@ the same message. Program arguments are available through
 
 ---
 
-Previous: [Benchmarks](benchmarks.md)
+Previous: [Benchmarks](benchmarks.md) | Next: [Machine description and SIMD kernels](machine.md)
