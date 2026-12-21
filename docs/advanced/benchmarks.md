@@ -36,7 +36,11 @@ python3 benchmarks/run.py
 Options: `--freya PATH` selects the binary, `--runs N` sets the
 number of timed runs, `--warmup N` sets discarded warmup runs,
 `--only NAME ...` runs a subset, and `--json` emits JSON for
-tooling.
+tooling. `--cpp` additionally builds each benchmark through the
+[C++ code generation](cpp-codegen.md) target at `-O2` and times
+the native binary interleaved with the VM runs in the same
+session; the native timing excludes the Freya front-end, which
+is the point of that target.
 
 ## Methodology
 
