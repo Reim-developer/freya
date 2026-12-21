@@ -213,10 +213,11 @@ jobs:
           release: "14.2"
           usesh: true
           prepare: |
-            pkg install -y bazelisk
+            pkg install -y bazel9
           run: |
             set -eu
-            bazelisk build //:freya //:test_lexer //:test_parser //:test_vm //:test_stdlib //:test_regressions
+            bazel --version
+            bazel build //:freya //:test_lexer //:test_parser //:test_vm //:test_stdlib //:test_regressions
             FREYA_STD="$PWD/std"
             export FREYA_STD
             bazel-bin/freya --version
