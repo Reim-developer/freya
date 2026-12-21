@@ -109,7 +109,20 @@ void test_regression_069_cpp_codegen_self_contained_support(
     /* Compile and run linking only the sibling archive the
        API wrote beside the generated file, plus platform
        libraries - the documented command, with no Freya
-       distribution path anywhere in it. */
+       distribution path anywhere in it. The tier-2 cross
+       builds (armv7, riscv64, musl) run this binary under
+       emulation with a host C++ compiler for a different
+       architecture or C library than the bundle, so the
+       archive cannot link there by construction; the
+       archive assertions above still run, and the
+       differential suite compiles and runs every net case
+       with the sibling archive on each native platform. */
+#if (defined(__linux__) && !defined(__GLIBC__)) || \
+    defined(__arm__) || defined(__riscv)
+    (void)status;
+    (void)out;
+    (void)err;
+#else
     status = cpp_regression_build_run_support("069", net.source,
                                               &out, &err);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, status, out);
@@ -124,5 +137,6 @@ void test_regression_069_cpp_codegen_self_contained_support(
     TEST_ASSERT_EQUAL_STRING("", err);
     free(out);
     free(err);
+#endif
     free(net.source);
 }

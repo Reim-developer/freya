@@ -21,7 +21,14 @@ def _uninstrumented_impl(settings, attr):
         # dependencies otherwise mix static and dynamic CRT
         # objects, and no generated program can link that.
         # Static matches the documented MSVC route (/MT).
-        "//command_line_option:features": ["static_link_msvcrt"],
+        # PIC objects link into the PIE executables system
+        # compilers produce by default, including on musl
+        # toolchains whose default is non-PIC; the feature
+        # is a no-op where the toolchain does not define it.
+        "//command_line_option:features": [
+            "static_link_msvcrt",
+            "pic",
+        ],
     }
 
 _uninstrumented = transition(

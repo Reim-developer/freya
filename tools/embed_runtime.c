@@ -196,13 +196,16 @@ static LineList template_lines(const char *path) {
 
 /* Writes one archive byte as a C string-literal fragment.
    Printable ASCII stays literal except the quote, the
-   backslash, and "?", whose trigraph sequences some
-   compilers still diagnose; every other byte is a
-   three-digit octal escape, so a following digit can never
-   merge into the escape. */
+   backslash, "?", whose trigraph sequences some compilers
+   still diagnose, and digits: a literal digit after an
+   octal escape is MSVC warning C4125, fatal under /WX, so
+   digits are escaped too and no literal digit ever follows
+   an escape. Every other byte is a three-digit octal
+   escape. */
 static void write_binary_byte(FILE *out, unsigned char byte) {
     if (byte >= 32 && byte < 127 && byte != '"' &&
-        byte != '\\' && byte != '?') {
+        byte != '\\' && byte != '?' &&
+        !(byte >= '0' && byte <= '9')) {
         fputc(byte, out);
     } else {
         fprintf(out, "\\%03o", (unsigned int)byte);
