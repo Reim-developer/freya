@@ -496,6 +496,12 @@ static int resolve_bounded(const char *host, const char *service,
     InitializeConditionVariable(&job->ready);
 #else
     pthread_mutex_init(&job->lock, NULL);
+#if defined(__APPLE__)
+    /* macOS has no pthread_condattr_setclock: the condition
+       variable waits on CLOCK_REALTIME there, and the wait
+       below converts the remaining budget onto that clock. */
+    pthread_cond_init(&job->ready, NULL);
+#else
     {
         pthread_condattr_t attr;
         pthread_condattr_init(&attr);
@@ -503,6 +509,7 @@ static int resolve_bounded(const char *host, const char *service,
         pthread_cond_init(&job->ready, &attr);
         pthread_condattr_destroy(&attr);
     }
+#endif
 #endif
     if (job->host == NULL ||
         (service != NULL && job->service == NULL)) {
@@ -555,9 +562,19 @@ static int resolve_bounded(const char *host, const char *service,
 #else
         {
             struct timespec until;
+#if defined(__APPLE__)
+            clock_gettime(CLOCK_REALTIME, &until);
+            until.tv_sec += (time_t)(wait_ms / 1000);
+            until.tv_nsec += (long)(wait_ms % 1000) * 1000000L;
+            if (until.tv_nsec >= 1000000000L) {
+                until.tv_sec += 1;
+                until.tv_nsec -= 1000000000L;
+            }
+#else
             until.tv_sec = (time_t)(deadline_ms / 1000);
             until.tv_nsec =
                 (long)(deadline_ms % 1000) * 1000000L;
+#endif
             if (pthread_cond_timedwait(&job->ready, &job->lock,
                                        &until) != 0) {
                 break;
