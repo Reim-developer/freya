@@ -620,9 +620,9 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         if (aux.kind == FREYA_TYPE_ARRAY) {
             /* First poll starts the worker. Aux is [url, ca]
                for the legacy GET forms (an empty ca string
-               means system roots), the twenty http_request
-               arguments, or those twenty plus a trailing
-               full-result flag. */
+               means system roots), the twenty-one
+               http_request arguments, or those twenty-one
+               plus a trailing full-result flag. */
             FreyaThread thread;
             const char *error = NULL;
             state = (HttpsState *)freya_xrealloc(NULL, sizeof *state);
@@ -676,8 +676,8 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                 }
             } else if (!freya_http_request_from_values(
                            aux.array->items,
-                           aux.array->length == 21
-                               ? 20
+                           aux.array->length == 22
+                               ? 21
                                : aux.array->length,
                            &state->request, &error)) {
                 FreyaValue message =
@@ -692,7 +692,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
                 freya_value_release(aux);
                 return 1;
             }
-            state->full = aux.array->length == 21;
+            state->full = aux.array->length == 22;
             future.array->items[FUT_AUX] = freya_value_ptr(state);
             freya_value_release(aux);
             if (!freya_thread_start(&thread, https_get_main, state)) {

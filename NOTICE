@@ -3,3 +3,8 @@ Copyright 2026 Scheherazade
 
 This product includes software developed by Scheherazade.
 https://github.com/Reim-developer/freya
+
+This product includes BoringSSL, developed by the BoringSSL
+project, for the MD4 primitive used by NTLMv2 proxy
+authentication.
+https://boringssl.googlesource.com/boringssl/

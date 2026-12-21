@@ -216,10 +216,11 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
    explicit policy (method, URL, headers, body, redirect and
    downgrade policy, CA bundle, proxy and credentials, env
    opt-in, timeouts, HTTP version, content encoding, client
-   certificate, cookie jar) as positional arguments; the
+   certificate, cookie jar, NTLM opt-in) as positional
+   arguments; the
    typed surface in std/https.typed.frey gives them names
    and defaults. */
-#define FREYA_STD_MAX_PARAMS 20
+#define FREYA_STD_MAX_PARAMS 21
 
 typedef struct {
     const char *name;
@@ -335,41 +336,41 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_STRING, 0, 0}, 0, "https", "https.get_async"},
     {"async_https_get_ca", FREYA_STD_ASYNC_HTTPS_GET_CA, 2,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "https", "https.get_ca_async"},
-    {"http_request", FREYA_STD_HTTP_REQUEST, 20,
+    {"http_request", FREYA_STD_HTTP_REQUEST, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
       FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
       FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY},
+      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
      0, "https", "https.request"},
-    {"async_http_request", FREYA_STD_ASYNC_HTTP_REQUEST, 20,
+    {"async_http_request", FREYA_STD_ASYNC_HTTP_REQUEST, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
       FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
       FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY},
+      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
      0, "https", "https.request_async"},
-    {"http_request_full", FREYA_STD_HTTP_REQUEST_FULL, 20,
+    {"http_request_full", FREYA_STD_HTTP_REQUEST_FULL, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
       FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
       FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY},
+      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
      0, "https", "https.request_full"},
-    {"async_http_request_full", FREYA_STD_ASYNC_HTTP_REQUEST_FULL, 20,
+    {"async_http_request_full", FREYA_STD_ASYNC_HTTP_REQUEST_FULL, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
       FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
       FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY},
+      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
      0, "https", "https.request_full_async"},
 };
 

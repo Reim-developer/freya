@@ -7,8 +7,10 @@ archive, platforms for platform constraints, and
 hermetic_cc_toolchain (zig cc) for the cross-compiled tier-2 CI
 targets, yyjson for the native JSON parser/stringifier behind
 std/json, mbedtls for TLS behind std/https and the
-SHA-256/HMAC/random_bytes primitives behind std/crypto, nghttp2 for HTTP/2 framing and HPACK, and zlib
-and brotli for HTTP content-encoding. TLS, cryptography,
+SHA-256/HMAC/random_bytes primitives behind std/crypto,
+boringssl for the MD4 primitive NTLMv2 proxy authentication
+requires (mbedTLS 3 removed MD4), nghttp2 for HTTP/2 framing
+and HPACK, and zlib and brotli for HTTP content-encoding. TLS, cryptography,
 HTTP/2, and compression are never hand-rolled. The zig toolchains are not registered here, so ordinary
 builds always use the host compiler (GCC, Clang, or MSVC); cross
 builds opt in explicitly with --extra_toolchains and --platforms,
@@ -23,6 +25,7 @@ module(
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "yyjson", version = "0.10.0")
 bazel_dep(name = "mbedtls", version = "3.6.7")
+bazel_dep(name = "boringssl", version = "0.20261208.0")
 bazel_dep(name = "nghttp2", version = "1.65.0.bcr.1")
 bazel_dep(name = "zlib", version = "1.3.1.bcr.5")
 bazel_dep(name = "brotli", version = "1.2.1")

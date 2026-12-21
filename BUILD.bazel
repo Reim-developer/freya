@@ -443,6 +443,7 @@ cc_library(
     }),
     deps = [
         ":freya_bytecode",
+        "@boringssl//:crypto",
         "@brotli//:brotlidec",
         "@brotli//:brotlienc",
         "@mbedtls",
@@ -754,6 +755,7 @@ UNITY_TESTS = [
         linkstatic = True,
         deps = FREYA_LIBRARIES + ["@unity"] + (
             [
+                "@boringssl//:crypto",
                 "@brotli//:brotlidec",
                 "@brotli//:brotlienc",
                 "@mbedtls",
@@ -777,7 +779,7 @@ cc_test(
     defines = DEFINES,
     linkopts = STACK_LINKOPTS,
     linkstatic = True,
-    deps = FREYA_LIBRARIES + ["@unity"],
+    deps = FREYA_LIBRARIES + ["@unity", "@boringssl//:crypto", "@mbedtls"],
 )
 
 # Forced-JIT differential over the example corpus.

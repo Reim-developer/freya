@@ -54,6 +54,7 @@ void test_regression_046_parser_member_recovery_progress(void);
 void test_regression_047_hidden_std_primitives(void);
 void test_regression_048_map_remove_rehash(void);
 void test_regression_049_utf8_bom(void);
+void test_regression_052_ntlm_proxy_auth(void);
 void test_regression_050_jit_fused_error_depth(void);
 void test_regression_051_dns_resolution_timeout(void);
 
@@ -110,6 +111,7 @@ int main(void) {
     RUN_TEST(test_regression_047_hidden_std_primitives);
     RUN_TEST(test_regression_048_map_remove_rehash);
     RUN_TEST(test_regression_049_utf8_bom);
+    RUN_TEST(test_regression_052_ntlm_proxy_auth);
     RUN_TEST(test_regression_050_jit_fused_error_depth);
     RUN_TEST(test_regression_051_dns_resolution_timeout);
     return UNITY_END();

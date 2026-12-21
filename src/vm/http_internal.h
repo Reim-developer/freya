@@ -3,6 +3,8 @@
 
 #include "vm/net.h"
 
+#include <stdint.h>
+
 /* Shared internals of the HTTP/HTTPS client, split by
  * responsibility:
  *
@@ -11,7 +13,7 @@
  *   vm_http_proxy.c  proxy selection (explicit proxy_url,
  *                    environment opt-in, NO_PROXY matching)
  *                    and proxy authentication: Basic, Digest,
- *                    and the SOCKS5 handshake.
+ *                    NTLMv2, and the SOCKS5 handshake.
  *   vm_http_tls.c    TLS over mbedTLS with mandatory
  *                    certificate verification.
  *   vm_http.c        response parsing, connection opening
@@ -148,6 +150,7 @@ typedef struct {
     char *username;
     char *password;
     char *basic_value;
+    int allow_ntlm;
 } ProxyChoice;
 
 void freya_http_proxy_choice_free(ProxyChoice *choice);
@@ -178,6 +181,44 @@ char *freya_http_digest_auth_value(const ProxyChoice *choice,
 /* Chooses the proxy for one hop. An explicit proxy_url wins
    over the environment and is never bypassed by NO_PROXY;
    the environment is read only under use_env_proxy. */
+/* NTLMv2 proxy authentication state: the Type 1 message is
+   retained because the Message Integrity Check in Type 3
+   covers Type 1, Type 2, and Type 3. The raw messages are
+   credential-derived and are wiped on free. */
+typedef struct {
+    unsigned char *type1;
+    size_t type1_length;
+} FreyaNtlmHandshake;
+
+void freya_http_ntlm_handshake_free(FreyaNtlmHandshake *handshake);
+/* Builds the "NTLM <base64 Type 1>" Proxy-Authorization
+   value and retains the raw Type 1 in handshake. */
+char *freya_http_ntlm_type1_value(FreyaNtlmHandshake *handshake,
+                                  const char **error_out);
+/* Answers a Type 2 challenge ("NTLM <base64>") with the
+   "NTLM <base64 Type 3>" value, using the explicit proxy
+   credentials in choice. Only NTLMv2 is answered: a
+   challenge without extended session security and target
+   information is an error, never an NTLMv1 downgrade. */
+char *freya_http_ntlm_type3_value(const ProxyChoice *choice,
+                                  FreyaNtlmHandshake *handshake,
+                                  const char *challenge,
+                                  const char **error_out);
+/* Computes an NTLMv2 Type 3 message from explicit inputs.
+   This is the deterministic core of
+   freya_http_ntlm_type3_value, exposed internally so tests
+   can check it against the MS-NLMP example values without
+   depending on the clock or the random source. Returns a
+   malloc'd message; username is the bare user name and
+   domain the domain name (either may be empty only where
+   the caller has already validated the credential shape). */
+unsigned char *freya_http_ntlm_type3_message(
+    const char *username, const char *domain,
+    const char *password, const unsigned char *type1,
+    size_t type1_length, const unsigned char *type2,
+    size_t type2_length, const unsigned char client_challenge[8],
+    uint64_t timestamp_filetime, size_t *length_out,
+    const char **error_out);
 int freya_http_choose_proxy(const FreyaHttpRequest *request,
                             const FreyaUrl *target,
                             ProxyChoice *out,
