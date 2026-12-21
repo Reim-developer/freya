@@ -375,9 +375,15 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                 if (binding_name->text != NULL &&
                     strcmp(binding_name->text, "_") != 0) {
                     binding.name = binding_name->text;
-                    freya_parser_expect(parser, FREYA_TOK_COLON,
-                           "':' after the binding name");
-                    binding.type = freya_parser_parse_type(parser);
+                    if (parser->concise &&
+                        (check(parser, FREYA_TOK_COMMA) ||
+                         check(parser, FREYA_TOK_RPAREN))) {
+                        binding.type = NULL; /* inferred */
+                    } else {
+                        freya_parser_expect(parser, FREYA_TOK_COLON,
+                               "':' after the binding name");
+                        binding.type = freya_parser_parse_type(parser);
+                    }
                 }
                 FREYA_VEC_PUSH(parser->arena, &stmt->bindings,
                                FreyaBinding, binding);
@@ -397,8 +403,12 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         }
         name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a variable name");
         stmt->name = name->text;
-        freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the variable name");
-        stmt->declared = freya_parser_parse_type(parser);
+        if (parser->concise && check(parser, FREYA_TOK_ASSIGN)) {
+            stmt->declared = NULL; /* inferred from initializer */
+        } else {
+            freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the variable name");
+            stmt->declared = freya_parser_parse_type(parser);
+        }
         freya_parser_expect(parser, FREYA_TOK_ASSIGN, "'=' before the initializer");
         skip_newlines(parser);
         stmt->expr = freya_parser_parse_expr(parser);
@@ -422,9 +432,14 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_FOR, token->span);
         name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a loop variable name");
         stmt->name = name->text;
-        freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the loop variable");
-        stmt->declared = freya_parser_parse_type(parser);
-        freya_parser_expect(parser, FREYA_TOK_IN, "'in' after the loop variable type");
+        if (parser->concise && check(parser, FREYA_TOK_IN)) {
+            advance(parser); /* in */
+            stmt->declared = NULL; /* inferred from the iterable */
+        } else {
+            freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the loop variable");
+            stmt->declared = freya_parser_parse_type(parser);
+            freya_parser_expect(parser, FREYA_TOK_IN, "'in' after the loop variable type");
+        }
         stmt->expr = freya_parser_parse_expr(parser);
         freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the iterable");
         freya_parser_parse_block(parser, &stmt->body);
@@ -1100,7 +1115,8 @@ static FreyaFunction *last_method(FreyaVec *methods) {
    written body, return self after it. Omitted fields are filled
    with their zero value by the checker/compiler pair that
    recognizes is_constructor_literal. */
-static void finish_constructor(Parser *parser, FreyaFunction *function,
+void freya_parser_finish_constructor(Parser *parser,
+                                     FreyaFunction *function,
                                const FreyaStructDecl *decl) {
     FreyaExpr *literal = freya_parser_new_expr(parser, FREYA_EXPR_STRUCT_LITERAL,
                                   function->span);
@@ -1323,7 +1339,7 @@ static void parse_class(Parser *parser, FreyaProgram *program,
             FreyaFunction *method =
                 (FreyaFunction *)freya_vec_get(&impl.methods, i);
             if (method->is_constructor) {
-                finish_constructor(parser, method, &decl);
+                freya_parser_finish_constructor(parser, method, &decl);
             }
         }
     }
@@ -1613,6 +1629,10 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     parser.no_struct_literal = 0;
     parser.no_range = 0;
     parser.test_count = 0;
+    parser.concise = 0;
+    parser.no_application = 0;
+    parser.no_pipe = 0;
+    parser.no_in = 0;
     freya_vec_init(&result.program.imports, sizeof(FreyaImport));
     freya_vec_init(&result.program.uses, sizeof(FreyaUse));
     freya_vec_init(&result.program.functions, sizeof(FreyaFunction));
@@ -1753,6 +1773,8 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     }
     add_builtin_traits(&parser, &result.program);
     skip_newlines(&parser);
+    freya_parser_concise_header(&parser);
+    skip_newlines(&parser);
     while (!check(&parser, FREYA_TOK_EOF)) {
         int is_pub = match(&parser, FREYA_TOK_PUB);
         int test_kind = 0;
@@ -1830,6 +1852,19 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             parse_test_block(&parser, &result.program, test_kind);
         } else if (check(&parser, FREYA_TOK_USE)) {
             parse_use(&parser, &result.program, is_pub);
+        } else if (parser.concise &&
+                   freya_parser_at_concise_decl(&parser)) {
+            freya_parser_parse_concise_decl(&parser,
+                                            &result.program,
+                                            is_pub);
+        } else if (check(&parser, FREYA_TOK_IDENT) &&
+                   strcmp(peek(&parser)->text, "enable") == 0 &&
+                   peek_at(&parser, 1)->kind == FREYA_TOK_COLON) {
+            freya_parser_error_at(
+                &parser, peek(&parser)->span,
+                "'enable: concise;' must be the first "
+                "declaration in the file");
+            freya_parser_synchronize_item(&parser);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
                    strcmp(peek(&parser)->text, "macro_rules") == 0) {
             freya_parser_parse_macro_decl(&parser, &result.program, is_pub);

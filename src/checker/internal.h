@@ -24,6 +24,7 @@ typedef struct {
     int scope_depth;
     int loop_depth;
     FreyaType *return_type;
+    FreyaType *inferred_return; /* concise: first return type */
     FreyaType *yield_type; /* non-NULL inside a generator body */
     int in_async;  /* inside an async function or async lambda */
     int in_unsafe; /* inside an unsafe expression (FFI boundary) */
@@ -91,7 +92,9 @@ FreyaType *freya_checker_clone_type(FreyaChecker *checker, const FreyaType *type
 FreyaType *freya_checker_function_type(FreyaChecker *checker,
                                       const FreyaFunction *function,
                                       const FreyaVec *type_args);
-FreyaType *freya_checker_check_lambda(FreyaChecker *checker, FreyaExpr *expr);
+FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
+                                      FreyaExpr *expr,
+                                      FreyaType *expected);
 int freya_checker_extern_type_ok(const FreyaType *type, int is_return);
 /* Name of the first non-transferable kind inside a type
    ("Future", "Task", "Iterator", "Callback"), or NULL when

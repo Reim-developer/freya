@@ -777,7 +777,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         break;
     }
     case FREYA_EXPR_LAMBDA:
-        result = freya_checker_check_lambda(checker, expr);
+        result = freya_checker_check_lambda(checker, expr, expected);
         break;
     case FREYA_EXPR_AWAIT: {
         FreyaType *operand =

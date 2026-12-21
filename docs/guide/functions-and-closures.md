@@ -164,4 +164,4 @@ the closure forms a collectable cycle.
 
 ---
 
-Previous: [Values and control flow](values-and-control-flow.md) | Next: [Structs, enums, and pattern matching](data-types.md)
+Previous: [Values and control flow](values-and-control-flow.md) | Next: [Concise mode](concise-mode.md)

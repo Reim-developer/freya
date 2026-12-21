@@ -486,6 +486,9 @@ struct FreyaExpr {
     FreyaType *reflect_type; /* reflect.from_json<T>: the T */
     const void *macro_tokens; /* FreyaToken array, MACRO_CALL */
     size_t macro_token_count;
+    int concise_application; /* parser: juxtaposition call in a
+                                concise file; the checker may
+                                curry or over-apply it */
     int qualified_call; /* parser: A::B(...) carried call parens;
                            the loader uses it to tell a module
                            function call from a bare module
@@ -560,6 +563,8 @@ typedef struct {
     int is_captured;
     FreyaExpr *default_value; /* literal default, or NULL */
     int is_variadic; /* last parameter, collects trailing arguments */
+    int is_inferred; /* concise parameter: type may be NULL until
+                        the parser or checker infers it */
 } FreyaParam;
 
 /* One trait bound on a type parameter: T: Show, T: Iterator<int>.
@@ -586,6 +591,10 @@ struct FreyaFunction {
     FreyaVec params; /* FreyaParam */
     FreyaVec captures; /* FreyaCapture for lambdas */
     FreyaType *return_type;
+    int return_inferred; /* concise definition: return_type is
+                            a placeholder until the checker
+                            infers it from the body */
+    int body_checked; /* checker: body already checked */
     FreyaVec body; /* FreyaStmt* */
     int is_method; /* lowered impl method: self writes back */
     int is_lambda;

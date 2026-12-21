@@ -149,6 +149,7 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "brown: 1\njumps: 1\nover: 1\nlazy: 1\n"
                         "runs: 1\nand: 1\nsleeps: 1\n"
                         "distinct: 11\n"),
+                       ("concise.frey", "25\n610\n41\n20\n6\n"),
                        ("patterns.frey",
                         "zero\nbig\nsmall\ninner none\nnone\n"
                         "named\n7\nmid\nnegative\n1\nyes\n18\n"

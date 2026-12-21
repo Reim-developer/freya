@@ -122,6 +122,8 @@ static int is_binary_operator(FreyaTokenKind kind) {
     case FREYA_TOK_AND:
     case FREYA_TOK_OR:
     case FREYA_TOK_IN:
+    case FREYA_TOK_PIPE_GT:
+    case FREYA_TOK_LEFT_ARROW:
         return 1;
     default:
         return 0;
@@ -202,6 +204,7 @@ typedef struct {
     unsigned char *space_before;
     int *break_depth; /* effective depth if a break may precede, else -1 */
     size_t *prefix; /* prefix[i]: width of tokens[0..i) with spaces */
+    int concise; /* enable: concise; adjacency is semantic */
 } Layout;
 
 static void layout_free(Layout *layout) {
@@ -230,6 +233,34 @@ static int space_between(const FreyaToken *tokens, size_t count,
     FreyaTokenKind prev = tokens[at - 1].kind;
     FreyaTokenKind cur = tokens[at].kind;
     size_t i;
+    if (layout->concise) {
+        /* Adjacency is semantic in concise files: f(x) is a
+           call and f (x) is juxtaposition application, xs[0]
+           is indexing and xs [0] is application. Preserve the
+           written adjacency of brackets after an operand. */
+        if (cur == FREYA_TOK_SEMICOLON) {
+            return 0;
+        }
+        if (prev == FREYA_TOK_BACKSLASH) {
+            return 0;
+        }
+        if (prev == FREYA_TOK_DOLLAR && at >= 2 &&
+            (tokens[at - 2].kind == FREYA_TOK_IDENT ||
+             tokens[at - 2].kind == FREYA_TOK_INT ||
+             tokens[at - 2].kind == FREYA_TOK_RPAREN ||
+             tokens[at - 2].kind == FREYA_TOK_RBRACKET)) {
+            return 1; /* low-precedence application: f $ x */
+        }
+        if ((cur == FREYA_TOK_LPAREN ||
+             cur == FREYA_TOK_LBRACKET) &&
+            (prev == FREYA_TOK_IDENT || prev == FREYA_TOK_INT ||
+             prev == FREYA_TOK_FLOAT || prev == FREYA_TOK_STRING ||
+             prev == FREYA_TOK_RPAREN ||
+             prev == FREYA_TOK_RBRACKET ||
+             prev == FREYA_TOK_RBRACE)) {
+            return !token_adjacent(tokens, at);
+        }
+    }
     /* Ternary ? and its colon space like binary operators; the
        postfix propagation ? hugs its operand (the parser requires
        adjacency, so a spaced ? is the conditional or an optional
@@ -442,13 +473,14 @@ static int break_before(const FreyaToken *tokens, size_t count,
 
 static int layout_build(const char *source, const FreyaToken *tokens,
                         size_t count, int outer_bracket,
-                        Layout *layout) {
+                        int concise, Layout *layout) {
     size_t i;
     int generic = 0;
     int interp = 0;
     int bracket = outer_bracket;
     int last_interp = FREYA_TOK_EOF;
     memset(layout, 0, sizeof *layout);
+    layout->concise = concise;
     layout->generic_depth =
         (int *)malloc((count + 1) * sizeof *layout->generic_depth);
     layout->interp_depth =
@@ -645,6 +677,8 @@ static int is_break_operator(const FreyaToken *tokens, size_t at) {
     case FREYA_TOK_AND:
     case FREYA_TOK_OR:
     case FREYA_TOK_IN:
+    case FREYA_TOK_PIPE_GT:
+    case FREYA_TOK_LEFT_ARROW:
         return 1;
     case FREYA_TOK_PLUS:
     case FREYA_TOK_MINUS:
@@ -1245,6 +1279,9 @@ static int is_block_colon(const FreyaToken *tokens, size_t count,
                           int outer_bracket) {
     size_t head;
     FreyaTokenKind first;
+    if (count > 0 && ident_is(&tokens[count - 1], "do")) {
+        return 1; /* concise do block */
+    }
     if (count == 0 || tokens[count - 1].kind != FREYA_TOK_COLON) {
         return 0;
     }
@@ -1472,12 +1509,12 @@ static void emit_segment(Buffer *out, const char *source,
 
 static void emit_statement(Buffer *out, const char *source,
                            const Statement *stmt, int stmt_indent,
-                           int outer_bracket) {
+                           int outer_bracket, int concise) {
     Layout layout;
     size_t segment_start = 0;
     size_t e;
     if (!layout_build(source, stmt->tokens, stmt->count,
-                      outer_bracket, &layout)) {
+                      outer_bracket, concise, &layout)) {
         out->failed = 1;
         return;
     }
@@ -1535,10 +1572,31 @@ char *freya_format_source(FreyaArena *arena, const char *source,
     size_t at = 0;
     int bracket_depth = 0;
     int wrote = 0;
+    int concise = 0;
     memset(&stack, 0, sizeof stack);
     memset(&out, 0, sizeof out);
     if (freya_diag_has_errors(diags)) {
         return NULL;
+    }
+    {
+        /* Concise mode is per file and explicit in the header;
+           the formatter must preserve its adjacency rules. */
+        size_t probe = 0;
+        while (probe < token_count &&
+               tokens[probe].kind == FREYA_TOK_NEWLINE) {
+            probe++;
+        }
+        if (probe + 3 < token_count &&
+            tokens[probe].kind == FREYA_TOK_IDENT &&
+            tokens[probe].text != NULL &&
+            strcmp(tokens[probe].text, "enable") == 0 &&
+            tokens[probe + 1].kind == FREYA_TOK_COLON &&
+            tokens[probe + 2].kind == FREYA_TOK_IDENT &&
+            tokens[probe + 2].text != NULL &&
+            strcmp(tokens[probe + 2].text, "concise") == 0 &&
+            tokens[probe + 3].kind == FREYA_TOK_SEMICOLON) {
+            concise = 1;
+        }
     }
     build_elements(source, length, tokens, token_count, &elements);
     if (elements.failed) {
@@ -1635,7 +1693,8 @@ char *freya_format_source(FreyaArena *arena, const char *source,
         }
         is_header = is_block_colon(stmt.tokens, stmt.count, &stack,
                                    rel_bracket, bracket_depth);
-        emit_statement(&out, source, &stmt, stmt_indent, bracket_depth);
+        emit_statement(&out, source, &stmt, stmt_indent,
+                       bracket_depth, concise);
         wrote = 1;
         bracket_depth += rel_bracket;
         if (bracket_depth < 0) {

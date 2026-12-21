@@ -25,7 +25,7 @@ static const char *const EXAMPLES[] = {
     "operators.frey",  "patterns.frey",   "propagation.frey",
     "stdlib.frey",     "stdlib_modules.frey", "traits.frey",
     "tuples.frey",     "unicode.frey",    "arguments.frey",
-    "generics/main.frey", "reexport/main.frey",
+    "generics/main.frey", "reexport/main.frey", "concise.frey",
 };
 
 typedef struct {

@@ -7,6 +7,7 @@
 - [Getting started](guide/getting-started.md)
 - [Values and control flow](guide/values-and-control-flow.md)
 - [Functions and closures](guide/functions-and-closures.md)
+- [Concise mode](guide/concise-mode.md)
 - [Structs, enums, and pattern matching](guide/data-types.md)
 - [Generics and traits](guide/generics-and-traits.md)
 - [Iterators and generators](guide/iterators-and-generators.md)

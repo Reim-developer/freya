@@ -71,7 +71,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             for (i = 0; i < stmt->bindings.count; i++) {
                 FreyaBinding *binding =
                     (FreyaBinding *)freya_vec_get(&stmt->bindings, i);
-                if (binding->name == NULL) {
+                if (binding->name == NULL || binding->type == NULL) {
                     all_named = 0;
                 } else {
                     freya_checker_validate_type(checker, binding->type, 0,
@@ -114,12 +114,21 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 if (binding->name == NULL) {
                     continue;
                 }
-                if (actual->kind == FREYA_TYPE_TUPLE &&
+                if (binding->type == NULL &&
+                    actual->kind == FREYA_TYPE_TUPLE &&
+                    i < actual->params.count) {
+                    binding->type = *(FreyaType **)freya_vec_get(
+                        &actual->params, i);
+                } else if (actual->kind == FREYA_TYPE_TUPLE &&
                     i < actual->params.count) {
                     freya_checker_expect_type(
                         checker, binding->span, binding->type,
                         *(FreyaType **)freya_vec_get(&actual->params, i),
                         "destructured element type mismatch");
+                }
+                if (binding->type == NULL) {
+                    binding->type = freya_checker_error_type(
+                        checker, binding->span);
                 }
                 freya_checker_declare_symbol_flag(
                     checker, binding->name, binding->type,
@@ -129,16 +138,23 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             return 0;
         }
         int recursive = stmt->kind == FREYA_STMT_VAR &&
-                        stmt->expr->kind == FREYA_EXPR_LAMBDA;
-        freya_checker_validate_type(checker, stmt->declared, 0, "a variable");
+                        stmt->expr->kind == FREYA_EXPR_LAMBDA &&
+                        stmt->declared != NULL;
+        if (stmt->declared != NULL) {
+            freya_checker_validate_type(checker, stmt->declared, 0, "a variable");
+        }
         if (recursive) {
             freya_checker_declare_symbol_flag(
                 checker, stmt->name, stmt->declared, 1, stmt->span,
                 &stmt->is_captured);
         }
         actual = freya_checker_check_expr(checker, stmt->expr, stmt->declared);
-        freya_checker_expect_type(checker, stmt->expr->span, stmt->declared, actual,
-                    "initializer type mismatch");
+        if (stmt->declared == NULL) {
+            stmt->declared = actual;
+        } else {
+            freya_checker_expect_type(checker, stmt->expr->span, stmt->declared, actual,
+                        "initializer type mismatch");
+        }
         if (!recursive) {
             freya_checker_declare_symbol_flag(
                 checker, stmt->name, stmt->declared,
@@ -483,7 +499,9 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         FreyaType *iterable;
         FreyaType *elem = NULL;
         size_t mark;
-        freya_checker_validate_type(checker, stmt->declared, 0, "a loop variable");
+        if (stmt->declared != NULL) {
+            freya_checker_validate_type(checker, stmt->declared, 0, "a loop variable");
+        }
         iterable = freya_checker_check_expr(checker, stmt->expr, NULL);
         stmt->iterable_kind = FREYA_ITERABLE_NONE;
         if (iterable->kind == FREYA_TYPE_ARRAY) {
@@ -604,7 +622,12 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                  freya_type_name(iterable, name_buffer,
                                  sizeof name_buffer));
         }
-        if (elem != NULL) {
+        if (stmt->declared == NULL) {
+            stmt->declared = elem != NULL
+                                 ? elem
+                                 : freya_checker_error_type(
+                                       checker, stmt->span);
+        } else if (elem != NULL) {
             freya_checker_expect_type(checker, stmt->declared->span, elem,
                         stmt->declared, "loop variable type mismatch");
         }
@@ -676,7 +699,28 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             }
             return 1;
         }
-        if (checker->return_type->kind == FREYA_TYPE_VOID) {
+        if (checker->return_type == NULL) {
+            /* Concise inferred return: the first return pins
+               the type, later returns must match it. */
+            if (stmt->expr == NULL) {
+                if (checker->inferred_return == NULL) {
+                    checker->inferred_return =
+                        freya_checker_make_type(
+                            checker, FREYA_TYPE_VOID, stmt->span);
+                }
+            } else {
+                FreyaType *actual = freya_checker_check_expr(
+                    checker, stmt->expr, checker->inferred_return);
+                if (checker->inferred_return == NULL) {
+                    checker->inferred_return = actual;
+                } else {
+                    freya_checker_expect_type(
+                        checker, stmt->expr->span,
+                        checker->inferred_return, actual,
+                        "return type mismatch");
+                }
+            }
+        } else if (checker->return_type->kind == FREYA_TYPE_VOID) {
             if (stmt->expr != NULL) {
                 freya_checker_diag(checker, stmt->span,
                      "function '%s' returns void and cannot return a value",

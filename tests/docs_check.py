@@ -144,7 +144,8 @@ class Example:
             fail(self.where, "grouped example needs file=")
         if self.file and not self.group:
             fail(self.where, "file= needs group=")
-        if self.mode == "run" and "function main(" not in self.source:
+        if self.mode == "run" and "function main(" not in self.source \
+                and not re.search(r"^main\s*=", self.source, re.M):
             fail(self.where, "run example must declare function main")
 
 
