@@ -82,7 +82,34 @@ int cpp_expr_is_name(Codegen *gen, FreyaIrExpr *expr, char **cpp_name,
 void cpp_gen_block(Codegen *gen, FreyaVec *body) {
     size_t i;
     for (i = 0; i < body->count; i++) {
-        cpp_gen_stmt(gen, *(FreyaIrStmt **)freya_vec_get(body, i));
+        FreyaIrStmt *stmt = *(FreyaIrStmt **)freya_vec_get(body, i);
+        /* Expression lowering emits named temporaries as
+           statements. Scope them to the statement that created
+           them: a temporary left in the enclosing block keeps
+           naming its value until block exit, rooting a
+           generator or future the program already dropped and
+           delaying its deferred cleanups past the point the
+           VM runs them. Declarations scope their initializer
+           temporaries themselves (the declared name must
+           outlive them), and a defer guard must outlive the
+           statement that registers it. */
+        int scoped = stmt->kind != FREYA_STMT_LET &&
+                     stmt->kind != FREYA_STMT_VAR &&
+                     stmt->kind != FREYA_STMT_DEFER;
+        if (scoped) cpp_block_begin(gen, "{");
+        cpp_gen_stmt(gen, stmt);
+        if (scoped) cpp_block_end(gen);
+        /* A generator dropped by this statement (assignment,
+           scope exit, consuming method) parks its cleanup
+           outcome; surface it before the next statement, as
+           the VM finalizer drain does between instructions.
+           Return, break, and continue surface it at the
+           enclosing block or function exit instead. */
+        if (stmt->kind != FREYA_STMT_RETURN &&
+            stmt->kind != FREYA_STMT_BREAK &&
+            stmt->kind != FREYA_STMT_CONTINUE) {
+            cpp_expr_stmt(gen, "frt::check_pending_cleanup()");
+        }
     }
 }
 
@@ -345,34 +372,77 @@ static void gen_for(Codegen *gen, FreyaIrStmt *stmt) {
     cpp_scope_leave(gen, mark);
 }
 
+/* Generates an initializer expression into a captured prelude
+   so the declaration can be emitted first and the initializer
+   temporaries scoped to a block after it. The declared name is
+   not in scope while the initializer generates, so a
+   same-named outer local still resolves in the initializer. */
+static char *gen_initializer(Codegen *gen, FreyaIrExpr *expr,
+                             char **prelude) {
+    char *value;
+    gen->indent++;
+    cpp_push_buffer(gen);
+    value = cpp_gen_expr(gen, expr);
+    *prelude = cpp_pop_buffer(gen);
+    gen->indent--;
+    return value;
+}
+
+static void emit_initializer_block(Codegen *gen,
+                                   const char *prelude) {
+    cpp_block_begin(gen, "{");
+    if (prelude[0] != '\0') cpp_emit(gen, "%s", prelude);
+}
+
 void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
     size_t i;
     switch (stmt->kind) {
     case FREYA_STMT_LET:
     case FREYA_STMT_VAR: {
         if (stmt->bindings.count > 0) {
-            char *value = cpp_gen_expr(gen, stmt->expr);
+            char *prelude;
+            char *value = gen_initializer(gen, stmt->expr, &prelude);
             char *temp = cpp_temp(gen, "destructured");
-            cpp_decl(gen, "auto", temp, value);
-            cpp_emit_frame_slot(gen, temp, stmt->expr->type);
+            char **names = (char **)calloc(stmt->bindings.count,
+                                           sizeof *names);
+            int *cells = (int *)calloc(stmt->bindings.count,
+                                       sizeof *cells);
+            if (names == NULL || cells == NULL) {
+                fputs("freya: out of memory\n", stderr);
+                exit(2);
+            }
             for (i = 0; i < stmt->bindings.count; i++) {
                 FreyaIrBinding *binding = (FreyaIrBinding *)freya_vec_get(
                     &stmt->bindings, i);
-                char *cpp_name;
                 if (binding->name == NULL) continue;
-                cpp_name = cpp_declare_local(
-                    gen, binding->name, binding->type,
-                    stmt->kind == FREYA_STMT_VAR &&
-                        binding->is_captured);
-                if (stmt->kind == FREYA_STMT_VAR &&
-                    binding->is_captured) {
-                    cpp_expr_stmtf(gen, "auto %s = frt::make_shared_node<%s>(std::get<%zu>(%s))", cpp_name, cpp_type(gen, binding->type), i, temp);
-                    cpp_emit_frame_slot(gen, cpp_name, NULL);
+                cells[i] = stmt->kind == FREYA_STMT_VAR &&
+                           binding->is_captured;
+                names[i] = cpp_declare_local(gen, binding->name,
+                                             binding->type,
+                                             cells[i]);
+                if (cells[i]) {
+                    cpp_expr_stmtf(gen, "auto %s = frt::make_shared_node<%s>()", names[i], cpp_type(gen, binding->type));
+                    cpp_emit_frame_slot(gen, names[i], NULL);
                 } else {
-                    cpp_assignf(gen, cpp_format(gen, "%s %s", cpp_type(gen, binding->type), cpp_name), "std::get<%zu>(%s)", i, temp);
-                    cpp_emit_frame_slot(gen, cpp_name, binding->type);
+                    cpp_decl_value(gen, cpp_type(gen, binding->type),
+                                   names[i]);
+                    cpp_emit_frame_slot(gen, names[i],
+                                        binding->type);
                 }
             }
+            emit_initializer_block(gen, prelude);
+            cpp_decl(gen, "auto", temp, value);
+            cpp_emit_frame_slot(gen, temp, stmt->expr->type);
+            for (i = 0; i < stmt->bindings.count; i++) {
+                if (names[i] == NULL) continue;
+                cpp_assignf(gen,
+                            cells[i] ? cpp_format(gen, "*%s", names[i])
+                                     : names[i],
+                            "std::get<%zu>(%s)", i, temp);
+            }
+            cpp_block_end(gen);
+            free(names);
+            free(cells);
             break;
         }
         if (stmt->kind == FREYA_STMT_VAR &&
@@ -385,23 +455,33 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
             char *value;
             cpp_expr_stmtf(gen, "auto %s = frt::make_shared_node<%s>()", cpp_name, cpp_type(gen, stmt->declared));
             cpp_emit_frame_slot(gen, cpp_name, NULL);
+            cpp_block_begin(gen, "{");
             value = cpp_gen_expr(gen, stmt->expr);
             cpp_assign(gen, cpp_format(gen, "*%s", cpp_name), value);
+            cpp_block_end(gen);
             break;
         }
         {
-            char *value = cpp_gen_expr(gen, stmt->expr);
+            char *prelude;
+            char *value = gen_initializer(gen, stmt->expr, &prelude);
             int cell = stmt->kind == FREYA_STMT_VAR &&
                        stmt->is_captured;
             char *cpp_name = cpp_declare_local(gen, stmt->name,
                                                stmt->declared, cell);
             if (cell) {
-                cpp_expr_stmtf(gen, "auto %s = frt::make_shared_node<%s>(%s)", cpp_name, cpp_type(gen, stmt->declared), value);
+                cpp_expr_stmtf(gen, "auto %s = frt::make_shared_node<%s>()", cpp_name, cpp_type(gen, stmt->declared));
                 cpp_emit_frame_slot(gen, cpp_name, NULL);
             } else {
-                cpp_decl(gen, cpp_type(gen, stmt->declared), cpp_name, value);
+                cpp_decl_value(gen, cpp_type(gen, stmt->declared),
+                               cpp_name);
                 cpp_emit_frame_slot(gen, cpp_name, stmt->declared);
             }
+            emit_initializer_block(gen, prelude);
+            cpp_assign(gen,
+                       cell ? cpp_format(gen, "*%s", cpp_name)
+                            : cpp_name,
+                       value);
+            cpp_block_end(gen);
         }
         break;
     }
@@ -480,13 +560,19 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
                 cpp_expr_stmtf(gen, "co_return frt::Unit{}");
             } else {
                 char *value = cpp_gen_expr(gen, stmt->expr);
-                cpp_expr_stmtf(gen, "co_return %s", value);
+                char *temp = cpp_temp(gen, "return_value");
+                cpp_decl(gen, "auto", temp, value);
+                cpp_expr_stmt(gen, "frt::check_pending_cleanup()");
+                cpp_expr_stmtf(gen, "co_return %s", temp);
             }
         } else if (stmt->expr == NULL) {
             cpp_return(gen, NULL);
         } else {
             char *value = cpp_gen_expr(gen, stmt->expr);
-            cpp_return(gen, value);
+            char *temp = cpp_temp(gen, "return_value");
+            cpp_decl(gen, "auto", temp, value);
+            cpp_expr_stmt(gen, "frt::check_pending_cleanup()");
+            cpp_return(gen, temp);
         }
         break;
     }
@@ -501,7 +587,10 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
     }
     case FREYA_STMT_YIELD: {
         char *value = cpp_gen_expr(gen, stmt->expr);
-        cpp_expr_stmtf(gen, "co_yield %s", value);
+        char *temp = cpp_temp(gen, "yield_value");
+        cpp_decl(gen, "auto", temp, value);
+        cpp_expr_stmt(gen, "frt::check_pending_cleanup()");
+        cpp_expr_stmtf(gen, "co_yield %s", temp);
         break;
     }
     case FREYA_STMT_DEFER: {

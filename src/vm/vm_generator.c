@@ -1,5 +1,7 @@
 #include "vm/internal.h"
 
+#include "freya/gc.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -42,6 +44,16 @@
      [3] compiled function index
      [4] instruction pointer to resume at
      [5] state: 0 suspended, 1 running, 2 done
+     [6] deferred cleanup records, or void
+     [7] compiled program pointer, for finalizer routing
+     [8] state tag (see freya/gc.h)
+
+   Dropping a suspended generator with deferred cleanups
+   enqueues a finalizer (freya/gc.h) instead of releasing the
+   stack and cleanups silently; the VM drains it at the next
+   safe point, so cleanup runs exactly once, in local
+   declaration order, whether the drop is deterministic or
+   through cycle collection.
 
    At a yield the generator frame is the only frame: yield is a
    statement in the generator body, so every call it made has
@@ -51,14 +63,20 @@
    and pulling a running generator is a runtime error. */
 
 enum {
-    GEN_STACK = 1,
-    GEN_STACK_COUNT = 2,
-    GEN_FUNCTION = 3,
-    GEN_IP = 4,
-    GEN_STATE = 5,
-    GEN_DEFERS = 6,
-    GEN_SLOTS = 7
+    GEN_STACK = FREYA_GEN_SLOT_STACK,
+    GEN_STACK_COUNT = FREYA_GEN_SLOT_STACK_COUNT,
+    GEN_FUNCTION = FREYA_GEN_SLOT_FUNCTION,
+    GEN_IP = FREYA_GEN_SLOT_IP,
+    GEN_STATE = FREYA_GEN_SLOT_STATE,
+    GEN_DEFERS = FREYA_GEN_SLOT_DEFERS,
+    GEN_PROGRAM = FREYA_GEN_SLOT_PROGRAM,
+    GEN_TAG = FREYA_GEN_SLOT_TAG,
+    GEN_SLOTS = FREYA_GEN_SLOTS
 };
+
+_Static_assert(FREYA_ITER_GENERATOR ==
+                   FREYA_GENERATOR_ITERATOR_KIND,
+               "generator kind must match the runtime tag");
 
 enum { GEN_SUSPENDED = 0, GEN_RUNNING = 1, GEN_DONE = 2 };
 
@@ -84,6 +102,10 @@ void freya_vm_make_generator(FreyaVm *vm, size_t index, size_t argc,
     state.array->items[GEN_FUNCTION] = freya_value_int((int64_t)index);
     state.array->items[GEN_IP] = freya_value_int(0);
     state.array->items[GEN_STATE] = freya_value_int(GEN_SUSPENDED);
+    state.array->items[GEN_PROGRAM] =
+        freya_value_int((int64_t)(uintptr_t)vm->program);
+    state.array->items[GEN_TAG] =
+        freya_value_int(FREYA_GENERATOR_STATE_TAG);
     freya_vm_push(vm, state);
 }
 
@@ -99,7 +121,7 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     size_t saved_depth;
     FreyaValue saved_result;
     int saved_suspended;
-    FreyaValue *saved_defers;
+    FreyaVmDefer *saved_defers;
     size_t saved_defer_count;
     size_t saved_defer_capacity;
     FreyaValue stack_array;
@@ -129,6 +151,12 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
             vm, span, "recursion limit exceeded (256 nested calls)");
         return 0;
     }
+    /* Hold the state across the pull: the body may drop the
+       last external reference to its own iterator, and the
+       suspended state must survive until it is stored back.
+       Releasing this reference after the pull is what enqueues
+       the drop finalizer in that case. */
+    freya_value_retain(iterator);
 
     /* Save the caller's execution state. */
     saved_stack = vm->stack;
@@ -151,20 +179,8 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     vm->defer_capacity = 0;
     {
         FreyaValue gen_defers = state->items[GEN_DEFERS];
-        if (gen_defers.kind == FREYA_TYPE_ARRAY &&
-            gen_defers.array->length > 0) {
-            size_t n = gen_defers.array->length;
-            vm->defers = (FreyaValue *)freya_vm_xrealloc(
-                NULL, n * sizeof *vm->defers);
-            memcpy(vm->defers, gen_defers.array->items,
-                   n * sizeof *vm->defers);
-            memset(gen_defers.array->items, 0,
-                   n * sizeof *vm->defers);
-            vm->defer_count = n;
-            vm->defer_capacity = n;
-        }
         state->items[GEN_DEFERS] = freya_value_void();
-        freya_value_release(gen_defers);
+        freya_vm_defers_unpack(vm, gen_defers);
     }
 
     /* Move the suspended stack into a VM-owned buffer. The heap
@@ -261,7 +277,7 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
         freya_vm_execute(vm, 0);
     }
 
-    if (vm->suspended) {
+    if (vm->suspended && !vm->failed) {
         /* Suspend again: copy the stack back into the heap graph. */
         FreyaValue suspended_stack =
             freya_value_array(vm->stack_count);
@@ -273,14 +289,7 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
         state->items[GEN_IP] =
             freya_value_int((int64_t)vm->frames[0].ip);
         state->items[GEN_STATE] = freya_value_int(GEN_SUSPENDED);
-        if (vm->defer_count > 0) {
-            FreyaValue gen_defers =
-                freya_value_array_raw(vm->defer_count);
-            memcpy(gen_defers.array->items, vm->defers,
-                   vm->defer_count * sizeof *vm->defers);
-            state->items[GEN_DEFERS] = gen_defers;
-            vm->defer_count = 0;
-        }
+        state->items[GEN_DEFERS] = freya_vm_defers_pack(vm);
         *out = vm->yield_value;
         vm->yield_value = freya_value_void();
         produced = 1;
@@ -293,6 +302,11 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
         freya_vm_defer_run_all(vm);
         for (i = 0; i < vm->stack_count; i++) {
             freya_value_release(vm->stack[i]);
+        }
+        if (vm->suspended) {
+            freya_value_release(vm->yield_value);
+            vm->yield_value = freya_value_void();
+            vm->suspended = 0;
         }
         if (!vm->failed) {
             freya_value_release(vm->result);
@@ -317,5 +331,12 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     vm->defers = saved_defers;
     vm->defer_count = saved_defer_count;
     vm->defer_capacity = saved_defer_capacity;
+    freya_value_release(iterator);
+    freya_vm_drain_finalizers(vm);
+    if (produced && vm->failed) {
+        freya_value_release(*out);
+        *out = freya_value_void();
+        produced = 0;
+    }
     return produced;
 }

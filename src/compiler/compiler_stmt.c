@@ -181,12 +181,20 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
         freya_compiler_compile_expr(compiler, stmt->expr);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
         break;
-    case FREYA_STMT_DEFER:
+    case FREYA_STMT_DEFER: {
+        /* The operand is the local-slot watermark at
+           registration: locals declared after the defer are
+           released, in reverse declaration order, before the
+           cleanup runs, matching generated C++ destruction
+           order. */
+        size_t watermark = compiler->next_slot;
         freya_compiler_compile_expr(compiler, stmt->expr);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_DEFER_PUSH,
                                stmt->span);
+        freya_compiler_emit_u16(compiler, watermark, stmt->span);
         compiler->defer_depth++;
         break;
+    }
     case FREYA_STMT_USING: {
         size_t mark = compiler->local_count;
         size_t slot;
@@ -201,6 +209,10 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
         freya_compiler_compile_expr(compiler, stmt->target);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_DEFER_PUSH,
                                stmt->span);
+        /* The resource local is declared before the close
+           defer, so it is released after the close runs; body
+           locals declared later release before it. */
+        freya_compiler_emit_u16(compiler, slot + 1, stmt->span);
         compiler->defer_depth++;
         freya_compiler_compile_block(compiler, &stmt->body);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_DEFER_RUN,

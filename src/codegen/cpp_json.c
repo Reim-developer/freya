@@ -20,9 +20,9 @@ void cpp_emit_tojson_definitions(Codegen *gen) {
     for (n = 0; n < gen->tojson_types.count; n++) {
         FreyaIrType *type = gen->tojson_types.items[n];
         size_t i;
-        cpp_block_begin(gen, "frt::JsonOutcome tojson_%zu(const %s& value, "
+        cpp_block_begin(gen, "frt::JsonOutcome tojson_%zu(%s value, "
                       "int depth) {",
-                 n, cpp_type(gen, type));
+                 n, cpp_const_ref_type(gen, type));
         cpp_expr_stmt(gen, "frt::JsonOutcome out");
         cpp_block_begin(gen, "if (depth > 128) {");
         cpp_assign(gen, "out.error", "\"value is nested deeper than 128 (or cyclic) and cannot be reflected to JSON\"");

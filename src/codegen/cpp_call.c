@@ -191,7 +191,7 @@ char *cpp_gen_call(Codegen *gen, FreyaIrExpr *expr) {
                                            expr->args.count);
                 cpp_buf_puts(&args, plain);
             }
-            if (function->is_host) {
+            if (function->is_host || function->is_extern) {
                 result = cpp_format(
                     gen,
                     "(frt::check_call_depth(%s), "

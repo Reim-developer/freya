@@ -8,6 +8,19 @@
 
 #define FREYA_MAX_CALL_DEPTH 256
 
+/* One deferred cleanup. watermark is the absolute VM stack
+   index of the first local declared after registration, or
+   SIZE_MAX when no local release is interleaved (the REPL
+   session frame, whose locals persist). At block exit the
+   locals at or above the watermark release in reverse order
+   before the closure runs, matching generated C++ local and
+   defer-guard destruction order. Suspended generator/async
+   frames store the watermark relative to their frame base 0. */
+typedef struct {
+    FreyaValue closure;
+    size_t watermark;
+} FreyaVmDefer;
+
 typedef struct {
     const FreyaCompiledFunction *function;
     size_t ip;
@@ -99,6 +112,10 @@ typedef struct {
     /* Async event loop: FIFO of owned Future/Task values ready
        to poll. Spawned tasks and awaited futures enter here;
        block_on drives it. */
+    FreyaValue *spawned;
+    size_t spawned_count;
+    size_t spawned_capacity;
+    size_t block_on_depth;
     FreyaValue *run_queue;
     size_t run_queue_count;
     size_t run_queue_capacity;
@@ -115,13 +132,15 @@ typedef struct {
     FreyaChannelWaiters *channel_waiters;
     size_t channel_waiter_count;
     size_t channel_waiter_capacity;
-    /* Deferred cleanups (defer/using): owned closure values in
+    /* Deferred cleanups (defer/using): owned closure records in
        registration order, run last-registered first at block
        exit, return, break, continue, and on unwind. The async
        poll swaps this stack with the task's saved copy. */
-    FreyaValue *defers;
+    FreyaVmDefer *defers;
     size_t defer_count;
     size_t defer_capacity;
+    int draining_finalizers;
+    int cap_recovery;
     int session_frame;
     FreyaValue *session_locals;
     size_t session_local_count;
@@ -161,6 +180,25 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count);
    during unwind the original failure wins. */
 void freya_vm_defer_run(FreyaVm *vm, size_t count, FreyaSpan span);
 void freya_vm_defer_run_all(FreyaVm *vm);
+/* Packs the active defer records into a heap array of
+   closure/watermark pairs for a suspended generator/async
+   frame and clears the active stack; unpack installs such an
+   array as the active stack and releases its shell. */
+FreyaValue freya_vm_defers_pack(FreyaVm *vm);
+void freya_vm_defers_unpack(FreyaVm *vm, FreyaValue packed);
+/* Runs queued generator-drop finalizers for this VM's program
+   at a safe point. Cleanup failure/exit propagates when the VM
+   is not already failing/exiting; during unwind it is
+   suppressed and the original outcome wins. */
+void freya_vm_drain_finalizers(FreyaVm *vm);
+/* Shutdown: collect cycles and drain finalizers until neither
+   produces more, so a cycle cleanup that resurrects garbage is
+   reclaimed by the next collection. */
+void freya_vm_collect_and_drain(FreyaVm *vm);
+/* Runs packed deferred records against a suspended stack;
+   used for cancelled tasks. The caller releases the shells. */
+void freya_vm_defer_run_saved(FreyaVm *vm, FreyaValue stack,
+                              size_t stack_count, FreyaValue packed);
 void freya_vm_maybe_compile(FreyaVm *vm, size_t index);
 /* Translates a recorded JIT error (overflow, division by zero,
    recursion limit) into a diagnostic exactly once; a no-op for

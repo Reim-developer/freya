@@ -137,8 +137,10 @@ def run_native(binary, args, stdin, env):
 
 def differential(name, source, args=(), stdin=b"", env_extra=None,
                  optimize=False, link_support=False,
-                 before_run=None):
-    """source is Freya text, or a Path to an existing program."""
+                 before_run=None, files=None):
+    """source is Freya text, or a Path to an existing program.
+    files maps relative paths to companion module sources, for
+    import-chain programs built from the entry file alone."""
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         if isinstance(source, Path):
@@ -150,6 +152,10 @@ def differential(name, source, args=(), stdin=b"", env_extra=None,
             program = work / "program.frey"
             program.write_text(source, encoding="utf-8")
             entry = "program.frey"
+            for relative, text in (files or {}).items():
+                companion = work / relative
+                companion.parent.mkdir(parents=True, exist_ok=True)
+                companion.write_text(text, encoding="utf-8")
         env = dict(os.environ)
         if env_extra:
             env.update(env_extra)
@@ -507,6 +513,80 @@ function main() -> void:
 	print(work())
 end
 """),
+    ("generator-drop-defer", """
+generator function inner() -> Iterator<int>:
+	defer print("inner cleanup")
+	yield 1
+	yield 2
+end
+
+generator function outer() -> Iterator<int>:
+	defer print("outer cleanup")
+	let it: Iterator<int> = inner()
+	print(it.take(1).sum())
+	yield 10
+	yield 20
+end
+
+function main() -> void:
+	print(outer().take(1).sum())
+	var it: Iterator<int> = inner()
+	print(it.take(1).sum())
+	it = [0].map(fn(x: int) -> int => x)
+	print("after")
+end
+"""),
+    ("statement-temporary-scope", """
+generator function g() -> Iterator<int>:
+	defer print("cleanup")
+	yield 1
+	yield 2
+end
+
+function main() -> void:
+	var it: Iterator<int> = [0].map(fn(x: int) -> int => x)
+	it = g()
+	print(it.take(1).sum())
+	it = [0].map(fn(x: int) -> int => x)
+	print("after assign")
+	var jt: Iterator<int> = [g()][0]
+	print(jt.take(1).sum())
+	jt = [0].map(fn(x: int) -> int => x)
+	print("after decl")
+end
+"""),
+    ("generator-drop-error", """
+generator function g() -> Iterator<int>:
+	defer print([1][9])
+	defer print("second")
+	yield 1
+	yield 2
+end
+
+function main() -> void:
+	print(g().take(1).sum())
+	print("after")
+end
+"""),
+    ("generator-drop-exit", """
+generator function g() -> Iterator<int>:
+	defer exit(7)
+	yield 1
+	yield 2
+end
+
+function main() -> void:
+	print(g().take(1).sum())
+	print("after")
+end
+"""),
+    ("defer-unwind-suppression", """
+function main() -> void:
+	defer print([1][9])
+	defer exit(7)
+	print([1][8])
+end
+"""),
     ("recursion-limit", """
 function dive(n: int) -> int:
 	return dive(n + 1)
@@ -589,6 +669,44 @@ end
 
 function main() -> void:
 	print(block_on(run()))
+end
+"""),
+    ("async-pending-drop", """
+import "std/async" as async
+
+async function work() -> Future<void>:
+	defer print("task cleanup")
+	await async::sleep(1000)
+	print("work done")
+end
+
+async function run() -> Future<void>:
+	let task: Task<void> = spawn(work())
+	await async::yield_now()
+	print("main done")
+end
+
+function main() -> void:
+	block_on(run())
+	print("after")
+end
+"""),
+    ("async-pending-drop-error", """
+import "std/async" as async
+
+async function work() -> Future<void>:
+	defer print([1][9])
+	await async::sleep(1000)
+end
+
+async function run() -> Future<void>:
+	let task: Task<void> = spawn(work())
+	await async::yield_now()
+end
+
+function main() -> void:
+	block_on(run())
+	print("after")
 end
 """),
     ("threads-channels", """
@@ -709,6 +827,125 @@ function main() -> void:
 	print(unsafe c_strlen("freya"))
 end
 """),
+    ("ffi-callbacks", r"""
+import "std/ffi" as ffi
+unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+
+function fill(p: ptr) -> void:
+	var values: int[] = [3, 1, 2]
+	for i: int in 0..3:
+		unsafe ffi::write_int(unsafe ffi::ptr_add(p, i * 8), values[i])
+	end
+end
+
+function show(p: ptr) -> void:
+	for i: int in 0..3:
+		print(unsafe ffi::read_int(unsafe ffi::ptr_add(p, i * 8)))
+	end
+end
+
+function main() -> void:
+	let p: ptr = unsafe ffi::alloc(24)
+	fill(p)
+	unsafe c_qsort(p, u64(3), u64(8), fn(a: ptr, b: ptr) -> int:
+		let x: int = unsafe ffi::read_int(a)
+		let y: int = unsafe ffi::read_int(b)
+		if x < y:
+			return -1
+		end
+		if x > y:
+			return 1
+		end
+		return 0
+	end)
+	show(p)
+	let cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:
+		let x: int = unsafe ffi::read_int(a)
+		let y: int = unsafe ffi::read_int(b)
+		if x > y:
+			return -1
+		end
+		if x < y:
+			return 1
+		end
+		return 0
+	end)
+	print(cmp.is_released())
+	print(unsafe ffi::is_null(unsafe cmp.ptr()))
+	unsafe c_qsort(p, u64(3), u64(8), cmp)
+	show(p)
+	print(cmp.release())
+	print(cmp.release())
+	print(cmp.is_released())
+	print(unsafe ffi::is_null(unsafe cmp.ptr()))
+	unsafe ffi::free(p)
+end
+"""),
+    ("ffi-structs-variadic", r"""
+import "std/ffi" as ffi
+repr(c) struct DivResult:
+	quot: i32
+	rem: i32
+end
+unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
+unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
+
+function main() -> void:
+	let d: DivResult = unsafe c_div(i32(17), i32(5))
+	print(d.quot)
+	print(d.rem)
+	let buf: ptr = unsafe ffi::alloc(128)
+	print(unsafe sprintf(buf, "%d %s %.2f %lld", i32(42), "freya", 1.5, 99))
+	print(unsafe ffi::read_byte(buf))
+	unsafe ffi::free(buf)
+end
+"""),
+    ("ffi-callback-error", r"""
+import "std/ffi" as ffi
+unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+
+function main() -> void:
+	let p: ptr = unsafe ffi::alloc(16)
+	defer unsafe ffi::free(p)
+	unsafe ffi::write_int(p, 2)
+	unsafe ffi::write_int(unsafe ffi::ptr_add(p, 8), 1)
+	unsafe c_qsort(p, u64(2), u64(8), fn(a: ptr, b: ptr) -> int:
+		print([1][9])
+		return 0
+	end)
+	print("after")
+end
+"""),
+    ("ffi-callback-exit", r"""
+import "std/ffi" as ffi
+unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
+
+function main() -> void:
+	let p: ptr = unsafe ffi::alloc(16)
+	defer unsafe ffi::free(p)
+	unsafe ffi::write_int(p, 2)
+	unsafe ffi::write_int(unsafe ffi::ptr_add(p, 8), 1)
+	unsafe c_qsort(p, u64(2), u64(8), fn(a: ptr, b: ptr) -> int:
+		exit(7)
+		return 0
+	end)
+	print("after")
+end
+"""),
+    ("ffi-nul-string", r"""
+unsafe extern function c_strlen(s: string) -> u64 from "c" symbol "strlen"
+
+function main() -> void:
+	print(unsafe c_strlen("a\u{0}b"))
+end
+"""),
+    ("ffi-missing-symbol", """
+unsafe extern function nope(x: int) -> int from "c" symbol "freya_no_such_symbol_xyz"
+
+function main() -> void:
+	print(unsafe nope(1))
+end
+"""),
     ("reflection", """
 import "std/reflect" as reflect
 import "std/json" as json
@@ -801,6 +1038,57 @@ for name, source in CORPUS:
     if name == "stdin":
         kwargs = {"stdin": b"hello\n"}
     differential(name, source, **kwargs)
+
+# Import chain: the entry file imports sub/y, which imports
+# ../x, which imports std/strings, declares a private extern,
+# a struct, and a generator with defer. Building the entry
+# file alone merges every reachable module into one C++
+# translation unit; X and Y are never built separately.
+differential("import-chain", """
+import "sub/y" as y
+import "x" as x
+
+function main() -> void:
+	print(y::run())
+	print(x::magnitude(-7))
+	print(x::label(x::Point { x: 3, y: 4 }))
+end
+""", files={
+    "x.frey": """
+import "std/strings" as strings
+
+pub struct Point:
+	x: int
+	y: int
+end
+
+unsafe extern function c_labs(value: int) -> int from "c" symbol "labs"
+
+pub generator function values() -> Iterator<int>:
+	defer print("x cleanup")
+	yield 3
+	yield 4
+end
+
+pub function label(point: Point) -> string:
+	return "{point.x}-{point.y},{strings::pad_left(
+		"4", 1, "0")}"
+end
+
+pub function magnitude(value: int) -> int:
+	return unsafe c_labs(value)
+end
+""",
+    "sub/y.frey": """
+import "../x" as x
+
+pub function run() -> int:
+	print(x::label(x::Point { x: 0, y: 3 }))
+	print(x::values().take(1).sum())
+	return 10
+end
+""",
+})
 
 # Examples through the codegen target: hello and the realistic
 # word_count program at -O2, a representative subset at -O0. The

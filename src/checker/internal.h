@@ -84,6 +84,12 @@ void freya_checker_expect_type(FreyaChecker *checker, FreyaSpan span,
                                const FreyaType *expected,
                                const FreyaType *actual,
                                const char *context);
+/* The one context where Callback<F> fills an fn parameter:
+   a fixed argument of an extern call. */
+void freya_checker_expect_extern_arg(FreyaChecker *checker,
+                                     FreyaSpan span,
+                                     const FreyaType *expected,
+                                     const FreyaType *actual);
 const FreyaCheckerSymbol *freya_checker_find_symbol(const FreyaChecker *checker,
                                         const char *name);
 const FreyaCheckerSymbol *freya_checker_lookup_symbol(FreyaChecker *checker,
@@ -148,7 +154,8 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
                                   const FreyaVec *type_params,
                                   const FreyaVec *type_args,
                                   const char *callee_kind,
-                                  const char *callee_name);
+                                  const char *callee_name,
+                                  int allow_callback);
 
 typedef struct {
     const FreyaImplDecl *impl;

@@ -114,6 +114,12 @@ end
 // false
 ```
 
+A spawned task still pending when the outermost `block_on`
+returns is dropped as cancellation: its deferred cleanups run,
+their failure or `exit` is suppressed under the `block_on`
+result, and no background executor keeps it alive for a later
+`block_on`. Awaiting it afterwards fails with `task cancelled`.
+
 A wait cycle with no readiness source - a task awaiting itself,
 directly or through others - is an `async deadlock` runtime
 error, never a spin. Waiting on a channel is not a deadlock: a

@@ -362,6 +362,16 @@ inline void* ffi_symbol(const std::string& library,
         found = reinterpret_cast<void*>(
             GetProcAddress(handle, symbol.c_str()));
         if (found == nullptr) {
+            // Stdio entry points MSVC inlines over
+            // __stdio_common_* are not exported by
+            // ucrtbase.dll; the legacy system CRT exports them.
+            HMODULE legacy = LoadLibraryA("msvcrt.dll");
+            if (legacy != nullptr) {
+                found = reinterpret_cast<void*>(
+                    GetProcAddress(legacy, symbol.c_str()));
+            }
+        }
+        if (found == nullptr) {
             fail(span, "FFI: library '" + library +
                            "' has no symbol '" + symbol + "'");
         }
@@ -408,6 +418,14 @@ inline const char* ffi_cstring(const std::string& text, Span span) {
 inline std::string ffi_string(const char* text, Span span) {
     if (text == nullptr) {
         fail(span, "FFI: C function returned a null string");
+    }
+    return std::string(text);
+}
+
+inline std::string ffi_callback_string(const char* text,
+                                       Span span) {
+    if (text == nullptr) {
+        fail(span, "FFI callback received a null string");
     }
     return std::string(text);
 }
@@ -463,6 +481,27 @@ inline void ffi_write_byte(void* at, int64_t value, Span span) {
         static_cast<unsigned char>(value);
 }
 
+/* The VM allows at most 32 callbacks in flight across every
+   signature; generated bridges share this budget instead of
+   granting 32 slots per signature. */
+inline std::atomic<int>& callback_budget() {
+    static std::atomic<int> in_flight{0};
+    return in_flight;
+}
+inline bool callback_budget_acquire() {
+    int current = callback_budget().load();
+    while (current < 32) {
+        if (callback_budget().compare_exchange_weak(
+                current, current + 1)) {
+            return true;
+        }
+    }
+    return false;
+}
+inline void callback_budget_release() {
+    callback_budget().fetch_sub(1);
+}
+
 // A persistent callback handle: a closure exposed to C as a
 // function pointer through a generated trampoline slot.
 template <typename Fn>
@@ -470,8 +509,16 @@ struct Callback {
     struct State {
         Fn fn;
         void* pointer = nullptr;
-        bool released = false;
+        std::atomic<bool> released{false};
         int slot = -1;
+        std::thread::id owner{};
+        /* Temporary callback for one extern call: the first
+           failure is parked here and rethrown by the wrapper
+           after C returns. Persistent handles leave this null
+           and their failures return the default to C. */
+        std::exception_ptr* error = nullptr;
+        Span call_span{};
+        std::mutex mutex;
         std::function<void()> on_release;
         void trace_cycle(CycleVisitor& visitor) {
             trace_value(fn, visitor);
@@ -481,14 +528,32 @@ struct Callback {
     Callback() = default;
     explicit Callback(Shared<State> s)
         : state(std::move(s)) {}
-    void* ptr(Span span) const {
-        if (state == nullptr || state->released) {
-            fail(span, "FFI: callback handle was released");
+    bool release() {
+        std::function<void()> on_release;
+        if (state == nullptr) return false;
+        {
+            std::lock_guard<std::mutex> lock(state->mutex);
+            if (state->released.exchange(true)) {
+                return false;
+            }
+            on_release = std::move(state->on_release);
+            state->on_release = nullptr;
+            /* Drop the closure now, as the VM slot does; an
+               invocation already running copied the Function
+               value before calling it. */
+            state->fn = Fn{};
+        }
+        if (on_release) on_release();
+        return true;
+    }
+    void* ptr(Span) const {
+        if (state == nullptr || state->released.load()) {
+            return nullptr;
         }
         return state->pointer;
     }
     bool is_released() const {
-        return state == nullptr || state->released;
+        return state == nullptr || state->released.load();
     }
 };
 

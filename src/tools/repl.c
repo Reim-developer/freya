@@ -1031,6 +1031,35 @@ static int chunk_complete(const char *chunk) {
     return complete;
 }
 
+
+/* Releasing session bindings outside a chunk can drop a
+   suspended generator; its deferred cleanups run here, in a
+   fresh VM for the session program. A cleanup failure after a
+   successful input is reported; after a failed input it is
+   suppressed under the original error. */
+static int drain_session_finalizers(Session *session, FILE *in,
+                                    FILE *out, FILE *err,
+                                    int suppress) {
+    FreyaArena *arena = freya_arena_new();
+    FreyaDiagList diags;
+    FreyaVmOptions options;
+    int status;
+    session_keep_arena(session, arena);
+    freya_diag_init(&diags);
+    memset(&options, 0, sizeof options);
+    options.jit_enabled = 1;
+    options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
+    options.jit = freya_jit_interface();
+    options.input = in;
+    status = freya_vm_drain_program_finalizers(
+        arena, session->program, &diags, out, options, suppress);
+    fflush(out);
+    if (status != 0 && !suppress) {
+        freya_diag_print(&diags, "<repl>", err);
+    }
+    return status;
+}
+
 /* Runs one compiled statement input exactly once against the
    session locals. Commits its source only when it runs cleanly;
    on a runtime failure the snapshot restores the bindings. */
@@ -1073,6 +1102,7 @@ static void run_statement(Session *session, Attempt *attempt,
         text_append_str(&session->statements, commit_text);
         text_append_str(&session->statements, "\n");
         snapshot_discard(&snapshot);
+        drain_session_finalizers(session, in, out, err, 0);
     } else {
         for (i = 0; i < session->local_count; i++) {
             freya_value_release(session->locals[i]);
@@ -1081,6 +1111,7 @@ static void run_statement(Session *session, Attempt *attempt,
         session->locals = NULL;
         session->local_count = 0;
         snapshot_restore(session, &snapshot);
+        drain_session_finalizers(session, in, out, err, 1);
         freya_diag_print(&attempt->diags, "<repl>", err);
     }
     free(attempt->session_slots);
@@ -1177,6 +1208,7 @@ int freya_repl_command(FILE *in, FILE *out, FILE *err) {
     Text chunk;
     int interactive = FREYA_ISATTY(FREYA_FILENO(in));
     size_t i;
+    int status = 0;
     memset(&session, 0, sizeof session);
     memset(&chunk, 0, sizeof chunk);
     session.program = (FreyaCompiledProgram *)xrealloc(
@@ -1230,7 +1262,7 @@ int freya_repl_command(FILE *in, FILE *out, FILE *err) {
         freya_value_release(session.locals[i]);
     }
     free(session.locals);
-    freya_gc_collect();
+    status = drain_session_finalizers(&session, in, out, err, 0);
     freya_compiled_program_free(session.program);
     for (i = 0; i < session.arena_count; i++) {
         freya_arena_free(session.arenas[i]);
@@ -1238,5 +1270,5 @@ int freya_repl_command(FILE *in, FILE *out, FILE *err) {
     free(session.arenas);
     free(session.declarations.data);
     free(session.statements.data);
-    return 0;
+    return status;
 }

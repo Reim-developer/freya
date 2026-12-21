@@ -949,9 +949,8 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                             &function->params, i);
                     actual = freya_checker_check_expr(
                         checker, arg, param->type);
-                    freya_checker_expect_type(
-                        checker, arg->span, param->type, actual,
-                        "argument type mismatch");
+                    freya_checker_expect_extern_arg(
+                        checker, arg->span, param->type, actual);
                 } else {
                     actual = freya_checker_check_expr(checker, arg,
                                                       NULL);
@@ -990,7 +989,8 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                                          &function->params, 0,
                                          &function->type_params,
                                          &expr->type_args,
-                                         "function", name);
+                                         "function", name,
+                                         function->is_extern);
         }
         if (function->type_params.count > 0 &&
             expr->type_args.count == function->type_params.count) {

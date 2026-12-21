@@ -10,22 +10,22 @@ int cpp_json_value_enum_index(Codegen *gen) {
 void cpp_emit_helper_declarations(Codegen *gen) {
     size_t i;
     for (i = 0; i < gen->eq_types.count; i++) {
-        cpp_expr_stmtf(gen, "bool eq_%zu(const %s& a, const %s& b, int depth)", i, cpp_type(gen, gen->eq_types.items[i]), cpp_type(gen, gen->eq_types.items[i]));
+        cpp_expr_stmtf(gen, "bool eq_%zu(%s a, %s b, int depth)", i, cpp_const_ref_type(gen, gen->eq_types.items[i]), cpp_const_ref_type(gen, gen->eq_types.items[i]));
     }
     for (i = 0; i < gen->display_types.count; i++) {
-        cpp_expr_stmtf(gen, "void display_%zu(frt::Display& out, const %s& value, int depth)", i, cpp_type(gen, gen->display_types.items[i]));
+        cpp_expr_stmtf(gen, "void display_%zu(frt::Display& out, %s value, int depth)", i, cpp_const_ref_type(gen, gen->display_types.items[i]));
     }
     for (i = 0; i < gen->deepcopy_types.count; i++) {
-        cpp_expr_stmtf(gen, "%s copy_%zu(const %s& value, frt::DeepCopy& ctx, frt::Span span)", cpp_type(gen, gen->deepcopy_types.items[i]), i, cpp_type(gen, gen->deepcopy_types.items[i]));
+        cpp_expr_stmtf(gen, "%s copy_%zu(%s value, frt::DeepCopy& ctx, frt::Span span)", cpp_type(gen, gen->deepcopy_types.items[i]), i, cpp_const_ref_type(gen, gen->deepcopy_types.items[i]));
     }
     for (i = 0; i < gen->tojson_types.count; i++) {
-        cpp_expr_stmtf(gen, "frt::JsonOutcome tojson_%zu(const %s& value, int depth)", i, cpp_type(gen, gen->tojson_types.items[i]));
+        cpp_expr_stmtf(gen, "frt::JsonOutcome tojson_%zu(%s value, int depth)", i, cpp_const_ref_type(gen, gen->tojson_types.items[i]));
     }
     for (i = 0; i < gen->fromjson_types.count; i++) {
         cpp_expr_stmtf(gen, "bool fromjson_%zu(const frt::Json& json, %s& out, int depth, std::string& error)", i, cpp_storage_type(gen, gen->fromjson_types.items[i]));
     }
     for (i = 0; i < gen->getfield_types.count; i++) {
-        cpp_expr_stmtf(gen, "frt::JsonOutcome getfield_%zu(const %s& value, const std::string& name)", i, cpp_type(gen, gen->getfield_types.items[i]));
+        cpp_expr_stmtf(gen, "frt::JsonOutcome getfield_%zu(%s value, const std::string& name)", i, cpp_const_ref_type(gen, gen->getfield_types.items[i]));
     }
     for (i = 0; i < gen->calldyn_types.count; i++) {
         int json_index = cpp_json_value_enum_index(gen);
@@ -56,9 +56,9 @@ void cpp_emit_eq_definitions(Codegen *gen) {
     for (n = 0; n < gen->eq_types.count; n++) {
         FreyaIrType *type = gen->eq_types.items[n];
         size_t i;
-        cpp_block_begin(gen, "bool eq_%zu(const %s& a, const %s& b, "
+        cpp_block_begin(gen, "bool eq_%zu(%s a, %s b, "
                       "int depth) {",
-                 n, cpp_type(gen, type), cpp_type(gen, type));
+                 n, cpp_const_ref_type(gen, type), cpp_const_ref_type(gen, type));
         cpp_if_return(gen, "depth > 64", "false");
         switch (type->kind) {
         case FREYA_TYPE_ARRAY:
@@ -193,8 +193,8 @@ void cpp_emit_display_definitions(Codegen *gen) {
         FreyaIrType *type = gen->display_types.items[n];
         size_t i;
         cpp_block_begin(gen, "void display_%zu(frt::Display& out, "
-                      "const %s& value, int depth) {",
-                 n, cpp_type(gen, type));
+                      "%s value, int depth) {",
+                 n, cpp_const_ref_type(gen, type));
         cpp_expr_stmt(gen, "if (out.truncated) return");
         cpp_block_begin(gen, "if (depth > 16) {");
         cpp_expr_stmt(gen, "out.append(\"...\")");
@@ -348,9 +348,9 @@ void cpp_emit_hash_definitions(Codegen *gen) {
     for (n = 0; n < gen->hash_types.count; n++) {
         FreyaIrType *type = gen->hash_types.items[n];
         size_t i;
-        cpp_block_begin(gen, "std::size_t hash_%zu::operator()(const %s& "
+        cpp_block_begin(gen, "std::size_t hash_%zu::operator()(%s "
                       "value) const {",
-                 n, cpp_type(gen, type));
+                 n, cpp_const_ref_type(gen, type));
         switch (type->kind) {
         case FREYA_TYPE_RANGE:
             cpp_return(gen, "frt::hash_scalar(value)");
@@ -399,9 +399,9 @@ void cpp_emit_hash_definitions(Codegen *gen) {
             break;
         }
         cpp_block_end(gen);
-        cpp_block_begin(gen, "bool eqh_%zu::operator()(const %s& a, "
-                      "const %s& b) const {",
-                 n, cpp_type(gen, type), cpp_type(gen, type));
+        cpp_block_begin(gen, "bool eqh_%zu::operator()(%s a, "
+                      "%s b) const {",
+                 n, cpp_const_ref_type(gen, type), cpp_const_ref_type(gen, type));
         {
             int eq_index = cpp_type_list_index(&gen->eq_types, type);
             if (eq_index >= 0) {
@@ -426,9 +426,9 @@ void cpp_emit_deepcopy_definitions(Codegen *gen) {
     for (n = 0; n < gen->deepcopy_types.count; n++) {
         FreyaIrType *type = gen->deepcopy_types.items[n];
         size_t i;
-        cpp_block_begin(gen, "%s copy_%zu(const %s& value, "
+        cpp_block_begin(gen, "%s copy_%zu(%s value, "
                       "frt::DeepCopy& ctx, frt::Span span) {",
-                 cpp_type(gen, type), n, cpp_type(gen, type));
+                 cpp_type(gen, type), n, cpp_const_ref_type(gen, type));
         switch (type->kind) {
         case FREYA_TYPE_ARRAY:
             cpp_block_begin(gen, "if (auto found = ctx.lookup(value.items)) "

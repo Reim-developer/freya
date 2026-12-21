@@ -25,6 +25,7 @@
 #include <windows.h>
 #else
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -219,6 +220,9 @@ static inline int cpp_regression_build_run(const char *tag,
                  dir, dir);
     }
     status = system(command);
+    if (WIFEXITED(status)) {
+        status = WEXITSTATUS(status);
+    }
 #endif
     *out = cpp_regression_read(dir, "out.txt");
     *err = cpp_regression_read(dir, "err.txt");

@@ -310,6 +310,17 @@ int freya_vm_call_function(FreyaArena *arena,
 
 void freya_disasm(const FreyaCompiledProgram *program, FILE *out);
 
+/* Runs queued generator-drop finalizers and collects cycles
+   for program until neither produces more, in a fresh VM.
+   Used by the REPL when releasing session bindings outside a
+   chunk run. Returns 0, 1 on a cleanup error (diagnostic
+   appended), or the cleanup exit code; with suppress set,
+   cleanup runs but its outcome is discarded. */
+int freya_vm_drain_program_finalizers(
+    FreyaArena *arena, const FreyaCompiledProgram *program,
+    FreyaDiagList *diags, FILE *out, FreyaVmOptions options,
+    int suppress);
+
 /* Map construction and inspection for the embedding layer.
    Insert takes ownership of key and value. Entries are
    key/value pairs in insertion order. */

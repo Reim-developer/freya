@@ -25,10 +25,10 @@ void cpp_emit_forward_declarations(Codegen *gen) {
        declarations precede every definition that mentions them. */
     for (i = 0; i < gen->hash_types.count; i++) {
         cpp_block_begin(gen, "struct hash_%zu {", i);
-        cpp_expr_stmtf(gen, "std::size_t operator()(const %s& value) const", cpp_type(gen, gen->hash_types.items[i]));
+        cpp_expr_stmtf(gen, "std::size_t operator()(%s value) const", cpp_const_ref_type(gen, gen->hash_types.items[i]));
         cpp_block_end_with(gen, "};");
         cpp_block_begin(gen, "struct eqh_%zu {", i);
-        cpp_expr_stmtf(gen, "bool operator()(const %s& a, const %s& b) const", cpp_type(gen, gen->hash_types.items[i]), cpp_type(gen, gen->hash_types.items[i]));
+        cpp_expr_stmtf(gen, "bool operator()(%s a, %s b) const", cpp_const_ref_type(gen, gen->hash_types.items[i]), cpp_const_ref_type(gen, gen->hash_types.items[i]));
         cpp_block_end_with(gen, "};");
     }
 }

@@ -43,6 +43,8 @@ size_t freya_bytecode_instruction_length(const FreyaChunk *chunk,
     case FREYA_OPCODE_ITER_NEXT:
     case FREYA_OPCODE_BUILD_TUPLE:
     case FREYA_OPCODE_CALL_BUILTIN:
+    case FREYA_OPCODE_DEFER_PUSH:
+    case FREYA_OPCODE_DEFER_RUN:
         length = 3;
         break;
     case FREYA_OPCODE_JUMP:

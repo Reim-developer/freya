@@ -26,10 +26,15 @@ static FreyaType *expected_param_type(FreyaChecker *checker,
 }
 
 static void check_one_arg(FreyaChecker *checker, FreyaExpr *arg,
-                          FreyaType *expected) {
+                          FreyaType *expected, int allow_callback) {
     FreyaType *actual = freya_checker_check_expr(checker, arg, expected);
-    freya_checker_expect_type(checker, arg->span, expected, actual,
-                              "argument type mismatch");
+    if (allow_callback) {
+        freya_checker_expect_extern_arg(checker, arg->span, expected,
+                                        actual);
+    } else {
+        freya_checker_expect_type(checker, arg->span, expected, actual,
+                                  "argument type mismatch");
+    }
 }
 
 /* Diags once when any argument is named. For callees without
@@ -57,7 +62,8 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
                                   const FreyaVec *type_params,
                                   const FreyaVec *type_args,
                                   const char *callee_kind,
-                                  const char *callee_name) {
+                                  const char *callee_name,
+                                  int allow_callback) {
     size_t total = params->count - offset;
     const FreyaParam *last = total == 0
                                  ? NULL
@@ -177,7 +183,8 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
         }
         check_one_arg(checker, slots[i],
                       expected_param_type(checker, param, type_params,
-                                          type_args));
+                                          type_args),
+                      allow_callback);
     }
     if (variadic) {
         FreyaType *elem = expected_param_type(checker, last, type_params,
@@ -185,7 +192,8 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
         for (i = 0; i < variadic_args.count; i++) {
             check_one_arg(
                 checker,
-                *(FreyaExpr **)freya_vec_get(&variadic_args, i), elem);
+                *(FreyaExpr **)freya_vec_get(&variadic_args, i), elem,
+                0);
         }
     }
     expr->args.count = 0;

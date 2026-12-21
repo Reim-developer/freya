@@ -20,6 +20,12 @@ spelling. Exit status is 0 on success, 1 on a parse, type, or
 code generation diagnostic, and 2 on a command-line or file
 error. No output file is written when generation fails.
 
+The entry file named on the command line is the program root:
+every module it imports, transitively, is merged into the one
+generated translation unit, so a program whose entry imports a
+module that imports another module builds from the entry file
+alone. Generation requires a reachable `main` function.
+
 Generation is type-directed, in the style of an AOT compiler
 such as Qt's qmltc: each Freya type lowers to a concrete C++
 type, each function to one C++ function, and the runtime
@@ -156,6 +162,20 @@ naming the construct; generation never emits silently wrong
 code. Only reachable code is diagnosed: importing
 `std/crypto` without calling `sha256` builds successfully
 and links nothing.
+
+The remaining limits are the language and embedding limits,
+shared with the VM: the FFI signature restrictions and the
+32-callbacks-in-flight bound of
+[FFI and embedding](../guide/ffi-and-embedding.md), the host
+value-tree restrictions below, the support-library link
+requirement above for programs reaching `std/crypto`,
+`std/tcp`, or `std/https`, and the recursion and HTTPS
+certificate-verification rules of the language itself. Cycle
+collection runs at allocation points in both backends, so the
+exact statement at which a cyclic generator or future runs its
+cleanups can differ between the VM and generated code; acyclic
+drops, including suspended generator and future cleanups, are
+deterministic and identical.
 
 ## Host functions
 

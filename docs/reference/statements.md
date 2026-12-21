@@ -221,12 +221,15 @@ Cleanups run last-registered first (LIFO) on every exit path:
 falling off the block, `return`, `break`, `continue`, the `?`
 early return, a runtime error unwinding through the frame, and
 async task cancellation. A generator's cleanups run when the
-generator finishes or fails, not when it yields. The cleanup
-expression captures variables like a lambda, so it observes the
-value at exit time. If a cleanup itself fails, the remaining
-cleanups still run; the first failure propagates, and a failure
-during unwinding never replaces the original error. `exit`
-ends the process and does not run cleanups.
+generator finishes or fails, or when a suspended generator is
+dropped, not when it yields; a suspended future's cleanups run
+when it is dropped or cancelled. The cleanup expression captures
+variables like a lambda, so it observes the value at exit time.
+If a cleanup itself fails or calls `exit`, the remaining
+cleanups still run; the first failure or exit propagates, and a
+cleanup failure or exit during unwinding never replaces the
+original error or exit. `exit` unwinds through deferred
+cleanups like a return.
 
 ---
 

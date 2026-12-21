@@ -2,6 +2,7 @@
 #include "freya/ast.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "core/alloc.h"
 
@@ -108,6 +109,366 @@ static void visit_array_edges(FreyaArray *array, EdgeVisit visit,
             visit_value_edges(item, visit, context);
         }
     }
+}
+
+
+/* Generator-drop finalizer queue. Deterministic release and
+   cycle collection only enqueue here; the VM drains the queue
+   at safe points, because cleanup is Freya code and neither
+   the value layer nor the collector has a VM to run it on.
+   The queue owns the generator state, suspended stack, and
+   deferred records, so cleanup can resurrect the iterator
+   (it then pulls as done) or any value reachable from the
+   stack and cleanups. */
+static FREYA_TLS FreyaGeneratorFinalizer *finalizers;
+static FREYA_TLS size_t finalizer_count;
+static FREYA_TLS size_t finalizer_capacity;
+
+static int generator_finalizer_candidate(FreyaArray *array) {
+    FreyaValue stack;
+    FreyaValue defers;
+    if (array->length != FREYA_GEN_SLOTS ||
+        array->items[FREYA_GEN_SLOT_KIND].kind != FREYA_TYPE_INT ||
+        array->items[FREYA_GEN_SLOT_KIND].int_value !=
+            FREYA_GENERATOR_ITERATOR_KIND ||
+        array->items[FREYA_GEN_SLOT_STATE].kind != FREYA_TYPE_INT ||
+        array->items[FREYA_GEN_SLOT_STATE].int_value != 0 ||
+        array->items[FREYA_GEN_SLOT_TAG].kind != FREYA_TYPE_INT ||
+        array->items[FREYA_GEN_SLOT_TAG].int_value !=
+            FREYA_GENERATOR_STATE_TAG ||
+        array->items[FREYA_GEN_SLOT_PROGRAM].kind != FREYA_TYPE_INT ||
+        array->items[FREYA_GEN_SLOT_PROGRAM].int_value == 0) {
+        return 0;
+    }
+    stack = array->items[FREYA_GEN_SLOT_STACK];
+    defers = array->items[FREYA_GEN_SLOT_DEFERS];
+    return stack.kind == FREYA_TYPE_ARRAY &&
+           defers.kind == FREYA_TYPE_ARRAY &&
+           defers.array->length > 0 &&
+           defers.array->length % 2 == 0;
+}
+
+static int future_finalizer_candidate(FreyaArray *array) {
+    FreyaValue stack;
+    FreyaValue defers;
+    int64_t state;
+    if (array->length != FREYA_FUT_SLOTS ||
+        array->items[FREYA_FUT_SLOT_STATE].kind != FREYA_TYPE_INT ||
+        array->items[FREYA_FUT_SLOT_PRIMITIVE].kind !=
+            FREYA_TYPE_INT ||
+        array->items[FREYA_FUT_SLOT_PRIMITIVE].int_value != 0 ||
+        array->items[FREYA_FUT_SLOT_FUNCTION].kind !=
+            FREYA_TYPE_INT ||
+        array->items[FREYA_FUT_SLOT_FUNCTION].int_value < 0 ||
+        array->items[FREYA_FUT_SLOT_TAG].kind != FREYA_TYPE_INT ||
+        array->items[FREYA_FUT_SLOT_TAG].int_value !=
+            FREYA_FUTURE_STATE_TAG ||
+        array->items[FREYA_FUT_SLOT_PROGRAM].kind !=
+            FREYA_TYPE_INT ||
+        array->items[FREYA_FUT_SLOT_PROGRAM].int_value == 0) {
+        return 0;
+    }
+    state = array->items[FREYA_FUT_SLOT_STATE].int_value;
+    if (state != 0 && state != 2) {
+        return 0; /* pending or waiting only */
+    }
+    stack = array->items[FREYA_FUT_SLOT_STACK];
+    defers = array->items[FREYA_FUT_SLOT_DEFERS];
+    return stack.kind == FREYA_TYPE_ARRAY &&
+           defers.kind == FREYA_TYPE_ARRAY &&
+           defers.array->length > 0 &&
+           defers.array->length % 2 == 0;
+}
+
+static int frame_finalizer_candidate(FreyaArray *array) {
+    return generator_finalizer_candidate(array) ||
+           future_finalizer_candidate(array);
+}
+
+static FreyaGeneratorFinalizer enqueue_generator_finalizer(
+    FreyaArray *array, int retain, FreyaTypeKind kind) {
+    FreyaGeneratorFinalizer record;
+    int is_future = future_finalizer_candidate(array);
+    record.state = freya_value_void();
+    record.state.kind = kind;
+    record.state.array = array;
+    record.waiting = freya_value_void();
+    if (is_future) {
+        record.stack = array->items[FREYA_FUT_SLOT_STACK];
+        record.stack_count =
+            (size_t)array->items[FREYA_FUT_SLOT_STACK_COUNT]
+                .int_value;
+        record.waiting = array->items[FREYA_FUT_SLOT_WAITING_ON];
+        record.defers = array->items[FREYA_FUT_SLOT_DEFERS];
+        record.program = (const void *)(uintptr_t)
+            array->items[FREYA_FUT_SLOT_PROGRAM].int_value;
+    } else {
+        record.stack = array->items[FREYA_GEN_SLOT_STACK];
+        record.stack_count =
+            (size_t)array->items[FREYA_GEN_SLOT_STACK_COUNT]
+                .int_value;
+        record.defers = array->items[FREYA_GEN_SLOT_DEFERS];
+        record.program = (const void *)(uintptr_t)
+            array->items[FREYA_GEN_SLOT_PROGRAM].int_value;
+    }
+    if (retain) {
+        /* Cycle extraction: the queue takes a new reference to
+           the state, whose cycle edges still point at it, but
+           stack, waiting, and defers ownership transfers out
+           of the state slots voided below. Retaining them as
+           well would leave a phantom reference after the queue
+           releases its record, rooting the suspended stack
+           forever. */
+        array->refcount++;
+    } else {
+        /* The deterministic drop already decremented the count
+           to zero; the queue takes that reference back. */
+        array->refcount = 1;
+    }
+    if (is_future) {
+        array->items[FREYA_FUT_SLOT_STACK] = freya_value_void();
+        array->items[FREYA_FUT_SLOT_STACK_COUNT] =
+            freya_value_int(0);
+        array->items[FREYA_FUT_SLOT_STATE] = freya_value_int(5);
+        array->items[FREYA_FUT_SLOT_WAITING_ON] =
+            freya_value_void();
+        array->items[FREYA_FUT_SLOT_DEFERS] = freya_value_void();
+    } else {
+        array->items[FREYA_GEN_SLOT_STACK] = freya_value_void();
+        array->items[FREYA_GEN_SLOT_STACK_COUNT] =
+            freya_value_int(0);
+        array->items[FREYA_GEN_SLOT_STATE] = freya_value_int(2);
+        array->items[FREYA_GEN_SLOT_DEFERS] = freya_value_void();
+    }
+    array->gc_color = FREYA_GC_BLACK;
+    array->gc_buffered = 0;
+    if (finalizer_count == finalizer_capacity) {
+        finalizer_capacity =
+            finalizer_capacity == 0 ? 8 : finalizer_capacity * 2;
+        finalizers = (FreyaGeneratorFinalizer *)freya_xrealloc(
+            finalizers,
+            finalizer_capacity * sizeof *finalizers);
+    }
+    finalizers[finalizer_count++] = record;
+    return record;
+}
+
+int freya_gc_extract_generator_drop(FreyaArray *array,
+                                    FreyaTypeKind kind) {
+    if (!frame_finalizer_candidate(array)) {
+        return 0;
+    }
+    enqueue_generator_finalizer(array, 0, kind);
+    return 1;
+}
+
+int freya_gc_take_generator_finalizer(
+    const void *program, FreyaGeneratorFinalizer *out) {
+    size_t i;
+    for (i = 0; i < finalizer_count; i++) {
+        if (program == NULL || finalizers[i].program == program) {
+            *out = finalizers[i];
+            memmove(finalizers + i, finalizers + i + 1,
+                    (finalizer_count - i - 1) * sizeof *finalizers);
+            finalizer_count--;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int freya_gc_has_generator_finalizer(const void *program) {
+    size_t i;
+    for (i = 0; i < finalizer_count; i++) {
+        if (finalizers[i].program == program) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void freya_gc_discard_generator_finalizers(const void *program) {
+    FreyaGeneratorFinalizer record;
+    while (freya_gc_take_generator_finalizer(program, &record)) {
+        freya_value_release(record.stack);
+        freya_value_release(record.waiting);
+        freya_value_release(record.defers);
+        freya_value_release(record.state);
+    }
+}
+
+/* Pointer set for finalizer reachability walks. Collection
+   excludes reentry, and these walks run only inside it. */
+typedef struct PointerSet {
+    FreyaArray **slots;
+    size_t count;
+    size_t capacity;
+} PointerSet;
+
+static int pointer_set_insert(PointerSet *set, FreyaArray *array) {
+    size_t mask;
+    size_t at;
+    if ((set->count + 1) * 2 >= set->capacity) {
+        size_t capacity = set->capacity == 0 ? 64 : set->capacity * 2;
+        FreyaArray **slots = (FreyaArray **)freya_xrealloc(
+            NULL, capacity * sizeof *slots);
+        size_t i;
+        memset(slots, 0, capacity * sizeof *slots);
+        for (i = 0; i < set->capacity; i++) {
+            FreyaArray *old = set->slots[i];
+            size_t slot;
+            if (old == NULL) continue;
+            slot = ((uintptr_t)old >> 4) & (capacity - 1);
+            while (slots[slot] != NULL) {
+                slot = (slot + 1) & (capacity - 1);
+            }
+            slots[slot] = old;
+        }
+        free(set->slots);
+        set->slots = slots;
+        set->capacity = capacity;
+    }
+    mask = set->capacity - 1;
+    at = ((uintptr_t)array >> 4) & mask;
+    while (set->slots[at] != NULL) {
+        if (set->slots[at] == array) {
+            return 0;
+        }
+        at = (at + 1) & mask;
+    }
+    set->slots[at] = array;
+    set->count++;
+    return 1;
+}
+
+typedef struct FinalizerWalk {
+    PointerSet visited;
+    ArrayStack work;
+    EdgeVisit visit;
+    void *context;
+} FinalizerWalk;
+
+static void finalizer_walk_edge(FreyaArray *child, void *context) {
+    FinalizerWalk *walk = (FinalizerWalk *)context;
+    if (pointer_set_insert(&walk->visited, child)) {
+        walk->visit(child, walk->context);
+        stack_push(&walk->work, child);
+    }
+}
+
+/* Walks every array reachable from a finalizer's suspended
+   stack and deferred records, each exactly once. */
+static void walk_finalizer_reachable(FreyaValue stack,
+                                     FreyaValue waiting,
+                                     FreyaValue defers,
+                                     EdgeVisit visit,
+                                     void *context) {
+    FinalizerWalk walk;
+    memset(&walk, 0, sizeof walk);
+    walk.visit = visit;
+    walk.context = context;
+    visit_value_edges(&stack, finalizer_walk_edge, &walk);
+    visit_value_edges(&waiting, finalizer_walk_edge, &walk);
+    visit_value_edges(&defers, finalizer_walk_edge, &walk);
+    while (walk.work.count > 0) {
+        FreyaArray *node = walk.work.items[--walk.work.count];
+        visit_array_edges(node, finalizer_walk_edge, &walk);
+    }
+    free(walk.visited.slots);
+    free(walk.work.items);
+}
+
+typedef struct NestedMark {
+    FreyaArray **candidates;
+    size_t candidate_count;
+    size_t current;
+    uint8_t *nested;
+} NestedMark;
+
+static void mark_nested_candidate(FreyaArray *child, void *context) {
+    NestedMark *mark = (NestedMark *)context;
+    size_t i;
+    for (i = 0; i < mark->candidate_count; i++) {
+        if (i != mark->current && mark->candidates[i] == child) {
+            mark->nested[i] = 1;
+        }
+    }
+}
+
+static void blacken_white(FreyaArray *child, void *context) {
+    (void)context;
+    if (child->gc_color == FREYA_GC_WHITE) {
+        child->gc_color = FREYA_GC_BLACK;
+    }
+}
+
+/* Extracts suspended generators with deferred cleanups from
+   the white (garbage) set before contents release. A generator
+   reachable from another candidate's stack or cleanups is not
+   extracted separately: the outer finalizer releases it in
+   local-declaration order, which enqueues it then. The whole
+   subgraph reachable from an extracted finalizer is blackened
+   so collection neither pools it nor releases its contents
+   before cleanup runs; after the finalizer, the queue releases
+   its references and the next collection reclaims whatever
+   cleanup did not resurrect. */
+static void extract_cycle_finalizers(ArrayStack *gray) {
+    FreyaArray **candidates;
+    uint8_t *nested;
+    size_t candidate_count = 0;
+    size_t i;
+    candidates = (FreyaArray **)freya_xrealloc(
+        NULL, (gray->count == 0 ? 1 : gray->count) *
+                  sizeof *candidates);
+    for (i = 0; i < gray->count; i++) {
+        FreyaArray *node = gray->items[i];
+        if (node->gc_color == FREYA_GC_WHITE &&
+            frame_finalizer_candidate(node)) {
+            candidates[candidate_count++] = node;
+        }
+    }
+    if (candidate_count == 0) {
+        free(candidates);
+        return;
+    }
+    nested = (uint8_t *)freya_xrealloc(NULL, candidate_count);
+    memset(nested, 0, candidate_count);
+    for (i = 0; i < candidate_count; i++) {
+        NestedMark mark;
+        mark.candidates = candidates;
+        mark.candidate_count = candidate_count;
+        mark.current = i;
+        mark.nested = nested;
+        if (future_finalizer_candidate(candidates[i])) {
+            walk_finalizer_reachable(
+                candidates[i]->items[FREYA_FUT_SLOT_STACK],
+                candidates[i]->items[FREYA_FUT_SLOT_WAITING_ON],
+                candidates[i]->items[FREYA_FUT_SLOT_DEFERS],
+                mark_nested_candidate, &mark);
+        } else {
+            walk_finalizer_reachable(
+                candidates[i]->items[FREYA_GEN_SLOT_STACK],
+                freya_value_void(),
+                candidates[i]->items[FREYA_GEN_SLOT_DEFERS],
+                mark_nested_candidate, &mark);
+        }
+    }
+    for (i = 0; i < candidate_count; i++) {
+        FreyaGeneratorFinalizer record;
+        if (nested[i]) {
+            continue;
+        }
+        record = enqueue_generator_finalizer(
+            candidates[i], 1,
+            future_finalizer_candidate(candidates[i])
+                ? FREYA_TYPE_FUTURE
+                : FREYA_TYPE_ITERATOR);
+        walk_finalizer_reachable(record.stack, record.waiting,
+                                 record.defers, blacken_white,
+                                 NULL);
+    }
+    free(nested);
+    free(candidates);
 }
 
 /* Mark-gray phase. */
@@ -251,6 +612,7 @@ void freya_gc_collect(void) {
             gray->items[i]->gc_color = FREYA_GC_WHITE;
         }
     }
+    extract_cycle_finalizers(gray);
     /* Two phases: release every white array's contents while all
        white arrays are still allocated (contents processing reads
        the color of array children), then free the arrays. */
@@ -365,6 +727,11 @@ size_t freya_gc_set_root_threshold(size_t threshold) {
 
 void freya_gc_thread_cleanup(void) {
     freya_gc_collect();
+    freya_gc_discard_generator_finalizers(NULL);
+    free(finalizers);
+    finalizers = NULL;
+    finalizer_count = 0;
+    finalizer_capacity = 0;
     free(roots);
     free(snapshot_roots);
     free(gray_stack.items);

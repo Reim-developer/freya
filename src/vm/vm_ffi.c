@@ -12,6 +12,10 @@
 #include <windows.h>
 #else
 #include <dlfcn.h>
+#ifndef RTLD_DEFAULT
+/* glibc hides it without _GNU_SOURCE; the value is NULL. */
+#define RTLD_DEFAULT ((void *)0)
+#endif
 #endif
 
 /* The FFI boundary.
@@ -67,6 +71,14 @@ static void *ffi_open_library(FreyaVm *vm, const char *name,
 #else
     if (strcmp(name, "c") == 0) {
         handle = dlopen(NULL, RTLD_NOW | RTLD_LOCAL);
+        if (handle == NULL) {
+            /* Static binaries (musl) cannot dlopen the main
+               program; RTLD_DEFAULT lookup still resolves
+               process symbols where the platform supports it.
+               The sentinel distinguishes this from failure and
+               is never dlclosed. */
+            handle = (void *)(uintptr_t)1;
+        }
     } else {
         handle = dlopen(name, RTLD_NOW | RTLD_LOCAL);
     }
@@ -106,7 +118,9 @@ void freya_vm_ffi_finish(FreyaVm *vm) {
 #if defined(_WIN32)
         FreeLibrary((HMODULE)vm->ffi_handles[i]);
 #else
-        dlclose(vm->ffi_handles[i]);
+        if (vm->ffi_handles[i] != (void *)(uintptr_t)1) {
+            dlclose(vm->ffi_handles[i]);
+        }
 #endif
         free(vm->ffi_names[i]);
     }
@@ -123,8 +137,33 @@ static void *ffi_lookup(FreyaVm *vm, void *handle, const char *library,
     void *address;
 #if defined(_WIN32)
     address = (void *)GetProcAddress((HMODULE)handle, symbol);
+    if (address == NULL && strcmp(library, "c") == 0) {
+        /* Some C library symbols (sprintf and the other stdio
+           entry points MSVC inlines over __stdio_common_*)
+           are not exported by ucrtbase.dll; the legacy system
+           CRT still exports them. Search the process, the
+           universal CRT, then msvcrt, in that order. */
+        static const char *const modules[] = {
+            NULL, "ucrtbase.dll", "msvcrt.dll"
+        };
+        size_t i;
+        for (i = 0; i < sizeof modules / sizeof modules[0] && address == NULL; i++) {
+            HMODULE module = modules[i] == NULL
+                                 ? GetModuleHandleA(NULL)
+                                 : GetModuleHandleA(modules[i]);
+            if (module == NULL && modules[i] != NULL) {
+                module = LoadLibraryA(modules[i]);
+            }
+            if (module != NULL) {
+                address = (void *)GetProcAddress(module, symbol);
+            }
+        }
+    }
 #else
-    address = dlsym(handle, symbol);
+    address = dlsym(handle == (void *)(uintptr_t)1
+                        ? RTLD_DEFAULT
+                        : handle,
+                    symbol);
 #endif
     if (address == NULL) {
         char message[256];
@@ -296,7 +335,7 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
     for (i = 0; i < slot->param_count; i++) {
         freya_value_release(args[i]);
     }
-    if (slot->vm->failed) {
+    if (slot->vm->failed || slot->vm->exited) {
         if (!slot->has_error) {
             slot->has_error = 1;
             snprintf(slot->error, sizeof slot->error,
@@ -307,10 +346,18 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
                     slot->vm->diags->items.count - 1);
                 snprintf(slot->error, sizeof slot->error, "%s",
                          diag->message);
-                slot->vm->diags->items.count = diags_before;
             }
         }
+        /* Every invocation's diagnostics are captured into the
+           slot, not only the first: C may call the callback
+           again after an error, and the extern call reports
+           the first failure once at its own span. Exit inside
+           a callback likewise becomes that extern-call error,
+           never a process exit from inside C. */
+        slot->vm->diags->items.count = diags_before;
         slot->vm->failed = 0;
+        slot->vm->exited = 0;
+        slot->vm->exit_code = 0;
         freya_value_release(result);
         return out;
     }
@@ -355,7 +402,8 @@ static FreyaFfiSlot callback_invoke(size_t slot_index,
         slot->string_result =
             (char *)freya_xrealloc(NULL, result.string->length + 1);
         memcpy(slot->string_result, result.string->data,
-               result.string->length + 1);
+               result.string->length);
+        slot->string_result[result.string->length] = '\0';
         freya_value_release(result);
         out.i = (int64_t)(uintptr_t)slot->string_result;
         return out;
@@ -1197,16 +1245,20 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
             failed = 1;
         }
     }
-    for (i = 0; i < callback_count; i++) {
-        callback_slot_free(callback_slots_used[i]);
-    }
-    for (i = 0; i < argc; i++) {
-        freya_value_release(args[i]);
-    }
     if (failed) {
+        for (i = 0; i < callback_count; i++) {
+            callback_slot_free(callback_slots_used[i]);
+        }
+        for (i = 0; i < argc; i++) {
+            freya_value_release(args[i]);
+        }
         freya_vm_push(vm, freya_value_void());
         return;
     }
+    /* Convert the result before freeing temporary callback
+       slots or releasing arguments: C may return the borrowed
+       string a callback produced or a string argument it was
+       handed, and both buffers die with the slot or argument. */
     switch (decl->return_type->kind) {
     case FREYA_TYPE_VOID:
         freya_vm_push(vm, freya_value_void());
@@ -1270,6 +1322,12 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
     default:
         freya_vm_push(vm, freya_value_void());
         break;
+    }
+    for (i = 0; i < callback_count; i++) {
+        callback_slot_free(callback_slots_used[i]);
+    }
+    for (i = 0; i < argc; i++) {
+        freya_value_release(args[i]);
     }
 }
 
