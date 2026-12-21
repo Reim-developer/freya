@@ -136,7 +136,7 @@ void test_regression_067_generator_drop_defer(void) {
         "\tprint(holder.take(1).sum())\n"
         "\tholder = [0].map(fn(x: int) -> int => x)\n"
         "\tvar i: int = 0\n"
-        "\twhile i < 30000:\n"
+        "\twhile i < 200000:\n"
         "\t\tlet churn: int[] = [i]\n"
         "\t\ti += len(churn)\n"
         "\tend\n"

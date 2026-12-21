@@ -84,8 +84,10 @@ void test_regression_066_cpp_ffi_callbacks(void) {
     int status;
 
     if (result.status != 0 &&
-        strstr(result.diagnostics,
-               "FFI: cannot load library 'c'") != NULL) {
+        (strstr(result.diagnostics,
+                "FFI: cannot load library 'c'") != NULL ||
+         strstr(result.diagnostics,
+                "has no symbol 'qsort'") != NULL)) {
         /* A static binary without process-symbol lookup
            cannot run the VM half; the generated half and the
            checker half below still cover the regression. */
