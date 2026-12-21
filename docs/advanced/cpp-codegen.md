@@ -23,10 +23,12 @@ error. No output file is written when generation fails.
 ## Compiling the generated code
 
 The generated file needs a C++20 compiler and nothing else: the
-Freya C++ runtime (`freya_cpp_runtime.hpp`, shipped under
-`share/freya/cpp/` in the distribution archive) is inlined into
-the output, so there is no library to locate or link beyond the
-platform C and C++ runtimes.
+Freya C++ runtime template headers (shipped under
+`share/freya/cpp/` in the distribution archive, with
+`freya_cpp_runtime.hpp` as the umbrella header) are embedded
+into the output in dependency order, each under a banner naming
+the template, so there is no library to locate or link beyond
+the platform C and C++ runtimes.
 
 - GCC and Clang: `c++ -std=c++20 -O2 program.cpp -o program`.
   On Linux, add `-pthread -ldl` when the toolchain does not fold

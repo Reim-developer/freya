@@ -10,18 +10,36 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* C++20 code generation from the checked, monomorphized AST.
-   Split by responsibility:
-     cpp_codegen.c  driver, reachability, types, declarations,
-                    generated helpers (equality, display, hash,
-                    deep copy, JSON reflection), extern wrappers
-     cpp_expr.c     expression lowering
-     cpp_stmt.c     statement lowering and scopes
-   Expression lowering is statement-oriented: gen_expr returns a
-   C++ expression string and may emit preceding statements into
-   the current output buffer first, so match, ?, await and
-   writeback lower to real statements in the enclosing function
-   and evaluation order stays the source order. */
+/* C++20 code generation from the checked, monomorphized AST,
+   modeled on an AOT type compiler: type-directed generation
+   against checked-in runtime template headers (runtime/cpp/),
+   emitted through a structured builder, with the runtime support
+   library separate from the generated unit. Split by
+   responsibility:
+     cpp_builder.c     structured emission builder (buffers,
+                       blocks, indent, escape, spans)
+     cpp_types.c       lookup, helper demand, type mapping, dyn
+     cpp_reach.c       reachability from main
+     cpp_decls.c       generated type declarations, prototypes
+     cpp_ffi.c         extern wrappers, callback bridges
+     cpp_helpers.c     equality, display, hash, deep copy helpers
+     cpp_json.c        JSON conversion helpers
+     cpp_reflect.c     reflection helpers and registry
+     cpp_codegen.c     driver and runtime template emission
+     cpp_ops.c         operators, literals, iterable conversion
+     cpp_pattern.c     patterns and match arms
+     cpp_closure.c     closures, function refs, dyn coercion
+     cpp_core_method.c core methods by core method id
+     cpp_builtin.c     builtins by specification table
+     cpp_std.c         std primitives by std function id
+     cpp_call.c        method and function calls
+     cpp_expr.c        expression dispatch by expression kind
+     cpp_stmt.c        statement lowering and scopes
+   Expression lowering is statement-oriented: cpp_gen_expr
+   returns a C++ expression string and may emit preceding
+   statements into the current output buffer first, so match, ?,
+   await and writeback lower to real statements in the enclosing
+   function and evaluation order stays the source order. */
 
 /* Growable output buffer. A stack of buffers lets conditional
    branches capture their own preludes. */
@@ -91,7 +109,12 @@ typedef struct Codegen {
     FreyaFunction *current_function;
 } Codegen;
 
-/* Buffers and emission (cpp_codegen.c). */
+/* Structured emission builder (cpp_builder.c). Lowering code
+   emits lines and blocks through the builder; it never manages
+   indentation or escaping itself. A block begin emits its header
+   line and indents the body, a block end dedents and emits the
+   closing brace, and a block reopen dedents, emits its line
+   (for example "} else {"), and indents again. */
 void cpp_buf_init(CppBuf *buf);
 void cpp_buf_free(CppBuf *buf);
 void cpp_buf_puts(CppBuf *buf, const char *text);
@@ -100,6 +123,18 @@ void cpp_buf_printf(CppBuf *buf, const char *format, ...);
 CppBuf *cpp_out(Codegen *gen);
 void cpp_emit(Codegen *gen, const char *format, ...);
 void cpp_line(Codegen *gen, const char *format, ...);
+void cpp_blank_line(Codegen *gen);
+void cpp_comment(Codegen *gen, const char *format, ...);
+void cpp_block_begin(Codegen *gen, const char *format, ...);
+void cpp_block_end(Codegen *gen);
+void cpp_block_end_with(Codegen *gen, const char *format, ...);
+void cpp_block_reopen(Codegen *gen, const char *format, ...);
+/* Emits one checked-in runtime template header by name (for
+   example "freya_cpp_core.hpp") into the output, with a banner
+   naming the template. Templates are the runtime support
+   surface generated code is written against; the driver selects
+   exactly the templates the program needs. */
+void cpp_emit_runtime_template(Codegen *gen, const char *name);
 void cpp_push_buffer(Codegen *gen);
 char *cpp_pop_buffer(Codegen *gen);
 char *cpp_format(Codegen *gen, const char *format, ...);
@@ -193,5 +228,61 @@ char *cpp_gen_binary(Codegen *gen, FreyaOp op, FreyaType *left_type,
 char *cpp_gen_unary(Codegen *gen, FreyaOp op, FreyaType *type,
                     const char *operand, FreyaSpan span,
                     const char *resolved_name);
+
+/* Reachability (cpp_reach.c). */
+void cpp_mark_function(Codegen *gen, int index);
+
+/* Declarations (cpp_decls.c). */
+void cpp_emit_forward_declarations(Codegen *gen);
+void cpp_emit_definitions(Codegen *gen);
+void cpp_emit_function_prototypes(Codegen *gen);
+int cpp_function_self_by_ref(FreyaFunction *function);
+char *cpp_param_type(Codegen *gen, FreyaFunction *function,
+                     size_t index, FreyaParam *param);
+
+/* FFI (cpp_ffi.c). */
+void cpp_emit_callback_bridges(Codegen *gen);
+void cpp_emit_extern_wrapper(Codegen *gen, int index);
+
+/* Helpers (cpp_helpers.c, cpp_json.c, cpp_reflect.c). */
+int cpp_json_value_enum_index(Codegen *gen);
+void cpp_emit_helper_declarations(Codegen *gen);
+void cpp_emit_eq_definitions(Codegen *gen);
+void cpp_emit_display_definitions(Codegen *gen);
+void cpp_emit_hash_definitions(Codegen *gen);
+void cpp_emit_deepcopy_definitions(Codegen *gen);
+char *cpp_tojson_call(Codegen *gen, FreyaType *type,
+                      const char *value);
+void cpp_emit_tojson_definitions(Codegen *gen);
+char *cpp_fromjson_call(Codegen *gen, FreyaType *type,
+                        const char *json, const char *out);
+void cpp_emit_fromjson_definitions(Codegen *gen);
+void cpp_emit_getfield_definitions(Codegen *gen);
+void cpp_emit_calldyn_definitions(Codegen *gen);
+void cpp_emit_json_converters(Codegen *gen);
+void cpp_emit_reflect_registry(Codegen *gen);
+
+/* Expression families (cpp_ops.c and siblings). */
+char *cpp_gen_operand(Codegen *gen, FreyaExpr *expr);
+char *cpp_float_literal(Codegen *gen, double value, int is_f32);
+char *cpp_int_literal(Codegen *gen, FreyaExpr *expr);
+int cpp_type_is_user(FreyaType *type);
+char *cpp_option_from_optional(Codegen *gen,
+                               FreyaType *option_type,
+                               const char *temp);
+char *cpp_result_from_io(Codegen *gen, FreyaType *result_type,
+                         const char *temp);
+char *cpp_gen_closure(Codegen *gen, FreyaExpr *expr,
+                      int function_index);
+char *cpp_gen_function_ref(Codegen *gen, FreyaExpr *expr,
+                           int function_index);
+char *cpp_gen_dyn_coerce(Codegen *gen, FreyaExpr *expr);
+char *cpp_gen_core_method(Codegen *gen, FreyaExpr *expr);
+char *cpp_gen_builtin(Codegen *gen, FreyaExpr *expr,
+                      const char *name);
+int cpp_is_builtin_name(const char *name);
+char *cpp_gen_std_call(Codegen *gen, FreyaExpr *expr);
+char *cpp_gen_method_call(Codegen *gen, FreyaExpr *expr);
+char *cpp_gen_call(Codegen *gen, FreyaExpr *expr);
 
 #endif
