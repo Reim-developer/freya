@@ -63,6 +63,8 @@
 #define NOMINMAX
 #endif
 #include <direct.h>
+#include <fcntl.h>
+#include <io.h>
 #include <windows.h>
 #else
 #include <dlfcn.h>
@@ -153,6 +155,16 @@ template <typename F>
 Defer(F) -> Defer<F>;
 
 // Program arguments after the program name, for std.args.
+// Freya print writes one LF and read_line accepts LF, CRLF, or
+// CR; the standard streams must not translate newlines.
+inline void init_streams() {
+#if defined(_WIN32)
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stderr), _O_BINARY);
+#endif
+}
+
 inline std::vector<std::string>& program_args() {
     static std::vector<std::string> args;
     return args;

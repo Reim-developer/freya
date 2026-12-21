@@ -4154,6 +4154,7 @@ char *freya_generate_cpp(FreyaArena *arena, FreyaProgram *program,
     cpp_line(&gen, "} // namespace frt_gen");
     cpp_line(&gen, "int main(int argc, char** argv) {");
     gen.indent = 1;
+    cpp_line(&gen, "frt::init_streams();");
     cpp_line(&gen, "for (int i = 1; i < argc; i++) {");
     gen.indent++;
     cpp_line(&gen, "frt::program_args().push_back(argv[i]);");
