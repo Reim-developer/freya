@@ -120,13 +120,62 @@ int freya_declared_graph_prepare(FreyaArena *arena,
    per declared target, one shared support archive,
    declared dependencies as ordering edges, custom
    actions as custom targets), rendered for the selected
-   backend. The native backend writes no build file; the
+   backend. custom_root_prefix is the relative path from
+   the generated project directory back to the project
+   root, used to name custom inputs and outputs. The native backend writes no build file; the
    executor consumes the same graph. Release the result
    with freya_cpp_project_free. Returns 1 on success. */
 int freya_generate_declared_project(
     FreyaArena *arena, const FreyaDeclaredGraph *graph,
-    FreyaBuildBackend backend, FreyaDiagList *diags,
-    FreyaCppProject *out);
+    FreyaBuildBackend backend, const char *custom_root_prefix,
+    FreyaDiagList *diags, FreyaCppProject *out);
+
+/* Keeps one selected target and its transitive
+   dependencies (including custom actions producing its
+   declared inputs), removing the rest. Returns 0 on
+   success and 1 with a diagnostic for an unknown target. */
+int freya_declared_graph_retain(FreyaArena *arena,
+                                FreyaDeclaredGraph *graph,
+                                const char *selected,
+                                FreyaDiagList *diags);
+
+/* Native executor options. Every field is explicit: the
+   toolchain programs and cross settings come from the CLI,
+   never from the environment. NULL cxx/ar select the
+   documented platform defaults for the toolchain kind
+   ("gnu" or "msvc"; NULL toolchain selects msvc on
+   Windows and gnu elsewhere). freya_executable names the
+   running freya binary for code generation actions. */
+typedef struct {
+    int jobs;
+    int explain;
+    const char *toolchain;
+    const char *cxx;
+    const char *ar;
+    const char *target_triple;
+    const char *sysroot;
+    const char *freya_executable;
+} FreyaNativeBuildOptions;
+
+/* Executes a prepared declared graph with the native
+   executor. The executor logic is written in Freya
+   (std/build_executor) and invoked here; this host only
+   serializes the declared and generated graphs into a
+   manifest and supplies sandbox/process/hash/filesystem
+   primitives through declared host functions. Returns a
+   process status: 0 on success, 1 on a build failure,
+   2 on a host or toolchain error. */
+int freya_build_native(FreyaArena *arena,
+                       const FreyaDeclaredGraph *graph,
+                       const char *out_dir,
+                       FreyaNativeBuildOptions options,
+                       FreyaDiagList *diags);
+
+/* Appends a zeroed target and returns it. Shared with
+   the CLI, which synthesizes a one-target graph for the
+   single-entry native form. */
+FreyaDeclaredTarget *freya_declared_graph_add_target(
+    FreyaDeclaredGraph *graph);
 
 const FreyaDeclaredTarget *freya_declared_graph_find(
     const FreyaDeclaredGraph *graph, const char *name);
@@ -136,6 +185,9 @@ const FreyaDeclaredTarget *freya_declared_graph_find(
    and the native executor host. */
 int freya_declared_list_add(FreyaBuildStringList *list,
                             const char *value);
+
+int freya_declared_list_contains(
+    const FreyaBuildStringList *list, const char *value);
 
 void freya_declared_graph_free(FreyaDeclaredGraph *graph);
 

@@ -1,5 +1,6 @@
 #include "build/internal.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -146,6 +147,21 @@ static void emit_custom_target(BuildBuf *buf,
             target->outputs.items[i]);
     }
     build_buf_line(buf, "");
+    /* Declared outputs may name a directory that does not
+       exist yet; creating it is part of the action. */
+    for (i = 0; i < target->outputs.count; i++) {
+        const char *slash =
+            strrchr(target->outputs.items[i], '/');
+        if (slash != NULL) {
+            build_buf_printf(
+                buf,
+                "  COMMAND ${CMAKE_COMMAND} -E "
+                "make_directory "
+                "\"${CMAKE_CURRENT_SOURCE_DIR}/%.*s\"\n",
+                (int)(slash - target->outputs.items[i]),
+                target->outputs.items[i]);
+        }
+    }
     build_buf_printf(buf, "  COMMAND");
     if (target->env.count > 0) {
         build_buf_printf(
@@ -156,12 +172,29 @@ static void emit_custom_target(BuildBuf *buf,
         }
     }
     for (i = 0; i < target->argv.count; i++) {
-        char *token = build_substitute_placeholders(
-            target, target->argv.items[i],
-            "${CMAKE_CURRENT_SOURCE_DIR}",
+        char root_spelling[1024];
+        char *token;
+        if (target->custom_root_prefix != NULL) {
+            size_t prefix_length =
+                strlen(target->custom_root_prefix);
+            snprintf(root_spelling, sizeof root_spelling,
+                     "${CMAKE_CURRENT_SOURCE_DIR}/%.*s",
+                     (int)(prefix_length > 0 &&
+                                   target->custom_root_prefix
+                                           [prefix_length - 1] ==
+                                       '/'
+                               ? prefix_length - 1
+                               : prefix_length),
+                     target->custom_root_prefix);
+        } else {
+            snprintf(root_spelling, sizeof root_spelling,
+                     "${CMAKE_CURRENT_SOURCE_DIR}");
+        }
+        token = build_substitute_placeholders(
+            target, target->argv.items[i], root_spelling,
             "${CMAKE_CURRENT_BINARY_DIR}",
             "${CMAKE_CURRENT_SOURCE_DIR}/", "",
-            "${CMAKE_CURRENT_SOURCE_DIR}/", "");
+            "${CMAKE_CURRENT_SOURCE_DIR}/", "", NULL);
         build_buf_puts(buf, " ");
         build_buf_quoted(buf, token == NULL ? "" : token);
         free(token);

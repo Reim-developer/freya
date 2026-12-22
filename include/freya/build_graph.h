@@ -126,6 +126,13 @@ typedef struct {
     FreyaBuildStringList env;
     FreyaBuildStringList inputs;
     FreyaBuildStringList outputs;
+    /* Custom actions only: relative path from the
+       generated project directory back to the project
+       root ("../" for the default build directory, ""
+       when they coincide), so a renderer can name the
+       declared root-relative inputs and outputs from
+       where the generated project actually sits. */
+    char *custom_root_prefix;
     /* Effective profile and whether it was declared on
        the target rather than inherited from the graph. */
     FreyaBuildProfile profile;

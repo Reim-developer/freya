@@ -42,7 +42,8 @@ char *build_substitute_placeholders(
     const FreyaBuildTarget *target, const char *token,
     const char *root, const char *out,
     const char *input_prefix, const char *input_suffix,
-    const char *output_prefix, const char *output_suffix);
+    const char *output_prefix, const char *output_suffix,
+    const char *const *input_prefixes);
 
 char *freya_build_render_cmake(const FreyaBuildGraph *graph);
 char *freya_build_render_bazel(const FreyaBuildGraph *graph);

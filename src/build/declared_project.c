@@ -139,8 +139,8 @@ static void merge_target(FreyaBuildGraph *merged,
 
 int freya_generate_declared_project(
     FreyaArena *arena, const FreyaDeclaredGraph *graph,
-    FreyaBuildBackend backend, FreyaDiagList *diags,
-    FreyaCppProject *out) {
+    FreyaBuildBackend backend, const char *custom_root_prefix,
+    FreyaDiagList *diags, FreyaCppProject *out) {
     size_t i;
     int uses_support = 0;
     memset(out, 0, sizeof *out);
@@ -165,9 +165,24 @@ int freya_generate_declared_project(
             merge_list(target, FREYA_BUILD_FIELD_ENV,
                        &declared->env, NULL);
             merge_list(target, FREYA_BUILD_FIELD_INPUT,
-                       &declared->inputs, NULL);
+                       &declared->inputs,
+                       custom_root_prefix == NULL ||
+                               custom_root_prefix[0] == '\0'
+                           ? NULL
+                           : custom_root_prefix);
             merge_list(target, FREYA_BUILD_FIELD_OUTPUT,
-                       &declared->outputs, NULL);
+                       &declared->outputs,
+                       custom_root_prefix == NULL ||
+                               custom_root_prefix[0] == '\0'
+                           ? NULL
+                           : custom_root_prefix);
+            if (custom_root_prefix != NULL &&
+                custom_root_prefix[0] != '\0' &&
+                !freya_build_target_set(
+                    &target->custom_root_prefix,
+                    custom_root_prefix)) {
+                freya_declared_oom();
+            }
             merge_list(target,
                        FREYA_BUILD_FIELD_ORDER_DEPENDENCY,
                        &declared->deps, NULL);

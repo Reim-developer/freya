@@ -154,18 +154,43 @@ static int emit_custom_target(BuildBuf *buf,
     build_buf_printf(buf, "    cmd = ");
     {
         BuildBuf cmd;
+        const char **input_prefixes = (const char **)calloc(
+            target->inputs.count == 0 ? 1
+                                      : target->inputs.count,
+            sizeof *input_prefixes);
+        size_t m;
+        if (input_prefixes == NULL) return 0;
+        for (m = 0; m < target->inputs.count; m++) {
+            size_t k;
+            input_prefixes[m] = "";
+            for (k = 0; k < graph->target_count; k++) {
+                size_t o;
+                for (o = 0;
+                     o < graph->targets[k].outputs.count; o++) {
+                    if (strcmp(graph->targets[k]
+                                   .outputs.items[o],
+                               target->inputs.items[m]) == 0) {
+                        /* A produced input lives under
+                           the Bazel output tree; a source
+                           input is copied into the
+                           generated workspace. */
+                        input_prefixes[m] = "$(BINDIR)/";
+                    }
+                }
+            }
+        }
         build_buf_init(&cmd);
         for (i = 0; i < target->argv.count; i++) {
             char *token = build_substitute_placeholders(
                 target, target->argv.items[i], ".", "$(BINDIR)",
-                "$(location ", ")",
-                "$(location ", ")");
+                "", "", "$(BINDIR)/", "", input_prefixes);
             if (i > 0) build_buf_puts(&cmd, " ");
             emit_shell_quoted(&cmd, token == NULL ? "" : token);
             free(token);
         }
         build_buf_quoted(buf, cmd.data == NULL ? "" : cmd.data);
         build_buf_free(&cmd);
+        free(input_prefixes);
     }
     build_buf_line(buf, ",");
     build_buf_line(buf, ")");

@@ -314,6 +314,7 @@ void freya_build_graph_free(FreyaBuildGraph *graph) {
         free(target->imported_location);
         free(target->imported_location_windows);
         free(target->precompile_header);
+        free(target->custom_root_prefix);
     }
     free(graph->targets);
     free(graph->project_name);
@@ -429,7 +430,8 @@ char *build_substitute_placeholders(
     const FreyaBuildTarget *target, const char *token,
     const char *root, const char *out,
     const char *input_prefix, const char *input_suffix,
-    const char *output_prefix, const char *output_suffix) {
+    const char *output_prefix, const char *output_suffix,
+    const char *const *input_prefixes) {
     BuildBuf buf;
     const char *cursor = token;
     build_buf_init(&buf);
@@ -472,7 +474,10 @@ char *build_substitute_placeholders(
                    name[5] >= '0' && name[5] <= '9') {
             size_t index = (size_t)strtoul(name + 5, NULL, 10);
             if (index < target->inputs.count) {
-                build_buf_puts(&buf, input_prefix);
+                build_buf_puts(
+                    &buf, input_prefixes == NULL
+                              ? input_prefix
+                              : input_prefixes[index]);
                 build_buf_puts(&buf,
                                target->inputs.items[index]);
                 build_buf_puts(&buf, input_suffix);

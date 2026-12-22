@@ -11,12 +11,14 @@
    library, one module library per Freya module, executable,
    imported support archive) and backend renderers read that
    graph: CMake by default, Bazel on explicit selection, the
-   native executor later. This test pins the graph contract:
-   validation rejects broken graphs, both renderers describe
-   the same targets from one graph, the project form splits
-   modules into their own units with the reactor definitions
-   in the runtime library unit only, and selecting the
-   native backend fails instead of falling back. */
+   native executor consuming the same graph. This test pins
+   the graph contract: validation rejects broken graphs,
+   both renderers describe the same targets from one graph,
+   the project form splits modules into their own units
+   with the reactor definitions in the runtime library unit
+   only, a library project roots at its pub functions with
+   no main unit, and the native backend generates sources
+   with no build file to render. */
 
 static const char *project_file(const FreyaCppProject *project,
                                 const char *path) {
@@ -29,8 +31,9 @@ static const char *project_file(const FreyaCppProject *project,
     return NULL;
 }
 
-static FreyaCppProject generate_project(const char *source,
-                                        FreyaBuildBackend backend) {
+static FreyaCppProject generate_project_kind(
+    const char *source, FreyaBuildBackend backend,
+    FreyaCppProjectKind kind) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaProgram program;
@@ -45,20 +48,31 @@ static FreyaCppProject generate_project(const char *source,
         /* Diagnostics recorded; checks below report them. */
     }
     if (!freya_diag_has_errors(&diags)) {
-        freya_check(arena, &program, &diags);
+        FreyaCheckOptions check_options;
+        memset(&check_options, 0, sizeof check_options);
+        check_options.require_main =
+            kind == FREYA_CPP_PROJECT_BINARY;
+        freya_check_with_options(arena, &program, &diags,
+                                check_options);
     }
     TEST_ASSERT_FALSE_MESSAGE(freya_diag_has_errors(&diags),
                               "test program must type-check");
     options.backend = backend;
     options.profile = FREYA_BUILD_PROFILE_RELEASE;
     options.project_name = NULL;
-    options.kind = FREYA_CPP_PROJECT_BINARY;
+    options.kind = kind;
     TEST_ASSERT_TRUE_MESSAGE(
         freya_generate_cpp_project(arena, &program, "test.frey",
                                    options, &diags, &project),
         "test program must generate a project");
     freya_arena_free(arena);
     return project;
+}
+
+static FreyaCppProject generate_project(const char *source,
+                                        FreyaBuildBackend backend) {
+    return generate_project_kind(source, backend,
+                                 FREYA_CPP_PROJECT_BINARY);
 }
 
 void test_regression_074_build_graph_project(void) {
@@ -182,18 +196,57 @@ void test_regression_074_build_graph_project(void) {
     TEST_ASSERT_EQUAL_STRING(cmake_lists, rendered);
     free(rendered);
 
-    /* The native backend has no renderer yet: selecting it
-       fails, never silently falls back. */
+    /* The native backend has no build file to render: the
+       executor consumes the graph and the generated
+       sources directly. */
     TEST_ASSERT_NULL(freya_build_graph_render(
         &cmake.graph, FREYA_BUILD_BACKEND_NATIVE));
     TEST_ASSERT_NULL(freya_build_backend_filename(
         FREYA_BUILD_BACKEND_NATIVE));
+    {
+        FreyaCppProject native =
+            generate_project(source, FREYA_BUILD_BACKEND_NATIVE);
+        TEST_ASSERT_NULL(project_file(&native, "CMakeLists.txt"));
+        TEST_ASSERT_NULL(project_file(&native, "BUILD.bazel"));
+        TEST_ASSERT_NOT_NULL(
+            project_file(&native, "src/main.cpp"));
+        TEST_ASSERT_TRUE(
+            freya_build_graph_validate(&native.graph, &error));
+        freya_cpp_project_free(&native);
+    }
+    /* A library project: one static archive target, no
+       main unit, pub roots present and private uncalled
+       code absent. */
+    {
+        FreyaCppProject library = generate_project_kind(
+            "pub function answer() -> int:\n"
+            "\treturn 42\n"
+            "end\n"
+            "function unused() -> int:\n"
+            "\treturn 7\n"
+            "end\n",
+            FREYA_BUILD_BACKEND_CMAKE,
+            FREYA_CPP_PROJECT_LIBRARY);
+        const FreyaBuildTarget *archive =
+            freya_build_graph_find(&library.graph, "test");
+        TEST_ASSERT_NOT_NULL(archive);
+        TEST_ASSERT_EQUAL_INT(
+            FREYA_BUILD_TARGET_STATIC_LIBRARY, archive->kind);
+        TEST_ASSERT_NULL(project_file(&library, "src/main.cpp"));
+        TEST_ASSERT_NOT_NULL(strstr(
+            project_file(&library, "CMakeLists.txt"),
+            "add_library(test STATIC"));
+        TEST_ASSERT_TRUE(
+            freya_build_graph_validate(&library.graph, &error));
+        freya_cpp_project_free(&library);
+    }
 
     freya_cpp_project_free(&cmake);
     freya_cpp_project_free(&bazel);
 
     /* Validation rejects a graph whose dependency names no
-       target, and one with no executable. */
+       target, and one with no buildable target. A library
+       graph with no executable is valid. */
     {
         FreyaBuildGraph graph;
         FreyaBuildTarget *target;
@@ -223,15 +276,25 @@ void test_regression_074_build_graph_project(void) {
             FREYA_BUILD_PROFILE_DEBUG));
         target = freya_build_graph_add_target(
             &graph, "only_library",
-            FREYA_BUILD_TARGET_RUNTIME_LIBRARY);
+            FREYA_BUILD_TARGET_STATIC_LIBRARY);
         TEST_ASSERT_NOT_NULL(target);
         TEST_ASSERT_TRUE(freya_build_target_add(
             target, FREYA_BUILD_FIELD_SOURCE,
             "src/runtime.cpp"));
+        TEST_ASSERT_TRUE(
+            freya_build_graph_validate(&graph, &error));
+        TEST_ASSERT_NULL(error);
+        freya_build_graph_free(&graph);
+    }
+    {
+        FreyaBuildGraph graph;
+        TEST_ASSERT_TRUE(freya_build_graph_init(
+            &graph, "broken", "broken.frey",
+            FREYA_BUILD_PROFILE_DEBUG));
         TEST_ASSERT_FALSE(
             freya_build_graph_validate(&graph, &error));
         TEST_ASSERT_NOT_NULL(error);
-        TEST_ASSERT_NOT_NULL(strstr(error, "executable"));
+        TEST_ASSERT_NOT_NULL(strstr(error, "buildable"));
         free(error);
         freya_build_graph_free(&graph);
     }

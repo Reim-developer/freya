@@ -105,7 +105,17 @@ int freya_declared_graph_prepare(FreyaArena *arena,
         for (j = 0; j < target->srcs.count; j++) {
             char *full =
                 freya_declared_join_root(graph->root, target->srcs.items[j]);
-            if (!freya_declared_file_exists(full)) {
+            int produced = 0;
+            size_t m;
+            for (m = 0; m < graph->target_count; m++) {
+                if (freya_declared_list_contains(
+                        &graph->targets[m].outputs,
+                        target->srcs.items[j])) {
+                    produced = 1;
+                }
+            }
+            if (!produced &&
+                !freya_declared_file_exists(full)) {
                 freya_declared_diag(arena, diags, graph->build_file,
                      "target '%s' declared src '%s' does "
                      "not exist",

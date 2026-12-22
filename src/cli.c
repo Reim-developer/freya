@@ -30,13 +30,20 @@ void freya_cli_print_usage(FILE *out) {
     fputs("usage: freya run [--no-jit] <file.frey> [args...]\n"
           "       freya check <file.frey>\n"
           "       freya disasm [--ir] <file.frey>\n"
-          "       freya build --target cpp <file.frey> "
-          "[--backend cmake|bazel]\n"
+          "       freya build [target] [--file <build.frey>]\n"
+          "                  [--backend cmake|bazel|native]\n"
           "                  [--out-dir <dir>] "
           "[--profile debug|release]\n"
-          "                  [--name <name>] [--configure] "
-          "[--build]\n"
-          "                  [--generator <name>]\n"
+          "                  [--configure] [--build] "
+          "[--explain] [-j <jobs>]\n"
+          "       freya build --target cpp <file.frey> "
+          "[--backend cmake|bazel|native]\n"
+          "                  [--out-dir <dir>] "
+          "[--profile debug|release]\n"
+          "                  [--name <name>] "
+          "[--kind binary|library]\n"
+          "                  [--configure] [--build] "
+          "[--generator <name>]\n"
           "       freya build --target cpp <file.frey> "
           "--single-file\n"
           "                  [-o <output.cpp>]\n"
@@ -77,9 +84,10 @@ static const Command COMMANDS[] = {
 
 /* Loads the entry module and its imports, then type-checks.
    Returns 0 and fills program/arena on success. */
-int freya_cli_load_program(const char *path,
-                           FreyaArena **arena_out,
-                        FreyaProgram *program_out) {
+int freya_cli_load_program_with_main(const char *path,
+                                     int require_main,
+                                     FreyaArena **arena_out,
+                                     FreyaProgram *program_out) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     int status;
@@ -91,7 +99,11 @@ int freya_cli_load_program(const char *path,
         return 2;
     }
     if (status == 0) {
-        freya_check(arena, program_out, &diags);
+        FreyaCheckOptions options;
+        memset(&options, 0, sizeof options);
+        options.require_main = require_main;
+        freya_check_with_options(arena, program_out, &diags,
+                                 options);
     }
     if (freya_diag_has_errors(&diags)) {
         freya_diag_print(&diags, path, stderr);
@@ -100,6 +112,13 @@ int freya_cli_load_program(const char *path,
     }
     *arena_out = arena;
     return 0;
+}
+
+int freya_cli_load_program(const char *path,
+                           FreyaArena **arena_out,
+                           FreyaProgram *program_out) {
+    return freya_cli_load_program_with_main(path, 1, arena_out,
+                                            program_out);
 }
 
 static int run_command(const char *path) {

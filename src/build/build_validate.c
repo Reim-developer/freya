@@ -101,20 +101,24 @@ void freya_declared_list_sort_unique(FreyaBuildStringList *list) {
     list->count = write;
 }
 
+static void declared_target_free(FreyaDeclaredTarget *target) {
+    free(target->name);
+    free(target->entry);
+    freya_declared_list_free(&target->deps);
+    freya_declared_list_free(&target->srcs);
+    freya_declared_list_free(&target->argv);
+    freya_declared_list_free(&target->env);
+    freya_declared_list_free(&target->inputs);
+    freya_declared_list_free(&target->outputs);
+    freya_declared_list_free(&target->module_files);
+    memset(target, 0, sizeof *target);
+}
+
 void freya_declared_graph_free(FreyaDeclaredGraph *graph) {
     size_t i;
     if (graph == NULL) return;
     for (i = 0; i < graph->target_count; i++) {
-        FreyaDeclaredTarget *target = &graph->targets[i];
-        free(target->name);
-        free(target->entry);
-        freya_declared_list_free(&target->deps);
-        freya_declared_list_free(&target->srcs);
-        freya_declared_list_free(&target->argv);
-        freya_declared_list_free(&target->env);
-        freya_declared_list_free(&target->inputs);
-        freya_declared_list_free(&target->outputs);
-        freya_declared_list_free(&target->module_files);
+        declared_target_free(&graph->targets[i]);
     }
     free(graph->targets);
     free(graph->root);
@@ -333,6 +337,48 @@ int freya_declared_validate_target(FreyaArena *arena,
                  target->name);
             ok = 0;
         }
+        for (i = 0; i < target->argv.count; i++) {
+            const char *cursor = target->argv.items[i];
+            while ((cursor = strchr(cursor, '@')) != NULL) {
+                const char *close = strchr(cursor + 1, '@');
+                char name[64];
+                size_t length;
+                int valid = 0;
+                if (close == NULL) break;
+                length = (size_t)(close - cursor - 1);
+                if (length == 0 || length >= sizeof name) {
+                    cursor = close + 1;
+                    continue;
+                }
+                memcpy(name, cursor + 1, length);
+                name[length] = '\0';
+                if (strcmp(name, "root") == 0 ||
+                    strcmp(name, "out") == 0 ||
+                    strcmp(name, "target") == 0) {
+                    valid = 1;
+                } else if (strncmp(name, "input", 5) == 0 &&
+                           name[5] >= '0' && name[5] <= '9') {
+                    valid = (size_t)strtoul(name + 5, NULL, 10) <
+                            target->inputs.count;
+                } else if (strncmp(name, "output", 6) == 0 &&
+                           name[6] >= '0' &&
+                           name[6] <= '9') {
+                    valid = (size_t)strtoul(name + 6, NULL, 10) <
+                            target->outputs.count;
+                }
+                if (!valid) {
+                    freya_declared_diag(
+                        arena, diags, file,
+                        "custom action '%s' argv placeholder "
+                        "'@%s@' is unknown or out of range; "
+                        "placeholders are @root@, @out@, "
+                        "@target@, @inputN@, and @outputN@",
+                        target->name, name);
+                    ok = 0;
+                }
+                cursor = close + 1;
+            }
+        }
         for (i = 0; i < target->env.count; i++) {
             const char *entry = target->env.items[i];
             const char *equals = strchr(entry, '=');
@@ -439,10 +485,26 @@ int freya_declared_check_cycles(FreyaArena *arena, FreyaDiagList *diags,
             size_t next = count;
             size_t j;
             if (state[at] == 0) state[at] = 1;
-            for (j = 0; j < target->deps.count; j++) {
-                const FreyaDeclaredTarget *dep =
-                    freya_declared_graph_find(
+            for (j = 0;
+                 j < target->deps.count + target->inputs.count;
+                 j++) {
+                const FreyaDeclaredTarget *dep = NULL;
+                if (j < target->deps.count) {
+                    dep = freya_declared_graph_find(
                         graph, target->deps.items[j]);
+                } else {
+                    size_t m;
+                    const char *input =
+                        target->inputs.items[j -
+                                             target->deps.count];
+                    for (m = 0; m < graph->target_count; m++) {
+                        if (freya_declared_list_contains(
+                                &graph->targets[m].outputs,
+                                input)) {
+                            dep = &graph->targets[m];
+                        }
+                    }
+                }
                 size_t dep_index;
                 if (dep == NULL) continue;
                 dep_index = (size_t)(dep - graph->targets);
@@ -563,3 +625,77 @@ int freya_declared_manifest_has_deps(const char *root) {
 }
 
 
+
+int freya_declared_graph_retain(FreyaArena *arena,
+                                FreyaDeclaredGraph *graph,
+                                const char *selected,
+                                FreyaDiagList *diags) {
+    size_t count = graph->target_count;
+    int *keep = (int *)calloc(count == 0 ? 1 : count,
+                              sizeof *keep);
+    size_t write = 0;
+    size_t i;
+    int changed = 1;
+    if (keep == NULL) freya_declared_oom();
+    for (i = 0; i < count; i++) {
+        if (strcmp(graph->targets[i].name, selected) == 0) {
+            keep[i] = 1;
+        }
+    }
+    if (write == 0 && count > 0) {
+        int found = 0;
+        for (i = 0; i < count; i++) found |= keep[i];
+        if (!found) {
+            freya_declared_diag(
+                arena, diags, graph->build_file,
+                "build target '%s' is not declared in %s",
+                selected, graph->build_file);
+            free(keep);
+            return 1;
+        }
+    }
+    while (changed) {
+        changed = 0;
+        for (i = 0; i < count; i++) {
+            size_t j;
+            if (!keep[i]) continue;
+            for (j = 0; j < graph->targets[i].deps.count;
+                 j++) {
+                size_t m;
+                for (m = 0; m < count; m++) {
+                    if (!keep[m] &&
+                        strcmp(graph->targets[m].name,
+                               graph->targets[i]
+                                   .deps.items[j]) == 0) {
+                        keep[m] = 1;
+                        changed = 1;
+                    }
+                }
+            }
+            for (j = 0; j < graph->targets[i].inputs.count;
+                 j++) {
+                size_t m;
+                for (m = 0; m < count; m++) {
+                    if (!keep[m] &&
+                        freya_declared_list_contains(
+                            &graph->targets[m].outputs,
+                            graph->targets[i]
+                                .inputs.items[j])) {
+                        keep[m] = 1;
+                        changed = 1;
+                    }
+                }
+            }
+        }
+    }
+    for (i = 0; i < count; i++) {
+        if (keep[i]) {
+            graph->targets[write++] = graph->targets[i];
+        } else {
+            declared_target_free(&graph->targets[i]);
+        }
+    }
+    graph->target_count = write;
+    free(keep);
+    return 0;
+}
