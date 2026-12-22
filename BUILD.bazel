@@ -832,19 +832,27 @@ DIST_LIBRARIES = [
     if library != ":freya_testing"
 ]
 
-cc_binary(
-    name = "freya",
+# Shared CLI library: on Windows the shipped freya.exe is a
+# thin launcher over freya_runtime.dll (bundled beside the
+# exe by the MSI and the distribution archive), the way
+# Python ships python.exe with python3xx.dll, instead of
+# one large static binary. Other platforms keep the static
+# binary. The library is built everywhere so the shared
+# surface stays verified; only Windows links the exe
+# against it.
+cc_shared_library(
+    name = "freya_runtime",
     srcs = [
         "src/build_cli.c",
         "src/cli.c",
         "src/cli_internal.h",
     ],
     copts = COPTS,
-    data = [":std_files"],
-    defines = DEFINES + ["FREYA_VERSION=" + FREYA_VERSION],
+    defines = DEFINES + [
+        "FREYA_VERSION=" + FREYA_VERSION,
+        "FREYA_SHARED_CLI",
+    ],
     linkopts = STACK_LINKOPTS,
-    # Static-link dependencies (yyjson) into the shipped binary.
-    linkstatic = True,
     visibility = ["//visibility:public"],
     deps = [
         ":freya_build_file",
@@ -856,6 +864,40 @@ cc_binary(
         ":freya_tools",
         ":freya_vm",
     ],
+)
+
+cc_binary(
+    name = "freya",
+    srcs = select({
+        "@platforms//os:windows": ["src/main.c"],
+        "//conditions:default": [
+            "src/build_cli.c",
+            "src/cli.c",
+            "src/cli_internal.h",
+        ],
+    }),
+    copts = COPTS,
+    data = [":std_files"],
+    defines = DEFINES + ["FREYA_VERSION=" + FREYA_VERSION],
+    linkopts = STACK_LINKOPTS,
+    # Static-link dependencies (yyjson) into the shipped
+    # binary; on Windows the exe is thin and the shared
+    # library carries them.
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = select({
+        "@platforms//os:windows": [":freya_runtime"],
+        "//conditions:default": [
+            ":freya_build_file",
+            ":freya_checker",
+            ":freya_compiler",
+            ":freya_jit",
+            ":freya_loader",
+            ":freya_testing",
+            ":freya_tools",
+            ":freya_vm",
+        ],
+    }),
 )
 
 # C embedding example, built and run as a test so the public
@@ -876,7 +918,12 @@ cc_test(
 # `bazel build //:dist`; the archive lands in bazel-bin/.
 pkg_files(
     name = "dist_bin",
-    srcs = [":freya"],
+    srcs = [":freya"] + select({
+        # The DLL ships beside freya.exe so the thin
+        # launcher loads it from the install folder.
+        "@platforms//os:windows": [":freya_runtime"],
+        "//conditions:default": [],
+    }),
     attributes = pkg_attributes(mode = "0755"),
     prefix = "bin",
 )

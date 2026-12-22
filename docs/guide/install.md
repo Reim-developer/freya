@@ -31,6 +31,11 @@ library beside itself, so the archive works unpacked anywhere.
 
 ## Windows installer
 
+On Windows `freya.exe` is a thin launcher and the CLI
+lives in `freya_runtime.dll`, bundled beside the executable
+by both the MSI and the tarball, the way Python ships
+`python.exe` with its DLL. Keep the two files together.
+
 The MSI is a dual-scope installer. The wizard walks through
 the license, the installation scope, the destination folder,
 and the PATH option before installing, and ends on a finish

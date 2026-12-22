@@ -266,7 +266,18 @@ static int test_command(int argc, char **argv) {
     return i;
 }
 
-int main(int argc, char **argv) {
+/* The CLI entry point. On Windows the shipped freya.exe is
+   a thin launcher and this function lives in
+   freya_runtime.dll beside it (shared packaging, like
+   Python's python.exe + python3xx.dll), so it is exported
+   from the shared library; elsewhere the binary is static
+   and main below calls it directly. */
+#if defined(_WIN32) && defined(FREYA_SHARED_CLI)
+#define FREYA_CLI_EXPORT __declspec(dllexport)
+#else
+#define FREYA_CLI_EXPORT
+#endif
+FREYA_CLI_EXPORT int freya_cli_main(int argc, char **argv) {
     size_t i;
 #if defined(_WIN32)
     /* Binary mode on the standard streams: print terminates lines
@@ -375,3 +386,9 @@ int main(int argc, char **argv) {
     freya_cli_print_usage(stderr);
     return 2;
 }
+
+#if !defined(FREYA_SHARED_CLI)
+int main(int argc, char **argv) {
+    return freya_cli_main(argc, argv);
+}
+#endif
