@@ -15,9 +15,8 @@ expression carries its checked type, every call carries its
 resolved callee, and every enum variant and pattern carries
 its variant index. Module qualifiers are gone: names are the
 internal qualified names the loader produced, and the only
-qualifier that remains is the owning module namespace on a
-native primitive call, as in `crypto::sha256` inside
-`std/crypto`. Macro invocations, imports, and `use` bindings
+qualifier that remains is the `builtin::` marker on a native
+primitive call. Macro invocations, imports, and `use` bindings
 do not exist in the IR; they were expanded and resolved before
 lowering.
 
@@ -30,8 +29,8 @@ consumes it:
 - Every expression carries a non-NULL checked type, except a
   callee name node, which carries resolution instead of a
   value type.
-- A module qualifier appears nowhere except the owning
-  module namespace on a native primitive call.
+- A module qualifier appears nowhere except the `builtin::`
+  marker on a native primitive call.
 - An enum variant node has its variant index set.
 - A function has a body unless it is extern, host, or a trait
   method signature.

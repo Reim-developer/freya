@@ -212,41 +212,15 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
     expr->variadic_count = variadic_args.count;
 }
 
-/* Native primitives, called from standard library modules
-   under the namespace of the module that owns them:
-   crypto::sha256, fs::read_file, tcp::connect, and so on, with
-   no redundant prefix in the primitive name. The loader
-   resolves a qualified call whose qualifier is neither an
-   import alias nor a local type into a call carrying the
-   qualifier in module_alias; this table is the single source
-   of truth that maps (owner, primitive) to the native id and
-   to the public wrapper a user program calls instead. An
-   import alias or a local type of the same spelling takes
-   precedence in the loader, so a primitive call inside its
-   owning module never recurses into the public wrapper of
-   the same name, and the same spelling in a user program
-   without the import reaches the guidance diagnostics below
-   instead of the primitive.
-
-   Primitive access is a standard-library-wide capability,
-   not a per-module one: the owner namespace names which
-   module owns the signature, and the checker restricts
-   primitive calls to standard library modules. A standard
-   library module may therefore call another owner's
-   primitive directly (std/https stringifies and parses JSON
-   through json::stringify and json::parse) without importing
-   the public wrapper solely for internal use; the wrapper
-   adds no policy the primitive lacks. A wrong owner is still
-   diagnosed, naming the owning namespace.
-
-   The closed list of language builtins with no owner (args,
-   env, exit, spawn, block_on, channel, thread_spawn) stays
-   plain names callable from user programs, like print and
-   len. Every owned primitive is hidden behind its public
-   std/<owner> wrapper. Signatures are fixed; file errors are
-   Result values, never runtime errors. exit diverges: its
-   type is the expected type when one is known, void
-   otherwise. */
+/* Native primitives: builtin::name(args) inside standard
+   library modules, resolved by the loader into a call with
+   module_alias "builtin". Only the language builtins in
+   the table with no public replacement are callable from user
+   programs; the rest are hidden behind std/<module> wrappers and
+   callable only from standard library modules. Signatures are
+   fixed; file errors are Result values, never runtime errors.
+   exit diverges: its type is the expected type when one is
+   known, void otherwise. */
 /* Widest std signature: https::request carries its whole
    explicit policy (method, URL, headers, body, redirect and
    downgrade policy, CA bundle, proxy and credentials, env
@@ -258,285 +232,156 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
 #define FREYA_STD_MAX_PARAMS 21
 
 typedef struct {
-    /* Owning module namespace, or NULL for a plain language
-       builtin. The public wrapper lives in std/<owner> under
-       the conventional alias. */
-    const char *owner;
-    /* Primitive name inside the owner namespace, with no
-       redundant prefix: sha256 in crypto, read_file in fs. */
-    const char *primitive;
-    /* Removed redundant spelling (crypto_sha256), kept only
-       so diagnostics for old spellings can name the owner. */
-    const char *legacy;
+    const char *name;
     FreyaStdFn id;
     size_t argc;
     FreyaTypeKind params[FREYA_STD_MAX_PARAMS];
     unsigned any_mask; /* bit i: parameter i accepts any type */
-    /* Public replacement for a hidden primitive: the call a
-       user program writes after importing std/<owner> as
-       <owner>. NULL for a plain language builtin. */
+    /* Public replacement for a hidden primitive: the std/<module>
+       to import and the call to write, with the conventional
+       alias. Both NULL for the closed list of language builtins
+       that stay plain builtins (exit, args, env, block_on,
+       spawn, channel, thread_spawn). */
+    const char *public_module;
     const char *public_call;
 } StdSignature;
 
 static const StdSignature STD_SIGNATURES[] = {
-    {"fs", "read_file", "read_file", FREYA_STD_READ_FILE, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "fs::read"},
-    {"fs", "write_file", "write_file", FREYA_STD_WRITE_FILE, 2,
-     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs::write"},
-    {"io", "read_line", "read_line", FREYA_STD_READ_LINE, 0,
-     {0, 0, 0}, 0, "io::read_line"},
-    {NULL, "args", "args", FREYA_STD_ARGS, 0, {0, 0, 0}, 0, NULL},
-    {NULL, "env", "env", FREYA_STD_ENV, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, NULL},
-    {"time", "now", "time_now", FREYA_STD_TIME_NOW, 0,
-     {0, 0, 0}, 0, "time::now"},
-    {"time", "sleep_ms", "sleep_ms", FREYA_STD_SLEEP_MS, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "time::sleep_ms"},
-    {"random", "seed", "random_seed", FREYA_STD_RANDOM_SEED, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "random::seed"},
-    {"random", "int", "random_int", FREYA_STD_RANDOM_INT, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "random::int"},
-    {NULL, "exit", "exit", FREYA_STD_EXIT, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, NULL},
-    {"strings", "from_bytes", "string_from_bytes",
-     FREYA_STD_STRING_FROM_BYTES, 1, {FREYA_TYPE_ARRAY, 0, 0}, 0,
-     "strings::from_bytes"},
-    {"json", "parse", "json_parse", FREYA_STD_JSON_PARSE, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "json::parse"},
-    {"json", "stringify", "json_stringify", FREYA_STD_JSON_STRINGIFY, 1,
-     {FREYA_TYPE_ENUM, 0, 0}, 0, "json::stringify"},
-    {"fs", "read_text_file", "read_text_file", FREYA_STD_READ_TEXT_FILE, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "fs::read_text"},
-    {"fs", "write_text_file", "write_text_file",
-     FREYA_STD_WRITE_TEXT_FILE, 2, {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0,
-     "fs::write_text"},
-    {"reflect", "type_names", "reflect_type_names",
-     FREYA_STD_REFLECT_TYPE_NAMES, 0, {0, 0, 0}, 0,
-     "reflect::type_names"},
-    {"reflect", "type_info", "reflect_type_info",
-     FREYA_STD_REFLECT_TYPE_INFO, 1, {FREYA_TYPE_STRING, 0, 0}, 0,
-     "reflect::type_info"},
-    {"reflect", "type_name", "reflect_type_name",
-     FREYA_STD_REFLECT_TYPE_NAME, 1, {0, 0, 0}, 1,
-     "reflect::type_name<T>"},
-    {"reflect", "get_field", "reflect_get_field",
-     FREYA_STD_REFLECT_GET_FIELD, 2, {0, FREYA_TYPE_STRING, 0}, 1,
-     "reflect::get_field<T>"},
-    {"reflect", "call_dyn", "reflect_call_dyn",
-     FREYA_STD_REFLECT_CALL_DYN, 3, {0, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY}, 1,
-     "reflect::call_dyn<T>"},
-    {"reflect", "to_json", "reflect_to_json", FREYA_STD_REFLECT_TO_JSON, 1,
-     {0, 0, 0}, 1, "reflect::to_json<T>"},
-    {"reflect", "from_json", "reflect_from_json",
-     FREYA_STD_REFLECT_FROM_JSON, 1, {FREYA_TYPE_ENUM, 0, 0}, 0,
-     "reflect::from_json<T>"},
-    {"async", "sleep", "async_sleep", FREYA_STD_ASYNC_SLEEP, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "async::sleep"},
-    {"async", "yield_now", "async_yield", FREYA_STD_ASYNC_YIELD, 0,
-     {0, 0, 0}, 0, "async::yield_now"},
-    {NULL, "spawn", "spawn", FREYA_STD_SPAWN, 1, {0, 0, 0}, 1, NULL},
-    {NULL, "block_on", "block_on", FREYA_STD_BLOCK_ON, 1,
-     {0, 0, 0}, 1, NULL},
-    {NULL, "channel", "channel", FREYA_STD_CHANNEL, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, NULL},
-    {NULL, "thread_spawn", "thread_spawn", FREYA_STD_THREAD_SPAWN, 1,
-     {0, 0, 0}, 1, NULL},
-    {"async", "recv", "async_recv", FREYA_STD_ASYNC_RECV, 1,
-     {0, 0, 0}, 1, "async::recv<T>"},
-    {"fs", "read_async", "async_read_file", FREYA_STD_ASYNC_READ_FILE, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "fs::read_async"},
-    {"async", "send", "async_send", FREYA_STD_ASYNC_SEND, 2,
-     {0, 0, 0}, 3, "async::send<T>"},
-    {"fs", "write_async", "async_write_file", FREYA_STD_ASYNC_WRITE_FILE, 2,
-     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs::write_async"},
-    {"ffi", "null", "ffi_null", FREYA_STD_FFI_NULL, 0,
-     {0, 0, 0}, 0, "ffi::null"},
-    {"ffi", "alloc", "ffi_alloc", FREYA_STD_FFI_ALLOC, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "ffi::alloc"},
-    {"ffi", "free", "ffi_free", FREYA_STD_FFI_FREE, 1,
-     {FREYA_TYPE_PTR, 0, 0}, 0, "ffi::free"},
-    {"ffi", "ptr_add", "ffi_ptr_add", FREYA_STD_FFI_PTR_ADD, 2,
-     {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0, "ffi::ptr_add"},
-    {"ffi", "read_int", "ffi_read_int", FREYA_STD_FFI_READ_INT, 1,
-     {FREYA_TYPE_PTR, 0, 0}, 0, "ffi::read_int"},
-    {"ffi", "write_int", "ffi_write_int", FREYA_STD_FFI_WRITE_INT, 2,
-     {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0, "ffi::write_int"},
-    {"ffi", "read_float", "ffi_read_float", FREYA_STD_FFI_READ_FLOAT, 1,
-     {FREYA_TYPE_PTR, 0, 0}, 0, "ffi::read_float"},
-    {"ffi", "write_float", "ffi_write_float", FREYA_STD_FFI_WRITE_FLOAT, 2,
-     {FREYA_TYPE_PTR, FREYA_TYPE_FLOAT, 0}, 0, "ffi::write_float"},
-    {"ffi", "read_byte", "ffi_read_byte", FREYA_STD_FFI_READ_BYTE, 1,
-     {FREYA_TYPE_PTR, 0, 0}, 0, "ffi::read_byte"},
-    {"ffi", "write_byte", "ffi_write_byte", FREYA_STD_FFI_WRITE_BYTE, 2,
-     {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0, "ffi::write_byte"},
-    {"ffi", "is_null", "ffi_is_null", FREYA_STD_FFI_IS_NULL, 1,
-     {FREYA_TYPE_PTR, 0, 0}, 0, "ffi::is_null"},
-    {"ffi", "callback", "ffi_callback", FREYA_STD_FFI_CALLBACK, 1,
-     {0, 0, 0}, 1, "ffi::callback<F>"},
-    {"fs", "exists", "fs_exists", FREYA_STD_FS_EXISTS, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "fs::exists"},
-    {"fs", "remove", "fs_remove", FREYA_STD_FS_REMOVE, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "fs::remove"},
-    {"fs", "mkdir", "fs_mkdir", FREYA_STD_FS_MKDIR, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "fs::mkdir"},
-    {"fs", "read_dir", "fs_read_dir", FREYA_STD_FS_READ_DIR, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "fs::read_dir"},
-    {"env", "set", "env_set", FREYA_STD_ENV_SET, 2,
-     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "env::set"},
-    {"process", "run", "process_run", FREYA_STD_PROCESS_RUN, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "process::run_shell"},
-    {"crypto", "sha256", "crypto_sha256", FREYA_STD_CRYPTO_SHA256, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "crypto::sha256"},
-    {"crypto", "hmac_sha256", "crypto_hmac_sha256",
-     FREYA_STD_CRYPTO_HMAC_SHA256, 2,
-     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0,
-     "crypto::hmac_sha256"},
-    {"crypto", "random_bytes", "random_bytes", FREYA_STD_RANDOM_BYTES, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "crypto::random_bytes"},
-    {"tcp", "connect", "tcp_connect", FREYA_STD_TCP_CONNECT, 2,
-     {FREYA_TYPE_STRING, FREYA_TYPE_INT, 0}, 0, "tcp::TcpStream::connect"},
-    {"tcp", "listen", "tcp_listen", FREYA_STD_TCP_LISTEN, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "tcp::TcpListener::bind"},
-    {"tcp", "accept", "tcp_accept", FREYA_STD_TCP_ACCEPT, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "listener::accept"},
-    {"tcp", "read", "tcp_read", FREYA_STD_TCP_READ, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "stream::read"},
-    {"tcp", "write", "tcp_write", FREYA_STD_TCP_WRITE, 2,
-     {FREYA_TYPE_INT, FREYA_TYPE_STRING, 0}, 0, "stream::write"},
-    {"tcp", "close", "tcp_close", FREYA_STD_TCP_CLOSE, 1,
-     {FREYA_TYPE_INT, 0, 0}, 0, "stream::close"},
-    {"https", "get_any_scheme", "http_get", FREYA_STD_HTTP_GET, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "https::get_any_scheme"},
-    {"strings", "reverse", "string_reverse", FREYA_STD_STRING_REVERSE, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "strings::reverse"},
-    {"strings", "count", "string_count",
-     FREYA_STD_STRING_COUNT, 2,
-     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0,
-     "strings::count_occurrences"},
-    {"https", "get", "https_get", FREYA_STD_HTTPS_GET, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "https::get"},
-    {"https", "get_ca", "https_get_ca", FREYA_STD_HTTPS_GET_CA, 2,
-     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "https::get_ca"},
-    {"https", "get_async", "async_https_get", FREYA_STD_ASYNC_HTTPS_GET, 1,
-     {FREYA_TYPE_STRING, 0, 0}, 0, "https::get_async"},
-    {"https", "get_ca_async", "async_https_get_ca",
-     FREYA_STD_ASYNC_HTTPS_GET_CA, 2,
-     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0,
-     "https::get_ca_async"},
-    {"https", "request", "http_request", FREYA_STD_HTTP_REQUEST, 21,
+    {"read_file", FREYA_STD_READ_FILE, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::read"},
+    {"write_file", FREYA_STD_WRITE_FILE, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs", "fs::write"},
+    {"read_line", FREYA_STD_READ_LINE, 0, {0, 0, 0}, 0, "io", "io::read_line"},
+    {"args", FREYA_STD_ARGS, 0, {0, 0, 0}, 0, NULL, NULL},
+    {"env", FREYA_STD_ENV, 1, {FREYA_TYPE_STRING, 0, 0}, 0, NULL, NULL},
+    {"time_now", FREYA_STD_TIME_NOW, 0, {0, 0, 0}, 0, "time", "time::now"},
+    {"sleep_ms", FREYA_STD_SLEEP_MS, 1, {FREYA_TYPE_INT, 0, 0}, 0, "time", "time::sleep_ms"},
+    {"random_seed", FREYA_STD_RANDOM_SEED, 1, {FREYA_TYPE_INT, 0, 0}, 0, "random", "random::seed"},
+    {"random_int", FREYA_STD_RANDOM_INT, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "random", "random::int"},
+    {"exit", FREYA_STD_EXIT, 1, {FREYA_TYPE_INT, 0, 0}, 0, NULL, NULL},
+    {"string_from_bytes", FREYA_STD_STRING_FROM_BYTES, 1,
+     {FREYA_TYPE_ARRAY, 0, 0}, 0, "strings", "strings::from_bytes"},
+    {"json_parse", FREYA_STD_JSON_PARSE, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "json", "json::parse"},
+    {"json_stringify", FREYA_STD_JSON_STRINGIFY, 1,
+     {FREYA_TYPE_ENUM, 0, 0}, 0, "json", "json::stringify"},
+    {"read_text_file", FREYA_STD_READ_TEXT_FILE, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::read_text"},
+    {"write_text_file", FREYA_STD_WRITE_TEXT_FILE, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs", "fs::write_text"},
+    {"reflect_type_names", FREYA_STD_REFLECT_TYPE_NAMES, 0,
+     {0, 0, 0}, 0, "reflect", "reflect::type_names"},
+    {"reflect_type_info", FREYA_STD_REFLECT_TYPE_INFO, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "reflect", "reflect::type_info"},
+    {"reflect_type_name", FREYA_STD_REFLECT_TYPE_NAME, 1,
+     {0, 0, 0}, 1, "reflect", "reflect::type_name<T>"},
+    {"reflect_get_field", FREYA_STD_REFLECT_GET_FIELD, 2,
+     {0, FREYA_TYPE_STRING, 0}, 1, "reflect", "reflect::get_field<T>"},
+    {"reflect_call_dyn", FREYA_STD_REFLECT_CALL_DYN, 3,
+     {0, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY}, 1, "reflect", "reflect::call_dyn<T>"},
+    {"reflect_to_json", FREYA_STD_REFLECT_TO_JSON, 1, {0, 0, 0}, 1, "reflect", "reflect::to_json<T>"},
+    {"reflect_from_json", FREYA_STD_REFLECT_FROM_JSON, 1,
+     {FREYA_TYPE_ENUM, 0, 0}, 0, "reflect", "reflect::from_json<T>"},
+    {"async_sleep", FREYA_STD_ASYNC_SLEEP, 1, {FREYA_TYPE_INT, 0, 0}, 0, "async", "async::sleep"},
+    {"async_yield", FREYA_STD_ASYNC_YIELD, 0, {0, 0, 0}, 0, "async", "async::yield_now"},
+    {"spawn", FREYA_STD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
+    {"block_on", FREYA_STD_BLOCK_ON, 1, {0, 0, 0}, 1, NULL, NULL},
+    {"channel", FREYA_STD_CHANNEL, 1, {FREYA_TYPE_INT, 0, 0}, 0, NULL, NULL},
+    {"thread_spawn", FREYA_STD_THREAD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
+    {"async_recv", FREYA_STD_ASYNC_RECV, 1, {0, 0, 0}, 1, "async", "async::recv<T>"},
+    {"async_read_file", FREYA_STD_ASYNC_READ_FILE, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::read_async"},
+    {"async_send", FREYA_STD_ASYNC_SEND, 2, {0, 0, 0}, 3, "async", "async::send<T>"},
+    {"async_write_file", FREYA_STD_ASYNC_WRITE_FILE, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs", "fs::write_async"},
+    {"ffi_null", FREYA_STD_FFI_NULL, 0, {0, 0, 0}, 0, "ffi", "ffi::null"},
+    {"ffi_alloc", FREYA_STD_FFI_ALLOC, 1, {FREYA_TYPE_INT, 0, 0}, 0, "ffi", "ffi::alloc"},
+    {"ffi_free", FREYA_STD_FFI_FREE, 1, {FREYA_TYPE_PTR, 0, 0}, 0, "ffi", "ffi::free"},
+    {"ffi_ptr_add", FREYA_STD_FFI_PTR_ADD, 2,
+     {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0, "ffi", "ffi::ptr_add"},
+    {"ffi_read_int", FREYA_STD_FFI_READ_INT, 1, {FREYA_TYPE_PTR, 0, 0}, 0, "ffi", "ffi::read_int"},
+    {"ffi_write_int", FREYA_STD_FFI_WRITE_INT, 2,
+     {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0, "ffi", "ffi::write_int"},
+    {"ffi_read_float", FREYA_STD_FFI_READ_FLOAT, 1,
+     {FREYA_TYPE_PTR, 0, 0}, 0, "ffi", "ffi::read_float"},
+    {"ffi_write_float", FREYA_STD_FFI_WRITE_FLOAT, 2,
+     {FREYA_TYPE_PTR, FREYA_TYPE_FLOAT, 0}, 0, "ffi", "ffi::write_float"},
+    {"ffi_read_byte", FREYA_STD_FFI_READ_BYTE, 1,
+     {FREYA_TYPE_PTR, 0, 0}, 0, "ffi", "ffi::read_byte"},
+    {"ffi_write_byte", FREYA_STD_FFI_WRITE_BYTE, 2,
+     {FREYA_TYPE_PTR, FREYA_TYPE_INT, 0}, 0, "ffi", "ffi::write_byte"},
+    {"ffi_is_null", FREYA_STD_FFI_IS_NULL, 1, {FREYA_TYPE_PTR, 0, 0}, 0, "ffi", "ffi::is_null"},
+    {"ffi_callback", FREYA_STD_FFI_CALLBACK, 1, {0, 0, 0}, 1, "ffi", "ffi::callback<F>"},
+    {"fs_exists", FREYA_STD_FS_EXISTS, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::exists"},
+    {"fs_remove", FREYA_STD_FS_REMOVE, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::remove"},
+    {"fs_mkdir", FREYA_STD_FS_MKDIR, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::mkdir"},
+    {"fs_read_dir", FREYA_STD_FS_READ_DIR, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::read_dir"},
+    {"env_set", FREYA_STD_ENV_SET, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "env", "env::set"},
+    {"process_run", FREYA_STD_PROCESS_RUN, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "process", "process::run_shell"},
+    {"crypto_sha256", FREYA_STD_CRYPTO_SHA256, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "crypto", "crypto::sha256"},
+    {"crypto_hmac_sha256", FREYA_STD_CRYPTO_HMAC_SHA256, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "crypto", "crypto::hmac_sha256"},
+    {"random_bytes", FREYA_STD_RANDOM_BYTES, 1, {FREYA_TYPE_INT, 0, 0}, 0, "crypto", "crypto::random_bytes"},
+    {"tcp_connect", FREYA_STD_TCP_CONNECT, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_INT, 0}, 0, "tcp", "tcp::TcpStream::connect"},
+    {"tcp_listen", FREYA_STD_TCP_LISTEN, 1, {FREYA_TYPE_INT, 0, 0}, 0, "tcp", "tcp::TcpListener::bind"},
+    {"tcp_accept", FREYA_STD_TCP_ACCEPT, 1, {FREYA_TYPE_INT, 0, 0}, 0, "tcp", "listener::accept"},
+    {"tcp_read", FREYA_STD_TCP_READ, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "tcp", "stream::read"},
+    {"tcp_write", FREYA_STD_TCP_WRITE, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_STRING, 0}, 0, "tcp", "stream::write"},
+    {"tcp_close", FREYA_STD_TCP_CLOSE, 1, {FREYA_TYPE_INT, 0, 0}, 0, "tcp", "stream::close"},
+    {"http_get", FREYA_STD_HTTP_GET, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "https", "https::get_any_scheme"},
+    {"string_reverse", FREYA_STD_STRING_REVERSE, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "strings", "strings::reverse"},
+    {"string_count", FREYA_STD_STRING_COUNT, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "strings", "strings::count_occurrences"},
+    {"https_get", FREYA_STD_HTTPS_GET, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "https", "https::get"},
+    {"https_get_ca", FREYA_STD_HTTPS_GET_CA, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "https", "https::get_ca"},
+    {"async_https_get", FREYA_STD_ASYNC_HTTPS_GET, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "https", "https::get_async"},
+    {"async_https_get_ca", FREYA_STD_ASYNC_HTTPS_GET_CA, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "https", "https::get_ca_async"},
+    {"http_request", FREYA_STD_HTTP_REQUEST, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
       FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT, FREYA_TYPE_INT,
-      FREYA_TYPE_INT, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
-      FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
-     0, "https::request"},
-    {"https", "request_async", "async_http_request",
-     FREYA_STD_ASYNC_HTTP_REQUEST, 21,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
+      FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
+     0, "https", "https::request"},
+    {"async_http_request", FREYA_STD_ASYNC_HTTP_REQUEST, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
       FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT, FREYA_TYPE_INT,
-      FREYA_TYPE_INT, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
-      FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
-     0, "https::request_async"},
-    {"https", "request_full", "http_request_full",
-     FREYA_STD_HTTP_REQUEST_FULL, 21,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
+      FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
+     0, "https", "https::request_async"},
+    {"http_request_full", FREYA_STD_HTTP_REQUEST_FULL, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
       FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT, FREYA_TYPE_INT,
-      FREYA_TYPE_INT, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
-      FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
-     0, "https::request_full"},
-    {"https", "request_full_async", "async_http_request_full",
-     FREYA_STD_ASYNC_HTTP_REQUEST_FULL, 21,
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
+      FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
+     0, "https", "https::request_full"},
+    {"async_http_request_full", FREYA_STD_ASYNC_HTTP_REQUEST_FULL, 21,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY,
       FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL,
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT, FREYA_TYPE_INT,
-      FREYA_TYPE_INT, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
-      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
-      FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
-     0, "https::request_full_async"},
+      FREYA_TYPE_STRING, FREYA_TYPE_BOOL, FREYA_TYPE_INT,
+      FREYA_TYPE_INT, FREYA_TYPE_INT, FREYA_TYPE_STRING,
+      FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+      FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
+     0, "https", "https::request_full_async"},
 };
-
-static const StdSignature *find_primitive(const char *owner,
-                                          const char *primitive) {
-    size_t i;
-    for (i = 0; i < sizeof STD_SIGNATURES / sizeof STD_SIGNATURES[0];
-         i++) {
-        const StdSignature *candidate = &STD_SIGNATURES[i];
-        if ((candidate->owner == NULL) == (owner == NULL) &&
-            (owner == NULL ||
-             strcmp(candidate->owner, owner) == 0) &&
-            strcmp(candidate->primitive, primitive) == 0) {
-            return candidate;
-        }
-    }
-    return NULL;
-}
-
-/* The signature a removed spelling named: the redundant
-   prefixed name (crypto_sha256), or a primitive name that
-   belongs to exactly one owner. Used only to point old or
-   misqualified spellings at the owning module; it never
-   makes the spelling callable. */
-static const StdSignature *find_removed_spelling(const char *name) {
-    const StdSignature *unique = NULL;
-    size_t i;
-    for (i = 0; i < sizeof STD_SIGNATURES / sizeof STD_SIGNATURES[0];
-         i++) {
-        if (strcmp(STD_SIGNATURES[i].legacy, name) == 0) {
-            return &STD_SIGNATURES[i];
-        }
-    }
-    for (i = 0; i < sizeof STD_SIGNATURES / sizeof STD_SIGNATURES[0];
-         i++) {
-        if (strcmp(STD_SIGNATURES[i].primitive, name) == 0) {
-            if (unique != NULL) {
-                return NULL;
-            }
-            unique = &STD_SIGNATURES[i];
-        }
-    }
-    return unique;
-}
-
-static int is_primitive_owner(const char *alias) {
-    size_t i;
-    for (i = 0; i < sizeof STD_SIGNATURES / sizeof STD_SIGNATURES[0];
-         i++) {
-        if (STD_SIGNATURES[i].owner != NULL &&
-            strcmp(STD_SIGNATURES[i].owner, alias) == 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static void import_help(const StdSignature *signature, char *help,
-                        size_t size) {
-    snprintf(help, size,
-             "import \"std/%s\" as %s and call %s(...)",
-             signature->owner, signature->owner,
-             signature->public_call);
-}
-
-static FreyaType *check_args_unresolved(FreyaChecker *checker,
-                                        FreyaExpr *expr) {
-    size_t i;
-    for (i = 0; i < expr->args.count; i++) {
-        freya_checker_check_expr(
-            checker, *(FreyaExpr **)freya_vec_get(&expr->args, i),
-            NULL);
-    }
-    return freya_checker_make_type(checker, FREYA_TYPE_ERROR,
-                                   expr->span);
-}
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
                                 FreyaTypeKind first,
@@ -596,275 +441,107 @@ static FreyaType *std_http_full_type(FreyaChecker *checker,
 FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                                         FreyaExpr *expr,
                                         FreyaType *expected) {
-    const char *alias = expr->module_alias;
     const char *name = expr->left->text;
     const StdSignature *signature = NULL;
-    char display[128];
     size_t i;
-    freya_checker_reject_named_args(
-        checker, expr,
-        alias == NULL ? "a builtin function" : "a native primitive");
-    if (alias == NULL) {
-        /* A plain language builtin, called with no qualifier. */
-        signature = find_primitive(NULL, name);
-    } else if (strcmp(alias, "builtin") == 0) {
-        /* The removed catch-all namespace: name the owning
-           module and its public wrapper, never the removed
-           spelling as a callable form. */
-        signature = find_removed_spelling(name);
-        if (signature != NULL && signature->owner != NULL) {
-            char help[256];
-            import_help(signature, help, sizeof help);
-            freya_checker_diag_ex(
-                checker, expr->span, "no such namespace", help,
-                "there is no 'builtin' namespace; use '%s' from "
-                "\"std/%s\"",
-                signature->public_call, signature->owner);
-        } else if (signature != NULL) {
-            char help[128];
-            snprintf(help, sizeof help, "write '%s(...)'",
-                     signature->primitive);
-            freya_checker_diag_ex(
-                checker, expr->span, "no such namespace", help,
-                "there is no 'builtin' namespace; '%s' is a plain "
-                "builtin, called with no qualifier",
-                signature->primitive);
-        } else {
-            const char *names[128];
-            size_t name_count =
-                sizeof STD_SIGNATURES / sizeof STD_SIGNATURES[0];
-            const char *suggestion;
-            size_t k;
-            if (name_count > 128) {
-                name_count = 128;
-            }
-            for (k = 0; k < name_count; k++) {
-                names[k] = STD_SIGNATURES[k].legacy;
-            }
-            suggestion =
-                freya_checker_suggest_candidate(name, names,
-                                                name_count);
-            if (suggestion != NULL) {
-                signature = find_removed_spelling(suggestion);
-            }
-            if (signature != NULL && signature->owner != NULL) {
-                char help[256];
-                import_help(signature, help, sizeof help);
-                freya_checker_diag_ex(
-                    checker, expr->span, "no such function", help,
-                    "unknown function '%s'; did you mean '%s' from "
-                    "\"std/%s\"?",
-                    name, signature->public_call, signature->owner);
-                /* The suggestion is guidance only; the written
-                   call stays unresolved. */
-                return check_args_unresolved(checker, expr);
-            }
-            if (signature != NULL) {
-                char help[128];
-                snprintf(help, sizeof help, "did you mean '%s'?",
-                         signature->primitive);
-                freya_checker_diag_ex(
-                    checker, expr->span, "no such function", help,
-                    "unknown function '%s'; did you mean '%s'?",
-                    name, signature->primitive);
-                return check_args_unresolved(checker, expr);
-            }
-            freya_checker_diag_ex(
-                checker, expr->span, "no such namespace",
-                "import a std module and call 'alias::name(...)'",
-                "unknown function '%s'; there is no 'builtin' "
-                "namespace",
-                name);
-            return check_args_unresolved(checker, expr);
+    for (i = 0; i < sizeof STD_SIGNATURES / sizeof STD_SIGNATURES[0];
+         i++) {
+        if (strcmp(STD_SIGNATURES[i].name, name) == 0) {
+            signature = &STD_SIGNATURES[i];
+            break;
         }
-    } else if (is_primitive_owner(alias)) {
-        signature = find_primitive(alias, name);
-        if (signature != NULL && !checker->in_stdlib_module) {
-            char help[256];
-            import_help(signature, help, sizeof help);
-            freya_checker_diag_ex(
-                checker, expr->span, "module not imported", help,
-                "cannot call '%s::%s' without importing "
-                "\"std/%s\" as %s",
-                alias, name, signature->owner, signature->owner);
-        } else if (signature == NULL) {
-            const StdSignature *other = find_removed_spelling(name);
-            if (other != NULL && other->owner == NULL) {
-                char help[128];
-                snprintf(help, sizeof help, "write '%s(...)'",
-                         other->primitive);
-                freya_checker_diag_ex(
-                    checker, expr->span, "plain builtin", help,
-                    "'%s' is a plain builtin, called with no "
-                    "qualifier",
-                    other->primitive);
-                signature = other;
-            } else if (other != NULL &&
-                       strcmp(other->owner, alias) == 0) {
-                if (checker->in_stdlib_module) {
-                    char help[160];
-                    snprintf(help, sizeof help,
-                             "write '%s::%s(...)'", other->owner,
-                             other->primitive);
-                    freya_checker_diag_ex(
-                        checker, expr->span, "redundant prefix",
-                        help,
-                        "the primitive is '%s::%s', without the "
-                        "redundant prefix",
-                        other->owner, other->primitive);
-                } else {
-                    char help[256];
-                    import_help(other, help, sizeof help);
-                    freya_checker_diag_ex(
-                        checker, expr->span, "module not imported",
-                        help,
-                        "cannot call '%s::%s' without importing "
-                        "\"std/%s\" as %s",
-                        alias, name, other->owner, other->owner);
-                }
-                signature = other;
-            } else if (other != NULL) {
-                if (checker->in_stdlib_module) {
-                    char help[160];
-                    snprintf(help, sizeof help,
-                             "write '%s::%s(...)'", other->owner,
-                             other->primitive);
-                    freya_checker_diag_ex(
-                        checker, expr->span, "wrong namespace",
-                        help,
-                        "'%s' belongs to the '%s' namespace, not "
-                        "'%s'",
-                        other->primitive, other->owner, alias);
-                } else {
-                    char help[256];
-                    import_help(other, help, sizeof help);
-                    freya_checker_diag_ex(
-                        checker, expr->span, "wrong namespace",
-                        help,
-                        "'%s::%s' is not part of the public "
-                        "surface; use '%s' from \"std/%s\"",
-                        alias, name, other->public_call,
-                        other->owner);
-                }
-                signature = other;
-            } else {
-                const char *names[128];
-                const StdSignature *near = NULL;
-                size_t name_count = 0;
-                const char *suggestion;
-                size_t k;
-                for (k = 0;
-                     k < sizeof STD_SIGNATURES /
-                             sizeof STD_SIGNATURES[0];
-                     k++) {
-                    if (STD_SIGNATURES[k].owner != NULL &&
-                        strcmp(STD_SIGNATURES[k].owner, alias) ==
-                            0 &&
-                        name_count < 128) {
-                        names[name_count++] =
-                            STD_SIGNATURES[k].primitive;
-                    }
-                }
-                suggestion = freya_checker_suggest_candidate(
-                    name, names, name_count);
-                if (suggestion != NULL) {
-                    near = find_primitive(alias, suggestion);
-                }
-                if (near != NULL && checker->in_stdlib_module) {
-                    char help[160];
-                    snprintf(help, sizeof help,
-                             "did you mean '%s::%s'?", alias,
-                             near->primitive);
-                    freya_checker_diag_ex(
-                        checker, expr->span, "no such primitive",
-                        help,
-                        "unknown primitive '%s::%s'; did you mean "
-                        "'%s::%s'?",
-                        alias, name, alias, near->primitive);
-                } else if (near != NULL) {
-                    char help[256];
-                    import_help(near, help, sizeof help);
-                    freya_checker_diag_ex(
-                        checker, expr->span, "no such function",
-                        help,
-                        "unknown function '%s::%s'; did you mean "
-                        "'%s' from \"std/%s\"?",
-                        alias, name, near->public_call, alias);
-                } else if (checker->in_stdlib_module) {
-                    freya_checker_diag_ex(
-                        checker, expr->span, "no such primitive",
-                        NULL, "unknown primitive '%s::%s'", alias,
-                        name);
-                } else {
-                    char help[192];
-                    snprintf(help, sizeof help,
-                             "import \"std/%s\" as %s", alias,
-                             alias);
-                    freya_checker_diag_ex(
-                        checker, expr->span, "module not imported",
-                        help,
-                        "cannot call '%s::%s' without importing "
-                        "\"std/%s\" as %s",
-                        alias, name, alias, alias);
-                }
-                return check_args_unresolved(checker, expr);
-            }
-        }
-    } else {
-        const StdSignature *other = find_removed_spelling(name);
-        if (other != NULL && other->owner != NULL) {
-            if (checker->in_stdlib_module) {
-                char help[160];
-                snprintf(help, sizeof help, "write '%s::%s(...)'",
-                         other->owner, other->primitive);
-                freya_checker_diag_ex(
-                    checker, expr->span, "unknown namespace", help,
-                    "unknown namespace '%s'; '%s' belongs to the "
-                    "'%s' namespace",
-                    alias, other->primitive, other->owner);
-            } else {
-                char help[256];
-                import_help(other, help, sizeof help);
-                freya_checker_diag_ex(
-                    checker, expr->span, "unknown module", help,
-                    "unknown module '%s'; use '%s' from "
-                    "\"std/%s\"",
-                    alias, other->public_call, other->owner);
-            }
-            signature = other;
-        } else {
-            freya_checker_diag(checker, expr->span,
-                               "unknown module '%s'", alias);
-            return check_args_unresolved(checker, expr);
-        }
+    }
+    freya_checker_reject_named_args(checker, expr, "a builtin function");
+    if (expr->type_args.count > 0 &&
+        !(signature != NULL &&
+          (signature->id == FREYA_STD_REFLECT_FROM_JSON ||
+           signature->id == FREYA_STD_CHANNEL))) {
+        freya_checker_diag(checker, expr->span,
+                           "builtin function '%s' is not generic", name);
     }
     if (signature == NULL) {
-        return check_args_unresolved(checker, expr);
-    }
-    if (signature->owner != NULL) {
-        snprintf(display, sizeof display, "%s::%s",
-                 signature->owner, signature->primitive);
-        /* The marker that travels through the AST and IR is
-           the owning namespace, whatever qualifier was
-           written; a diagnosed call never reaches a backend. */
-        expr->module_alias = signature->owner;
-    } else {
-        snprintf(display, sizeof display, "%s",
-                 signature->primitive);
-        expr->module_alias = NULL;
-    }
-    if (expr->type_args.count > 0 &&
-        signature->id != FREYA_STD_REFLECT_FROM_JSON &&
-        signature->id != FREYA_STD_CHANNEL) {
-        freya_checker_diag(checker, expr->span,
-                           "'%s' is not generic", display);
+        const char *names[128];
+        size_t name_count =
+            sizeof STD_SIGNATURES / sizeof STD_SIGNATURES[0];
+        const char *suggestion;
+        size_t k;
+        if (name_count > 128) {
+            name_count = 128;
+        }
+        for (k = 0; k < name_count; k++) {
+            names[k] = STD_SIGNATURES[k].name;
+        }
+        suggestion =
+            freya_checker_suggest_candidate(name, names, name_count);
+        {
+            int reported = 0;
+        if (suggestion != NULL && !checker->in_stdlib_module) {
+            /* A near miss of a hidden primitive points at its
+               public module, never back at the primitive. */
+            const StdSignature *near = NULL;
+            for (k = 0; k < name_count; k++) {
+                if (strcmp(STD_SIGNATURES[k].name, suggestion) == 0) {
+                    near = &STD_SIGNATURES[k];
+                    break;
+                }
+            }
+            if (near != NULL && near->public_module != NULL) {
+                char help[256];
+                snprintf(help, sizeof help,
+                         "import \"std/%s\" as %s and call %s(...)",
+                         near->public_module, near->public_module,
+                         near->public_call);
+                freya_checker_diag_ex(
+                    checker, expr->span, "no such builtin function", help,
+                    "unknown builtin function 'builtin::%s'; did you "
+                    "mean '%s' from \"std/%s\"?",
+                    name, near->public_call, near->public_module);
+                reported = 1;
+            }
+        }
+        if (!reported && suggestion != NULL) {
+            char help[192];
+            snprintf(help, sizeof help, "did you mean 'builtin::%s'?",
+                     suggestion);
+            freya_checker_diag_ex(
+                checker, expr->span, "no such builtin function", help,
+                "unknown builtin function 'builtin::%s'; did you "
+                "mean 'builtin::%s'?",
+                name, suggestion);
+        } else if (!reported) {
+            freya_checker_diag_ex(checker, expr->span,
+                                  "no such builtin function", NULL,
+                                  "unknown builtin function 'builtin::%s'",
+                                  name);
+        }
+        }
+        for (i = 0; i < expr->args.count; i++) {
+            freya_checker_check_expr(
+                checker, *(FreyaExpr **)freya_vec_get(&expr->args, i),
+                NULL);
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_ERROR,
+                                       expr->span);
     }
     expr->std_id = signature->id;
+    if (signature->public_module != NULL &&
+        !checker->in_stdlib_module) {
+        char help[256];
+        snprintf(help, sizeof help,
+                 "import \"std/%s\" as %s and call %s(...)",
+                 signature->public_module, signature->public_module,
+                 signature->public_call);
+        freya_checker_diag_ex(
+            checker, expr->span, "not a public function", help,
+            "'builtin::%s' is not part of the public surface; "
+            "use '%s' "
+            "from \"std/%s\"",
+            name, signature->public_call, signature->public_module);
+    }
     if (expr->args.count != signature->argc) {
         freya_checker_diag(checker, expr->span,
-                           "%s expects %zu argument(s), found %zu",
-                           display, signature->argc,
-                           expr->args.count);
+                           "builtin::%s expects %zu argument(s), found %zu",
+                           name, signature->argc, expr->args.count);
     }
     {
         FreyaType *arg_types[FREYA_STD_MAX_PARAMS] = {NULL};
@@ -1361,42 +1038,61 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     }
 }
 
-/* The closed list of plain language builtins: the table
-   entries with no owner, callable with no qualifier and no
-   import, like print and len. Every owned primitive is
-   called as owner::primitive inside a standard library
-   module and reaches user programs through its public
-   wrapper. */
+/* The closed list of plain language builtins: callable with no
+   qualifier and no import, like print and len. Every other
+   native primitive is builtin::name inside a standard library
+   module and reaches user programs through its public wrapper. */
 int freya_checker_is_plain_builtin(const char *name) {
-    return name != NULL && find_primitive(NULL, name) != NULL;
+    if (name == NULL) {
+        return 0;
+    }
+    static const char *const PLAIN_BUILTINS[] = {
+        "exit", "args", "env", "block_on",
+        "spawn", "channel", "thread_spawn",
+    };
+    size_t i;
+    for (i = 0; i < sizeof PLAIN_BUILTINS / sizeof PLAIN_BUILTINS[0];
+         i++) {
+        if (strcmp(name, PLAIN_BUILTINS[i]) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
-/* The removed std.name access: name the form that replaces
-   it. Plain builtins keep their name with no qualifier; a
-   hidden primitive points at its public module wrapper. */
+/* The removed std.name access: name the form that replaces it.
+   Plain builtins keep their name with no qualifier; a hidden
+   primitive points at its public module wrapper. */
 void freya_checker_diag_removed_std(FreyaChecker *checker,
                                     FreyaSpan span,
                                     const char *name) {
     char help[256];
-    const StdSignature *signature = find_removed_spelling(name);
-    if (signature != NULL && signature->owner == NULL) {
-        snprintf(help, sizeof help, "write '%s(...)'",
-                 signature->primitive);
+    size_t i;
+    if (freya_checker_is_plain_builtin(name)) {
+        snprintf(help, sizeof help, "write '%s(...)'", name);
         freya_checker_diag_ex(
             checker, span, "module access uses '::'", help,
             "'std.%s' is not valid: '%s' is a plain builtin, "
             "called with no qualifier",
-            name, signature->primitive);
+            name, name);
         return;
     }
-    if (signature != NULL) {
-        import_help(signature, help, sizeof help);
-        freya_checker_diag_ex(
-            checker, span, "module access uses '::'", help,
-            "'std.%s' is not valid: module access uses '::' "
-            "through an imported alias",
-            name);
-        return;
+    for (i = 0; i < sizeof STD_SIGNATURES / sizeof STD_SIGNATURES[0];
+         i++) {
+        if (strcmp(STD_SIGNATURES[i].name, name) == 0 &&
+            STD_SIGNATURES[i].public_module != NULL) {
+            snprintf(help, sizeof help,
+                     "import \"std/%s\" as %s and call %s(...)",
+                     STD_SIGNATURES[i].public_module,
+                     STD_SIGNATURES[i].public_module,
+                     STD_SIGNATURES[i].public_call);
+            freya_checker_diag_ex(
+                checker, span, "module access uses '::'", help,
+                "'std.%s' is not valid: module access uses '::' "
+                "through an imported alias",
+                name);
+            return;
+        }
     }
     freya_checker_diag_ex(
         checker, span, "module access uses '::'",

@@ -39,8 +39,7 @@ typedef struct {
     FreyaVec resolved; /* ResolvedImport, parallel to program.imports */
     int visiting;
     /* Loaded through a std/<name> import: its functions may call
-       the native primitives behind the public wrappers, under
-       each owning module namespace. */
+       the hidden std.* primitives behind the public wrappers. */
     int is_stdlib;
 } Module;
 
@@ -837,8 +836,7 @@ static void check_companion_duplicates(Loader *loader,
 
 /* Marks every function a module defines (free functions, impl
    methods, trait default methods) as standard library code, so
-   the checker lets it call the native primitives under their
-   owning module namespaces. */
+   the checker lets it call the hidden std.* primitives. */
 static void stamp_stdlib_functions(FreyaProgram *program) {
     size_t i;
     size_t j;
@@ -1717,58 +1715,6 @@ static void rewrite_function_body(Rewrite *rewrite, FreyaFunction *function) {
     rewrite->locals.count = mark;
 }
 
-/* A parser-injected builtin type (Option, Result, JsonValue,
-   Pair): resolve_decl skips builtin declarations, so a
-   qualified variant call on one must stay an enum variant
-   node for the checker, not become a primitive candidate. */
-static int is_builtin_type_name(const Module *module,
-                                const char *name) {
-    size_t i;
-    for (i = 0; i < module->program.enums.count; i++) {
-        const FreyaEnumDecl *decl = (const FreyaEnumDecl *)freya_vec_get(
-            &module->program.enums, i);
-        if (decl->is_builtin && decl->name != NULL &&
-            strcmp(decl->name, name) == 0) {
-            return 1;
-        }
-    }
-    for (i = 0; i < module->program.structs.count; i++) {
-        const FreyaStructDecl *decl =
-            (const FreyaStructDecl *)freya_vec_get(
-                &module->program.structs, i);
-        if (decl->is_builtin && decl->name != NULL &&
-            strcmp(decl->name, name) == 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/* A bare callee name node for a qualified call the loader
-   rewrites into ordinary call form. */
-static FreyaExpr *make_callee_name(Loader *loader, FreyaSpan span,
-                                   const char *text) {
-    FreyaExpr *name_expr = (FreyaExpr *)freya_arena_alloc(
-        loader->arena, sizeof *name_expr);
-    memset(name_expr, 0, sizeof *name_expr);
-    name_expr->kind = FREYA_EXPR_NAME;
-    name_expr->span = span;
-    name_expr->text = text;
-    freya_vec_init(&name_expr->args, sizeof(FreyaExpr *));
-    freya_vec_init(&name_expr->fields, sizeof(FreyaFieldInit));
-    freya_vec_init(&name_expr->type_args, sizeof(FreyaType *));
-    freya_vec_init(&name_expr->arms, sizeof(FreyaMatchArm));
-    freya_vec_init(&name_expr->captures, sizeof(FreyaCapture));
-    freya_vec_init(&name_expr->arg_names, sizeof(const char *));
-    freya_vec_init(&name_expr->interp_parts,
-                   sizeof(FreyaInterpPart));
-    freya_vec_init(&name_expr->dyn_vtable,
-                   sizeof(FreyaDynVtableEntry));
-    name_expr->core_method = -1;
-    name_expr->variant_index = (size_t)-1;
-    return name_expr;
-}
-
 static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
     size_t i;
     if (expr == NULL) return;
@@ -1878,6 +1824,36 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                                                  resolved.module,
                                                  resolved.name);
             expr->module_alias = NULL;
+        } else if (strcmp(expr->resolved_name, "builtin") == 0) {
+            /* builtin::name(...) is a native primitive call.
+               The checker owns the signature table and the
+               std-module-only rule. */
+            FreyaExpr *name_expr = (FreyaExpr *)freya_arena_alloc(
+                rewrite->loader->arena, sizeof *name_expr);
+            memset(name_expr, 0, sizeof *name_expr);
+            name_expr->kind = FREYA_EXPR_NAME;
+            name_expr->span = expr->span;
+            name_expr->text = expr->text;
+            freya_vec_init(&name_expr->args, sizeof(FreyaExpr *));
+            freya_vec_init(&name_expr->fields,
+                           sizeof(FreyaFieldInit));
+            freya_vec_init(&name_expr->type_args,
+                           sizeof(FreyaType *));
+            freya_vec_init(&name_expr->arms, sizeof(FreyaMatchArm));
+            freya_vec_init(&name_expr->captures,
+                           sizeof(FreyaCapture));
+            freya_vec_init(&name_expr->arg_names,
+                           sizeof(const char *));
+            freya_vec_init(&name_expr->interp_parts,
+                           sizeof(FreyaInterpPart));
+            freya_vec_init(&name_expr->dyn_vtable,
+                           sizeof(FreyaDynVtableEntry));
+            name_expr->core_method = -1;
+            name_expr->variant_index = (size_t)-1;
+            expr->kind = FREYA_EXPR_CALL;
+            expr->module_alias = "builtin";
+            expr->left = name_expr;
+            expr->resolved_name = NULL;
         } else if (find_import(rewrite, expr->resolved_name) !=
                    NULL) {
             /* alias::member: a module function call, a bare
@@ -1889,11 +1865,32 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                 rewrite->loader, target, expr->text, 1, 0);
             if (resolved.kind == DECL_FUNCTION && resolved.is_pub &&
                 (expr->qualified_call || expr->concise_application)) {
-                expr->left = make_callee_name(
-                    rewrite->loader, expr->span,
-                    qualified_name(rewrite->loader, resolved.module,
-                                   resolved.name));
+                FreyaExpr *name_expr = (FreyaExpr *)freya_arena_alloc(
+                    rewrite->loader->arena, sizeof *name_expr);
+                memset(name_expr, 0, sizeof *name_expr);
+                name_expr->kind = FREYA_EXPR_NAME;
+                name_expr->span = expr->span;
+                name_expr->text = qualified_name(
+                    rewrite->loader, resolved.module, resolved.name);
+                freya_vec_init(&name_expr->args, sizeof(FreyaExpr *));
+                freya_vec_init(&name_expr->fields,
+                               sizeof(FreyaFieldInit));
+                freya_vec_init(&name_expr->type_args,
+                               sizeof(FreyaType *));
+                freya_vec_init(&name_expr->arms,
+                               sizeof(FreyaMatchArm));
+                freya_vec_init(&name_expr->captures,
+                               sizeof(FreyaCapture));
+                freya_vec_init(&name_expr->arg_names,
+                               sizeof(const char *));
+                freya_vec_init(&name_expr->interp_parts,
+                               sizeof(FreyaInterpPart));
+                freya_vec_init(&name_expr->dyn_vtable,
+                               sizeof(FreyaDynVtableEntry));
+                name_expr->core_method = -1;
+                name_expr->variant_index = (size_t)-1;
                 expr->kind = FREYA_EXPR_CALL;
+                expr->left = name_expr;
                 expr->resolved_name = NULL;
             } else if (resolved.kind == DECL_FUNCTION &&
                        resolved.is_pub) {
@@ -1926,30 +1923,6 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                 resolved.kind == DECL_STRUCT) {
                 expr->resolved_name = qualified_name(
                     rewrite->loader, resolved.module, resolved.name);
-            } else if ((expr->qualified_call ||
-                        expr->concise_application) &&
-                       !is_builtin_type_name(rewrite->module,
-                                             expr->resolved_name) &&
-                       !is_param_name(rewrite,
-                                      expr->resolved_name)) {
-                /* owner::primitive(...) inside a standard
-                   library module, or the same spelling in a
-                   user program without the import. An import
-                   alias and a local type took precedence above,
-                   so the primitive call inside its owning
-                   module cannot recurse into the public wrapper
-                   of the same name. The checker owns the
-                   primitive table, the standard-library-only
-                   rule, and the guidance diagnostics; the
-                   qualifier travels in module_alias and, for a
-                   resolved primitive, is the owning namespace
-                   through the AST and IR. */
-                expr->left = make_callee_name(rewrite->loader,
-                                              expr->span,
-                                              expr->text);
-                expr->kind = FREYA_EXPR_CALL;
-                expr->module_alias = expr->resolved_name;
-                expr->resolved_name = NULL;
             }
         }
     }
@@ -1957,7 +1930,7 @@ static void rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
         expr->left->kind == FREYA_EXPR_NAME &&
         !rewrite_is_local(rewrite, expr->left->text) &&
         !(expr->module_alias != NULL &&
-          (expr->qualified_call || expr->concise_application))) {
+          strcmp(expr->module_alias, "builtin") == 0)) {
         if (expr->module_alias != NULL) {
             const Module *target = find_import(rewrite, expr->module_alias);
             ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
