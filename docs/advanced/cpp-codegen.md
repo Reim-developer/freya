@@ -58,7 +58,11 @@ entry file alone. Generation requires a reachable `main`
 function. Regenerating after editing one module rewrites
 only the files whose content changed, so the build system
 recompiles that module's unit and relinks; a no-op
-regeneration leaves every timestamp untouched.
+regeneration leaves every timestamp untouched. A changed
+generated file is stamped at the next whole second, so a
+build tool comparing timestamps at second granularity
+cannot mistake it for the content it replaced and skip
+the relink.
 
 Generation is type-directed, in the style of an AOT compiler
 such as Qt's qmltc: each Freya type lowers to a concrete C++

@@ -47,6 +47,14 @@ static void gen_function_body(Codegen *gen, int index) {
     gen->current_file = function->file;
     gen->current_function = function;
     gen->indent = 0;
+    /* Temporary and local names restart per function: they
+       are function-scoped, and a counter running across
+       functions would renumber every later function when an
+       edit adds one temporary, rewriting module units the
+       edit never touched and defeating incremental project
+       rebuilds. */
+    gen->temp_counter = 0;
+    gen->local_counter = 0;
     cpp_line(gen, "%s fn_%d(", cpp_type(gen, function->return_type),
              index);
     /* Parameters and captures, named. */

@@ -1453,6 +1453,71 @@ with tempfile.TemporaryDirectory() as directory:
           result.returncode == 0
           and cmake_lists.stat().st_mtime_ns == stamp,
           f"rc={result.returncode} err={result.stderr!r}")
+    # Editing one module rewrites only its unit: the other
+    # module's content and timestamp are untouched, and the
+    # changed unit is stamped at the next whole second so a
+    # second-granularity build tool (the macOS make) cannot
+    # compare it, or the object built from it, equal to the
+    # executable built from the previous content in the same
+    # second and skip the relink.
+    (work / "main.frey").write_text(
+        'import "mathx" as mathx\n'
+        'import "textx" as textx\n'
+        "\n"
+        "function main() -> void:\n"
+        "\tprint(textx::label(mathx::square(9)))\n"
+        "end\n",
+        encoding="utf-8")
+    (work / "mathx.frey").write_text(
+        "pub function square(x: int) -> int:\n"
+        "\treturn x * x\n"
+        "end\n",
+        encoding="utf-8")
+    (work / "textx.frey").write_text(
+        "pub function label(value: int) -> string:\n"
+        '\treturn "value={value}"\n'
+        "end\n",
+        encoding="utf-8")
+    result = run(["build", "--target", "cpp", "main.frey",
+                  "--out-dir", "multi-cpp", "--name", "app"],
+                 cwd=work)
+    units = sorted((work / "multi-cpp" / "src").glob(
+        "module_*.cpp"))
+    mathx_unit = next((unit for unit in units
+                       if unit.name.endswith("_mathx.cpp")),
+                      None)
+    textx_unit = next((unit for unit in units
+                       if unit.name.endswith("_textx.cpp")),
+                      None)
+    check("build multi-module project",
+          result.returncode == 0 and mathx_unit is not None
+          and textx_unit is not None,
+          f"rc={result.returncode} err={result.stderr!r} "
+          f"units={[unit.name for unit in units]}")
+    if mathx_unit is not None and textx_unit is not None:
+        textx_text = textx_unit.read_text(encoding="utf-8")
+        textx_stamp = textx_unit.stat().st_mtime_ns
+        (work / "mathx.frey").write_text(
+            "pub function square(x: int) -> int:\n"
+            "\treturn x * x + 1\n"
+            "end\n",
+            encoding="utf-8")
+        regen_start = time.time()
+        result = run(["build", "--target", "cpp", "main.frey",
+                      "--out-dir", "multi-cpp",
+                      "--name", "app"], cwd=work)
+        check("build regeneration rewrites one unit",
+              result.returncode == 0
+              and textx_unit.read_text(encoding="utf-8")
+              == textx_text
+              and textx_unit.stat().st_mtime_ns == textx_stamp,
+              f"rc={result.returncode} err={result.stderr!r}")
+        check("build changed unit stamped past the second",
+              result.returncode == 0
+              and mathx_unit.stat().st_mtime
+              >= int(regen_start) + 1,
+              f"mtime={mathx_unit.stat().st_mtime} "
+              f"regen_start={regen_start}")
 
 if failures:
     print(f"e2e: {checks - len(failures)}/{checks} passed")

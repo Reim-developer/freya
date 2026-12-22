@@ -1,13 +1,21 @@
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
 #include <direct.h>
 #include <io.h>
 #include <process.h>
+#include <windows.h>
 #else
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -95,6 +103,52 @@ static int write_text_file(const char *path, const char *text) {
     return fclose(out) == 0;
 }
 
+/* Stamps a just-written generated file at the next whole
+   second. Build tools that compare timestamps at second
+   granularity (the macOS make) otherwise see a file
+   regenerated in the same second as the object and
+   executable built from its previous content as unchanged:
+   the edited unit may even compile and still not relink,
+   leaving a stale binary. The next whole second is newer
+   than every artifact built before this generation, and
+   the object compiled from it is newer still, so the
+   rebuild and the relink both trigger. Unchanged files are
+   never stamped: a no-op regeneration leaves every
+   timestamp untouched. */
+static int stamp_generated_file(const char *path) {
+#if defined(_WIN32)
+    FILETIME now;
+    ULARGE_INTEGER value;
+    HANDLE handle;
+    BOOL ok;
+    GetSystemTimeAsFileTime(&now);
+    value.LowPart = now.dwLowDateTime;
+    value.HighPart = now.dwHighDateTime;
+    /* FILETIME counts 100-nanosecond intervals. */
+    value.QuadPart =
+        (value.QuadPart / 10000000ULL + 1ULL) * 10000000ULL;
+    now.dwLowDateTime = value.LowPart;
+    now.dwHighDateTime = value.HighPart;
+    handle = CreateFileA(path, FILE_WRITE_ATTRIBUTES,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE |
+                             FILE_SHARE_DELETE,
+                         NULL, OPEN_EXISTING,
+                         FILE_ATTRIBUTE_NORMAL, NULL);
+    if (handle == INVALID_HANDLE_VALUE) return 0;
+    ok = SetFileTime(handle, NULL, NULL, &now);
+    CloseHandle(handle);
+    return ok != 0;
+#else
+    struct timespec times[2];
+    if (clock_gettime(CLOCK_REALTIME, &times[0]) != 0) {
+        return 0;
+    }
+    times[1].tv_sec = times[0].tv_sec + 1;
+    times[1].tv_nsec = 0;
+    return utimensat(AT_FDCWD, path, times, 0) == 0;
+#endif
+}
+
 /* Writes text only when the file content differs, so
    regenerating a project after touching one module leaves
    every other file's timestamp untouched and the build
@@ -117,7 +171,8 @@ static int write_text_file_if_changed(const char *path,
         fclose(in);
         if (identical) return 1;
     }
-    return write_text_file(path, text);
+    return write_text_file(path, text) &&
+           stamp_generated_file(path);
 }
 
 /* The support archive, written only when its bytes differ,
@@ -147,7 +202,8 @@ static int write_support_bundle_if_changed(const char *path) {
     }
     free(bytes);
     if (identical) return 1;
-    return freya_cpp_support_bundle_write(path);
+    return freya_cpp_support_bundle_write(path) &&
+           stamp_generated_file(path);
 }
 
 static int make_directory(const char *path) {
@@ -323,7 +379,8 @@ static int build_single_file(const BuildOptions *options) {
             free(owned_output);
             return 2;
         }
-        if (!freya_cpp_support_bundle_write(bundle_path)) {
+        if (!freya_cpp_support_bundle_write(bundle_path) ||
+            !stamp_generated_file(bundle_path)) {
             fprintf(stderr, "freya: cannot write '%s'\n",
                     bundle_path);
             free(bundle_path);
@@ -334,7 +391,8 @@ static int build_single_file(const BuildOptions *options) {
         }
         free(bundle_path);
     }
-    if (!write_text_file(output_path, generated.source)) {
+    if (!write_text_file(output_path, generated.source) ||
+        !stamp_generated_file(output_path)) {
         fprintf(stderr, "freya: cannot write '%s'\n",
                 output_path);
         free(generated.source);
