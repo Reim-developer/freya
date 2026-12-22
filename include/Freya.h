@@ -60,8 +60,8 @@
 #include <string.h>
 
 #define FREYA_VERSION_MAJOR 0
-#define FREYA_VERSION_MINOR 1
-#define FREYA_VERSION_PATCH 1
+#define FREYA_VERSION_MINOR 2
+#define FREYA_VERSION_PATCH 0
 
 /* Export annotation for the public API. Internal symbols are
    not annotated and stay hidden in a shared-library build;
@@ -454,7 +454,7 @@ int freya_cpp_register_host(const char *name,
                             FreyaCppHostCallback callback,
                             void *userdata);
 
-/* Library version string, for example "0.1.1". */
+/* Library version string, for example "0.2.0". */
 FREYA_API const char *freya_embed_version(void);
 
 /* Loads and compiles source. name is the display path used in
