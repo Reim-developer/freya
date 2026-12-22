@@ -1,4 +1,4 @@
-#include "lsp/features.hxx"
+#include "lsp/features/features.hxx"
 
 #include <algorithm>
 #include <cctype>
@@ -9,9 +9,10 @@
 #include <utility>
 
 #include "freya/tools.h"
-#include "lsp/uri.hxx"
+#include "lsp/core/uri.hxx"
 
-#include "lsp/features_internal.hxx"
+#include "lsp/features/features_internal.hxx"
+#include "lsp/core/text.hxx"
 
 namespace freya::lsp {
 using namespace detail;
@@ -117,11 +118,7 @@ JsonBuilder::Value Features::documentSymbols(
 JsonBuilder::Value Features::workspaceSymbols(
     JsonBuilder &json, const std::string &query) {
     JsonBuilder::Value result = json.array();
-    std::string needle = query;
-    std::transform(needle.begin(), needle.end(), needle.begin(),
-                   [](unsigned char ch) {
-                       return static_cast<char>(std::tolower(ch));
-                   });
+    std::string needle = lowerAscii(query);
     std::size_t emitted = 0;
     for (const auto &file : index_.allFiles()) {
         for (const Symbol &symbol : file->file().symbols) {
@@ -131,11 +128,7 @@ JsonBuilder::Value Features::workspaceSymbols(
                 continue;
             }
             if (!needle.empty()) {
-                std::string name = symbol.name;
-                std::transform(name.begin(), name.end(), name.begin(),
-                               [](unsigned char ch) {
-                                   return static_cast<char>(std::tolower(ch));
-                               });
+                std::string name = lowerAscii(symbol.name);
                 if (name.find(needle) == std::string::npos) {
                     continue;
                 }

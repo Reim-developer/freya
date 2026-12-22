@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "lsp/symbol.hxx"
+#include "lsp/core/symbol.hxx"
 
 namespace freya::lsp {
 

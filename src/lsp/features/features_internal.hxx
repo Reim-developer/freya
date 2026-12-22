@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include "lsp/features.hxx"
+#include "lsp/features/features.hxx"
 
 namespace freya::lsp::detail {
 

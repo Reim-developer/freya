@@ -7,9 +7,9 @@
 #include <string>
 #include <vector>
 
-#include "lsp/document.hxx"
-#include "lsp/index.hxx"
-#include "lsp/json.hxx"
+#include "lsp/core/document.hxx"
+#include "lsp/index/index.hxx"
+#include "lsp/core/json.hxx"
 
 namespace freya::lsp {
 

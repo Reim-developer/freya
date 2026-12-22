@@ -1,4 +1,4 @@
-#include "lsp/features.hxx"
+#include "lsp/features/features.hxx"
 
 #include <algorithm>
 #include <cctype>
@@ -9,9 +9,9 @@
 #include <utility>
 
 #include "freya/tools.h"
-#include "lsp/uri.hxx"
+#include "lsp/core/uri.hxx"
 
-#include "lsp/features_internal.hxx"
+#include "lsp/features/features_internal.hxx"
 
 namespace freya::lsp {
 using namespace detail;

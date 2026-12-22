@@ -1,4 +1,5 @@
-#include "lsp/index.hxx"
+#include "lsp/index/index.hxx"
+#include "lsp/core/text.hxx"
 
 #include <algorithm>
 #include <cstdlib>
@@ -22,7 +23,7 @@
 #include <windows.h>
 #endif
 
-#include "lsp/uri.hxx"
+#include "lsp/core/uri.hxx"
 
 namespace freya::lsp {
 namespace {

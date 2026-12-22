@@ -1,4 +1,4 @@
-#include "lsp/analysis.hxx"
+#include "lsp/analysis/analysis.hxx"
 
 #include <algorithm>
 #include <cstring>
@@ -9,9 +9,9 @@
 #include "freya/lexer.h"
 #include "freya/loader.h"
 #include "freya/parser.h"
-#include "lsp/uri.hxx"
+#include "lsp/core/uri.hxx"
 
-#include "lsp/analysis_internal.hxx"
+#include "lsp/analysis/analysis_internal.hxx"
 
 namespace freya::lsp {
 namespace {

@@ -9,7 +9,7 @@
 #include <thread>
 #include <vector>
 
-#include "lsp/analysis.hxx"
+#include "lsp/analysis/analysis.hxx"
 
 namespace freya::lsp {
 

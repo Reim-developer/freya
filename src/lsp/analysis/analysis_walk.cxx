@@ -1,4 +1,4 @@
-#include "lsp/analysis_internal.hxx"
+#include "lsp/analysis/analysis_internal.hxx"
 
 #include <cstring>
 #include <utility>

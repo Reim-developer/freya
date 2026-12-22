@@ -1,4 +1,4 @@
-#include "lsp/server.hxx"
+#include "lsp/server/server.hxx"
 
 #include <algorithm>
 #include <cstring>
@@ -9,7 +9,7 @@
 #include <io.h>
 #endif
 
-#include "lsp/uri.hxx"
+#include "lsp/core/uri.hxx"
 
 #ifndef FREYA_VERSION
 #define FREYA_VERSION 0.0.0

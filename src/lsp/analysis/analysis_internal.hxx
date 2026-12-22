@@ -8,7 +8,7 @@
 
 #include "freya/ast.h"
 #include "freya/lexer.h"
-#include "lsp/analysis.hxx"
+#include "lsp/analysis/analysis.hxx"
 
 namespace freya::lsp::detail {
 

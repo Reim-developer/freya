@@ -1,4 +1,4 @@
-#include "lsp/json.hxx"
+#include "lsp/core/json.hxx"
 
 #include <cstdlib>
 #include <utility>

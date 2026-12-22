@@ -819,42 +819,50 @@ cc_library(
 )
 
 # FreyaLSP: the C++20 language server behind `freya lsp` and
-# the freya-lsp binary. It consumes the checker, loader,
+# the freya-lsp binary. Modules live in separate include
+# directories under src/lsp/ so no directory explodes:
+# core/ (transport, JSON, documents, symbols, text utils),
+# analysis/ (snapshots over the C core), index/ (merged
+# open-document and background index), features/ (LSP
+# feature handlers), server/ (dispatch, entry points).
+# It consumes the checker, loader,
 # parser, and lexer through their internal headers and the
 # formatter through freya_tools; nothing in the C core
 # depends on it. The tier-2 armv7/riscv64 cross toolchains
 # have no C++ compiler, so those targets select the explicit
-# stub in src/lsp/lsp_stub.c; every other platform builds
+# stub in src/lsp/server/lsp_stub.c; every other platform builds
 # the real server.
 cc_library(
     name = "freya_lsp_impl",
     srcs = [
-        "src/lsp/analysis.cxx",
-        "src/lsp/analysis_types.cxx",
-        "src/lsp/analysis_walk.cxx",
-        "src/lsp/document.cxx",
-        "src/lsp/features.cxx",
-        "src/lsp/features_symbols.cxx",
-        "src/lsp/features_tokens.cxx",
-        "src/lsp/index.cxx",
-        "src/lsp/json.cxx",
-        "src/lsp/server.cxx",
-        "src/lsp/symbol.cxx",
-        "src/lsp/transport.cxx",
-        "src/lsp/uri.cxx",
+        "src/lsp/analysis/analysis.cxx",
+        "src/lsp/analysis/analysis_types.cxx",
+        "src/lsp/analysis/analysis_walk.cxx",
+        "src/lsp/core/document.cxx",
+        "src/lsp/core/json.cxx",
+        "src/lsp/core/symbol.cxx",
+        "src/lsp/core/text.cxx",
+        "src/lsp/core/transport.cxx",
+        "src/lsp/core/uri.cxx",
+        "src/lsp/features/features.cxx",
+        "src/lsp/features/features_symbols.cxx",
+        "src/lsp/features/features_tokens.cxx",
+        "src/lsp/index/index.cxx",
+        "src/lsp/server/server.cxx",
     ],
     hdrs = [
-        "src/lsp/analysis.hxx",
-        "src/lsp/analysis_internal.hxx",
-        "src/lsp/document.hxx",
-        "src/lsp/features.hxx",
-        "src/lsp/features_internal.hxx",
-        "src/lsp/index.hxx",
-        "src/lsp/json.hxx",
-        "src/lsp/server.hxx",
-        "src/lsp/symbol.hxx",
-        "src/lsp/transport.hxx",
-        "src/lsp/uri.hxx",
+        "src/lsp/analysis/analysis.hxx",
+        "src/lsp/analysis/analysis_internal.hxx",
+        "src/lsp/core/document.hxx",
+        "src/lsp/core/json.hxx",
+        "src/lsp/core/symbol.hxx",
+        "src/lsp/core/text.hxx",
+        "src/lsp/core/transport.hxx",
+        "src/lsp/core/uri.hxx",
+        "src/lsp/features/features.hxx",
+        "src/lsp/features/features_internal.hxx",
+        "src/lsp/index/index.hxx",
+        "src/lsp/server/server.hxx",
     ],
     copts = CXXOPTS,
     defines = DEFINES + ["FREYA_VERSION=" + FREYA_VERSION],
@@ -876,7 +884,7 @@ cc_library(
 
 cc_library(
     name = "freya_lsp_stub",
-    srcs = ["src/lsp/lsp_stub.c"],
+    srcs = ["src/lsp/server/lsp_stub.c"],
     copts = COPTS,
     defines = DEFINES,
     includes = ["include"],
@@ -897,7 +905,7 @@ alias(
 # rust-analyzer ship; `freya lsp` runs the same server.
 cc_binary(
     name = "freya-lsp",
-    srcs = ["src/lsp/main.c"],
+    srcs = ["src/lsp/server/main.c"],
     copts = COPTS,
     data = [":std_files"],
     defines = DEFINES,

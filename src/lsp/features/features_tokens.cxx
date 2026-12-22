@@ -1,4 +1,5 @@
-#include "lsp/features.hxx"
+#include "lsp/features/features.hxx"
+#include "lsp/core/text.hxx"
 
 #include <algorithm>
 #include <cctype>
@@ -9,9 +10,9 @@
 #include <utility>
 
 #include "freya/tools.h"
-#include "lsp/uri.hxx"
+#include "lsp/core/uri.hxx"
 
-#include "lsp/features_internal.hxx"
+#include "lsp/features/features_internal.hxx"
 
 namespace freya::lsp {
 using namespace detail;
@@ -184,8 +185,8 @@ JsonBuilder::Value Features::semanticTokens(
                 continue;
             }
             bool inString = false;
-            for (const ByteRange &range : strings) {
-                if (range.contains(i)) {
+            for (const ByteRange &stringRange : strings) {
+                if (stringRange.contains(i)) {
                     inString = true;
                     break;
                 }
@@ -424,9 +425,7 @@ JsonBuilder::Value Features::codeActions(
                     symbol.scopeOffset == 0 &&
                     symbol.container.empty()) {
                     std::string stem = baseName(file->path());
-                    if (stem.ends_with(".frey")) {
-                        stem = stem.substr(0, stem.size() - 5);
-                    }
+                    stripSuffix(stem, ".frey");
                     if (!isValidIdentifier(stem)) {
                         continue;
                     }

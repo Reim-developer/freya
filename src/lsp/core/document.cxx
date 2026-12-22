@@ -1,4 +1,4 @@
-#include "lsp/document.hxx"
+#include "lsp/core/document.hxx"
 
 #include <algorithm>
 #include <utility>

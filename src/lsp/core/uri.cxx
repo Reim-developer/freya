@@ -1,4 +1,4 @@
-#include "lsp/uri.hxx"
+#include "lsp/core/uri.hxx"
 
 #include <cctype>
 #include <vector>
