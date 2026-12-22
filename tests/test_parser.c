@@ -152,6 +152,66 @@ static void test_concise_currying_and_class(void) {
 }
 
 
+static void test_compound_assignment_operators(void) {
+    RunResult result = run_source(
+        "function main() -> void:\n"
+        "\tvar x: int = 10\n"
+        "\tx += 5\n"
+        "\tprint(x)\n"
+        "\tx -= 3\n"
+        "\tprint(x)\n"
+        "\tx *= 2\n"
+        "\tprint(x)\n"
+        "\tx /= 4\n"
+        "\tprint(x)\n"
+        "\tx %= 4\n"
+        "\tprint(x)\n"
+        "\tx |= 8\n"
+        "\tprint(x)\n"
+        "\tx &= 12\n"
+        "\tprint(x)\n"
+        "\tx ^= 3\n"
+        "\tprint(x)\n"
+        "\tx <<= 2\n"
+        "\tprint(x)\n"
+        "\tx >>= 1\n"
+        "\tprint(x)\n"
+        "\tx **= 2\n"
+        "\tprint(x)\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(0, result.status);
+    TEST_ASSERT_EQUAL_STRING(
+        "15\n12\n24\n6\n2\n10\n8\n11\n44\n22\n484\n",
+        result.output);
+}
+
+static void test_concise_operator_sections(void) {
+    RunResult result = run_source(
+        "enable: concise;\n"
+        "\n"
+        "main = do\n"
+        "    print $ fold (+) 0 [1, 2, 3]\n"
+        "    print $ fold (-) 10 [1, 2]\n"
+        "    print $ fold (*) 1 [2, 3, 4]\n"
+        "    print $ fold (/) 100 [5, 2]\n"
+        "    print $ fold (%) 100 [30, 7]\n"
+        "    print $ fold (^) 2 [3]\n"
+        "    print $ fold (**) 2 [3]\n"
+        "    print $ count $ filter (==3) [3, 4]\n"
+        "    print $ count $ filter (!=3) [3, 4]\n"
+        "    print $ count $ filter (<3) [2, 3]\n"
+        "    print $ count $ filter (<=3) [3, 4]\n"
+        "    print $ count $ filter (>3) [3, 4]\n"
+        "    print $ count $ filter (>=3) [3, 4]\n"
+        "    print $ sum $ map (2*) [3, 4]\n"
+        "    print $ sum $ map (+1) [3, 4]\n"
+        "end\n");
+    TEST_ASSERT_EQUAL_INT(0, result.status);
+    TEST_ASSERT_EQUAL_STRING(
+        "6\n7\n24\n10\n3\n8\n8\n1\n1\n1\n1\n1\n2\n14\n9\n",
+        result.output);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_greet_shape);
@@ -167,5 +227,7 @@ int main(void) {
     RUN_TEST(test_equation_without_header_rejected);
     RUN_TEST(test_concise_ambiguous_inference_diagnostic);
     RUN_TEST(test_concise_currying_and_class);
+    RUN_TEST(test_compound_assignment_operators);
+    RUN_TEST(test_concise_operator_sections);
     return UNITY_END();
 }

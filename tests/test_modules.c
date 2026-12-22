@@ -599,6 +599,38 @@ static void test_module_resolution_forms(void) {
         strstr(result.diagnostics, "cannot find module 'nope'"));
 }
 
+static void test_alias_and_macro_name_collisions(void) {
+    ModuleResult result;
+    begin_case();
+    write_lib();
+    write_file("main.frey",
+               "import \"lib.frey\" as Point\n"
+               "struct Point:\n"
+               "\tx: int\n"
+               "end\n"
+               "function main() -> void:\n"
+               "\tprint(1)\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics,
+        "module alias 'Point' collides with a declaration"));
+    write_file("main.frey",
+               "const ANSWER: int = 42\n"
+               "macro_rules! ANSWER:\n"
+               "\t() => { 1 }\n"
+               "end\n"
+               "function main() -> void:\n"
+               "\tprint(ANSWER)\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics,
+        "macro name collides with another declaration"));
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_diamond_imports_share_one_module);
@@ -614,5 +646,6 @@ int main(void) {
     RUN_TEST(test_use_unknown_and_collision);
     RUN_TEST(test_plain_use_does_not_reexport);
     RUN_TEST(test_module_resolution_forms);
+    RUN_TEST(test_alias_and_macro_name_collisions);
     return UNITY_END();
 }

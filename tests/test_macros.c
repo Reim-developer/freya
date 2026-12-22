@@ -318,6 +318,82 @@ static void test_ast_macro_errors(void) {
         "instruction budget");
 }
 
+static void test_template_typed_parameter_types(void) {
+    expect_output(
+        "template id_int(x: int) -> int:\n"
+        "\treturn x\n"
+        "end\n"
+        "template id_bool(x: bool) -> bool:\n"
+        "\treturn x\n"
+        "end\n"
+        "template id_string(x: string) -> string:\n"
+        "\treturn x\n"
+        "end\n"
+        "template id_float(x: float) -> float:\n"
+        "\treturn x\n"
+        "end\n"
+        "template id_array(x: int[]) -> int:\n"
+        "\treturn x[0] + x[1]\n"
+        "end\n"
+        "template id_option(x: Option<int>) -> int:\n"
+        "\treturn x.unwrap_or(0)\n"
+        "end\n"
+        "template id_tuple(x: (int, string)) -> int:\n"
+        "\treturn x.0\n"
+        "end\n"
+        "template apply_fn(f: fn(int) -> int) -> int:\n"
+        "\treturn f(41)\n"
+        "end\n"
+        "template sum_iter(x: Iterator<int>) -> int:\n"
+        "\treturn x.sum()\n"
+        "end\n"
+        "template id_map(x: Map<string, int>) -> int:\n"
+        "\treturn x[\"a\"]\n"
+        "end\n"
+        "function inc(x: int) -> int:\n"
+        "\treturn x + 1\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(id_int!(7))\n"
+        "\tprint(id_bool!(true))\n"
+        "\tprint(id_string!(\"hi\"))\n"
+        "\tprint(id_float!(1.5))\n"
+        "\tprint(id_array!([20, 22]))\n"
+        "\tprint(id_option!(Some(9)))\n"
+        "\tprint(id_tuple!((5, \"x\")))\n"
+        "\tprint(apply_fn!(inc))\n"
+        "\tlet m: Map<string, int> = "
+        "Map<string, int> { \"a\": 3 }\n"
+        "\tprint(id_map!(m))\n"
+        "\tlet it: Iterator<int> = "
+        "[1, 2, 3].map(fn(x: int) -> int => x)\n"
+        "\tprint(sum_iter!(it))\n"
+        "end\n",
+        "7\ntrue\nhi\n1.5\n42\n9\n5\n42\n3\n6\n");
+}
+
+static void test_template_invalid_fragments(void) {
+    static const char *const KINDS[] = {
+        "expr", "ident", "ty", "literal", "stmt", "pat",
+    };
+    size_t i;
+    for (i = 0; i < sizeof KINDS / sizeof KINDS[0]; i++) {
+        char source[512];
+        char needle[128];
+        snprintf(source, sizeof source,
+                 "template bad(e: %s) -> int:\n"
+                 "\treturn 1\n"
+                 "end\n"
+                 "function main() -> void:\n"
+                 "\tprint(bad!(1 +))\n"
+                 "end\n",
+                 KINDS[i]);
+        snprintf(needle, sizeof needle,
+                 "is not a valid %s", KINDS[i]);
+        expect_error(source, needle);
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_expression_macro);
@@ -333,5 +409,7 @@ int main(void) {
     RUN_TEST(test_ast_macro_quote_and_comptime);
     RUN_TEST(test_ast_macro_gensym_and_items);
     RUN_TEST(test_ast_macro_errors);
+    RUN_TEST(test_template_typed_parameter_types);
+    RUN_TEST(test_template_invalid_fragments);
     return UNITY_END();
 }
