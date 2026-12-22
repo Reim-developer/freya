@@ -220,6 +220,12 @@ int freya_generate_cpp_project(FreyaArena *arena,
                   "src/freya_runtime.cpp");
         graph_add(runtime, FREYA_BUILD_FIELD_HEADER,
                   "src/freya_runtime.hpp");
+        /* The program header is a header of the runtime
+           target so every module unit and the executable
+           see it through their dependency, including under
+           Bazel's strict header sandbox. */
+        graph_add(runtime, FREYA_BUILD_FIELD_HEADER,
+                  "src/freya_program.hpp");
         graph_add(runtime,
                   FREYA_BUILD_FIELD_INCLUDE_DIRECTORY, "src");
         graph_add(runtime, FREYA_BUILD_FIELD_LINK_LIBRARY,
@@ -282,8 +288,6 @@ int freya_generate_cpp_project(FreyaArena *arena,
                   "src/main.cpp");
         graph_add(executable, FREYA_BUILD_FIELD_SOURCE,
                   "src/freya_helpers.cpp");
-        graph_add(executable, FREYA_BUILD_FIELD_HEADER,
-                  "src/freya_program.hpp");
         for (i = 0; i < generated.module_count; i++) {
             graph_add(executable,
                       FREYA_BUILD_FIELD_DEPENDENCY,

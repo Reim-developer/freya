@@ -30,7 +30,7 @@ extern "C" {
  * instead of falling back. */
 
 /* One HTTP(S) request, transport only: no Freya values cross
-   this boundary, so the async worker thread can run it off
+   this boundary, so a blocking-pool worker can run it off
    the event loop. Every pointer is malloc'd and owned by the
    request; freya_http_request_free releases all of them.
  *

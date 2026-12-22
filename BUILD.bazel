@@ -802,7 +802,11 @@ DIST_LIBRARIES = [
 
 cc_binary(
     name = "freya",
-    srcs = ["src/cli.c"],
+    srcs = [
+        "src/build_cli.c",
+        "src/cli.c",
+        "src/cli_internal.h",
+    ],
     copts = COPTS,
     data = [":std_files"],
     defines = DEFINES + ["FREYA_VERSION=" + FREYA_VERSION],

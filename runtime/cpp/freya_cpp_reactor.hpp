@@ -337,12 +337,23 @@ struct BlockingPool {
                 for (;;) {
                     std::function<void()> job;
                     {
-                        std::unique_lock<std::mutex> lock(mutex);
-                        ready.wait(lock, [this]() {
-                            return !queue.empty();
-                        });
-                        job = std::move(queue.front());
-                        queue.pop_front();
+                        // Idle pool threads are in a safe
+                        // region: they cannot mutate the
+                        // graph while waiting, so the cycle
+                        // collector traces without waiting
+                        // for a safepoint they will never
+                        // reach. The pool mutex is released
+                        // before the region ends.
+                        SafeRegion safe;
+                        {
+                            std::unique_lock<std::mutex> lock(
+                                mutex);
+                            ready.wait(lock, [this]() {
+                                return !queue.empty();
+                            });
+                            job = std::move(queue.front());
+                            queue.pop_front();
+                        }
                     }
                     try {
                         job();

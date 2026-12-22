@@ -3,7 +3,9 @@
 
 Each corpus program runs twice: through the VM (`freya run
 --no-jit`) and as a native binary compiled from the C++20 source
-that `freya build --target cpp` emits. Stdout, stderr, and exit
+that `freya build --target cpp --single-file` emits. A project
+section additionally builds the default multi-file CMake
+project form and checks incremental rebuilds. Stdout, stderr, and exit
 status must match exactly. Programs that reach std/crypto,
 std/tcp, or std/https link the bundled support archive that
 freya build writes beside the generated file, exactly as the
@@ -187,7 +189,7 @@ def differential(name, source, args=(), stdin=b"", env_extra=None,
         generated = work / "program.cpp"
         build = subprocess.run(
             [FREYA, "build", "--target", "cpp", entry,
-             "-o", str(generated)],
+             "--single-file", "-o", str(generated)],
             capture_output=True, timeout=30,
             cwd=work if not isinstance(source, Path) else None,
             env=env)
@@ -253,7 +255,7 @@ def unsupported(name, source, needle):
         program.write_text(source, encoding="utf-8")
         build = subprocess.run(
             [FREYA, "build", "--target", "cpp", "program.frey",
-             "-o", "program.cpp"],
+             "--single-file", "-o", "program.cpp"],
             capture_output=True, timeout=30, cwd=work)
         check(name, build.returncode == 1
               and needle in build.stderr.decode(errors="replace")
@@ -1452,6 +1454,9 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/gzip":
             self._send(200, gzip.compress(b"zipped body"),
                        [("Content-Encoding", "gzip")])
+        elif self.path == "/slow":
+            threading.Event().wait(0.3)
+            self._send(200, b"slow body")
         elif self.path == "/cookie":
             self._send(200, b"cookie set",
                        [("Set-Cookie", "session=abc; Path=/")])
@@ -1551,6 +1556,371 @@ function main() -> void:
 end
 """, args=(str(HTTPS_PORT), TEST_CA_PEM, TEST_OTHER_CA_PEM),
     link_support=True)
+
+
+# ----------------------------------------------------------------
+# Reactor hostile cases: many concurrent requests on the
+# bounded pool, cancellation of queued and running requests,
+# total timeout, timer/request race, and shutdown with a
+# request still in flight. Observable output must match the
+# VM exactly; only the scheduling mechanism differs.
+# ----------------------------------------------------------------
+
+differential("async-http-many", """
+import "std/https" as https
+
+async function fetch(base: string) -> Future<int>:
+	let body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
+	return len(body.expect("value"))
+end
+
+async function run(base: string) -> Future<int>:
+	var tasks: Task<int>[] = []
+	var i: int = 0
+	while i < 24:
+		tasks.push(spawn(fetch(base)))
+		i = i + 1
+	end
+	var total: int = 0
+	for task in tasks:
+		total = total + await task
+	end
+	return total
+end
+
+function main() -> void:
+	print(block_on(run("http://127.0.0.1:" + args()[0])))
+end
+""", args=(str(HTTP_PORT),), link_support=True)
+
+differential("async-http-cancel", """
+import "std/async" as async
+import "std/https" as https
+
+async function fetch(base: string) -> Future<int>:
+	let body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
+	return len(body.expect("value"))
+end
+
+async function run(base: string) -> Future<int>:
+	var tasks: Task<int>[] = []
+	var i: int = 0
+	while i < 12:
+		tasks.push(spawn(fetch(base)))
+		i = i + 1
+	end
+	# Cancel half before any completes: queued requests are
+	# skipped, running ones are discarded on completion.
+	var cancelled: int = 0
+	i = 0
+	while i < 12:
+		if i % 2 == 0 and tasks[i].cancel():
+			cancelled = cancelled + 1
+		end
+		i = i + 1
+	end
+	await async::yield_now()
+	var total: int = 0
+	i = 0
+	while i < 12:
+		if i % 2 == 1:
+			total = total + await tasks[i]
+		end
+		i = i + 1
+	end
+	print(cancelled)
+	return total
+end
+
+function main() -> void:
+	print(block_on(run("http://127.0.0.1:" + args()[0])))
+end
+""", args=(str(HTTP_PORT),), link_support=True)
+
+differential("async-http-timeout", """
+import "std/https" as https
+
+async function run(base: string) -> Future<void>:
+	let body: Result<string, string> = await https::request_async("GET", base + "/slow", [], total_timeout_ms: 50)
+	print(body.is_err())
+	let ok: Result<string, string> = await https::request_async("GET", base + "/hello", [], total_timeout_ms: 5000)
+	print(ok.expect("value"))
+end
+
+function main() -> void:
+	block_on(run("http://127.0.0.1:" + args()[0]))
+end
+""", args=(str(HTTP_PORT),), link_support=True)
+
+differential("async-timer-http-race", """
+import "std/async" as async
+import "std/https" as https
+
+async function fetch(base: string) -> Future<string>:
+	let body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
+	return body.expect("value")
+end
+
+async function run(base: string) -> Future<void>:
+	let task: Task<string> = spawn(fetch(base))
+	await async::sleep(10)
+	print("slept")
+	print(await task)
+end
+
+function main() -> void:
+	block_on(run("http://127.0.0.1:" + args()[0]))
+end
+""", args=(str(HTTP_PORT),), link_support=True)
+
+differential("async-shutdown-pending", """
+import "std/https" as https
+
+async function fetch(base: string) -> Future<void>:
+	let body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
+	print(body.expect("value"))
+end
+
+async function run(base: string) -> Future<void>:
+	let task: Task<void> = spawn(fetch(base))
+	print("returning")
+end
+
+function main() -> void:
+	block_on(run("http://127.0.0.1:" + args()[0]))
+	print("done")
+end
+""", args=(str(HTTP_PORT),), link_support=True)
+
+# ----------------------------------------------------------------
+# Project form: the default multi-file CMake project. The
+# generated graph renders CMakeLists.txt, one module library
+# per Freya module, a runtime library, and the imported
+# support archive when needed. CMake is required; when none
+# is found the check fails loudly instead of losing coverage.
+# ----------------------------------------------------------------
+
+def project_binary(project):
+    for candidate in (project / "build" / "app",
+                      project / "build" / "app.exe",
+                      project / "build" / "Release" / "app.exe",
+                      project / "build" / "Debug" / "app.exe"):
+        if candidate.exists():
+            return candidate
+    return project / "build" / "app"
+
+
+def project_differential(name, files, entry, args=(),
+                         link_support=False, edit=None):
+    """files maps relative paths to Freya sources. edit is
+    (relative path, new text, module unit file name): after
+    the first build, the module is edited, the project
+    regenerated, and the rebuild must recompile only that
+    module unit (plus the link), with output matching the VM
+    on the edited sources."""
+    cmake = shutil.which("cmake")
+    check(name + " cmake-present", cmake is not None,
+          "cmake is required for the project differential")
+    if cmake is None:
+        return
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        for relative, text in files.items():
+            target = work / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+        env = dict(os.environ)
+        vm = subprocess.run([FREYA, "run", "--no-jit", entry,
+                             *args], capture_output=True,
+                            timeout=60, cwd=work, env=env)
+        project = work / "project"
+        build = subprocess.run(
+            [FREYA, "build", "--target", "cpp", entry,
+             "--out-dir", str(project), "--name", "app"],
+            capture_output=True, timeout=60, cwd=work, env=env)
+        check(name + " generate", build.returncode == 0,
+              build.stderr.decode(errors="replace"))
+        if build.returncode != 0:
+            return
+        check(name + " layout",
+              (project / "CMakeLists.txt").exists()
+              and (project / "src" / "freya_runtime.cpp").exists()
+              and (project / "src" / "freya_runtime.hpp").exists()
+              and (project / "src" / "freya_program.hpp").exists()
+              and (project / "src" / "main.cpp").exists(),
+              "generated project layout is incomplete")
+        module_units = sorted(
+            (project / "src").glob("module_*.cpp"))
+        check(name + " module-units", len(module_units) >= 2,
+              f"expected per-module units, found "
+              f"{[unit.name for unit in module_units]}")
+        bundle = project / ("freya_cpp_support_bundle.lib"
+                            if platform.system() == "Windows"
+                            else "libfreya_cpp_support_bundle.a")
+        check(name + " support-archive",
+              bundle.exists() == link_support,
+              "support archive presence does not match the "
+              "program's primitives")
+        if link_support:
+            check(name + " sibling-archive",
+                  bundle.read_bytes()
+                  == Path(SUPPORT_BUNDLE).read_bytes(),
+                  "project archive differs from the bundle "
+                  "target")
+        configure = subprocess.run(
+            [cmake, "-S", str(project), "-B",
+             str(project / "build"),
+             "-DCMAKE_BUILD_TYPE=Release"],
+            capture_output=True, timeout=300, env=env)
+        check(name + " configure", configure.returncode == 0,
+              (configure.stdout + configure.stderr).decode(
+                  errors="replace")[-2000:])
+        if configure.returncode != 0:
+            return
+        compiled = subprocess.run(
+            [cmake, "--build", str(project / "build"),
+             "--config", "Release", "-j", "4"],
+            capture_output=True, timeout=600, env=env)
+        check(name + " build", compiled.returncode == 0,
+              (compiled.stdout + compiled.stderr).decode(
+                  errors="replace")[-3000:])
+        if compiled.returncode != 0:
+            return
+        native = run_native(project_binary(project), args,
+                            b"", env)
+        check(name + " match",
+              native.stdout == vm.stdout
+              and native.stderr == vm.stderr
+              and native.returncode == vm.returncode,
+              f"vm rc={vm.returncode} out={vm.stdout!r} "
+              f"err={vm.stderr!r}; native "
+              f"rc={native.returncode} out={native.stdout!r} "
+              f"err={native.stderr!r}")
+        if edit is None:
+            return
+        relative, new_text, unit_name = edit
+        (work / relative).write_text(new_text,
+                                     encoding="utf-8")
+        vm = subprocess.run([FREYA, "run", "--no-jit", entry,
+                             *args], capture_output=True,
+                            timeout=60, cwd=work, env=env)
+        regen = subprocess.run(
+            [FREYA, "build", "--target", "cpp", entry,
+             "--out-dir", str(project), "--name", "app"],
+            capture_output=True, timeout=60, cwd=work, env=env)
+        check(name + " regenerate", regen.returncode == 0,
+              regen.stderr.decode(errors="replace"))
+        rebuilt = subprocess.run(
+            [cmake, "--build", str(project / "build"),
+             "--config", "Release", "-j", "4"],
+            capture_output=True, timeout=600, env=env)
+        log = (rebuilt.stdout + rebuilt.stderr).decode(
+            errors="replace")
+        check(name + " incremental",
+              rebuilt.returncode == 0
+              and unit_name in log
+              and "freya_runtime.cpp" not in log
+              and "freya_helpers.cpp" not in log,
+              "one-module edit recompiled more than its "
+              f"unit:\n{log[-2000:]}")
+        native = run_native(project_binary(project), args,
+                            b"", env)
+        check(name + " edited-match",
+              native.stdout == vm.stdout
+              and native.returncode == vm.returncode,
+              f"vm out={vm.stdout!r}; native "
+              f"out={native.stdout!r}")
+
+
+project_differential("project-multi-module", {
+    "main.frey": """
+import "mathx" as mathx
+import "textx" as textx
+
+function main() -> void:
+	print(textx::label(mathx::square(9)))
+end
+""",
+    "mathx.frey": """
+pub function square(x: int) -> int:
+	return x * x
+end
+""",
+    "textx.frey": """
+pub function label(value: int) -> string:
+	return "value=" + value.to_string()
+end
+""",
+}, "main.frey", edit=("mathx.frey", """
+pub function square(x: int) -> int:
+	return x * x + 1
+end
+""", "_mathx.cpp"))
+
+project_differential("project-support-async", {
+    "main.frey": """
+import "std/crypto" as crypto
+import "helper" as helper
+
+function main() -> void:
+	print(crypto::sha256("abc"))
+	print(helper::answer())
+end
+""",
+    "helper.frey": """
+pub function answer() -> int:
+	return 42
+end
+""",
+}, "main.frey", link_support=True)
+
+
+def bazel_render_check():
+    """The Bazel backend renders the same graph; building it
+    needs a Bazel workspace with network-fetched rules, so
+    the differential pins the rendered files and leaves the
+    build to workspaces that select that backend."""
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        (work / "program.frey").write_text(
+            "function main() -> void:\n\tprint(1)\nend\n",
+            encoding="utf-8")
+        project = work / "project"
+        build = subprocess.run(
+            [FREYA, "build", "--target", "cpp", "program.frey",
+             "--backend", "bazel", "--out-dir", str(project)],
+            capture_output=True, timeout=60, cwd=work)
+        check("project-bazel generate",
+              build.returncode == 0,
+              build.stderr.decode(errors="replace"))
+        build_bazel = project / "BUILD.bazel"
+        check("project-bazel files",
+              build_bazel.exists()
+              and (project / "MODULE.bazel").exists()
+              and not (project / "CMakeLists.txt").exists(),
+              "bazel project files are wrong")
+        if build_bazel.exists():
+            text = build_bazel.read_text(encoding="utf-8")
+            check("project-bazel graph",
+                  "freya_runtime" in text
+                  and "cc_binary" in text
+                  and "add_library" not in text,
+                  "BUILD.bazel does not render the graph")
+        native = subprocess.run(
+            [FREYA, "build", "--target", "cpp", "program.frey",
+             "--backend", "native", "--out-dir",
+             str(work / "native-project")],
+            capture_output=True, timeout=60, cwd=work)
+        check("project-native-rejected",
+              native.returncode == 2
+              and b"not available yet" in native.stderr
+              and not (work / "native-project").exists(),
+              f"rc={native.returncode} "
+              f"err={native.stderr.decode(errors='replace')!r}")
+
+
+bazel_render_check()
+
 
 # ----------------------------------------------------------------
 # Cycles: the generated collector must reclaim what the VM
@@ -1690,7 +2060,7 @@ end
 """, encoding="utf-8")
         build = subprocess.run(
             [FREYA, "build", "--target", "cpp", "program.frey",
-             "-o", "program.cpp"],
+             "--single-file", "-o", "program.cpp"],
             capture_output=True, timeout=30, cwd=work)
         check("cycle-leak build", build.returncode == 0,
               build.stderr.decode(errors="replace"))

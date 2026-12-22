@@ -25,6 +25,26 @@
   satisfies the declaration; a differing signature is an
   error at load and generation.
 
+- `freya build --target cpp` now generates a multi-file C++
+  project by default: code generation produces an
+  intermediate target graph (runtime library, one module
+  library per Freya module, executable, imported support
+  archive when needed) and an explicitly selected backend
+  renders it - CMake by default, Bazel with `--backend
+  bazel`; the native executor will consume the same graph
+  in a later phase. `--out-dir`, `--name`, and `--profile`
+  select the project directory, executable name, and graph
+  profile; `--configure` and `--build` run CMake explicitly,
+  and regeneration rewrites only changed files so one
+  edited module recompiles one translation unit. The former
+  single translation unit remains as the explicit
+  `--single-file` form (and the embedding API form); `-o`
+  now requires it. Generated async code waits on a platform
+  reactor (epoll, kqueue, I/O completion port) with timers
+  and cancellation on the same scheduler, and HTTP and file
+  blocking work runs on a bounded pool instead of one
+  thread per request; a request cancelled while queued
+  never starts.
 
 - Generated C++ programs reaching `std/crypto` hashes,
   `std/tcp`, or `std/https` are self-contained with respect to

@@ -1,78 +1,124 @@
 # C++ code generation
 
 `freya build --target cpp` translates a type-checked Freya
-program into one C++20 translation unit. The generated file
-compiles with a system C++ compiler into a native executable
-with the same observable behavior as the VM: stdout, stderr,
-exit status, and runtime error messages, including the source
-location of each error.
+program into a C++20 project with the same observable
+behavior as the VM: stdout, stderr, exit status, and runtime
+error messages, including the source location of each error.
 
 ```sh
 freya build --target cpp hello.frey
-c++ -std=c++20 -O2 hello.cpp -o hello
-./hello
+cmake -S hello-cpp -B hello-cpp/build
+cmake --build hello-cpp/build
+./hello-cpp/build/hello
 ```
 
-The default output path replaces the `.frey` extension with
-`.cpp`, next to the entry file. `-o` selects the output path
-explicitly, and `--target=cpp` is accepted as an alternative
-spelling. Exit status is 0 on success, 1 on a parse, type, or
-code generation diagnostic, and 2 on a command-line or file
-error. No output file is written when generation fails.
+The default output is a project directory, `<stem>-cpp`
+beside the entry file (`hello-cpp/` above). Generation
+produces an intermediate target graph first - a runtime
+library target, one module library per Freya module, the
+executable, and the imported support archive when the
+program needs it - and a backend renderer writes the build
+file for the explicitly selected backend. CMake is the
+default backend; `--backend bazel` renders `BUILD.bazel`
+and `MODULE.bazel` from the same graph instead. Backend
+selection is always explicit, never inferred from the
+environment. The native Freya executor is a later phase and
+will consume the same graph; selecting `--backend native`
+today is an error, never a silent fallback.
 
-The entry file named on the command line is the program root:
-every module it imports, transitively, is merged into the one
-generated translation unit, so a program whose entry imports a
-module that imports another module builds from the entry file
-alone. Generation requires a reachable `main` function.
+```text
+hello-cpp/
+  CMakeLists.txt            (or BUILD.bazel + MODULE.bazel)
+  src/freya_runtime.hpp     runtime template headers
+  src/freya_runtime.cpp     runtime library: reactor, pool
+  src/freya_program.hpp     generated types and prototypes
+  src/module_0_hello.cpp    one translation unit per module
+  src/freya_helpers.cpp     generated helpers, registry
+  src/main.cpp              entry wrapper
+```
+
+Options are explicit: `--out-dir <dir>` selects the project
+directory, `--name <name>` the executable and project name
+(default: the entry file stem), and `--profile debug` or
+`--profile release` (default) the graph profile, which the
+CMake backend uses as the default build type and the Bazel
+backend as explicit optimization flags. Generation never
+runs a build system implicitly: `--configure` additionally
+runs the CMake configure step, `--build` also builds, and
+`--generator <name>` names the CMake generator for those
+steps. Exit status is 0 on success, 1 on a parse, type, or
+code generation diagnostic, and 2 on a command-line or file
+error. No project file is written when generation fails.
+
+The entry file named on the command line is the program
+root: every module it imports, transitively, becomes its own
+translation unit in the project, so a program whose entry
+imports a module that imports another module builds from the
+entry file alone. Generation requires a reachable `main`
+function. Regenerating after editing one module rewrites
+only the files whose content changed, so the build system
+recompiles that module's unit and relinks; a no-op
+regeneration leaves every timestamp untouched.
 
 Generation is type-directed, in the style of an AOT compiler
 such as Qt's qmltc: each Freya type lowers to a concrete C++
 type, each function to one C++ function, and the runtime
 support lives in checked-in template headers
-(`runtime/cpp/freya_cpp_*.hpp` in the repository, shipped under
-`share/freya/cpp/` in the distribution archive with
-`freya_cpp_runtime.hpp` as the umbrella header) that the
-generated file embeds in dependency order, each under a banner
-naming the template. Generated code is readable C++20: RAII
-values, shared heap values, closures, and C++20 coroutines for
+(`runtime/cpp/freya_cpp_*.hpp` in the repository, shipped
+under `share/freya/cpp/` in the distribution archive with
+`freya_cpp_runtime.hpp` as the umbrella header). The
+generated project embeds exactly the templates the program
+needs, in dependency order, into `src/freya_runtime.hpp`,
+each under a banner naming the template; the runtime
+library target compiles `src/freya_runtime.cpp`, which
+holds the scheduler reactor and the blocking-work pool
+definitions. Generated code is readable C++20: RAII values,
+shared heap values, closures, and C++20 coroutines for
 `async` functions and generators, so standard tools such as
 sanitizers and profilers apply directly.
 
-## Compiling the generated code
+## The single-file form
 
-A program that stays within the language needs a C++20 compiler
-and nothing else; there is no library to locate or link beyond
-the platform C and C++ runtimes.
+`--single-file` is the explicit embedding surface: one
+self-contained C++20 translation unit, with the runtime
+templates and reactor definitions embedded, compiling with
+a system C++ compiler and no Freya library.
+
+```sh
+freya build --target cpp hello.frey --single-file
+c++ -std=c++20 -O2 hello.cpp -o hello
+./hello
+```
+
+The default output path replaces the `.frey` extension with
+`.cpp`, next to the entry file; `-o` selects the output path
+explicitly and is accepted only with `--single-file`.
+Project options (`--backend`, `--out-dir`, `--name`,
+`--configure`, `--build`, `--generator`) are rejected with
+`--single-file` instead of being silently ignored. The
+embedding API (`freya_embed_generate_cpp`) returns this same
+single-file form, unchanged.
 
 - GCC and Clang: `c++ -std=c++20 -O2 program.cpp -o program`.
-  On Linux, add `-pthread -ldl` when the toolchain does not fold
-  them into libc; both flags are harmless where they are not
-  needed.
+  On Linux, add `-pthread -ldl` when the toolchain does not
+  fold them into libc; both flags are harmless where they
+  are not needed.
 - MSVC: `cl /std:c++20 /EHsc /O2 program.cpp`.
 
-A program that reaches the `std/crypto` hash functions,
-`std/tcp` sockets, or `std/https` requests additionally links
-the bundled support archive. `freya build` writes that archive
-beside the generated file - `libfreya_cpp_support_bundle.a`,
-or `freya_cpp_support_bundle.lib` on Windows - exactly when
-the program reaches those primitives, and never otherwise.
-The generated header says so explicitly and prints the compile
-command; a program that reaches none of those primitives
-never mentions the archive and gets none. There is no
-distribution library path to locate: the archive travels with
-the generated file, so move the two together.
+## The support archive
 
-The archive is the same engine the VM runs - mbedTLS for TLS
-and hashes, nghttp2 for HTTP/2, zlib and brotli for content
-encoding, LibTomCrypt for the NTLMv2 proxy primitive - at the
-exact versions the support engine was built against, so
-results, error messages, and redirect and proxy policy are
-identical, and none of that code is hand-rolled. Do not
-substitute system copies of its dependencies, whose version
-differences change behavior across the boundary. Compiling is
-one command naming the generated file, the sibling archive,
-and platform libraries only:
+A program that reaches the `std/crypto` hash functions,
+`std/tcp` sockets, or `std/https` requests additionally
+links the bundled support archive. In the project form the
+graph carries it as an imported target and `freya build`
+writes the archive into the project root -
+`libfreya_cpp_support_bundle.a`, or
+`freya_cpp_support_bundle.lib` on Windows - exactly when the
+program reaches those primitives, and never otherwise. In
+the single-file form the archive is written beside the
+generated file and the generated header prints the compile
+command naming that sibling archive and platform libraries
+only:
 
 ```sh
 c++ -std=c++20 -O2 program.cpp \
@@ -82,7 +128,9 @@ c++ -std=c++20 -O2 program.cpp \
 With MSVC, link the sibling `freya_cpp_support_bundle.lib`
 plus the platform libraries `ws2_32.lib`, `crypt32.lib`, and
 `bcrypt.lib`. The archive is built against the static C
-runtime, so compile with `/MT`:
+runtime, so compile with `/MT`; the generated CMake project
+selects the static MSVC runtime itself when the graph needs
+the archive:
 
 ```bat
 cl /std:c++20 /EHsc /O2 /MT program.cpp ^
@@ -90,59 +138,73 @@ cl /std:c++20 /EHsc /O2 /MT program.cpp ^
     bcrypt.lib
 ```
 
-The archive matches the platform and C runtime of the `freya`
-binary that wrote it, which is the platform the generated
-program is compiled for in this route. The output path must
-not be the archive path itself; `freya build` refuses that
-collision instead of letting the two writes destroy each
-other, and a failed archive write leaves no generated file
-claiming a sibling that is not there.
-
-With Bazel, either name the sibling archive as a link input
-or depend on the support target and the same dependency set
-arrives transitively:
-
-```python
-cc_binary(
-    name = "program",
-    srcs = ["program.cpp"],
-    deps = ["@freya//:freya_cpp_support"],
-)
-```
-
-With CMake, name the sibling archive beside the generated
-file:
-
-```cmake
-add_executable(program program.cpp)
-target_compile_features(program PRIVATE cxx_std_20)
-target_link_libraries(program PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/libfreya_cpp_support_bundle.a
-    pthread dl)
-```
+The archive is the same engine the VM runs - mbedTLS for TLS
+and hashes, nghttp2 for HTTP/2, zlib and brotli for content
+encoding, LibTomCrypt for the NTLMv2 proxy primitive - at the
+exact versions the support engine was built against, so
+results, error messages, and redirect and proxy policy are
+identical, and none of that code is hand-rolled. Do not
+substitute system copies of its dependencies, whose version
+differences change behavior across the boundary. There is no
+distribution library path to locate: the archive travels
+with the generated project or file, so move them together.
+The archive matches the platform and C runtime of the
+`freya` binary that wrote it, which is the platform the
+generated program is compiled for in this route. In the
+single-file form the output path must not be the archive
+path itself; `freya build` refuses that collision instead
+of letting the two writes destroy each other, and a failed
+archive write leaves no generated file claiming a sibling
+that is not there.
 
 A host generating through the embedding API gets the same
 archive explicitly: `freya_embed_generate_cpp_ex` reports
-whether the generated program reaches the support primitives,
-and `freya_embed_cpp_support_bundle_copy` returns the archive
-bytes to write beside the generated file under
-`freya_embed_cpp_support_bundle_filename()`.
+whether the generated program reaches the support
+primitives, and `freya_embed_cpp_support_bundle_copy`
+returns the archive bytes to write beside the generated
+file under `freya_embed_cpp_support_bundle_filename()`.
 
 Certificate verification is always required for HTTPS; there
-is no insecure mode. The trust roots are, in order, an explicit
-CA bundle in PEM form when the caller passes one, the file
-named by `SSL_CERT_FILE` when set, and the platform root store.
-When no roots can be loaded the request fails instead of
-falling back.
+is no insecure mode. The trust roots are, in order, an
+explicit CA bundle in PEM form when the caller passes one,
+the file named by `SSL_CERT_FILE` when set, and the platform
+root store. When no roots can be loaded the request fails
+instead of falling back.
 
-Optimization level is the user's choice; `-O2` is the
-recommended setting for shipped binaries. On Linux with GCC
-or Clang, adding `-static-libstdc++ -static-libgcc` links the
-C++ runtime statically: the binary is larger, and process
+Optimization level is the user's choice; the release
+profile is the recommended setting for shipped binaries. On
+Linux with GCC or Clang, adding `-static-libstdc++
+-static-libgcc` to a single-file compile links the C++
+runtime statically: the binary is larger, and process
 startup is faster because the runtime is not loaded
 dynamically. The generated file header names this option;
 choose it when startup latency matters more than binary
 size.
+
+## Async runtime
+
+Generated `async` functions are C++20 coroutines on a
+cooperative single-threaded scheduler. The scheduler wait
+is a platform reactor in the runtime library: epoll on
+Linux, kqueue on macOS and FreeBSD, an I/O completion port
+on Windows, and a poll fallback elsewhere. The nearest
+timer deadline bounds the wait, so `async::sleep`,
+cancellation, and cross-thread completions (channel
+handoffs, blocking-pool results) share one scheduler loop
+with no polling.
+
+Blocking work that has no readiness form - the HTTP support
+engine, whose TLS, redirect, proxy, and HTTP/2 machinery
+runs inside one call, and file reads and writes - runs on a
+bounded pool of worker threads in the runtime library,
+never one thread per request. A request cancelled while it
+waits in the pool queue never opens a socket; cancellation
+of a running request completes its future first and the
+engine result is discarded. No third-party async library
+(Asio included) is a dependency of generated code; the
+reactor is part of the runtime library, so a generated
+project builds with only a C++20 compiler and the selected
+build system.
 
 ## Supported subset
 
@@ -166,7 +228,8 @@ corpus and the differential test suite:
 - reflection: the type registry, field lookup, dynamic calls,
   and JSON serialization of reflected values;
 - `async`/`await` on C++20 coroutines with the cooperative
-  scheduler, tasks, cancellation, and timers;
+  scheduler, platform reactor, tasks, cancellation, and
+  timers;
 - threads and channels with deep-copy message passing;
 - FFI: `unsafe extern` declarations, callbacks, and the
   `std/ffi` pointer operations;
@@ -225,7 +288,9 @@ registration generates nothing and is never diagnosed.
 The generated program is linked beside a host translation
 unit that registers each reachable host function by its
 declared name before `main` runs, for example from a static
-initializer:
+initializer. In the project form, add the host unit to the
+executable target's sources; in the single-file form, compile
+it beside the generated file:
 
 ```cpp
 #include <Freya.h>

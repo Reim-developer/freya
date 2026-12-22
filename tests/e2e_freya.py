@@ -1370,6 +1370,90 @@ result = run(["run", hostile])
 check("hostile bytes", result.returncode == 1 and result.stdout == "",
       f"rc={result.returncode} out={result.stdout!r}")
 
+
+# freya build: the default form is a CMake project directory;
+# --single-file is the explicit one-translation-unit form.
+# Backend and profile selection are explicit and validated,
+# and project options are never silently ignored.
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    (work / "hello.frey").write_text(
+        "function main() -> void:\n\tprint(1)\nend\n",
+        encoding="utf-8")
+    result = run(["build", "--target", "cpp", "hello.frey"],
+                 cwd=work)
+    check("build default project",
+          result.returncode == 0
+          and (work / "hello-cpp" / "CMakeLists.txt").exists()
+          and (work / "hello-cpp" / "src" /
+               "freya_runtime.cpp").exists()
+          and not (work / "hello.cpp").exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run(["build", "--target", "cpp", "hello.frey",
+                  "--single-file"], cwd=work)
+    check("build single-file default output",
+          result.returncode == 0
+          and (work / "hello.cpp").exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run(["build", "--target", "cpp", "hello.frey",
+                  "-o", "out.cpp"], cwd=work)
+    check("build -o needs --single-file",
+          result.returncode == 2
+          and "--single-file" in result.stderr
+          and not (work / "out.cpp").exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run(["build", "--target", "cpp", "hello.frey",
+                  "--single-file", "--out-dir", "proj"],
+                 cwd=work)
+    check("build project options rejected single-file",
+          result.returncode == 2
+          and not (work / "proj").exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run(["build", "--target", "cpp", "hello.frey",
+                  "--backend", "native"], cwd=work)
+    check("build native backend not available",
+          result.returncode == 2
+          and "not available yet" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run(["build", "--target", "cpp", "hello.frey",
+                  "--backend", "make"], cwd=work)
+    check("build unknown backend rejected",
+          result.returncode == 2
+          and "unsupported backend" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run(["build", "--target", "cpp", "hello.frey",
+                  "--profile", "fast"], cwd=work)
+    check("build unknown profile rejected",
+          result.returncode == 2
+          and "unsupported profile" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run(["build", "--target", "cpp", "hello.frey",
+                  "--backend", "bazel", "--out-dir", "bazel-proj",
+                  "--profile", "debug"], cwd=work)
+    check("build bazel project",
+          result.returncode == 0
+          and (work / "bazel-proj" / "BUILD.bazel").exists()
+          and (work / "bazel-proj" / "MODULE.bazel").exists()
+          and not (work / "bazel-proj" /
+                   "CMakeLists.txt").exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run(["build", "--target", "cpp", "hello.frey",
+                  "--generator", "Ninja"], cwd=work)
+    check("build generator needs configure",
+          result.returncode == 2
+          and "--configure" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    # Regeneration writes only changed files: an unchanged
+    # project keeps its timestamps.
+    cmake_lists = work / "hello-cpp" / "CMakeLists.txt"
+    stamp = cmake_lists.stat().st_mtime_ns
+    result = run(["build", "--target", "cpp", "hello.frey"],
+                 cwd=work)
+    check("build regeneration is a no-op write",
+          result.returncode == 0
+          and cmake_lists.stat().st_mtime_ns == stamp,
+          f"rc={result.returncode} err={result.stderr!r}")
+
 if failures:
     print(f"e2e: {checks - len(failures)}/{checks} passed")
     for failure in failures:

@@ -1,0 +1,23 @@
+#ifndef FREYA_CLI_INTERNAL_H
+#define FREYA_CLI_INTERNAL_H
+
+#include <stdio.h>
+
+#include "freya/ast.h"
+#include "freya/core.h"
+
+/* Shared between the CLI driver (cli.c) and the build
+   command (build_cli.c). */
+
+void freya_cli_print_usage(FILE *out);
+
+/* Loads the entry module and its imports, then type-checks.
+   Returns 0 and fills program/arena on success, 1 on a
+   diagnostic, 2 when the entry file cannot be read. */
+int freya_cli_load_program(const char *path,
+                           FreyaArena **arena_out,
+                           FreyaProgram *program_out);
+
+int freya_build_command(int argc, char **argv);
+
+#endif
