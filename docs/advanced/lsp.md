@@ -73,14 +73,20 @@ VS Code uses the extension in `editors/vscode/`: syntax
 highlighting, snippets, and FreyaLSP as its client. The
 extension ships on stable and nightly channels. Stable
 versions use an even minor number (`0.2.0`); nightly
-prereleases use the following odd minor with the build
-date as the patch number (`0.3.20261223`), because the
-Marketplace rejects prerelease version suffixes. The minor
-number never rolls over into `1.0.0`: after `0.98.x` comes
-`0.100.0`, and `1.0.0` is an explicit stability decision.
-Install the stable extension from the Marketplace, switch
-to the pre-release version there to follow nightly builds,
-or install a `.vsix` asset from the `vscode-nightly`
+prereleases use the following odd minor with a monotonic
+build counter as the patch number (`0.3.1`, `0.3.2`),
+because the Marketplace rejects prerelease version
+suffixes. The minor number never rolls over into `1.0.0`:
+after `0.98.x` comes `0.100.0`, and `1.0.0` is an explicit
+stability decision. Extension nightlies are published
+when the extension or the LSP protocol surface changes,
+not on every Freya merge, and each is attached to an
+immutable `vscode-nightly-v<version>` GitHub prerelease.
+Extension `0.2.x` and `0.3.x` require FreyaLSP from
+Freya `0.2.0` or a Freya nightly build dated 2026-12-22
+or later. Install the stable extension from the
+Marketplace, switch to the pre-release version there to
+follow nightly builds, or install a `.vsix` asset from a
 GitHub prerelease or a stable `vscode-v<version>` release.
 Build from source with `npm ci && npm run package:stable`
 or `npm run package:nightly` in that directory.

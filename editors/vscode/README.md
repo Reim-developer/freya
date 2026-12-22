@@ -15,33 +15,55 @@ binary it launches is selected on the same two channels:
 | Channel | Extension version | FreyaLSP binary |
 | --- | --- | --- |
 | Stable | Even minor: `0.2.0`, `0.2.1`, `0.4.0` | `freya-lsp` from a stable Freya release |
-| Nightly | Odd minor, build date as patch: `0.3.20261223` | Nightly FreyaLSP, published as a Marketplace pre-release |
+| Nightly | Odd minor, monotonic build counter as patch: `0.3.1`, `0.3.2` | Nightly FreyaLSP, published as a Marketplace pre-release |
 
 The Marketplace does not accept version suffixes such as
 `0.2.0-nightly.20261223`, so the channel is encoded in the
-minor number instead. A nightly version always sorts after
+minor number instead, and the nightly patch number is a
+monotonic build counter. Date and commit identity are
+recorded in the GitHub prerelease notes and the changelog,
+not in the version. A nightly version always sorts after
 the stable release it follows and before the next stable
-release. The minor number never rolls over into the major
-number: after `0.98.x` stable and `0.99.<date>` nightly
-comes `0.100.0`, not `1.0.0`. Version `1.0.0` is a
-stability decision, never an arithmetic consequence.
+release, and a published Marketplace version is never
+reused or replaced. The minor number never rolls over
+into the major number: after `0.98.x` stable and
+`0.99.<build>` nightly comes `0.100.0`, not `1.0.0`.
+Version `1.0.0` is a stability decision, never an
+arithmetic consequence.
+
+Extension nightlies are published when the extension or
+the LSP protocol surface changes, not on every Freya
+merge: the extension is a thin client, and Freya nightlies
+already carry the matching `freya-lsp` binary. Each
+nightly is attached to an immutable GitHub prerelease
+(`vscode-nightly-v<version>`) whose notes name the commit
+and the Freya nightly it pairs with.
 
 Install the stable extension from the Marketplace, or
 install a `.vsix` from a GitHub release:
 
 ```sh
 code --install-extension freya-vscode-stable-0.2.0.vsix
-code --install-extension freya-vscode-nightly-0.3.20261223.vsix
+code --install-extension freya-vscode-nightly-0.3.1.vsix
 ```
 
 To follow nightly builds on the Marketplace, open the
 extension page in VS Code and choose **Switch to
 Pre-Release Version**; choose **Switch to Release Version**
-to return to stable. The rolling `vscode-nightly` GitHub
-prerelease carries the same nightly `.vsix` as a release
-asset for manual installation.
+to return to stable. Each `vscode-nightly-v<version>`
+GitHub prerelease carries the same nightly `.vsix` as a
+release asset for manual installation.
 
 ## Requirements
+
+Compatibility: extension `0.2.x` stable and `0.3.x`
+nightly require FreyaLSP from Freya `0.2.0` or a Freya
+nightly build dated 2026-12-22 or later. The server is
+external and ships with Freya, not inside the extension,
+so the extension and server versions are stated together
+in every release note rather than implied. Older servers
+may lack current protocol features such as module-tree
+linkage diagnostics.
 
 Install Freya so `freya-lsp` is on your `PATH`. The server
 ships beside the `freya` binary in every distribution
