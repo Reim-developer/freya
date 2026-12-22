@@ -14,94 +14,63 @@ static FreyaToken synth_token(FreyaTokenKind kind, const char *text,
     return token;
 }
 
+static void emit_ident(Emit *emit, const char *text, FreyaSpan span,
+                       int origin) {
+    freya_macro_emit_token(
+        emit, synth_token(FREYA_TOK_IDENT, text, span, origin));
+}
+
+static void emit_punct(Emit *emit, FreyaTokenKind kind, FreyaSpan span,
+                       int origin) {
+    freya_macro_emit_token(emit, synth_token(kind, NULL, span, origin));
+}
+
 /* Serializes a type back to tokens, for typed template
    parameter bindings. The type was parsed from the template
    declaration, so every form here round-trips. */
 static void emit_type_tokens(Emit *emit, const FreyaType *type,
                              FreyaSpan span, int origin) {
+    const char *builtin = freya_parser_builtin_type_name(type->kind);
+    const char *elem_name = freya_parser_elem_type_name(type->kind);
     size_t i;
+    if (builtin != NULL) {
+        emit_ident(emit, builtin, span, origin);
+        return;
+    }
+    if (elem_name != NULL) {
+        emit_ident(emit, elem_name, span, origin);
+        emit_punct(emit, FREYA_TOK_LT, span, origin);
+        emit_type_tokens(emit, type->elem, span, origin);
+        emit_punct(emit, FREYA_TOK_GT, span, origin);
+        return;
+    }
     switch (type->kind) {
-    case FREYA_TYPE_VOID:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "void", span, origin));
-        break;
-    case FREYA_TYPE_INT:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "int", span, origin));
-        break;
-    case FREYA_TYPE_FLOAT:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "float", span, origin));
-        break;
-    case FREYA_TYPE_I32:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "i32", span, origin));
-        break;
-    case FREYA_TYPE_U32:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "u32", span, origin));
-        break;
-    case FREYA_TYPE_U64:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "u64", span, origin));
-        break;
-    case FREYA_TYPE_F32:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "f32", span, origin));
-        break;
-    case FREYA_TYPE_CHAR:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "char", span, origin));
-        break;
-    case FREYA_TYPE_BOOL:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "bool", span, origin));
-        break;
-    case FREYA_TYPE_STRING:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "string", span, origin));
-        break;
-    case FREYA_TYPE_RANGE:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "range", span, origin));
-        break;
-    case FREYA_TYPE_PTR:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "ptr", span, origin));
-        break;
     case FREYA_TYPE_ARRAY:
         emit_type_tokens(emit, type->elem, span, origin);
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_LBRACKET, NULL, span, origin));
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_RBRACKET, NULL, span, origin));
+        emit_punct(emit, FREYA_TOK_LBRACKET, span, origin);
+        emit_punct(emit, FREYA_TOK_RBRACKET, span, origin);
         break;
-    case FREYA_TYPE_ITERATOR:
-    case FREYA_TYPE_FUTURE:
-    case FREYA_TYPE_TASK:
-    case FREYA_TYPE_CHANNEL:
-    case FREYA_TYPE_JOIN_HANDLE:
-    case FREYA_TYPE_CALLBACK: {
-        const char *name =
-            type->kind == FREYA_TYPE_ITERATOR ? "Iterator"
-            : type->kind == FREYA_TYPE_FUTURE ? "Future"
-            : type->kind == FREYA_TYPE_TASK ? "Task"
-            : type->kind == FREYA_TYPE_CHANNEL ? "Channel"
-            : type->kind == FREYA_TYPE_JOIN_HANDLE ? "JoinHandle"
-                                                   : "Callback";
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, name, span, origin));
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_LT, NULL, span, origin));
-        emit_type_tokens(emit, type->elem, span, origin);
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_GT, NULL, span, origin));
-        break;
-    }
     case FREYA_TYPE_FUNCTION:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_FN, NULL, span, origin));
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_LPAREN, NULL, span, origin));
+        emit_punct(emit, FREYA_TOK_FN, span, origin);
+        emit_punct(emit, FREYA_TOK_LPAREN, span, origin);
         for (i = 0; i < type->params.count; i++) {
             if (i > 0) {
-                freya_macro_emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+                emit_punct(emit, FREYA_TOK_COMMA, span, origin);
             }
             emit_type_tokens(emit,
                              *(FreyaType *const *)freya_vec_get(
                                  &type->params, i),
                              span, origin);
         }
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_RPAREN, NULL, span, origin));
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_ARROW, NULL, span, origin));
+        emit_punct(emit, FREYA_TOK_RPAREN, span, origin);
+        emit_punct(emit, FREYA_TOK_ARROW, span, origin);
         emit_type_tokens(emit, type->return_type, span, origin);
         break;
     case FREYA_TYPE_TUPLE:
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_LPAREN, NULL, span, origin));
+        emit_punct(emit, FREYA_TOK_LPAREN, span, origin);
         for (i = 0; i < type->params.count; i++) {
             if (i > 0) {
-                freya_macro_emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+                emit_punct(emit, FREYA_TOK_COMMA, span, origin);
             }
             emit_type_tokens(emit,
                              *(FreyaType *const *)freya_vec_get(
@@ -109,41 +78,37 @@ static void emit_type_tokens(Emit *emit, const FreyaType *type,
                              span, origin);
         }
         if (type->params.count == 1) {
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+            emit_punct(emit, FREYA_TOK_COMMA, span, origin);
         }
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_RPAREN, NULL, span, origin));
+        emit_punct(emit, FREYA_TOK_RPAREN, span, origin);
         break;
     case FREYA_TYPE_DYN:
-    default: {
+    default:
         if (type->kind == FREYA_TYPE_DYN) {
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, "dyn", span, origin));
+            emit_ident(emit, "dyn", span, origin);
         }
         if (type->module_alias != NULL) {
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT,
-                                         type->module_alias, span,
-                                         origin));
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_DOT, NULL, span, origin));
+            emit_ident(emit, type->module_alias, span, origin);
+            emit_punct(emit, FREYA_TOK_DOT, span, origin);
         }
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT,
-                                     type->struct_name == NULL
-                                         ? "int"
-                                         : type->struct_name,
-                                     span, origin));
+        emit_ident(emit,
+                   type->struct_name == NULL ? "int"
+                                             : type->struct_name,
+                   span, origin);
         if (type->type_args.count > 0) {
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_LT, NULL, span, origin));
+            emit_punct(emit, FREYA_TOK_LT, span, origin);
             for (i = 0; i < type->type_args.count; i++) {
                 if (i > 0) {
-                    freya_macro_emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+                    emit_punct(emit, FREYA_TOK_COMMA, span, origin);
                 }
                 emit_type_tokens(emit,
                                  *(FreyaType *const *)freya_vec_get(
                                      &type->type_args, i),
                                  span, origin);
             }
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_GT, NULL, span, origin));
+            emit_punct(emit, FREYA_TOK_GT, span, origin);
         }
         break;
-    }
     }
 }
 
@@ -211,37 +176,45 @@ static size_t split_macro_args(const FreyaToken *input,
     return count;
 }
 
-static int fragment_arg_valid(Expand *expand, const char *kind,
+static int fragment_arg_valid(Expand *expand, const char *kind_name,
                               MacroArg arg) {
     FreyaDiagList scratch;
-    int ok = 1;
+    FragKind kind;
     freya_diag_init(&scratch);
-    if (strcmp(kind, "expr") == 0) {
-        ok = freya_parse_expr_tokens(expand->arena, arg.tokens,
-                                     arg.count, &scratch) != NULL;
-    } else if (strcmp(kind, "ty") == 0) {
-        ok = freya_parse_type_tokens(expand->arena, arg.tokens,
-                                     arg.count, &scratch) != NULL;
-    } else if (strcmp(kind, "pat") == 0) {
-        ok = freya_parse_pattern_tokens(expand->arena, arg.tokens,
-                                        arg.count, &scratch) != NULL;
-    } else if (strcmp(kind, "stmt") == 0) {
-        FreyaStmt *stmt = NULL;
-        ok = freya_parse_stmt_tokens(expand->arena, arg.tokens,
-                                     arg.count, &scratch, &stmt);
-    } else if (strcmp(kind, "ident") == 0) {
-        ok = arg.count == 1 &&
-             arg.tokens[0].kind == FREYA_TOK_IDENT;
-    } else if (strcmp(kind, "literal") == 0) {
-        ok = arg.count == 1 &&
-             (arg.tokens[0].kind == FREYA_TOK_INT ||
-              arg.tokens[0].kind == FREYA_TOK_FLOAT ||
-              arg.tokens[0].kind == FREYA_TOK_STRING ||
-              arg.tokens[0].kind == FREYA_TOK_CHAR ||
-              arg.tokens[0].kind == FREYA_TOK_TRUE ||
-              arg.tokens[0].kind == FREYA_TOK_FALSE);
+    if (!freya_macro_frag_kind(kind_name, &kind)) {
+        return 1; /* not a fragment kind: nothing to validate */
     }
-    return ok;
+    switch (kind) {
+    case FRAG_EXPR:
+        return freya_parse_expr_tokens(expand->arena, arg.tokens,
+                                       arg.count, &scratch) != NULL;
+    case FRAG_TY:
+        return freya_parse_type_tokens(expand->arena, arg.tokens,
+                                       arg.count, &scratch) != NULL;
+    case FRAG_PAT:
+        return freya_parse_pattern_tokens(expand->arena, arg.tokens,
+                                          arg.count,
+                                          &scratch) != NULL;
+    case FRAG_STMT: {
+        FreyaStmt *stmt = NULL;
+        return freya_parse_stmt_tokens(expand->arena, arg.tokens,
+                                       arg.count, &scratch, &stmt);
+    }
+    case FRAG_IDENT:
+        return arg.count == 1 &&
+               arg.tokens[0].kind == FREYA_TOK_IDENT;
+    case FRAG_LITERAL:
+        return arg.count == 1 &&
+               (arg.tokens[0].kind == FREYA_TOK_INT ||
+                arg.tokens[0].kind == FREYA_TOK_FLOAT ||
+                arg.tokens[0].kind == FREYA_TOK_STRING ||
+                arg.tokens[0].kind == FREYA_TOK_CHAR ||
+                arg.tokens[0].kind == FREYA_TOK_TRUE ||
+                arg.tokens[0].kind == FREYA_TOK_FALSE);
+    case FRAG_TT:
+        return 1;
+    }
+    return 1;
 }
 
 /* Emits the template body with fragment parameters spliced.

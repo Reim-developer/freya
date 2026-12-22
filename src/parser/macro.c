@@ -292,25 +292,26 @@ static int match_rep(RepContext *rep, size_t input_pos) {
     }
 }
 
-static int parse_frag_kind(const char *name, FragKind *kind_out) {
-    if (strcmp(name, "expr") == 0) {
-        *kind_out = FRAG_EXPR;
-    } else if (strcmp(name, "ident") == 0) {
-        *kind_out = FRAG_IDENT;
-    } else if (strcmp(name, "ty") == 0) {
-        *kind_out = FRAG_TY;
-    } else if (strcmp(name, "literal") == 0) {
-        *kind_out = FRAG_LITERAL;
-    } else if (strcmp(name, "tt") == 0) {
-        *kind_out = FRAG_TT;
-    } else if (strcmp(name, "stmt") == 0) {
-        *kind_out = FRAG_STMT;
-    } else if (strcmp(name, "pat") == 0) {
-        *kind_out = FRAG_PAT;
-    } else {
-        return 0;
+/* Fragment kind names, shared by the rule matcher and
+   template fragment validation. */
+int freya_macro_frag_kind(const char *name, FragKind *kind_out) {
+    static const struct {
+        const char *name;
+        FragKind kind;
+    } KINDS[] = {
+        {"expr", FRAG_EXPR},       {"ident", FRAG_IDENT},
+        {"ty", FRAG_TY},           {"literal", FRAG_LITERAL},
+        {"tt", FRAG_TT},           {"stmt", FRAG_STMT},
+        {"pat", FRAG_PAT},
+    };
+    size_t i;
+    for (i = 0; i < sizeof KINDS / sizeof KINDS[0]; i++) {
+        if (strcmp(name, KINDS[i].name) == 0) {
+            *kind_out = KINDS[i].kind;
+            return 1;
+        }
     }
-    return 1;
+    return 0;
 }
 
 int freya_macro_match_seq(Matcher *matcher, const FreyaToken *pattern,
@@ -421,7 +422,7 @@ int freya_macro_match_seq(Matcher *matcher, const FreyaToken *pattern,
         if (pos + 3 >= pattern_end ||
             pattern[pos + 2].kind != FREYA_TOK_COLON ||
             pattern[pos + 3].kind != FREYA_TOK_IDENT ||
-            !parse_frag_kind(pattern[pos + 3].text, &kind)) {
+            !freya_macro_frag_kind(pattern[pos + 3].text, &kind)) {
             matcher->failed = 1;
             snprintf(matcher->message, sizeof matcher->message,
                      "expected $name:expr, :ident, :ty, :literal, "

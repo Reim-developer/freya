@@ -2,6 +2,7 @@
 #define FREYA_PARSER_MACRO_INTERNAL_H
 
 #include "freya/parser.h"
+#include "parser/internal.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -127,6 +128,7 @@ typedef struct {
 typedef int (*FreyaMacroMatchCont)(void *context, size_t input_pos);
 
 /* Matcher and transcriber (macro.c). */
+int freya_macro_frag_kind(const char *name, FragKind *kind_out);
 int freya_macro_is_open(FreyaTokenKind kind);
 int freya_macro_is_close(FreyaTokenKind kind);
 size_t freya_macro_group_end(const FreyaToken *tokens, size_t pos,

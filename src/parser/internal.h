@@ -187,6 +187,12 @@ int freya_parser_text_in(const char *text,
 #define FREYA_PARSER_TEXT_IN(text, names)                              \
     freya_parser_text_in((text), (names),                              \
                          sizeof(names) / sizeof((names)[0]))
+int freya_parser_builtin_type_kind(const char *name,
+                                   FreyaTypeKind *kind_out);
+const char *freya_parser_builtin_type_name(FreyaTypeKind kind);
+int freya_parser_elem_type_kind(const char *name,
+                                FreyaTypeKind *kind_out);
+const char *freya_parser_elem_type_name(FreyaTypeKind kind);
 int freya_parser_compound_op(FreyaTokenKind kind, FreyaOp *op_out);
 int freya_parser_section_op(FreyaTokenKind kind, FreyaOp *op_out);
 void freya_parser_expect_statement_end(Parser *parser);

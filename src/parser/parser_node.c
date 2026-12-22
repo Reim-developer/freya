@@ -350,3 +350,87 @@ int freya_parser_section_op(FreyaTokenKind kind, FreyaOp *op_out) {
     };
     return token_op(OPS, sizeof OPS / sizeof OPS[0], kind, op_out);
 }
+
+typedef struct {
+    const char *name;
+    FreyaTypeKind kind;
+} NamedType;
+
+/* Builtin type names, shared by type parsing (name to kind)
+   and macro template type serialization (kind to name), so
+   the two directions cannot drift. */
+static const NamedType BUILTIN_TYPES[] = {
+    {"void", FREYA_TYPE_VOID},     {"int", FREYA_TYPE_INT},
+    {"float", FREYA_TYPE_FLOAT},   {"bool", FREYA_TYPE_BOOL},
+    {"string", FREYA_TYPE_STRING}, {"range", FREYA_TYPE_RANGE},
+    {"i32", FREYA_TYPE_I32},       {"u32", FREYA_TYPE_U32},
+    {"u64", FREYA_TYPE_U64},       {"f32", FREYA_TYPE_F32},
+    {"char", FREYA_TYPE_CHAR},     {"ptr", FREYA_TYPE_PTR},
+};
+
+/* Generic wrappers carrying one element type: Iterator<T>
+   and its async and callback kin. */
+static const NamedType ELEM_TYPES[] = {
+    {"Iterator", FREYA_TYPE_ITERATOR},
+    {"Callback", FREYA_TYPE_CALLBACK},
+    {"Future", FREYA_TYPE_FUTURE},
+    {"Task", FREYA_TYPE_TASK},
+    {"Channel", FREYA_TYPE_CHANNEL},
+    {"JoinHandle", FREYA_TYPE_JOIN_HANDLE},
+};
+
+static int named_type_kind(const NamedType *table, size_t count,
+                           const char *name,
+                           FreyaTypeKind *kind_out) {
+    size_t i;
+    if (name == NULL) {
+        return 0;
+    }
+    for (i = 0; i < count; i++) {
+        if (strcmp(name, table[i].name) == 0) {
+            *kind_out = table[i].kind;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static const char *named_type_name(const NamedType *table,
+                                   size_t count,
+                                   FreyaTypeKind kind) {
+    size_t i;
+    for (i = 0; i < count; i++) {
+        if (table[i].kind == kind) {
+            return table[i].name;
+        }
+    }
+    return NULL;
+}
+
+int freya_parser_builtin_type_kind(const char *name,
+                                   FreyaTypeKind *kind_out) {
+    return named_type_kind(BUILTIN_TYPES,
+                           sizeof BUILTIN_TYPES /
+                               sizeof BUILTIN_TYPES[0],
+                           name, kind_out);
+}
+
+const char *freya_parser_builtin_type_name(FreyaTypeKind kind) {
+    return named_type_name(BUILTIN_TYPES,
+                           sizeof BUILTIN_TYPES /
+                               sizeof BUILTIN_TYPES[0],
+                           kind);
+}
+
+int freya_parser_elem_type_kind(const char *name,
+                                FreyaTypeKind *kind_out) {
+    return named_type_kind(ELEM_TYPES,
+                           sizeof ELEM_TYPES / sizeof ELEM_TYPES[0],
+                           name, kind_out);
+}
+
+const char *freya_parser_elem_type_name(FreyaTypeKind kind) {
+    return named_type_name(ELEM_TYPES,
+                           sizeof ELEM_TYPES / sizeof ELEM_TYPES[0],
+                           kind);
+}
