@@ -1,12 +1,14 @@
 #include "codegen/internal.h"
 
-/* Host function emission: a reachable function registered
-   through the embedding API lowers to a wrapper with the
+/* Host function emission: a reachable host function,
+   declared in source or registered through the embedding
+   API, lowers to a wrapper with the
    same signature as any generated function, plus a leading
    call-site span so callback failures report where the VM
    reports them. The wrapper converts arguments to the
    embedding value tree, calls the callback the host program
-   registered by name with freya_cpp_register_host, and
+   registered by declared name with freya_cpp_register_host,
+   and
    converts the result tree back. Converters are demanded
    per concrete type, like the equality and deep-copy
    helpers, so a recursive struct converts through named

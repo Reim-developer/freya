@@ -1,5 +1,6 @@
 /* Embedding example: create a sandboxed VM, register a native
-   function, load Freya source, and call it. Errors are values.
+   function, load Freya source that declares the host
+   boundary, and call it. Errors are values.
    Build with: bazel build //:embedding_example */
 
 #include <stdio.h>
@@ -40,6 +41,7 @@ int main(void) {
                                     NULL) != FREYA_EMBED_OK ||
         freya_embed_load_source(
             vm, "example.frey",
+            "host function host_add(x: int, y: int) -> int\n"
             "function compute(x: int) -> int:\n"
             "\treturn host_add(x, 22)\n"
             "end\n") != FREYA_EMBED_OK ||

@@ -343,12 +343,12 @@ static char *generate_cpp_internal(FreyaArena *arena,
         cpp_comment(&gen, "runtime is not loaded dynamically.");
     }
     if (gen.uses_host) {
-        cpp_comment(&gen, "This program calls host functions");
-        cpp_comment(&gen, "registered through the embedding");
-        cpp_comment(&gen, "API. Link a host translation unit");
+        cpp_comment(&gen, "This program calls host functions.");
+        cpp_comment(&gen, "Link a host translation unit");
         cpp_comment(&gen, "beside this file that registers");
         cpp_comment(&gen, "each reachable host function by");
-        cpp_comment(&gen, "name with freya_cpp_register_host");
+        cpp_comment(&gen, "its declared name with");
+        cpp_comment(&gen, "freya_cpp_register_host");
         cpp_comment(&gen, "before main runs; the declarations");
         cpp_comment(&gen, "are in the host runtime template");
         cpp_comment(&gen, "below.");
