@@ -1,0 +1,380 @@
+#include "build/internal.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Graph construction, validation, the shared structured
+   text builder, and backend dispatch. See
+   include/freya/build_graph.h for the contract. */
+
+static char *copy_string(const char *text) {
+    size_t length = strlen(text) + 1;
+    char *copy = (char *)malloc(length);
+    if (copy != NULL) memcpy(copy, text, length);
+    return copy;
+}
+
+static void list_free(FreyaBuildStringList *list) {
+    size_t i;
+    for (i = 0; i < list->count; i++) free(list->items[i]);
+    free(list->items);
+    list->items = NULL;
+    list->count = 0;
+    list->capacity = 0;
+}
+
+static int list_add(FreyaBuildStringList *list,
+                    const char *value) {
+    char *copy;
+    if (list->count == list->capacity) {
+        size_t capacity =
+            list->capacity == 0 ? 4 : list->capacity * 2;
+        char **items = (char **)realloc(
+            list->items, capacity * sizeof *items);
+        if (items == NULL) return 0;
+        list->items = items;
+        list->capacity = capacity;
+    }
+    copy = copy_string(value);
+    if (copy == NULL) return 0;
+    list->items[list->count++] = copy;
+    return 1;
+}
+
+int freya_build_graph_init(FreyaBuildGraph *graph,
+                           const char *project_name,
+                           const char *entry_module,
+                           FreyaBuildProfile profile) {
+    memset(graph, 0, sizeof *graph);
+    graph->profile = profile;
+    graph->project_name = copy_string(project_name);
+    graph->entry_module = copy_string(entry_module);
+    if (graph->project_name == NULL ||
+        graph->entry_module == NULL) {
+        freya_build_graph_free(graph);
+        return 0;
+    }
+    return 1;
+}
+
+FreyaBuildTarget *freya_build_graph_add_target(
+    FreyaBuildGraph *graph, const char *name,
+    FreyaBuildTargetKind kind) {
+    FreyaBuildTarget *target;
+    if (graph->target_count == graph->target_capacity) {
+        size_t capacity = graph->target_capacity == 0
+                              ? 4
+                              : graph->target_capacity * 2;
+        FreyaBuildTarget *targets = (FreyaBuildTarget *)realloc(
+            graph->targets, capacity * sizeof *targets);
+        if (targets == NULL) return NULL;
+        graph->targets = targets;
+        graph->target_capacity = capacity;
+    }
+    target = &graph->targets[graph->target_count];
+    memset(target, 0, sizeof *target);
+    target->kind = kind;
+    target->name = copy_string(name);
+    if (target->name == NULL) return NULL;
+    graph->target_count++;
+    return target;
+}
+
+int freya_build_target_add(FreyaBuildTarget *target,
+                           FreyaBuildField field,
+                           const char *value) {
+    FreyaBuildStringList *list;
+    switch (field) {
+    case FREYA_BUILD_FIELD_SOURCE:
+        list = &target->sources;
+        break;
+    case FREYA_BUILD_FIELD_HEADER:
+        list = &target->headers;
+        break;
+    case FREYA_BUILD_FIELD_DEPENDENCY:
+        list = &target->dependencies;
+        break;
+    case FREYA_BUILD_FIELD_COMPILE_DEFINITION:
+        list = &target->compile_definitions;
+        break;
+    case FREYA_BUILD_FIELD_INCLUDE_DIRECTORY:
+        list = &target->include_directories;
+        break;
+    case FREYA_BUILD_FIELD_LINK_LIBRARY:
+        list = &target->link_libraries;
+        break;
+    case FREYA_BUILD_FIELD_WINDOWS_LINK_LIBRARY:
+        list = &target->windows_link_libraries;
+        break;
+    default:
+        return 0;
+    }
+    return list_add(list, value);
+}
+
+int freya_build_target_set(char **field, const char *value) {
+    char *copy = copy_string(value);
+    if (copy == NULL) return 0;
+    free(*field);
+    *field = copy;
+    return 1;
+}
+
+const FreyaBuildTarget *freya_build_graph_find(
+    const FreyaBuildGraph *graph, const char *name) {
+    size_t i;
+    for (i = 0; i < graph->target_count; i++) {
+        if (strcmp(graph->targets[i].name, name) == 0) {
+            return &graph->targets[i];
+        }
+    }
+    return NULL;
+}
+
+static int validate_fail(char **error_out, const char *format,
+                         ...) {
+    if (error_out != NULL) {
+        char buffer[512];
+        va_list args;
+        va_start(args, format);
+        vsnprintf(buffer, sizeof buffer, format, args);
+        va_end(args);
+        *error_out = copy_string(buffer);
+    }
+    return 0;
+}
+
+int freya_build_graph_validate(const FreyaBuildGraph *graph,
+                               char **error_out) {
+    size_t i;
+    size_t j;
+    size_t executables = 0;
+    size_t imported = 0;
+    if (error_out != NULL) *error_out = NULL;
+    if (graph->project_name == NULL ||
+        graph->project_name[0] == '\0') {
+        return validate_fail(error_out,
+                             "build graph has no project name");
+    }
+    for (i = 0; i < graph->target_count; i++) {
+        const FreyaBuildTarget *target = &graph->targets[i];
+        if (target->name == NULL || target->name[0] == '\0') {
+            return validate_fail(error_out,
+                                 "build target %zu has no name",
+                                 i);
+        }
+        for (j = i + 1; j < graph->target_count; j++) {
+            if (strcmp(target->name,
+                       graph->targets[j].name) == 0) {
+                return validate_fail(
+                    error_out, "duplicate build target '%s'",
+                    target->name);
+            }
+        }
+        for (j = 0; j < target->dependencies.count; j++) {
+            const char *dependency =
+                target->dependencies.items[j];
+            if (strcmp(dependency, target->name) == 0) {
+                return validate_fail(
+                    error_out,
+                    "build target '%s' depends on itself",
+                    target->name);
+            }
+            if (freya_build_graph_find(graph, dependency) ==
+                NULL) {
+                return validate_fail(
+                    error_out,
+                    "build target '%s' depends on unknown "
+                    "target '%s'",
+                    target->name, dependency);
+            }
+        }
+        if (target->kind == FREYA_BUILD_TARGET_EXECUTABLE) {
+            executables++;
+        }
+        if (target->kind ==
+            FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
+            imported++;
+            if (target->imported_location == NULL ||
+                target->imported_location_windows == NULL) {
+                return validate_fail(
+                    error_out,
+                    "imported archive '%s' needs both "
+                    "platform locations",
+                    target->name);
+            }
+        } else if (target->sources.count == 0) {
+            return validate_fail(error_out,
+                                 "build target '%s' has no "
+                                 "sources",
+                                 target->name);
+        }
+    }
+    if (executables != 1) {
+        return validate_fail(
+            error_out,
+            "build graph needs exactly one executable, "
+            "found %zu",
+            executables);
+    }
+    if ((imported != 0) != (graph->uses_support_bundle != 0)) {
+        return validate_fail(
+            error_out,
+            "support-bundle flag disagrees with the "
+            "imported-archive targets in the graph");
+    }
+    return 1;
+}
+
+char *freya_build_graph_render(const FreyaBuildGraph *graph,
+                               FreyaBuildBackend backend) {
+    if (!freya_build_graph_validate(graph, NULL)) return NULL;
+    switch (backend) {
+    case FREYA_BUILD_BACKEND_CMAKE:
+        return freya_build_render_cmake(graph);
+    case FREYA_BUILD_BACKEND_BAZEL:
+        return freya_build_render_bazel(graph);
+    case FREYA_BUILD_BACKEND_NATIVE:
+    default:
+        return NULL;
+    }
+}
+
+const char *freya_build_backend_filename(
+    FreyaBuildBackend backend) {
+    switch (backend) {
+    case FREYA_BUILD_BACKEND_CMAKE:
+        return "CMakeLists.txt";
+    case FREYA_BUILD_BACKEND_BAZEL:
+        return "BUILD.bazel";
+    case FREYA_BUILD_BACKEND_NATIVE:
+    default:
+        return NULL;
+    }
+}
+
+void freya_build_graph_free(FreyaBuildGraph *graph) {
+    size_t i;
+    if (graph == NULL) return;
+    for (i = 0; i < graph->target_count; i++) {
+        FreyaBuildTarget *target = &graph->targets[i];
+        free(target->name);
+        list_free(&target->sources);
+        list_free(&target->headers);
+        list_free(&target->dependencies);
+        list_free(&target->compile_definitions);
+        list_free(&target->include_directories);
+        list_free(&target->link_libraries);
+        list_free(&target->windows_link_libraries);
+        free(target->module_source);
+        free(target->imported_location);
+        free(target->imported_location_windows);
+        free(target->precompile_header);
+    }
+    free(graph->targets);
+    free(graph->project_name);
+    free(graph->entry_module);
+    memset(graph, 0, sizeof *graph);
+}
+
+/* Structured text builder shared by the renderers. */
+
+void build_buf_init(BuildBuf *buf) {
+    memset(buf, 0, sizeof *buf);
+}
+
+void build_buf_free(BuildBuf *buf) {
+    free(buf->data);
+    memset(buf, 0, sizeof *buf);
+}
+
+static void build_buf_reserve(BuildBuf *buf, size_t extra) {
+    if (buf->failed) return;
+    if (buf->length + extra + 1 > buf->capacity) {
+        size_t capacity = buf->capacity == 0 ? 1024 : buf->capacity;
+        char *data;
+        while (capacity < buf->length + extra + 1) {
+            capacity *= 2;
+        }
+        data = (char *)realloc(buf->data, capacity);
+        if (data == NULL) {
+            buf->failed = 1;
+            return;
+        }
+        buf->data = data;
+        buf->capacity = capacity;
+    }
+}
+
+void build_buf_puts(BuildBuf *buf, const char *text) {
+    size_t length = strlen(text);
+    build_buf_reserve(buf, length);
+    if (buf->failed) return;
+    memcpy(buf->data + buf->length, text, length + 1);
+    buf->length += length;
+}
+
+static void build_buf_vprintf(BuildBuf *buf, const char *format,
+                              va_list args) {
+    va_list measure;
+    int needed;
+    va_copy(measure, args);
+    needed = vsnprintf(NULL, 0, format, measure);
+    va_end(measure);
+    if (needed < 0) {
+        buf->failed = 1;
+        return;
+    }
+    build_buf_reserve(buf, (size_t)needed);
+    if (buf->failed) return;
+    vsnprintf(buf->data + buf->length,
+              buf->capacity - buf->length, format, args);
+    buf->length += (size_t)needed;
+}
+
+void build_buf_printf(BuildBuf *buf, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    build_buf_vprintf(buf, format, args);
+    va_end(args);
+}
+
+void build_buf_line(BuildBuf *buf, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    build_buf_vprintf(buf, format, args);
+    va_end(args);
+    build_buf_puts(buf, "\n");
+}
+
+void build_buf_quoted(BuildBuf *buf, const char *text) {
+    const char *at;
+    build_buf_puts(buf, "\"");
+    for (at = text; *at != '\0'; at++) {
+        if (*at == '"' || *at == '\\') {
+            build_buf_puts(buf, "\\");
+        }
+        build_buf_reserve(buf, 1);
+        if (buf->failed) return;
+        buf->data[buf->length++] = *at;
+        buf->data[buf->length] = '\0';
+    }
+    build_buf_puts(buf, "\"");
+}
+
+char *build_buf_take(BuildBuf *buf) {
+    char *result;
+    if (buf->failed) {
+        build_buf_free(buf);
+        return NULL;
+    }
+    if (buf->data == NULL) {
+        buf->data = copy_string("");
+        if (buf->data == NULL) return NULL;
+    }
+    result = buf->data;
+    buf->data = NULL;
+    build_buf_free(buf);
+    return result;
+}

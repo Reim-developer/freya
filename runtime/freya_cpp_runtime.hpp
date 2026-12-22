@@ -2,12 +2,14 @@
 // by `freya build --target cpp`.
 //
 // The runtime is a set of checked-in template headers under cpp/,
-// split by responsibility. Generated programs embed the templates
-// they need, in dependency order, into one self-contained C++20
-// translation unit, so no separate runtime library is needed at
-// build or run time unless the program reaches the crypto, TCP,
-// or HTTP/HTTPS primitives, which link libfreya_cpp_support with
-// mbedTLS, nghttp2, zlib, and brotli.
+// split by responsibility. A generated project embeds the
+// templates it needs, in dependency order, into its runtime
+// header and compiles the reactor definitions into its runtime
+// library target; the explicit single-file form embeds both
+// into one self-contained C++20 translation unit. Programs
+// reaching the crypto, TCP, or HTTP/HTTPS primitives also link
+// the bundled support archive (mbedTLS, nghttp2, zlib, brotli,
+// LibTomCrypt).
 // This umbrella header includes every template and ships with the
 // distribution for reference.
 //

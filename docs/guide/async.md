@@ -59,11 +59,14 @@ and HTTP/HTTPS fetches (`https::get_async(url)`,
 proxy policy, completing with
 `Result<string, string>`; see
 [HTTP and HTTPS](../stdlib/https.md)) are the readiness
-sources. File and HTTP work runs on a worker thread, so the
-loop never blocks on it. The loop parks on a reactor
-condition until a readiness signal or the nearest timer
-deadline; channel, file, and HTTP completion signal it, so waiting
-costs no polling. Async lambdas use the same form:
+sources. In generated C++ the loop parks on a platform
+reactor (epoll, kqueue, or an I/O completion port) until a
+readiness signal or the nearest timer deadline, and file
+and HTTP work runs on a bounded worker pool, so the loop
+never blocks on it and no thread is spawned per request. A
+request cancelled while queued never starts; cancelling a
+running one completes its future and discards the result.
+Waiting costs no polling in either backend. Async lambdas use the same form:
 `async fn(x: int) -> Future<int>: ... end`.
 
 Methods can be async in impl blocks, class bodies (including

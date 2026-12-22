@@ -11,11 +11,11 @@
 #include "freya/checker.h"
 #include "freya/core.h"
 #include "freya/compiler.h"
-#include "freya/cpp_codegen.h"
 #include "freya/jit.h"
 #include "freya/vm.h"
 #include "freya/loader.h"
 #include "freya/tools.h"
+#include "cli_internal.h"
 #include "testing/runner.h"
 
 /* Defined by BUILD.bazel from the MODULE.bazel module version;
@@ -26,12 +26,20 @@
 #define FREYA_STRINGIFY_(value) #value
 #define FREYA_STRINGIFY(value) FREYA_STRINGIFY_(value)
 
-static void print_usage(FILE *out) {
+void freya_cli_print_usage(FILE *out) {
     fputs("usage: freya run [--no-jit] <file.frey> [args...]\n"
           "       freya check <file.frey>\n"
           "       freya disasm [--ir] <file.frey>\n"
           "       freya build --target cpp <file.frey> "
-          "[-o <output.cpp>]\n"
+          "[--backend cmake|bazel]\n"
+          "                  [--out-dir <dir>] "
+          "[--profile debug|release]\n"
+          "                  [--name <name>] [--configure] "
+          "[--build]\n"
+          "                  [--generator <name>]\n"
+          "       freya build --target cpp <file.frey> "
+          "--single-file\n"
+          "                  [-o <output.cpp>]\n"
           "       freya test [--no-jit] [--list] [--nocapture]\n"
           "                  [--filter <text>] [path ...]\n"
           "       freya fmt [--check] <file.frey> [file.frey ...]\n"
@@ -69,7 +77,8 @@ static const Command COMMANDS[] = {
 
 /* Loads the entry module and its imports, then type-checks.
    Returns 0 and fills program/arena on success. */
-static int load_program(const char *path, FreyaArena **arena_out,
+int freya_cli_load_program(const char *path,
+                           FreyaArena **arena_out,
                         FreyaProgram *program_out) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
@@ -97,7 +106,7 @@ static int run_command(const char *path) {
     FreyaArena *arena = NULL;
     FreyaProgram program;
     FreyaDiagList diags;
-    int status = load_program(path, &arena, &program);
+    int status = freya_cli_load_program(path, &arena, &program);
     if (status != 0) {
         return status;
     }
@@ -138,7 +147,7 @@ static int disasm_ir_command(const char *path) {
     FreyaProgram program;
     FreyaDiagList diags;
     FreyaIrProgram ir;
-    int status = load_program(path, &arena, &program);
+    int status = freya_cli_load_program(path, &arena, &program);
     if (status != 0) {
         return status;
     }
@@ -158,7 +167,7 @@ static int disasm_command(const char *path) {
     FreyaProgram program;
     FreyaDiagList diags;
     FreyaCompiledProgram *compiled;
-    int status = load_program(path, &arena, &program);
+    int status = freya_cli_load_program(path, &arena, &program);
     if (status != 0) {
         return status;
     }
@@ -178,213 +187,11 @@ static int disasm_command(const char *path) {
 static int check_command(const char *path) {
     FreyaArena *arena = NULL;
     FreyaProgram program;
-    int status = load_program(path, &arena, &program);
+    int status = freya_cli_load_program(path, &arena, &program);
     if (status == 0) {
         freya_arena_free(arena);
     }
     return status;
-}
-
-static char *default_cpp_output(const char *path) {
-    size_t length = strlen(path);
-    char *output;
-    if (length > 5 && strcmp(path + length - 5, ".frey") == 0) {
-        output = (char *)malloc(length - 1);
-        if (output == NULL) return NULL;
-        memcpy(output, path, length - 5);
-        memcpy(output + length - 5, ".cpp", 5);
-        return output;
-    }
-    output = (char *)malloc(length + 5);
-    if (output == NULL) return NULL;
-    memcpy(output, path, length);
-    memcpy(output + length, ".cpp", 5);
-    return output;
-}
-
-/* The support archive path beside a generated file: the
-   output directory (when the output path names one) plus the
-   platform archive file name. A generated program that
-   reaches std/crypto hashes, std/tcp, or std/https links
-   this sibling archive; no distribution path is involved. */
-static char *support_bundle_path(const char *output_path) {
-    const char *filename = freya_cpp_support_bundle_filename();
-    const char *slash = strrchr(output_path, '/');
-    const char *backslash = strrchr(output_path, '\\');
-    const char *separator = slash;
-    char *path;
-    size_t directory_length;
-    if (backslash != NULL &&
-        (separator == NULL || backslash > separator)) {
-        separator = backslash;
-    }
-    directory_length =
-        separator == NULL
-            ? 0
-            : (size_t)(separator - output_path) + 1;
-    path = (char *)malloc(directory_length + strlen(filename) +
-                          1);
-    if (path == NULL) return NULL;
-    memcpy(path, output_path, directory_length);
-    memcpy(path + directory_length, filename,
-           strlen(filename) + 1);
-    return path;
-}
-
-/* Path equality for the output/archive collision check.
-   Windows file names are case-insensitive, so the comparison
-   is too; elsewhere it is exact. */
-static int same_path(const char *left, const char *right) {
-#if defined(_WIN32)
-    return _stricmp(left, right) == 0;
-#else
-    return strcmp(left, right) == 0;
-#endif
-}
-
-static int write_text_file(const char *path, const char *text) {
-    FILE *out = fopen(path, "wb");
-    size_t length = strlen(text);
-    if (out == NULL) return 0;
-    if (fwrite(text, 1, length, out) != length) {
-        fclose(out);
-        return 0;
-    }
-    return fclose(out) == 0;
-}
-
-static int build_command(int argc, char **argv) {
-    const char *target = NULL;
-    const char *output_path = NULL;
-    const char *path = NULL;
-    char *owned_output = NULL;
-    int i;
-    for (i = 2; i < argc; i++) {
-        const char *arg = argv[i];
-        if (strcmp(arg, "--target") == 0) {
-            if (i + 1 >= argc) {
-                fputs("freya build: --target expects a value\n",
-                      stderr);
-                print_usage(stderr);
-                return 2;
-            }
-            target = argv[++i];
-        } else if (strncmp(arg, "--target=", 9) == 0) {
-            target = arg + 9;
-        } else if (strcmp(arg, "-o") == 0) {
-            if (i + 1 >= argc) {
-                fputs("freya build: -o expects a value\n", stderr);
-                print_usage(stderr);
-                return 2;
-            }
-            output_path = argv[++i];
-        } else if (arg[0] == '-' && arg[1] != '\0') {
-            fprintf(stderr, "freya build: unknown option '%s'\n",
-                    arg);
-            print_usage(stderr);
-            return 2;
-        } else if (path != NULL) {
-            fputs("freya build: exactly one input file is "
-                  "expected\n",
-                  stderr);
-            print_usage(stderr);
-            return 2;
-        } else {
-            path = arg;
-        }
-    }
-    if (target == NULL || path == NULL) {
-        fputs("freya build: --target and an input file are "
-              "required\n",
-              stderr);
-        print_usage(stderr);
-        return 2;
-    }
-    if (strcmp(target, "cpp") != 0) {
-        fprintf(stderr,
-                "freya build: unsupported target '%s'; the "
-                "supported target is 'cpp'\n",
-                target);
-        return 2;
-    }
-    if (output_path == NULL) {
-        owned_output = default_cpp_output(path);
-        if (owned_output == NULL) {
-            fputs("freya: out of memory\n", stderr);
-            return 2;
-        }
-        output_path = owned_output;
-    }
-    {
-        FreyaArena *arena = NULL;
-        FreyaProgram program;
-        FreyaDiagList diags;
-        FreyaCppOutput generated;
-        int status = load_program(path, &arena, &program);
-        if (status != 0) {
-            free(owned_output);
-            return status;
-        }
-        freya_diag_init(&diags);
-        if (!freya_generate_cpp_output(arena, &program, path,
-                                       &diags, &generated)) {
-            freya_diag_print(&diags, path, stderr);
-            freya_arena_free(arena);
-            free(owned_output);
-            return 1;
-        }
-        /* A program reaching the support primitives gets the
-           bundled archive beside the generated file, written
-           first so a failed archive write leaves no generated
-           file claiming a sibling that is not there. The
-           output path itself must not be the archive path:
-           the two writes would destroy each other. */
-        if (generated.uses_support_bundle) {
-            char *bundle_path =
-                support_bundle_path(output_path);
-            if (bundle_path == NULL) {
-                fputs("freya: out of memory\n", stderr);
-                free(generated.source);
-                freya_arena_free(arena);
-                free(owned_output);
-                return 2;
-            }
-            if (same_path(bundle_path, output_path)) {
-                fprintf(stderr,
-                        "freya: output '%s' is the support "
-                        "archive path; choose another -o "
-                        "path\n",
-                        output_path);
-                free(bundle_path);
-                free(generated.source);
-                freya_arena_free(arena);
-                free(owned_output);
-                return 2;
-            }
-            if (!freya_cpp_support_bundle_write(bundle_path)) {
-                fprintf(stderr, "freya: cannot write '%s'\n",
-                        bundle_path);
-                free(bundle_path);
-                free(generated.source);
-                freya_arena_free(arena);
-                free(owned_output);
-                return 2;
-            }
-            free(bundle_path);
-        }
-        if (!write_text_file(output_path, generated.source)) {
-            fprintf(stderr, "freya: cannot write '%s'\n",
-                    output_path);
-            free(generated.source);
-            freya_arena_free(arena);
-            free(owned_output);
-            return 2;
-        }
-        free(generated.source);
-        freya_arena_free(arena);
-    }
-    free(owned_output);
-    return 0;
 }
 
 static int test_command(int argc, char **argv) {
@@ -417,7 +224,7 @@ static int test_command(int argc, char **argv) {
             if (i + 1 >= argc) {
                 fputs("freya test: --filter expects a value\n",
                       stderr);
-                print_usage(stderr);
+                freya_cli_print_usage(stderr);
                 free(paths);
                 return 2;
             }
@@ -427,7 +234,7 @@ static int test_command(int argc, char **argv) {
             options.filter = arg + 9;
         } else if (!only_paths && arg[0] == '-' && arg[1] != '\0') {
             fprintf(stderr, "freya test: unknown option '%s'\n", arg);
-            print_usage(stderr);
+            freya_cli_print_usage(stderr);
             free(paths);
             return 2;
         } else {
@@ -453,7 +260,7 @@ int main(int argc, char **argv) {
 #endif
     if (argc == 2 &&
         (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0)) {
-        print_usage(stdout);
+        freya_cli_print_usage(stdout);
         return 0;
     }
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
@@ -468,7 +275,7 @@ int main(int argc, char **argv) {
         return run_command(argv[3]);
     }
     if (argc >= 2 && strcmp(argv[1], "build") == 0) {
-        return build_command(argc, argv);
+        return freya_build_command(argc, argv);
     }
     if (argc >= 2 && strcmp(argv[1], "test") == 0) {
         return test_command(argc, argv);
@@ -500,7 +307,7 @@ int main(int argc, char **argv) {
             at = 4;
         }
         if (runs < 1 || at >= argc) {
-            print_usage(stderr);
+            freya_cli_print_usage(stderr);
             return 2;
         }
         timespec_get(&start, TIME_UTC);
@@ -533,7 +340,7 @@ int main(int argc, char **argv) {
         return run_command(argv[2]);
     }
     if (argc != 3) {
-        print_usage(stderr);
+        freya_cli_print_usage(stderr);
         return 2;
     }
     for (i = 0; i < sizeof COMMANDS / sizeof COMMANDS[0]; i++) {
@@ -542,6 +349,6 @@ int main(int argc, char **argv) {
         }
     }
     fprintf(stderr, "freya: unknown command '%s'\n", argv[1]);
-    print_usage(stderr);
+    freya_cli_print_usage(stderr);
     return 2;
 }

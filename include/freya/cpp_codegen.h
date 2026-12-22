@@ -5,12 +5,20 @@
 
 #include "freya/core.h"
 #include "freya/ast.h"
+#include "freya/build_graph.h"
 
-/* Generates a self-contained C++20 translation unit from a
-   type-checked program. The runtime template headers (runtime/
-   cpp/ in the repository) the program needs are embedded into
-   the output in dependency order, so the generated file
-   compiles with a system C++20 compiler and no Freya library.
+/* Generates C++20 from a type-checked program, in two forms.
+   The project form (freya_generate_cpp_project, the CLI
+   default) writes a multi-file project described by the
+   intermediate build graph (freya/build_graph.h): a runtime
+   library target, one translation unit per Freya module, a
+   helpers unit, and a main unit, rendered for an explicitly
+   selected backend (CMake by default, Bazel on request).
+   The single-file form below is the explicit embedding
+   surface: one self-contained translation unit with the
+   runtime template headers (runtime/cpp/ in the repository)
+   the program needs embedded in dependency order, compiling
+   with a system C++20 compiler and no Freya library.
    A program that reaches the std/crypto hash functions,
    std/tcp sockets, or std/https requests additionally links
    the bundled support archive: the same mbedTLS, nghttp2,
@@ -67,5 +75,48 @@ int freya_cpp_support_bundle_copy(unsigned char *destination,
    existing file. Returns 1 on success, 0 on a write error;
    a partial file may remain after an error. */
 int freya_cpp_support_bundle_write(const char *path);
+
+/* One file of a generated project: a path relative to the
+   project root and its full text. Both are malloc-owned by
+   the project. */
+typedef struct {
+    char *path;
+    char *content;
+} FreyaCppProjectFile;
+
+/* A generated project: every text file to write, the build
+   graph describing it (the same graph the backend file was
+   rendered from), and whether the caller must also write
+   the bundled support archive at the graph's imported
+   location. Release with freya_cpp_project_free. */
+typedef struct {
+    FreyaCppProjectFile *files;
+    size_t file_count;
+    FreyaBuildGraph graph;
+    int uses_support_bundle;
+} FreyaCppProject;
+
+typedef struct {
+    /* Explicit backend selection; never inferred. The
+       native backend has no renderer yet and fails. */
+    FreyaBuildBackend backend;
+    FreyaBuildProfile profile;
+    /* Executable and project name; NULL derives it from the
+       entry file stem. */
+    const char *project_name;
+} FreyaCppProjectOptions;
+
+/* Generates the project form. Returns 1 and fills *out on
+   success; returns 0 and appends diagnostics on failure.
+   Generation consumes the program, exactly like the
+   single-file form. */
+int freya_generate_cpp_project(FreyaArena *arena,
+                               FreyaProgram *program,
+                               const char *entry_path,
+                               FreyaCppProjectOptions options,
+                               FreyaDiagList *diags,
+                               FreyaCppProject *out);
+
+void freya_cpp_project_free(FreyaCppProject *project);
 
 #endif

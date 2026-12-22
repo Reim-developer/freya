@@ -315,6 +315,46 @@ void cpp_emit_calldyn_definitions(Codegen *gen);
 void cpp_emit_json_converters(Codegen *gen);
 void cpp_emit_reflect_registry(Codegen *gen);
 
+/* One generated program as composable pieces (cpp_codegen.c).
+   The single-file form concatenates the pieces into one
+   translation unit; the project form (cpp_project.c) writes
+   them as a runtime library, a program header, one
+   translation unit per module, a helpers unit, and a main
+   unit, and describes them with the intermediate build
+   graph. Piece texts are arena-owned. */
+typedef struct {
+    /* Runtime template headers in dependency order, exactly
+       the templates the program needs. */
+    char *runtime_templates;
+    /* The reactor and blocking-pool definitions; emitted
+       once per program, never into a header. */
+    char *reactor_impl;
+    /* Host registration table and entry point, empty when
+       the program calls no host function. */
+    char *host_slots;
+    /* Inside namespace frt_gen: type definitions, helper
+       declarations, function prototypes, callback bridges. */
+    char *program_decls;
+    /* Inside namespace frt_gen: generated helper
+       definitions and the reflection registry. */
+    char *helper_definitions;
+    char *main_wrapper;
+    /* Inside namespace frt_gen, one entry per defining
+       module: its extern/host wrappers and function bodies.
+       module_sources[i] is the .frey module path. */
+    char **module_texts;
+    char **module_sources;
+    size_t module_count;
+    /* The pieces concatenated as one translation unit. */
+    char *single_source;
+    int uses_support_bundle;
+    int uses_host;
+} CppGenerated;
+
+int cpp_generate_all(FreyaArena *arena, FreyaProgram *program,
+                     const char *entry_path,
+                     FreyaDiagList *diags, CppGenerated *out);
+
 /* Expression families (cpp_ops.c and siblings). */
 char *cpp_gen_operand(Codegen *gen, FreyaIrExpr *expr);
 char *cpp_float_literal(Codegen *gen, double value, int is_f32);

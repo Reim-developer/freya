@@ -9,10 +9,9 @@
 // checks validation so it runs without a network; replace the
 // URL in fetch with a real https:// endpoint to fetch it.
 // Generated C++ for this program links the support archive
-// freya build writes beside the generated file:
-//   freya build --target cpp https.frey
-//   c++ -std=c++20 -O2 https.cpp \
-//       libfreya_cpp_support_bundle.a -pthread -ldl -o https
+// freya build writes into the generated project:
+//   freya build --target cpp https.frey --build
+//   ./https-cpp/build/https
 import "std/https" as https
 
 async function fetch(url: string) -> Future<string>:

@@ -4,7 +4,12 @@
 freya run [--no-jit] <file.frey> [args...]
 freya check <file.frey>
 freya disasm [--ir] <file.frey>
-freya build --target cpp <file.frey> [-o <output.cpp>]
+freya build --target cpp <file.frey> [--backend cmake|bazel]
+                  [--out-dir <dir>] [--profile debug|release]
+                  [--name <name>] [--configure] [--build]
+                  [--generator <name>]
+freya build --target cpp <file.frey> --single-file
+                  [-o <output.cpp>]
 freya test [--no-jit] [--list] [--nocapture] [--filter <text>]
            [path ...]
 freya fmt [--check] <file.frey> [file.frey ...]
@@ -84,27 +89,51 @@ follows `check`.
 
 ```sh
 freya build --target cpp hello.frey
-freya build --target=cpp hello.frey -o hello.cpp
+freya build --target=cpp hello.frey --out-dir build/hello
+freya build --target cpp hello.frey --backend bazel
+freya build --target cpp hello.frey --single-file -o hello.cpp
 ```
 
-Type-checks the whole program and writes generated C++20 source
-for it. The default output path replaces the `.frey` extension
-with `.cpp`; `-o` selects the output path. The generated file
-compiles with a system C++ compiler. A program reaching the
-`std/crypto` hash functions, `std/tcp` sockets, or `std/https`
-requests also gets the bundled support archive written beside
-the generated file (`libfreya_cpp_support_bundle.a`, or
-`freya_cpp_support_bundle.lib` on Windows), and the generated
-header names the one compile command linking that sibling
-archive and platform libraries only; no distribution library
-path is involved. A program reaching none of those primitives
-gets no archive. See
-[C++ code generation](advanced/cpp-codegen.md) for the supported
-subset, the memory model, and the constructs that are diagnosed
-instead of generated. Exit status is 0 on success, 1 on a parse,
-type, or code generation diagnostic (no output file is written),
-and 2 on a command-line or file error, including an unsupported
-`--target` value.
+Type-checks the whole program and writes generated C++20 for
+it. The default form is a multi-file project: an intermediate
+target graph (runtime library, one module library per Freya
+module, executable, and the imported support archive when
+needed) rendered for the explicitly selected backend, CMake
+by default or Bazel with `--backend bazel`. The default
+project directory is `<stem>-cpp` beside the entry file;
+`--out-dir` selects it, `--name` the executable name, and
+`--profile debug|release` the graph profile (release by
+default). Generation never runs a build system implicitly:
+`--configure` additionally runs the CMake configure step,
+`--build` also builds, and `--generator <name>` names the
+CMake generator for those steps. Regenerating rewrites only
+files whose content changed, so editing one module
+recompiles one translation unit. The native backend is a
+later phase; `--backend native` is an error today, never a
+silent fallback.
+
+`--single-file` writes one self-contained C++20 translation
+unit instead, the explicit embedding form; its default
+output path replaces the `.frey` extension with `.cpp`, and
+`-o` selects the output path. Project options are rejected
+with `--single-file`, and `-o` is rejected without it.
+
+A program reaching the `std/crypto` hash functions,
+`std/tcp` sockets, or `std/https` requests also gets the
+bundled support archive written into the project root (or
+beside the single generated file) -
+`libfreya_cpp_support_bundle.a`, or
+`freya_cpp_support_bundle.lib` on Windows - and the graph
+links it as an imported target; no distribution library
+path is involved. A program reaching none of those
+primitives gets no archive. See
+[C++ code generation](advanced/cpp-codegen.md) for the
+project layout, the supported subset, the memory model, and
+the constructs that are diagnosed instead of generated.
+Exit status is 0 on success, 1 on a parse, type, or code
+generation diagnostic (no output is written), and 2 on a
+command-line or file error, including an unsupported
+`--target`, `--backend`, or `--profile` value.
 
 ## freya test
 

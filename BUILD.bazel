@@ -379,6 +379,7 @@ CPP_RUNTIME_TEMPLATES = [
     "runtime/cpp/freya_cpp_iter_json.hpp",
     "runtime/cpp/freya_cpp_std_ffi.hpp",
     "runtime/cpp/freya_cpp_async.hpp",
+    "runtime/cpp/freya_cpp_reactor.hpp",
     "runtime/cpp/freya_cpp_host.hpp",
     "runtime/cpp/freya_cpp_net.hpp",
 ]
@@ -388,6 +389,27 @@ embed_runtime(
     srcs = CPP_RUNTIME_TEMPLATES,
     out = "runtime_embed.h",
     tool = ":embed_runtime",
+)
+
+# The intermediate target graph for generated C++ projects
+# and its backend renderers (CMake, Bazel). Code generation
+# produces the graph; a renderer reads it. The future
+# build.frey executor consumes the same graph.
+cc_library(
+    name = "freya_build_graph",
+    srcs = [
+        "src/build/build_graph.c",
+        "src/build/render_bazel.c",
+        "src/build/render_cmake.c",
+    ],
+    hdrs = [
+        "include/freya/build_graph.h",
+        "src/build/internal.h",
+    ],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
 )
 
 # Typed intermediate representation: the single lowering target
@@ -428,6 +450,7 @@ cc_library(
         "src/codegen/cpp_json.c",
         "src/codegen/cpp_ops.c",
         "src/codegen/cpp_pattern.c",
+        "src/codegen/cpp_project.c",
         "src/codegen/cpp_reach.c",
         "src/codegen/cpp_reflect.c",
         "src/codegen/cpp_std.c",
@@ -456,6 +479,7 @@ cc_library(
     includes = ["include"],
     linkstatic = True,
     deps = [
+        ":freya_build_graph",
         ":freya_bytecode",
         ":freya_ir",
         # Inflating the embedded support archive; the same
@@ -752,6 +776,7 @@ cc_library(
 # only the public header; the internal libraries are not a
 # supported API surface.
 FREYA_LIBRARIES = [
+    ":freya_build_graph",
     ":freya_bytecode",
     ":freya_checker",
     ":freya_compiler",
@@ -777,7 +802,11 @@ DIST_LIBRARIES = [
 
 cc_binary(
     name = "freya",
-    srcs = ["src/cli.c"],
+    srcs = [
+        "src/build_cli.c",
+        "src/cli.c",
+        "src/cli_internal.h",
+    ],
     copts = COPTS,
     data = [":std_files"],
     defines = DEFINES + ["FREYA_VERSION=" + FREYA_VERSION],
@@ -1126,14 +1155,19 @@ py_test(
 # Differential tests for the C++ code generation target: corpus
 # programs and examples run through the VM and as native binaries
 # compiled from the generated C++20, comparing stdout, stderr,
-# and exit status. Requires a system C++ compiler.
-py_test(
-    name = "cpp_differential",
+# and exit status. Requires a system C++ compiler. Cases are
+# sharded round-robin across three targets: pooled execution
+# still leaves the slowest runner (MSVC 2022) past the
+# large-test timeout with the whole compile load in one test,
+# while each shard carries a third of it.
+[py_test(
+    name = "cpp_differential_%d" % shard,
     srcs = ["tests/cpp_differential.py"],
     args = [
         "$(rootpath :freya)",
         "examples",
         "$(rootpath :freya_cpp_support_bundle_dist)",
+        "%d/3" % shard,
     ],
     data = [
         ":example_files",
@@ -1153,4 +1187,4 @@ py_test(
     ],
     main = "tests/cpp_differential.py",
     size = "large",
-)
+) for shard in range(3)]
