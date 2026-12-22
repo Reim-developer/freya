@@ -22,6 +22,13 @@ external network is touched.
 A system C++ compiler is required; when none is found the test
 fails loudly instead of silently losing coverage. CXX is honored
 first, then a compiler derived from CC, then c++/g++/clang++/cl.
+
+Cases are independent (own temporary directory, shared local
+servers only) and run on a bounded thread pool: each case is
+dominated by a system-compiler invocation, so sequential
+execution left every other core idle and pushed the MSVC
+runners past the test timeout. The pool is capped at four
+workers to bound concurrent compiler memory.
 """
 
 import gzip
@@ -34,6 +41,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -42,18 +50,49 @@ EXAMPLES = Path(sys.argv[2]).resolve()
 SUPPORT_BUNDLE = str(Path(sys.argv[3]).resolve())
 failures = []
 checks = 0
+_check_lock = threading.Lock()
+_jobs = []
+JOBS = max(1, min(4, os.cpu_count() or 1))
 
 
 def check(name, condition, detail=""):
     global checks
-    checks += 1
-    if not condition:
-        failures.append(f"{name}: {detail}")
-        print(f"FAIL {name}: {detail}")
+    with _check_lock:
+        checks += 1
+        if not condition:
+            failures.append(f"{name}: {detail}")
+            print(f"FAIL {name}: {detail}", flush=True)
+
+
+def _enqueue(function, *args, **kwargs):
+    _jobs.append((function, args, kwargs))
+
+
+# Case entry points enqueue; the pool runs them after every
+# case (and its server ports) is collected below.
+def differential(*args, **kwargs):
+    _enqueue(_differential, *args, **kwargs)
+
+
+def unsupported(*args, **kwargs):
+    _enqueue(_unsupported, *args, **kwargs)
+
+
+def project_differential(*args, **kwargs):
+    _enqueue(_project_differential, *args, **kwargs)
+
+
+def bazel_render_check():
+    _enqueue(_bazel_render_check)
+
+
+CMAKE_GENERATOR_ARGS = []
 
 
 def find_compiler():
-    """Returns (kind, argv_prefix) for the system C++ compiler."""
+    """Returns (kind, argv_prefix) for the system C++ compiler.
+    On Windows it also fills CMAKE_GENERATOR_ARGS with the
+    generator matching the MSVC installation it found."""
     candidates = []
     if os.environ.get("CXX"):
         candidates.append(os.environ["CXX"])
@@ -83,19 +122,58 @@ def find_compiler():
               "vswhere.exe").exists()),
             Path("vswhere.exe"))
         if vswhere.exists():
-            result = subprocess.run(
-                [str(vswhere), "-latest", "-products", "*",
-                 "-requires",
-                 "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-                 "-property", "installationPath"],
-                capture_output=True, text=True, timeout=60)
-            install = result.stdout.strip()
+            def vswhere_property(name):
+                result = subprocess.run(
+                    [str(vswhere), "-latest", "-products", "*",
+                     "-requires",
+                     "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                     "-property", name],
+                    capture_output=True, text=True, timeout=60)
+                return result.stdout.strip()
+
+            install = vswhere_property("installationPath")
             if install:
-                arch = "arm64" if platform.machine().lower() in (
-                    "arm64", "aarch64") else "x64"
+                arm = platform.machine().lower() in (
+                    "arm64", "aarch64")
+                arch = "arm64" if arm else "x64"
+                # Name the CMake generator for this exact
+                # installation. CMake's default generator picks
+                # the newest Visual Studio on the machine, which
+                # may be an installation without the C++ tools
+                # (the windows-2025 runner carries one), and
+                # configure then fails with no compiler found
+                # even though a usable MSVC is installed.
+                major = vswhere_property(
+                    "installationVersion").split(".")[0]
+                generator = {
+                    "16": "Visual Studio 16 2019",
+                    "17": "Visual Studio 17 2022",
+                    "18": "Visual Studio 18 2026",
+                }.get(major)
+                if generator is not None:
+                    CMAKE_GENERATOR_ARGS[:] = [
+                        "-G", generator, "-A",
+                        "ARM64" if arm else "x64"]
                 vcvars = Path(install) / "VC" / "Auxiliary" / \
                     "Build" / "vcvarsall.bat"
                 if vcvars.exists():
+                    # Run vcvars once and keep its environment:
+                    # wrapping every compile in vcvarsall.bat
+                    # paid its startup cost per case. With
+                    # INCLUDE/LIB/PATH captured, cl runs
+                    # directly.
+                    captured = subprocess.run(
+                        ["cmd", "/c", str(vcvars), arch,
+                         "&&", "set"],
+                        capture_output=True, text=True,
+                        timeout=120)
+                    for line in captured.stdout.splitlines():
+                        key, separator, value = line.partition("=")
+                        if separator and key:
+                            os.environ[key] = value
+                    cl = shutil.which("cl")
+                    if cl:
+                        return "msvc", [cl]
                     return "msvc", ["cmd", "/c", str(vcvars), arch,
                                     "&&", "cl"]
         for candidate in candidates:
@@ -155,7 +233,7 @@ def run_native(binary, args, stdin, env):
                           capture_output=True, timeout=30, env=env)
 
 
-def differential(name, source, args=(), stdin=b"", env_extra=None,
+def _differential(name, source, args=(), stdin=b"", env_extra=None,
                  optimize=False, link_support=False,
                  before_run=None, files=None):
     """source is Freya text, or a Path to an existing program.
@@ -248,7 +326,7 @@ def differential(name, source, args=(), stdin=b"", env_extra=None,
               f"out={native.stdout!r} err={native.stderr!r}")
 
 
-def unsupported(name, source, needle):
+def _unsupported(name, source, needle):
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         program = work / "program.frey"
@@ -1384,18 +1462,17 @@ end
 """, args=(str(TCP_PORT),), link_support=True)
 
 
-def free_port():
-    probe = socket.socket()
-    probe.bind(("127.0.0.1", 0))
-    port = probe.getsockname()[1]
-    probe.close()
-    return port
-
-
-LISTEN_PORT = free_port()
+_listen_reservation = socket.socket()
+_listen_reservation.bind(("127.0.0.1", 0))
+LISTEN_PORT = _listen_reservation.getsockname()[1]
 
 
 def tcp_client_once():
+    global _listen_reservation
+    if _listen_reservation is not None:
+        _listen_reservation.close()
+        _listen_reservation = None
+
     def client():
         for _ in range(200):
             try:
@@ -1710,7 +1787,7 @@ def project_binary(project):
     return project / "build" / "app"
 
 
-def project_differential(name, files, entry, args=(),
+def _project_differential(name, files, entry, args=(),
                          link_support=False, edit=None):
     """files maps relative paths to Freya sources. edit is
     (relative path, new text, module unit file name): after
@@ -1770,7 +1847,8 @@ def project_differential(name, files, entry, args=(),
         configure = subprocess.run(
             [cmake, "-S", str(project), "-B",
              str(project / "build"),
-             "-DCMAKE_BUILD_TYPE=Release"],
+             "-DCMAKE_BUILD_TYPE=Release",
+             *CMAKE_GENERATOR_ARGS],
             capture_output=True, timeout=300, env=env)
         check(name + " configure", configure.returncode == 0,
               (configure.stdout + configure.stderr).decode(
@@ -1779,7 +1857,7 @@ def project_differential(name, files, entry, args=(),
             return
         compiled = subprocess.run(
             [cmake, "--build", str(project / "build"),
-             "--config", "Release", "-j", "4"],
+             "--config", "Release", "-j", "2"],
             capture_output=True, timeout=600, env=env)
         check(name + " build", compiled.returncode == 0,
               (compiled.stdout + compiled.stderr).decode(
@@ -1812,7 +1890,7 @@ def project_differential(name, files, entry, args=(),
               regen.stderr.decode(errors="replace"))
         rebuilt = subprocess.run(
             [cmake, "--build", str(project / "build"),
-             "--config", "Release", "-j", "4"],
+             "--config", "Release", "-j", "2"],
             capture_output=True, timeout=600, env=env)
         log = (rebuilt.stdout + rebuilt.stderr).decode(
             errors="replace")
@@ -1875,7 +1953,7 @@ end
 }, "main.frey", link_support=True)
 
 
-def bazel_render_check():
+def _bazel_render_check():
     """The Bazel backend renders the same graph; building it
     needs a Bazel workspace with network-fetched rules, so
     the differential pins the rendered files and leaves the
@@ -2080,5 +2158,16 @@ end
                   f"rc={native.returncode} "
                   f"err={native.stderr.decode(errors='replace')[:1000]}")
 
+def run_jobs():
+    with ThreadPoolExecutor(max_workers=JOBS) as pool:
+        futures = [pool.submit(function, *args, **kwargs)
+                   for function, args, kwargs in _jobs]
+        for future in as_completed(futures):
+            error = future.exception()
+            if error is not None:
+                check("job-exception", False, repr(error))
+
+
+run_jobs()
 print(f"{checks} checks, {len(failures)} failures")
 sys.exit(1 if failures else 0)
