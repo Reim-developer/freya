@@ -5,7 +5,9 @@
 
 /* Parser internals shared by the translation units that split
    the recursive descent parser by responsibility:
-     parser.c            statements, declarations, entry points
+     parser.c            diagnostics and statements
+     parser_decl.c       top-level declarations
+     parser_program.c    program entry and token slices
      parser_node.c       shared AST node constructors and tables
      parser_expr.c       expressions, patterns, match arms
      parser_type.c       type syntax and type arguments
@@ -193,6 +195,44 @@ void freya_parser_finish_constructor(Parser *parser,
                                      FreyaFunction *function,
                                      const FreyaStructDecl *decl);
 void freya_parser_parse_block(Parser *parser, FreyaVec *body);
+
+/* Top-level declarations (parser_decl.c), called by the
+   program entry point (parser_program.c). */
+void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
+                                      int is_pub,
+                                      int allow_signature_only,
+                                      int is_generator, int is_async,
+                                      int is_unsafe);
+void freya_parser_parse_bodyless_function(Parser *parser,
+                                          FreyaProgram *program,
+                                          int is_pub, int is_host);
+void freya_parser_parse_struct(Parser *parser,
+                               FreyaProgram *program, int is_pub);
+void freya_parser_parse_struct_repr(Parser *parser,
+                                    FreyaProgram *program,
+                                    int is_pub, int is_repr_c);
+void freya_parser_parse_enum(Parser *parser, FreyaProgram *program,
+                             int is_pub);
+void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
+                              int is_pub);
+void freya_parser_parse_impl(Parser *parser, FreyaProgram *program);
+void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
+                              int is_pub);
+void freya_parser_parse_import(Parser *parser,
+                               FreyaProgram *program);
+void freya_parser_parse_use(Parser *parser, FreyaProgram *program,
+                            int is_pub);
+void freya_parser_parse_test_block(Parser *parser,
+                                   FreyaProgram *program, int kind);
+int freya_parser_at_test_block(const Parser *parser, int *kind);
+void freya_parser_parse_alias(Parser *parser, FreyaProgram *program,
+                              int is_pub);
+void freya_parser_parse_const(Parser *parser, FreyaProgram *program,
+                              int is_pub);
+FreyaType *freya_parser_builtin_named_type(Parser *parser,
+                                           const char *name);
+void freya_parser_add_builtin_traits(Parser *parser,
+                                     FreyaProgram *program);
 
 /* Concise mode (parser_concise.c): pure syntax sugar that
    desugars to the ordinary AST, so no backend knows it exists. */
