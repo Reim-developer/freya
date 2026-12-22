@@ -271,6 +271,9 @@ cc_library(
     name = "freya_parser",
     srcs = [
         "src/parser/macro.c",
+        "src/parser/macro_expand.c",
+        "src/parser/macro_hygiene.c",
+        "src/parser/macro_template.c",
         "src/parser/parser.c",
         "src/parser/parser_concise.c",
         "src/parser/parser_expr.c",
@@ -282,6 +285,7 @@ cc_library(
         "include/freya/ast.h",
         "include/freya/parser.h",
         "src/parser/internal.h",
+        "src/parser/macro_internal.h",
     ],
     copts = COPTS,
     defines = DEFINES,
