@@ -1860,6 +1860,12 @@ with tempfile.TemporaryDirectory() as directory:
     check("freya new project builds",
           result.returncode == 0 and fresh.exists(),
           f"rc={result.returncode} err={result.stderr!r}")
+    result = run_long(["doctor"], cwd=work, env=BUILD_ENV)
+    check("freya doctor reports toolchains",
+          "C++ compiler" in result.stdout
+          and "CMake" in result.stdout
+          and "doctor:" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r}")
 
 
 if failures:

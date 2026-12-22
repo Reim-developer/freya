@@ -755,6 +755,7 @@ cc_library(
     name = "freya_tools",
     srcs = [
         "src/tools/debug.c",
+        "src/tools/doctor.c",
         "src/tools/format.c",
         "src/tools/lint_doc_bench.c",
         "src/tools/lsp.c",

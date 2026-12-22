@@ -35,6 +35,12 @@ int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err);
    (freya.toml, build.frey, src/main.frey) in ./<name>. */
 int freya_new_command(int argc, char **argv, FILE *out, FILE *err);
 
+/* freya doctor: probe the C++ build toolchains on this
+   machine (compiler, archiver, CMake, Bazel) and report
+   versions with a verdict per tool. */
+int freya_doctor_command(int argc, char **argv, FILE *out,
+                         FILE *err);
+
 /* freya lsp: language server over stdio. */
 int freya_lsp_command(FILE *in, FILE *out, FILE *err);
 
