@@ -10,7 +10,8 @@
  * the build description for one build system: CMake (the
  * default) and Bazel renderers ship today, selected
  * explicitly by the caller, and the native Freya executor
- * (build.frey) will consume the same graph in a later phase.
+ * (build.frey, std/build_executor) consumes the same
+ * declared graph as an action graph.
  * The graph therefore carries no CMake or Bazel semantics:
  * targets name their sources by module, their dependencies
  * on other graph targets, compile definitions, include
@@ -32,12 +33,12 @@ typedef enum {
     FREYA_BUILD_PROFILE_RELEASE
 } FreyaBuildProfile;
 
-/* The build system a renderer writes for. Selection is
-   always explicit (a CLI flag today, a build.frey field
-   later); nothing is inferred from the environment.
-   FREYA_BUILD_BACKEND_NATIVE names the future Freya
-   executor: rendering it fails until that phase lands, so
-   selecting it is an error, never a silent fallback. */
+/* The build system a graph is built with. Selection is
+   always explicit (a CLI flag or a build.frey field);
+   nothing is inferred from the environment.
+   FREYA_BUILD_BACKEND_NATIVE is the Freya executor: it
+   has no build file to render, so rendering it returns
+   NULL and the executor consumes the graph directly. */
 typedef enum {
     FREYA_BUILD_BACKEND_CMAKE,
     FREYA_BUILD_BACKEND_BAZEL,
@@ -55,7 +56,13 @@ typedef enum {
     FREYA_BUILD_TARGET_RUNTIME_LIBRARY,
     FREYA_BUILD_TARGET_MODULE_LIBRARY,
     FREYA_BUILD_TARGET_EXECUTABLE,
-    FREYA_BUILD_TARGET_IMPORTED_ARCHIVE
+    FREYA_BUILD_TARGET_IMPORTED_ARCHIVE,
+    /* A declared freya_library: one static archive with
+       every generated unit, no main. */
+    FREYA_BUILD_TARGET_STATIC_LIBRARY,
+    /* A declared custom action: explicit argv, declared
+       inputs and outputs, declared environment. */
+    FREYA_BUILD_TARGET_CUSTOM_ACTION
 } FreyaBuildTargetKind;
 
 /* The string-list fields of a target, for
@@ -67,7 +74,15 @@ typedef enum {
     FREYA_BUILD_FIELD_COMPILE_DEFINITION,
     FREYA_BUILD_FIELD_INCLUDE_DIRECTORY,
     FREYA_BUILD_FIELD_LINK_LIBRARY,
-    FREYA_BUILD_FIELD_WINDOWS_LINK_LIBRARY
+    FREYA_BUILD_FIELD_WINDOWS_LINK_LIBRARY,
+    /* Ordering without linking: declared dependencies
+       between Freya targets, whose modules code
+       generation already includes. */
+    FREYA_BUILD_FIELD_ORDER_DEPENDENCY,
+    FREYA_BUILD_FIELD_ARGV,
+    FREYA_BUILD_FIELD_ENV,
+    FREYA_BUILD_FIELD_INPUT,
+    FREYA_BUILD_FIELD_OUTPUT
 } FreyaBuildField;
 
 typedef struct {
@@ -105,6 +120,16 @@ typedef struct {
        consumers where the backend supports sharing one
        precompiled header. NULL for none. */
     char *precompile_header;
+    FreyaBuildStringList order_dependencies;
+    /* Custom actions only. */
+    FreyaBuildStringList argv;
+    FreyaBuildStringList env;
+    FreyaBuildStringList inputs;
+    FreyaBuildStringList outputs;
+    /* Effective profile and whether it was declared on
+       the target rather than inherited from the graph. */
+    FreyaBuildProfile profile;
+    int profile_explicit;
 } FreyaBuildTarget;
 
 typedef struct {
@@ -155,8 +180,9 @@ const FreyaBuildTarget *freya_build_graph_find(
 
 /* Checks the graph invariants every backend relies on:
    unique target names, every dependency naming a target in
-   the graph, exactly one executable, imported archives
-   carrying both locations, and the support-bundle flag
+   the graph, at least one buildable target, imported
+   archives carrying both locations, custom actions
+   carrying argv and outputs, and the support-bundle flag
    agreeing with the imported-archive targets present.
    Returns 1 when valid; on failure returns 0 and, when
    error_out is not NULL, stores a malloc-owned message. */

@@ -1,5 +1,6 @@
 #include "build/internal.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 /* Bazel backend renderer: reads the same intermediate graph
@@ -30,8 +31,8 @@ static void emit_string_list(BuildBuf *buf, const char *field,
 /* copts for one target: C++20 plus the graph profile, in
    each compiler family's spelling. */
 static void emit_copts(BuildBuf *buf,
-                       const FreyaBuildGraph *graph) {
-    int debug = graph->profile == FREYA_BUILD_PROFILE_DEBUG;
+                       const FreyaBuildTarget *target) {
+    int debug = target->profile == FREYA_BUILD_PROFILE_DEBUG;
     build_buf_line(buf, "    copts = select({");
     build_buf_line(buf,
                    "        \"@platforms//os:windows\": "
@@ -89,9 +90,94 @@ static void emit_linkopts(BuildBuf *buf,
     build_buf_line(buf, "    }),");
 }
 
-static void emit_target(BuildBuf *buf,
+
+/* Shell quoting for one genrule argv token: single quotes,
+   with embedded single quotes escaped the POSIX way. The
+   declared argv is explicit; the genrule cmd is its one
+   shell spelling, assembled here and nowhere else. */
+static void emit_shell_quoted(BuildBuf *buf, const char *token) {
+    const char *at;
+    build_buf_puts(buf, "'");
+    for (at = token; *at != '\0'; at++) {
+        if (*at == '\'') {
+            build_buf_puts(buf, "'\\''");
+        } else {
+            char one[2];
+            one[0] = *at;
+            one[1] = '\0';
+            build_buf_puts(buf, one);
+        }
+    }
+    build_buf_puts(buf, "'");
+}
+
+/* A custom action as a genrule: declared inputs are srcs,
+   declared outputs are outs, and the cmd is the declared
+   argv with placeholders in Bazel spelling. A declared
+   environment has no genrule spelling in V1; rendering
+   fails rather than dropping it. */
+static int emit_custom_target(BuildBuf *buf,
+                              const FreyaBuildGraph *graph,
+                              const FreyaBuildTarget *target) {
+    size_t i;
+    if (target->env.count > 0) return 0;
+    build_buf_line(buf, "");
+    build_buf_line(buf, "genrule(");
+    build_buf_line(buf, "    name = \"%s\",", target->name);
+    if (target->inputs.count > 0) {
+        build_buf_printf(buf, "    srcs = [");
+        for (i = 0; i < target->inputs.count; i++) {
+            size_t m;
+            const char *producer = NULL;
+            if (i > 0) build_buf_puts(buf, ", ");
+            for (m = 0; m < graph->target_count; m++) {
+                size_t k;
+                for (k = 0;
+                     k < graph->targets[m].outputs.count;
+                     k++) {
+                    if (strcmp(graph->targets[m]
+                                   .outputs.items[k],
+                               target->inputs.items[i]) == 0) {
+                        producer = graph->targets[m].name;
+                    }
+                }
+            }
+            if (producer != NULL) {
+                build_buf_printf(buf, "\":%s\"", producer);
+            } else {
+                build_buf_quoted(buf, target->inputs.items[i]);
+            }
+        }
+        build_buf_line(buf, "],");
+    }
+    emit_string_list(buf, "outs", &target->outputs, 0);
+    build_buf_printf(buf, "    cmd = ");
+    {
+        BuildBuf cmd;
+        build_buf_init(&cmd);
+        for (i = 0; i < target->argv.count; i++) {
+            char *token = build_substitute_placeholders(
+                target, target->argv.items[i], ".", "$(BINDIR)",
+                "$(location ", ")",
+                "$(location ", ")");
+            if (i > 0) build_buf_puts(&cmd, " ");
+            emit_shell_quoted(&cmd, token == NULL ? "" : token);
+            free(token);
+        }
+        build_buf_quoted(buf, cmd.data == NULL ? "" : cmd.data);
+        build_buf_free(&cmd);
+    }
+    build_buf_line(buf, ",");
+    build_buf_line(buf, ")");
+    return 1;
+}
+
+static int emit_target(BuildBuf *buf,
                         const FreyaBuildGraph *graph,
                         const FreyaBuildTarget *target) {
+    if (target->kind == FREYA_BUILD_TARGET_CUSTOM_ACTION) {
+        return emit_custom_target(buf, graph, target);
+    }
     build_buf_line(buf, "");
     if (target->kind == FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
         build_buf_line(buf, "cc_import(");
@@ -108,7 +194,7 @@ static void emit_target(BuildBuf *buf,
         build_buf_line(buf, "    }),");
         emit_linkopts(buf, target);
         build_buf_line(buf, ")");
-        return;
+        return 1;
     }
     if (target->kind == FREYA_BUILD_TARGET_EXECUTABLE) {
         build_buf_line(buf, "cc_binary(");
@@ -122,10 +208,28 @@ static void emit_target(BuildBuf *buf,
                      &target->include_directories, 0);
     emit_string_list(buf, "defines",
                      &target->compile_definitions, 0);
-    emit_copts(buf, graph);
+    emit_copts(buf, target);
     emit_linkopts(buf, target);
     emit_string_list(buf, "deps", &target->dependencies, 1);
     build_buf_line(buf, ")");
+    if (target->order_dependencies.count > 0) {
+        /* Declared Freya dependencies order the native and
+           CMake builds without linking; Bazel builds the
+           library target when it is requested or built
+           with //..., and code generation already includes
+           its modules in this target. */
+        size_t d;
+        build_buf_printf(
+            buf, "# Declared dependencies (ordering only):");
+        for (d = 0; d < target->order_dependencies.count;
+             d++) {
+            build_buf_printf(
+                buf, " :%s",
+                target->order_dependencies.items[d]);
+        }
+        build_buf_line(buf, "");
+    }
+    return 1;
 }
 
 char *freya_build_render_bazel(const FreyaBuildGraph *graph) {
@@ -147,7 +251,10 @@ char *freya_build_render_bazel(const FreyaBuildGraph *graph) {
                    "\"cc_binary\", \"cc_import\", "
                    "\"cc_library\")");
     for (i = 0; i < graph->target_count; i++) {
-        emit_target(&buf, graph, &graph->targets[i]);
+        if (!emit_target(&buf, graph, &graph->targets[i])) {
+            build_buf_free(&buf);
+            return NULL;
+        }
     }
     return build_buf_take(&buf);
 }

@@ -1,5 +1,6 @@
 #include "build/internal.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 /* CMake backend renderer: reads the intermediate graph and
@@ -100,6 +101,7 @@ static void emit_link_depends(BuildBuf *buf,
                               const FreyaBuildTarget *target) {
     size_t i;
     if (target->kind == FREYA_BUILD_TARGET_MODULE_LIBRARY ||
+        target->kind == FREYA_BUILD_TARGET_CUSTOM_ACTION ||
         target->kind ==
             FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
         return;
@@ -126,11 +128,74 @@ static void emit_link_depends(BuildBuf *buf,
         emit_link_depends_list(buf, target, &other->sources);
         emit_link_depends_list(buf, target, &other->headers);
     }
+
+/* A custom action: add_custom_command with the declared
+   argv (environment through cmake -E env, never a shell),
+   declared inputs as DEPENDS, and a custom target other
+   targets order after. Outputs are declared root-relative
+   and written under the source tree, where the declared
+   graph names them. */
+static void emit_custom_target(BuildBuf *buf,
+                               const FreyaBuildTarget *target) {
+    size_t i;
+    build_buf_line(buf, "");
+    build_buf_printf(buf, "add_custom_command(OUTPUT");
+    for (i = 0; i < target->outputs.count; i++) {
+        build_buf_printf(
+            buf, " \"${CMAKE_CURRENT_SOURCE_DIR}/%s\"",
+            target->outputs.items[i]);
+    }
+    build_buf_line(buf, "");
+    build_buf_printf(buf, "  COMMAND");
+    if (target->env.count > 0) {
+        build_buf_printf(
+            buf, " ${CMAKE_COMMAND} -E env");
+        for (i = 0; i < target->env.count; i++) {
+            build_buf_puts(buf, " ");
+            build_buf_quoted(buf, target->env.items[i]);
+        }
+    }
+    for (i = 0; i < target->argv.count; i++) {
+        char *token = build_substitute_placeholders(
+            target, target->argv.items[i],
+            "${CMAKE_CURRENT_SOURCE_DIR}",
+            "${CMAKE_CURRENT_BINARY_DIR}",
+            "${CMAKE_CURRENT_SOURCE_DIR}/", "",
+            "${CMAKE_CURRENT_SOURCE_DIR}/", "");
+        build_buf_puts(buf, " ");
+        build_buf_quoted(buf, token == NULL ? "" : token);
+        free(token);
+    }
+    build_buf_line(buf, "");
+    if (target->inputs.count > 0) {
+        build_buf_printf(buf, "  DEPENDS");
+        for (i = 0; i < target->inputs.count; i++) {
+            build_buf_printf(
+                buf, " \"${CMAKE_CURRENT_SOURCE_DIR}/%s\"",
+                target->inputs.items[i]);
+        }
+        build_buf_line(buf, "");
+    }
+    build_buf_line(buf, "  COMMENT \"custom action %s\"",
+                   target->name);
+    build_buf_line(buf, "  VERBATIM)");
+    build_buf_printf(buf, "add_custom_target(%s ALL DEPENDS",
+                     target->name);
+    for (i = 0; i < target->outputs.count; i++) {
+        build_buf_printf(
+            buf, " \"${CMAKE_CURRENT_SOURCE_DIR}/%s\"",
+            target->outputs.items[i]);
+    }
+    build_buf_line(buf, ")");
 }
 
 static void emit_target(BuildBuf *buf,
                         const FreyaBuildGraph *graph,
                         const FreyaBuildTarget *target) {
+    if (target->kind == FREYA_BUILD_TARGET_CUSTOM_ACTION) {
+        emit_custom_target(buf, target);
+        return;
+    }
     build_buf_line(buf, "");
     if (target->kind == FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
         build_buf_printf(buf, "add_library(%s STATIC IMPORTED",
@@ -180,6 +245,28 @@ static void emit_target(BuildBuf *buf,
                    "target_compile_features(%s PRIVATE "
                    "cxx_std_20)",
                    target->name);
+    if (target->profile_explicit) {
+        /* A declared per-target profile overrides the
+           graph build type for this target only. */
+        int debug =
+            target->profile == FREYA_BUILD_PROFILE_DEBUG;
+        build_buf_line(buf, "if(MSVC)");
+        build_buf_line(
+            buf, "  target_compile_options(%s PRIVATE %s)",
+            target->name, debug ? "/Od" : "/O2");
+        build_buf_line(buf, "else()");
+        build_buf_line(
+            buf, "  target_compile_options(%s PRIVATE %s)",
+            target->name, debug ? "-O0" : "-O2");
+        build_buf_line(buf, "endif()");
+        if (!debug) {
+            build_buf_line(
+                buf,
+                "target_compile_definitions(%s PRIVATE "
+                "NDEBUG)",
+                target->name);
+        }
+    }
     /* Whole-program optimization off per target, not only
        at directory scope: the Visual Studio generator
        otherwise leaves the property to the MSBuild Release
@@ -261,6 +348,15 @@ static void emit_target(BuildBuf *buf,
         }
     }
     emit_link_depends(buf, graph, target);
+    if (target->order_dependencies.count > 0) {
+        /* Declared Freya dependencies order the build
+           without linking: code generation already
+           includes the dependency modules. */
+        build_buf_printf(buf, "add_dependencies(%s",
+                         target->name);
+        emit_list(buf, &target->order_dependencies);
+        build_buf_line(buf, ")");
+    }
 }
 
 char *freya_build_render_cmake(const FreyaBuildGraph *graph) {

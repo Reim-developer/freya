@@ -145,15 +145,10 @@ int freya_generate_cpp_project(FreyaArena *arena,
     char **module_files;
     size_t i;
     memset(out, 0, sizeof *out);
-    if (options.backend == FREYA_BUILD_BACKEND_NATIVE) {
-        freya_diag_add(
-            arena, diags, freya_span_make(0, 0, 1, 1),
-            "the native build backend is not available yet; "
-            "select the cmake or bazel backend explicitly");
-        return 0;
-    }
-    if (!cpp_generate_all(arena, program, entry_path, diags,
-                          &generated)) {
+    if (!cpp_generate_all(
+            arena, program, entry_path,
+            options.kind == FREYA_CPP_PROJECT_LIBRARY, diags,
+            &generated)) {
         return 0;
     }
     if (options.project_name != NULL) {
@@ -211,7 +206,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
     out->graph.uses_support_bundle =
         generated.uses_support_bundle;
     out->uses_support_bundle = generated.uses_support_bundle;
-    {
+    if (options.kind != FREYA_CPP_PROJECT_LIBRARY) {
         FreyaBuildTarget *runtime =
             freya_build_graph_add_target(
                 &out->graph, "freya_runtime",
@@ -263,7 +258,48 @@ int freya_generate_cpp_project(FreyaArena *arena,
                   FREYA_BUILD_FIELD_WINDOWS_LINK_LIBRARY,
                   "bcrypt");
     }
-    for (i = 0; i < generated.module_count; i++) {
+    if (options.kind == FREYA_CPP_PROJECT_LIBRARY) {
+        /* One static archive carrying every generated
+           unit, so the artifact is complete for a C++
+           consumer; there is no main unit. */
+        FreyaBuildTarget *library =
+            freya_build_graph_add_target(
+                &out->graph, project_name,
+                FREYA_BUILD_TARGET_STATIC_LIBRARY);
+        graph_add(library, FREYA_BUILD_FIELD_SOURCE,
+                  "src/freya_runtime.cpp");
+        for (i = 0; i < generated.module_count; i++) {
+            graph_add(library, FREYA_BUILD_FIELD_SOURCE,
+                      module_files[i]);
+        }
+        graph_add(library, FREYA_BUILD_FIELD_SOURCE,
+                  "src/freya_helpers.cpp");
+        graph_add(library, FREYA_BUILD_FIELD_HEADER,
+                  "src/freya_runtime.hpp");
+        graph_add(library, FREYA_BUILD_FIELD_HEADER,
+                  "src/freya_program.hpp");
+        graph_add(library,
+                  FREYA_BUILD_FIELD_INCLUDE_DIRECTORY, "src");
+        graph_add(library, FREYA_BUILD_FIELD_LINK_LIBRARY,
+                  "threads");
+        graph_add(library, FREYA_BUILD_FIELD_LINK_LIBRARY,
+                  "dl");
+        if (generated.uses_support_bundle) {
+            graph_add(library,
+                      FREYA_BUILD_FIELD_DEPENDENCY,
+                      "freya_cpp_support");
+        }
+        if (!freya_build_target_set(
+                &library->precompile_header,
+                "src/freya_runtime.hpp")) {
+            fputs("freya: out of memory\n", stderr);
+            exit(2);
+        }
+    }
+    for (i = 0;
+         options.kind != FREYA_CPP_PROJECT_LIBRARY &&
+         i < generated.module_count;
+         i++) {
         FreyaBuildTarget *module =
             freya_build_graph_add_target(
                 &out->graph, module_targets[i],
@@ -279,7 +315,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
             exit(2);
         }
     }
-    {
+    if (options.kind != FREYA_CPP_PROJECT_LIBRARY) {
         FreyaBuildTarget *executable =
             freya_build_graph_add_target(
                 &out->graph, project_name,
@@ -303,8 +339,10 @@ int freya_generate_cpp_project(FreyaArena *arena,
     }
 
     /* Files. The backend file is the renderer's output for
-       the graph above; the rest are the generated pieces. */
-    {
+       the graph above; the native backend writes none, the
+       executor consumes the graph. The rest are the
+       generated pieces. */
+    if (options.backend != FREYA_BUILD_BACKEND_NATIVE) {
         char *rendered = freya_build_graph_render(
             &out->graph, options.backend);
         const char *filename =
@@ -437,6 +475,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
                     generated.helper_definitions,
                     "} // namespace frt_gen\n"},
                 6));
+        if (options.kind != FREYA_CPP_PROJECT_LIBRARY) {
         project_add_file(
             out, "src/main.cpp",
             join_strings(
@@ -445,6 +484,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
                     "#include \"freya_program.hpp\"\n\n",
                     generated.main_wrapper},
                 3));
+        }
         free(comment);
     }
     for (i = 0; i < generated.module_count; i++) {

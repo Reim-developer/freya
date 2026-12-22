@@ -34,6 +34,16 @@ void build_buf_quoted(BuildBuf *buf, const char *text);
    NULL when any emission failed. Frees the buffer. */
 char *build_buf_take(BuildBuf *buf);
 
+/* Substitutes custom-action argv placeholders (@root@,
+   @out@, @target@, @inputN@, @outputN@) with one
+   backend's spellings. Input and output replacements are
+   prefix + declared path + suffix. Malloc-owned. */
+char *build_substitute_placeholders(
+    const FreyaBuildTarget *target, const char *token,
+    const char *root, const char *out,
+    const char *input_prefix, const char *input_suffix,
+    const char *output_prefix, const char *output_suffix);
+
 char *freya_build_render_cmake(const FreyaBuildGraph *graph);
 char *freya_build_render_bazel(const FreyaBuildGraph *graph);
 

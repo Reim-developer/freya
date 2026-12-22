@@ -5,6 +5,7 @@
 
 #include "freya/build_graph.h"
 #include "freya/core.h"
+#include "freya/cpp_codegen.h"
 
 /* The declared graph a build.frey file returns, and its
    sandboxed analysis.
@@ -111,6 +112,21 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
 int freya_declared_graph_prepare(FreyaArena *arena,
                                  FreyaDeclaredGraph *graph,
                                  FreyaDiagList *diags);
+
+/* Generates the merged C++ project for a prepared graph:
+   one generated project per Freya target under
+   gen/<target>/, described by one intermediate
+   FreyaBuildGraph (runtime and module targets prefixed
+   per declared target, one shared support archive,
+   declared dependencies as ordering edges, custom
+   actions as custom targets), rendered for the selected
+   backend. The native backend writes no build file; the
+   executor consumes the same graph. Release the result
+   with freya_cpp_project_free. Returns 1 on success. */
+int freya_generate_declared_project(
+    FreyaArena *arena, const FreyaDeclaredGraph *graph,
+    FreyaBuildBackend backend, FreyaDiagList *diags,
+    FreyaCppProject *out);
 
 const FreyaDeclaredTarget *freya_declared_graph_find(
     const FreyaDeclaredGraph *graph, const char *name);

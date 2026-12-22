@@ -351,8 +351,10 @@ typedef struct {
     int uses_host;
 } CppGenerated;
 
+/* library_mode roots reachability at the entry module's
+   pub functions and emits no main wrapper. */
 int cpp_generate_all(FreyaArena *arena, FreyaProgram *program,
-                     const char *entry_path,
+                     const char *entry_path, int library_mode,
                      FreyaDiagList *diags, CppGenerated *out);
 
 /* Expression families (cpp_ops.c and siblings). */

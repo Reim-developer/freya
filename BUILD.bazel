@@ -422,6 +422,7 @@ cc_library(
         "src/build/build_file.c",
         "src/build/build_prepare.c",
         "src/build/build_validate.c",
+        "src/build/declared_project.c",
     ],
     hdrs = [
         "include/freya/build_file.h",

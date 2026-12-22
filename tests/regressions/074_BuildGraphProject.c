@@ -52,6 +52,7 @@ static FreyaCppProject generate_project(const char *source,
     options.backend = backend;
     options.profile = FREYA_BUILD_PROFILE_RELEASE;
     options.project_name = NULL;
+    options.kind = FREYA_CPP_PROJECT_BINARY;
     TEST_ASSERT_TRUE_MESSAGE(
         freya_generate_cpp_project(arena, &program, "test.frey",
                                    options, &diags, &project),

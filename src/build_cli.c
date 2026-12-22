@@ -520,6 +520,7 @@ static int build_project(const BuildOptions *options) {
     project_options.backend = options->backend;
     project_options.profile = options->profile;
     project_options.project_name = options->project_name;
+    project_options.kind = FREYA_CPP_PROJECT_BINARY;
     freya_diag_init(&diags);
     if (!freya_generate_cpp_project(arena, &program, path,
                                     project_options, &diags,
