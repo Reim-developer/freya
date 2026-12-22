@@ -53,6 +53,7 @@ void freya_cli_print_usage(FILE *out) {
           "       freya repl\n"
           "       freya debug <file.frey>\n"
           "       freya new <name>\n"
+          "       freya doctor\n"
           "       freya pkg <init|add|install|vendor>\n"
           "       freya lsp\n"
           "       freya lint <file.frey> [...]\n"
@@ -357,6 +358,10 @@ FREYA_CLI_EXPORT int freya_cli_main(int argc, char **argv) {
     }
     if (argc == 2 && strcmp(argv[1], "lsp") == 0) {
         return freya_lsp_command(stdin, stdout, stderr);
+    }
+    if (argc >= 2 && strcmp(argv[1], "doctor") == 0) {
+        return freya_doctor_command(argc, argv, stdout,
+                                    stderr);
     }
     if (argc >= 2 && strcmp(argv[1], "new") == 0) {
         return freya_new_command(argc, argv, stdout, stderr);

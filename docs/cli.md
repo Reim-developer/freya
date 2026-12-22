@@ -5,6 +5,7 @@ freya run [--no-jit] <file.frey> [args...]
 freya check <file.frey>
 freya disasm [--ir] <file.frey>
 freya new <name>
+freya doctor
 freya build [target] [--file <build.frey>]
                   [--backend cmake|bazel|native]
                   [--out-dir <dir>] [--profile debug|release]
@@ -55,6 +56,21 @@ Creates `./demo/` with the standard project shape:
 target named `demo`, and `src/main.frey`. It refuses a
 name that already exists. `freya pkg init [name]` creates
 the same shape in the current directory.
+
+## freya doctor
+
+```sh
+freya doctor
+```
+
+Probes the C++ build toolchains on this machine before a
+build needs them: the C++ compiler and archiver the native
+backend selects by default (`c++`/`ar`, or `cl`/`lib` on
+Windows), CMake (the generated projects require 3.20 or
+newer), and Bazel (optional, only the Bazel backend needs
+it). Each line names the tool, the version it reported,
+and a verdict; a missing or too-old required tool names
+the fix and the exit status is 1.
 
 ## freya run
 
