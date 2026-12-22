@@ -11,7 +11,7 @@ Installers:
 
 - Linux: `freya_<version>_<arch>.deb` with
   `sudo dpkg -i`, or the `.rpm` with `sudo rpm -i`.
-- macOS: `freya-<version>.pkg`, or the tarball. If Gatekeeper
+- macOS: `freya-macos-<arch>.pkg`, or the tarball. If Gatekeeper
   asks, right-click the binary and choose Open once.
 - Windows: `freya-windows-<arch>.msi`, or the tarball. If
   SmartScreen asks, choose More info, then Run anyway.
