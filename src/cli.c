@@ -15,6 +15,7 @@
 #include "freya/vm.h"
 #include "freya/loader.h"
 #include "freya/tools.h"
+#include "build_daemon_internal.h"
 #include "cli_internal.h"
 #include "testing/runner.h"
 
@@ -40,6 +41,8 @@ void freya_cli_print_usage(FILE *out) {
           "                  [--remote-cache <url>]\n"
           "                  [--remote-cache-auth-env "
           "<name>]\n"
+          "                  [--cache-dir <dir>] "
+          "[--daemon|--no-daemon]\n"
           "       freya build --target cpp <file.frey> "
           "[--backend cmake|bazel|native]\n"
           "                  [--out-dir <dir>] "
@@ -58,6 +61,8 @@ void freya_cli_print_usage(FILE *out) {
           "       freya debug <file.frey>\n"
           "       freya new [name]\n"
           "       freya doctor\n"
+          "       freya daemon <stop|status> "
+          "[--file <build.frey>]\n"
           "       freya pkg <add|install|vendor|update>\n"
           "       freya lsp\n"
           "       freya lint <file.frey> [...]\n"
@@ -331,6 +336,9 @@ FREYA_CLI_EXPORT int freya_cli_main(int argc, char **argv) {
     }
     if (argc >= 2 && strcmp(argv[1], "build") == 0) {
         return freya_build_command(argc, argv);
+    }
+    if (argc >= 2 && strcmp(argv[1], "daemon") == 0) {
+        return freya_daemon_command(argc, argv);
     }
     if (argc >= 2 && strcmp(argv[1], "test") == 0) {
         return test_command(argc, argv);

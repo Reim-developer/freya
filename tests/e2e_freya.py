@@ -2014,8 +2014,9 @@ with tempfile.TemporaryDirectory() as directory:
           and "doctor:" in result.stdout,
           f"rc={result.returncode} out={result.stdout!r}")
     # Comprehensive build.frey configuration: jobs, shared
-    # cache, hermetic declaration build natively; daemon
-    # and JavaScript backend are diagnosed, not silent.
+    # cache, hermetic declaration, and daemon mode build
+    # natively; the JavaScript backend is diagnosed, not
+    # silent.
     config_project = work / "config-project"
     (config_project / "src").mkdir(parents=True)
     (config_project / "src" / "main.frey").write_text(
@@ -2039,20 +2040,320 @@ with tempfile.TemporaryDirectory() as directory:
           result.returncode == 0
           and (config_project / "shared-cache").exists(),
           f"rc={result.returncode} err={result.stderr!r}")
-    (config_project / "build.frey").write_text(
+    # Shared action cache: two checkouts naming the same
+    # root-relative cache directory restore each other's
+    # actions with nothing executed, a corrupted blob or
+    # entry is a miss that reruns and heals, and concurrent
+    # writers publishing the same keys both succeed.
+    import shutil as shutil_module
+    checkouts = []
+    for label in ("checkout-a", "checkout-b"):
+        checkout = work / label
+        (checkout / "src").mkdir(parents=True)
+        (checkout / "src" / "main.frey").write_text(
+            "function main() -> void:\n\tprint(11)\nend\n",
+            encoding="utf-8")
+        (checkout / "build.frey").write_text(
+            'import "std/build" as build\n'
+            "pub function targets(b: build::Builder) -> "
+            "build::Graph:\n"
+            "\tb.set_backend(build::Backend::Native)\n"
+            '\tb.set_cache_dir("../shared-action-cache")\n'
+            '\tlet app: build::Target = b.freya_binary("app", '
+            'entry: "src/main.frey")\n'
+            "\treturn b.graph([app])\nend\n",
+            encoding="utf-8")
+        checkouts.append(checkout)
+    shared_cache = work / "shared-action-cache"
+    result = run_long(["build"], cwd=checkouts[0],
+                      env=BUILD_ENV)
+    check("shared cache first checkout builds",
+          result.returncode == 0
+          and (shared_cache / "blobs").is_dir()
+          and (shared_cache / "entries").is_dir(),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    # The second checkout builds from a foreign working
+    # directory: the root-relative cache still resolves to
+    # the shared directory, and every action restores.
+    result = run_long(
+        ["build", "--file", "checkout-b/build.frey"],
+        cwd=work, env=BUILD_ENV)
+    artifact_b = checkouts[1] / "build" / (
+        "app.exe" if os.name == "nt" else "app")
+    check("shared cache second checkout restores",
+          result.returncode == 0
+          and "0 executed" in result.stdout
+          and "restored" in result.stdout
+          and artifact_b.exists(),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    if artifact_b.exists():
+        ran = run_process([str(artifact_b)], text=True,
+                          encoding="utf-8", errors="replace")
+        check("shared cache restored artifact runs",
+              ran.returncode == 0 and ran.stdout == "11\n",
+              f"rc={ran.returncode} out={ran.stdout!r}")
+    blobs = sorted((shared_cache / "blobs").iterdir())
+    if blobs:
+        blob = blobs[0]
+        data = bytearray(blob.read_bytes())
+        if data:
+            data[0] ^= 0xFF
+        blob.write_bytes(bytes(data) + b"corrupt")
+    shutil_module.rmtree(checkouts[1] / "build",
+                         ignore_errors=True)
+    result = run_long(["build"], cwd=checkouts[1],
+                      env=BUILD_ENV)
+    check("shared cache corrupt blob reruns",
+          result.returncode == 0 and artifact_b.exists(),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    shutil_module.rmtree(checkouts[1] / "build",
+                         ignore_errors=True)
+    result = run_long(["build"], cwd=checkouts[1],
+                      env=BUILD_ENV)
+    check("shared cache healed after corrupt blob",
+          result.returncode == 0
+          and "0 executed" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    entries = sorted((shared_cache / "entries").iterdir())
+    if entries:
+        entries[0].write_text("not a cache entry\n",
+                              encoding="utf-8")
+    shutil_module.rmtree(checkouts[1] / "build",
+                         ignore_errors=True)
+    result = run_long(["build"], cwd=checkouts[1],
+                      env=BUILD_ENV)
+    check("shared cache corrupt entry reruns",
+          result.returncode == 0 and artifact_b.exists(),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    shutil_module.rmtree(shared_cache, ignore_errors=True)
+    processes = [
+        subprocess.Popen(
+            [FREYA, "build", "--out-dir",
+             f"out-concurrent-{index}"],
+            cwd=checkout, env=BUILD_ENV,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace")
+        for index, checkout in enumerate(checkouts)
+    ]
+    concurrent = [process.communicate(timeout=600)
+                  for process in processes]
+    check("shared cache concurrent writers",
+          all(process.returncode == 0
+              for process in processes),
+          f"rc={[p.returncode for p in processes]} "
+          f"out={[c[0] for c in concurrent]!r} "
+          f"err={[c[1] for c in concurrent]!r}")
+    result = run_long(
+        ["build", "--out-dir", "out-after-concurrent"],
+        cwd=checkouts[1], env=BUILD_ENV)
+    check("shared cache restores after concurrent writers",
+          result.returncode == 0
+          and "0 executed" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    # Build daemon: set_daemon(true) routes builds through
+    # a persistent per-project daemon that caches the
+    # prepared graph, sees source and build-file edits,
+    # recovers from stale state, exits on idle and on stop,
+    # and shuts down when the declaration is removed.
+    # --daemon forces it, --no-daemon bypasses it.
+    def daemon_project(name, daemon_declared, value):
+        project = work / name
+        (project / "src").mkdir(parents=True)
+        (project / "src" / "main.frey").write_text(
+            "function main() -> void:\n"
+            f"\tprint({value})\nend\n",
+            encoding="utf-8")
+        (project / "build.frey").write_text(
+            'import "std/build" as build\n'
+            "pub function targets(b: build::Builder) -> "
+            "build::Graph:\n"
+            "\tb.set_backend(build::Backend::Native)\n"
+            f"\tb.set_daemon({daemon_declared})\n"
+            '\tlet app: build::Target = b.freya_binary("app", '
+            'entry: "src/main.frey")\n'
+            "\treturn b.graph([app])\nend\n",
+            encoding="utf-8")
+        return project
+
+    def daemon_status(project):
+        return run_long(["daemon", "status"], cwd=project,
+                        env=BUILD_ENV)
+
+    def artifact_output(project):
+        artifact = project / "build" / (
+            "app.exe" if os.name == "nt" else "app")
+        if not artifact.exists():
+            return None
+        ran = run_process([str(artifact)], text=True,
+                          encoding="utf-8", errors="replace")
+        return ran.stdout if ran.returncode == 0 else None
+
+    daemon_proj = daemon_project("daemon-project", "true", 7)
+    result = run_long(["build"], cwd=daemon_proj,
+                      env=BUILD_ENV)
+    check("daemon first build",
+          result.returncode == 0
+          and artifact_output(daemon_proj) == "7\n",
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = daemon_status(daemon_proj)
+    check("daemon status running",
+          result.returncode == 0
+          and "build daemon running" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = run_long(["build"], cwd=daemon_proj,
+                      env=BUILD_ENV)
+    check("daemon second build is fresh",
+          result.returncode == 0
+          and "0 executed" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    (daemon_proj / "src" / "main.frey").write_text(
+        "function main() -> void:\n\tprint(8)\nend\n",
+        encoding="utf-8")
+    result = run_long(["build"], cwd=daemon_proj,
+                      env=BUILD_ENV)
+    check("daemon sees source edit",
+          result.returncode == 0
+          and artifact_output(daemon_proj) == "8\n",
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    (daemon_proj / "build.frey").write_text(
         'import "std/build" as build\n'
         "pub function targets(b: build::Builder) -> "
         "build::Graph:\n"
+        "\tb.set_backend(build::Backend::Native)\n"
+        "\tb.set_daemon(false)\n"
+        '\tlet app: build::Target = b.freya_binary("app", '
+        'entry: "src/main.frey")\n'
+        "\treturn b.graph([app])\nend\n",
+        encoding="utf-8")
+    result = run_long(["build"], cwd=daemon_proj,
+                      env=BUILD_ENV)
+    check("daemon declaration removed builds locally",
+          result.returncode == 0
+          and artifact_output(daemon_proj) == "8\n",
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = daemon_status(daemon_proj)
+    check("daemon shut down after declaration removed",
+          result.returncode == 1
+          and "no build daemon running" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    # Stale state: garbage state file, no daemon. The next
+    # daemon build replaces it and succeeds.
+    (daemon_proj / "build.frey").write_text(
+        'import "std/build" as build\n'
+        "pub function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        "\tb.set_backend(build::Backend::Native)\n"
         "\tb.set_daemon(true)\n"
         '\tvar app: build::Target = b.freya_binary("app", '
         'entry: "src/main.frey")\n'
         "\treturn b.graph([app])\nend\n",
         encoding="utf-8")
-    result = run_long(["build"], cwd=config_project,
+    state_dir = daemon_proj / ".freya-daemon"
+    state_dir.mkdir(exist_ok=True)
+    (state_dir / "state").write_text(
+        "port=1\npid=999999\ntoken=deadbeef\n"
+        "version=0.0.0\nexecutable=/nonexistent/freya\n",
+        encoding="utf-8")
+    result = run_long(["build"], cwd=daemon_proj,
                       env=BUILD_ENV)
-    check("build.frey daemon diagnosed",
+    check("daemon stale state recovered",
+          result.returncode == 0
+          and artifact_output(daemon_proj) == "8\n",
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = run_long(["daemon", "stop"], cwd=daemon_proj,
+                      env=BUILD_ENV)
+    check("daemon stop",
+          result.returncode == 0
+          and "build daemon stopped" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = daemon_status(daemon_proj)
+    check("daemon status after stop",
           result.returncode == 1
-          and "daemon mode" in result.stderr,
+          and "no build daemon running" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r}")
+    # Idle shutdown: a daemon started with a two-second
+    # idle timeout exits on its own.
+    result = run_long(
+        ["build", "--daemon-idle-seconds", "2"],
+        cwd=daemon_proj, env=BUILD_ENV)
+    check("daemon idle build",
+          result.returncode == 0,
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = daemon_status(daemon_proj)
+    check("daemon running before idle timeout",
+          result.returncode == 0,
+          f"rc={result.returncode} out={result.stdout!r}")
+    time.sleep(4)
+    result = daemon_status(daemon_proj)
+    check("daemon exited after idle timeout",
+          result.returncode == 1
+          and "no build daemon running" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r}")
+    # --no-daemon bypasses a declared daemon and starts
+    # nothing; --daemon forces one for a project that does
+    # not declare it, and the next plain build shuts it
+    # down again.
+    result = run_long(["build", "--no-daemon"],
+                      cwd=daemon_proj, env=BUILD_ENV)
+    status = daemon_status(daemon_proj)
+    check("daemon no-daemon bypass",
+          result.returncode == 0 and status.returncode == 1,
+          f"rc={result.returncode} "
+          f"status={status.returncode} "
+          f"err={result.stderr!r}")
+    forced = daemon_project("daemon-forced", "false", 9)
+    result = run_long(["build", "--daemon"], cwd=forced,
+                      env=BUILD_ENV)
+    status = daemon_status(forced)
+    check("daemon forced by flag",
+          result.returncode == 0
+          and artifact_output(forced) == "9\n"
+          and status.returncode == 0,
+          f"rc={result.returncode} "
+          f"status={status.returncode} "
+          f"err={result.stderr!r}")
+    result = run_long(["build"], cwd=forced, env=BUILD_ENV)
+    status = daemon_status(forced)
+    check("daemon forced daemon shuts down on plain build",
+          result.returncode == 0 and status.returncode == 1,
+          f"rc={result.returncode} "
+          f"status={status.returncode} "
+          f"err={result.stderr!r}")
+    # The shipped example builds through its daemon and
+    # shared cache, twice, and stops cleanly.
+    example = work / "example-build-system"
+    shutil_module.copytree(EXAMPLES / "build-system",
+                           example)
+    result = run_long(["build"], cwd=example, env=BUILD_ENV)
+    check("example build-system daemon build",
+          result.returncode == 0
+          and artifact_output(example) == "42\n",
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = run_long(["build"], cwd=example, env=BUILD_ENV)
+    check("example build-system daemon rebuild",
+          result.returncode == 0
+          and "0 executed" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = run_long(["daemon", "stop"], cwd=example,
+                      env=BUILD_ENV)
+    check("example build-system daemon stop",
+          result.returncode == 0,
           f"rc={result.returncode} err={result.stderr!r}")
     (config_project / "build.frey").write_text(
         'import "std/build" as build\n'
