@@ -14,203 +14,12 @@
    types from the body. Anything ambiguous is a diagnostic
    asking for an annotation, never a guess. */
 
-static FreyaType *type_kind(Parser *parser, FreyaTypeKind kind,
-                            FreyaSpan span) {
-    return freya_parser_new_type(parser, kind, span);
-}
-
-static FreyaType *array_of(Parser *parser, FreyaType *elem,
-                           FreyaSpan span) {
-    FreyaType *type = type_kind(parser, FREYA_TYPE_ARRAY, span);
-    type->elem = elem;
-    return type;
-}
-
-static FreyaType *iterator_of(Parser *parser, FreyaType *elem,
-                              FreyaSpan span) {
-    FreyaType *type = type_kind(parser, FREYA_TYPE_ITERATOR, span);
-    type->elem = elem;
-    return type;
-}
-
-static FreyaType *named_type(Parser *parser, const char *name,
-                             FreyaSpan span) {
-    FreyaType *type = type_kind(parser, FREYA_TYPE_STRUCT, span);
-    type->struct_name = name;
-    return type;
-}
-
-static FreyaType *generic_type(Parser *parser, FreyaTypeKind kind,
-                               const char *name, FreyaType *a,
-                               FreyaType *b, FreyaSpan span) {
-    FreyaType *type = type_kind(parser, kind, span);
-    type->struct_name = name;
-    if (a != NULL) {
-        FREYA_VEC_PUSH(parser->arena, &type->type_args, FreyaType *, a);
-    }
-    if (b != NULL) {
-        FREYA_VEC_PUSH(parser->arena, &type->type_args, FreyaType *, b);
-    }
-    return type;
-}
-
-static FreyaType *fn_type(Parser *parser, FreyaType *param,
-                          FreyaType *result, FreyaSpan span) {
-    FreyaType *type = type_kind(parser, FREYA_TYPE_FUNCTION, span);
-    if (param != NULL) {
-        FREYA_VEC_PUSH(parser->arena, &type->params, FreyaType *, param);
-    }
-    type->return_type = result;
-    return type;
-}
-
-static FreyaExpr *name_expr(Parser *parser, const char *name,
-                            FreyaSpan span) {
-    FreyaExpr *expr =
-        freya_parser_new_expr(parser, FREYA_EXPR_NAME, span);
-    expr->text = name;
-    return expr;
-}
-
-static FreyaExpr *int_expr(Parser *parser, int64_t value,
-                           FreyaSpan span) {
-    FreyaExpr *expr =
-        freya_parser_new_expr(parser, FREYA_EXPR_INT, span);
-    expr->int_value = value;
-    expr->literal_kind = FREYA_TYPE_INT;
-    return expr;
-}
-
-static FreyaExpr *binary_expr(Parser *parser, FreyaOp op,
-                              FreyaExpr *left, FreyaExpr *right,
-                              FreyaSpan span) {
-    FreyaExpr *expr =
-        freya_parser_new_expr(parser, FREYA_EXPR_BINARY, span);
-    expr->op = op;
-    expr->left = left;
-    expr->right = right;
-    return expr;
-}
-
-static FreyaExpr *call_expr(Parser *parser, FreyaExpr *callee,
-                            FreyaVec *args, FreyaSpan span) {
-    FreyaExpr *expr =
-        freya_parser_new_expr(parser, FREYA_EXPR_CALL, span);
-    size_t i;
-    expr->left = callee;
-    expr->concise_application = 1;
-    for (i = 0; i < args->count; i++) {
-        FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *,
-                       *(FreyaExpr **)freya_vec_get(args, i));
-        FREYA_VEC_PUSH(parser->arena, &expr->arg_names, const char *,
-                       NULL);
-    }
-    return expr;
-}
-
-static FreyaExpr *method_expr(Parser *parser, FreyaExpr *receiver,
-                              const char *name, FreyaExpr *arg,
-                              FreyaSpan span) {
-    FreyaExpr *expr =
-        freya_parser_new_expr(parser, FREYA_EXPR_METHOD_CALL, span);
-    expr->left = receiver;
-    expr->text = name;
-    if (arg != NULL) {
-        FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *, arg);
-        FREYA_VEC_PUSH(parser->arena, &expr->arg_names, const char *,
-                       NULL);
-    }
-    return expr;
-}
-
-/* One-parameter lambda with an inferred return type. A NULL
-   param_type is filled from the expected type by the checker. */
-static FreyaExpr *lambda_expr(Parser *parser, const char *param_name,
-                              FreyaType *param_type, FreyaExpr *body,
-                              FreyaSpan span) {
-    FreyaExpr *expr =
-        freya_parser_new_expr(parser, FREYA_EXPR_LAMBDA, span);
-    FreyaFunction *function =
-        (FreyaFunction *)freya_arena_alloc(parser->arena,
-                                          sizeof *function);
-    FreyaParam param;
-    FreyaStmt *stmt;
-    memset(function, 0, sizeof *function);
-    function->name = "<lambda>";
-    function->span = span;
-    function->is_lambda = 1;
-    function->has_body = 1;
-    function->return_inferred = 1;
-    function->return_type =
-        type_kind(parser, FREYA_TYPE_ERROR, span);
-    freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
-    freya_vec_init(&function->params, sizeof(FreyaParam));
-    freya_vec_init(&function->captures, sizeof(FreyaCapture));
-    freya_vec_init(&function->body, sizeof(FreyaStmt *));
-    memset(&param, 0, sizeof param);
-    param.name = param_name;
-    param.span = span;
-    param.type = param_type;
-    param.is_inferred = param_type == NULL;
-    FREYA_VEC_PUSH(parser->arena, &function->params, FreyaParam,
-                   param);
-    stmt = freya_parser_new_stmt(parser, FREYA_STMT_RETURN, span);
-    stmt->expr = body;
-    FREYA_VEC_PUSH(parser->arena, &function->body, FreyaStmt *, stmt);
-    expr->lambda = function;
-    return expr;
-}
-
-/* Two-parameter lambda for operator sections: (+). */
-static FreyaExpr *lambda2_expr(Parser *parser, FreyaExpr *body,
-                               FreyaSpan span) {
-    FreyaExpr *expr =
-        freya_parser_new_expr(parser, FREYA_EXPR_LAMBDA, span);
-    FreyaFunction *function = (FreyaFunction *)freya_arena_alloc(
-        parser->arena, sizeof *function);
-    FreyaStmt *stmt;
-    const char *names[2] = {"$x", "$y"};
-    size_t i;
-    memset(function, 0, sizeof *function);
-    function->name = "<lambda>";
-    function->span = span;
-    function->is_lambda = 1;
-    function->has_body = 1;
-    function->return_inferred = 1;
-    function->return_type = type_kind(parser, FREYA_TYPE_ERROR, span);
-    freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
-    freya_vec_init(&function->params, sizeof(FreyaParam));
-    freya_vec_init(&function->captures, sizeof(FreyaCapture));
-    freya_vec_init(&function->body, sizeof(FreyaStmt *));
-    for (i = 0; i < 2; i++) {
-        FreyaParam param;
-        memset(&param, 0, sizeof param);
-        param.name = names[i];
-        param.span = span;
-        param.is_inferred = 1;
-        FREYA_VEC_PUSH(parser->arena, &function->params,
-                       FreyaParam, param);
-    }
-    stmt = freya_parser_new_stmt(parser, FREYA_STMT_RETURN, span);
-    stmt->expr = body;
-    FREYA_VEC_PUSH(parser->arena, &function->body, FreyaStmt *,
-                   stmt);
-    expr->lambda = function;
-    return expr;
-}
-
 static int is_prelude_name(const char *name) {
     static const char *const NAMES[] = {
         "map", "filter", "fold", "sum", "collect",
         "count", "even", "odd",
     };
-    size_t i;
-    for (i = 0; i < sizeof NAMES / sizeof NAMES[0]; i++) {
-        if (strcmp(name, NAMES[i]) == 0) {
-            return 1;
-        }
-    }
-    return 0;
+    return FREYA_PARSER_TEXT_IN(name, NAMES);
 }
 
 /* Element type a closure argument pins down, or int by
@@ -226,7 +35,7 @@ static FreyaType *closure_elem(Parser *parser, FreyaExpr *closure,
             return param->type;
         }
     }
-    return type_kind(parser, FREYA_TYPE_INT, span);
+    return freya_parser_new_type(parser, FREYA_TYPE_INT, span);
 }
 
 static FreyaExpr *apply_one(Parser *parser, FreyaExpr *callee,
@@ -258,14 +67,14 @@ FreyaExpr *freya_parser_concise_apply(Parser *parser,
         closure = *(FreyaExpr **)freya_vec_get(args, 0);
         if (args->count == 1) {
             FreyaType *elem = closure_elem(parser, closure, span);
-            result = lambda_expr(
-                parser, "$xs", array_of(parser, elem, span),
-                method_expr(parser, name_expr(parser, "$xs", span),
+            result = freya_parser_make_inferred_lambda(
+                parser, "$xs", freya_parser_make_array_type(parser, elem, span),
+                freya_parser_make_method_expr(parser, freya_parser_make_name_expr(parser, "$xs", span),
                             method, closure, span),
                 span);
             return result;
         }
-        result = method_expr(parser,
+        result = freya_parser_make_method_expr(parser,
                              *(FreyaExpr **)freya_vec_get(args, 1),
                              method, closure, span);
         for (i = 2; i < args->count; i++) {
@@ -289,23 +98,24 @@ FreyaExpr *freya_parser_concise_apply(Parser *parser,
             FreyaExpr *init = args->count == 2
                                   ? *(FreyaExpr **)freya_vec_get(
                                         args, 1)
-                                  : int_expr(parser, 0, span);
-            FreyaExpr *call = method_expr(
-                parser, name_expr(parser, "$xs", span), "fold", init,
+                                  : freya_parser_make_int_expr(parser, 0, span,
+                                               FREYA_TYPE_INT);
+            FreyaExpr *call = freya_parser_make_method_expr(
+                parser, freya_parser_make_name_expr(parser, "$xs", span), "fold", init,
                 span);
             FREYA_VEC_PUSH(parser->arena, &call->args, FreyaExpr *,
                            closure);
             FREYA_VEC_PUSH(parser->arena, &call->arg_names,
                            const char *, NULL);
-            result = lambda_expr(
+            result = freya_parser_make_inferred_lambda(
                 parser, "$xs",
-                array_of(parser, type_kind(parser, FREYA_TYPE_INT,
+                freya_parser_make_array_type(parser, freya_parser_new_type(parser, FREYA_TYPE_INT,
                                            span),
                          span),
                 call, span);
             return result;
         }
-        result = method_expr(parser,
+        result = freya_parser_make_method_expr(parser,
                              *(FreyaExpr **)freya_vec_get(args, 2),
                              "fold",
                              *(FreyaExpr **)freya_vec_get(args, 1),
@@ -410,7 +220,7 @@ FreyaExpr *freya_parser_concise_apply(Parser *parser,
                 inner_stmt->expr->left->text != NULL &&
                 strcmp(inner_stmt->expr->left->text, "$xs") == 0 &&
                 inner_stmt->expr->args.count == 1) {
-                FreyaExpr *result = method_expr(
+                FreyaExpr *result = freya_parser_make_method_expr(
                     parser,
                     *(FreyaExpr **)freya_vec_get(args, 0),
                     inner_stmt->expr->text,
@@ -440,7 +250,7 @@ FreyaExpr *freya_parser_concise_apply(Parser *parser,
         }
         return expr;
     }
-    return call_expr(parser, callee, args, span);
+    return freya_parser_make_call_expr(parser, callee, args, span);
 }
 
 static int function_like(const FreyaExpr *expr) {
@@ -485,8 +295,8 @@ FreyaExpr *freya_parser_concise_compose(Parser *parser,
     }
     body = apply_one(parser, right,
                      apply_one(parser, left,
-                               name_expr(parser, "$x", span)));
-    return lambda_expr(parser, "$x", param_type, body, span);
+                               freya_parser_make_name_expr(parser, "$x", span)));
+    return freya_parser_make_inferred_lambda(parser, "$x", param_type, body, span);
 }
 
 /* Prelude names used as values. The numeric default is int;
@@ -494,52 +304,54 @@ FreyaExpr *freya_parser_concise_compose(Parser *parser,
 FreyaExpr *freya_parser_concise_prelude(Parser *parser,
                                        const FreyaToken *name) {
     FreyaSpan span = name->span;
-    FreyaType *int_type = type_kind(parser, FREYA_TYPE_INT, span);
+    FreyaType *int_type = freya_parser_new_type(parser, FREYA_TYPE_INT, span);
     if (strcmp(name->text, "even") == 0 ||
         strcmp(name->text, "odd") == 0) {
-        FreyaExpr *body = binary_expr(
+        FreyaExpr *body = freya_parser_make_binary_expr(
             parser,
             strcmp(name->text, "even") == 0 ? FREYA_OP_EQ
                                             : FREYA_OP_NE,
-            binary_expr(parser, FREYA_OP_MOD,
-                        name_expr(parser, "$x", span),
-                        int_expr(parser, 2, span), span),
-            int_expr(parser, 0, span), span);
-        return lambda_expr(parser, "$x", int_type, body, span);
+            freya_parser_make_binary_expr(parser, FREYA_OP_MOD,
+                        freya_parser_make_name_expr(parser, "$x", span),
+                        freya_parser_make_int_expr(parser, 2, span,
+                                               FREYA_TYPE_INT), span),
+            freya_parser_make_int_expr(parser, 0, span,
+                                               FREYA_TYPE_INT), span);
+        return freya_parser_make_inferred_lambda(parser, "$x", int_type, body, span);
     }
     if (strcmp(name->text, "sum") == 0 ||
         strcmp(name->text, "count") == 0) {
-        return lambda_expr(
-            parser, "$xs", array_of(parser, int_type, span),
-            method_expr(parser, name_expr(parser, "$xs", span),
+        return freya_parser_make_inferred_lambda(
+            parser, "$xs", freya_parser_make_array_type(parser, int_type, span),
+            freya_parser_make_method_expr(parser, freya_parser_make_name_expr(parser, "$xs", span),
                         name->text, NULL, span),
             span);
     }
     if (strcmp(name->text, "collect") == 0) {
-        return lambda_expr(
-            parser, "$xs", iterator_of(parser, int_type, span),
-            method_expr(parser, name_expr(parser, "$xs", span),
+        return freya_parser_make_inferred_lambda(
+            parser, "$xs", freya_parser_make_iterator_type(parser, int_type, span),
+            freya_parser_make_method_expr(parser, freya_parser_make_name_expr(parser, "$xs", span),
                         "collect", NULL, span),
             span);
     }
     if (strcmp(name->text, "map") == 0 ||
         strcmp(name->text, "filter") == 0) {
-        FreyaType *closure_type = fn_type(
+        FreyaType *closure_type = freya_parser_make_fn_type(
             parser, int_type,
             strcmp(name->text, "map") == 0
                 ? int_type
-                : type_kind(parser, FREYA_TYPE_BOOL, span),
+                : freya_parser_new_type(parser, FREYA_TYPE_BOOL, span),
             span);
-        FreyaExpr *inner = lambda_expr(
-            parser, "$xs", array_of(parser, int_type, span),
-            method_expr(parser, name_expr(parser, "$xs", span),
-                        name->text, name_expr(parser, "$f", span),
+        FreyaExpr *inner = freya_parser_make_inferred_lambda(
+            parser, "$xs", freya_parser_make_array_type(parser, int_type, span),
+            freya_parser_make_method_expr(parser, freya_parser_make_name_expr(parser, "$xs", span),
+                        name->text, freya_parser_make_name_expr(parser, "$f", span),
                         span),
             span);
-        return lambda_expr(parser, "$f", closure_type, inner, span);
+        return freya_parser_make_inferred_lambda(parser, "$f", closure_type, inner, span);
     }
     if (strcmp(name->text, "fold") == 0) {
-        FreyaType *closure_type = type_kind(
+        FreyaType *closure_type = freya_parser_new_type(
             parser, FREYA_TYPE_FUNCTION, span);
         FreyaExpr *call;
         FreyaExpr *inner;
@@ -548,18 +360,18 @@ FreyaExpr *freya_parser_concise_prelude(Parser *parser,
         FREYA_VEC_PUSH(parser->arena, &closure_type->params,
                        FreyaType *, int_type);
         closure_type->return_type = int_type;
-        call = method_expr(parser, name_expr(parser, "$xs", span),
-                           "fold", name_expr(parser, "$init", span),
+        call = freya_parser_make_method_expr(parser, freya_parser_make_name_expr(parser, "$xs", span),
+                           "fold", freya_parser_make_name_expr(parser, "$init", span),
                            span);
         FREYA_VEC_PUSH(parser->arena, &call->args, FreyaExpr *,
-                       name_expr(parser, "$f", span));
+                       freya_parser_make_name_expr(parser, "$f", span));
         FREYA_VEC_PUSH(parser->arena, &call->arg_names, const char *,
                        NULL);
-        inner = lambda_expr(parser, "$xs",
-                            array_of(parser, int_type, span), call,
+        inner = freya_parser_make_inferred_lambda(parser, "$xs",
+                            freya_parser_make_array_type(parser, int_type, span), call,
                             span);
-        inner = lambda_expr(parser, "$init", int_type, inner, span);
-        return lambda_expr(parser, "$f", closure_type, inner, span);
+        inner = freya_parser_make_inferred_lambda(parser, "$init", int_type, inner, span);
+        return freya_parser_make_inferred_lambda(parser, "$f", closure_type, inner, span);
     }
     return NULL;
 }
@@ -601,49 +413,30 @@ FreyaExpr *freya_parser_concise_lambda(Parser *parser,
     for (i = params.count; i-- > 0;) {
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&params, i);
-        result = lambda_expr(parser, param->name, param->type,
+        result = freya_parser_make_inferred_lambda(parser, param->name, param->type,
                              result, span);
     }
     return result;
 }
 
-static int section_op(FreyaTokenKind kind, FreyaOp *op_out) {
-    switch (kind) {
-    case FREYA_TOK_PLUS: *op_out = FREYA_OP_ADD; return 1;
-    case FREYA_TOK_MINUS: *op_out = FREYA_OP_SUB; return 1;
-    case FREYA_TOK_STAR: *op_out = FREYA_OP_MUL; return 1;
-    case FREYA_TOK_SLASH: *op_out = FREYA_OP_DIV; return 1;
-    case FREYA_TOK_PERCENT: *op_out = FREYA_OP_MOD; return 1;
-    case FREYA_TOK_CARET: *op_out = FREYA_OP_POW; return 1;
-    case FREYA_TOK_STARSTAR: *op_out = FREYA_OP_POW; return 1;
-    case FREYA_TOK_EQ: *op_out = FREYA_OP_EQ; return 1;
-    case FREYA_TOK_NE: *op_out = FREYA_OP_NE; return 1;
-    case FREYA_TOK_LT: *op_out = FREYA_OP_LT; return 1;
-    case FREYA_TOK_LE: *op_out = FREYA_OP_LE; return 1;
-    case FREYA_TOK_GT: *op_out = FREYA_OP_GT; return 1;
-    case FREYA_TOK_GE: *op_out = FREYA_OP_GE; return 1;
-    default: return 0;
-    }
-}
-
 static FreyaType *literal_type(Parser *parser, const FreyaExpr *expr) {
     switch (expr->kind) {
     case FREYA_EXPR_INT:
-        return type_kind(parser,
+        return freya_parser_new_type(parser,
                          expr->literal_kind == FREYA_TYPE_VOID
                              ? FREYA_TYPE_INT
                              : expr->literal_kind,
                          expr->span);
     case FREYA_EXPR_FLOAT:
-        return type_kind(parser,
+        return freya_parser_new_type(parser,
                          expr->literal_kind == FREYA_TYPE_VOID
                              ? FREYA_TYPE_FLOAT
                              : expr->literal_kind,
                          expr->span);
     case FREYA_EXPR_BOOL:
-        return type_kind(parser, FREYA_TYPE_BOOL, expr->span);
+        return freya_parser_new_type(parser, FREYA_TYPE_BOOL, expr->span);
     case FREYA_EXPR_STRING:
-        return type_kind(parser, FREYA_TYPE_STRING, expr->span);
+        return freya_parser_new_type(parser, FREYA_TYPE_STRING, expr->span);
     default:
         return NULL;
     }
@@ -665,15 +458,15 @@ FreyaExpr *freya_parser_concise_section(Parser *parser) {
     FreyaExpr *body;
     advance(parser); /* ( */
     skip_newlines(parser);
-    if (section_op(peek(parser)->kind, &op)) {
+    if (freya_parser_section_op(peek(parser)->kind, &op)) {
         advance(parser);
         skip_newlines(parser);
         if (match(parser, FREYA_TOK_RPAREN)) {
             /* Operator section: (+) is fn(x, y) => x + y. */
-            body = binary_expr(parser, op,
-                               name_expr(parser, "$x", span),
-                               name_expr(parser, "$y", span), span);
-            return lambda2_expr(parser, body, span);
+            body = freya_parser_make_binary_expr(parser, op,
+                               freya_parser_make_name_expr(parser, "$x", span),
+                               freya_parser_make_name_expr(parser, "$y", span), span);
+            return freya_parser_make_operator_lambda(parser, body, span);
         }
         parser->depth++;
         operand = freya_parser_parse_expr(parser);
@@ -686,10 +479,10 @@ FreyaExpr *freya_parser_concise_section(Parser *parser) {
                operand->kind == FREYA_EXPR_FLOAT))) {
             /* (-3) is a negative literal, not a section;
                (-x) is the subtract section. */
-            body = binary_expr(parser, op,
-                               name_expr(parser, "$x", span),
+            body = freya_parser_make_binary_expr(parser, op,
+                               freya_parser_make_name_expr(parser, "$x", span),
                                operand, span);
-            return lambda_expr(parser, "$x",
+            return freya_parser_make_inferred_lambda(parser, "$x",
                                literal_type(parser, operand), body,
                                span);
         }
@@ -698,15 +491,15 @@ FreyaExpr *freya_parser_concise_section(Parser *parser) {
         operand = freya_parser_parse_postfix(parser);
         parser->depth--;
         skip_newlines(parser);
-        if (section_op(peek(parser)->kind, &op)) {
+        if (freya_parser_section_op(peek(parser)->kind, &op)) {
             advance(parser);
             skip_newlines(parser);
             if (match(parser, FREYA_TOK_RPAREN) &&
                 parser->error_count == saved_errors) {
-                body = binary_expr(parser, op, operand,
-                                   name_expr(parser, "$x", span),
+                body = freya_parser_make_binary_expr(parser, op, operand,
+                                   freya_parser_make_name_expr(parser, "$x", span),
                                    span);
-                return lambda_expr(parser, "$x",
+                return freya_parser_make_inferred_lambda(parser, "$x",
                                    literal_type(parser, operand),
                                    body, span);
             }
@@ -727,30 +520,22 @@ FreyaExpr *freya_parser_concise_section(Parser *parser) {
    to an immediately invoked zero-parameter lambda. A return
    inside yields the block value. */
 FreyaExpr *freya_parser_concise_do(Parser *parser, FreyaSpan span) {
-    FreyaExpr *lambda =
-        freya_parser_new_expr(parser, FREYA_EXPR_LAMBDA, span);
-    FreyaFunction *function = (FreyaFunction *)freya_arena_alloc(
-        parser->arena, sizeof *function);
+    FreyaFunction *function =
+        freya_parser_new_function(parser, "<lambda>", span);
+    FreyaExpr *lambda;
     FreyaVec args;
-    memset(function, 0, sizeof *function);
-    function->name = "<lambda>";
-    function->span = span;
     function->is_lambda = 1;
-    function->has_body = 1;
     function->return_inferred = 1;
-    function->return_type = type_kind(parser, FREYA_TYPE_ERROR, span);
-    freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
-    freya_vec_init(&function->params, sizeof(FreyaParam));
-    freya_vec_init(&function->captures, sizeof(FreyaCapture));
-    freya_vec_init(&function->body, sizeof(FreyaStmt *));
+    function->return_type =
+        freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
     skip_newlines(parser);
     freya_parser_parse_block(parser, &function->body);
     freya_parser_expect(parser, FREYA_TOK_END,
                         "'end' after do block");
-    lambda->lambda = function;
+    lambda = freya_parser_make_lambda_expr(parser, function, span);
     freya_vec_init(&args, sizeof(FreyaExpr *));
     {
-        FreyaExpr *call = call_expr(parser, lambda, &args, span);
+        FreyaExpr *call = freya_parser_make_call_expr(parser, lambda, &args, span);
         call->concise_application = 0;
         return call;
     }
@@ -855,19 +640,19 @@ FreyaExpr *freya_parser_concise_comprehension(Parser *parser,
         parser->depth++;
         guard = freya_parser_parse_expr(parser);
         parser->depth--;
-        result = method_expr(
+        result = freya_parser_make_method_expr(
             parser, result, "filter",
-            lambda_expr(parser, name->text, NULL, guard, span),
+            freya_parser_make_inferred_lambda(parser, name->text, NULL, guard, span),
             span);
         skip_newlines(parser);
     }
     skip_newlines(parser);
     freya_parser_expect(parser, FREYA_TOK_RBRACKET,
                         "']' to close the comprehension");
-    result = method_expr(
+    result = freya_parser_make_method_expr(
         parser, result, "map",
-        lambda_expr(parser, name->text, NULL, element, span), span);
-    return method_expr(parser, result, "collect", NULL, span);
+        freya_parser_make_inferred_lambda(parser, name->text, NULL, element, span), span);
+    return freya_parser_make_method_expr(parser, result, "collect", NULL, span);
 }
 
 /* Local inference for equation parameters: the first
@@ -922,51 +707,44 @@ static void scan_method(InferScan *scan, FreyaExpr *expr) {
         "replace", "upper", "lower", "parse_int", "parse_float",
         "byte_len", "bytes", "byte_at", "chars",
     };
-    size_t i;
+    static const char *const CLOSURE_METHODS[] = {
+        "map", "filter", "any", "all", "find",
+    };
+    static const char *const ELEM_METHODS[] = {
+        "push", "contains",
+    };
     if (!is_name(expr->left, scan->name) || expr->text == NULL) {
         return;
     }
-    for (i = 0;
-         i < sizeof ITERATOR_METHODS / sizeof ITERATOR_METHODS[0];
-         i++) {
-        if (strcmp(expr->text, ITERATOR_METHODS[i]) == 0) {
-            FreyaType *elem = type_kind(scan->parser, FREYA_TYPE_INT,
-                                        expr->span);
-            if (expr->args.count > 0 &&
-                (strcmp(expr->text, "map") == 0 ||
-                 strcmp(expr->text, "filter") == 0 ||
-                 strcmp(expr->text, "any") == 0 ||
-                 strcmp(expr->text, "all") == 0 ||
-                 strcmp(expr->text, "find") == 0)) {
-                elem = closure_elem(
-                    scan->parser,
-                    *(FreyaExpr **)freya_vec_get(&expr->args, 0),
-                    expr->span);
-            }
-            if (scan->found == NULL) {
-                scan->found =
-                    array_of(scan->parser, elem, expr->span);
-            }
-            return;
+    if (FREYA_PARSER_TEXT_IN(expr->text, ITERATOR_METHODS)) {
+        FreyaType *elem = freya_parser_new_type(
+            scan->parser, FREYA_TYPE_INT, expr->span);
+        if (expr->args.count > 0 &&
+            FREYA_PARSER_TEXT_IN(expr->text, CLOSURE_METHODS)) {
+            elem = closure_elem(
+                scan->parser,
+                *(FreyaExpr **)freya_vec_get(&expr->args, 0),
+                expr->span);
         }
-    }
-    for (i = 0; i < sizeof STRING_METHODS / sizeof STRING_METHODS[0];
-         i++) {
-        if (strcmp(expr->text, STRING_METHODS[i]) == 0 &&
-            scan->found == NULL) {
-            scan->found = type_kind(scan->parser, FREYA_TYPE_STRING,
-                                    expr->span);
-            return;
+        if (scan->found == NULL) {
+            scan->found = freya_parser_make_array_type(
+                scan->parser, elem, expr->span);
         }
+        return;
     }
-    if ((strcmp(expr->text, "push") == 0 ||
-         strcmp(expr->text, "contains") == 0) &&
+    if (FREYA_PARSER_TEXT_IN(expr->text, STRING_METHODS) &&
+        scan->found == NULL) {
+        scan->found = freya_parser_new_type(
+            scan->parser, FREYA_TYPE_STRING, expr->span);
+        return;
+    }
+    if (FREYA_PARSER_TEXT_IN(expr->text, ELEM_METHODS) &&
         expr->args.count > 0 && scan->found == NULL) {
         FreyaType *elem = literal_type(
             scan->parser,
             *(FreyaExpr **)freya_vec_get(&expr->args, 0));
         if (elem != NULL) {
-            scan->found = array_of(scan->parser, elem, expr->span);
+            scan->found = freya_parser_make_array_type(scan->parser, elem, expr->span);
         }
     }
 }
@@ -985,7 +763,7 @@ static void scan_expr(InferScan *scan, FreyaExpr *expr) {
     if (expr->kind == FREYA_EXPR_UNARY &&
         is_name(expr->left, scan->name)) {
         if (expr->op == FREYA_OP_NOT && scan->found == NULL) {
-            scan->found = type_kind(scan->parser, FREYA_TYPE_BOOL,
+            scan->found = freya_parser_new_type(scan->parser, FREYA_TYPE_BOOL,
                                     expr->span);
         } else {
             scan->numeric = 1;
@@ -994,13 +772,13 @@ static void scan_expr(InferScan *scan, FreyaExpr *expr) {
     if (expr->kind == FREYA_EXPR_TERNARY &&
         is_name(expr->left, scan->name) && scan->found == NULL) {
         scan->found =
-            type_kind(scan->parser, FREYA_TYPE_BOOL, expr->span);
+            freya_parser_new_type(scan->parser, FREYA_TYPE_BOOL, expr->span);
     }
     if (expr->kind == FREYA_EXPR_INDEX) {
         if (is_name(expr->left, scan->name) && scan->found == NULL) {
-            scan->found = array_of(
+            scan->found = freya_parser_make_array_type(
                 scan->parser,
-                type_kind(scan->parser, FREYA_TYPE_INT, expr->span),
+                freya_parser_new_type(scan->parser, FREYA_TYPE_INT, expr->span),
                 expr->span);
         }
         if (is_name(expr->right, scan->name)) {
@@ -1016,7 +794,7 @@ static void scan_expr(InferScan *scan, FreyaExpr *expr) {
                 scan->name) &&
         scan->found == NULL) {
         scan->found =
-            type_kind(scan->parser, FREYA_TYPE_FLOAT, expr->span);
+            freya_parser_new_type(scan->parser, FREYA_TYPE_FLOAT, expr->span);
     }
     scan_expr(scan, expr->left);
     scan_expr(scan, expr->right);
@@ -1111,7 +889,7 @@ static FreyaType *infer_from_uses(Parser *parser, const char *name,
         return scan.found;
     }
     if (scan.numeric) {
-        return type_kind(parser, FREYA_TYPE_INT, span);
+        return freya_parser_new_type(parser, FREYA_TYPE_INT, span);
     }
     return NULL;
 }
@@ -1251,7 +1029,7 @@ static FreyaType *fresh_type_param(Parser *parser,
                    FreyaTypeParam, param);
     {
         FreyaType *type =
-            type_kind(parser, FREYA_TYPE_PARAM, span);
+            freya_parser_new_type(parser, FREYA_TYPE_PARAM, span);
         type->struct_name = param.name;
         return type;
     }
@@ -1264,15 +1042,15 @@ static FreyaType *pattern_type(Parser *parser,
     size_t i;
     switch (pattern->kind) {
     case FREYA_PATTERN_LITERAL:
-        return type_kind(parser, pattern->literal_kind,
+        return freya_parser_new_type(parser, pattern->literal_kind,
                          pattern->span);
     case FREYA_PATTERN_RANGE:
-        return type_kind(parser, FREYA_TYPE_INT, pattern->span);
+        return freya_parser_new_type(parser, FREYA_TYPE_INT, pattern->span);
     case FREYA_PATTERN_VARIANT:
         if (pattern->name != NULL &&
             (strcmp(pattern->name, "Some") == 0 ||
              strcmp(pattern->name, "None") == 0)) {
-            return generic_type(
+            return freya_parser_make_generic_type(
                 parser, FREYA_TYPE_ENUM, "Option",
                 fresh_type_param(parser, function, pattern->span),
                 NULL, pattern->span);
@@ -1280,22 +1058,22 @@ static FreyaType *pattern_type(Parser *parser,
         if (pattern->name != NULL &&
             (strcmp(pattern->name, "Ok") == 0 ||
              strcmp(pattern->name, "Err") == 0)) {
-            return generic_type(
+            return freya_parser_make_generic_type(
                 parser, FREYA_TYPE_ENUM, "Result",
                 fresh_type_param(parser, function, pattern->span),
                 fresh_type_param(parser, function, pattern->span),
                 pattern->span);
         }
         if (pattern->qualifier != NULL) {
-            return generic_type(parser, FREYA_TYPE_ENUM,
+            return freya_parser_make_generic_type(parser, FREYA_TYPE_ENUM,
                                 pattern->qualifier, NULL, NULL,
                                 pattern->span);
         }
         return NULL;
     case FREYA_PATTERN_STRUCT:
-        return named_type(parser, pattern->name, pattern->span);
+        return freya_parser_make_named_type(parser, pattern->name, pattern->span);
     case FREYA_PATTERN_TUPLE: {
-        FreyaType *tuple = type_kind(parser, FREYA_TYPE_TUPLE,
+        FreyaType *tuple = freya_parser_new_type(parser, FREYA_TYPE_TUPLE,
                                      pattern->span);
         for (i = 0; i < pattern->elems.count; i++) {
             FreyaType *elem = pattern_type(
@@ -1319,16 +1097,9 @@ static FreyaType *pattern_type(Parser *parser,
 
 static void init_function(FreyaFunction *function, const char *name,
                           FreyaSpan span, int is_pub) {
-    memset(function, 0, sizeof *function);
-    function->name = name;
-    function->span = span;
+    freya_parser_init_function(function, name, span);
     function->is_pub = is_pub;
-    function->has_body = 1;
     function->return_inferred = 1;
-    freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
-    freya_vec_init(&function->params, sizeof(FreyaParam));
-    freya_vec_init(&function->captures, sizeof(FreyaCapture));
-    freya_vec_init(&function->body, sizeof(FreyaStmt *));
 }
 
 typedef struct {
@@ -1374,17 +1145,14 @@ int freya_parser_at_concise_decl(const Parser *parser) {
     if (!check(parser, FREYA_TOK_IDENT)) {
         return 0;
     }
-    if (strcmp(name->text, "enable") == 0 ||
-        strcmp(name->text, "class") == 0 ||
-        strcmp(name->text, "macro_rules") == 0 ||
-        strcmp(name->text, "template") == 0 ||
-        strcmp(name->text, "macro") == 0 ||
-        strcmp(name->text, "comptime") == 0 ||
-        strcmp(name->text, "repr") == 0 ||
-        strcmp(name->text, "test") == 0 ||
-        strcmp(name->text, "setup") == 0 ||
-        strcmp(name->text, "teardown") == 0) {
-        return 0;
+    {
+        static const char *const DECLARATION_WORDS[] = {
+            "enable", "class", "macro_rules", "template", "macro",
+            "comptime", "repr", "test", "setup", "teardown",
+        };
+        if (FREYA_PARSER_TEXT_IN(name->text, DECLARATION_WORDS)) {
+            return 0;
+        }
     }
     return at_equation(parser, name->text);
 }
@@ -1409,7 +1177,7 @@ static void parse_equations(Parser *parser, FreyaProgram *program,
     size_t i;
     init_function(&function, name->text, name->span, is_pub);
     function.return_type =
-        type_kind(parser, FREYA_TYPE_ERROR, name->span);
+        freya_parser_new_type(parser, FREYA_TYPE_ERROR, name->span);
     freya_vec_init(&equations, sizeof(Equation));
     for (;;) {
         Equation equation;
@@ -1641,7 +1409,7 @@ static void parse_equations(Parser *parser, FreyaProgram *program,
             size_t e;
             if (arity == 1) {
                 match_expr->left =
-                    name_expr(parser, "$p0", name->span);
+                    freya_parser_make_name_expr(parser, "$p0", name->span);
             } else {
                 FreyaExpr *tuple = freya_parser_new_expr(
                     parser, FREYA_EXPR_TUPLE, name->span);
@@ -1650,7 +1418,7 @@ static void parse_equations(Parser *parser, FreyaProgram *program,
                     snprintf(buffer, sizeof buffer, "$p%zu", i);
                     FREYA_VEC_PUSH(
                         parser->arena, &tuple->args, FreyaExpr *,
-                        name_expr(parser,
+                        freya_parser_make_name_expr(parser,
                                   freya_arena_strdup(parser->arena,
                                                      buffer),
                                   name->span));
@@ -1696,7 +1464,7 @@ static void parse_equations(Parser *parser, FreyaProgram *program,
     if (strcmp(name->text, "main") == 0 && arity == 0) {
         function.return_inferred = 0;
         function.return_type =
-            type_kind(parser, FREYA_TYPE_VOID, name->span);
+            freya_parser_new_type(parser, FREYA_TYPE_VOID, name->span);
         if (function.body.count == 1) {
             FreyaStmt *stmt =
                 *(FreyaStmt **)freya_vec_get(&function.body, 0);
@@ -1732,7 +1500,7 @@ static void rewrite_fields(Parser *parser, FreyaExpr *expr,
                         &decl->fields, i);
                 if (strcmp(expr->text, field->name) == 0) {
                     FreyaExpr *self =
-                        name_expr(parser, "self", expr->span);
+                        freya_parser_make_name_expr(parser, "self", expr->span);
                     expr->kind = FREYA_EXPR_FIELD;
                     expr->left = self;
                     return;
@@ -1822,11 +1590,11 @@ static void parse_concise_class(Parser *parser,
     freya_vec_init(&impl.type_params, sizeof(FreyaTypeParam));
     freya_vec_init(&impl.trait_args, sizeof(FreyaType *));
     freya_vec_init(&impl.methods, sizeof(FreyaFunction));
-    impl.receiver = named_type(parser, decl.name, name->span);
+    impl.receiver = freya_parser_make_named_type(parser, decl.name, name->span);
     init_function(&constructor, "new", name->span, 1);
     constructor.return_inferred = 0;
     constructor.return_type =
-        named_type(parser, decl.name, name->span);
+        freya_parser_make_named_type(parser, decl.name, name->span);
     constructor.is_class_member = 1;
     constructor.is_static = 1;
     constructor.is_constructor = 1;
@@ -1860,14 +1628,14 @@ static void parse_concise_class(Parser *parser,
             FreyaVec shadowed;
             init_function(&method, method_name->text,
                           method_name->span, 1);
-            method.return_type = type_kind(
+            method.return_type = freya_parser_new_type(
                 parser, FREYA_TYPE_ERROR, method_name->span);
             method.is_class_member = 1;
             memset(&self_param, 0, sizeof self_param);
             self_param.name = "self";
             self_param.span = method_name->span;
             self_param.type =
-                named_type(parser, decl.name, method_name->span);
+                freya_parser_make_named_type(parser, decl.name, method_name->span);
             FREYA_VEC_PUSH(parser->arena, &method.params,
                            FreyaParam, self_param);
             parser->no_application++;

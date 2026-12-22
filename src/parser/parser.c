@@ -129,16 +129,12 @@ static int at_item_starter(Parser *parser) {
     case FREYA_TOK_EOF:
         return 1;
     case FREYA_TOK_IDENT: {
-        const char *text = peek(parser)->text;
-        if (text != NULL &&
-            (strcmp(text, "class") == 0 ||
-             strcmp(text, "macro_rules") == 0 ||
-             strcmp(text, "template") == 0 ||
-             strcmp(text, "macro") == 0 ||
-             strcmp(text, "comptime") == 0 ||
-             strcmp(text, "test") == 0 ||
-             strcmp(text, "setup") == 0 ||
-             strcmp(text, "teardown") == 0)) {
+        static const char *const DECLARATION_WORDS[] = {
+            "class", "macro_rules", "template", "macro",
+            "comptime", "test", "setup", "teardown",
+        };
+        if (FREYA_PARSER_TEXT_IN(peek(parser)->text,
+                                 DECLARATION_WORDS)) {
             return 1;
         }
         return freya_parser_at_macro_invocation(parser);
@@ -179,48 +175,6 @@ int freya_parser_expect_gt(Parser *parser) {
     freya_parser_expect(parser, FREYA_TOK_GT, "'>' after type arguments");
     return 0;
 }
-
-FreyaExpr *freya_parser_new_expr(Parser *parser, FreyaExprKind kind,
-                           FreyaSpan span) {
-    FreyaExpr *expr = (FreyaExpr *)freya_arena_alloc(parser->arena, sizeof *expr);
-    expr->kind = kind;
-    expr->span = span;
-    freya_vec_init(&expr->args, sizeof(FreyaExpr *));
-    freya_vec_init(&expr->fields, sizeof(FreyaFieldInit));
-    freya_vec_init(&expr->type_args, sizeof(FreyaType *));
-    freya_vec_init(&expr->arms, sizeof(FreyaMatchArm));
-    freya_vec_init(&expr->captures, sizeof(FreyaCapture));
-    freya_vec_init(&expr->arg_names, sizeof(const char *));
-    freya_vec_init(&expr->interp_parts, sizeof(FreyaInterpPart));
-    freya_vec_init(&expr->dyn_vtable, sizeof(FreyaDynVtableEntry));
-    expr->core_method = -1;
-    expr->variant_index = (size_t)-1;
-    return expr;
-}
-
-FreyaStmt *freya_parser_new_stmt(Parser *parser, FreyaStmtKind kind,
-                           FreyaSpan span) {
-    FreyaStmt *stmt = (FreyaStmt *)freya_arena_alloc(parser->arena, sizeof *stmt);
-    stmt->kind = kind;
-    stmt->span = span;
-    freya_vec_init(&stmt->branches, sizeof(FreyaBranch));
-    freya_vec_init(&stmt->body, sizeof(FreyaStmt *));
-    freya_vec_init(&stmt->arms, sizeof(FreyaMatchArm));
-    freya_vec_init(&stmt->type_args, sizeof(FreyaType *));
-    freya_vec_init(&stmt->bindings, sizeof(FreyaBinding));
-    return stmt;
-}
-
-FreyaType *freya_parser_new_type(Parser *parser, FreyaTypeKind kind,
-                           FreyaSpan span) {
-    FreyaType *type = (FreyaType *)freya_arena_alloc(parser->arena, sizeof *type);
-    type->kind = kind;
-    type->span = span;
-    freya_vec_init(&type->type_args, sizeof(FreyaType *));
-    freya_vec_init(&type->params, sizeof(FreyaType *));
-    return type;
-}
-
 
 void freya_parser_expect_statement_end(Parser *parser) {
     if (check(parser, FREYA_TOK_NEWLINE)) {
@@ -271,23 +225,6 @@ static FreyaStmt *parse_if(Parser *parser) {
 }
 
 
-static int compound_op(FreyaTokenKind kind, FreyaOp *op_out) {
-    switch (kind) {
-    case FREYA_TOK_PLUS_ASSIGN: *op_out = FREYA_OP_ADD; return 1;
-    case FREYA_TOK_MINUS_ASSIGN: *op_out = FREYA_OP_SUB; return 1;
-    case FREYA_TOK_STAR_ASSIGN: *op_out = FREYA_OP_MUL; return 1;
-    case FREYA_TOK_SLASH_ASSIGN: *op_out = FREYA_OP_DIV; return 1;
-    case FREYA_TOK_PERCENT_ASSIGN: *op_out = FREYA_OP_MOD; return 1;
-    case FREYA_TOK_AMP_ASSIGN: *op_out = FREYA_OP_BIT_AND; return 1;
-    case FREYA_TOK_PIPE_ASSIGN: *op_out = FREYA_OP_BIT_OR; return 1;
-    case FREYA_TOK_CARET_ASSIGN: *op_out = FREYA_OP_BIT_XOR; return 1;
-    case FREYA_TOK_SHL_ASSIGN: *op_out = FREYA_OP_SHL; return 1;
-    case FREYA_TOK_SHR_ASSIGN: *op_out = FREYA_OP_SHR; return 1;
-    case FREYA_TOK_POW_ASSIGN: *op_out = FREYA_OP_POW; return 1;
-    default: return 0;
-    }
-}
-
 static void check_assign_target(Parser *parser, FreyaExpr *expr) {
     if (expr->kind != FREYA_EXPR_NAME && expr->kind != FREYA_EXPR_FIELD &&
         expr->kind != FREYA_EXPR_INDEX) {
@@ -309,12 +246,6 @@ static FreyaStmt *make_compound(Parser *parser, FreyaExpr *target,
     return stmt;
 }
 
-static FreyaExpr *int_literal(Parser *parser, int64_t value,
-                              FreyaSpan span) {
-    FreyaExpr *expr = freya_parser_new_expr(parser, FREYA_EXPR_INT, span);
-    expr->int_value = value;
-    return expr;
-}
 
 
 /* Wraps a cleanup expression in a synthesized void lambda so
@@ -324,27 +255,16 @@ static FreyaExpr *int_literal(Parser *parser, int64_t value,
 static FreyaExpr *make_cleanup_lambda(Parser *parser,
                                       FreyaExpr *cleanup,
                                       FreyaSpan span) {
-    FreyaExpr *expr =
-        freya_parser_new_expr(parser, FREYA_EXPR_LAMBDA, span);
-    FreyaFunction *function = (FreyaFunction *)freya_arena_alloc(
-        parser->arena, sizeof *function);
+    FreyaFunction *function =
+        freya_parser_new_function(parser, "<defer>", span);
     FreyaStmt *body =
         freya_parser_new_stmt(parser, FREYA_STMT_EXPR, span);
-    memset(function, 0, sizeof *function);
-    function->name = "<defer>";
-    function->span = span;
     function->is_lambda = 1;
-    function->has_body = 1;
-    freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
-    freya_vec_init(&function->params, sizeof(FreyaParam));
-    freya_vec_init(&function->captures, sizeof(FreyaCapture));
-    freya_vec_init(&function->body, sizeof(FreyaStmt *));
     function->return_type =
         freya_parser_new_type(parser, FREYA_TYPE_VOID, span);
     body->expr = cleanup;
     FREYA_VEC_PUSH(parser->arena, &function->body, FreyaStmt *, body);
-    expr->lambda = function;
-    return expr;
+    return freya_parser_make_lambda_expr(parser, function, span);
 }
 
 FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
@@ -573,14 +493,15 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         stmt = make_compound(
             parser, target,
             token->kind == FREYA_TOK_PLUSPLUS ? FREYA_OP_ADD : FREYA_OP_SUB,
-            int_literal(parser, 1, span), span);
+            freya_parser_make_int_expr(parser, 1, span,
+                                               FREYA_TYPE_VOID), span);
         freya_parser_expect_statement_end(parser);
         return stmt;
     }
     default: {
         FreyaExpr *expr = freya_parser_parse_expr(parser);
         FreyaOp compound;
-        if (compound_op(peek(parser)->kind, &compound)) {
+        if (freya_parser_compound_op(peek(parser)->kind, &compound)) {
             FreyaSpan span = advance(parser)->span;
             skip_newlines(parser);
             stmt = make_compound(parser, expr, compound,
@@ -595,7 +516,8 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             stmt = make_compound(
                 parser, expr,
                 kind == FREYA_TOK_PLUSPLUS ? FREYA_OP_ADD : FREYA_OP_SUB,
-                int_literal(parser, 1, span), span);
+                freya_parser_make_int_expr(parser, 1, span,
+                                               FREYA_TYPE_VOID), span);
             freya_parser_expect_statement_end(parser);
             return stmt;
         }
@@ -706,18 +628,12 @@ static void parse_function_into(Parser *parser, FreyaVec *out,
     const FreyaToken *name =
         freya_parser_expect(parser, FREYA_TOK_IDENT, "a function name");
     FreyaFunction function;
-    memset(&function, 0, sizeof function);
-    function.name = name->text;
-    function.span = span;
+    freya_parser_init_function(&function, name->text, span);
     function.is_pub = is_pub;
     function.is_generator = is_generator;
     function.is_async = is_async;
     function.is_unsafe = is_unsafe;
-    function.has_body = 1;
     freya_parser_parse_type_params(parser, &function.type_params);
-    freya_vec_init(&function.params, sizeof(FreyaParam));
-    freya_vec_init(&function.captures, sizeof(FreyaCapture));
-    freya_vec_init(&function.body, sizeof(FreyaStmt *));
     parse_params(parser, &function.params);
     freya_parser_expect(parser, FREYA_TOK_ARROW, "'->' before the return type");
     function.return_type = freya_parser_parse_type(parser);
@@ -777,9 +693,7 @@ static void parse_bodyless_function(Parser *parser,
     }
     name = freya_parser_expect(parser, FREYA_TOK_IDENT,
                                "a function name");
-    memset(&function, 0, sizeof function);
-    function.name = name->text;
-    function.span = span;
+    freya_parser_init_function(&function, name->text, span);
     function.is_pub = is_pub;
     function.is_extern = !is_host;
     function.is_host = is_host;
@@ -791,10 +705,6 @@ static void parse_bodyless_function(Parser *parser,
         function.host_index = (size_t)-1;
     }
     function.has_body = 0;
-    freya_vec_init(&function.type_params, sizeof(FreyaTypeParam));
-    freya_vec_init(&function.params, sizeof(FreyaParam));
-    freya_vec_init(&function.captures, sizeof(FreyaCapture));
-    freya_vec_init(&function.body, sizeof(FreyaStmt *));
     if (is_host) {
         /* Parsed so the checker can name the restriction: a
            host signature is one concrete callback signature. */
@@ -1252,17 +1162,10 @@ static void parse_class(Parser *parser, FreyaProgram *program,
             FreyaSpan member_span = advance(parser)->span; /* property */
             const FreyaToken *prop_name = advance(parser);
             FreyaFunction function;
-            memset(&function, 0, sizeof function);
-            function.span = member_span;
+            freya_parser_init_function(&function, NULL, member_span);
             function.is_pub = member_pub;
-            function.has_body = 1;
             function.is_class_member = 1;
             function.is_property = 1;
-            freya_vec_init(&function.type_params,
-                           sizeof(FreyaTypeParam));
-            freya_vec_init(&function.params, sizeof(FreyaParam));
-            freya_vec_init(&function.captures, sizeof(FreyaCapture));
-            freya_vec_init(&function.body, sizeof(FreyaStmt *));
             if (member_is(parser, "set") &&
                 peek_at(parser, 1)->kind == FREYA_TOK_LPAREN) {
                 char buffer[256];
@@ -1308,19 +1211,11 @@ static void parse_class(Parser *parser, FreyaProgram *program,
                    peek_at(parser, 1)->kind == FREYA_TOK_LPAREN) {
             FreyaSpan member_span = advance(parser)->span; /* init */
             FreyaFunction function;
-            memset(&function, 0, sizeof function);
-            function.name = "new";
-            function.span = member_span;
+            freya_parser_init_function(&function, "new", member_span);
             function.is_pub = member_pub;
-            function.has_body = 1;
             function.is_class_member = 1;
             function.is_static = 1;
             function.is_constructor = 1;
-            freya_vec_init(&function.type_params,
-                           sizeof(FreyaTypeParam));
-            freya_vec_init(&function.params, sizeof(FreyaParam));
-            freya_vec_init(&function.captures, sizeof(FreyaCapture));
-            freya_vec_init(&function.body, sizeof(FreyaStmt *));
             parse_params(parser, &function.params);
             function.return_type =
                 class_self_type(parser, &decl, member_span);
@@ -1467,9 +1362,7 @@ static void parse_test_block(Parser *parser, FreyaProgram *program,
     FreyaSpan span = advance(parser)->span; /* test/setup/teardown */
     FreyaFunction function;
     char internal[32];
-    memset(&function, 0, sizeof function);
-    function.span = span;
-    function.has_body = 1;
+    freya_parser_init_function(&function, NULL, span);
     function.is_test = kind == 0;
     function.is_setup = kind == 1;
     function.is_teardown = kind == 2;
@@ -1477,10 +1370,6 @@ static void parse_test_block(Parser *parser, FreyaProgram *program,
              kind == 0 ? "test" : kind == 1 ? "setup" : "teardown",
              parser->test_count++);
     function.name = freya_arena_strdup(parser->arena, internal);
-    freya_vec_init(&function.type_params, sizeof(FreyaTypeParam));
-    freya_vec_init(&function.params, sizeof(FreyaParam));
-    freya_vec_init(&function.captures, sizeof(FreyaCapture));
-    freya_vec_init(&function.body, sizeof(FreyaStmt *));
     function.return_type = freya_parser_new_type(parser, FREYA_TYPE_VOID, span);
     if (kind == 0) {
         const FreyaToken *name =

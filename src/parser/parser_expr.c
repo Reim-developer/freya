@@ -626,21 +626,13 @@ static FreyaExpr *parse_match_expr(Parser *parser, FreyaSpan span) {
 
 static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
                                int is_generator, int is_async) {
-    FreyaExpr *expr = freya_parser_new_expr(parser, FREYA_EXPR_LAMBDA, span);
     FreyaFunction *function =
-        (FreyaFunction *)freya_arena_alloc(parser->arena, sizeof *function);
-    memset(function, 0, sizeof *function);
-    function->name = "<lambda>";
-    function->span = span;
+        freya_parser_new_function(parser, "<lambda>", span);
+    FreyaExpr *expr =
+        freya_parser_make_lambda_expr(parser, function, span);
     function->is_lambda = 1;
     function->is_generator = is_generator;
     function->is_async = is_async;
-    function->has_body = 1;
-    freya_vec_init(&function->type_params, sizeof(FreyaTypeParam));
-    freya_vec_init(&function->params, sizeof(FreyaParam));
-    freya_vec_init(&function->captures, sizeof(FreyaCapture));
-    freya_vec_init(&function->body, sizeof(FreyaStmt *));
-    expr->lambda = function;
     freya_parser_expect(parser, FREYA_TOK_LPAREN, "'(' after fn");
     skip_newlines(parser);
     if (!check(parser, FREYA_TOK_RPAREN)) {
