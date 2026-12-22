@@ -16,6 +16,7 @@
 #include <fcntl.h>
 #include <netdb.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -29,13 +30,39 @@
  * closing twice is a no-op and a stale handle is an Err, never
  * a crash. The table is process-wide (not per VM) because a
  * handle is just an int in Freya code and may be passed between
- * VMs on one thread; it is not synchronized, matching the rest
- * of the std surface, so concurrent VMs on several threads must
- * not share handles. */
+ * VMs, including VMs on other threads: the canonical server
+ * shape binds a listener, accepts on a spawned thread, and
+ * connects from the main thread, so table operations are
+ * synchronized and distinct handles may be created, used, and
+ * closed concurrently. The lock is never held across a blocking
+ * socket call. Closing a handle concurrently with an operation
+ * on that same handle remains the caller's synchronization,
+ * exactly as with close(2) against a concurrent read(2). */
 
 #define FREYA_SOCKET_TABLE_SIZE 64
 #define FREYA_SOCKET_TIMEOUT_MS 30000
 
+#if defined(_WIN32)
+typedef SRWLOCK NetLock;
+#define NET_LOCK_INIT SRWLOCK_INIT
+static void net_lock(NetLock *lock) {
+    AcquireSRWLockExclusive(lock);
+}
+static void net_unlock(NetLock *lock) {
+    ReleaseSRWLockExclusive(lock);
+}
+#else
+typedef pthread_mutex_t NetLock;
+#define NET_LOCK_INIT PTHREAD_MUTEX_INITIALIZER
+static void net_lock(NetLock *lock) {
+    pthread_mutex_lock(lock);
+}
+static void net_unlock(NetLock *lock) {
+    pthread_mutex_unlock(lock);
+}
+#endif
+
+static NetLock socket_table_lock = NET_LOCK_INIT;
 static FreyaSocket socket_table[FREYA_SOCKET_TABLE_SIZE];
 static int socket_table_ready;
 
@@ -48,24 +75,32 @@ void freya_net_close(FreyaSocket sock) {
 }
 
 int freya_net_init(void) {
-#if defined(_WIN32)
+    static NetLock init_lock = NET_LOCK_INIT;
     static int started;
+    int ok = 1;
+    net_lock(&init_lock);
     if (!started) {
+#if defined(_WIN32)
         WSADATA data;
         if (WSAStartup(MAKEWORD(2, 2), &data) != 0) {
-            return 0;
+            ok = 0;
+        } else {
+            started = 1;
         }
-        started = 1;
-    }
 #else
-    /* A peer that aborts mid-handshake or mid-write must surface
-       as an Err, not kill the process with SIGPIPE. */
-    signal(SIGPIPE, SIG_IGN);
+        /* A peer that aborts mid-handshake or mid-write must
+           surface as an Err, not kill the process with
+           SIGPIPE. */
+        signal(SIGPIPE, SIG_IGN);
+        started = 1;
 #endif
-    return 1;
+    }
+    net_unlock(&init_lock);
+    return ok;
 }
 
-static void socket_table_init(void) {
+/* Caller holds socket_table_lock. */
+static void socket_table_init_locked(void) {
     size_t i;
     if (socket_table_ready) {
         return;
@@ -77,32 +112,51 @@ static void socket_table_init(void) {
 }
 
 /* Stores sock and returns its 1-based handle, or 0 when the
-   table is full. On 0 the caller still owns sock. */
+   table is full. On 0 the caller still owns sock. The scan and
+   the claim are one critical section: an accept on one thread
+   racing a connect on another must never hand both callers the
+   same handle for two different sockets. */
 static int socket_store(FreyaSocket sock) {
     size_t i;
-    socket_table_init();
+    int handle = 0;
+    net_lock(&socket_table_lock);
+    socket_table_init_locked();
     for (i = 0; i < FREYA_SOCKET_TABLE_SIZE; i++) {
         if (socket_table[i] == FREYA_INVALID_SOCKET) {
             socket_table[i] = sock;
-            return (int)i + 1;
+            handle = (int)i + 1;
+            break;
         }
     }
-    return 0;
+    net_unlock(&socket_table_lock);
+    return handle;
 }
 
 static FreyaSocket socket_lookup(int64_t handle) {
-    if (handle < 1 || handle > FREYA_SOCKET_TABLE_SIZE ||
-        !socket_table_ready) {
-        return FREYA_INVALID_SOCKET;
-    }
-    return socket_table[handle - 1];
-}
-
-static void socket_forget(int64_t handle) {
+    FreyaSocket sock = FREYA_INVALID_SOCKET;
+    net_lock(&socket_table_lock);
     if (handle >= 1 && handle <= FREYA_SOCKET_TABLE_SIZE &&
         socket_table_ready) {
+        sock = socket_table[handle - 1];
+    }
+    net_unlock(&socket_table_lock);
+    return sock;
+}
+
+/* Removes handle from the table and returns its socket, or
+   FREYA_INVALID_SOCKET when the handle names no socket. The
+   removal is atomic, so of two concurrent closes of one handle
+   exactly one caller receives the socket to close. */
+static FreyaSocket socket_take(int64_t handle) {
+    FreyaSocket sock = FREYA_INVALID_SOCKET;
+    net_lock(&socket_table_lock);
+    if (handle >= 1 && handle <= FREYA_SOCKET_TABLE_SIZE &&
+        socket_table_ready) {
+        sock = socket_table[handle - 1];
         socket_table[handle - 1] = FREYA_INVALID_SOCKET;
     }
+    net_unlock(&socket_table_lock);
+    return sock;
 }
 
 void freya_net_set_timeouts(FreyaSocket sock, int64_t timeout_ms) {
@@ -301,28 +355,18 @@ static int resolve_call(const char *host, const char *service,
     return getaddrinfo(host, service, hints, out);
 }
 
-#if defined(_WIN32)
-typedef SRWLOCK ResolveLock;
-#define RESOLVE_LOCK_INIT SRWLOCK_INIT
-static void resolve_lock(ResolveLock *lock) {
-    AcquireSRWLockExclusive(lock);
-}
-static void resolve_unlock(ResolveLock *lock) {
-    ReleaseSRWLockExclusive(lock);
-}
-#else
+#if !defined(_WIN32)
 #include <arpa/inet.h>
 #include <netinet/in.h>
-#include <pthread.h>
-typedef pthread_mutex_t ResolveLock;
-#define RESOLVE_LOCK_INIT PTHREAD_MUTEX_INITIALIZER
+#endif
+typedef NetLock ResolveLock;
+#define RESOLVE_LOCK_INIT NET_LOCK_INIT
 static void resolve_lock(ResolveLock *lock) {
-    pthread_mutex_lock(lock);
+    net_lock(lock);
 }
 static void resolve_unlock(ResolveLock *lock) {
-    pthread_mutex_unlock(lock);
+    net_unlock(lock);
 }
-#endif
 
 static ResolveLock resolve_in_flight_lock = RESOLVE_LOCK_INIT;
 static int resolve_in_flight;
@@ -895,6 +939,10 @@ int freya_tcp_accept(int64_t listener, int64_t *handle_out,
         *error_out = "tcp_accept failed";
         return 0;
     }
+    /* An accepted stream carries the same inactivity timeout
+       as a connected one, so a peer that never sends bounds
+       read and write instead of parking the thread forever. */
+    freya_net_set_timeouts(sock, FREYA_SOCKET_TIMEOUT_MS);
     handle = socket_store(sock);
     if (handle == 0) {
         freya_net_close(sock);
@@ -955,9 +1003,11 @@ int freya_tcp_write(int64_t handle, const char *data,
 }
 
 void freya_tcp_close(int64_t handle) {
-    FreyaSocket sock = socket_lookup(handle);
+    /* Take first, close second: the slot is already empty if
+       another thread closes the same handle concurrently, and
+       the socket is closed exactly once. */
+    FreyaSocket sock = socket_take(handle);
     if (sock != FREYA_INVALID_SOCKET) {
         freya_net_close(sock);
-        socket_forget(handle);
     }
 }

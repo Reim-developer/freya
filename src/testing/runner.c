@@ -268,6 +268,7 @@ static void run_file(const char *path, const FreyaTestOptions *options,
         }
         if (test->skip) {
             printf("test %s::%s ... skipped\n", path, test->name);
+            fflush(stdout);
             totals->skipped++;
             continue;
         }
@@ -305,6 +306,11 @@ static void run_file(const char *path, const FreyaTestOptions *options,
             if (!options->nocapture && capture != stdout) {
                 fclose(capture);
             }
+            /* Flush per test: stdout is fully buffered when
+               piped, and a test that hangs must leave the
+               completed results visible, naming the test
+               after the last line as the one that hung. */
+            fflush(stdout);
         }
     }
     freya_compiled_program_free(compiled);
