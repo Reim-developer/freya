@@ -1942,11 +1942,14 @@ def _project_differential(name, files, entry, args=(),
             return
         relative, new_text, unit_name = edit
         # Simulate the same-second relink hazard
-        # deterministically: backdate every generated file
+        # deterministically: backdate the generated sources
         # below the oldest object, so only the edited unit
         # (rewritten and stamped at the next whole second by
         # regeneration) can trigger work, then pin the
         # executable late in the regeneration second. The
+        # headers keep their stamps: the precompiled header
+        # records them and Clang rejects a moved header
+        # mtime in either direction. The
         # recompiled object then shares the executable's
         # second, which a second-granularity build tool (the
         # macOS make) compares as no newer: without a link
@@ -1960,8 +1963,10 @@ def _project_differential(name, files, entry, args=(),
             backdated = min(path.stat().st_mtime
                             for path in objects) - 10
             for path in [project / "CMakeLists.txt",
-                         *(project / "src").glob("*")]:
-                os.utime(path, (backdated, backdated))
+                         *(project / "src").glob("*.cpp")]:
+                stamp = min(backdated,
+                            path.stat().st_mtime)
+                os.utime(path, (stamp, stamp))
         (work / relative).write_text(new_text,
                                      encoding="utf-8")
         vm = subprocess.run([FREYA, "run", "--no-jit", entry,
