@@ -261,21 +261,17 @@ static void emit_template_body(Expand *expand,
                 if (param->is_variadic) {
                     /* A variadic fragment parameter splices as
                        an array literal of its arguments. */
-                    freya_macro_emit_token(emit, synth_token(FREYA_TOK_LBRACKET,
-                                                 NULL, span, origin));
+                    emit_punct(emit, FREYA_TOK_LBRACKET, span, origin);
                     for (a = fixed; a < arg_count; a++) {
                         size_t k;
                         if (a > fixed) {
-                            freya_macro_emit_token(emit, synth_token(
-                                                 FREYA_TOK_COMMA,
-                                                 NULL, span, origin));
+                            emit_punct(emit, FREYA_TOK_COMMA, span, origin);
                         }
                         for (k = 0; k < args[a].count; k++) {
                             freya_macro_emit_token(emit, args[a].tokens[k]);
                         }
                     }
-                    freya_macro_emit_token(emit, synth_token(FREYA_TOK_RBRACKET,
-                                                 NULL, span, origin));
+                    emit_punct(emit, FREYA_TOK_RBRACKET, span, origin);
                 } else {
                     size_t k;
                     for (k = 0; k < args[p].count; k++) {
@@ -408,9 +404,9 @@ int freya_macro_expand_template(Expand *expand,
            typed parameters once, type-checks them, and gives
            the body its own scope; return yields the value. */
         size_t typed_index = 0;
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_LPAREN, NULL, span, origin));
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_FN, NULL, span, origin));
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_LPAREN, NULL, span, origin));
+        emit_punct(emit, FREYA_TOK_LPAREN, span, origin);
+        emit_punct(emit, FREYA_TOK_FN, span, origin);
+        emit_punct(emit, FREYA_TOK_LPAREN, span, origin);
         for (i = 0; i < decl->params.count; i++) {
             const FreyaMacroParam *param =
                 (const FreyaMacroParam *)freya_vec_get(&decl->params,
@@ -419,28 +415,27 @@ int freya_macro_expand_template(Expand *expand,
                 continue;
             }
             if (typed_index++ > 0) {
-                freya_macro_emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+                emit_punct(emit, FREYA_TOK_COMMA, span, origin);
             }
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, param->name,
-                                         span, origin));
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_COLON, NULL, span, origin));
+            emit_ident(emit, param->name, span, origin);
+            emit_punct(emit, FREYA_TOK_COLON, span, origin);
             emit_type_tokens(emit, param->type, span, origin);
             if (param->is_variadic) {
-                freya_macro_emit_token(emit, synth_token(FREYA_TOK_LBRACKET, NULL, span, origin));
-                freya_macro_emit_token(emit, synth_token(FREYA_TOK_RBRACKET, NULL, span, origin));
+                emit_punct(emit, FREYA_TOK_LBRACKET, span, origin);
+                emit_punct(emit, FREYA_TOK_RBRACKET, span, origin);
             }
         }
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_RPAREN, NULL, span, origin));
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_ARROW, NULL, span, origin));
+        emit_punct(emit, FREYA_TOK_RPAREN, span, origin);
+        emit_punct(emit, FREYA_TOK_ARROW, span, origin);
         emit_type_tokens(emit, decl->return_type, span, origin);
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_COLON, NULL, span, origin));
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_NEWLINE, NULL, span, origin));
+        emit_punct(emit, FREYA_TOK_COLON, span, origin);
+        emit_punct(emit, FREYA_TOK_NEWLINE, span, origin);
         emit_template_body(expand, decl, args, arg_count, emit, span,
                            origin);
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_NEWLINE, NULL, span, origin));
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_END, NULL, span, origin));
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_RPAREN, NULL, span, origin));
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_LPAREN, NULL, span, origin));
+        emit_punct(emit, FREYA_TOK_NEWLINE, span, origin);
+        emit_punct(emit, FREYA_TOK_END, span, origin);
+        emit_punct(emit, FREYA_TOK_RPAREN, span, origin);
+        emit_punct(emit, FREYA_TOK_LPAREN, span, origin);
         typed_index = 0;
         for (i = 0; i < decl->params.count; i++) {
             const FreyaMacroParam *param =
@@ -452,26 +447,26 @@ int freya_macro_expand_template(Expand *expand,
                 continue;
             }
             if (typed_index++ > 0) {
-                freya_macro_emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+                emit_punct(emit, FREYA_TOK_COMMA, span, origin);
             }
             if (param->is_variadic) {
-                freya_macro_emit_token(emit, synth_token(FREYA_TOK_LBRACKET, NULL, span, origin));
+                emit_punct(emit, FREYA_TOK_LBRACKET, span, origin);
                 for (a = fixed; a < arg_count; a++) {
                     if (a > fixed) {
-                        freya_macro_emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+                        emit_punct(emit, FREYA_TOK_COMMA, span, origin);
                     }
                     for (k = 0; k < args[a].count; k++) {
                         freya_macro_emit_token(emit, args[a].tokens[k]);
                     }
                 }
-                freya_macro_emit_token(emit, synth_token(FREYA_TOK_RBRACKET, NULL, span, origin));
+                emit_punct(emit, FREYA_TOK_RBRACKET, span, origin);
             } else {
                 for (k = 0; k < args[i].count; k++) {
                     freya_macro_emit_token(emit, args[i].tokens[k]);
                 }
             }
         }
-        freya_macro_emit_token(emit, synth_token(FREYA_TOK_RPAREN, NULL, span, origin));
+        emit_punct(emit, FREYA_TOK_RPAREN, span, origin);
         return !emit->failed;
     }
     if (context == MACRO_CTX_STMT && has_typed) {
@@ -487,33 +482,32 @@ int freya_macro_expand_template(Expand *expand,
             if (param->fragment_kind != NULL) {
                 continue;
             }
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_LET, NULL, span, origin));
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_IDENT, param->name,
-                                         span, origin));
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_COLON, NULL, span, origin));
+            emit_punct(emit, FREYA_TOK_LET, span, origin);
+            emit_ident(emit, param->name, span, origin);
+            emit_punct(emit, FREYA_TOK_COLON, span, origin);
             emit_type_tokens(emit, param->type, span, origin);
             if (param->is_variadic) {
-                freya_macro_emit_token(emit, synth_token(FREYA_TOK_LBRACKET, NULL, span, origin));
-                freya_macro_emit_token(emit, synth_token(FREYA_TOK_RBRACKET, NULL, span, origin));
+                emit_punct(emit, FREYA_TOK_LBRACKET, span, origin);
+                emit_punct(emit, FREYA_TOK_RBRACKET, span, origin);
             }
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_ASSIGN, NULL, span, origin));
+            emit_punct(emit, FREYA_TOK_ASSIGN, span, origin);
             if (param->is_variadic) {
-                freya_macro_emit_token(emit, synth_token(FREYA_TOK_LBRACKET, NULL, span, origin));
+                emit_punct(emit, FREYA_TOK_LBRACKET, span, origin);
                 for (a = fixed; a < arg_count; a++) {
                     if (a > fixed) {
-                        freya_macro_emit_token(emit, synth_token(FREYA_TOK_COMMA, NULL, span, origin));
+                        emit_punct(emit, FREYA_TOK_COMMA, span, origin);
                     }
                     for (k = 0; k < args[a].count; k++) {
                         freya_macro_emit_token(emit, args[a].tokens[k]);
                     }
                 }
-                freya_macro_emit_token(emit, synth_token(FREYA_TOK_RBRACKET, NULL, span, origin));
+                emit_punct(emit, FREYA_TOK_RBRACKET, span, origin);
             } else {
                 for (k = 0; k < args[i].count; k++) {
                     freya_macro_emit_token(emit, args[i].tokens[k]);
                 }
             }
-            freya_macro_emit_token(emit, synth_token(FREYA_TOK_NEWLINE, NULL, span, origin));
+            emit_punct(emit, FREYA_TOK_NEWLINE, span, origin);
         }
     }
     emit_template_body(expand, decl, args, arg_count, emit, span,
