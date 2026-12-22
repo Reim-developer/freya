@@ -1357,6 +1357,12 @@ py_test(
         "tests/freya/std_test.frey",
     ],
     main = "tests/e2e_freya.py",
+    # The suite drives many real native builds (hermetic
+    # sandbox, remote cache store/restore/poison), each
+    # compiling the generated runtime; the default medium
+    # timeout (300s) times out on the slowest Tier 1
+    # runners (macOS) while every check passes.
+    size = "large",
 )
 
 # Every Freya example in README.md, CONTRIBUTING.md, and docs/ is
