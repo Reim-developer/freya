@@ -822,9 +822,10 @@ cc_library(
 # the freya-lsp binary. Modules live in separate include
 # directories under src/lsp/ so no directory explodes:
 # core/ (transport, JSON, documents, symbols, text utils),
-# analysis/ (snapshots over the C core), index/ (merged
-# open-document and background index), features/ (LSP
-# feature handlers), server/ (dispatch, entry points).
+# analysis/ (snapshots over the C core), query/ (the
+# incremental query database), index/ (merged open-document
+# and background index), features/ (LSP feature handlers),
+# server/ (scheduling, dispatch, entry points).
 # It consumes the checker, loader,
 # parser, and lexer through their internal headers and the
 # formatter through freya_tools; nothing in the C core
@@ -848,6 +849,7 @@ cc_library(
         "src/lsp/features/features_symbols.cxx",
         "src/lsp/features/features_tokens.cxx",
         "src/lsp/index/index.cxx",
+        "src/lsp/query/query.cxx",
         "src/lsp/server/server.cxx",
     ],
     hdrs = [
@@ -862,6 +864,7 @@ cc_library(
         "src/lsp/features/features.hxx",
         "src/lsp/features/features_internal.hxx",
         "src/lsp/index/index.hxx",
+        "src/lsp/query/query.hxx",
         "src/lsp/server/server.hxx",
     ],
     copts = CXXOPTS,

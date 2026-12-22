@@ -153,8 +153,30 @@ std::size_t Index::backgroundFileCount() const {
     return background_.size();
 }
 
+Durability Index::durabilityFor(const std::string &path) const {
+    std::string normalized = normalizePath(path);
+    for (const std::string &root : stdRoots_) {
+        std::string base = normalizePath(root);
+        if (normalized == base ||
+            normalized.starts_with(base + "/")) {
+            return Durability::High;
+        }
+    }
+    if (normalized.find("/vendor/") != std::string::npos ||
+        normalized.find("/std/") != std::string::npos) {
+        return Durability::High;
+    }
+    return Durability::Low;
+}
+
 void Index::scan(std::vector<std::string> roots) {
-    std::vector<std::shared_ptr<const ParsedAst>> found;
+    /* Collect first, then index on a bounded pool the way
+       clangd's BackgroundIndex does: walking is serial and
+       cheap, parsing is the parallel part. Each file is
+       published into the background layer as soon as it is
+       indexed, so workspace features gain coverage during
+       the scan instead of after it. */
+    std::vector<std::string> paths;
     for (const std::string &root : roots) {
         if (cancelled_.load()) {
             break;
@@ -162,12 +184,7 @@ void Index::scan(std::vector<std::string> roots) {
         std::error_code error;
         if (std::filesystem::is_regular_file(root, error)) {
             if (pathHasSuffix(root, ".frey")) {
-                std::string text;
-                if (readFile(root, text, kMaxBackgroundFileBytes)) {
-                    found.push_back(ParsedAst::build(
-                        pathToUri(root), normalizePath(root),
-                        std::move(text), 0, false));
-                }
+                paths.push_back(normalizePath(root));
             }
             continue;
         }
@@ -180,7 +197,7 @@ void Index::scan(std::vector<std::string> roots) {
         }
         for (const auto &entry : it) {
             if (cancelled_.load() ||
-                found.size() >= kMaxBackgroundFiles) {
+                paths.size() >= kMaxBackgroundFiles) {
                 break;
             }
             std::error_code entryError;
@@ -195,22 +212,96 @@ void Index::scan(std::vector<std::string> roots) {
                 continue;
             }
             std::string path = entry.path().string();
-            if (!pathHasSuffix(path, ".frey")) {
-                continue;
+            if (pathHasSuffix(path, ".frey")) {
+                paths.push_back(normalizePath(path));
             }
+        }
+    }
+    std::sort(paths.begin(), paths.end());
+    paths.erase(std::unique(paths.begin(), paths.end()),
+                paths.end());
+    if (paths.size() > kMaxBackgroundFiles) {
+        paths.resize(kMaxBackgroundFiles);
+    }
+    std::atomic<std::size_t> next{0};
+    auto work = [this, &paths, &next]() {
+        for (;;) {
+            if (cancelled_.load()) {
+                return;
+            }
+            std::size_t at = next.fetch_add(1);
+            if (at >= paths.size()) {
+                return;
+            }
+            const std::string &path = paths[at];
             std::string text;
             if (!readFile(path, text, kMaxBackgroundFileBytes)) {
                 continue;
             }
-            std::string normalized = normalizePath(path);
-            found.push_back(ParsedAst::build(
-                pathToUri(normalized), normalized, std::move(text),
-                0, false));
+            std::string uri = pathToUri(path);
+            {
+                /* An open buffer owns its input; the scan must
+                   never overwrite unsaved text with disk text. */
+                std::lock_guard<std::mutex> lock(mutex_);
+                bool open = std::any_of(
+                    dynamic_.begin(), dynamic_.end(),
+                    [&uri](const auto &entry) {
+                        return entry->uri() == uri;
+                    });
+                if (open) {
+                    continue;
+                }
+            }
+            database_.setInput(uri, path, std::move(text), 0,
+                               durabilityFor(path));
+            if (auto snapshot = database_.syntax(uri)) {
+                updateBackground(snapshot);
+            }
         }
+    };
+    unsigned hardware = std::thread::hardware_concurrency();
+    std::size_t workers = std::clamp<std::size_t>(
+        hardware == 0 ? 2 : hardware, 1, 8);
+    workers = std::min(workers, std::max<std::size_t>(paths.size(), 1));
+    std::vector<std::thread> pool;
+    try {
+        for (std::size_t i = 1; i < workers; i++) {
+            pool.emplace_back(work);
+        }
+    } catch (...) {
+        /* Fewer workers than planned is fine; the scan still
+           completes on the threads that started. */
     }
-    {
+    work();
+    for (std::thread &thread : pool) {
+        thread.join();
+    }
+    if (!cancelled_.load()) {
+        /* Prune background entries under the scanned roots
+           that no longer exist on disk. Entries outside the
+           roots (standard library files loaded on demand)
+           are not the scan's to remove. */
+        std::vector<std::string> keep;
+        keep.reserve(paths.size());
+        for (const std::string &path : paths) {
+            keep.push_back(pathToUri(path));
+        }
+        std::sort(keep.begin(), keep.end());
         std::lock_guard<std::mutex> lock(mutex_);
-        background_ = std::move(found);
+        std::erase_if(background_, [&](const auto &entry) {
+            if (std::binary_search(keep.begin(), keep.end(),
+                                   entry->uri())) {
+                return false;
+            }
+            for (const std::string &root : roots) {
+                std::string base = normalizePath(root);
+                if (entry->path() == base ||
+                    entry->path().starts_with(base + "/")) {
+                    return true;
+                }
+            }
+            return false;
+        });
     }
     backgroundDone_.store(true);
 }
@@ -268,6 +359,12 @@ std::vector<std::shared_ptr<const ParsedAst>> Index::allFiles()
             result.push_back(entry);
         }
     }
+    /* The background pool publishes in completion order;
+       feature results must not depend on thread timing. */
+    std::sort(result.begin(), result.end(),
+              [](const auto &left, const auto &right) {
+                  return left->uri() < right->uri();
+              });
     return result;
 }
 
@@ -347,24 +444,32 @@ std::string Index::resolveImport(const std::string &fromPath,
 
 std::shared_ptr<const ParsedAst> Index::loadPath(
     const std::string &path) {
-    if (auto found = findByPath(path)) {
-        return found;
-    }
-    std::string text;
-    if (!readFile(path, text, kMaxBackgroundFileBytes)) {
-        return nullptr;
-    }
     std::string normalized = normalizePath(path);
-    auto snapshot = ParsedAst::build(pathToUri(normalized),
-                                     normalized, std::move(text),
-                                     0, false);
-    std::lock_guard<std::mutex> lock(mutex_);
-    for (const auto &entry : background_) {
-        if (normalizePath(entry->path()) == normalized) {
-            return entry;
+    std::string uri = pathToUri(normalized);
+    {
+        /* An open buffer shadows the disk, as everywhere. */
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (const auto &entry : dynamic_) {
+            if (entry->uri() == uri ||
+                (!entry->path().empty() &&
+                 normalizePath(entry->path()) == normalized)) {
+                return entry;
+            }
         }
     }
-    background_.push_back(snapshot);
+    std::string text;
+    if (!readFile(normalized, text, kMaxBackgroundFileBytes)) {
+        return nullptr;
+    }
+    /* Hash-checked input: unchanged text verifies green and
+       reuses the memo; an edit on disk advances the revision
+       and the syntax query recomputes. No stale cache. */
+    database_.setInput(uri, normalized, std::move(text), 0,
+                       durabilityFor(normalized));
+    auto snapshot = database_.syntax(uri);
+    if (snapshot != nullptr) {
+        updateBackground(snapshot);
+    }
     return snapshot;
 }
 

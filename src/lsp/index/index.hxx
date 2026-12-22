@@ -10,16 +10,22 @@
 #include <vector>
 
 #include "lsp/analysis/analysis.hxx"
+#include "lsp/query/query.hxx"
 
 namespace freya::lsp {
 
 /* The merged symbol index, after clangd: a dynamic layer of
    open documents (always fresh, shadows everything) over a
    background layer built by scanning the workspace on a
-   worker thread. Features query one merged view and never
+   thread pool. Features query one merged view and never
    learn which layer answered. Background files are analyzed
-   syntax-only; opening a file replaces its background entry
-   with the checked snapshot. */
+   syntax-only through the query database, so a rescan of
+   unchanged files reuses memos instead of reparsing, and
+   each file is published as soon as it is indexed rather
+   than when the whole scan lands. Opening a file replaces
+   its background entry with the checked snapshot. The index
+   owns the database: it is the one component every layer
+   already reaches. */
 class Index {
 public:
     static constexpr std::size_t kMaxBackgroundFiles = 20000;
@@ -62,7 +68,10 @@ public:
 
     /* Snapshot for a path, analyzing it on demand when the
        background scan has not reached it. This is how
-       definition jumps into a file nobody opened. */
+       definition jumps into a file nobody opened. The file
+       is re-read and hash-checked on every call, so an edit
+       on disk is seen without a watcher event, while an
+       unchanged file costs one read and no reparse. */
     std::shared_ptr<const ParsedAst> loadPath(
         const std::string &path);
 
@@ -70,8 +79,15 @@ public:
         stdRoots_ = std::move(roots);
     }
 
+    Database &database() { return database_; }
+
+    /* Standard library and vendor files change rarely and
+       are High durability inputs; everything else is Low. */
+    Durability durabilityFor(const std::string &path) const;
+
 private:
     void scan(std::vector<std::string> roots);
+    Database database_;
     mutable std::mutex mutex_;
     std::vector<std::shared_ptr<const ParsedAst>> dynamic_;
     std::vector<std::shared_ptr<const ParsedAst>> background_;
