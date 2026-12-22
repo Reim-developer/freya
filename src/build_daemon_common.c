@@ -1,4 +1,4 @@
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__FreeBSD__)
 #define _POSIX_C_SOURCE 200809L
 /* flock and INADDR_LOOPBACK are BSD extensions that a
    strict POSIX feature selection hides on FreeBSD and

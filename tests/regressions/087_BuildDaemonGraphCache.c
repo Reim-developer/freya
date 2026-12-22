@@ -65,7 +65,7 @@ void test_regression_087_build_daemon_graph_cache(void) {
     pid = (long)getpid();
 #endif
     snprintf(work_dir, sizeof work_dir,
-             "freya-regression-086-%ld-%ld", pid,
+             "freya-regression-087-%ld-%ld", pid,
              (long)time(NULL));
 #if defined(_WIN32)
     TEST_ASSERT_EQUAL_INT(0, _mkdir(work_dir));
