@@ -52,8 +52,9 @@ freya build --backend native
 ```
 
 Creates `./demo/` with the standard project shape:
-`freya.toml`, a `build.frey` declaring one `freya_binary`
-target named `demo`, and `src/main.frey`. It refuses a
+`deps.frey` declaring the package, a `build.frey`
+declaring one `freya_binary` target named `demo`, and
+`src/main.frey`. It refuses a
 name that already exists. `freya pkg init [name]` creates
 the same shape in the current directory.
 

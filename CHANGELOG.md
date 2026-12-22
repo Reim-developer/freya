@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Packages declare themselves in `deps.frey`, analyzed in
+  the same capability-free sandbox as `build.frey`:
+  `std/deps` declares the package identity and its path,
+  git, and registry dependencies, each naming its source
+  kind explicitly. `freya.toml` and its TOML parser are
+  removed; a leftover `freya.toml` is diagnosed with the
+  migration instead of being read. `freya new` and
+  `freya pkg init` scaffold `deps.frey`, `freya pkg add`
+  records declarations in it, and `freya.lock` is
+  generated tab-separated name, version, and source
+  lines that a build requires to cover every declared
+  dependency, vendored under `vendor/`.
+
 ## 0.2.0
 
 - `build.frey` is now a standard requirement for a Freya

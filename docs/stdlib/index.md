@@ -81,6 +81,7 @@ file; see [Modules](../reference/modules.md#import-rules).
 | [std/tcp](tcp.md) | TCP streams and listeners as distinct types |
 | [std/testing](testing.md) | Legacy harness helpers; new tests use native test blocks |
 | [std/build](build.md) | The declarative build graph a `build.frey` file returns |
+| [std/deps](deps.md) | The declarative package manifest a `deps.frey` file returns |
 
 ---
 

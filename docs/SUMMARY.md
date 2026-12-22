@@ -63,6 +63,7 @@
 - [std/tcp](stdlib/tcp.md)
 - [std/testing](stdlib/testing.md)
 - [std/build](stdlib/build.md)
+- [std/deps](stdlib/deps.md)
 
 # Command line
 
