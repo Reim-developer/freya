@@ -166,7 +166,7 @@ void test_regression_079_declared_graph_backends(void) {
                              : strstr(cmake_lists, "cmake -E env"));
     TEST_ASSERT_NOT_NULL(strstr(cmake_lists, "MODE=fast"));
     TEST_ASSERT_NOT_NULL(
-        strstr(cmake_lists, "add_dependencies(app "core")"));
+        strstr(cmake_lists, "add_dependencies(app \"core\")"));
     TEST_ASSERT_NOT_NULL(
         project_file(&project, "gen/core/src/freya_runtime.cpp"));
     TEST_ASSERT_NOT_NULL(
