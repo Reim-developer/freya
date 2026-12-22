@@ -414,8 +414,13 @@ static int resolve_into(FILE *err, const char *root,
                     return 0;
                 }
             }
-            snprintf(entry.source, sizeof entry.source,
-                     "git:%s", dep->git);
+            if (dep->rev != NULL) {
+                snprintf(entry.source, sizeof entry.source,
+                         "git:%s@%s", dep->git, dep->rev);
+            } else {
+                snprintf(entry.source, sizeof entry.source,
+                         "git:%s", dep->git);
+            }
         } else {
             if (!registry_resolve(dep->name, dep->constraint,
                                   entry.version,
@@ -688,9 +693,39 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         freya_deps_manifest_free(&manifest);
         return status == 2 ? 2 : 1;
     }
+    /* The binding the declaration is listed under: the
+       package name with '-' spelled '_'. It must be a
+       usable binding that collides with no declared
+       dependency and shadows neither the declarator nor
+       the std/deps alias. */
+    snprintf(ident, sizeof ident, "%s", argv[3]);
+    for (i = 0; ident[i] != '\0'; i++) {
+        if (ident[i] == '-') ident[i] = '_';
+    }
+    if (!((ident[0] >= 'a' && ident[0] <= 'z') ||
+          (ident[0] >= 'A' && ident[0] <= 'Z') ||
+          ident[0] == '_') ||
+        strcmp(ident, "d") == 0 ||
+        strcmp(ident, "deps") == 0) {
+        fprintf(err,
+                "freya pkg: dependency name '%s' cannot be "
+                "recorded as a deps.frey binding; declare "
+                "it in deps.frey directly\n",
+                argv[3]);
+        freya_deps_manifest_free(&manifest);
+        return 2;
+    }
     for (i = 0; i < manifest.dependency_count; i++) {
+        char other[160];
+        size_t j;
+        snprintf(other, sizeof other, "%s",
+                 manifest.dependencies[i].name);
+        for (j = 0; other[j] != '\0'; j++) {
+            if (other[j] == '-') other[j] = '_';
+        }
         if (strcmp(manifest.dependencies[i].name,
-                   argv[3]) == 0) {
+                   argv[3]) == 0 ||
+            strcmp(other, ident) == 0) {
             fprintf(err,
                     "freya pkg: dependency '%s' is already "
                     "declared in deps.frey\n",
@@ -719,12 +754,6 @@ static int pkg_add(FILE *out, FILE *err, int argc,
                      "must be non-empty and contain no "
                      "quotes, backslashes, or newlines\n");
         return 2;
-    }
-    /* The binding the declaration is listed under: the
-       package name with '-' spelled '_'. */
-    snprintf(ident, sizeof ident, "%s", argv[3]);
-    for (i = 0; ident[i] != '\0'; i++) {
-        if (ident[i] == '-') ident[i] = '_';
     }
     snprintf(declaration, sizeof declaration,
              "let %s: deps::Dependency = d.%s(\"%s\", "
