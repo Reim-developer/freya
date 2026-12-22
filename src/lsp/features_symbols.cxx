@@ -119,7 +119,9 @@ JsonBuilder::Value Features::workspaceSymbols(
     JsonBuilder::Value result = json.array();
     std::string needle = query;
     std::transform(needle.begin(), needle.end(), needle.begin(),
-                   [](unsigned char ch) { return std::tolower(ch); });
+                   [](unsigned char ch) {
+                       return static_cast<char>(std::tolower(ch));
+                   });
     std::size_t emitted = 0;
     for (const auto &file : index_.allFiles()) {
         for (const Symbol &symbol : file->file().symbols) {
@@ -132,7 +134,7 @@ JsonBuilder::Value Features::workspaceSymbols(
                 std::string name = symbol.name;
                 std::transform(name.begin(), name.end(), name.begin(),
                                [](unsigned char ch) {
-                                   return std::tolower(ch);
+                                   return static_cast<char>(std::tolower(ch));
                                });
                 if (name.find(needle) == std::string::npos) {
                     continue;

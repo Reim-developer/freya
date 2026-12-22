@@ -65,11 +65,13 @@ private:
     std::FILE *err_;
     DocumentStore store_;
     Index index_;
+    /* Declared before features_, which holds references to
+       both: member initialization follows declaration order. */
+    PositionEncoding encoding_ = PositionEncoding::Utf16;
+    ServerOptions options_;
     Features features_;
     State state_ = State::Uninitialized;
     bool exitRequested_ = false;
-    PositionEncoding encoding_ = PositionEncoding::Utf16;
-    ServerOptions options_;
     std::vector<std::string> workspaceRoots_;
     std::set<std::string> cancelledIds_;
     std::map<std::string, std::vector<Diagnostic>>
