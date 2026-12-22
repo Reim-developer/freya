@@ -1354,6 +1354,10 @@ cc_test(
 # End-to-end tests driving the real binary over the examples.
 py_test(
     name = "e2e_freya",
+    # The suite drives many native builds (daemon and
+    # shared-cache scenarios included); the medium 300s
+    # budget times out on the slowest macOS runner.
+    size = "large",
     srcs = ["tests/e2e_freya.py"],
     env = {"FREYA_VERSION": FREYA_VERSION},
     args = [
