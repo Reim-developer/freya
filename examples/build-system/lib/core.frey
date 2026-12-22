@@ -1,0 +1,5 @@
+// The library target's entry module. Its pub functions are
+// the library roots; no main is required.
+pub function answer() -> int:
+	return 42
+end

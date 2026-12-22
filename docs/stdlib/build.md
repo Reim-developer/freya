@@ -1,0 +1,77 @@
+# std/build
+
+The declarative build graph a `build.frey` file returns.
+Import with `import "std/build" as build`. It is the only
+module a build file may import; analysis runs in a sandbox
+with no file, environment, process, or network capability.
+The guide is [Build system](../guide/build-system.md).
+
+## Backend
+
+```text
+pub enum Backend:
+    CMake
+    Bazel
+    Native
+end
+```
+
+The build system that consumes the graph. CMake renders
+`CMakeLists.txt`, Bazel renders `BUILD.bazel`, and Native
+executes the action graph with the Freya executor. The
+default is CMake; selection is always explicit, in the
+graph or with `--backend`.
+
+## Profile
+
+```text
+pub enum Profile:
+    Debug
+    Release
+end
+```
+
+Debug is `-O0` with debug info (the MSVC spelling is
+`/Od /Zi`); Release is `-O2` with `NDEBUG` (`/O2`). The
+default is Release.
+
+## Target
+
+One declared target. Construct targets through `Builder`
+methods, not literals. `with_profile(profile)` returns the
+same target with an explicit profile overriding the graph
+profile for that target only.
+
+## Graph
+
+The declarative graph: the selected backend and profile
+plus every target to build, assembled by `Builder.graph`.
+
+## Builder
+
+The builder the host hands to `targets`. A build file
+receives a `Builder`; it does not construct one.
+
+| Method | Meaning |
+| --- | --- |
+| `set_backend(backend)` | Select the backend explicitly. |
+| `set_profile(profile)` | Select the graph profile. |
+| `freya_binary(name, entry, deps: [], srcs: [])` | An executable from a Freya entry module with a `main` function. |
+| `freya_library(name, entry, deps: [], srcs: [])` | A static library rooted at the entry module's pub functions; no `main` is required or generated. |
+| `custom_action(name, argv, inputs: [], outputs: [], env: [], deps: [])` | An explicit argv, never a shell, with every input and output declared and the environment named as `NAME=value` entries. |
+| `graph(targets)` | Assemble the graph from declared targets. |
+
+Dependency labels name declared targets in the same build
+file: `"core"`, `":core"`, and `"//lib:core"` all resolve
+to the target `core` in this version's one-package graph.
+Declared paths are relative to the project root and may
+not escape it or contain glob characters. Custom argv
+tokens may contain `@root@`, `@out@`, `@target@`,
+`@inputN@`, and `@outputN@`. Duplicate target names,
+unknown or cyclic dependencies, and a custom action
+without argv or outputs are analysis errors.
+
+---
+
+Previous: [std/testing](testing.md) |
+Next: [Command line reference](../cli.md)

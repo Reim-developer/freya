@@ -1,0 +1,182 @@
+# Build system
+
+A Freya project declares its targets in `build.frey`, a
+Freya module that imports only `std/build` and returns a
+declarative graph. The same graph builds with three
+backends, selected explicitly: CMake (the default), Bazel,
+and the native executor written in Freya.
+
+```text
+import "std/build" as build
+
+pub function targets(b: build::Builder) -> build::Graph:
+    b.set_backend(build::Backend::Native)
+    let core: build::Target = b.freya_library("core", entry: "lib/core.frey")
+    let app: build::Target = b.freya_binary("app", entry: "src/main.frey", deps: [":core"])
+    return b.graph([core, app])
+end
+```
+
+```sh
+freya build            # build every declared target
+freya build app        # one target and its dependencies
+freya build --explain  # what would run, and why
+./build/app
+```
+
+`freya build` reads `./build.frey`; `--file <path>` names
+another build file, and the project root is the directory
+holding it. Artifacts land in `build/` under the root, or
+in `--out-dir <dir>`. A binary artifact is `build/<name>`
+(`<name>.exe` on Windows); a library artifact is
+`build/lib<name>.a` (`<name>.lib` with the MSVC toolchain).
+`--backend cmake|bazel|native` and `--profile
+debug|release` override the graph selection for one
+invocation; a target profile declared with `with_profile`
+still wins over the graph profile, and a CLI profile
+overrides every target.
+
+## Analysis is sandboxed
+
+Analysis runs `targets` in the embedding sandbox with no
+file, environment, process, stdin, thread, FFI, or network
+capability, an instruction budget, and a memory cap. The
+only import a build file may make is `std/build`; host and
+extern declarations are rejected. The graph it returns is
+therefore a pure function of the build file text.
+
+Every input is declared. There is no glob and no
+environment read: declared paths are relative to the
+project root, normalized, and may not escape it. A binary
+or library target's inputs are its entry module, the
+transitive modules that entry imports, its declared
+`srcs`, the build file, and `freya.toml` and `freya.lock`
+when present. Importing another target's entry module or
+declared `srcs` without naming that target in `deps` is an
+analysis error. When `freya.toml` declares dependencies,
+`freya.lock` must exist: run `freya pkg install` first so
+the build reads vendored, locked sources.
+
+## Backends
+
+The intermediate target graph is the source of truth.
+Code generation produces it per Freya target (runtime
+library, one module library per Freya module, executable
+or static library, imported support archive when needed);
+the backends consume the merged graph, so all three build
+the same translation units.
+
+The CMake backend writes `CMakeLists.txt` and the
+generated sources under `gen/<target>/` in the output
+directory. Generation never runs CMake implicitly:
+`--configure` runs the configure step into
+`<out-dir>/build`, `--build` also builds, and
+`--generator <name>` names the CMake generator. Custom
+action inputs and outputs are named relative to the
+project root from wherever the generated project sits.
+
+The Bazel backend writes `BUILD.bazel` and `MODULE.bazel`
+as a self-contained workspace in the output directory,
+copying declared custom inputs into it. `--build` runs
+`bazel build` in that workspace for the selected target
+or `//...`. Bazel has no configure step, so `--configure`
+with the Bazel backend is an error. A custom action with
+a declared environment has no genrule spelling in this
+version; rendering it for Bazel is a diagnostic naming the
+native and CMake backends, never a silent drop.
+
+The native backend executes the action graph directly:
+one code generation action per Freya target, one compile
+action per generated translation unit, and a link or
+archive action per target, plus declared custom actions.
+The executor logic is Freya code (`std/build_executor`)
+running on the VM inside the `freya` binary; the host
+supplies only hashing, file movement, and parallel
+explicit-argv process execution with captured logs. It is
+not built by itself in this version, and generated C++
+programs do not depend on it.
+
+## Native execution
+
+Freshness is content, never timestamps. An action key
+hashes its kind, argv, declared environment, output
+paths, and the SHA-256 of every input, including the
+header inputs a previous compile recorded in its depfile
+(GNU-style toolchains). State in `<out-dir>/.freya-state`
+records each action's key and output hashes. An action
+whose key and outputs still match does not run, and an
+upstream action that reruns with byte-identical outputs
+leaves every downstream key unchanged, so downstream
+actions stay fresh: the early cutoff.
+
+Outputs are also stored in an action cache under
+`<out-dir>/.freya-cache`, keyed by the action key with
+their hashes recorded. A deleted output with unchanged
+inputs is restored from the cache after every hash is
+verified; a corrupted cache entry is a cache miss and the
+action reruns, so stale bytes are never trusted.
+
+Actions run in parallel up to `-j <jobs>` (default 4),
+each with an explicit argv and no shell, in the project
+root, with output captured to `<out-dir>/logs/`. The
+first failure terminates the rest of its batch, removes
+the failed action's partial outputs, and prints the log.
+`compile_commands.json` in the output directory records
+every compile action's directory, file, output, and exact
+arguments. `--explain` prints each action as `run`,
+`may run` (an upstream action may change its inputs),
+`restore`, or `fresh`, with the reason, and executes
+nothing.
+
+The toolchain is explicit. `--toolchain gnu|msvc`
+selects the flag family (MSVC on Windows and GNU
+elsewhere by default); `--cxx <program>` and `--ar
+<program>` name the compiler and archiver (`c++`/`ar`, or
+`cl`/`lib` for MSVC, by default). The GNU toolchain also
+takes `--target-triple <triple>` and `--sysroot <path>`
+for cross compilation. No compiler is ever selected from
+the environment. The debug profile is `-O0` with debug
+info (`/Od /Zi` for MSVC); release is `-O2` with `NDEBUG`
+(`/O2` for MSVC). MSVC compiles record no depfile in this
+version; their header inputs are the generated runtime
+and program headers every unit includes.
+
+## Custom actions
+
+A custom action declares its argv, inputs, outputs,
+environment, and dependencies:
+
+```text
+let gen: build::Target = b.custom_action("gen",
+    argv: ["tool", "@input0@", "@output0@"],
+    inputs: ["input.txt"],
+    outputs: ["generated/out.txt"],
+    env: ["MODE=fast"])
+```
+
+Argv tokens may contain `@root@`, `@out@`, `@target@`,
+`@inputN@`, and `@outputN@`; an unknown or out-of-range
+placeholder is an analysis error. Inputs and outputs are
+root-relative. An input another custom action produces
+orders the actions, and a Freya target may declare a
+produced file in `srcs`. On the native backend the
+process environment is exactly the declared `env`
+entries; on CMake the environment is set through
+`cmake -E env`. Two actions declaring one output is an
+analysis error.
+
+## Scope
+
+This version builds Freya projects only: `freya_binary`,
+`freya_library`, and `custom_action` targets in one
+package per build file. General C and C++ targets,
+generated Freya sources imported by an entry module,
+hermetic execution sandboxes, shared or remote caches,
+and a daemon with incremental analysis are later
+decisions, not silent gaps: each is either diagnosed or
+absent from the surface above.
+
+---
+
+Previous: [Packages](packages.md) |
+Next: [Installing Freya](install.md)

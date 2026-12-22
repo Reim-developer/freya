@@ -1,0 +1,6 @@
+// The binary target's entry module.
+import "../lib/core" as core
+
+function main() -> void:
+	print(core::answer())
+end

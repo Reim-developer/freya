@@ -18,6 +18,7 @@
 - [Errors and testing](guide/errors-and-testing.md)
 - [Modules and the standard library](guide/modules-and-stdlib.md)
 - [Packages](guide/packages.md)
+- [Build system](guide/build-system.md)
 - [Installing Freya](guide/install.md)
 
 # Language reference
@@ -61,6 +62,7 @@
 - [std/crypto](stdlib/crypto.md)
 - [std/tcp](stdlib/tcp.md)
 - [std/testing](stdlib/testing.md)
+- [std/build](stdlib/build.md)
 
 # Command line
 

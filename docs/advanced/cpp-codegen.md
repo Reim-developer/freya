@@ -22,9 +22,14 @@ file for the explicitly selected backend. CMake is the
 default backend; `--backend bazel` renders `BUILD.bazel`
 and `MODULE.bazel` from the same graph instead. Backend
 selection is always explicit, never inferred from the
-environment. The native Freya executor is a later phase and
-will consume the same graph; selecting `--backend native`
-today is an error, never a silent fallback.
+environment. `--backend native` executes the same graph
+with the native Freya executor instead of rendering a
+build file: the artifact lands in `--out-dir` (default
+`<stem>-native`), and `--generate-only` writes only the
+generated sources the executor's code generation actions
+produce. A whole project declares its targets in
+`build.frey` instead; see
+[Build system](../guide/build-system.md).
 
 ```text
 hello-cpp/
@@ -49,7 +54,13 @@ one-module incremental rebuild. Generation never
 runs a build system implicitly: `--configure` additionally
 runs the CMake configure step, `--build` also builds, and
 `--generator <name>` names the CMake generator for those
-steps. Exit status is 0 on success, 1 on a parse, type, or
+steps; with the Bazel backend, `--build` runs
+`bazel build` in the generated workspace and
+`--configure` is an error, as Bazel has no configure
+step. `--kind library` generates a static library rooted
+at the entry module's pub functions, with no main unit
+and no `main` requirement. Exit status is 0 on success,
+1 on a parse, type, or
 code generation diagnostic, and 2 on a command-line or file
 error. No project file is written when generation fails.
 
@@ -57,8 +68,9 @@ The entry file named on the command line is the program
 root: every module it imports, transitively, becomes its own
 translation unit in the project, so a program whose entry
 imports a module that imports another module builds from the
-entry file alone. Generation requires a reachable `main`
-function. Regenerating after editing one module rewrites
+entry file alone. Binary generation requires a reachable
+`main` function; library generation roots reachability at
+the entry module's pub functions. Regenerating after editing one module rewrites
 only the files whose content changed, so the build system
 recompiles that module's unit and relinks; a no-op
 regeneration leaves every timestamp untouched. A changed

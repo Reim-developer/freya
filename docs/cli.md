@@ -4,10 +4,15 @@
 freya run [--no-jit] <file.frey> [args...]
 freya check <file.frey>
 freya disasm [--ir] <file.frey>
-freya build --target cpp <file.frey> [--backend cmake|bazel]
+freya build [target] [--file <build.frey>]
+                  [--backend cmake|bazel|native]
                   [--out-dir <dir>] [--profile debug|release]
-                  [--name <name>] [--configure] [--build]
-                  [--generator <name>]
+                  [--configure] [--build] [--explain] [-j <jobs>]
+freya build --target cpp <file.frey>
+                  [--backend cmake|bazel|native]
+                  [--out-dir <dir>] [--profile debug|release]
+                  [--name <name>] [--kind binary|library]
+                  [--configure] [--build] [--generator <name>]
 freya build --target cpp <file.frey> --single-file
                   [-o <output.cpp>]
 freya test [--no-jit] [--list] [--nocapture] [--filter <text>]
@@ -88,29 +93,65 @@ follows `check`.
 ## freya build
 
 ```sh
+freya build
+freya build app --explain
+freya build --backend cmake --build
 freya build --target cpp hello.frey
 freya build --target=cpp hello.frey --out-dir build/hello
-freya build --target cpp hello.frey --backend bazel
+freya build --target cpp hello.frey --backend bazel --build
+freya build --target cpp hello.frey --backend native
 freya build --target cpp hello.frey --single-file -o hello.cpp
 ```
 
-Type-checks the whole program and writes generated C++20 for
-it. The default form is a multi-file project: an intermediate
-target graph (runtime library, one module library per Freya
-module, executable, and the imported support archive when
-needed) rendered for the explicitly selected backend, CMake
-by default or Bazel with `--backend bazel`. The default
-project directory is `<stem>-cpp` beside the entry file;
-`--out-dir` selects it, `--name` the executable name, and
-`--profile debug|release` the graph profile (release by
-default). Generation never runs a build system implicitly:
+Without `--target`, the command builds the declared graph
+in `./build.frey` (`--file <path>` names another build
+file; the project root is its directory). A positional
+target builds that target and its transitive
+dependencies; without one, every declared target builds.
+Analysis runs in the sandbox with no file, environment,
+process, or network capability. The backend is selected
+in the graph, CMake by default, and `--backend
+cmake|bazel|native` overrides it for one invocation;
+`--profile debug|release` overrides every target profile,
+and `--out-dir <dir>` selects the output directory
+(default `build/` under the project root). The CMake
+backend writes the generated project and runs CMake only
+under `--configure` or `--build`, with `--generator
+<name>` naming the generator. The Bazel backend writes a
+generated workspace and runs `bazel build` only under
+`--build`; `--configure` is an error with Bazel. The
+native backend executes the action graph with the Freya
+executor: `-j <jobs>` or `--jobs <jobs>` bounds parallel
+actions (default 4), `--explain` prints what would run
+and why without executing, and `--toolchain gnu|msvc`,
+`--cxx <program>`, `--ar <program>`, `--target-triple
+<triple>`, and `--sysroot <path>` select the toolchain
+explicitly. See [Build system](guide/build-system.md).
+
+With `--target cpp <file.frey>`, the command generates
+one entry module's C++20 project: an intermediate target
+graph (runtime library, one module library per Freya
+module, executable or static library, and the imported
+support archive when needed) rendered for the explicitly
+selected backend, CMake by default. The default project
+directory is `<stem>-cpp` beside the entry file;
+`--out-dir` selects it, `--name` the target and project
+name, `--kind binary|library` the target kind (binary by
+default; a library roots at the entry module's pub
+functions and needs no `main`), and `--profile
+debug|release` the graph profile (release by default).
+Generation never runs a build system implicitly:
 `--configure` additionally runs the CMake configure step,
-`--build` also builds, and `--generator <name>` names the
-CMake generator for those steps. Regenerating rewrites only
-files whose content changed, so editing one module
-recompiles one translation unit. The native backend is a
-later phase; `--backend native` is an error today, never a
-silent fallback.
+`--build` also builds (CMake, or `bazel build` in the
+generated workspace), and `--generator <name>` names the
+CMake generator for those steps. With `--backend native`
+the entry builds through the native executor into
+`--out-dir` (default `<stem>-native`), taking the same
+`-j`, `--explain`, and toolchain options as the
+build.frey form; `--generate-only` instead writes only
+the generated sources, with no build file. Regenerating
+rewrites only files whose content changed, so editing
+one module recompiles one translation unit.
 
 `--single-file` writes one self-contained C++20 translation
 unit instead, the explicit embedding form; its default
@@ -130,10 +171,11 @@ primitives gets no archive. See
 [C++ code generation](advanced/cpp-codegen.md) for the
 project layout, the supported subset, the memory model, and
 the constructs that are diagnosed instead of generated.
-Exit status is 0 on success, 1 on a parse, type, or code
-generation diagnostic (no output is written), and 2 on a
+Exit status is 0 on success, 1 on a parse, type, analysis,
+code generation, or build action failure, and 2 on a
 command-line or file error, including an unsupported
-`--target`, `--backend`, or `--profile` value.
+`--target`, `--backend`, `--profile`, `--kind`, or
+`--toolchain` value.
 
 ## freya test
 

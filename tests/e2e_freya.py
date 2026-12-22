@@ -1410,10 +1410,14 @@ with tempfile.TemporaryDirectory() as directory:
           and not (work / "proj").exists(),
           f"rc={result.returncode} err={result.stderr!r}")
     result = run(["build", "--target", "cpp", "hello.frey",
-                  "--backend", "native"], cwd=work)
-    check("build native backend not available",
-          result.returncode == 2
-          and "not available yet" in result.stderr,
+                  "--backend", "native", "--generate-only",
+                  "--out-dir", "native-gen"], cwd=work)
+    check("build native generate-only",
+          result.returncode == 0
+          and (work / "native-gen" / "src" /
+               "main.cpp").exists()
+          and not (work / "native-gen" /
+                   "CMakeLists.txt").exists(),
           f"rc={result.returncode} err={result.stderr!r}")
     result = run(["build", "--target", "cpp", "hello.frey",
                   "--backend", "make"], cwd=work)
@@ -1550,6 +1554,187 @@ with tempfile.TemporaryDirectory() as directory:
               f"rc={result.returncode} "
               f"mtime={mathx_unit.stat().st_mtime} "
               f"future={future} err={result.stderr!r}")
+
+# build.frey: sandboxed analysis, explicit backend
+# selection, and the native executor. The example project
+# builds natively, a no-op rerun executes nothing, one
+# module edit recompiles only that module, a deleted
+# artifact is restored from the action cache, and hostile
+# build files are analysis errors through the real binary.
+def run_long(args, **kwargs):
+    return subprocess.run([FREYA, *args], capture_output=True,
+                          text=True, encoding="utf-8",
+                          errors="replace", timeout=600,
+                          **kwargs)
+
+
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    project = work / "project"
+    (project / "src").mkdir(parents=True)
+    (project / "lib").mkdir()
+    (project / "lib" / "core.frey").write_text(
+        "pub function answer() -> int:\n\treturn 42\nend\n",
+        encoding="utf-8")
+    (project / "src" / "main.frey").write_text(
+        'import "../lib/core" as core\n'
+        "function main() -> void:\n"
+        "\tprint(core::answer())\nend\n",
+        encoding="utf-8")
+    (project / "build.frey").write_text(
+        'import "std/build" as build\n'
+        "pub function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        "\tb.set_backend(build::Backend::Native)\n"
+        '\tlet core: build::Target = b.freya_library("core", '
+        'entry: "lib/core.frey")\n'
+        '\tlet app: build::Target = b.freya_binary("app", '
+        'entry: "src/main.frey", deps: [":core"])\n'
+        "\treturn b.graph([core, app])\nend\n",
+        encoding="utf-8")
+    result = run_long(["build", "--explain"], cwd=project)
+    check("build.frey explain",
+          result.returncode == 0
+          and "run codegen:app" in result.stdout
+          and "explain:" in result.stdout
+          and not (project / "build").exists(),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = run_long(["build", "-j", "4"], cwd=project)
+    artifact = project / "build" / (
+        "app.exe" if os.name == "nt" else "app")
+    library = project / "build" / (
+        "core.lib" if os.name == "nt" else "libcore.a")
+    check("build.frey native build",
+          result.returncode == 0 and artifact.exists()
+          and library.exists()
+          and (project / "build" /
+               "compile_commands.json").exists(),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    if artifact.exists():
+        ran = run_process([str(artifact)], text=True,
+                          encoding="utf-8", errors="replace")
+        check("build.frey native artifact runs",
+              ran.returncode == 0 and ran.stdout == "42\n",
+              f"rc={ran.returncode} out={ran.stdout!r}")
+    result = run_long(["build"], cwd=project)
+    check("build.frey native no-op",
+          result.returncode == 0
+          and "0 executed" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r}")
+    (project / "lib" / "core.frey").write_text(
+        "pub function answer() -> int:\n\treturn 43\nend\n",
+        encoding="utf-8")
+    result = run_long(["build"], cwd=project)
+    check("build.frey one-module rebuild",
+          result.returncode == 0
+          and "compile:app:gen/app/src/module_1_core.cpp"
+          in result.stdout
+          and "freya_runtime.cpp" not in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    if artifact.exists():
+        artifact.unlink()
+        result = run_long(["build"], cwd=project)
+        ran = run_process([str(artifact)], text=True,
+                          encoding="utf-8", errors="replace")
+        check("build.frey cache restore",
+              result.returncode == 0
+              and "restore link:app" in result.stdout
+              and ran.stdout == "43\n",
+              f"rc={result.returncode} out={result.stdout!r} "
+              f"ran={ran.stdout!r}")
+    result = run_long(["build", "missing"], cwd=project)
+    check("build.frey unknown target",
+          result.returncode == 1
+          and "not declared" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run_long(
+        ["build", "--backend", "bazel", "--out-dir",
+         "build-bazel"], cwd=project)
+    check("build.frey bazel rendering",
+          result.returncode == 0
+          and (project / "build-bazel" /
+               "BUILD.bazel").exists()
+          and (project / "build-bazel" /
+               "MODULE.bazel").exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+    # Hostile build files: environment and filesystem access
+    # during analysis, glob and escaping paths, duplicate
+    # targets, dependency cycles, and an unknown backend
+    # selected on the command line.
+    hostile_cases = [
+        ("env read",
+         'import "std/build" as build\n'
+         "pub function targets(b: build::Builder) -> "
+         "build::Graph:\n"
+         '\tlet home: string = env("HOME").unwrap_or("")\n'
+         '\tlet app: build::Target = b.freya_binary(home, '
+         'entry: "src/main.frey")\n'
+         "\treturn b.graph([app])\nend\n",
+         "capability"),
+        ("fs import",
+         'import "std/build" as build\n'
+         'import "std/fs" as fs\n'
+         "pub function targets(b: build::Builder) -> "
+         "build::Graph:\n"
+         '\tlet app: build::Target = b.freya_binary("app", '
+         'entry: "src/main.frey")\n'
+         "\treturn b.graph([app])\nend\n",
+         "not allowed in a build file"),
+        ("glob entry",
+         'import "std/build" as build\n'
+         "pub function targets(b: build::Builder) -> "
+         "build::Graph:\n"
+         '\tlet app: build::Target = b.freya_binary("app", '
+         'entry: "src/*.frey")\n'
+         "\treturn b.graph([app])\nend\n",
+         "glob"),
+        ("escaping entry",
+         'import "std/build" as build\n'
+         "pub function targets(b: build::Builder) -> "
+         "build::Graph:\n"
+         '\tlet app: build::Target = b.freya_binary("app", '
+         'entry: "../outside.frey")\n'
+         "\treturn b.graph([app])\nend\n",
+         "escapes the project root"),
+        ("duplicate target",
+         'import "std/build" as build\n'
+         "pub function targets(b: build::Builder) -> "
+         "build::Graph:\n"
+         '\tlet a: build::Target = b.freya_binary("app", '
+         'entry: "src/main.frey")\n'
+         '\tlet c: build::Target = b.freya_library("app", '
+         'entry: "lib/core.frey")\n'
+         "\treturn b.graph([a, c])\nend\n",
+         "duplicate build target"),
+        ("dependency cycle",
+         'import "std/build" as build\n'
+         "pub function targets(b: build::Builder) -> "
+         "build::Graph:\n"
+         '\tlet a: build::Target = b.freya_library("a", '
+         'entry: "lib/core.frey", deps: [":c"])\n'
+         '\tlet c: build::Target = b.freya_library("c", '
+         'entry: "lib/core.frey", deps: [":a"])\n'
+         "\treturn b.graph([a, c])\nend\n",
+         "dependency cycle"),
+    ]
+    for name, source, needle in hostile_cases:
+        (project / "build.frey").write_text(source,
+                                            encoding="utf-8")
+        result = run_long(["build"], cwd=project)
+        check(f"build.frey hostile {name}",
+              result.returncode == 1
+              and needle in result.stderr,
+              f"rc={result.returncode} err={result.stderr!r}")
+    result = run_long(["build", "--backend", "make"],
+                      cwd=project)
+    check("build.frey unknown backend",
+          result.returncode == 2
+          and "unsupported backend" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+
 
 if failures:
     print(f"e2e: {checks - len(failures)}/{checks} passed")
