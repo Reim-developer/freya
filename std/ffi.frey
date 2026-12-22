@@ -6,56 +6,56 @@
 
 // The null pointer. Needs no unsafe.
 pub function null() -> ptr:
-	return builtin::ffi_null()
+	return ffi::null()
 end
 
 // Whether p is null. Needs no unsafe.
 pub function is_null(p: ptr) -> bool:
-	return builtin::ffi_is_null(p)
+	return ffi::is_null(p)
 end
 
 // Zeroed owned memory, 1 byte to 256 MiB; other sizes are
 // runtime errors. Release with free.
 pub unsafe function alloc(bytes: int) -> ptr:
-	return unsafe builtin::ffi_alloc(bytes)
+	return unsafe ffi::alloc(bytes)
 end
 
 // Releases alloc memory. Freeing any other pointer, or freeing
 // twice, is undefined behavior at the C boundary.
 pub unsafe function free(p: ptr) -> void:
-	unsafe builtin::ffi_free(p)
+	unsafe ffi::free(p)
 end
 
 // Byte offset from p; a null base is a runtime error.
 pub unsafe function ptr_add(p: ptr, offset: int) -> ptr:
-	return unsafe builtin::ffi_ptr_add(p, offset)
+	return unsafe ffi::ptr_add(p, offset)
 end
 
 // 8-byte integer at p; null is a runtime error.
 pub unsafe function read_int(p: ptr) -> int:
-	return unsafe builtin::ffi_read_int(p)
+	return unsafe ffi::read_int(p)
 end
 
 pub unsafe function write_int(p: ptr, value: int) -> void:
-	unsafe builtin::ffi_write_int(p, value)
+	unsafe ffi::write_int(p, value)
 end
 
 // 8-byte float at p; null is a runtime error.
 pub unsafe function read_float(p: ptr) -> float:
-	return unsafe builtin::ffi_read_float(p)
+	return unsafe ffi::read_float(p)
 end
 
 pub unsafe function write_float(p: ptr, value: float) -> void:
-	unsafe builtin::ffi_write_float(p, value)
+	unsafe ffi::write_float(p, value)
 end
 
 // One byte at p; null is a runtime error.
 pub unsafe function read_byte(p: ptr) -> int:
-	return unsafe builtin::ffi_read_byte(p)
+	return unsafe ffi::read_byte(p)
 end
 
 pub unsafe function write_byte(p: ptr, value: int) -> void:
-	unsafe builtin::ffi_write_byte(p, value)
+	unsafe ffi::write_byte(p, value)
 end
 
 // A persistent C callback from a closure whose parameters and
@@ -63,5 +63,5 @@ end
 // closure alive; its ptr() method exposes the C function
 // pointer for extern calls.
 pub unsafe function callback<F>(closure: F) -> Callback<F>:
-	return unsafe builtin::ffi_callback(closure)
+	return unsafe ffi::callback(closure)
 end

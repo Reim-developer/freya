@@ -140,13 +140,15 @@ typedef enum {
     FREYA_OP_POS
 } FreyaOp;
 
-/* Native primitives, called as builtin::name(...) only from
-   standard library modules. User programs see the closed list
-   of language builtins (exit, args, env, block_on, spawn,
-   channel, thread_spawn) under std.*; every other primitive is
-   reachable only through its public std/<module> wrapper. The
-   checker resolves the name to one of these; NONE means not a
-   std call. */
+/* Native primitives, called as owner::primitive(...) only
+   from standard library modules: crypto::sha256 inside
+   std/crypto, fs::read_file inside std/fs. User programs see
+   the closed list of plain language builtins (exit, args,
+   env, block_on, spawn, channel, thread_spawn) with no
+   qualifier; every owned primitive is reachable only through
+   its public std/<owner> wrapper. The checker resolves the
+   (owner, primitive) pair to one of these; NONE means not a
+   primitive call. */
 typedef enum {
     FREYA_STD_NONE = 0,
     FREYA_STD_READ_FILE,
@@ -638,7 +640,8 @@ struct FreyaFunction {
     int is_unsafe;
     /* Stamped by the loader when the defining module was loaded
        through a std/<name> import. Only such functions may call
-       the hidden std.* primitives. */
+       the native primitives under their
+       owning module namespaces. */
     int in_stdlib_module;
 };
 

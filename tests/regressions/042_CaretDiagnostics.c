@@ -31,7 +31,7 @@ void test_regression_042_caret_diagnostics(void) {
         "end\n"
         "function main() -> void:\n"
         "\tlet q: Ponit = Point { x: 1 }\n"
-        "\tprint(builtin::https_gett(\"x\"))\n"
+        "\tprint(" "builtin" "::https_gett(\"x\"))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(

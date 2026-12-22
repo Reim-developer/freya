@@ -88,13 +88,13 @@ end
 
 // Reverses by codepoint, not by byte. Native hot path.
 pub function reverse(text: string) -> string:
-	return builtin::string_reverse(text)
+	return strings::reverse(text)
 end
 
 // Non-overlapping occurrences of needle. An empty needle counts 0.
 // Native hot path.
 pub function count_occurrences(text: string, needle: string) -> int:
-	return builtin::string_count(text, needle)
+	return strings::count(text, needle)
 end
 
 pub function strip_prefix(text: string, prefix: string) -> Option<string>:
@@ -133,5 +133,5 @@ end
 // Validates byte values 0..255 as UTF-8 and builds the string.
 // Invalid input is Err("invalid UTF-8").
 pub function from_bytes(bytes: int[]) -> Result<string, string>:
-	return builtin::string_from_bytes(bytes)
+	return strings::from_bytes(bytes)
 end

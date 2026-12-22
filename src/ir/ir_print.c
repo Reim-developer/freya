@@ -57,6 +57,11 @@ static void print_expr(FILE *out, const FreyaIrExpr *expr, int depth) {
     }
     if (expr->std_id != FREYA_STD_NONE) {
         fprintf(out, " std_id=%d", (int)expr->std_id);
+        if (expr->module_alias != NULL && expr->left != NULL &&
+            expr->left->text != NULL) {
+            fprintf(out, " primitive=%s::%s", expr->module_alias,
+                    expr->left->text);
+        }
     }
     if (expr->core_method >= 0) {
         fprintf(out, " core_method=%d", expr->core_method);

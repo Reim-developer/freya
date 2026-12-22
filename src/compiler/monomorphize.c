@@ -1131,7 +1131,11 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
         }
     }
     if (expr->kind == FREYA_EXPR_CALL && expr->left != NULL &&
-        expr->left->kind == FREYA_EXPR_NAME) {
+        expr->left->kind == FREYA_EXPR_NAME &&
+        expr->std_id == FREYA_STD_NONE) {
+        /* A native primitive call is already resolved; its
+           primitive name must not be matched against a generic
+           function of the same name. */
         size_t index = 0;
         const FreyaFunction *decl =
             find_function_decl(mono, expr->left->text, &index);

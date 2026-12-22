@@ -23,8 +23,9 @@
    - Every expression carries a non-NULL checked type,
      except a callee name node, which carries resolution
      instead of a value type.
-   - module_alias is NULL everywhere except a builtin::
-     primitive call, where it is the literal "builtin".
+   - module_alias is NULL everywhere except a native
+     primitive call, where it is the owning module namespace
+     (crypto on crypto::sha256).
    - An enum variant node has variant_index set.
    - A function has a body unless it is extern, host, or a
      trait method signature; host and extern are exclusive,
@@ -305,7 +306,8 @@ struct FreyaIrFunction {
     int is_unsafe;
     /* Stamped by the loader when the defining module was loaded
        through a std/<name> import. Only such functions may call
-       the hidden std.* primitives. */
+       the native primitives under their
+       owning module namespaces. */
     int in_stdlib_module;
 };
 
