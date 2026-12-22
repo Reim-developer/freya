@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #include "freya/build_file.h"
+#include "freya/value.h"
 
 /* Native executor host, split by responsibility:
      native_manifest.c  manifest serialization: the
@@ -12,8 +13,9 @@
                         tab-separated, percent-escaped
                         string for std/build_executor
      native_host.c      dumb host primitives (hash, file
-                        IO, directories, parallel argv
-                        batches) and the entry point
+                        IO, directories) and the entry
+                        point
+     native_batch.c     the parallel argv batch primitive
    No freshness or scheduling decision lives here; the
    executor is Freya code. */
 
@@ -39,5 +41,17 @@ char *freya_native_build_manifest(FreyaArena *arena,
                             FreyaNativeBuildOptions options,
                             const char *toolchain,
                             FreyaDiagList *diags);
+
+/* native_host.c: the string argument of a host primitive,
+   or "" when the argument is not a string. */
+const char *freya_native_arg_string(const FreyaValue *args,
+                                    size_t at);
+
+/* native_batch.c: the build_host_run_batch host function. */
+int freya_native_host_run_batch(void *userdata,
+                               const FreyaValue *args,
+                               size_t argc, FreyaValue *result,
+                               char *error,
+                               size_t error_capacity);
 
 #endif

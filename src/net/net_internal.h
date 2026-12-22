@@ -18,7 +18,9 @@
  *   http_url.c     URL parsing and request headers
  *   http_proxy.c   proxy selection and Basic auth
  *   http_digest.c  Digest proxy authentication
- *   http_ntlm.c    NTLMv2 proxy authentication
+ *   http_ntlm.c    NTLMv2 proxy authentication;
+ *   http_ntlm_codec.c
+ *                  its wire codec
  *   http_socks.c   SOCKS5 handshake
  *   http_tls.c     TLS over mbedTLS, verification required
  *   http2.c        HTTP/2 over nghttp2
