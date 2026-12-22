@@ -75,6 +75,7 @@ FreyaBuildTarget *freya_build_graph_add_target(
     target = &graph->targets[graph->target_count];
     memset(target, 0, sizeof *target);
     target->kind = kind;
+    target->profile = graph->profile;
     target->name = copy_string(name);
     if (target->name == NULL) return NULL;
     graph->target_count++;
@@ -106,6 +107,21 @@ int freya_build_target_add(FreyaBuildTarget *target,
         break;
     case FREYA_BUILD_FIELD_WINDOWS_LINK_LIBRARY:
         list = &target->windows_link_libraries;
+        break;
+    case FREYA_BUILD_FIELD_ORDER_DEPENDENCY:
+        list = &target->order_dependencies;
+        break;
+    case FREYA_BUILD_FIELD_ARGV:
+        list = &target->argv;
+        break;
+    case FREYA_BUILD_FIELD_ENV:
+        list = &target->env;
+        break;
+    case FREYA_BUILD_FIELD_INPUT:
+        list = &target->inputs;
+        break;
+    case FREYA_BUILD_FIELD_OUTPUT:
+        list = &target->outputs;
         break;
     default:
         return 0;
@@ -149,7 +165,7 @@ int freya_build_graph_validate(const FreyaBuildGraph *graph,
                                char **error_out) {
     size_t i;
     size_t j;
-    size_t executables = 0;
+    size_t buildable = 0;
     size_t imported = 0;
     if (error_out != NULL) *error_out = NULL;
     if (graph->project_name == NULL ||
@@ -190,8 +206,22 @@ int freya_build_graph_validate(const FreyaBuildGraph *graph,
                     target->name, dependency);
             }
         }
-        if (target->kind == FREYA_BUILD_TARGET_EXECUTABLE) {
-            executables++;
+        for (j = 0; j < target->order_dependencies.count;
+             j++) {
+            const char *dependency =
+                target->order_dependencies.items[j];
+            if (freya_build_graph_find(graph, dependency) ==
+                NULL) {
+                return validate_fail(
+                    error_out,
+                    "build target '%s' is ordered after "
+                    "unknown target '%s'",
+                    target->name, dependency);
+            }
+        }
+        if (target->kind !=
+            FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
+            buildable++;
         }
         if (target->kind ==
             FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
@@ -204,6 +234,16 @@ int freya_build_graph_validate(const FreyaBuildGraph *graph,
                     "platform locations",
                     target->name);
             }
+        } else if (target->kind ==
+                   FREYA_BUILD_TARGET_CUSTOM_ACTION) {
+            if (target->argv.count == 0 ||
+                target->outputs.count == 0) {
+                return validate_fail(
+                    error_out,
+                    "custom action '%s' needs declared "
+                    "argv and outputs",
+                    target->name);
+            }
         } else if (target->sources.count == 0) {
             return validate_fail(error_out,
                                  "build target '%s' has no "
@@ -211,12 +251,10 @@ int freya_build_graph_validate(const FreyaBuildGraph *graph,
                                  target->name);
         }
     }
-    if (executables != 1) {
+    if (buildable == 0) {
         return validate_fail(
             error_out,
-            "build graph needs exactly one executable, "
-            "found %zu",
-            executables);
+            "build graph has no buildable target");
     }
     if ((imported != 0) != (graph->uses_support_bundle != 0)) {
         return validate_fail(
@@ -267,10 +305,16 @@ void freya_build_graph_free(FreyaBuildGraph *graph) {
         list_free(&target->include_directories);
         list_free(&target->link_libraries);
         list_free(&target->windows_link_libraries);
+        list_free(&target->order_dependencies);
+        list_free(&target->argv);
+        list_free(&target->env);
+        list_free(&target->inputs);
+        list_free(&target->outputs);
         free(target->module_source);
         free(target->imported_location);
         free(target->imported_location_windows);
         free(target->precompile_header);
+        free(target->custom_root_prefix);
     }
     free(graph->targets);
     free(graph->project_name);
@@ -377,4 +421,84 @@ char *build_buf_take(BuildBuf *buf) {
     buf->data = NULL;
     build_buf_free(buf);
     return result;
+}
+
+/* Custom-action argv placeholder substitution, shared by
+   the renderers so @input0@ means the same declared file
+   in every backend spelling. */
+char *build_substitute_placeholders(
+    const FreyaBuildTarget *target, const char *token,
+    const char *root, const char *out,
+    const char *input_prefix, const char *input_suffix,
+    const char *output_prefix, const char *output_suffix,
+    const char *const *input_prefixes) {
+    BuildBuf buf;
+    const char *cursor = token;
+    build_buf_init(&buf);
+    while (*cursor != '\0') {
+        const char *at = strchr(cursor, '@');
+        const char *close;
+        char name[64];
+        size_t length;
+        if (at == NULL) {
+            build_buf_puts(&buf, cursor);
+            break;
+        }
+        close = strchr(at + 1, '@');
+        if (close == NULL || close == at + 1 ||
+            (size_t)(close - at - 1) >= sizeof name) {
+            build_buf_puts(&buf, cursor);
+            break;
+        }
+        length = (size_t)(at - cursor);
+        {
+            char *head = (char *)malloc(length + 1);
+            if (head == NULL) {
+                build_buf_free(&buf);
+                return NULL;
+            }
+            memcpy(head, cursor, length);
+            head[length] = '\0';
+            build_buf_puts(&buf, head);
+            free(head);
+        }
+        memcpy(name, at + 1, (size_t)(close - at - 1));
+        name[close - at - 1] = '\0';
+        if (strcmp(name, "root") == 0) {
+            build_buf_puts(&buf, root);
+        } else if (strcmp(name, "out") == 0) {
+            build_buf_puts(&buf, out);
+        } else if (strcmp(name, "target") == 0) {
+            build_buf_puts(&buf, target->name);
+        } else if (strncmp(name, "input", 5) == 0 &&
+                   name[5] >= '0' && name[5] <= '9') {
+            size_t index = (size_t)strtoul(name + 5, NULL, 10);
+            if (index < target->inputs.count) {
+                build_buf_puts(
+                    &buf, input_prefixes == NULL
+                              ? input_prefix
+                              : input_prefixes[index]);
+                build_buf_puts(&buf,
+                               target->inputs.items[index]);
+                build_buf_puts(&buf, input_suffix);
+            } else {
+                build_buf_printf(&buf, "@%s@", name);
+            }
+        } else if (strncmp(name, "output", 6) == 0 &&
+                   name[6] >= '0' && name[6] <= '9') {
+            size_t index = (size_t)strtoul(name + 6, NULL, 10);
+            if (index < target->outputs.count) {
+                build_buf_puts(&buf, output_prefix);
+                build_buf_puts(&buf,
+                               target->outputs.items[index]);
+                build_buf_puts(&buf, output_suffix);
+            } else {
+                build_buf_printf(&buf, "@%s@", name);
+            }
+        } else {
+            build_buf_printf(&buf, "@%s@", name);
+        }
+        cursor = close + 1;
+    }
+    return build_buf_take(&buf);
 }

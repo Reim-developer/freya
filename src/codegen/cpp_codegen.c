@@ -198,7 +198,7 @@ static void codegen_cleanup(Codegen *gen) {
 }
 
 int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
-                     const char *entry_path,
+                     const char *entry_path, int library_mode,
                      FreyaDiagList *diags, CppGenerated *out) {
     Codegen gen;
     FreyaIrProgram ir;
@@ -268,13 +268,41 @@ int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
             main_index = (int)i;
         }
     }
-    if (main_index < 0) {
-        cpp_error(&gen, freya_span_make(0, 0, 1, 1),
-                  "C++ code generation requires a main function");
-        codegen_cleanup(&gen);
-        return 0;
+    if (library_mode) {
+        /* Library roots are the entry module's pub
+           functions. A main in the entry module is an
+           ordinary function here, reachable only when a
+           pub function calls it; no wrapper is emitted. */
+        size_t roots = 0;
+        for (i = 0; i < program->functions.count; i++) {
+            FreyaIrFunction *function =
+                (FreyaIrFunction *)freya_vec_get(
+                    &program->functions, i);
+            if (function->in_entry_module && function->is_pub &&
+                !function->is_test) {
+                cpp_mark_function(&gen, (int)i);
+                roots++;
+            }
+        }
+        if (roots == 0) {
+            cpp_error(&gen, freya_span_make(0, 0, 1, 1),
+                      "C++ library generation requires at "
+                      "least one pub function in the entry "
+                      "module");
+            codegen_cleanup(&gen);
+            return 0;
+        }
+        main_index = -1;
+    } else {
+        if (main_index < 0) {
+            cpp_error(&gen, freya_span_make(0, 0, 1, 1),
+                      "C++ code generation requires a main "
+                      "function");
+            codegen_cleanup(&gen);
+            return 0;
+        }
+        cpp_mark_function(&gen, main_index);
     }
-    cpp_mark_function(&gen, main_index);
     if (gen.failed) {
         codegen_cleanup(&gen);
         return 0;
@@ -510,6 +538,7 @@ int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
     cpp_emit_reflect_registry(&gen);
     out->helper_definitions = cpp_pop_buffer(&gen);
     cpp_push_buffer(&gen);
+    if (main_index >= 0) {
     cpp_block_begin(&gen, "int main(int argc, char** argv) {");
     cpp_expr_stmt(&gen, "frt::register_mutator()");
     cpp_expr_stmt(&gen, "frt::init_streams()");
@@ -555,6 +584,7 @@ int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
     cpp_block_end(&gen);
     cpp_return(&gen, "exit_code");
     cpp_block_end(&gen);
+    }
     out->main_wrapper = cpp_pop_buffer(&gen);
     if (gen.failed) {
         codegen_cleanup(&gen);
@@ -590,7 +620,7 @@ int freya_generate_cpp_output(FreyaArena *arena,
     CppGenerated generated;
     out->source = NULL;
     out->uses_support_bundle = 0;
-    if (!cpp_generate_all(arena, program, entry_path, diags,
+    if (!cpp_generate_all(arena, program, entry_path, 0, diags,
                           &generated)) {
         return 0;
     }

@@ -1,0 +1,15 @@
+// A declared build graph with a library and a binary.
+// Build it natively from this directory:
+//   freya build
+//   ./build/app
+// Or render the same graph for another backend:
+//   freya build --backend cmake --out-dir build-cmake --build
+//   freya build --backend bazel --out-dir build-bazel
+import "std/build" as build
+
+pub function targets(b: build::Builder) -> build::Graph:
+	b.set_backend(build::Backend::Native)
+	let core: build::Target = b.freya_library("core", entry: "lib/core.frey")
+	let app: build::Target = b.freya_binary("app", entry: "src/main.frey", deps: [":core"])
+	return b.graph([core, app])
+end

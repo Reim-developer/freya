@@ -412,6 +412,37 @@ cc_library(
     linkstatic = True,
 )
 
+# Sandboxed build.frey analysis: runs the declaration in
+# the embedding sandbox (no capabilities, budget, memory
+# cap) and validates the declared graph every backend
+# consumes.
+cc_library(
+    name = "freya_build_file",
+    srcs = [
+        "src/build/build_file.c",
+        "src/build/build_prepare.c",
+        "src/build/build_validate.c",
+        "src/build/declared_project.c",
+        "src/build/native_host.c",
+    ],
+    hdrs = [
+        "include/freya/build_file.h",
+        "src/build/declared_internal.h",
+    ],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    deps = [
+        ":freya_build_graph",
+        ":freya_checker",
+        ":freya_compiler",
+        ":freya_cpp_support",
+        ":freya_loader",
+        ":freya_vm",
+    ],
+)
+
 # Typed intermediate representation: the single lowering target
 # between the checked, monomorphized AST and the backends.
 # Types, builder, AST lowering, verifier, and printer, one
@@ -776,6 +807,7 @@ cc_library(
 # only the public header; the internal libraries are not a
 # supported API surface.
 FREYA_LIBRARIES = [
+    ":freya_build_file",
     ":freya_build_graph",
     ":freya_bytecode",
     ":freya_checker",
@@ -815,6 +847,7 @@ cc_binary(
     linkstatic = True,
     visibility = ["//visibility:public"],
     deps = [
+        ":freya_build_file",
         ":freya_checker",
         ":freya_compiler",
         ":freya_jit",

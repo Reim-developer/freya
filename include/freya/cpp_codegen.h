@@ -96,14 +96,23 @@ typedef struct {
     int uses_support_bundle;
 } FreyaCppProject;
 
+typedef enum {
+    FREYA_CPP_PROJECT_BINARY,
+    /* Static library: roots are the entry module's pub
+       functions, no main is required or generated. */
+    FREYA_CPP_PROJECT_LIBRARY
+} FreyaCppProjectKind;
+
 typedef struct {
     /* Explicit backend selection; never inferred. The
-       native backend has no renderer yet and fails. */
+       native backend writes no build file: the executor
+       consumes the graph and the generated sources. */
     FreyaBuildBackend backend;
     FreyaBuildProfile profile;
     /* Executable and project name; NULL derives it from the
        entry file stem. */
     const char *project_name;
+    FreyaCppProjectKind kind;
 } FreyaCppProjectOptions;
 
 /* Generates the project form. Returns 1 and fills *out on

@@ -80,6 +80,7 @@ file; see [Modules](../reference/modules.md#import-rules).
 | [std/crypto](crypto.md) | SHA-256, HMAC-SHA-256, cryptographic random bytes |
 | [std/tcp](tcp.md) | TCP streams and listeners as distinct types |
 | [std/testing](testing.md) | Legacy harness helpers; new tests use native test blocks |
+| [std/build](build.md) | The declarative build graph a `build.frey` file returns |
 
 ---
 

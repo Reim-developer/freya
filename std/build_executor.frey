@@ -1,0 +1,1370 @@
+// The native build executor, written in Freya.
+//
+// The CLI analyzes build.frey in the sandbox, prepares the
+// declared graph, generates the C++ graph in memory, and
+// hands this module one manifest describing the declared
+// targets, code generation actions, compile units, final
+// link or archive facts, and custom actions. Everything
+// that decides what runs lives here: the action graph,
+// content-hash freshness, early cutoff, the action cache,
+// depfile inputs, parallel scheduling, explain, and
+// compile_commands.json. The C host supplies only the
+// declared host functions below: hashing, file movement,
+// and one batch of explicit argv processes with captured
+// logs and fail-fast termination. No shell is involved at
+// any point, and no environment variable is read here:
+// toolchain programs, profile, jobs, and cross settings
+// arrive in the manifest from explicit CLI options.
+//
+// Bootstrap: this module runs on the VM inside the freya
+// binary, loaded from the std distribution beside
+// std/build. It is not built by itself in V1, and
+// generated C++ programs do not depend on it. Code
+// generation actions invoke the running freya executable
+// with the explicit generate-only form.
+//
+// Freshness is content, never timestamps: an action key
+// hashes its kind, argv, declared environment, output
+// paths, and the SHA-256 of every input, including the
+// header inputs a previous compile recorded in its
+// depfile. State under the output directory records the
+// key and output hashes of the last successful run. An
+// action whose key and outputs still match does not run;
+// an upstream action that reruns and produces identical
+// bytes leaves every downstream key unchanged, which is
+// the early cutoff. The action cache stores outputs by
+// key with their hashes; a restore verifies every hash
+// before trusting a byte, so a corrupted or stale cache
+// entry is a cache miss, never a stale success.
+
+pub host function build_host_hash_file(path: string) -> string
+pub host function build_host_hash_text(text: string) -> string
+pub host function build_host_read_text(path: string) -> string
+pub host function build_host_write_text(path: string, content: string) -> bool
+pub host function build_host_write_text_atomic(path: string, content: string) -> bool
+pub host function build_host_exists(path: string) -> bool
+pub host function build_host_remove(path: string) -> bool
+pub host function build_host_copy_file(source: string, destination: string) -> bool
+pub host function build_host_mkdir(path: string) -> bool
+pub host function build_host_error(text: string) -> void
+pub host function build_host_run_batch(spec: string) -> string
+
+struct TargetInfo:
+	name: string
+	kind: string
+	profile: string
+	entry: string
+	deps: string[]
+	support: string
+	link_libs: string[]
+	windows_libs: string[]
+	objects: string[]
+	compile_actions: int[]
+	codegen_action: int
+	final_action: int
+end
+
+struct Action:
+	id: string
+	kind: string
+	target: string
+	argv: string[]
+	env: string[]
+	env_mode: string
+	inputs: string[]
+	outputs: string[]
+	dep_names: string[]
+	deps: int[]
+	source: string
+	depfile: string
+	done: bool
+	will_run: bool
+	may_run: bool
+	reason: string
+end
+
+struct StateEntry:
+	key: string
+	dep_inputs: string[]
+	output_hashes: string[]
+end
+
+function empty_action() -> Action:
+	return Action { id: "", kind: "", target: "", argv: [], env: [], env_mode: "inherit",
+		inputs: [], outputs: [], dep_names: [], deps: [], source: "", depfile: "", done: false,
+		will_run: false, may_run: false, reason: "" }
+end
+
+function empty_target() -> TargetInfo:
+	return TargetInfo { name: "", kind: "", profile: "", entry: "", deps: [], support: "-",
+		link_libs: [], windows_libs: [], objects: [], compile_actions: [], codegen_action: -1,
+		final_action: -1 }
+end
+
+function empty_state() -> StateEntry:
+	return StateEntry { key: "", dep_inputs: [], output_hashes: [] }
+end
+
+function decode_field(field: string) -> string:
+	var result: string = ""
+	var i: int = 0
+	while i < len(field):
+		if field[i..i + 1] == "%" and i + 2 < len(field):
+			let code: string = field[i + 1..i + 3]
+			if code == "09":
+				result += "\t"
+				i += 3
+				continue
+			end
+			if code == "0A":
+				result += "\n"
+				i += 3
+				continue
+			end
+			if code == "0D":
+				result += "\r"
+				i += 3
+				continue
+			end
+			if code == "25":
+				result += "%"
+				i += 3
+				continue
+			end
+		end
+		result += field[i..i + 1]
+		i += 1
+	end
+	return result
+end
+
+function encode_field(field: string) -> string:
+	return field.replace("%", "%25").replace("\t", "%09").replace("\n", "%0A").replace("\r", "%0D")
+end
+
+function split_fields(line: string) -> string[]:
+	var fields: string[] = []
+	for part: string in line.split("\t"):
+		fields.push(decode_field(part))
+	end
+	return fields
+end
+
+function join_path(left: string, right: string) -> string:
+	if len(right) == 0:
+		return left
+	end
+	if right.starts_with("/") or right.starts_with("\\"):
+		return right
+	end
+	if len(left) == 0:
+		return right
+	end
+	if left.ends_with("/") or left.ends_with("\\"):
+		return left + right
+	end
+	return left + "/" + right
+end
+
+function dirname_of(path: string) -> string:
+	var found: int = -1
+	let chars: char[] = path.chars()
+	for i: int in 0..len(chars):
+		if chars[i] == '/' or chars[i] == '\\':
+			found = i
+		end
+	end
+	if found < 0:
+		return "."
+	end
+	if found == 0:
+		return "/"
+	end
+	return path[0..found]
+end
+
+function basename_of(path: string) -> string:
+	var found: int = -1
+	let chars: char[] = path.chars()
+	for i: int in 0..len(chars):
+		if chars[i] == '/' or chars[i] == '\\':
+			found = i
+		end
+	end
+	if found < 0:
+		return path
+	end
+	return path[found + 1..]
+end
+
+function stem_of(path: string) -> string:
+	let base: string = basename_of(path)
+	var found: int = -1
+	let chars: char[] = base.chars()
+	for i: int in 1..len(chars):
+		if chars[i] == '.':
+			found = i
+		end
+	end
+	if found < 0:
+		return base
+	end
+	return base[0..found]
+end
+
+function sanitize(text: string) -> string:
+	var result: string = ""
+	for c: char in text.chars():
+		if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c ==
+			'-' or c == '_' or c == '.':
+			result += "{c}"
+		else:
+			result += "_"
+		end
+	end
+	return result
+end
+
+function contains_string(values: string[], value: string) -> bool:
+	for item: string in values:
+		if item == value:
+			return true
+		end
+	end
+	return false
+end
+
+function push_unique(values: string[], value: string) -> string[]:
+	var result: string[] = values
+	if not contains_string(result, value):
+		result.push(value)
+	end
+	return result
+end
+
+function json_escape(text: string) -> string:
+	var result: string = ""
+	for c: char in text.chars():
+		if c == '"':
+			result += "\\\""
+		elif c == '\\':
+			result += "\\\\"
+		elif c == '\n':
+			result += "\\n"
+		elif c == '\r':
+			result += "\\r"
+		elif c == '\t':
+			result += "\\t"
+		else:
+			result += "{c}"
+		end
+	end
+	return result
+end
+
+function json_string(text: string) -> string:
+	return "\"" + json_escape(text) + "\""
+end
+
+class Executor:
+	root: string
+	out_dir: string
+	freya_exe: string
+	platform: string
+	jobs: int
+	explain: bool
+	toolchain: string
+	cxx: string
+	ar: string
+	triple: string
+	sysroot: string
+	targets: TargetInfo[]
+	target_index: Map<string, int>
+	actions: Action[]
+	action_index: Map<string, int>
+	custom_outputs: Map<string, int>
+	states: Map<string, StateEntry>
+	compile_entries: string[]
+	simulated_hashes: Map<string, string>
+	executed: int
+	restored: int
+	fresh: int
+	last_marks: int[]
+	last_order: int[]
+	pub init():
+		self.root = "."
+		self.out_dir = "build"
+		self.freya_exe = "freya"
+		self.platform = "posix"
+		self.jobs = 1
+		self.explain = false
+		self.toolchain = "gnu"
+		self.cxx = "-"
+		self.ar = "-"
+		self.triple = "-"
+		self.sysroot = "-"
+		self.targets = []
+		self.target_index = Map<string, int> {}
+		self.actions = []
+		self.action_index = Map<string, int> {}
+		self.custom_outputs = Map<string, int> {}
+		self.states = Map<string, StateEntry> {}
+		self.compile_entries = []
+		self.simulated_hashes = Map<string, string> {}
+		self.executed = 0
+		self.restored = 0
+		self.fresh = 0
+		self.last_marks = []
+		self.last_order = []
+	end
+	pub function add_action(var self: Self, action: Action) -> int:
+		var actions: Action[] = self.actions
+		actions.push(action)
+		self.actions = actions
+		let index: Map<string, int> = self.action_index
+		index.insert(action.id, len(actions) - 1)
+		return len(actions) - 1
+	end
+	pub function update_action(var self: Self, at: int, action: Action) -> void:
+		var actions: Action[] = self.actions
+		actions[at] = action
+		self.actions = actions
+	end
+	pub function update_target(var self: Self, at: int, target: TargetInfo) -> void:
+		var targets: TargetInfo[] = self.targets
+		targets[at] = target
+		self.targets = targets
+	end
+	pub function target_at(self: Self, name: string) -> int:
+		return self.target_index.get(name).unwrap_or(-1)
+	end
+	pub function cxx_program(self: Self) -> string:
+		if self.cxx != "-":
+			return self.cxx
+		end
+		return self.toolchain == "msvc" ? "cl" : "c++"
+	end
+	pub function ar_program(self: Self) -> string:
+		if self.ar != "-":
+			return self.ar
+		end
+		return self.toolchain == "msvc" ? "lib" : "ar"
+	end
+	pub function artifact_path(self: Self, target: TargetInfo) -> string:
+		if target.kind == "library":
+			if self.toolchain == "msvc":
+				return join_path(self.out_dir, target.name + ".lib")
+			end
+			return join_path(self.out_dir, "lib" + target.name + ".a")
+		end
+		if self.platform == "windows" or self.triple.contains("windows") or self.triple
+			.contains("mingw"):
+			return join_path(self.out_dir, target.name + ".exe")
+		end
+		return join_path(self.out_dir, target.name)
+	end
+	pub function compile_argv(self: Self, target: TargetInfo, source: string, object_path: string,
+		depfile: string, includes: string[], defines: string[]) -> string[]:
+		var argv: string[] = [self.cxx_program()]
+		if self.toolchain == "msvc":
+			argv.push("/nologo")
+			argv.push("/std:c++20")
+			argv.push("/EHsc")
+			if target.profile == "debug":
+				argv.push("/Od")
+				argv.push("/Zi")
+				argv.push("/MTd")
+				argv.push("/Fd" + object_path + ".pdb")
+			else:
+				argv.push("/O2")
+				argv.push("/DNDEBUG")
+				argv.push("/MT")
+			end
+			for include: string in includes:
+				argv.push("/I" + join_path(self.out_dir, include))
+			end
+			for define: string in defines:
+				argv.push("/D" + define)
+			end
+			argv.push("/c")
+			argv.push(source)
+			argv.push("/Fo" + object_path)
+			return argv
+		end
+		argv.push("-std=c++20")
+		if target.profile == "debug":
+			argv.push("-O0")
+			argv.push("-g")
+		else:
+			argv.push("-O2")
+			argv.push("-DNDEBUG")
+		end
+		if self.triple != "-":
+			argv.push("--target=" + self.triple)
+		end
+		if self.sysroot != "-":
+			argv.push("--sysroot=" + self.sysroot)
+		end
+		for include: string in includes:
+			argv.push("-I" + join_path(self.out_dir, include))
+		end
+		for define: string in defines:
+			argv.push("-D" + define)
+		end
+		argv.push("-MMD")
+		argv.push("-MF")
+		argv.push(depfile)
+		argv.push("-c")
+		argv.push(source)
+		argv.push("-o")
+		argv.push(object_path)
+		return argv
+	end
+	pub function final_argv(self: Self, target: TargetInfo, artifact: string) -> string[]:
+		var argv: string[] = []
+		if target.kind == "library":
+			if self.toolchain == "msvc":
+				argv.push(self.ar_program())
+				argv.push("/nologo")
+				argv.push("/OUT:" + artifact)
+			else:
+				argv.push(self.ar_program())
+				argv.push("rcs")
+				argv.push(artifact)
+			end
+			for object_path: string in target.objects:
+				argv.push(object_path)
+			end
+			return argv
+		end
+		if self.toolchain == "msvc":
+			argv.push(self.cxx_program())
+			argv.push("/nologo")
+			if target.profile == "debug":
+				argv.push("/Od")
+				argv.push("/Zi")
+				argv.push("/MTd")
+			else:
+				argv.push("/O2")
+				argv.push("/DNDEBUG")
+				argv.push("/MT")
+			end
+			for object_path: string in target.objects:
+				argv.push(object_path)
+			end
+			if target.support != "-":
+				argv.push(join_path(self.out_dir, target.support))
+			end
+			argv.push("/Fe" + artifact)
+			argv.push("/link")
+			if target.profile == "debug":
+				argv.push("/DEBUG")
+			end
+			for library: string in target.windows_libs:
+				argv.push(library + ".lib")
+			end
+			return argv
+		end
+		argv.push(self.cxx_program())
+		if self.triple != "-":
+			argv.push("--target=" + self.triple)
+		end
+		if self.sysroot != "-":
+			argv.push("--sysroot=" + self.sysroot)
+		end
+		for object_path: string in target.objects:
+			argv.push(object_path)
+		end
+		if target.support != "-":
+			argv.push(join_path(self.out_dir, target.support))
+		end
+		argv.push("-o")
+		argv.push(artifact)
+		for library: string in target.link_libs:
+			if library == "threads":
+				argv.push("-pthread")
+			elif library == "dl":
+				argv.push("-ldl")
+			else:
+				argv.push("-l" + library)
+			end
+		end
+		if self.platform == "windows":
+			for library: string in target.windows_libs:
+				argv.push("-l" + library)
+			end
+		end
+		return argv
+	end
+	pub function parse_manifest(var self: Self, manifest: string) -> bool:
+		for line: string in manifest.split("\n"):
+			if len(line) == 0:
+				continue
+			end
+			let fields: string[] = split_fields(line)
+			let record: string = fields[0]
+			if record == "meta":
+				self.root = fields[1]
+				self.out_dir = fields[2]
+				self.freya_exe = fields[3]
+				self.platform = fields[4]
+				self.jobs = fields[5].parse_int().unwrap_or(1)
+				self.explain = fields[6] == "1"
+				self.toolchain = fields[7]
+				self.cxx = fields[8]
+				self.ar = fields[9]
+				self.triple = fields[10]
+				self.sysroot = fields[11]
+			elif record == "target":
+				var target: TargetInfo = empty_target()
+				target.name = fields[1]
+				target.kind = fields[2]
+				target.profile = fields[3]
+				target.entry = fields[4]
+				var targets: TargetInfo[] = self.targets
+				targets.push(target)
+				self.targets = targets
+				let index: Map<string, int> = self.target_index
+				index.insert(target.name, len(targets) - 1)
+				var action: Action = empty_action()
+				action.target = target.name
+				if target.kind == "custom":
+					action.id = "custom:" + target.name
+					action.kind = "custom"
+					action.env_mode = "declared"
+					let at: int = self.add_action(action)
+					var stored: TargetInfo = self.targets[len(self.targets) - 1]
+					stored.final_action = at
+					self.update_target(len(self.targets) - 1, stored)
+				else:
+					action.id = "codegen:" + target.name
+					action.kind = "codegen"
+					action.argv =
+						[self.freya_exe, "build", "--target", "cpp", target.entry, "--backend",
+						"native", "--generate-only", "--out-dir",
+						join_path(join_path(self.out_dir, "gen"), target.name), "--name", target
+						.name, "--profile", target.profile, "--kind", target.kind]
+					let at: int = self.add_action(action)
+					var stored: TargetInfo = self.targets[len(self.targets) - 1]
+					stored.codegen_action = at
+					self.update_target(len(self.targets) - 1, stored)
+				end
+			elif record == "custom_output":
+				let target_at: int = self.target_at(fields[1])
+				if target_at < 0:
+					build_host_error("freya build: manifest names unknown target " + fields[1])
+					return false
+				end
+				let action_at: int = self.targets[target_at].final_action
+				var action: Action = self.actions[action_at]
+				var outputs: string[] = action.outputs
+				outputs.push(join_path(self.root, fields[2]))
+				action.outputs = outputs
+				self.update_action(action_at, action)
+				let producers: Map<string, int> = self.custom_outputs
+				producers.insert(join_path(self.root, fields[2]), action_at)
+			elif record == "dep":
+				let target_at: int = self.target_at(fields[1])
+				let dep_at: int = self.target_at(fields[2])
+				if target_at < 0 or dep_at < 0:
+					build_host_error("freya build: manifest dependency names an unknown target")
+					return false
+				end
+				var target: TargetInfo = self.targets[target_at]
+				var deps: string[] = target.deps
+				deps.push(fields[2])
+				target.deps = deps
+				self.update_target(target_at, target)
+				if target.kind == "custom":
+					var action: Action = self.actions[target.final_action]
+					var names: string[] = action.dep_names
+					names.push(fields[2])
+					action.dep_names = names
+					self.update_action(target.final_action, action)
+				elif self.targets[dep_at].kind == "custom":
+					var action: Action = self.actions[target.codegen_action]
+					var names: string[] = action.dep_names
+					names.push(fields[2])
+					action.dep_names = names
+					self.update_action(target.codegen_action, action)
+				end
+			elif record == "input":
+				let target_at: int = self.target_at(fields[1])
+				var action: Action = self.actions[self.targets[target_at].codegen_action]
+				var inputs: string[] = action.inputs
+				inputs.push(fields[2])
+				action.inputs = inputs
+				let producer: int = self.custom_outputs.get(fields[2]).unwrap_or(-1)
+				if producer >= 0:
+					var names: string[] = action.dep_names
+					names.push(self.actions[producer].target)
+					action.dep_names = names
+				end
+				self.update_action(self.targets[target_at].codegen_action, action)
+			elif record == "codegen_output":
+				let target_at: int = self.target_at(fields[1])
+				var action: Action = self.actions[self.targets[target_at].codegen_action]
+				var outputs: string[] = action.outputs
+				outputs.push(join_path(self.out_dir, fields[2]))
+				action.outputs = outputs
+				self.update_action(self.targets[target_at].codegen_action, action)
+			elif record == "custom_argv" or record == "custom_env" or record == "custom_input":
+				let target_at: int = self.target_at(fields[1])
+				var action: Action = self.actions[self.targets[target_at].final_action]
+				if record == "custom_argv":
+					var argv: string[] = action.argv
+					argv.push(fields[2])
+					action.argv = argv
+				elif record == "custom_env":
+					var env: string[] = action.env
+					env.push(fields[2])
+					action.env = env
+				else:
+					var inputs: string[] = action.inputs
+					inputs.push(fields[2])
+					action.inputs = inputs
+				end
+				self.update_action(self.targets[target_at].final_action, action)
+			elif record == "compile":
+				let target_at: int = self.target_at(fields[1])
+				var target: TargetInfo = self.targets[target_at]
+				let source_rel: string = fields[2]
+				let include_count: int = fields[3].parse_int().unwrap_or(0)
+				var includes: string[] = []
+				for i: int in 0..include_count:
+					includes.push(fields[4 + i])
+				end
+				let define_at: int = 4 + include_count
+				let define_count: int = fields[define_at].parse_int().unwrap_or(0)
+				var defines: string[] = []
+				for i: int in 0..define_count:
+					defines.push(fields[define_at + 1 + i])
+				end
+				let source: string = join_path(self.out_dir, source_rel)
+				let object_name: string = stem_of(source_rel) + "-" +
+					build_host_hash_text(source_rel)[0..8]
+				let object_ext: string = self.toolchain == "msvc" ? ".obj" : ".o"
+				let object_path: string =
+					join_path(join_path(join_path(self.out_dir, "obj"), target.name), object_name +
+					object_ext)
+				let depfile: string = object_path + ".d"
+				var action: Action = empty_action()
+				action.id = "compile:" + target.name + ":" + source_rel
+				action.kind = "compile"
+				action.target = target.name
+				action.source = source
+				action.depfile = self.toolchain == "msvc" ? "" : depfile
+				action.argv = self
+					.compile_argv(target, source, object_path, depfile, includes, defines)
+				action.inputs =
+					[source, join_path(dirname_of(source), "freya_runtime.hpp"),
+					join_path(dirname_of(source), "freya_program.hpp")]
+				action.outputs = [object_path]
+				if self.toolchain != "msvc":
+					var outputs: string[] = action.outputs
+					outputs.push(depfile)
+					action.outputs = outputs
+				end
+				var deps: int[] = action.deps
+				deps.push(target.codegen_action)
+				action.deps = deps
+				let action_at: int = self.add_action(action)
+				var objects: string[] = target.objects
+				objects.push(object_path)
+				target.objects = objects
+				var compile_actions: int[] = target.compile_actions
+				compile_actions.push(action_at)
+				target.compile_actions = compile_actions
+				self.update_target(target_at, target)
+				var entry: string = "{{"
+				entry += "\"directory\": " + json_string(self.root) + ", "
+				entry += "\"file\": " + json_string(source) + ", "
+				entry += "\"output\": " + json_string(object_path) + ", "
+				entry += "\"arguments\": ["
+				for i: int in 0..len(action.argv):
+					if i > 0:
+						entry += ", "
+					end
+					entry += json_string(action.argv[i])
+				end
+				entry += "]}"
+				var entries: string[] = self.compile_entries
+				entries.push(entry)
+				self.compile_entries = entries
+			elif record == "final":
+				let target_at: int = self.target_at(fields[1])
+				var target: TargetInfo = self.targets[target_at]
+				target.support = fields[2]
+				let link_count: int = fields[3].parse_int().unwrap_or(0)
+				var link_libs: string[] = []
+				for i: int in 0..link_count:
+					link_libs.push(fields[4 + i])
+				end
+				target.link_libs = link_libs
+				let windows_at: int = 4 + link_count
+				let windows_count: int = fields[windows_at].parse_int().unwrap_or(0)
+				var windows_libs: string[] = []
+				for i: int in 0..windows_count:
+					windows_libs.push(fields[windows_at + 1 + i])
+				end
+				target.windows_libs = windows_libs
+				let artifact: string = self.artifact_path(target)
+				var action: Action = empty_action()
+				action.id = (target.kind == "library" ? "archive:" : "link:") + target.name
+				action.kind = target.kind == "library" ? "archive" : "link"
+				action.target = target.name
+				action.argv = self.final_argv(target, artifact)
+				var inputs: string[] = target.objects
+				if target.support != "-":
+					inputs.push(join_path(self.out_dir, target.support))
+				end
+				action.inputs = inputs
+				action.outputs = [artifact]
+				action.deps = target.compile_actions
+				action.dep_names = target.deps
+				let action_at: int = self.add_action(action)
+				target.final_action = action_at
+				self.update_target(target_at, target)
+			else:
+				build_host_error("freya build: unknown manifest record " + record)
+				return false
+			end
+		end
+		return self.resolve_dependencies()
+	end
+	pub function resolve_dependencies(var self: Self) -> bool:
+		for at: int in 0..len(self.actions):
+			var action: Action = self.actions[at]
+			var deps: int[] = action.deps
+			for name: string in action.dep_names:
+				let target_at: int = self.target_at(name)
+				if target_at < 0:
+					build_host_error("freya build: action " + action.id +
+						" depends on unknown target " + name)
+					return false
+				end
+				let dep_action: int = self.targets[target_at].final_action
+				if dep_action < 0:
+					build_host_error("freya build: target " + name + " has no final action")
+					return false
+				end
+				var seen: bool = false
+				for existing: int in deps:
+					if existing == dep_action:
+						seen = true
+					end
+				end
+				if not seen and dep_action != at:
+					deps.push(dep_action)
+				end
+			end
+			if action.kind == "custom":
+				for input: string in action.inputs:
+					let producer: int = self.custom_outputs.get(input).unwrap_or(-1)
+					if producer >= 0 and producer != at:
+						var seen: bool = false
+						for existing: int in deps:
+							if existing == producer:
+								seen = true
+							end
+						end
+						if not seen:
+							deps.push(producer)
+						end
+					end
+				end
+			end
+			action.deps = deps
+			self.update_action(at, action)
+		end
+		return self.substitute_custom_argv()
+	end
+	pub function substitute_custom_argv(var self: Self) -> bool:
+		for at: int in 0..len(self.actions):
+			var action: Action = self.actions[at]
+			if action.kind != "custom":
+				continue
+			end
+			var argv: string[] = []
+			for token: string in action.argv:
+				var replaced: string = token.replace("@root@", self.root)
+					.replace("@out@", self.out_dir).replace("@target@", action.target)
+				for i: int in 0..len(action.inputs):
+					replaced = replaced.replace("@input{i}@", action.inputs[i])
+				end
+				for i: int in 0..len(action.outputs):
+					replaced = replaced.replace("@output{i}@", action.outputs[i])
+				end
+				if replaced.contains("@input") or replaced.contains("@output") or replaced
+					.contains("@root") or replaced.contains("@out") or replaced.contains("@target"):
+					build_host_error("freya build: custom action " + action.target +
+						" argv token " + token + " names an unknown or out-of-range placeholder")
+					return false
+				end
+				argv.push(replaced)
+			end
+			action.argv = argv
+			self.update_action(at, action)
+		end
+		return true
+	end
+	pub function topo_order(var self: Self) -> int[]:
+		var order: int[] = []
+		var marks: int[] = []
+		for i: int in 0..len(self.actions):
+			marks.push(0)
+		end
+		for i: int in 0..len(self.actions):
+			if not self.visit_action(i, marks, order):
+				return []
+			end
+			marks = self.last_marks
+			order = self.last_order
+		end
+		return order
+	end
+	pub function visit_action(var self: Self, at: int, marks: int[], order: int[]) -> bool:
+		var current_marks: int[] = marks
+		var current_order: int[] = order
+		if current_marks[at] == 2:
+			self.last_marks = current_marks
+			self.last_order = current_order
+			return true
+		end
+		if current_marks[at] == 1:
+			build_host_error("freya build: action graph cycle at " + self.actions[at].id)
+			self.last_marks = current_marks
+			self.last_order = current_order
+			return false
+		end
+		current_marks[at] = 1
+		for dep: int in self.actions[at].deps:
+			if not self.visit_action(dep, current_marks, current_order):
+				return false
+			end
+			current_marks = self.last_marks
+			current_order = self.last_order
+		end
+		current_marks[at] = 2
+		current_order.push(at)
+		self.last_marks = current_marks
+		self.last_order = current_order
+		return true
+	end
+	pub function state_path(self: Self) -> string:
+		return join_path(self.out_dir, ".freya-state")
+	end
+	pub function load_state(var self: Self) -> void:
+		let text: string = build_host_read_text(self.state_path())
+		for line: string in text.split("\n"):
+			if len(line) == 0:
+				continue
+			end
+			let fields: string[] = split_fields(line)
+			if len(fields) < 5 or fields[0] != "state":
+				continue
+			end
+			var entry: StateEntry = empty_state()
+			entry.key = fields[2]
+			let dep_count: int = fields[3].parse_int().unwrap_or(0)
+			var dep_inputs: string[] = []
+			for i: int in 0..dep_count:
+				if 4 + i < len(fields):
+					dep_inputs.push(fields[4 + i])
+				end
+			end
+			entry.dep_inputs = dep_inputs
+			let hash_at: int = 4 + dep_count
+			if hash_at < len(fields):
+				let hash_count: int = fields[hash_at].parse_int().unwrap_or(0)
+				var hashes: string[] = []
+				for i: int in 0..hash_count:
+					if hash_at + 1 + i < len(fields):
+						hashes.push(fields[hash_at + 1 + i])
+					end
+				end
+				entry.output_hashes = hashes
+			end
+			let states: Map<string, StateEntry> = self.states
+			states.insert(fields[1], entry)
+		end
+	end
+	pub function save_state(self: Self) -> bool:
+		var text: string = ""
+		for action: Action in self.actions:
+			let entry: StateEntry = self.states.get(action.id).unwrap_or(empty_state())
+			if len(entry.key) == 0:
+				continue
+			end
+			text += encode_field("state") + "\t" + encode_field(action.id) + "\t" +
+				encode_field(entry.key) + "\t" + "{len(entry.dep_inputs)}"
+			for dep: string in entry.dep_inputs:
+				text += "\t" + encode_field(dep)
+			end
+			text += "\t" + "{len(entry.output_hashes)}"
+			for hash: string in entry.output_hashes:
+				text += "\t" + encode_field(hash)
+			end
+			text += "\n"
+		end
+		return build_host_write_text_atomic(self.state_path(), text)
+	end
+	pub function file_hash(self: Self, path: string) -> string:
+		let simulated: string = self.simulated_hashes.get(path).unwrap_or("")
+		if len(simulated) > 0:
+			return simulated
+		end
+		return build_host_hash_file(path)
+	end
+	pub function action_key(self: Self, action: Action, extra_inputs: string[]) -> string:
+		var text: string = action.kind + "\n" + action.id + "\n" + action.env_mode + "\n"
+		for token: string in action.argv:
+			text += "argv\t" + token + "\n"
+		end
+		for entry: string in action.env:
+			text += "env\t" + entry + "\n"
+		end
+		var inputs: string[] = action.inputs
+		for input: string in extra_inputs:
+			inputs = push_unique(inputs, input)
+		end
+		inputs.sort()
+		for input: string in inputs:
+			text += "input\t" + input + "\t" + self.file_hash(input) + "\n"
+		end
+		for output: string in action.outputs:
+			text += "output\t" + output + "\n"
+		end
+		return build_host_hash_text(text)
+	end
+	pub function output_hashes(self: Self, action: Action) -> string[]:
+		var hashes: string[] = []
+		for output: string in action.outputs:
+			hashes.push(self.file_hash(output))
+		end
+		return hashes
+	end
+	pub function outputs_match(self: Self, action: Action, hashes: string[]) -> bool:
+		if len(hashes) != len(action.outputs):
+			return false
+		end
+		for i: int in 0..len(action.outputs):
+			if len(hashes[i]) == 0 or self.file_hash(action.outputs[i]) != hashes[i]:
+				return false
+			end
+		end
+		return true
+	end
+	pub function cache_dir(self: Self, key: string) -> string:
+		return join_path(join_path(self.out_dir, ".freya-cache"), key)
+	end
+	pub function try_cache_restore(var self: Self, action: Action, base_key: string,
+		dry_run: bool) -> bool:
+		let dir: string = self.cache_dir(base_key)
+		let meta: string = build_host_read_text(join_path(dir, "meta"))
+		if len(meta) == 0:
+			return false
+		end
+		let fields: string[] = split_fields(meta.split("\n")[0])
+		if len(fields) < 3 or fields[0] != "cache":
+			return false
+		end
+		let dep_count: int = fields[1].parse_int().unwrap_or(-1)
+		if dep_count < 0:
+			return false
+		end
+		var dep_inputs: string[] = []
+		var at: int = 2
+		for i: int in 0..dep_count:
+			if at + 1 >= len(fields):
+				return false
+			end
+			let dep: string = fields[at]
+			let hash: string = fields[at + 1]
+			if build_host_hash_file(dep) != hash:
+				return false
+			end
+			dep_inputs.push(dep)
+			at += 2
+		end
+		if at >= len(fields):
+			return false
+		end
+		let hash_count: int = fields[at].parse_int().unwrap_or(-1)
+		at += 1
+		if hash_count != len(action.outputs) or at + hash_count > len(fields):
+			return false
+		end
+		var hashes: string[] = []
+		for i: int in 0..hash_count:
+			let cached: string = join_path(dir, "{i}")
+			if build_host_hash_file(cached) != fields[at + i]:
+				return false
+			end
+			hashes.push(fields[at + i])
+		end
+		if dry_run:
+			let simulated: Map<string, string> = self.simulated_hashes
+			for i: int in 0..len(action.outputs):
+				simulated.insert(action.outputs[i], hashes[i])
+			end
+			return true
+		end
+		for i: int in 0..len(action.outputs):
+			if build_host_hash_file(action.outputs[i]) != hashes[i]:
+				if not build_host_copy_file(join_path(dir, "{i}"), action.outputs[i]):
+					return false
+				end
+			end
+		end
+		var entry: StateEntry = empty_state()
+		entry.key = self.action_key(action, dep_inputs)
+		entry.dep_inputs = dep_inputs
+		entry.output_hashes = hashes
+		let states: Map<string, StateEntry> = self.states
+		states.insert(action.id, entry)
+		return true
+	end
+	pub function store_cache(self: Self, action: Action, base_key: string, dep_inputs: string[],
+		hashes: string[]) -> void:
+		let dir: string = self.cache_dir(base_key)
+		if not build_host_mkdir(dir):
+			return
+		end
+		for i: int in 0..len(action.outputs):
+			if not build_host_copy_file(action.outputs[i], join_path(dir, "{i}")):
+				return
+			end
+		end
+		var meta: string = "cache\t" + "{len(dep_inputs)}"
+		for dep: string in dep_inputs:
+			meta += "\t" + encode_field(dep) + "\t" + build_host_hash_file(dep)
+		end
+		meta += "\t" + "{len(hashes)}"
+		for hash: string in hashes:
+			meta += "\t" + hash
+		end
+		meta += "\n"
+		let written: bool = build_host_write_text_atomic(join_path(dir, "meta"), meta)
+		assert(written or not written)
+	end
+	pub function evaluate(var self: Self, at: int) -> string:
+		let action: Action = self.actions[at]
+		let entry: StateEntry = self.states.get(action.id).unwrap_or(empty_state())
+		if len(entry.key) == 0:
+			if self.try_cache_restore(action, self.action_key(action, []), self.explain):
+				return "restored"
+			end
+			return "run:no recorded state"
+		end
+		let key: string = self.action_key(action, entry.dep_inputs)
+		if key != entry.key:
+			return "run:inputs or command changed"
+		end
+		if not self.outputs_match(action, entry.output_hashes):
+			if self.try_cache_restore(action, self.action_key(action, []), self.explain):
+				return "restored"
+			end
+			return "run:output missing or changed"
+		end
+		return "fresh"
+	end
+	pub function parse_depfile(self: Self, action: Action) -> string[]:
+		if len(action.depfile) == 0:
+			return []
+		end
+		let text: string = build_host_read_text(action.depfile)
+		if len(text) == 0:
+			return []
+		end
+		let joined: string = text.replace("\\\r\n", " ").replace("\\\n", " ")
+		var deps: string[] = []
+		var current: string = ""
+		var seen_colon: bool = false
+		var i: int = 0
+		while i < len(joined):
+			let c: string = joined[i..i + 1]
+			if c == "\\" and i + 1 < len(joined):
+				current += joined[i + 1..i + 2]
+				i += 2
+				continue
+			end
+			if c == ":" and not seen_colon:
+				seen_colon = true
+				current = ""
+				i += 1
+				continue
+			end
+			if c == " " or c == "\t" or c == "\n" or c == "\r":
+				if seen_colon and len(current) > 0:
+					let dep: string = current.starts_with("/") or current.starts_with("\\") or
+						(len(current) >= 3 and current[1..2] ==
+						":") ? current : join_path(self.root, current)
+					deps = push_unique(deps, dep)
+				end
+				current = ""
+				i += 1
+				continue
+			end
+			current += c
+			i += 1
+		end
+		if seen_colon and len(current) > 0:
+			let dep: string = current.starts_with("/") or current.starts_with("\\") or
+				(len(current) >= 3 and current[1..2] == ":") ? current : join_path(self.root,
+				current)
+			deps = push_unique(deps, dep)
+		end
+		return deps
+	end
+	pub function record_success(var self: Self, at: int) -> bool:
+		let action: Action = self.actions[at]
+		for output: string in action.outputs:
+			if not build_host_exists(output):
+				build_host_error("freya build: action " + action.id +
+					" did not produce declared output " + output)
+				return false
+			end
+		end
+		let dep_inputs: string[] = self.parse_depfile(action)
+		let hashes: string[] = self.output_hashes(action)
+		var entry: StateEntry = empty_state()
+		entry.key = self.action_key(action, dep_inputs)
+		entry.dep_inputs = dep_inputs
+		entry.output_hashes = hashes
+		let states: Map<string, StateEntry> = self.states
+		states.insert(action.id, entry)
+		self.store_cache(action, self.action_key(action, []), dep_inputs, hashes)
+		return true
+	end
+	pub function cleanup_outputs(self: Self, action: Action) -> void:
+		for output: string in action.outputs:
+			let removed: bool = build_host_remove(output)
+			assert(removed or not removed)
+		end
+	end
+	pub function write_compile_commands(self: Self) -> bool:
+		var text: string = "[\n"
+		for i: int in 0..len(self.compile_entries):
+			if i > 0:
+				text += ",\n"
+			end
+			text += "  " + self.compile_entries[i]
+		end
+		text += "\n]\n"
+		return build_host_write_text_atomic(join_path(self.out_dir, "compile_commands.json"), text)
+	end
+	pub function explain_graph(var self: Self, order: int[]) -> int:
+		var would_run: int = 0
+		var may_run: int = 0
+		var restored: int = 0
+		var fresh: int = 0
+		for at: int in order:
+			var action: Action = self.actions[at]
+			var upstream: bool = false
+			for dep: int in action.deps:
+				if self.actions[dep].will_run or self.actions[dep].may_run:
+					upstream = true
+				end
+			end
+			let verdict: string = self.evaluate(at)
+			if verdict == "fresh":
+				if upstream:
+					action.may_run = true
+					action.reason = "upstream action may change its inputs"
+					may_run += 1
+					print("may run {action.id}: {action.reason}")
+				else:
+					fresh += 1
+					print("fresh {action.id}")
+				end
+			elif verdict == "restored":
+				restored += 1
+				print("restore {action.id}: outputs restored from the action cache")
+			else:
+				action.will_run = true
+				action.reason = verdict[4..]
+				would_run += 1
+				print("run {action.id}: {action.reason}")
+			end
+			self.update_action(at, action)
+		end
+		print("explain: {would_run} to run, {may_run} may run, {restored} to restore, {fresh} fresh")
+		return 0
+	end
+	pub function run_batch(var self: Self, batch: int[]) -> bool:
+		var spec: string = ""
+		for at: int in batch:
+			let action: Action = self.actions[at]
+			for output: string in action.outputs:
+				let made: bool = build_host_mkdir(dirname_of(output))
+				if not made:
+					build_host_error("freya build: cannot create output directory for " + output)
+					return false
+				end
+			end
+			let log_path: string =
+				join_path(join_path(self.out_dir, "logs"), sanitize(action.id) + ".log")
+			spec += encode_field(action.id) + "\t" + encode_field(self.root) + "\t" +
+				encode_field(log_path) + "\t" + action.env_mode + "\t" + "{len(action.env)}"
+			for entry: string in action.env:
+				spec += "\t" + encode_field(entry)
+			end
+			for token: string in action.argv:
+				spec += "\t" + encode_field(token)
+			end
+			spec += "\n"
+			print("[{self.executed + 1}] {action.id}")
+			self.executed += 1
+		end
+		let results: string = build_host_run_batch(spec)
+		var statuses: Map<string, int> = Map<string, int> {}
+		for line: string in results.split("\n"):
+			if len(line) == 0:
+				continue
+			end
+			let fields: string[] = split_fields(line)
+			statuses.insert(fields[0], fields[1].parse_int().unwrap_or(125))
+		end
+		var failed_at: int = -1
+		var failed_status: int = 0
+		for at: int in batch:
+			let action: Action = self.actions[at]
+			let status: int = statuses.get(action.id).unwrap_or(125)
+			if status != 0 and status != 125 and failed_at < 0:
+				failed_at = at
+				failed_status = status
+			end
+		end
+		if failed_at < 0:
+			for at: int in batch:
+				let action: Action = self.actions[at]
+				let status: int = statuses.get(action.id).unwrap_or(125)
+				if status != 0:
+					failed_at = at
+					failed_status = status
+				end
+			end
+		end
+		for at: int in batch:
+			let action: Action = self.actions[at]
+			let status: int = statuses.get(action.id).unwrap_or(125)
+			if status == 0:
+				if not self.record_success(at):
+					self.cleanup_outputs(action)
+					return false
+				end
+				var done_action: Action = self.actions[at]
+				done_action.done = true
+				self.update_action(at, done_action)
+			else:
+				self.cleanup_outputs(action)
+			end
+		end
+		if failed_at >= 0:
+			let action: Action = self.actions[failed_at]
+			let log_path: string =
+				join_path(join_path(self.out_dir, "logs"), sanitize(action.id) + ".log")
+			build_host_error("freya build: action " + action.id +
+				" failed with status {failed_status}")
+			let log: string = build_host_read_text(log_path)
+			if len(log) > 0:
+				build_host_error(log.trim())
+			end
+			build_host_error("freya build: log " + log_path)
+			return false
+		end
+		return self.save_state()
+	end
+	pub function run(var self: Self) -> int:
+		if self.jobs < 1:
+			self.jobs = 1
+		end
+		let order: int[] = self.topo_order()
+		if len(order) != len(self.actions):
+			return 1
+		end
+		self.load_state()
+		if self.explain:
+			return self.explain_graph(order)
+		end
+		if not build_host_mkdir(self.out_dir):
+			build_host_error("freya build: cannot create output directory " + self.out_dir)
+			return 2
+		end
+		if not self.write_compile_commands():
+			build_host_error("freya build: cannot write compile_commands.json in " + self.out_dir)
+			return 2
+		end
+		var remaining: int = len(self.actions)
+		while remaining > 0:
+			var batch: int[] = []
+			var progressed: bool = false
+			for at: int in order:
+				var action: Action = self.actions[at]
+				if action.done:
+					continue
+				end
+				var ready: bool = true
+				for dep: int in action.deps:
+					if not self.actions[dep].done:
+						ready = false
+					end
+				end
+				if not ready:
+					continue
+				end
+				let verdict: string = self.evaluate(at)
+				if verdict == "fresh":
+					action.done = true
+					self.update_action(at, action)
+					self.fresh += 1
+					remaining -= 1
+					progressed = true
+				elif verdict == "restored":
+					action.done = true
+					self.update_action(at, action)
+					self.restored += 1
+					remaining -= 1
+					progressed = true
+					print("restore {action.id}")
+				elif len(batch) < self.jobs:
+					batch.push(at)
+				end
+			end
+			if len(batch) > 0:
+				if not self.run_batch(batch):
+					let saved: bool = self.save_state()
+					assert(saved or not saved)
+					return 1
+				end
+				remaining -= len(batch)
+				progressed = true
+			end
+			if not progressed:
+				build_host_error("freya build: action graph cannot make progress")
+				return 1
+			end
+		end
+		if not self.save_state():
+			build_host_error("freya build: cannot write build state in " + self.out_dir)
+			return 2
+		end
+		for target: TargetInfo in self.targets:
+			if target.kind != "custom":
+				print("built " + self.artifact_path(target))
+			end
+		end
+		print("native build: {self.executed} executed, {self.restored} restored, {self.fresh} fresh")
+		return 0
+	end
+end
+
+// Executes one manifest. Returns a process status.
+pub function execute(manifest: string) -> int:
+	var executor: Executor = Executor::new()
+	if not executor.parse_manifest(manifest):
+		return 1
+	end
+	return executor.run()
+end

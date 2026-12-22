@@ -2097,13 +2097,17 @@ def _bazel_render_check():
                   "BUILD.bazel does not render the graph")
         native = subprocess.run(
             [FREYA, "build", "--target", "cpp", "program.frey",
-             "--backend", "native", "--out-dir",
-             str(work / "native-project")],
+             "--backend", "native", "--generate-only",
+             "--out-dir", str(work / "native-project")],
             capture_output=True, timeout=60, cwd=work)
-        check("project-native-rejected",
-              native.returncode == 2
-              and b"not available yet" in native.stderr
-              and not (work / "native-project").exists(),
+        check("project-native-generate-only",
+              native.returncode == 0
+              and (work / "native-project" / "src" /
+                   "main.cpp").exists()
+              and not (work / "native-project" /
+                       "CMakeLists.txt").exists()
+              and not (work / "native-project" /
+                       "BUILD.bazel").exists(),
               f"rc={native.returncode} "
               f"err={native.stderr.decode(errors='replace')!r}")
 
