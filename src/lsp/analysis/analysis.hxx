@@ -2,7 +2,9 @@
 #define FREYA_LSP_ANALYSIS_HXX
 
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -52,9 +54,18 @@ public:
        parse, extract (background index files, where running
        the whole-program checker per file would be waste and
        macro evaluation would be a side effect). */
+    /* Source overlay for imports: given a normalized path,
+       the current in-memory text for it (an open buffer), or
+       nothing to fall through to disk. Checking an importer
+       must see unsaved edits in the files it imports, the
+       same text the editor shows. */
+    using Overlay = std::function<std::optional<std::string>(
+        const std::string &path)>;
+
     static std::shared_ptr<const ParsedAst> build(
         std::string uri, std::string path, std::string text,
-        std::int64_t version, bool check);
+        std::int64_t version, bool check,
+        const Overlay &overlay = {});
 
     const std::string &uri() const { return uri_; }
     const std::string &path() const { return path_; }

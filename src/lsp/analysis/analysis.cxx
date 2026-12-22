@@ -544,7 +544,7 @@ void collectDiagnostics(ParsedAst &out, const FreyaDiagList &diags,
 
 std::shared_ptr<const ParsedAst> ParsedAst::build(
     std::string uri, std::string path, std::string text,
-    std::int64_t version, bool check) {
+    std::int64_t version, bool check, const Overlay &overlay) {
     auto parsed = std::make_shared<ParsedAst>();
     parsed->uri_ = uri;
     parsed->path_ = path;
@@ -606,9 +606,35 @@ std::shared_ptr<const ParsedAst> ParsedAst::build(
         freya_diag_init(&diags);
         FreyaProgram program;
         std::string name = path.empty() ? uri : path;
-        int status = freya_load_program_source(
+        /* The overlay callback returns a pointer the loader
+           copies immediately; the optional it came from lives
+           in this frame until the load returns. */
+        std::optional<std::string> overlayText;
+        struct OverlayContext {
+            const Overlay *overlay;
+            std::optional<std::string> *text;
+        } context{&overlay, &overlayText};
+        FreyaSourceOverlay sourceOverlay{
+            [](void *raw, const char *overlayPath,
+               std::size_t *lengthOut) -> const char * {
+                auto *ctx =
+                    static_cast<OverlayContext *>(raw);
+                if (!*ctx->overlay) {
+                    return nullptr;
+                }
+                *ctx->text = (*ctx->overlay)(overlayPath);
+                if (!ctx->text->has_value()) {
+                    return nullptr;
+                }
+                *lengthOut = (*ctx->text)->size();
+                return (*ctx->text)->data();
+            },
+            &context};
+        int status = freya_load_program_source_overlay(
             arena.value, name.c_str(), parsed->text_.data(),
-            parsed->text_.size(), &program, &diags);
+            parsed->text_.size(),
+            overlay ? &sourceOverlay : nullptr, &program,
+            &diags);
         if (status == 0) {
             FreyaCheckOptions options;
             options.include_tests = 1;

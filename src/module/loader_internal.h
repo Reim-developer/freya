@@ -60,6 +60,9 @@ typedef struct {
     /* Import restriction for sandboxed analysis, or NULL
        for the ordinary load. See FreyaLoadPolicy. */
     const FreyaLoadPolicy *policy;
+    /* Source overlay over disk, or NULL. See
+       FreyaSourceOverlay in freya/loader.h. */
+    const FreyaSourceOverlay *overlay;
 } Loader;
 
 typedef struct {
@@ -100,6 +103,11 @@ void freya_loader_diag_module_dot(Loader *loader, const char *file,
                                   FreyaSpan span, const char *alias,
                                   const char *name);
 char *freya_loader_read_file(const char *path, size_t *length);
+/* Reads one module file through the overlay when it has the
+   path, else from disk. Malloc'd, NUL-terminated, or NULL. */
+char *freya_loader_read_source(Loader *loader, const char *path,
+                               size_t *length);
+int freya_loader_source_exists(Loader *loader, const char *path);
 char *freya_loader_arena_join(Loader *loader, const char *first,
                                     size_t first_length, char separator,
                                     const char *second,

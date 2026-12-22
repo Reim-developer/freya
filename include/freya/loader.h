@@ -31,6 +31,33 @@ int freya_load_program_source(FreyaArena *arena, const char *name,
                               FreyaProgram *program_out,
                               FreyaDiagList *diags);
 
+/* Source overlay: a virtual filesystem layer over the disk,
+   after rust-analyzer's VFS. The callback is consulted for
+   every module file the loader probes or reads, by its
+   normalized path; returning non-NULL supplies that file's
+   current text (an editor's unsaved buffer) and returning
+   NULL falls through to disk. The returned text is copied
+   before the callback returns control, so it may point into
+   caller-owned storage. A language server passes its open
+   buffers here so checking an importer sees the same text
+   the editor shows, never a stale file on disk. */
+typedef const char *(*FreyaSourceOverlayFn)(void *context,
+                                            const char *path,
+                                            size_t *length_out);
+
+typedef struct {
+    FreyaSourceOverlayFn read;
+    void *context;
+} FreyaSourceOverlay;
+
+/* freya_load_program_source with an overlay for imports.
+   A NULL overlay, or one with a NULL read, is the ordinary
+   disk load. */
+int freya_load_program_source_overlay(
+    FreyaArena *arena, const char *name, const char *source,
+    size_t length, const FreyaSourceOverlay *overlay,
+    FreyaProgram *program_out, FreyaDiagList *diags);
+
 /* Import restriction for sandboxed analysis (build.frey):
    the entry module may import only allowed_std_module (a
    module base such as "std/build"), and every other module
