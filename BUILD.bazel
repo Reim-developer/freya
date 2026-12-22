@@ -891,8 +891,12 @@ cc_binary(
     # library carries them.
     linkstatic = True,
     visibility = ["//visibility:public"],
-    deps = select({
+    dynamic_deps = select({
         "@platforms//os:windows": [":libfreya"],
+        "//conditions:default": [],
+    }),
+    deps = select({
+        "@platforms//os:windows": [],
         "//conditions:default": [
             ":freya_build_file",
             ":freya_checker",
