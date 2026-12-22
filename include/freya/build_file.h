@@ -219,6 +219,20 @@ int freya_declared_list_contains(
 
 void freya_declared_graph_free(FreyaDeclaredGraph *graph);
 
+/* Path helpers shared by the build CLI and the native
+   executor host (build_path.c). Join inserts one '/'
+   separator unless the left side already ends with a
+   separator; malloc-owned, NULL on allocation failure.
+   Make-directories creates every component of a directory
+   path; make-parent-directories creates the parent chain
+   of a file path. Both return 1 on success (an existing
+   directory counts), 0 on failure. */
+char *freya_build_join_path(const char *left,
+                            const char *right);
+int freya_build_make_directories(const char *path);
+int freya_build_make_parent_directories(const char *path);
+const char *freya_build_profile_name(FreyaBuildProfile profile);
+
 #ifdef __cplusplus
 }
 #endif

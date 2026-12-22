@@ -8,7 +8,7 @@
    (UBSan: null pointer passed to strlen). A malformed
    segment is a diagnostic, never a crash. */
 
-void test_regression_083_crate_import_malformed_segment(void) {
+void test_regression_085_crate_import_malformed_segment(void) {
     static const char *const sources[] = {
         "import :: as x\n",
         "import core:: as x\n",
