@@ -456,6 +456,12 @@ int freya_loader_load_module(Loader *loader, const char *path,
             loader->failed = 1;
             continue;
         }
+        if (import->is_crate_path && import->path[0] == '\0') {
+            /* Malformed segment: the parser already recorded
+               the diagnostic; resolving an empty crate name
+               would only cascade. */
+            continue;
+        }
         if (import->is_crate_path) {
             if (!freya_loader_resolve_crate_import(
                     loader, path, import, &files,

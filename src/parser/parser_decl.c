@@ -752,22 +752,45 @@ void freya_parser_parse_import(Parser *parser, FreyaProgram *program) {
            importing file sits. Segments are stored joined by
            "::" in import.path. */
         const FreyaToken *segment = parse_import_segment(parser);
-        char *joined = freya_arena_strdup(parser->arena, segment->text);
+        /* A failed expectation returns the offending token,
+           whose text is NULL for punctuation and invalid
+           bytes; the diagnostic is already recorded, so the
+           segment contributes an empty name, never a crash. */
+        char *joined = freya_arena_strdup(
+            parser->arena,
+            segment->kind == FREYA_TOK_IDENT ||
+                    segment->kind == FREYA_TOK_ASYNC
+                ? segment->text
+                : "");
         import.is_crate_path = 1;
+        if (joined[0] == '\0') {
+            /* Malformed first segment: path stays empty and
+               the loader skips resolution. */
+            path = joined;
+        } else {
         while (match(parser, FREYA_TOK_COLONCOLON)) {
             size_t have = strlen(joined);
             size_t add;
             char *grown;
             segment = parse_import_segment(parser);
-            add = strlen(segment->text);
+            add = segment->kind == FREYA_TOK_IDENT ||
+                          segment->kind == FREYA_TOK_ASYNC
+                      ? strlen(segment->text)
+                      : 0;
             grown = (char *)freya_arena_alloc(parser->arena,
                                               have + add + 3);
             memcpy(grown, joined, have);
             memcpy(grown + have, "::", 2);
-            memcpy(grown + have + 2, segment->text, add + 1);
+            memcpy(grown + have + 2,
+                   add > 0 ? segment->text : "", add + 1);
             joined = grown;
+            if (add == 0) {
+                joined[0] = '\0';
+                break;
+            }
         }
         path = joined;
+        }
     }
     freya_parser_expect(parser, FREYA_TOK_AS, "'as' after the import path");
     /* async is a contextual keyword: it may name a module alias
