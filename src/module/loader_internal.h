@@ -51,6 +51,7 @@ typedef struct {
     FreyaDiagList *diags;
     FreyaVec modules; /* Module */
     FreyaVec stack;   /* size_t module indices on the import path */
+    FreyaVec graphs;  /* CrateGraph*, parsed build.frey trees */
     int failed;
     /* Entry source supplied in memory (the REPL), or NULL to read
        the entry file. Imports still resolve from disk, relative
@@ -69,6 +70,28 @@ typedef struct {
     const char *primary;   /* .frey file, or the typed file alone */
     const char *companion; /* .typed.frey beside primary, or NULL */
 } ModuleFiles;
+
+/* One node of the module tree declared in build.frey: its
+   crate-qualified path, the module file base (extension
+   stripped) relative to build.frey, and whether modules
+   outside the crate may import it. */
+typedef struct {
+    const char *path;
+    const char *file_base;
+    int is_pub;
+    FreyaSpan span;
+} ModuleDecl;
+
+/* A parsed build.frey module tree: the declarations
+   governing every module under its directory until a nearer
+   build.frey. failed marks a tree whose diagnostics were
+   already emitted. */
+typedef struct {
+    const char *build_path;
+    const char *dir;
+    FreyaVec modules; /* ModuleDecl */
+    int failed;
+} CrateGraph;
 
 typedef struct {
     Loader *loader;
@@ -131,6 +154,15 @@ int freya_loader_is_absolute_import(const char *path);
 const char *freya_loader_unique_qualifier(Loader *loader,
                                           const char *hint);
 const char *freya_loader_find_last_separator(const char *text);
+
+/* Crate graph resolution (loader_crate.c). */
+int freya_loader_load_crate_import(Loader *loader,
+                                   const char *importer_path,
+                                   const FreyaImport *import,
+                                   size_t *target_out);
+const ModuleDecl *freya_loader_declared_crate(
+    Loader *loader, const char *importer_path, const char *name,
+    const CrateGraph **graph_out);
 
 /* Module loading (loader.c). */
 int freya_loader_load_module(Loader *loader, const char *path,

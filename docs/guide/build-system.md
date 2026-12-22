@@ -43,6 +43,15 @@ freya build --explain  # what would run, and why
 ./build/app
 ```
 
+The module tree is declared in the same graph: `b.crate`
+names a crate root file, `b.pub_module` a module importable
+from outside its crate, and `b.module` a private module.
+Targets import crates by name (`import core::net::http as
+http`), resolved through the declared tree rather than
+relative to the importing file. Every node names its file
+directly; there is no `lib.frey` convention. See
+[Modules](../reference/modules.md#crates-and-the-module-tree).
+
 `freya build` reads `./build.frey`; `--file <path>` names
 another build file, and the project root is the directory
 holding it. Artifacts land in `build/` under the root, or

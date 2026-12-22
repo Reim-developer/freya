@@ -40,6 +40,9 @@ int freya_declared_validate_target(
     FreyaArena *arena, FreyaDiagList *diags, const char *file,
     FreyaDeclaredTarget *target,
     FreyaBuildProfile graph_profile);
+int freya_declared_validate_modules(
+    FreyaArena *arena, FreyaDiagList *diags, const char *file,
+    const FreyaDeclaredGraph *graph);
 int freya_declared_check_cycles(FreyaArena *arena,
                                 FreyaDiagList *diags,
                                 const char *file,

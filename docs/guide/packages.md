@@ -52,18 +52,32 @@ dependency `deps.frey` declares and `vendor/<name>` to
 hold its sources; a stale lock is an error naming the
 dependency, and `freya pkg install` is the fix.
 
-Import a vendored package by its package name:
+Import a vendored package by its crate name. Declare the
+crate and its modules in the module tree in `build.frey`:
 
 ```text
-import "greeter" as g
+b.crate("greeter", root: "vendor/greeter/src/greeter.frey")
+b.pub_module("greeter::util", file: "vendor/greeter/src/util.frey")
 ```
 
-The loader searches `vendor/` beside the importing file and
-each ancestor directory, so nested modules resolve the same
-package. The package module is `vendor/greeter/lib.frey`
-(merged with `lib::typed.frey` when present); a submodule
-imports as `import "greeter/util" as util`. A file beside the
-importing file shadows a vendored package of the same name.
+```text
+import greeter as g
+import greeter::util as util
+```
+
+Crate imports resolve through that declared tree, never
+relative to the importing file, so nested modules import
+the same crate by the same name and moving a module file
+is one `build.frey` edit. Every node names its file
+directly; there is no `lib.frey` convention, and a file no
+declaration names is not part of the crate. The older
+string form, `import "greeter" as g`, searches `vendor/`
+beside the importing file and each ancestor directory for
+`vendor/greeter/mod.frey`; once `greeter` is declared in
+the tree, that form is diagnosed with the crate spelling
+to migrate to, and it is ambiguous when a module also
+resolves beside the importing file. See
+[Modules](../reference/modules.md#crates-and-the-module-tree).
 
 Version constraints are exact (`"1.2.0"`), caret (`"^1.2.0"`,
 same major), tilde (`"~1.2.0"`, same major and minor),

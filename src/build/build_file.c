@@ -75,8 +75,11 @@ static FreyaValue seed_builder(
         const FreyaIrStructField *field =
             (const FreyaIrStructField *)freya_vec_get(
                 &builder_decl->fields, f);
-        if (strcmp(field->name, "declared") == 0) {
+        if (strcmp(field->name, "declared") == 0 ||
+            strcmp(field->name, "module_names") == 0) {
             builder.struct_fields[f] = freya_vm_map_new();
+        } else if (strcmp(field->name, "modules") == 0) {
+            builder.struct_fields[f] = freya_value_array(0);
         } else if (strcmp(field->name, "settings") == 0) {
             static const char *const defaults[12] = {
                 "cmake", "release", "", "", "", "", "",
@@ -149,6 +152,14 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
             freya_value_release(result);
             freya_compiled_program_free(compiled);
             return 1;
+        }
+        if (!extract_string_list(
+                freya_declared_struct_field(&result, "modules"),
+                &graph_out->modules)) {
+            freya_declared_diag(arena, diags, path,
+                 "build graph modules field is not a string "
+                 "list");
+            ok = 0;
         }
         backend_value = freya_declared_struct_field(&result, "backend");
         profile_value = freya_declared_struct_field(&result, "profile");
@@ -420,6 +431,10 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                 }
             }
         }
+    }
+    if (ok && !freya_declared_validate_modules(arena, diags, path,
+                                               graph_out)) {
+        ok = 0;
     }
     if (ok && !freya_declared_check_cycles(arena, diags, path, graph_out)) {
         ok = 0;

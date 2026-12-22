@@ -371,6 +371,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
         ModuleFiles files;
         const char *base;
         int found = 0;
+        int import_is_stdlib = 0;
         size_t target = 0;
         size_t j;
         ResolvedImport resolved;
@@ -392,13 +393,34 @@ int freya_loader_load_module(Loader *loader, const char *path,
             loader->diags->current_file = path;
             freya_diag_add(
                 loader->arena, loader->diags, import->span,
-                "import path '%s' must be relative to the importing file",
+                "import path '%s' must not be an absolute path; "
+                "write a crate-qualified import (import "
+                "core::net as net) or a module name relative to "
+                "the importing file",
                 import->path);
             loader->diags->current_file = NULL;
             loader->failed = 1;
             continue;
         }
-        base = freya_loader_import_base(loader, import->path);
+        if (import->is_crate_path) {
+            /* Segments joined by '/' so the sandbox policy and
+               the std check below see the same module name the
+               string form writes; resolution itself goes
+               through the declared tree, never this base. */
+            char *joined =
+                freya_arena_strdup(loader->arena, import->path);
+            size_t k;
+            for (k = 0; joined[k] != '\0'; k++) {
+                if (joined[k] == ':' && joined[k + 1] == ':') {
+                    joined[k] = '/';
+                    memmove(joined + k + 1, joined + k + 2,
+                            strlen(joined + k + 2) + 1);
+                }
+            }
+            base = joined;
+        } else {
+            base = freya_loader_import_base(loader, import->path);
+        }
         if (base == NULL) {
             loader->diags->current_file = path;
             freya_diag_add(
@@ -437,7 +459,26 @@ int freya_loader_load_module(Loader *loader, const char *path,
             loader->failed = 1;
             continue;
         }
-        if (freya_loader_is_std_import(base)) {
+        if (import->is_crate_path && import->path[0] == '\0') {
+            /* Malformed segment: the parser already recorded
+               the diagnostic; resolving an empty crate name
+               would only cascade. */
+            continue;
+        }
+        if (import->is_crate_path) {
+            if (!freya_loader_load_crate_import(loader, path, import,
+                                                &target)) {
+                continue;
+            }
+            resolved.alias = import->alias;
+            resolved.target = target;
+            FREYA_VEC_PUSH(
+                loader->arena,
+                &((Module *)freya_vec_get(&loader->modules, index))
+                     ->resolved,
+                ResolvedImport, resolved);
+            continue;
+        } else if (freya_loader_is_std_import(base)) {
             if (!freya_loader_std_rest_is_safe(base + 4)) {
                 loader->diags->current_file = path;
                 freya_diag_add(loader->arena, loader->diags,
@@ -449,6 +490,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
                 loader->failed = 1;
                 continue;
             }
+            import_is_stdlib = 1;
             found = freya_loader_resolve_std_path(loader, base + 4, &files);
             if (found == 0) {
                 loader->diags->current_file = path;
@@ -458,7 +500,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
                                "'%s' (searched $FREYA_STD, the "
                                "executable directory, and ./std for "
                                "%s.frey, %s.typed.frey, and "
-                               "%s/lib.frey)",
+                               "%s/mod.frey)",
                                import->path, base + 4, base + 4,
                                base + 4);
                 loader->diags->current_file = NULL;
@@ -466,6 +508,49 @@ int freya_loader_load_module(Loader *loader, const char *path,
                 continue;
             }
         } else {
+            /* A string import whose first component names a
+               crate declared in build.frey is on the migration
+               path: when a relative or vendored module also
+               matches, the import is ambiguous; when nothing
+               matches, the diagnostic teaches the crate
+               spelling. Std modules keep their own resolution
+               and never consult the project graph. */
+            const CrateGraph *graph = NULL;
+            const ModuleDecl *declared = NULL;
+            const char *crate_spelling = NULL;
+            if (!is_stdlib) {
+                const char *slash = strchr(base, '/');
+                const char *first =
+                    slash == NULL
+                        ? base
+                        : freya_arena_strndup(
+                              loader->arena, base,
+                              (size_t)(slash - base));
+                declared = freya_loader_declared_crate(
+                    loader, path, first, &graph);
+                if (declared != NULL) {
+                    /* The crate spelling of this import: base
+                       with '/' expanded to '::'. */
+                    {
+                        char *grown = (char *)freya_arena_alloc(
+                            loader->arena, strlen(base) * 2 + 1);
+                        size_t read_at = 0;
+                        size_t write_at = 0;
+                        while (base[read_at] != '\0') {
+                            if (base[read_at] == '/') {
+                                grown[write_at++] = ':';
+                                grown[write_at++] = ':';
+                                read_at++;
+                            } else {
+                                grown[write_at++] =
+                                    base[read_at++];
+                            }
+                        }
+                        grown[write_at] = '\0';
+                        crate_spelling = grown;
+                    }
+                }
+            }
             /* Relative to the importing file first; a file
                beside the importer shadows a vendored package
                of the same name, deterministically. */
@@ -476,7 +561,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
                 /* Vendored dependency: search vendor/ beside
                    each ancestor directory of the importer, so
                    import "greeter" finds
-                   vendor/greeter/lib.frey at the package root
+                   vendor/greeter/mod.frey at the package root
                    and import "greeter/util" finds
                    vendor/greeter/util.frey. */
                 const char *dir = path;
@@ -514,14 +599,47 @@ int freya_loader_load_module(Loader *loader, const char *path,
                         (size_t)(slash - dir));
                 }
             }
+            if (found == 0 && declared != NULL) {
+                loader->diags->current_file = path;
+                freya_diag_add(
+                    loader->arena, loader->diags, import->span,
+                    "cannot find module '%s' beside the importing "
+                    "file or in vendor/; '%s' is a crate declared "
+                    "in '%s' (root '%s'), so write 'import %s as "
+                    "%s' - crate imports do not resolve relative "
+                    "to the importing file",
+                    import->path, declared->path,
+                    graph->build_path, declared->file_base,
+                    crate_spelling, import->alias);
+                loader->diags->current_file = NULL;
+                loader->failed = 1;
+                continue;
+            }
             if (found == 0) {
                 loader->diags->current_file = path;
                 freya_diag_add(
                     loader->arena, loader->diags, import->span,
                     "cannot find module '%s' (searched beside "
                     "the importing file and in vendor/ for "
-                    "%s.frey, %s.typed.frey, and %s/lib.frey)",
+                    "%s.frey, %s.typed.frey, and %s/mod.frey)",
                     import->path, base, base, base);
+                loader->diags->current_file = NULL;
+                loader->failed = 1;
+                continue;
+            }
+            if (found > 0 && declared != NULL) {
+                loader->diags->current_file = path;
+                freya_diag_add(
+                    loader->arena, loader->diags, import->span,
+                    "import '%s' is ambiguous: '%s' is a crate "
+                    "declared in '%s' (root '%s') and a module "
+                    "also resolves relative to the importing "
+                    "file ('%s'); write 'import %s as %s' for "
+                    "the crate module, or rename the local "
+                    "module or the crate",
+                    import->path, declared->path,
+                    graph->build_path, declared->file_base,
+                    files.primary, crate_spelling, import->alias);
                 loader->diags->current_file = NULL;
                 loader->failed = 1;
                 continue;
@@ -533,7 +651,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
                 loader->arena, loader->diags, import->span,
                 "import '%s' is ambiguous: both a file module "
                 "(%s.frey or %s.typed.frey) and a directory "
-                "module (%s/lib.frey) exist; remove one",
+                "module (%s/mod.frey) exist; remove one",
                 import->path, base, base, base);
             loader->diags->current_file = NULL;
             loader->failed = 1;
@@ -541,7 +659,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
         }
         if (!freya_loader_load_module(loader, files.primary, files.companion,
                          import->alias, import->span, path,
-                         freya_loader_is_std_import(base), &target)) {
+                         import_is_stdlib, &target)) {
             continue;
         }
         resolved.alias = import->alias;

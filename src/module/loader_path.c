@@ -289,8 +289,8 @@ const char *freya_loader_join_path(Loader *loader, const char *base,
 
      <base>.frey         Freya implementation
      <base>.typed.frey   typed surface for native hot paths
-     <base>/lib.frey     directory (package) module, with an
-     <base>/lib.typed.frey optional typed companion
+     <base>/mod.frey     directory (package) module, with an
+     <base>/mod.typed.frey optional typed companion
 
    File and directory forms in the same location are
    ambiguous and an error naming both. A name defined in
@@ -309,18 +309,18 @@ int freya_loader_probe_module(Loader *loader, const char *base,
                         ModuleFiles *files) {
     const char *plain = with_suffix(loader, base, ".frey");
     const char *typed = with_suffix(loader, base, ".typed.frey");
-    const char *lib_base = with_suffix(loader, base, "/lib");
-    const char *lib = with_suffix(loader, lib_base, ".frey");
-    const char *lib_typed =
-        with_suffix(loader, lib_base, ".typed.frey");
+    const char *mod_base = with_suffix(loader, base, "/mod");
+    const char *mod = with_suffix(loader, mod_base, ".frey");
+    const char *mod_typed =
+        with_suffix(loader, mod_base, ".typed.frey");
     int have_plain = freya_loader_source_exists(loader, plain);
     int have_typed = freya_loader_source_exists(loader, typed);
-    int have_lib = freya_loader_source_exists(loader, lib);
-    int have_lib_typed =
-        freya_loader_source_exists(loader, lib_typed);
+    int have_mod = freya_loader_source_exists(loader, mod);
+    int have_mod_typed =
+        freya_loader_source_exists(loader, mod_typed);
     files->primary = NULL;
     files->companion = NULL;
-    if ((have_plain || have_typed) && (have_lib || have_lib_typed)) {
+    if ((have_plain || have_typed) && (have_mod || have_mod_typed)) {
         return -1;
     }
     if (have_plain || have_typed) {
@@ -329,10 +329,10 @@ int freya_loader_probe_module(Loader *loader, const char *base,
             have_plain && have_typed ? typed : NULL;
         return 1;
     }
-    if (have_lib || have_lib_typed) {
-        files->primary = have_lib ? lib : lib_typed;
+    if (have_mod || have_mod_typed) {
+        files->primary = have_mod ? mod : mod_typed;
         files->companion =
-            have_lib && have_lib_typed ? lib_typed : NULL;
+            have_mod && have_mod_typed ? mod_typed : NULL;
         return 1;
     }
     return 0;
@@ -482,15 +482,15 @@ static int resolve_std_from_manifest(Loader *loader,
     const char *typed =
         manifest_lookup(loader, manifest_path,
                         with_suffix(loader, rest, ".typed.frey"));
-    const char *lib = manifest_lookup(
-        loader, manifest_path, with_suffix(loader, rest, "/lib.frey"));
-    const char *lib_typed = manifest_lookup(
+    const char *mod = manifest_lookup(
+        loader, manifest_path, with_suffix(loader, rest, "/mod.frey"));
+    const char *mod_typed = manifest_lookup(
         loader, manifest_path,
-        with_suffix(loader, rest, "/lib.typed.frey"));
+        with_suffix(loader, rest, "/mod.typed.frey"));
     files->primary = NULL;
     files->companion = NULL;
     if ((plain != NULL || typed != NULL) &&
-        (lib != NULL || lib_typed != NULL)) {
+        (mod != NULL || mod_typed != NULL)) {
         return -1;
     }
     if (plain != NULL || typed != NULL) {
@@ -499,10 +499,10 @@ static int resolve_std_from_manifest(Loader *loader,
             plain != NULL && typed != NULL ? typed : NULL;
         return 1;
     }
-    if (lib != NULL || lib_typed != NULL) {
-        files->primary = lib != NULL ? lib : lib_typed;
+    if (mod != NULL || mod_typed != NULL) {
+        files->primary = mod != NULL ? mod : mod_typed;
         files->companion =
-            lib != NULL && lib_typed != NULL ? lib_typed : NULL;
+            mod != NULL && mod_typed != NULL ? mod_typed : NULL;
         return 1;
     }
     return 0;

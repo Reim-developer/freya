@@ -725,12 +725,73 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
     }
 }
 
+/* One segment of a crate-qualified import path. async is a
+   contextual keyword, so a crate or module may carry that
+   name exactly as an alias may. */
+static const FreyaToken *parse_import_segment(Parser *parser) {
+    return check(parser, FREYA_TOK_ASYNC)
+               ? advance(parser)
+               : freya_parser_expect(parser, FREYA_TOK_IDENT,
+                                     "a crate or module name");
+}
+
 void freya_parser_parse_import(Parser *parser, FreyaProgram *program) {
     FreyaSpan span = advance(parser)->span; /* import */
-    const FreyaToken *path =
-        freya_parser_expect(parser, FREYA_TOK_STRING, "an import path string");
+    const char *path;
     const FreyaToken *alias;
     FreyaImport import;
+    memset(&import, 0, sizeof import);
+    if (check(parser, FREYA_TOK_STRING)) {
+        path = advance(parser)->text;
+    } else {
+        /* Crate-qualified form: import core::net::http as http.
+           The first segment names a crate declared in the
+           module tree declared in build.frey; the rest name modules
+           under that crate's root. No segment is a relative
+           path, so resolution never depends on where the
+           importing file sits. Segments are stored joined by
+           "::" in import.path. */
+        const FreyaToken *segment = parse_import_segment(parser);
+        /* A failed expectation returns the offending token,
+           whose text is NULL for punctuation and invalid
+           bytes; the diagnostic is already recorded, so the
+           segment contributes an empty name, never a crash. */
+        char *joined = freya_arena_strdup(
+            parser->arena,
+            segment->kind == FREYA_TOK_IDENT ||
+                    segment->kind == FREYA_TOK_ASYNC
+                ? segment->text
+                : "");
+        import.is_crate_path = 1;
+        if (joined[0] == '\0') {
+            /* Malformed first segment: path stays empty and
+               the loader skips resolution. */
+            path = joined;
+        } else {
+        while (match(parser, FREYA_TOK_COLONCOLON)) {
+            size_t have = strlen(joined);
+            size_t add;
+            char *grown;
+            segment = parse_import_segment(parser);
+            add = segment->kind == FREYA_TOK_IDENT ||
+                          segment->kind == FREYA_TOK_ASYNC
+                      ? strlen(segment->text)
+                      : 0;
+            grown = (char *)freya_arena_alloc(parser->arena,
+                                              have + add + 3);
+            memcpy(grown, joined, have);
+            memcpy(grown + have, "::", 2);
+            memcpy(grown + have + 2,
+                   add > 0 ? segment->text : "", add + 1);
+            joined = grown;
+            if (add == 0) {
+                joined[0] = '\0';
+                break;
+            }
+        }
+        path = joined;
+        }
+    }
     freya_parser_expect(parser, FREYA_TOK_AS, "'as' after the import path");
     /* async is a contextual keyword: it may name a module alias
        (import "std/async" as async), so the module keeps its
@@ -739,7 +800,7 @@ void freya_parser_parse_import(Parser *parser, FreyaProgram *program) {
                 ? advance(parser)
                 : freya_parser_expect(parser, FREYA_TOK_IDENT,
                                       "a module alias");
-    import.path = path->text;
+    import.path = path;
     import.alias = alias->text;
     import.span = span;
     FREYA_VEC_PUSH(parser->arena, &program->imports, FreyaImport, import);

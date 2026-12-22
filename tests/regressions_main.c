@@ -87,6 +87,7 @@ void test_regression_081_deps_file_sandbox(void);
 void test_regression_082_macro_token_string_spelling(void);
 void test_regression_083_build_path_helpers(void);
 void test_regression_084_pkg_write_failure(void);
+void test_regression_085_crate_import_malformed_segment(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -174,5 +175,6 @@ int main(void) {
     RUN_TEST(test_regression_082_macro_token_string_spelling);
     RUN_TEST(test_regression_083_build_path_helpers);
     RUN_TEST(test_regression_084_pkg_write_failure);
+    RUN_TEST(test_regression_085_crate_import_malformed_segment);
     return UNITY_END();
 }

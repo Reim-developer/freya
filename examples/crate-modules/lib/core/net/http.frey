@@ -1,0 +1,6 @@
+// The core::net::http module, declared in
+// ../../../build.frey and imported by that name from
+// anywhere in the project.
+pub function status() -> int:
+	return 200
+end

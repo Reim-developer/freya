@@ -50,7 +50,7 @@ end
   companion `<name>.typed.frey` when both exist (the companion
   declares the native surface of the same module; a name defined
   in both files is an error), or the directory module
-  `<name>/lib.frey` with its own optional companion. A file
+  `<name>/mod.frey` with its own optional companion. A file
   module and a directory module of the same name in the same
   place are ambiguous and an error naming both. When nothing
   exists beside the importer, `vendor/` beside the importer and
@@ -86,6 +86,86 @@ end
 - A missing imported file, and a parse or type error in an imported
   module, are reported with that file's path and location. Any
   error in any module prevents execution.
+
+## Crates and the module tree
+
+A crate import names a crate and the modules under it, with
+no path relative to the importing file:
+
+```text
+import core as core
+import core::net::http as http
+import std::strings as strings
+```
+
+The module tree is declared explicitly in `build.frey`, in
+the same `targets` function that declares the targets:
+
+```text
+b.crate("core", root: "lib/core.frey")
+b.pub_module("core::net", file: "lib/core/net.frey")
+b.pub_module("core::net::http", file: "lib/core/net/http.frey")
+b.module("core::helper", file: "lib/core/helper.frey")
+b.crate("greeter", root: "vendor/greeter/src/greeter.frey")
+```
+
+Every node names its file directly. There is no `lib.frey`
+convention and no directory guessing: a file no declaration
+names is not part of any crate, however it is laid out on
+disk, and moving a module file is one `build.frey` edit,
+never an import rewrite. Every parent in the tree is
+declared explicitly, a tree path denotes one file, and a
+declared file stays inside the project: root-relative, with
+no absolute path and no `..` component. Declarations use
+string literals, because the loader reads the tree without
+executing the build file; build analysis executes the same
+calls in the sandbox and validates the same tree.
+
+`b.pub_module` declares a module importable from outside
+its crate. `b.module` declares a private module, importable
+only from modules inside the same crate; importing it from
+outside is an error naming the declaration to change.
+Resolution uses the nearest `build.frey` at or above the
+importing file, so a vendored crate carrying its own
+`build.frey` resolves its imports against its own tree.
+`std` is the one builtin crate and may not be redeclared:
+`import std::strings as strings` resolves against the
+standard library locations, and `import std as std` is an
+error, because `std` is a crate of modules, not a module.
+
+An unknown crate is an error listing the declared crates
+and the declaration to add. A submodule no declaration
+names is an error naming the declaration to add, whether or
+not a file exists for it. A declared file that does not
+exist, or that exists as both a file module and a directory
+module (`<name>.frey` and `<name>/mod.frey`), is an error
+naming the declaration and the forms searched. When no
+`build.frey` exists at or above the importing file, the
+error says so and names the declaration to write. An import
+from inside a crate naming its own tree is not a cycle; a
+cycle across crates is diagnosed as a cycle.
+
+## Migrating relative imports
+
+The string form keeps its meaning: `import "containers" as
+containers` resolves beside the importing file, then in
+`vendor/`, and `import "std/strings" as strings` resolves
+against the standard library. A project migrates by
+declaring the tree in `build.frey` and rewriting each
+import whose first component names a declared crate to the
+crate spelling: `import "core/net/http" as http` becomes
+`import core::net::http as http`, and a vendored
+`import "greeter" as greeter` becomes
+`import greeter as greeter` once `greeter` is declared with
+its vendored root. Until an import is rewritten, the loader
+diagnoses it: when the string form also resolves relative
+to the importing file or in `vendor/`, the import is
+ambiguous and the error names the declared crate, the
+relative module, and the crate spelling; when nothing
+resolves relative to the importer, the error names the
+declared crate and the crate spelling to write. String
+imports whose first component is not a declared crate are
+unchanged, so a project migrates one crate at a time.
 
 ## Use and re-export
 

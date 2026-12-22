@@ -589,6 +589,7 @@ cc_library(
     name = "freya_loader",
     srcs = [
         "src/module/loader.c",
+        "src/module/loader_crate.c",
         "src/module/loader_path.c",
         "src/module/loader_program.c",
         "src/module/loader_rewrite.c",

@@ -941,6 +941,13 @@ check("example reexport", result.returncode == 0
       and result.stdout == "3\n7\n42\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
+# Crate-qualified imports resolve through deps.frey, not
+# relative to the importing file.
+result = run(["run", str(EXAMPLES / "crate-modules" / "src" / "main.frey")])
+check("example crate-modules", result.returncode == 0
+      and result.stdout == "242\nFreya\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+
 # Stdlib through the real binary: argv, env, stdin, file round-trip,
 # file error as Result, and exit code.
 with tempfile.TemporaryDirectory() as directory:
@@ -1854,7 +1861,7 @@ with tempfile.TemporaryDirectory() as directory:
         '\td.package("greeter", version: "0.2.0")\n'
         "\treturn d.manifest([])\nend\n",
         encoding="utf-8")
-    (greeter / "lib.frey").write_text(
+    (greeter / "mod.frey").write_text(
         "pub function greet() -> string:\n"
         '\treturn "hi"\nend\n', encoding="utf-8")
     result = run_long(
@@ -1869,7 +1876,7 @@ with tempfile.TemporaryDirectory() as directory:
           in (scaffold / "freya.lock").read_text(
               encoding="utf-8")
           and (scaffold / "vendor" / "greeter"
-               / "lib.frey").exists(),
+               / "mod.frey").exists(),
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
     (scaffold / "src" / "main.frey").write_text(

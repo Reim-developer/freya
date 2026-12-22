@@ -401,7 +401,7 @@ std::string Index::resolveImport(const std::string &fromPath,
         if (exists(file)) {
             return file;
         }
-        std::string module = joinPath(base, name + "/lib.frey");
+        std::string module = joinPath(base, name + "/mod.frey");
         if (exists(module)) {
             return module;
         }

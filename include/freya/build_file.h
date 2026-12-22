@@ -98,6 +98,12 @@ typedef struct {
     char *async_runtime;
     FreyaDeclaredTarget *targets;
     size_t target_count;
+    /* The declared module tree: one entry per crate or
+       module, "pub\t<path>\t<file>" or
+       "mod\t<path>\t<file>", paths crate-qualified and
+       files root-relative. Empty when the build file
+       declares no tree. */
+    FreyaBuildStringList modules;
     size_t target_capacity;
     /* Files every code generation action reads besides the
        module files: the build file itself and, when
