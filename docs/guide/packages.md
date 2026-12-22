@@ -1,6 +1,9 @@
 # Packages
 
-A package is a directory with a `freya.toml` manifest:
+A package is a directory with a `freya.toml` manifest and
+a `build.frey` declaring its targets; both are standard
+requirements, and `freya pkg add`/`install` refuse a
+directory missing `build.frey`:
 
 ```toml
 [package]
@@ -13,7 +16,9 @@ helper = { git = "https://example.com/helper.git", tag = "v1.0.0" }
 json = "^1.2.0"
 ```
 
-`freya pkg init [name]` creates the manifest.
+`freya pkg init [name]` creates the standard project:
+the manifest, a `build.frey` declaring one `freya_binary`
+target named after the package, and `src/main.frey`.
 `freya pkg add <name> [--path <dir> | --git <url> | <constraint>]`
 records a dependency and installs it.
 `freya pkg install` (also `vendor` and `update`) resolves

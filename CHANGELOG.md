@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.2.0
+
+- `build.frey` is now a standard requirement for a Freya
+  project: `freya pkg init` creates `freya.toml`,
+  `build.frey`, and `src/main.frey` together, `freya build`
+  with no build file fails naming the missing file, and
+  `freya pkg add`/`install` refuse a package directory
+  without `build.frey`. Single-file programs are unchanged:
+  `freya run` and `freya build --target cpp` need no
+  project. Migrating an older package means adding a
+  `build.frey` declaring its targets explicitly.
+
 - Projects declare targets in `build.frey`: analysis runs
   in the embedding sandbox with no file, environment,
   process, or network capability and returns a declarative

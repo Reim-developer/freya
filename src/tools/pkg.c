@@ -282,6 +282,30 @@ static int make_dir(const char *path) {
 #endif
 }
 
+static int file_exists(const char *path) {
+    struct stat info;
+#if defined(_WIN32)
+    return stat(path, &info) == 0 &&
+           (info.st_mode & _S_IFMT) == _S_IFREG;
+#else
+    return stat(path, &info) == 0 && S_ISREG(info.st_mode);
+#endif
+}
+
+/* build.frey is a standard requirement: a package without
+   one is not a complete Freya project, so package commands
+   that resolve or record dependencies refuse it with the
+   migration path instead of proceeding half-declared. */
+static int require_build_file(FILE *err) {
+    if (file_exists("build.frey")) {
+        return 1;
+    }
+    fprintf(err, "freya pkg: build.frey is required; add one "
+                 "declaring the project targets (freya pkg init "
+                 "creates it in a new directory)\n");
+    return 0;
+}
+
 static int run_quiet(const char *command) {
     return system(command) == 0;
 }
@@ -523,6 +547,9 @@ static int pkg_install(FILE *out, FILE *err) {
                      "[package] name\n");
         return 2;
     }
+    if (!require_build_file(err)) {
+        return 2;
+    }
     memset(&resolution, 0, sizeof resolution);
     if (!resolve_into(err, ".", &manifest, &resolution, 0)) {
         return 1;
@@ -547,20 +574,58 @@ static int pkg_install(FILE *out, FILE *err) {
 }
 
 static int pkg_init(FILE *out, FILE *err, const char *name) {
-    char text[512];
-    if (read_file("freya.toml") != NULL) {
-        fprintf(err, "freya pkg: freya.toml already exists\n");
+    const char *package = name == NULL ? "app" : name;
+    char text[1024];
+    size_t i;
+    for (i = 0; package[i] != '\0'; i++) {
+        char c = package[i];
+        int ok = (c >= 'a' && c <= 'z') ||
+                 (c >= 'A' && c <= 'Z') ||
+                 (c >= '0' && c <= '9') || c == '-' || c == '_';
+        if (!ok) {
+            fprintf(err, "freya pkg: package name '%s' must use "
+                         "letters, digits, '-' or '_'\n",
+                    package);
+            return 2;
+        }
+    }
+    if (file_exists("freya.toml") || file_exists("build.frey") ||
+        file_exists("src/main.frey")) {
+        fprintf(err, "freya pkg: freya.toml, build.frey, or "
+                     "src/main.frey already exists\n");
         return 1;
     }
     snprintf(text, sizeof text,
              "[package]\nname = \"%s\"\nversion = \"0.1.0\"\n\n"
              "[dependencies]\n",
-             name == NULL ? "app" : name);
+             package);
     if (!write_file("freya.toml", text)) {
         fprintf(err, "freya pkg: cannot write freya.toml\n");
         return 1;
     }
-    fprintf(out, "created freya.toml\n");
+    /* The standard project shape: build.frey declares the
+       targets, src/main.frey is the binary entry module. */
+    snprintf(text, sizeof text,
+             "import \"std/build\" as build\n\n"
+             "pub function targets(b: build::Builder) -> "
+             "build::Graph:\n"
+             "\tlet app: build::Target = b.freya_binary(\"%s\", "
+             "entry: \"src/main.frey\")\n"
+             "\treturn b.graph([app])\nend\n",
+             package);
+    if (!write_file("build.frey", text)) {
+        fprintf(err, "freya pkg: cannot write build.frey\n");
+        return 1;
+    }
+    if (!make_dir("src") ||
+        !write_file("src/main.frey",
+                    "function main() -> void:\n"
+                    "\tprint(\"hello, freya\")\nend\n")) {
+        fprintf(err, "freya pkg: cannot write src/main.frey\n");
+        return 1;
+    }
+    fprintf(out, "created freya.toml, build.frey, and "
+                 "src/main.frey\n");
     return 0;
 }
 
@@ -582,6 +647,9 @@ static int pkg_add(FILE *out, FILE *err, int argc, char **argv) {
         return 2;
     }
     free(text);
+    if (!require_build_file(err)) {
+        return 2;
+    }
     if (argc >= 6 && strcmp(argv[4], "--path") == 0) {
         snprintf(line, sizeof line, "%s = { path = \"%s\" }\n",
                  argv[3], argv[5]);

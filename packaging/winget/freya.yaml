@@ -1,5 +1,5 @@
 PackageIdentifier: Scheherazade.Freya
-PackageVersion: 0.1.1
+PackageVersion: 0.2.0
 PackageLocale: en-US
 Publisher: Scheherazade
 PackageName: Freya
@@ -8,9 +8,9 @@ ShortDescription: Statically typed programming language with a JIT
 Installers:
   - Architecture: x64
     InstallerType: msi
-    InstallerUrl: https://github.com/Reim-developer/freya/releases/download/v0.1.1/freya-windows-x86_64.msi
+    InstallerUrl: https://github.com/Reim-developer/freya/releases/download/v0.2.0/freya-windows-x86_64.msi
   - Architecture: arm64
     InstallerType: msi
-    InstallerUrl: https://github.com/Reim-developer/freya/releases/download/v0.1.1/freya-windows-arm64.msi
+    InstallerUrl: https://github.com/Reim-developer/freya/releases/download/v0.2.0/freya-windows-arm64.msi
 ManifestType: singleton
 ManifestVersion: 1.6.0

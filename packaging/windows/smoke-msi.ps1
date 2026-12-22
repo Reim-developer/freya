@@ -26,7 +26,7 @@
   -SkipMachine to run only the per-user cases.
 
 .EXAMPLE
-  pwsh packaging\windows\smoke-msi.ps1 -DistRoot C:\dist\freya-0.1.1 -Arch x64
+  pwsh packaging\windows\smoke-msi.ps1 -DistRoot C:\dist\freya-0.2.0 -Arch x64
 .EXAMPLE
   pwsh packaging\windows\smoke-msi.ps1 -MsiPath .\freya-windows-x86_64.msi
 #>

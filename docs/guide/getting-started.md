@@ -121,6 +121,16 @@ error, and the conversion is written out as `float(1) + 2.5` or
 `1 + int(2.5)`. Explicitness is a theme of the language: what the
 program does is what the source says.
 
+## A standard project
+
+A project, as opposed to a single file, carries two
+standard files: `freya.toml` (package name, version, and
+dependencies) and `build.frey` (the declared targets).
+`freya pkg init` creates both plus `src/main.frey`, and
+`freya build` in that directory builds every declared
+target. See [Build system](build-system.md) and
+[Packages](packages.md).
+
 ## Where to go next
 
 - [Values and control flow](values-and-control-flow.md) covers the

@@ -993,10 +993,17 @@ static int build_declared(const BuildOptions *options) {
     status = freya_analyze_build_file(arena, build_file, &graph,
                                       &diags);
     if (status == 2) {
-        fprintf(stderr,
-                "freya build: cannot read '%s'; name a build "
-                "file with --file or run beside build.frey\n",
-                build_file);
+        if (options->file == NULL) {
+            fprintf(stderr,
+                    "freya build: build.frey is required; add "
+                    "one declaring the project targets (freya "
+                    "pkg init creates it in a new directory), "
+                    "or name another build file with --file\n");
+        } else {
+            fprintf(stderr,
+                    "freya build: cannot read '%s'\n",
+                    build_file);
+        }
         freya_declared_graph_free(&graph);
         freya_arena_free(arena);
         return 2;
