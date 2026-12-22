@@ -889,6 +889,8 @@ static int copy_file_if_changed(const char *source,
     size_t length = 0;
     size_t capacity = 0;
     int ok;
+    GeneratedStamp previous =
+        capture_generated_stamp(destination);
     if (in == NULL) return 0;
     for (;;) {
         size_t read;
@@ -939,7 +941,7 @@ static int copy_file_if_changed(const char *source,
         ok = fclose(out) == 0 && ok;
     }
     free(data);
-    return ok && stamp_generated_file(destination);
+    return ok && stamp_generated_file(destination, previous);
 }
 
 static const char *backend_name(FreyaBuildBackend backend) {

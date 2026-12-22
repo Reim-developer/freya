@@ -129,6 +129,7 @@ static void emit_link_depends(BuildBuf *buf,
         emit_link_depends_list(buf, target, &other->sources);
         emit_link_depends_list(buf, target, &other->headers);
     }
+}
 
 /* A custom action: add_custom_command with the declared
    argv (environment through cmake -E env, never a shell),
