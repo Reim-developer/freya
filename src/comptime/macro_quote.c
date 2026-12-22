@@ -89,27 +89,40 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
                  token->literal_kind == FREYA_TYPE_F32 ? "f32" : "");
         return freya_arena_strdup(arena, buffer);
     case FREYA_TOK_STRING: {
+        /* One escape per byte class, in one table: a bare
+           '{' would re-lex as interpolation, and a raw
+           control byte is not the literal that was written.
+           The longest form is a unicode escape, six bytes. */
+        static const struct {
+            unsigned char byte;
+            const char *escape;
+        } escapes[] = {
+            {'"', "\\\""}, {'\\', "\\\\"}, {'\n', "\\n"},
+            {'\t', "\\t"},  {'\r', "\\r"},  {0, "\\0"},
+            {'{', "{{"},
+        };
         size_t used = 0;
         char *out = (char *)freya_arena_alloc(
-            arena, token->text_length * 4 + 3);
+            arena, token->text_length * 6 + 3);
         out[used++] = '"';
         for (i = 0; i < token->text_length; i++) {
             unsigned char c = (unsigned char)token->text[i];
-            if (c == '"' || c == '\\') {
-                out[used++] = '\\';
-                out[used++] = (char)c;
-            } else if (c == '\n') {
-                out[used++] = '\\';
-                out[used++] = 'n';
-            } else if (c == '\t') {
-                out[used++] = '\\';
-                out[used++] = 't';
-            } else if (c == '\r') {
-                out[used++] = '\\';
-                out[used++] = 'r';
-            } else if (c == 0) {
-                out[used++] = '\\';
-                out[used++] = '0';
+            size_t k;
+            const char *escape = NULL;
+            for (k = 0; k < sizeof escapes / sizeof escapes[0];
+                 k++) {
+                if (escapes[k].byte == c) {
+                    escape = escapes[k].escape;
+                    break;
+                }
+            }
+            if (escape != NULL) {
+                size_t length = strlen(escape);
+                memcpy(out + used, escape, length);
+                used += length;
+            } else if (c < 0x20 || c == 0x7F) {
+                used += (size_t)snprintf(out + used, 7,
+                                         "\\u{%x}", c);
             } else {
                 out[used++] = (char)c;
             }
