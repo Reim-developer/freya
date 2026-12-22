@@ -42,7 +42,10 @@ directory, `--name <name>` the executable and project name
 (default: the entry file stem), and `--profile debug` or
 `--profile release` (default) the graph profile, which the
 CMake backend uses as the default build type and the Bazel
-backend as explicit optimization flags. Generation never
+backend as explicit optimization flags. Neither profile
+enables link-time code generation: it would re-codegen the
+executable target on every relink and defeat the
+one-module incremental rebuild. Generation never
 runs a build system implicitly: `--configure` additionally
 runs the CMake configure step, `--build` also builds, and
 `--generator <name>` names the CMake generator for those

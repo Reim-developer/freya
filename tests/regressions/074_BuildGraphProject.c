@@ -147,6 +147,15 @@ void test_regression_074_build_graph_project(void) {
     TEST_ASSERT_NULL(strstr(build_bazel, "add_library"));
     TEST_ASSERT_NOT_NULL(
         strstr(cmake_lists, "Threads::Threads"));
+    /* Link-time code generation is explicitly off: left to
+       the generator, some Visual Studio versions enable it
+       in Release and every relink re-codegens the
+       executable target, defeating incremental rebuilds. */
+    TEST_ASSERT_NOT_NULL(strstr(
+        cmake_lists,
+        "set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(cmake_lists, "add_link_options(/LTCG:OFF)"));
     TEST_ASSERT_NOT_NULL(strstr(build_bazel, "-pthread"));
     TEST_ASSERT_NOT_NULL(
         project_file(&bazel, "MODULE.bazel"));

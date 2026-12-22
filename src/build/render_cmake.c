@@ -211,6 +211,26 @@ char *freya_build_render_cmake(const FreyaBuildGraph *graph) {
     build_buf_line(&buf,
                    "set(CMAKE_CXX_STANDARD_REQUIRED ON)");
     build_buf_line(&buf, "set(CMAKE_CXX_EXTENSIONS OFF)");
+    /* Link-time code generation stays off in every profile:
+       it re-codegens the executable target's units on each
+       relink, defeating the one-module incremental rebuild
+       the graph exists for, and some Visual Studio versions
+       enable it by default in Release when the project does
+       not say otherwise. The profile selects the build
+       type; it never selects LTCG implicitly. */
+    build_buf_line(&buf, "");
+    build_buf_line(&buf, "# No link-time code generation: it "
+                         "would re-codegen the");
+    build_buf_line(&buf, "# executable target on every "
+                         "relink, defeating the");
+    build_buf_line(&buf, "# one-module incremental rebuild.");
+    build_buf_line(&buf,
+                   "set(CMAKE_INTERPROCEDURAL_OPTIMIZATION "
+                   "OFF)");
+    build_buf_line(&buf, "if(MSVC)");
+    build_buf_line(&buf, "  add_compile_options(/GL-)");
+    build_buf_line(&buf, "  add_link_options(/LTCG:OFF)");
+    build_buf_line(&buf, "endif()");
     if (graph->uses_support_bundle) {
         build_buf_line(&buf, "");
         build_buf_line(&buf,
