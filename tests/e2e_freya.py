@@ -249,7 +249,7 @@ with tempfile.TemporaryDirectory() as directory:
               f"rc={result.returncode} out={result.stdout!r} "
               f"err={result.stderr!r}")
     result = run(["build", "--target", "cpp",
-                  str(work / "main.frey"),
+                  str(work / "main.frey"), "--single-file",
                   "-o", str(work / "main.cpp")])
     generated = ""
     if (work / "main.cpp").exists():

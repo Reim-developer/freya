@@ -1153,7 +1153,7 @@ with tempfile.TemporaryDirectory() as directory:
           f"rc={vm.returncode} err={vm.stderr!r}")
     build = subprocess.run(
         [FREYA, "build", "--target", "cpp", str(example),
-         "-o", str(work / "program.cpp")],
+         "--single-file", "-o", str(work / "program.cpp")],
         capture_output=True, timeout=30)
     check("host-registered build", build.returncode == 0,
           build.stderr.decode(errors="replace"))
