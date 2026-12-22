@@ -3,56 +3,62 @@
 /* Reading, parsing, and merging one module and its
    imports, depth-first. */
 
+/* Stamps the defining file on every declaration that carries
+   one, so diagnostics in a merged module point at the file
+   the declaration was written in, not the module primary.
+   Trait and impl methods carry their own file field. */
+static void stamp_vec_files(FreyaVec *vec, size_t file_offset,
+                            const char *path) {
+    size_t i;
+    for (i = 0; i < vec->count; i++) {
+        *(const char **)((char *)freya_vec_get(vec, i) +
+                         file_offset) = path;
+    }
+}
+
 static void stamp_program_files(FreyaProgram *program,
                                 const char *path) {
+    static const struct {
+        size_t vec_offset;
+        size_t file_offset;
+    } TABLES[] = {
+        {offsetof(FreyaProgram, functions),
+         offsetof(FreyaFunction, file)},
+        {offsetof(FreyaProgram, structs),
+         offsetof(FreyaStructDecl, file)},
+        {offsetof(FreyaProgram, enums),
+         offsetof(FreyaEnumDecl, file)},
+        {offsetof(FreyaProgram, traits),
+         offsetof(FreyaTraitDecl, file)},
+        {offsetof(FreyaProgram, impls),
+         offsetof(FreyaImplDecl, file)},
+        {offsetof(FreyaProgram, aliases),
+         offsetof(FreyaAliasDecl, file)},
+        {offsetof(FreyaProgram, constants),
+         offsetof(FreyaConstDecl, file)},
+        {offsetof(FreyaProgram, macros),
+         offsetof(FreyaMacroDecl, file)},
+        {offsetof(FreyaProgram, comptime_functions),
+         offsetof(FreyaComptimeDecl, file)},
+    };
     size_t i;
-    size_t j;
-    for (i = 0; i < program->functions.count; i++) {
-        ((FreyaFunction *)freya_vec_get(&program->functions, i))->file =
-            path;
-    }
-    for (i = 0; i < program->structs.count; i++) {
-        ((FreyaStructDecl *)freya_vec_get(&program->structs, i))->file =
-            path;
-    }
-    for (i = 0; i < program->enums.count; i++) {
-        ((FreyaEnumDecl *)freya_vec_get(&program->enums, i))->file =
-            path;
+    size_t t;
+    for (t = 0; t < sizeof TABLES / sizeof TABLES[0]; t++) {
+        stamp_vec_files(
+            (FreyaVec *)((char *)program + TABLES[t].vec_offset),
+            TABLES[t].file_offset, path);
     }
     for (i = 0; i < program->traits.count; i++) {
         FreyaTraitDecl *decl =
             (FreyaTraitDecl *)freya_vec_get(&program->traits, i);
-        decl->file = path;
-        for (j = 0; j < decl->methods.count; j++) {
-            ((FreyaFunction *)freya_vec_get(&decl->methods, j))->file =
-                path;
-        }
+        stamp_vec_files(&decl->methods,
+                        offsetof(FreyaFunction, file), path);
     }
     for (i = 0; i < program->impls.count; i++) {
         FreyaImplDecl *impl =
             (FreyaImplDecl *)freya_vec_get(&program->impls, i);
-        impl->file = path;
-        for (j = 0; j < impl->methods.count; j++) {
-            ((FreyaFunction *)freya_vec_get(&impl->methods, j))->file =
-                path;
-        }
-    }
-    for (i = 0; i < program->aliases.count; i++) {
-        ((FreyaAliasDecl *)freya_vec_get(&program->aliases, i))->file =
-            path;
-    }
-    for (i = 0; i < program->constants.count; i++) {
-        ((FreyaConstDecl *)freya_vec_get(&program->constants, i))->file =
-            path;
-    }
-    for (i = 0; i < program->macros.count; i++) {
-        ((FreyaMacroDecl *)freya_vec_get(&program->macros, i))->file =
-            path;
-    }
-    for (i = 0; i < program->comptime_functions.count; i++) {
-        ((FreyaComptimeDecl *)freya_vec_get(
-             &program->comptime_functions, i))
-            ->file = path;
+        stamp_vec_files(&impl->methods,
+                        offsetof(FreyaFunction, file), path);
     }
 }
 
@@ -76,10 +82,6 @@ static void merge_vec_at(Loader *loader, FreyaVec *into,
     }
 }
 
-static void merge_vec(Loader *loader, FreyaVec *into,
-                      const FreyaVec *from) {
-    merge_vec_at(loader, into, from, -1);
-}
 
 /* A name defined in both merged files is ambiguous: the
    typed companion adds the native surface, it never
@@ -316,33 +318,40 @@ int freya_loader_load_module(Loader *loader, const char *path,
             check_companion_duplicates(loader, &parsed.program, path,
                                        &companion_parsed.program,
                                        companion_path);
-            merge_vec(loader, &parsed.program.imports,
-                      &companion_parsed.program.imports);
-            merge_vec(loader, &parsed.program.uses,
-                      &companion_parsed.program.uses);
-            merge_vec(loader, &parsed.program.functions,
-                      &companion_parsed.program.functions);
-            merge_vec_at(loader, &parsed.program.structs,
-                         &companion_parsed.program.structs,
-                         (long)offsetof(FreyaStructDecl, is_builtin));
-            merge_vec_at(loader, &parsed.program.enums,
-                         &companion_parsed.program.enums,
-                         (long)offsetof(FreyaEnumDecl, is_builtin));
-            merge_vec(loader, &parsed.program.impls,
-                      &companion_parsed.program.impls);
-            merge_vec_at(loader, &parsed.program.traits,
-                         &companion_parsed.program.traits,
-                         (long)offsetof(FreyaTraitDecl, is_builtin));
-            merge_vec(loader, &parsed.program.aliases,
-                      &companion_parsed.program.aliases);
-            merge_vec(loader, &parsed.program.constants,
-                      &companion_parsed.program.constants);
-            merge_vec(loader, &parsed.program.macros,
-                      &companion_parsed.program.macros);
-            merge_vec(loader, &parsed.program.item_macros,
-                      &companion_parsed.program.item_macros);
-            merge_vec(loader, &parsed.program.comptime_functions,
-                      &companion_parsed.program.comptime_functions);
+            {
+                static const struct {
+                    size_t vec_offset;
+                    long builtin_offset;
+                } TABLES[] = {
+                    {offsetof(FreyaProgram, imports), -1},
+                    {offsetof(FreyaProgram, uses), -1},
+                    {offsetof(FreyaProgram, functions), -1},
+                    {offsetof(FreyaProgram, structs),
+                     (long)offsetof(FreyaStructDecl, is_builtin)},
+                    {offsetof(FreyaProgram, enums),
+                     (long)offsetof(FreyaEnumDecl, is_builtin)},
+                    {offsetof(FreyaProgram, impls), -1},
+                    {offsetof(FreyaProgram, traits),
+                     (long)offsetof(FreyaTraitDecl, is_builtin)},
+                    {offsetof(FreyaProgram, aliases), -1},
+                    {offsetof(FreyaProgram, constants), -1},
+                    {offsetof(FreyaProgram, macros), -1},
+                    {offsetof(FreyaProgram, item_macros), -1},
+                    {offsetof(FreyaProgram, comptime_functions), -1},
+                };
+                size_t t;
+                for (t = 0; t < sizeof TABLES / sizeof TABLES[0];
+                     t++) {
+                    merge_vec_at(
+                        loader,
+                        (FreyaVec *)((char *)&parsed.program +
+                                     TABLES[t].vec_offset),
+                        (const FreyaVec *)(
+                            (const char *)&companion_parsed.program +
+                            TABLES[t].vec_offset),
+                        TABLES[t].builtin_offset);
+                }
+            }
         }
     }
     if (is_stdlib) {

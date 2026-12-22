@@ -87,6 +87,17 @@ static int load_program_common(FreyaArena *arena,
         return 1;
     }
 
+    /* Declaration kinds a new binding name may not collide
+       with. The import alias check covers fewer kinds than
+       the use and macro name checks. */
+    static const DeclKind ALIAS_COLLISIONS[] = {
+        DECL_FUNCTION, DECL_STRUCT, DECL_ENUM, DECL_TRAIT,
+    };
+    static const DeclKind NAME_COLLISIONS[] = {
+        DECL_FUNCTION, DECL_STRUCT, DECL_ENUM,
+        DECL_TRAIT,    DECL_ALIAS,  DECL_CONST,
+    };
+
     /* Alias collisions with own declarations would make qualified
        access ambiguous. */
     for (i = 0; i < loader.modules.count; i++) {
@@ -94,10 +105,10 @@ static int load_program_common(FreyaArena *arena,
         for (j = 0; j < module->program.imports.count; j++) {
             const FreyaImport *import = (const FreyaImport *)freya_vec_get(
                 &module->program.imports, j);
-            if (freya_loader_find_own_function(module, import->alias) != NULL ||
-                freya_loader_find_own_struct(module, import->alias) != NULL ||
-                freya_loader_find_own_enum(module, import->alias) != NULL ||
-                freya_loader_find_own_trait(module, import->alias) != NULL) {
+            if (freya_loader_has_any_own_decl(
+                    module, import->alias, ALIAS_COLLISIONS,
+                    sizeof ALIAS_COLLISIONS /
+                        sizeof ALIAS_COLLISIONS[0])) {
                 diags->current_file = module->path;
                 freya_diag_add(arena, diags, import->span,
                                "module alias '%s' collides with a "
@@ -150,13 +161,12 @@ static int load_program_common(FreyaArena *arena,
                     loader.failed = 1;
                 }
             }
-            if (freya_loader_find_own_function(module, use->as_name) != NULL ||
-                freya_loader_find_own_struct(module, use->as_name) != NULL ||
-                freya_loader_find_own_enum(module, use->as_name) != NULL ||
-                freya_loader_find_own_trait(module, use->as_name) != NULL ||
-                freya_loader_find_own_alias(module, use->as_name) != NULL ||
-                freya_loader_find_own_const(module, use->as_name) != NULL ||
-                freya_loader_find_import_in(&loader, module, use->as_name) != NULL) {
+            if (freya_loader_has_any_own_decl(
+                    module, use->as_name, NAME_COLLISIONS,
+                    sizeof NAME_COLLISIONS /
+                        sizeof NAME_COLLISIONS[0]) ||
+                freya_loader_find_import_in(&loader, module,
+                                            use->as_name) != NULL) {
                 freya_diag_add(arena, diags, use->span,
                                "use name '%s' collides with a "
                                "declaration or module alias in this "
@@ -192,12 +202,10 @@ static int load_program_common(FreyaArena *arena,
             FreyaMacroDecl *decl = (FreyaMacroDecl *)freya_vec_get(
                 &module->program.macros, j);
             size_t k;
-            if (freya_loader_find_own_function(module, decl->name) != NULL ||
-                freya_loader_find_own_struct(module, decl->name) != NULL ||
-                freya_loader_find_own_enum(module, decl->name) != NULL ||
-                freya_loader_find_own_trait(module, decl->name) != NULL ||
-                freya_loader_find_own_alias(module, decl->name) != NULL ||
-                freya_loader_find_own_const(module, decl->name) != NULL) {
+            if (freya_loader_has_any_own_decl(
+                    module, decl->name, NAME_COLLISIONS,
+                    sizeof NAME_COLLISIONS /
+                        sizeof NAME_COLLISIONS[0])) {
                 freya_loader_diag(&loader, module->path, decl->span,
                             "macro name collides with another "
                             "declaration in this module");

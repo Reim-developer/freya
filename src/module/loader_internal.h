@@ -150,6 +150,10 @@ const FreyaTraitDecl *freya_loader_find_own_trait(
     const Module *module, const char *name);
 const FreyaMacroDecl *freya_loader_find_own_macro(
     const Module *module, const char *name);
+int freya_loader_has_any_own_decl(const Module *module,
+                                  const char *name,
+                                  const DeclKind *kinds,
+                                  size_t count);
 const Module *freya_loader_find_import_in(Loader *loader,
                                           const Module *module,
                                           const char *alias);

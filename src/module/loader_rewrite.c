@@ -28,106 +28,129 @@ static void rewrite_push_local(Rewrite *rewrite, const char *name) {
     }
 }
 
-static const Module *find_import(Rewrite *rewrite, const char *alias) {
+static const Module *find_import(Rewrite *rewrite,
+                                 const char *alias) {
+    return freya_loader_find_import_in(rewrite->loader,
+                                       rewrite->module, alias);
+}
+
+/* Own-declaration lookup by kind. Every declaration struct
+   starts with its name; structs, enums, and traits also
+   carry is_builtin, and synthetic builtins never resolve as
+   module declarations. The table is indexed by DeclKind,
+   whose order is also the resolution precedence. */
+typedef struct {
+    size_t vec_offset;
+    long builtin_offset;
+    size_t is_pub_offset;
+} OwnDeclTable;
+
+static const OwnDeclTable *own_decl_table(DeclKind kind) {
+    static const OwnDeclTable TABLES[] = {
+        {0, -1, 0}, /* DECL_NONE */
+        {offsetof(FreyaProgram, functions), -1,
+         offsetof(FreyaFunction, is_pub)},
+        {offsetof(FreyaProgram, structs),
+         (long)offsetof(FreyaStructDecl, is_builtin),
+         offsetof(FreyaStructDecl, is_pub)},
+        {offsetof(FreyaProgram, enums),
+         (long)offsetof(FreyaEnumDecl, is_builtin),
+         offsetof(FreyaEnumDecl, is_pub)},
+        {offsetof(FreyaProgram, aliases), -1,
+         offsetof(FreyaAliasDecl, is_pub)},
+        {offsetof(FreyaProgram, constants), -1,
+         offsetof(FreyaConstDecl, is_pub)},
+        {offsetof(FreyaProgram, traits),
+         (long)offsetof(FreyaTraitDecl, is_builtin),
+         offsetof(FreyaTraitDecl, is_pub)},
+        {offsetof(FreyaProgram, macros), -1,
+         offsetof(FreyaMacroDecl, is_pub)},
+    };
+    _Static_assert(offsetof(FreyaFunction, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaStructDecl, name) == 0,
+                   "name first");
+    _Static_assert(offsetof(FreyaEnumDecl, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaTraitDecl, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaAliasDecl, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaConstDecl, name) == 0, "name first");
+    _Static_assert(offsetof(FreyaMacroDecl, name) == 0, "name first");
+    return &TABLES[kind];
+}
+
+static const void *find_own_decl(const Module *module, DeclKind kind,
+                                 const char *name) {
+    const OwnDeclTable *table = own_decl_table(kind);
+    const FreyaVec *vec = (const FreyaVec *)(
+        (const char *)&module->program + table->vec_offset);
     size_t i;
-    for (i = 0; i < rewrite->module->resolved.count; i++) {
-        const ResolvedImport *resolved =
-            (const ResolvedImport *)freya_vec_get(
-                &rewrite->module->resolved, i);
-        if (strcmp(resolved->alias, alias) == 0) {
-            return (const Module *)freya_vec_get(&rewrite->loader->modules,
-                                                 resolved->target);
+    for (i = 0; i < vec->count; i++) {
+        const void *decl = freya_vec_get(vec, i);
+        const char *decl_name = *(const char *const *)decl;
+        if (table->builtin_offset >= 0 &&
+            *(const int *)((const char *)decl +
+                           table->builtin_offset)) {
+            continue;
+        }
+        if (decl_name != NULL && strcmp(decl_name, name) == 0) {
+            return decl;
         }
     }
     return NULL;
 }
 
-const FreyaFunction *freya_loader_find_own_function(const Module *module,
-                                              const char *name) {
+int freya_loader_has_any_own_decl(const Module *module,
+                                  const char *name,
+                                  const DeclKind *kinds,
+                                  size_t count) {
     size_t i;
-    for (i = 0; i < module->program.functions.count; i++) {
-        const FreyaFunction *function = (const FreyaFunction *)freya_vec_get(
-            &module->program.functions, i);
-        if (function->name != NULL && strcmp(function->name, name) == 0) {
-            return function;
+    for (i = 0; i < count; i++) {
+        if (find_own_decl(module, kinds[i], name) != NULL) {
+            return 1;
         }
     }
-    return NULL;
+    return 0;
+}
+
+const FreyaFunction *freya_loader_find_own_function(
+    const Module *module, const char *name) {
+    return (const FreyaFunction *)find_own_decl(module, DECL_FUNCTION,
+                                                name);
 }
 
 const FreyaEnumDecl *freya_loader_find_own_enum(const Module *module,
-                                          const char *name) {
-    size_t i;
-    for (i = 0; i < module->program.enums.count; i++) {
-        const FreyaEnumDecl *decl = (const FreyaEnumDecl *)freya_vec_get(
-            &module->program.enums, i);
-        if (!decl->is_builtin && decl->name != NULL &&
-            strcmp(decl->name, name) == 0) {
-            return decl;
-        }
-    }
-    return NULL;
+                                                const char *name) {
+    return (const FreyaEnumDecl *)find_own_decl(module, DECL_ENUM,
+                                                name);
 }
 
-const FreyaAliasDecl *freya_loader_find_own_alias(const Module *module,
-                                            const char *name) {
-    size_t i;
-    for (i = 0; i < module->program.aliases.count; i++) {
-        const FreyaAliasDecl *decl = (const FreyaAliasDecl *)freya_vec_get(
-            &module->program.aliases, i);
-        if (decl->name != NULL && strcmp(decl->name, name) == 0) return decl;
-    }
-    return NULL;
-}
-const FreyaConstDecl *freya_loader_find_own_const(const Module *module,
-                                            const char *name) {
-    size_t i;
-    for (i = 0; i < module->program.constants.count; i++) {
-        const FreyaConstDecl *decl = (const FreyaConstDecl *)freya_vec_get(
-            &module->program.constants, i);
-        if (decl->name != NULL && strcmp(decl->name, name) == 0) return decl;
-    }
-    return NULL;
-}
-const FreyaStructDecl *freya_loader_find_own_struct(const Module *module,
-                                              const char *name) {
-    size_t i;
-    for (i = 0; i < module->program.structs.count; i++) {
-        const FreyaStructDecl *decl = (const FreyaStructDecl *)freya_vec_get(
-            &module->program.structs, i);
-        if (!decl->is_builtin && decl->name != NULL &&
-            strcmp(decl->name, name) == 0) {
-            return decl;
-        }
-    }
-    return NULL;
+const FreyaAliasDecl *freya_loader_find_own_alias(
+    const Module *module, const char *name) {
+    return (const FreyaAliasDecl *)find_own_decl(module, DECL_ALIAS,
+                                                 name);
 }
 
-const FreyaTraitDecl *freya_loader_find_own_trait(const Module *module,
-                                            const char *name) {
-    size_t i;
-    for (i = 0; i < module->program.traits.count; i++) {
-        const FreyaTraitDecl *decl = (const FreyaTraitDecl *)freya_vec_get(
-            &module->program.traits, i);
-        if (!decl->is_builtin && decl->name != NULL &&
-            strcmp(decl->name, name) == 0) {
-            return decl;
-        }
-    }
-    return NULL;
+const FreyaConstDecl *freya_loader_find_own_const(
+    const Module *module, const char *name) {
+    return (const FreyaConstDecl *)find_own_decl(module, DECL_CONST,
+                                                 name);
 }
 
-const FreyaMacroDecl *freya_loader_find_own_macro(const Module *module,
-                                            const char *name) {
-    size_t i;
-    for (i = 0; i < module->program.macros.count; i++) {
-        const FreyaMacroDecl *decl = (const FreyaMacroDecl *)
-            freya_vec_get(&module->program.macros, i);
-        if (decl->name != NULL && strcmp(decl->name, name) == 0) {
-            return decl;
-        }
-    }
-    return NULL;
+const FreyaStructDecl *freya_loader_find_own_struct(
+    const Module *module, const char *name) {
+    return (const FreyaStructDecl *)find_own_decl(module, DECL_STRUCT,
+                                                  name);
+}
+
+const FreyaTraitDecl *freya_loader_find_own_trait(
+    const Module *module, const char *name) {
+    return (const FreyaTraitDecl *)find_own_decl(module, DECL_TRAIT,
+                                                 name);
+}
+
+const FreyaMacroDecl *freya_loader_find_own_macro(
+    const Module *module, const char *name) {
+    return (const FreyaMacroDecl *)find_own_decl(module, DECL_MACRO,
+                                                 name);
 }
 
 const Module *freya_loader_find_import_in(Loader *loader, const Module *module,
@@ -165,34 +188,17 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader, const Module *module,
         return result;
     }
     {
-        const FreyaFunction *function = freya_loader_find_own_function(module, name);
-        const FreyaStructDecl *structure = freya_loader_find_own_struct(module, name);
-        const FreyaEnumDecl *enumeration = freya_loader_find_own_enum(module, name);
-        const FreyaAliasDecl *alias = freya_loader_find_own_alias(module, name);
-        const FreyaConstDecl *constant = freya_loader_find_own_const(module, name);
-        const FreyaTraitDecl *trait = freya_loader_find_own_trait(module, name);
-        const FreyaMacroDecl *macro = freya_loader_find_own_macro(module, name);
-        if (function != NULL) {
-            result.kind = DECL_FUNCTION;
-            result.is_pub = function->is_pub;
-        } else if (structure != NULL) {
-            result.kind = DECL_STRUCT;
-            result.is_pub = structure->is_pub;
-        } else if (enumeration != NULL) {
-            result.kind = DECL_ENUM;
-            result.is_pub = enumeration->is_pub;
-        } else if (alias != NULL) {
-            result.kind = DECL_ALIAS;
-            result.is_pub = alias->is_pub;
-        } else if (constant != NULL) {
-            result.kind = DECL_CONST;
-            result.is_pub = constant->is_pub;
-        } else if (trait != NULL) {
-            result.kind = DECL_TRAIT;
-            result.is_pub = trait->is_pub;
-        } else if (macro != NULL) {
-            result.kind = DECL_MACRO;
-            result.is_pub = macro->is_pub;
+        DeclKind kind;
+        for (kind = DECL_FUNCTION; kind <= DECL_MACRO;
+             kind = (DeclKind)(kind + 1)) {
+            const void *decl = find_own_decl(module, kind, name);
+            if (decl != NULL) {
+                result.kind = kind;
+                result.is_pub = *(const int *)(
+                    (const char *)decl +
+                    own_decl_table(kind)->is_pub_offset);
+                break;
+            }
         }
         if (result.kind != DECL_NONE) {
             result.module = module;
