@@ -460,6 +460,7 @@ cc_library(
         "src/build/build_prepare.c",
         "src/build/build_validate.c",
         "src/build/declared_project.c",
+        "src/build/native_batch.c",
         "src/build/native_host.c",
         "src/build/native_manifest.c",
     ],
