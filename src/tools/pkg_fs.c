@@ -1,13 +1,18 @@
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE 1
+#define _DARWIN_C_SOURCE 1
 #include "tools/pkg_internal.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
 #if defined(_WIN32)
 #include <direct.h>
+#include <windows.h>
 #else
+#include <dirent.h>
 #include <unistd.h>
 #endif
 
@@ -126,26 +131,452 @@ int freya_pkg_run_quiet(const char *command) {
     return system(command) == 0;
 }
 
+/* Directory-tree copy and removal are native walks, never a
+   shell command with the path interpolated into it: a path
+   is a path, however hostile its spelling (spaces, quotes,
+   command substitution, unicode). The walks never follow a
+   symlink inside the tree -- a copied symlink stays a
+   symlink and a removed symlink is unlinked, so neither
+   operation can be redirected outside the tree it names --
+   and removal refuses the root and the dot entries outright
+   rather than emptying whatever they happen to name. */
+
+#define FREYA_PKG_TREE_DEPTH_LIMIT 256
+
+static char *join_path(const char *left, const char *right) {
+    size_t left_length = strlen(left);
+    size_t right_length = strlen(right);
+    int separator = left_length > 0 &&
+                    left[left_length - 1] != '/' &&
+                    left[left_length - 1] != '\\';
+    char *joined =
+        (char *)malloc(left_length + (size_t)separator +
+                       right_length + 1);
+    if (joined == NULL) {
+        return NULL;
+    }
+    memcpy(joined, left, left_length);
+    if (separator) {
+        joined[left_length] = '/';
+    }
+    memcpy(joined + left_length + (size_t)separator, right,
+           right_length + 1);
+    return joined;
+}
+
+static int removable_path(const char *path) {
+    if (path == NULL || path[0] == '\0' ||
+        strcmp(path, ".") == 0 || strcmp(path, "..") == 0 ||
+        strcmp(path, "/") == 0 || strcmp(path, "\\") == 0) {
+        return 0;
+    }
+#if defined(_WIN32)
+    /* A drive root, with or without its separator. */
+    if (path[1] == ':' &&
+        (path[2] == '\0' || path[2] == '/' || path[2] == '\\')) {
+        return 0;
+    }
+#endif
+    return 1;
+}
+
+/* True when `to` is `from` or inside it, comparing the
+   canonical spellings so "." segments and symlinked parents
+   cannot disguise a copy into its own source. Both paths
+   must exist. */
+static int copy_into_itself(const char *from, const char *to) {
+#if defined(_WIN32)
+    char *canonical_from = _fullpath(NULL, from, 0);
+    char *canonical_to = _fullpath(NULL, to, 0);
+    size_t length;
+    int inside;
+    if (canonical_from == NULL || canonical_to == NULL) {
+        free(canonical_from);
+        free(canonical_to);
+        return 1;
+    }
+    length = strlen(canonical_from);
+    inside = _strnicmp(canonical_from, canonical_to, length) ==
+                 0 &&
+             (canonical_to[length] == '\0' ||
+              canonical_to[length] == '/' ||
+              canonical_to[length] == '\\');
+    free(canonical_from);
+    free(canonical_to);
+    return inside;
+#else
+    char *canonical_from = realpath(from, NULL);
+    char *canonical_to = realpath(to, NULL);
+    size_t length;
+    int inside;
+    if (canonical_from == NULL || canonical_to == NULL) {
+        free(canonical_from);
+        free(canonical_to);
+        return 1;
+    }
+    length = strlen(canonical_from);
+    inside = strncmp(canonical_from, canonical_to, length) ==
+                 0 &&
+             (canonical_to[length] == '\0' ||
+              canonical_to[length] == '/');
+    free(canonical_from);
+    free(canonical_to);
+    return inside;
+#endif
+}
+
+#if defined(_WIN32)
+
+static int copy_entry(const char *from, const char *to,
+                      int depth) {
+    DWORD attributes = GetFileAttributesA(from);
+    DWORD existing;
+    if (attributes == INVALID_FILE_ATTRIBUTES ||
+        depth > FREYA_PKG_TREE_DEPTH_LIMIT) {
+        return 0;
+    }
+    if ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 &&
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
+        char *pattern;
+        WIN32_FIND_DATAA found;
+        HANDLE handle;
+        int ok = 1;
+        existing = GetFileAttributesA(to);
+        if (existing != INVALID_FILE_ATTRIBUTES &&
+            ((existing & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
+             (existing & FILE_ATTRIBUTE_REPARSE_POINT) != 0)) {
+            SetFileAttributesA(to, FILE_ATTRIBUTE_NORMAL);
+            if (!DeleteFileA(to)) {
+                return 0;
+            }
+            existing = INVALID_FILE_ATTRIBUTES;
+        }
+        if (existing == INVALID_FILE_ATTRIBUTES &&
+            !CreateDirectoryA(to, NULL)) {
+            return 0;
+        }
+        pattern = join_path(from, "*");
+        if (pattern == NULL) {
+            return 0;
+        }
+        handle = FindFirstFileA(pattern, &found);
+        free(pattern);
+        if (handle == INVALID_HANDLE_VALUE) {
+            /* An empty directory has no first entry. */
+            return GetLastError() == ERROR_FILE_NOT_FOUND;
+        }
+        do {
+            char *child_from;
+            char *child_to;
+            if (strcmp(found.cFileName, ".") == 0 ||
+                strcmp(found.cFileName, "..") == 0) {
+                continue;
+            }
+            child_from = join_path(from, found.cFileName);
+            child_to = join_path(to, found.cFileName);
+            if (child_from == NULL || child_to == NULL ||
+                !copy_entry(child_from, child_to, depth + 1)) {
+                ok = 0;
+            }
+            free(child_from);
+            free(child_to);
+        } while (FindNextFileA(handle, &found));
+        FindClose(handle);
+        return ok;
+    }
+    if ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+        /* A directory reparse point (junction or symlink):
+           copying through it would vendor a tree outside the
+           package, so it is refused rather than followed. */
+        return 0;
+    }
+    existing = GetFileAttributesA(to);
+    if (existing != INVALID_FILE_ATTRIBUTES) {
+        if ((existing & FILE_ATTRIBUTE_DIRECTORY) != 0 &&
+            (existing & FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
+            return 0;
+        }
+        SetFileAttributesA(to, FILE_ATTRIBUTE_NORMAL);
+    }
+    return CopyFileA(from, to, FALSE) != 0;
+}
+
+static int remove_entry(const char *path, int depth) {
+    DWORD attributes = GetFileAttributesA(path);
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        return GetLastError() == ERROR_FILE_NOT_FOUND ||
+               GetLastError() == ERROR_PATH_NOT_FOUND;
+    }
+    if (depth > FREYA_PKG_TREE_DEPTH_LIMIT) {
+        return 0;
+    }
+    if ((attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+        SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL);
+        return DeleteFileA(path) != 0;
+    }
+    {
+        char *pattern = join_path(path, "*");
+        WIN32_FIND_DATAA found;
+        HANDLE handle;
+        int ok = 1;
+        if (pattern == NULL) {
+            return 0;
+        }
+        handle = FindFirstFileA(pattern, &found);
+        free(pattern);
+        if (handle != INVALID_HANDLE_VALUE) {
+            do {
+                char *child;
+                if (strcmp(found.cFileName, ".") == 0 ||
+                    strcmp(found.cFileName, "..") == 0) {
+                    continue;
+                }
+                child = join_path(path, found.cFileName);
+                if (child == NULL ||
+                    !remove_entry(child, depth + 1)) {
+                    ok = 0;
+                }
+                free(child);
+            } while (FindNextFileA(handle, &found));
+            FindClose(handle);
+        }
+        SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL);
+        return RemoveDirectoryA(path) != 0 && ok;
+    }
+}
+
+#else
+
+static int copy_file_bytes(const char *from, const char *to,
+                           mode_t mode) {
+    FILE *source = fopen(from, "rb");
+    FILE *target;
+    char buffer[65536];
+    size_t got;
+    int ok = 1;
+    if (source == NULL) {
+        return 0;
+    }
+    target = fopen(to, "wb");
+    if (target == NULL) {
+        fclose(source);
+        return 0;
+    }
+    while ((got = fread(buffer, 1, sizeof buffer, source)) > 0) {
+        if (fwrite(buffer, 1, got, target) != got) {
+            ok = 0;
+            break;
+        }
+    }
+    if (ferror(source)) {
+        ok = 0;
+    }
+    fclose(source);
+    if (fclose(target) != 0) {
+        ok = 0;
+    }
+    /* The permission bits travel with the copy (a vendored
+       executable stays executable); setuid and setgid do
+       not. */
+    if (ok && chmod(to, mode & 0777) != 0) {
+        ok = 0;
+    }
+    return ok;
+}
+
+static int copy_entry(const char *from, const char *to,
+                      int depth) {
+    struct stat info;
+    struct stat existing;
+    if (depth > FREYA_PKG_TREE_DEPTH_LIMIT ||
+        lstat(from, &info) != 0) {
+        return 0;
+    }
+    if (S_ISDIR(info.st_mode)) {
+        DIR *dir;
+        struct dirent *entry;
+        int ok = 1;
+        if (lstat(to, &existing) == 0) {
+            if (!S_ISDIR(existing.st_mode)) {
+                if (unlink(to) != 0 || mkdir(to, 0777) != 0) {
+                    return 0;
+                }
+            }
+        } else if (mkdir(to, 0777) != 0) {
+            return 0;
+        }
+        dir = opendir(from);
+        if (dir == NULL) {
+            return 0;
+        }
+        while ((entry = readdir(dir)) != NULL) {
+            char *child_from;
+            char *child_to;
+            if (strcmp(entry->d_name, ".") == 0 ||
+                strcmp(entry->d_name, "..") == 0) {
+                continue;
+            }
+            child_from = join_path(from, entry->d_name);
+            child_to = join_path(to, entry->d_name);
+            if (child_from == NULL || child_to == NULL ||
+                !copy_entry(child_from, child_to, depth + 1)) {
+                ok = 0;
+            }
+            free(child_from);
+            free(child_to);
+        }
+        closedir(dir);
+        /* The directory mode is applied last, so a read-only
+           source directory does not block its own children. */
+        if (chmod(to, (info.st_mode & 0777) | 0200) != 0) {
+            ok = 0;
+        }
+        return ok;
+    }
+    if (lstat(to, &existing) == 0) {
+        if (S_ISDIR(existing.st_mode)) {
+            return 0;
+        }
+        /* Never write through a destination symlink or other
+           non-regular entry: it is replaced, not followed. */
+        if (!S_ISREG(existing.st_mode) && unlink(to) != 0) {
+            return 0;
+        }
+        if (S_ISREG(existing.st_mode)) {
+            (void)chmod(to, 0600);
+        }
+    }
+    if (S_ISLNK(info.st_mode)) {
+        char *target =
+            (char *)malloc((size_t)info.st_size + 2);
+        ssize_t length;
+        int ok;
+        if (target == NULL) {
+            return 0;
+        }
+        length = readlink(from, target,
+                          (size_t)info.st_size + 1);
+        if (length < 0) {
+            free(target);
+            return 0;
+        }
+        target[length] = '\0';
+        if (lstat(to, &existing) == 0 && unlink(to) != 0) {
+            free(target);
+            return 0;
+        }
+        ok = symlink(target, to) == 0;
+        free(target);
+        return ok;
+    }
+    if (!S_ISREG(info.st_mode)) {
+        /* Devices, FIFOs, and sockets have no package
+           meaning and opening one could block forever. */
+        return 0;
+    }
+    return copy_file_bytes(from, to, info.st_mode);
+}
+
+static int remove_entry(const char *path, int depth) {
+    struct stat info;
+    if (lstat(path, &info) != 0) {
+        return errno == ENOENT || errno == ENOTDIR;
+    }
+    if (depth > FREYA_PKG_TREE_DEPTH_LIMIT) {
+        return 0;
+    }
+    if (!S_ISDIR(info.st_mode)) {
+        return unlink(path) == 0;
+    }
+    {
+        DIR *dir;
+        struct dirent *entry;
+        int ok = 1;
+        /* A read-only directory in the tree being removed
+           must not block removing its children. */
+        (void)chmod(path, 0700);
+        dir = opendir(path);
+        if (dir == NULL) {
+            return 0;
+        }
+        while ((entry = readdir(dir)) != NULL) {
+            char *child;
+            if (strcmp(entry->d_name, ".") == 0 ||
+                strcmp(entry->d_name, "..") == 0) {
+                continue;
+            }
+            child = join_path(path, entry->d_name);
+            if (child == NULL ||
+                !remove_entry(child, depth + 1)) {
+                ok = 0;
+            }
+            free(child);
+        }
+        closedir(dir);
+        return rmdir(path) == 0 && ok;
+    }
+}
+
+#endif
+
+/* Copies the contents of directory `from` into directory
+   `to`, creating `to` when missing. Returns 0 on any
+   failure; a partial copy may remain, as with cp. */
 int freya_pkg_copy_tree(const char *from, const char *to) {
-    char command[8192];
+    struct stat info;
+    if (!removable_path(from) || !removable_path(to) ||
+        stat(from, &info) != 0) {
+        return 0;
+    }
 #if defined(_WIN32)
-    snprintf(command, sizeof command,
-             "xcopy /E /I /Y /Q \"%s\" \"%s\" >nul", from, to);
+    if ((info.st_mode & _S_IFDIR) == 0) {
+        return 0;
+    }
 #else
-    snprintf(command, sizeof command, "cp -R \"%s/.\" \"%s/\"",
-             from, to);
+    if (!S_ISDIR(info.st_mode)) {
+        return 0;
+    }
+    {
+        struct stat existing;
+        /* A destination symlink is refused, not written
+           through; the caller removes and recreates the
+           vendor directory it owns. */
+        if (lstat(to, &existing) == 0 &&
+            S_ISLNK(existing.st_mode)) {
+            return 0;
+        }
+    }
 #endif
-    return freya_pkg_run_quiet(command);
+    if (!freya_pkg_make_dir(to) || copy_into_itself(from, to)) {
+        return 0;
+    }
+#if defined(_WIN32)
+    return copy_entry(from, to, 0);
+#else
+    {
+        /* The named source may itself be a symlink to a
+           directory; only links inside the tree are copied
+           as links. */
+        char *resolved = realpath(from, NULL);
+        int ok;
+        if (resolved == NULL) {
+            return 0;
+        }
+        ok = copy_entry(resolved, to, 0);
+        free(resolved);
+        return ok;
+    }
+#endif
 }
 
-void freya_pkg_remove_tree(const char *path) {
-    char command[8192];
-#if defined(_WIN32)
-    snprintf(command, sizeof command, "rmdir /S /Q \"%s\" >nul 2>&1",
-             path);
-#else
-    snprintf(command, sizeof command, "rm -rf \"%s\"", path);
-#endif
-    (void)freya_pkg_run_quiet(command);
+/* Removes a file, symlink, or directory tree. A missing
+   path is already removed. Returns 0 when anything could
+   not be removed, so a stale tree is never silently
+   vendored over. */
+int freya_pkg_remove_tree(const char *path) {
+    if (!removable_path(path)) {
+        return 0;
+    }
+    return remove_entry(path, 0);
 }
-

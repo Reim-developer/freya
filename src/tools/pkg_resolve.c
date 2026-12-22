@@ -227,7 +227,12 @@ static int resolve_into(FILE *err, const char *root,
             }
             snprintf(source_dir, sizeof source_dir,
                      "%s/.freya-git/%s", root, dep->name);
-            freya_pkg_remove_tree(source_dir);
+            if (!freya_pkg_remove_tree(source_dir)) {
+                fprintf(err,
+                        "freya pkg: cannot remove stale %s\n",
+                        source_dir);
+                return 0;
+            }
             {
                 char parent[2048];
                 snprintf(parent, sizeof parent,
@@ -323,7 +328,14 @@ static int resolve_into(FILE *err, const char *root,
             freya_pkg_make_dir(vendor_dir);
             snprintf(target, sizeof target, "%s/%s",
                      vendor_dir, dep->name);
-            freya_pkg_remove_tree(target);
+            if (!freya_pkg_remove_tree(target)) {
+                fprintf(err,
+                        "freya pkg: cannot remove stale "
+                        "vendor tree %s\n",
+                        target);
+                freya_deps_manifest_free(&child);
+                return 0;
+            }
             freya_pkg_make_dir(target);
             if (!freya_pkg_copy_tree(source_dir, target)) {
                 fprintf(err,
@@ -337,7 +349,14 @@ static int resolve_into(FILE *err, const char *root,
                 char git_dir[2800];
                 snprintf(git_dir, sizeof git_dir, "%s/.git",
                          target);
-                freya_pkg_remove_tree(git_dir);
+                if (!freya_pkg_remove_tree(git_dir)) {
+                    fprintf(err,
+                            "freya pkg: cannot remove %s "
+                            "from the vendored tree\n",
+                            git_dir);
+                    freya_deps_manifest_free(&child);
+                    return 0;
+                }
             }
             resolved = resolve_into(err, target, &child,
                                     resolution, depth + 1);

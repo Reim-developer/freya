@@ -17,10 +17,10 @@ import "std/deps" as deps
 
 pub function manifest(d: deps::Deps) -> deps::Manifest:
     d.package("app", version: "0.1.0")
-    let greeter = d.path("greeter", "../greeter")
-    let helper = d.git("helper",
+    let greeter: deps::Dependency = d.path("greeter", "../greeter")
+    let helper: deps::Dependency = d.git("helper",
         "https://example.com/helper.git", tag: "v1.0.0")
-    let json = d.registry("json", "^1.2.0")
+    let json: deps::Dependency = d.registry("json", "^1.2.0")
     return d.manifest([greeter, helper, json])
 end
 ```
@@ -47,7 +47,10 @@ data, one tab-separated name, version, and source line
 per package, with the exact resolved version and source
 of each. Commit both `deps.frey` and `freya.lock`;
 `vendor/` is reproducible from them and may be committed
-or regenerated. A build requires the lock to cover every
+or regenerated. Package paths are literal filesystem paths:
+spaces, quotes, and other characters the filesystem allows
+in a name are never interpreted by a shell, and vendoring
+never follows a symlink inside a package tree. A build requires the lock to cover every
 dependency `deps.frey` declares and `vendor/<name>` to
 hold its sources; a stale lock is an error naming the
 dependency, and `freya pkg install` is the fix.

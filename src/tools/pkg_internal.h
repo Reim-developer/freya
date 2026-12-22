@@ -20,7 +20,7 @@ int freya_pkg_require_build_file(FILE *err);
 int freya_pkg_require_deps_file(FILE *err);
 int freya_pkg_run_quiet(const char *command);
 int freya_pkg_copy_tree(const char *from, const char *to);
-void freya_pkg_remove_tree(const char *path);
+int freya_pkg_remove_tree(const char *path);
 
 /* pkg_resolve.c */
 int freya_pkg_load_manifest(FILE *err, const char *path,

@@ -14,10 +14,10 @@
  *   import "std/deps" as deps
  *   pub function manifest(d: deps::Deps) -> deps::Manifest:
  *       d.package("app", version: "0.1.0")
- *       let greeter = d.path("greeter", "../greeter")
- *       let helper = d.git("helper",
+ *       let greeter: deps::Dependency = d.path("greeter", "../greeter")
+ *       let helper: deps::Dependency = d.git("helper",
  *           "https://example.com/helper.git", tag: "v1")
- *       let json = d.registry("json", "^1.2.0")
+ *       let json: deps::Dependency = d.registry("json", "^1.2.0")
  *       return d.manifest([greeter, helper, json])
  *   end
  *
@@ -33,8 +33,10 @@
  * registry protocol is documented in the guide and mirrors
  * this layout over HTTPS.
  *
- * Directory copying and git cloning shell out to the system
- * tools (cp / xcopy, git): the ecosystem owns those wheels. */
+ * Directory copying and removal are native filesystem
+ * walks (pkg_fs.c): a package path is never interpreted by
+ * a shell. Git cloning shells out to the system git: the
+ * ecosystem owns that wheel. */
 
 /* Split by responsibility:
      pkg.c         project scaffolding, pkg add, dispatch
