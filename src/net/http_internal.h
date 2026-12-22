@@ -14,7 +14,9 @@
  *                    environment opt-in, NO_PROXY matching)
  *                    and Basic proxy authentication.
  *   http_digest.c Digest proxy authentication.
- *   http_ntlm.c   NTLMv2 proxy authentication.
+ *   http_ntlm.c   NTLMv2 proxy authentication;
+ *   http_ntlm_codec.c
+ *                  its wire codec.
  *   http_socks.c  the SOCKS5 handshake.
  *   http_tls.c    TLS over mbedTLS with mandatory
  *                    certificate verification.
@@ -41,6 +43,11 @@
 #define FREYA_HTTP_HEADER_LIMIT 65536u
 #define FREYA_HTTP_MAX_HEADERS 128u
 #define FREYA_HTTP_MAX_REDIRECTS 100
+/* Interim 1xx responses skipped before the final response.
+   A few 100 Continue / 103 Early Hints are ordinary; a peer
+   flooding them forever must not hold the request open, so
+   both response readers stop at this cap. */
+#define FREYA_HTTP_MAX_INTERIM_RESPONSES 16
 
 /* Growable byte buffer for request construction. Invariant:
    data is NULL or NUL-terminated at length, and failed is

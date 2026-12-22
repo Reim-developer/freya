@@ -89,6 +89,8 @@ void test_regression_083_build_path_helpers(void);
 void test_regression_084_pkg_write_failure(void);
 void test_regression_085_crate_import_malformed_segment(void);
 void test_regression_086_relative_import_declared_module(void);
+void test_regression_088_pkg_hostile_paths(void);
+void test_regression_089_http_interim_flood(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -178,5 +180,7 @@ int main(void) {
     RUN_TEST(test_regression_084_pkg_write_failure);
     RUN_TEST(test_regression_085_crate_import_malformed_segment);
     RUN_TEST(test_regression_086_relative_import_declared_module);
+    RUN_TEST(test_regression_088_pkg_hostile_paths);
+    RUN_TEST(test_regression_089_http_interim_flood);
     return UNITY_END();
 }
