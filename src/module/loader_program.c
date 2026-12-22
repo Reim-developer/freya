@@ -63,6 +63,7 @@ static int load_program_common(FreyaArena *arena,
     loader.overlay = overlay;
     freya_vec_init(&loader.modules, sizeof(Module));
     freya_vec_init(&loader.stack, sizeof(size_t));
+    freya_vec_init(&loader.graphs, sizeof(CrateGraph *));
     freya_vec_init(&program_out->imports, sizeof(FreyaImport));
     freya_vec_init(&program_out->uses, sizeof(FreyaUse));
     freya_vec_init(&program_out->functions, sizeof(FreyaFunction));

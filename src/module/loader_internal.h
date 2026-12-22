@@ -51,6 +51,7 @@ typedef struct {
     FreyaDiagList *diags;
     FreyaVec modules; /* Module */
     FreyaVec stack;   /* size_t module indices on the import path */
+    FreyaVec graphs;  /* CrateGraph*, parsed deps.frey files */
     int failed;
     /* Entry source supplied in memory (the REPL), or NULL to read
        the entry file. Imports still resolve from disk, relative
@@ -69,6 +70,24 @@ typedef struct {
     const char *primary;   /* .frey file, or the typed file alone */
     const char *companion; /* .typed.frey beside primary, or NULL */
 } ModuleFiles;
+
+/* One crate declared in deps.frey: its explicit name and the
+   root module base (extension stripped) relative to the
+   deps.frey directory. */
+typedef struct {
+    const char *name;
+    const char *root_base;
+} CrateDecl;
+
+/* A parsed deps.frey: the crate graph governing every module
+   under its directory until a nearer deps.frey. failed marks
+   a graph whose diagnostics were already emitted. */
+typedef struct {
+    const char *deps_path;
+    const char *dir;
+    FreyaVec crates; /* CrateDecl */
+    int failed;
+} CrateGraph;
 
 typedef struct {
     Loader *loader;
@@ -131,6 +150,16 @@ int freya_loader_is_absolute_import(const char *path);
 const char *freya_loader_unique_qualifier(Loader *loader,
                                           const char *hint);
 const char *freya_loader_find_last_separator(const char *text);
+
+/* Crate graph resolution (loader_crate.c). */
+int freya_loader_resolve_crate_import(Loader *loader,
+                                      const char *importer_path,
+                                      const FreyaImport *import,
+                                      ModuleFiles *files,
+                                      int *is_stdlib);
+const CrateDecl *freya_loader_declared_crate(
+    Loader *loader, const char *importer_path, const char *name,
+    const CrateGraph **graph_out);
 
 /* Module loading (loader.c). */
 int freya_loader_load_module(Loader *loader, const char *path,

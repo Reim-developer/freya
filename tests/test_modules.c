@@ -631,6 +631,272 @@ static void test_alias_and_macro_name_collisions(void) {
         "macro name collides with another declaration"));
 }
 
+/* A crate project: deps.frey at the root declares the core
+   crate, whose root and submodule live under lib/. The entry
+   sits two directories deep; crate imports resolve through
+   the graph, never relative to the entry file. */
+static void write_crate_project(void) {
+    make_dir("lib");
+    make_dir("lib/net");
+    make_dir("src");
+    make_dir("src/deep");
+    write_file("deps.frey",
+               "pub const core: string = \"lib/core.frey\"\n");
+    write_file("lib/core.frey",
+               "pub const ANSWER: int = 42\n");
+    write_file("lib/net/http.frey",
+               "pub function status() -> int:\n"
+               "\treturn 200\n"
+               "end\n");
+    write_file("lib/net/http.typed.frey",
+               "pub function typed_status() -> int:\n"
+               "\treturn 1\n"
+               "end\n");
+}
+
+static void test_crate_imports_resolve_through_deps_graph(void) {
+    ModuleResult result;
+    begin_case();
+    write_crate_project();
+    write_file("src/deep/main.frey",
+               "import core as core\n"
+               "import core::net::http as http\n"
+               "function main() -> void:\n"
+               "\tprint(core::ANSWER + http::status() +\n"
+               "\t      http::typed_status())\n"
+               "end\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("243\n", result.output);
+
+    /* The same module reached by crate name and by relative
+       path is one module: its generic instantiation is
+       shared, not duplicated. */
+    write_file("lib/core.frey",
+               "pub function identity<T>(value: T) -> T:\n"
+               "\treturn value\n"
+               "end\n");
+    write_file("src/deep/main.frey",
+               "import core as core\n"
+               "import \"../../lib/core\" as relative\n"
+               "function main() -> void:\n"
+               "\tprint(core::identity<int>(40) +\n"
+               "\t      relative::identity<int>(2))\n"
+               "end\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("42\n", result.output);
+    TEST_ASSERT_EQUAL_size_t(
+        1, count_occurrences(result.disasm,
+                             "function core.identity<int>"));
+}
+
+static void test_crate_import_diagnostics(void) {
+    ModuleResult result;
+    begin_case();
+    write_crate_project();
+
+    /* Unknown crate: the diagnostic lists the declared
+       crates and the declaration to add. */
+    write_file("src/deep/main.frey",
+               "import nope as nope\n"
+               "function main() -> void:\n"
+               "end\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "unknown crate 'nope'"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "declared crates: core"));
+
+    /* Unknown submodule of a declared crate names the root
+       and the forms searched. */
+    write_file("src/deep/main.frey",
+               "import core::net::missing as missing\n"
+               "function main() -> void:\n"
+               "end\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics,
+        "cannot find module 'core::net::missing'"));
+
+    /* File and directory forms of a crate submodule are
+       ambiguous, exactly as for relative imports. */
+    make_dir("lib/net/http");
+    write_file("lib/net/http/lib.frey",
+               "pub function status() -> int:\n"
+               "\treturn 201\n"
+               "end\n");
+    write_file("src/deep/main.frey",
+               "import core::net::http as http\n"
+               "function main() -> void:\n"
+               "end\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "import 'core::net::http' is "
+                                "ambiguous"));
+
+    /* Migration: a string import naming a declared crate
+       teaches the crate spelling instead of resolving
+       relative to the importing file. */
+    write_file("src/deep/main.frey",
+               "import \"core/net/http\" as http\n"
+               "function main() -> void:\n"
+               "end\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics,
+        "write 'import core::net::http as http'"));
+
+    /* Ambiguity: the string form also resolves beside the
+       importer, so neither reading may win silently. */
+    make_dir("src/deep/core");
+    make_dir("src/deep/core/net");
+    write_file("src/deep/core/net/http.frey",
+               "pub function status() -> int:\n"
+               "\treturn 500\n"
+               "end\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "import 'core/net/http' is "
+                                "ambiguous"));
+
+    /* No deps.frey anywhere above the importer. */
+    begin_case();
+    write_file("main.frey",
+               "import core as core\n"
+               "function main() -> void:\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "cannot find crate 'core'"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "deps.frey"));
+}
+
+static void test_deps_graph_validation(void) {
+    ModuleResult result;
+    begin_case();
+    write_crate_project();
+    write_file("src/deep/main.frey",
+               "import core as core\n"
+               "function main() -> void:\n"
+               "\tprint(core::ANSWER)\n"
+               "end\n");
+
+    /* A crate name denotes one root. */
+    write_file("deps.frey",
+               "pub const core: string = \"lib/core.frey\"\n"
+               "pub const core: string = \"lib/net/http.frey\"\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "crate 'core' is declared twice"));
+
+    /* std is reserved for the standard library crate. */
+    write_file("deps.frey",
+               "pub const std: string = \"lib/core.frey\"\n"
+               "pub const core: string = \"lib/core.frey\"\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "crate name 'std' is reserved"));
+
+    /* A root may not escape the project. */
+    write_file("deps.frey",
+               "pub const core: string = \"../core.frey\"\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "must be a module path inside the "
+                                "project"));
+
+    /* deps.frey is data, not a program. */
+    write_file("deps.frey",
+               "pub const core: string = \"lib/core.frey\"\n"
+               "function helper() -> int:\n"
+               "\treturn 1\n"
+               "end\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "deps.frey declares crates only"));
+
+    /* The declaration shape is explicit: pub, string typed,
+       string literal root. */
+    write_file("deps.frey",
+               "const core: string = \"lib/core.frey\"\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "must be declared as 'pub const "
+                                "core: string"));
+}
+
+static void test_nested_deps_graph_and_crate_cycle(void) {
+    ModuleResult result;
+    begin_case();
+    write_crate_project();
+
+    /* A vendored crate with its own deps.frey resolves its
+       imports against its own graph, not the outer one. */
+    make_dir("vendor");
+    make_dir("vendor/greeter");
+    make_dir("vendor/greeter/src");
+    write_file("deps.frey",
+               "pub const core: string = \"lib/core.frey\"\n"
+               "pub const greeter: string = "
+               "\"vendor/greeter/src/lib.frey\"\n");
+    write_file("vendor/greeter/deps.frey",
+               "pub const helper: string = \"src/helper.frey\"\n");
+    write_file("vendor/greeter/src/helper.frey",
+               "pub function bonus() -> int:\n"
+               "\treturn 1\n"
+               "end\n");
+    write_file("vendor/greeter/src/lib.frey",
+               "import helper as helper\n"
+               "pub function greet() -> int:\n"
+               "\treturn 40 + helper::bonus()\n"
+               "end\n");
+    write_file("src/deep/main.frey",
+               "import greeter as greeter\n"
+               "import core as core\n"
+               "function main() -> void:\n"
+               "\tprint(greeter::greet() + core::ANSWER - 41)\n"
+               "end\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("42\n", result.output);
+
+    /* A cycle through crate imports is diagnosed as a cycle:
+       greeter's root imports helper, and helper imports the
+       greeter crate root back. */
+    write_file("vendor/greeter/deps.frey",
+               "pub const helper: string = \"src/helper.frey\"\n"
+               "pub const greeter: string = \"src/lib.frey\"\n");
+    write_file("vendor/greeter/src/helper.frey",
+               "import greeter as greeter\n"
+               "pub function bonus() -> int:\n"
+               "\treturn greeter::greet()\n"
+               "end\n");
+    write_file("src/deep/main.frey",
+               "import greeter as greeter\n"
+               "function main() -> void:\n"
+               "\tprint(greeter::greet())\n"
+               "end\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
+                                "import cycle:"));
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_diamond_imports_share_one_module);
@@ -647,5 +913,9 @@ int main(void) {
     RUN_TEST(test_plain_use_does_not_reexport);
     RUN_TEST(test_module_resolution_forms);
     RUN_TEST(test_alias_and_macro_name_collisions);
+    RUN_TEST(test_crate_imports_resolve_through_deps_graph);
+    RUN_TEST(test_crate_import_diagnostics);
+    RUN_TEST(test_deps_graph_validation);
+    RUN_TEST(test_nested_deps_graph_and_crate_cycle);
     return UNITY_END();
 }
