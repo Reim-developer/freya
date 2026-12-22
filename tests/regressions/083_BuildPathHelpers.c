@@ -34,7 +34,7 @@ static void assert_join(const char *left, const char *right,
     free(joined);
 }
 
-void test_regression_082_build_path_helpers(void) {
+void test_regression_083_build_path_helpers(void) {
     char root[512];
     char nested[768];
     char file_path[1024];

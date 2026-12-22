@@ -28,7 +28,7 @@
    did not exist. A write that fails at flush time is a
    failure. */
 
-void test_regression_083_pkg_write_failure(void) {
+void test_regression_084_pkg_write_failure(void) {
 #if defined(_WIN32)
     /* No /dev/full equivalent; the POSIX case pins the
        flush-failure path. */

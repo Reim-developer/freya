@@ -11,11 +11,15 @@
    engine is split by responsibility:
  *
  *   net.c          socket table, TCP handle API, raw
- *                  connect/send/recv helpers
- *   http.c         response parsing, connection opening,
- *                  redirect policy, request execution
+ *                  send/recv helpers
+ *   net_resolve.c  bounded name resolution and connect
+ *   http.c         hop logic, redirect policy, request
+ *                  execution (see http_internal.h)
  *   http_url.c     URL parsing and request headers
- *   http_proxy.c   proxy selection and authentication
+ *   http_proxy.c   proxy selection and Basic auth
+ *   http_digest.c  Digest proxy authentication
+ *   http_ntlm.c    NTLMv2 proxy authentication
+ *   http_socks.c   SOCKS5 handshake
  *   http_tls.c     TLS over mbedTLS, verification required
  *   http2.c        HTTP/2 over nghttp2
  *   http_cookie.c  cookie jar, explicit opt-in
@@ -31,6 +35,11 @@ typedef SOCKET FreyaSocket;
 #else
 typedef int FreyaSocket;
 #define FREYA_INVALID_SOCKET (-1)
+/* Waits for a nonblocking connect to finish, bounded by
+   wait_ms. Returns 1 connected, 0 on timeout, -1 on error
+   (net.c, shared with net_resolve.c). */
+int freya_net_wait_connected(FreyaSocket sock, int64_t wait_ms);
+
 #endif
 
 /* Initializes Winsock where needed and ignores SIGPIPE where
@@ -138,5 +147,10 @@ int freya_net_last_would_block(void);
 int freya_net_wait(FreyaSocket sock, int want_write,
                    int64_t timeout_ms);
 
+
+/* Waits for a nonblocking connect to finish, bounded by
+   wait_ms. Returns 1 connected, 0 on timeout, -1 on error
+   (net.c, shared with net_resolve.c). */
+int freya_net_wait_connected(FreyaSocket sock, int64_t wait_ms);
 
 #endif
