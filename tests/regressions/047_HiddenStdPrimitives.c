@@ -64,7 +64,7 @@ void test_regression_047_hidden_std_primitives(void) {
     result = run_source(
         "import \"std/ffi\" as ffi\n"
         "function main() -> void:\n"
-        "\tlet p: ptr = ffi::alloc(8)\n"
+        "\tvar p: ptr = ffi::alloc(8)\n"
         "\tprint(ffi::is_null(p))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -78,7 +78,7 @@ void test_regression_047_hidden_std_primitives(void) {
         "\treturn x * 2\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet f: fn(int) -> int = twice\n"
+        "\tvar f: fn(int) -> int = twice\n"
         "\tprint(f(21))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

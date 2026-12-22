@@ -19,15 +19,15 @@ function main() -> void:
 	print(classify(Some(Some(3))))
 	print(classify(Some(None)))
 	print(classify(None))
-	let pair: (int, string) = (42, "freya")
+	var pair: (int, string) = (42, "freya")
 	print(match pair { (0, _) => "zero", (n, "freya") => "named", _ => "other" })
-	let point: Point = Point { x: 0, y: 7 }
+	var point: Point = Point { x: 0, y: 7 }
 	print(match point { Point { x: 0, y } => y, Point { x, .. } => x })
 	print(match 5 { 0 => "zero", 1..5 => "low", 5..=10 => "mid", _ => "high" })
 	print(match -3 { ..0 => "negative", 0 => "zero", _ => "positive" })
 	print(match "freya" { "freya" => 1, other => 2 })
 	print(match true { true => "yes", false => "no" })
-	let whole: Option<int> = Some(9)
+	var whole: Option<int> = Some(9)
 	print(match whole { value @ Some(n) => n + value.unwrap_or(0), None => 0 })
 	match point:
 		Point { x: 0, y } if y > 5:

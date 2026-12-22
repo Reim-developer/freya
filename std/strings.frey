@@ -9,7 +9,7 @@ pub function pad_left(text: string, width: int, pad: string) -> string:
 	if len(text) >= width or len(pad) == 0:
 		return text
 	end
-	var filler: string = ""
+	mutable var filler: string = ""
 	while len(filler) < width - len(text):
 		filler += pad
 	end
@@ -20,7 +20,7 @@ pub function pad_right(text: string, width: int, pad: string) -> string:
 	if len(text) >= width or len(pad) == 0:
 		return text
 	end
-	var filler: string = ""
+	mutable var filler: string = ""
 	while len(filler) < width - len(text):
 		filler += pad
 	end
@@ -33,7 +33,7 @@ pub function center(text: string, width: int, pad: string) -> string:
 	if len(text) >= width:
 		return text
 	end
-	let left: int = (width - len(text)) / 2
+	var left: int = (width - len(text)) / 2
 	return pad_right(pad_left(text, len(text) + left, pad), width, pad)
 end
 
@@ -43,7 +43,7 @@ pub function lines(text: string) -> string[]:
 	if len(text) == 0:
 		return []
 	end
-	var result: string[] = []
+	mutable var result: string[] = []
 	for line: string in text.split("\n"):
 		if line.ends_with("\r"):
 			result.push(line[0..len(line) - 1])
@@ -52,7 +52,7 @@ pub function lines(text: string) -> string[]:
 		end
 	end
 	if text.ends_with("\n") and len(result) > 0:
-		let dropped: Option<string> = result.pop()
+		var dropped: Option<string> = result.pop()
 		assert(dropped.is_some())
 	end
 	return result
@@ -60,8 +60,8 @@ end
 
 // Splits on runs of whitespace, dropping empty parts.
 pub function words(text: string) -> string[]:
-	var result: string[] = []
-	var current: string = ""
+	mutable var result: string[] = []
+	mutable var current: string = ""
 	for c: char in text.chars():
 		if c == ' ' or c == '\t' or c == '\n' or c == '\r':
 			if len(current) > 0:

@@ -18,7 +18,6 @@
    structural, never textual, and a macro may be invoked before
    its declaration in the same module. */
 
-
 static int is_open_delimiter(FreyaTokenKind kind) {
     return kind == FREYA_TOK_LPAREN || kind == FREYA_TOK_LBRACKET ||
            kind == FREYA_TOK_LBRACE;

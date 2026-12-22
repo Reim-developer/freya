@@ -7,7 +7,7 @@ struct Connection:
 end
 
 impl Connection:
-	function close(var self: Connection) -> void:
+	function close(mutable var self: Connection) -> void:
 		print("closed " + self.name)
 	end
 end

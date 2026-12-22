@@ -378,7 +378,7 @@ sharing rules of [Memory and sharing](../reference/memory.md):
 
 - Scalars, strings, structs, enums, and tuples are values.
 - Arrays, maps, sets, trait objects, closure environments,
-  iterator and future state, channels, and captured `var`
+  iterator and future state, channels, and captured `mutable var`
   bindings are shared; copying one aliases the same value,
   exactly as in the VM.
 - Array mutating methods copy on write when the array is
@@ -437,7 +437,7 @@ reference, as in the VM.
 
 ## Errors and exit status
 
-Runtime errors print the same `file:line:column: error[E0000]:`
+Runtime errors print the same `file:line:column: error[E0011]:`
 header as the VM and exit with status 1. `main` returning an
 `int` sets the exit status, `exit` unwinds through deferred
 cleanups, and the 256 nested-call recursion limit applies with

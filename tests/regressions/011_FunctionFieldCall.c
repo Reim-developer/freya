@@ -10,9 +10,9 @@ void test_regression_011_function_field_call(void) {
         "\tcallback: fn(int) -> int\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet fns: (fn(int) -> int)[] = "
+        "\tvar fns: (fn(int) -> int)[] = "
         "[fn(x: int) -> int => x + 1]\n"
-        "\tlet holder: Holder = Holder { callback: fns[0] }\n"
+        "\tvar holder: Holder = Holder { callback: fns[0] }\n"
         "\tprint(holder.callback(41))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);

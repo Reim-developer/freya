@@ -278,13 +278,13 @@ char *cpp_param_type(Codegen *gen, FreyaIrFunction *function,
     }
     /* An immutable string parameter arrives by const
        reference: strings are values with no mutating method
-       and no impl receiver, a non-var parameter cannot be
+       and no impl receiver, a non-mutable parameter cannot be
        assigned, and a captured parameter (excluded here)
        would need its own cell. Async and generator frames
        keep the copy, because a reference would dangle across
        suspension. Extern wrappers keep their C shape. */
     if (!function->is_async && !function->is_generator &&
-        !function->is_extern && !param->is_var &&
+        !function->is_extern && !param->is_mutable &&
         !param->is_captured && param->type != NULL &&
         param->type->kind == FREYA_TYPE_STRING) {
         return freya_arena_strdup(gen->arena,

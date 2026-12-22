@@ -19,7 +19,7 @@ void test_regression_014_huge_format_spec(void) {
         RunResult result;
         snprintf(source, sizeof source,
                  "function main() -> void:\n"
-                 "\tlet x: float = 1.5\n"
+                 "\tvar x: float = 1.5\n"
                  "\tprint(\"%s\")\n"
                  "end\n",
                  specs[i]);
@@ -32,7 +32,7 @@ void test_regression_014_huge_format_spec(void) {
     {
         RunResult result = run_source(
             "function main() -> void:\n"
-            "\tlet x: float = 1.5\n"
+            "\tvar x: float = 1.5\n"
             "\tprint(\"{x:8.2}\")\n"
             "end\n");
         TEST_ASSERT_EQUAL_INT(0, result.status);

@@ -83,6 +83,7 @@ struct Span {
     const char* file = "";
     int line = 0;
     int column = 0;
+    int length = 0;
 };
 
 // A Freya runtime error. Carries the source span of the failing

@@ -144,7 +144,7 @@ int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
     }
     case FREYA_ITER_SOURCE_DYN: {
         /* Pull next through the dyn vtable; the dyn value in the
-           state is mutated in place for var self. */
+           state is mutated in place for mutable var self. */
         size_t slot = (size_t)state->items[3].int_value;
         FreyaValue dyn = freya_value_retain(state->items[1]);
         FreyaValue result = freya_vm_dyn_call_value(
@@ -292,7 +292,7 @@ void freya_vm_make_dyn(FreyaVm *vm, uint8_t mode,
 
 FreyaValue freya_vm_dyn_call_value(FreyaVm *vm, FreyaValue dyn,
                                    size_t slot, FreyaValue *args,
-                                   size_t argc, int var_self,
+                                   size_t argc, int mutable_self,
                                    FreyaSpan span) {
     FreyaValue concrete = dyn.array->items[0];
     FreyaValue result;
@@ -324,11 +324,11 @@ FreyaValue freya_vm_dyn_call_value(FreyaVm *vm, FreyaValue dyn,
             call_args[i + 1] = args[i];
         }
         /* The owned dyn reference keeps the heap object alive for
-           the var self write-back into items[0] across the call,
+           the mutable var self write-back into items[0] across the call,
            including reentrant mutation through an alias. */
         result = freya_vm_call_sync(
             vm, index, call_args, argc + 1, NULL,
-            var_self ? &dyn.array->items[0] : NULL, span);
+            mutable_self ? &dyn.array->items[0] : NULL, span);
         free(call_args);
     }
     freya_value_release(dyn);
@@ -336,7 +336,7 @@ FreyaValue freya_vm_dyn_call_value(FreyaVm *vm, FreyaValue dyn,
 }
 
 void freya_vm_call_dyn(FreyaVm *vm, uint16_t slot, uint16_t argc,
-                       uint8_t var_self, FreyaSpan span) {
+                       uint8_t mutable_self, FreyaSpan span) {
     FreyaValue *args = NULL;
     FreyaValue dyn;
     size_t i;
@@ -349,7 +349,7 @@ void freya_vm_call_dyn(FreyaVm *vm, uint16_t slot, uint16_t argc,
     }
     dyn = freya_vm_pop(vm);
     freya_vm_push(vm, freya_vm_dyn_call_value(vm, dyn, slot, args,
-                                              argc, var_self, span));
+                                              argc, mutable_self, span));
     free(args);
 }
 

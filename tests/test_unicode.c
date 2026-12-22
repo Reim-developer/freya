@@ -20,7 +20,7 @@ static void expect_error(const char *source, const char *needle) {
 static void test_codepoint_semantics(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet s: string = \"h\xc3\xa9llo\xf0\x9f\x98\x80\"\n"
+        "\tvar s: string = \"h\xc3\xa9llo\xf0\x9f\x98\x80\"\n"
         "\tprint(len(s))\n"
         "\tprint(s.byte_len())\n"
         "\tprint(s[1])\n"
@@ -48,7 +48,7 @@ static void test_codepoint_semantics(void) {
 static void test_char_type(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet a: char = 'a'\n"
+        "\tvar a: char = 'a'\n"
         "\tprint(a)\n"
         "\tprint('\\u{1F600}')\n"
         "\tprint(int(a))\n"
@@ -57,7 +57,7 @@ static void test_char_type(void) {
         "\tprint('a' == 'a')\n"
         "\tprint(\"x\" + 'y' + \"z\")\n"
         "\tprint('y' in \"xyz\")\n"
-        "\tvar s: string = \"ab\"\n"
+        "\tmutable var s: string = \"ab\"\n"
         "\ts += 'c'\n"
         "\tprint(s)\n"
         "\tmatch 'q':\n"

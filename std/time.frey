@@ -9,10 +9,10 @@ end
 // "1h 02m 03s", "2m 05s", or "7s" for a non-negative duration.
 // A negative duration formats as "0s".
 pub function format_duration_ms(ms: int) -> string:
-	let total_seconds: int = max(ms, 0) / 1000
-	let hours: int = total_seconds / 3600
-	let minutes: int = (total_seconds % 3600) / 60
-	let seconds: int = total_seconds % 60
+	var total_seconds: int = max(ms, 0) / 1000
+	var hours: int = total_seconds / 3600
+	var minutes: int = (total_seconds % 3600) / 60
+	var seconds: int = total_seconds % 60
 	if hours > 0:
 		return "{hours}h {two_digits(minutes)}m {two_digits(seconds)}s"
 	end

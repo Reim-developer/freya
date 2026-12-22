@@ -18,7 +18,7 @@ void test_regression_056_module_access_colon_colon(void) {
         "function main() -> void:\n"
         "\tprint(math::gcd(48, 36))\n"
         "\tprint(greatest(48, 36))\n"
-        "\tvar heap: collections::Heap<int> =\n"
+        "\tmutable var heap: collections::Heap<int> =\n"
         "\t\tcollections::heap_new<int>()\n"
         "\theap.push<int>(7)\n"
         "\tprint(heap.pop<int>().unwrap_or(0))\n"
@@ -56,7 +56,7 @@ void test_regression_056_module_access_colon_colon(void) {
     result = run_source(
         "import \"std/math\" as math\n"
         "function main() -> void:\n"
-        "\tlet value: math.Box<int> = math::Box<int> { value: 1 }\n"
+        "\tvar value: math.Box<int> = math::Box<int> { value: 1 }\n"
         "\tprint(value.value)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

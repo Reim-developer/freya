@@ -41,7 +41,7 @@ macro_rules! grid:
 end
 
 function main() -> void:
-    let rows: int[][] = grid!([1, 2], [3, 4, 5])
+    var rows: int[][] = grid!([1, 2], [3, 4, 5])
     print(rows[0][1] + rows[1][2])
 end
 // output:
@@ -73,7 +73,7 @@ template twice(x: int) -> int:
 end
 
 template sum_all(values: int...) -> int:
-    var total: int = 0
+    mutable var total: int = 0
     for v: int in values:
         total += v
     end
@@ -95,7 +95,7 @@ expands to statements in statement position, or to
 declarations in item position when its parameters are
 fragments. A statement template preserves the caller's
 `return`, `break`, and `continue`. The body must not rebind
-a parameter name with `let`, `var`, or `for`; substitution
+a parameter name with `var`, `mutable var`, or `for`; substitution
 is by name, so a shadowing binding would be ambiguous, and
 the error says so.
 
@@ -213,7 +213,7 @@ macro_rules! some_pat:
 end
 
 function main() -> void:
-    let x: int_type!() = 7
+    var x: int_type!() = 7
     print(x)
     match Some(9):
         some_pat!(v):
@@ -231,7 +231,8 @@ end
 
 ## Hygiene
 
-Identifiers a macro introduces are hygienic: a `let`, `var`,
+Identifiers a macro introduces are hygienic: a `var`,
+`mutable var`,
 `for` variable, lambda parameter, or pattern binding written
 in a transcriber, template body, or quote is renamed per
 expansion, so it cannot capture or be captured by call-site
@@ -243,12 +244,12 @@ must be private.
 
 ```freya run
 template with_temp(e: expr) -> int:
-    let temp: int = e
+    var temp: int = e
     return temp * 2
 end
 
 function main() -> void:
-    let temp: int = 100
+    var temp: int = 100
     print(with_temp!(temp + 1))
     print(temp)
 end

@@ -288,9 +288,10 @@ def compile_cpp(source_path, binary_path, optimize,
     return subprocess.run(args, capture_output=True, timeout=300)
 
 
-def run_native(binary, args, stdin, env):
+def run_native(binary, args, stdin, env, cwd=None):
     return subprocess.run([str(binary), *args], input=stdin,
-                          capture_output=True, timeout=30, env=env)
+                          capture_output=True, timeout=30, env=env,
+                          cwd=cwd)
 
 
 def _differential(name, source, args=(), stdin=b"", env_extra=None,
@@ -376,7 +377,8 @@ def _differential(name, source, args=(), stdin=b"", env_extra=None,
             return
         if before_run is not None:
             before_run()
-        native = run_native(binary, args, stdin, env)
+        native = run_native(binary, args, stdin, env,
+                            cwd=work if not isinstance(source, Path) else None)
         check(name + " match",
               native.stdout == vm.stdout
               and native.stderr == vm.stderr
@@ -427,13 +429,13 @@ end
 """),
     ("division-error", """
 function main() -> void:
-	let zero: int = 0
+	var zero: int = 0
 	print(1 / zero)
 end
 """),
     ("strings", r"""
 function main() -> void:
-	let text: string = "héllo, 世界"
+	var text: string = "héllo, 世界"
 	print(len(text))
 	print(text[1])
 	print(text[7..9])
@@ -450,8 +452,8 @@ end
 """),
     ("arrays", """
 function main() -> void:
-	var xs: int[] = [3, 1, 2]
-	var alias: int[] = xs
+	mutable var xs: int[] = [3, 1, 2]
+	mutable var alias: int[] = xs
 	xs.push(4)
 	print(len(alias))
 	xs[0] = 9
@@ -462,7 +464,7 @@ function main() -> void:
 	print(xs.remove(99).is_none())
 	print(xs.contains(2))
 	print([1, 2, 3][1..].sum())
-	var total: int = 0
+	mutable var total: int = 0
 	for x: int in xs:
 		total = total + x
 	end
@@ -471,7 +473,7 @@ end
 """),
     ("maps-sets", """
 function main() -> void:
-	var counts: Map<string, int> = Map<string, int> { "a": 1, "b": 2, "a": 3 }
+	mutable var counts: Map<string, int> = Map<string, int> { "a": 1, "b": 2, "a": 3 }
 	print(counts.get("a").unwrap_or(0))
 	print(counts.insert("b", 5).unwrap_or(0))
 	print(counts.remove("a").unwrap_or(0))
@@ -479,11 +481,11 @@ function main() -> void:
 	for entry: (string, int) in counts:
 		print("{entry.0}={entry.1}")
 	end
-	var seen: Set<int> = Set<int> { 3, 1, 3, 2 }
+	mutable var seen: Set<int> = Set<int> { 3, 1, 3, 2 }
 	print(len(seen))
 	print(seen.add(2))
 	print(seen.contains(1))
-	var elements: int[] = seen.elements()
+	mutable var elements: int[] = seen.elements()
 	print(elements.sort().sum())
 end
 """),
@@ -520,7 +522,7 @@ function main() -> void:
 	print(area(Shape::Circle(2)))
 	print(area(Shape::Rect(Point { x: 3, y: 9 })))
 	print(area(Shape::Unit))
-	let pair: (int, string) = (7, "seven")
+	var pair: (int, string) = (7, "seven")
 	print("{pair.0} {pair.1}")
 	match 15:
 		0..10:
@@ -566,9 +568,9 @@ function describe(value: dyn Named) -> string:
 end
 
 function main() -> void:
-	let item: Item = Item { label: "bolt", count: 4 }
+	var item: Item = Item { label: "bolt", count: 4 }
 	print(describe(item))
-	var items: (dyn Show)[] = [item]
+	mutable var items: (dyn Show)[] = [item]
 	print(items[0].show())
 end
 """),
@@ -578,7 +580,7 @@ class Counter:
 	pub init(start: int):
 		self.n = start
 	end
-	pub function bump(var self: Self, by: int) -> int:
+	pub function bump(mutable var self: Self, by: int) -> int:
 		self.n = self.n + by
 		return self.n
 	end
@@ -591,11 +593,11 @@ class Counter:
 end
 
 function main() -> void:
-	var counter: Counter = Counter::new(10)
+	mutable var counter: Counter = new Counter(10)
 	print(counter.bump(5))
 	counter.value = 100
 	print(counter.value)
-	var copy: Counter = counter
+	mutable var copy: Counter = counter
 	copy.value = 1
 	print(counter.value)
 	print(copy.value)
@@ -613,15 +615,15 @@ end
 function main() -> void:
 	print(identity<int>(42))
 	print(identity<string>("freya"))
-	let boxed: Box<Box<int>> = Box<Box<int>> { value: Box<int> { value: 7 } }
+	var boxed: Box<Box<int>> = Box<Box<int>> { value: Box<int> { value: 7 } }
 	print(boxed.value.value)
-	var callbacks: (fn() -> int)[] = []
+	mutable var callbacks: (fn() -> int)[] = []
 	for i: int in 0..3:
 		callbacks.push(fn() -> int => i * 10)
 	end
 	print(callbacks[0]() + callbacks[1]() + callbacks[2]())
-	var total: int = 0
-	let add: fn(int) -> void = fn(n: int) -> void:
+	mutable var total: int = 0
+	var add: fn(int) -> void = fn(n: int) -> void:
 		total = total + n
 	end
 	add(5)
@@ -631,16 +633,16 @@ end
 """),
     ("option-result-try", """
 function parse(text: string) -> Result<int, string>:
-	let value: int = text.parse_int()?
+	var value: int = text.parse_int()?
 	return Ok(value * 2)
 end
 
 function main() -> void:
 	print(parse("21").unwrap_or(-1))
 	print(parse("nope").is_err())
-	let maybe: Option<int> = Some(3)
+	var maybe: Option<int> = Some(3)
 	print(maybe.map(fn(n: int) -> int => n + 1).unwrap_or(0))
-	let none: Option<int> = None
+	var none: Option<int> = None
 	print(none.unwrap_or(9))
 end
 """),
@@ -667,7 +669,7 @@ struct Guard:
 end
 
 impl Guard:
-	function close(var self: Guard) -> void:
+	function close(mutable var self: Guard) -> void:
 		print("close {self.name}")
 	end
 end
@@ -695,7 +697,7 @@ end
 
 generator function outer() -> Iterator<int>:
 	defer print("outer cleanup")
-	let it: Iterator<int> = inner()
+	var it: Iterator<int> = inner()
 	print(it.take(1).sum())
 	yield 10
 	yield 20
@@ -703,7 +705,7 @@ end
 
 function main() -> void:
 	print(outer().take(1).sum())
-	var it: Iterator<int> = inner()
+	mutable var it: Iterator<int> = inner()
 	print(it.take(1).sum())
 	it = [0].map(fn(x: int) -> int => x)
 	print("after")
@@ -717,12 +719,12 @@ generator function g() -> Iterator<int>:
 end
 
 function main() -> void:
-	var it: Iterator<int> = [0].map(fn(x: int) -> int => x)
+	mutable var it: Iterator<int> = [0].map(fn(x: int) -> int => x)
 	it = g()
 	print(it.take(1).sum())
 	it = [0].map(fn(x: int) -> int => x)
 	print("after assign")
-	var jt: Iterator<int> = [g()][0]
+	mutable var jt: Iterator<int> = [g()][0]
 	print(jt.take(1).sum())
 	jt = [0].map(fn(x: int) -> int => x)
 	print("after decl")
@@ -786,7 +788,7 @@ end
 import "std/json" as json
 
 function main() -> void:
-	let parsed: Result<JsonValue, string> =
+	var parsed: Result<JsonValue, string> =
 		json::parse("{{\"a\": [1, 2.5, null], \"a\": 3}")
 	match parsed:
 		Ok(value):
@@ -816,8 +818,8 @@ async function compute(n: int) -> Future<int>:
 end
 
 async function run() -> Future<int>:
-	let task: Task<int> = spawn(compute(20))
-	let other: int = await compute(1)
+	var task: Task<int> = spawn(compute(20))
+	var other: int = await compute(1)
 	return await task + other
 end
 
@@ -834,7 +836,7 @@ async function slow() -> Future<int>:
 end
 
 async function run() -> Future<string>:
-	let task: Task<int> = spawn(slow())
+	var task: Task<int> = spawn(slow())
 	print(task.cancel())
 	await async::yield_now()
 	return "cancelled"
@@ -854,7 +856,7 @@ async function work() -> Future<void>:
 end
 
 async function run() -> Future<void>:
-	let task: Task<void> = spawn(work())
+	var task: Task<void> = spawn(work())
 	await async::yield_now()
 	print("main done")
 end
@@ -873,7 +875,7 @@ async function work() -> Future<void>:
 end
 
 async function run() -> Future<void>:
-	let task: Task<void> = spawn(work())
+	var task: Task<void> = spawn(work())
 	await async::yield_now()
 end
 
@@ -884,14 +886,14 @@ end
 """),
     ("threads-channels", """
 function main() -> void:
-	let channel: Channel<int> = channel<int>(2)
-	let handle: JoinHandle<int> = thread_spawn(fn() -> int:
+	var channel: Channel<int> = channel<int>(2)
+	var handle: JoinHandle<int> = thread_spawn(fn() -> int:
 		channel.send(40)
 		channel.send(2)
 		channel.close()
 		return 7
 	end)
-	var total: int = 0
+	mutable var total: int = 0
 	while true:
 		match channel.recv():
 			Some(value):
@@ -915,13 +917,13 @@ end
 """),
     ("stored-closure-channel", """
 function main() -> void:
-	var count: int = 0
-	let inc: fn() -> int = fn() -> int:
+	mutable var count: int = 0
+	var inc: fn() -> int = fn() -> int:
 		count = count + 1
 		return count
 	end
 	print(inc())
-	let ch: Channel<fn() -> int> = channel<fn() -> int>(0)
+	var ch: Channel<fn() -> int> = channel<fn() -> int>(0)
 	print(ch.send(inc))
 	print(count)
 	match ch.recv():
@@ -943,8 +945,8 @@ struct Box:
 	n: int
 end
 function main() -> void:
-	var count: int = 10
-	var fact: fn(int) -> int = fn(n: int) -> int:
+	mutable var count: int = 10
+	mutable var fact: fn(int) -> int = fn(n: int) -> int:
 		count = count + 1
 		if n <= 1:
 			return count
@@ -952,8 +954,8 @@ function main() -> void:
 		return fact(n - 1)
 	end
 	print(fact(3))
-	let ch: Channel<Box> = channel<Box>(0)
-	let stored: fn() -> int = fn() -> int:
+	var ch: Channel<Box> = channel<Box>(0)
+	var stored: fn() -> int = fn() -> int:
 		count = count + 100
 		return count
 	end
@@ -970,15 +972,15 @@ function main() -> void:
 		end
 	end
 	print(count)
-	let worker: fn() -> int = fn() -> int:
+	var worker: fn() -> int = fn() -> int:
 		count = count + 1000
 		return count
 	end
-	let handle: JoinHandle<int> = thread_spawn(worker)
+	var handle: JoinHandle<int> = thread_spawn(worker)
 	print(handle.join().unwrap_or(-1))
 	print(count)
 	print(worker())
-	let ch2: Channel<fn(int) -> int> = channel<fn(int) -> int>(0)
+	var ch2: Channel<fn(int) -> int> = channel<fn(int) -> int>(0)
 	print(ch2.send(fact))
 	match ch2.recv():
 		Some(f):
@@ -1013,7 +1015,7 @@ import "std/ffi" as ffi
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function fill(p: ptr) -> void:
-	var values: int[] = [3, 1, 2]
+	mutable var values: int[] = [3, 1, 2]
 	for i: int in 0..3:
 		unsafe ffi::write_int(unsafe ffi::ptr_add(p, i * 8), values[i])
 	end
@@ -1026,11 +1028,11 @@ function show(p: ptr) -> void:
 end
 
 function main() -> void:
-	let p: ptr = unsafe ffi::alloc(24)
+	var p: ptr = unsafe ffi::alloc(24)
 	fill(p)
 	unsafe c_qsort(p, u64(3), u64(8), fn(a: ptr, b: ptr) -> int:
-		let x: int = unsafe ffi::read_int(a)
-		let y: int = unsafe ffi::read_int(b)
+		var x: int = unsafe ffi::read_int(a)
+		var y: int = unsafe ffi::read_int(b)
 		if x < y:
 			return -1
 		end
@@ -1040,9 +1042,9 @@ function main() -> void:
 		return 0
 	end)
 	show(p)
-	let cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:
-		let x: int = unsafe ffi::read_int(a)
-		let y: int = unsafe ffi::read_int(b)
+	var cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:
+		var x: int = unsafe ffi::read_int(a)
+		var y: int = unsafe ffi::read_int(b)
 		if x > y:
 			return -1
 		end
@@ -1072,10 +1074,10 @@ unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbo
 unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
 function main() -> void:
-	let d: DivResult = unsafe c_div(i32(17), i32(5))
+	var d: DivResult = unsafe c_div(i32(17), i32(5))
 	print(d.quot)
 	print(d.rem)
-	let buf: ptr = unsafe ffi::alloc(128)
+	var buf: ptr = unsafe ffi::alloc(128)
 	print(unsafe sprintf(buf, "%d %s %.2f %lld", i32(42), "freya", 1.5, 99))
 	print(unsafe ffi::read_byte(buf))
 	unsafe ffi::free(buf)
@@ -1086,7 +1088,7 @@ import "std/ffi" as ffi
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function main() -> void:
-	let p: ptr = unsafe ffi::alloc(16)
+	var p: ptr = unsafe ffi::alloc(16)
 	defer unsafe ffi::free(p)
 	unsafe ffi::write_int(p, 2)
 	unsafe ffi::write_int(unsafe ffi::ptr_add(p, 8), 1)
@@ -1102,7 +1104,7 @@ import "std/ffi" as ffi
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function main() -> void:
-	let p: ptr = unsafe ffi::alloc(16)
+	var p: ptr = unsafe ffi::alloc(16)
 	defer unsafe ffi::free(p)
 	unsafe ffi::write_int(p, 2)
 	unsafe ffi::write_int(unsafe ffi::ptr_add(p, 8), 1)
@@ -1137,7 +1139,7 @@ struct Config:
 end
 
 function main() -> void:
-	let config: Config = Config { host: "localhost", port: 8080 }
+	var config: Config = Config { host: "localhost", port: 8080 }
 	print(reflect::type_name<Config>(config))
 	match reflect::to_json<Config>(config):
 		Ok(value):
@@ -1202,7 +1204,7 @@ import "std/collections" as collections
 function main() -> void:
 	print(strings::pad_left("42", 5, "0"))
 	print(math::gcd(48, 36))
-	var heap: collections::Heap<int> = collections::heap_new<int>()
+	mutable var heap: collections::Heap<int> = collections::heap_new<int>()
 	for n: int in [5, 1, 9, 3]:
 		heap.push<int>(n)
 	end
@@ -1334,7 +1336,7 @@ unsupported("host-tree-type", """
 host function host_wait(ch: Channel<int>) -> int
 
 function main() -> void:
-\tlet ch: Channel<int> = channel<int>(1)
+\tvar ch: Channel<int> = channel<int>(1)
 \tprint(host_wait(ch))
 end
 """, "host function type 'Channel<int>'")
@@ -1366,8 +1368,8 @@ TEST_SERVER_KEY = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC
 
 differential("simd-patterns", r'''
 function main() -> void:
-	var xs: int[] = []
-	var ys: float[] = []
+	mutable var xs: int[] = []
+	mutable var ys: float[] = []
 	for i: int in 0..1000:
 		xs.push(i - 500)
 		ys.push(float(i) * 0.5)
@@ -1377,7 +1379,7 @@ function main() -> void:
 	print(xs.contains(500))
 	print(ys.contains(499.5))
 	print(ys.contains(0.25))
-	var small: int[] = [3, 1, 4]
+	mutable var small: int[] = [3, 1, 4]
 	print(small.sum())
 	print(small.contains(1))
 end
@@ -1450,10 +1452,10 @@ function err_text(result: Result<string, string>) -> string:
 end
 
 async function probe() -> Future<void>:
-	let upper: Result<string, string> =
+	var upper: Result<string, string> =
 		await https::get_async("HTTPS://127.0.0.1:1/")
 	print(err_text(upper))
-	let nul: Result<string, string> =
+	var nul: Result<string, string> =
 		await https::get_async("https://127.0.0.1:1/\0x")
 	print(nul.is_err())
 end
@@ -1510,13 +1512,13 @@ differential("tcp-echo", """
 import "std/tcp" as tcp
 
 function main() -> void:
-	let port: int = args()[0].parse_int().expect("port")
-	var stream: tcp::TcpStream =
+	var port: int = args()[0].parse_int().expect("port")
+	mutable var stream: tcp::TcpStream =
 		tcp::TcpStream::connect("127.0.0.1", port).expect("value")
 	print(stream.write("hello").expect("value"))
 	print(stream.read(64).expect("value"))
 	print(stream.write("a\\0b").expect("value"))
-	let reply: string = stream.read(64).expect("value")
+	var reply: string = stream.read(64).expect("value")
 	print(len(reply))
 	stream.close()
 	stream.close()
@@ -1557,10 +1559,10 @@ differential("tcp-listener", """
 import "std/tcp" as tcp
 
 function main() -> void:
-	let port: int = args()[0].parse_int().expect("port")
-	var listener: tcp::TcpListener = tcp::TcpListener::bind(port)
+	var port: int = args()[0].parse_int().expect("port")
+	mutable var listener: tcp::TcpListener = tcp::TcpListener::bind(port)
 		.expect("value")
-	var stream: tcp::TcpStream = listener.accept().expect("value")
+	mutable var stream: tcp::TcpStream = listener.accept().expect("value")
 	print(stream.read(64).expect("value"))
 	print(stream.write("pong").expect("value"))
 	stream.close()
@@ -1664,16 +1666,16 @@ differential("http-local", """
 import "std/https" as https
 
 async function probe(base: string) -> Future<void>:
-	let async_body: Result<string, string> = await https::request_async("GET", base + "/hello", [])
+	var async_body: Result<string, string> = await https::request_async("GET", base + "/hello", [])
 	print(async_body.expect("value"))
-	let async_full: Result<https::HttpResponse, string> =
+	var async_full: Result<https::HttpResponse, string> =
 		await https::request_full_async(
 		"GET", base + "/hello", [])
 	print(async_full.expect("value").status)
 end
 
 function main() -> void:
-	let base: string = "http://127.0.0.1:" + args()[0]
+	var base: string = "http://127.0.0.1:" + args()[0]
 	print(https::get_any_scheme(base + "/hello").expect("value"))
 	print(https::get_any_scheme(base + "/missing").expect("value"))
 	print(https::get_follow(base + "/redirect").expect("value"))
@@ -1681,14 +1683,14 @@ function main() -> void:
 	print(https::request("POST", base + "/echo",
 		["X-Marker: present"], body: "payload").expect("value"))
 	print(https::request("GET", base + "/gzip", []).expect("value"))
-	var full: https::HttpResponse = https::request_full(
+	mutable var full: https::HttpResponse = https::request_full(
 		"GET", base + "/hello", []).expect("value")
 	print(full.status)
 	print(full.body)
 	print(full.version)
 	print(https::header(full, "x-freya").unwrap_or("missing"))
-	var session: https::Session = https::session()
-	var first: https::HttpResponse = session.get(base + "/cookie")
+	mutable var session: https::Session = https::session()
+	mutable var first: https::HttpResponse = session.get(base + "/cookie")
 		.expect("value")
 	print(first.body)
 	print(len(session.cookies))
@@ -1700,19 +1702,19 @@ differential("https-local", """
 import "std/https" as https
 
 async function probe(base: string, ca: string) -> Future<void>:
-	let body: Result<string, string> =
+	var body: Result<string, string> =
 		await https::get_ca_async(base + "/hello", ca)
 	print(body.expect("value"))
 end
 
 function main() -> void:
-	let base: string = "https://localhost:" + args()[0]
-	let ca: string = args()[1]
-	let other: string = args()[2]
+	var base: string = "https://localhost:" + args()[0]
+	var ca: string = args()[1]
+	var other: string = args()[2]
 	print(https::get_ca(base + "/hello", ca).expect("value"))
 	print(https::get_ca(base + "/hello", other).is_err())
 	print(https::get(base + "/hello").is_err())
-	var full: https::HttpResponse = https::request_full(
+	mutable var full: https::HttpResponse = https::request_full(
 		"GET", base + "/hello", [], ca_pem: ca).expect("value")
 	print(full.status)
 	print(full.version)
@@ -1736,7 +1738,7 @@ differential("async-http-many", """
 import "std/https" as https
 
 async function fetch(base: string) -> Future<int>:
-	let body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
+	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
 	match body:
 		Ok(text):
 			return len(text)
@@ -1752,13 +1754,13 @@ async function fetch(base: string) -> Future<int>:
 end
 
 async function run(base: string) -> Future<int>:
-	var tasks: Task<int>[] = []
-	var i: int = 0
+	mutable var tasks: Task<int>[] = []
+	mutable var i: int = 0
 	while i < 64:
 		tasks.push(spawn(fetch(base)))
 		i = i + 1
 	end
-	var total: int = 0
+	mutable var total: int = 0
 	for task: Task<int> in tasks:
 		total = total + await task
 	end
@@ -1775,20 +1777,20 @@ import "std/async" as async
 import "std/https" as https
 
 async function fetch(base: string) -> Future<int>:
-	let body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
+	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
 	return len(body.expect("value"))
 end
 
 async function run(base: string) -> Future<int>:
-	var tasks: Task<int>[] = []
-	var i: int = 0
+	mutable var tasks: Task<int>[] = []
+	mutable var i: int = 0
 	while i < 12:
 		tasks.push(spawn(fetch(base)))
 		i = i + 1
 	end
 	// Cancel half before any completes: queued requests are
 	// skipped, running ones are discarded on completion.
-	var cancelled: int = 0
+	mutable var cancelled: int = 0
 	i = 0
 	while i < 12:
 		if i % 2 == 0 and tasks[i].cancel():
@@ -1797,7 +1799,7 @@ async function run(base: string) -> Future<int>:
 		i = i + 1
 	end
 	await async::yield_now()
-	var total: int = 0
+	mutable var total: int = 0
 	i = 0
 	while i < 12:
 		if i % 2 == 1:
@@ -1818,9 +1820,9 @@ differential("async-http-timeout", """
 import "std/https" as https
 
 async function run(base: string) -> Future<void>:
-	let body: Result<string, string> = await https::request_async("GET", base + "/slow", [], total_timeout_ms: 50)
+	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [], total_timeout_ms: 50)
 	print(body.is_err())
-	let ok: Result<string, string> = await https::request_async("GET", base + "/hello", [], total_timeout_ms: 5000)
+	var ok: Result<string, string> = await https::request_async("GET", base + "/hello", [], total_timeout_ms: 5000)
 	print(ok.expect("value"))
 end
 
@@ -1834,12 +1836,12 @@ import "std/async" as async
 import "std/https" as https
 
 async function fetch(base: string) -> Future<string>:
-	let body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
+	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
 	return body.expect("value")
 end
 
 async function run(base: string) -> Future<void>:
-	let task: Task<string> = spawn(fetch(base))
+	var task: Task<string> = spawn(fetch(base))
 	await async::sleep(10)
 	print("slept")
 	print(await task)
@@ -1854,12 +1856,12 @@ differential("async-shutdown-pending", """
 import "std/https" as https
 
 async function fetch(base: string) -> Future<void>:
-	let body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
+	var body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
 	print(body.expect("value"))
 end
 
 async function run(base: string) -> Future<void>:
-	let task: Task<void> = spawn(fetch(base))
+	var task: Task<void> = spawn(fetch(base))
 	print("returning")
 end
 
@@ -1965,7 +1967,7 @@ def _project_differential(name, files, entry, args=(),
         if compiled.returncode != 0:
             return
         native = run_native(project_binary(project), args,
-                            b"", env)
+                            b"", env, cwd=work)
         check(name + " match",
               native.stdout == vm.stdout
               and native.stderr == vm.stderr
@@ -2049,7 +2051,7 @@ def _project_differential(name, files, entry, args=(),
               "one-module edit recompiled more than its "
               f"unit:\n{log[-2000:]}")
         native = run_native(project_binary(project), args,
-                            b"", env)
+                            b"", env, cwd=work)
         check(name + " edited-match",
               native.stdout == vm.stdout
               and native.returncode == vm.returncode,
@@ -2163,11 +2165,11 @@ struct Node:
 end
 
 function main() -> void:
-	var total: int = 0
-	var i: int = 0
+	mutable var total: int = 0
+	mutable var i: int = 0
 	while i < 20000:
-		var a: Node[] = [Node { items: [], value: i }]
-		var b: Node[] = [Node { items: a, value: i + 1 }]
+		mutable var a: Node[] = [Node { items: [], value: i }]
+		mutable var b: Node[] = [Node { items: a, value: i + 1 }]
 		a[0].items = b
 		total = total + a[0].items[0].value
 		i = i + 1
@@ -2184,12 +2186,12 @@ struct Box:
 end
 
 function main() -> void:
-	var total: int = 0
-	var i: int = 0
+	mutable var total: int = 0
+	mutable var i: int = 0
 	while i < 5000:
-		var a: Box = Box { held: Map<string, Box> {}, tags: Set<string> {},
+		mutable var a: Box = Box { held: Map<string, Box> {}, tags: Set<string> {},
 			value: i }
-		var b: Box = Box { held: Map<string, Box> {}, tags: Set<string> {},
+		mutable var b: Box = Box { held: Map<string, Box> {}, tags: Set<string> {},
 			value: i + 2 }
 		a.held.insert("b", b)
 		b.held.insert("a", a)
@@ -2203,12 +2205,12 @@ end
 
 differential("cycle-closure-cell", """
 function main() -> void:
-	var total: int = 0
-	var i: int = 0
+	mutable var total: int = 0
+	mutable var i: int = 0
 	while i < 5000:
-		var box: (fn() -> int)[] = []
-		var step: int = i
-		var f: fn() -> int = fn() -> int:
+		mutable var box: (fn() -> int)[] = []
+		mutable var step: int = i
+		mutable var f: fn() -> int = fn() -> int:
 			return len(box) + step
 		end
 		box.push(f)
@@ -2241,11 +2243,11 @@ impl Named for Holder:
 end
 
 function main() -> void:
-	var total: int = 0
-	var i: int = 0
+	mutable var total: int = 0
+	mutable var i: int = 0
 	while i < 5000:
-		var tree: Tree = Tree::Branch([Tree::Leaf(i)])
-		var holder: Holder = Holder { held: [], value: i }
+		mutable var tree: Tree = Tree::Branch([Tree::Leaf(i)])
+		mutable var holder: Holder = Holder { held: [], value: i }
 		holder.held = [holder]
 		match tree:
 			Tree::Branch(children):
@@ -2278,10 +2280,10 @@ struct Node:
 end
 
 function main() -> void:
-	var i: int = 0
+	mutable var i: int = 0
 	while i < 20000:
-		var a: Node[] = [Node { items: [], value: i }]
-		var b: Node[] = [Node { items: a, value: i + 1 }]
+		mutable var a: Node[] = [Node { items: [], value: i }]
+		mutable var b: Node[] = [Node { items: a, value: i + 1 }]
 		a[0].items = b
 		i = i + 1
 	end

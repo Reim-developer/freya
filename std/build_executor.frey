@@ -106,11 +106,11 @@ function empty_state() -> StateEntry:
 end
 
 function decode_field(field: string) -> string:
-	var result: string = ""
-	var i: int = 0
+	mutable var result: string = ""
+	mutable var i: int = 0
 	while i < len(field):
 		if field[i..i + 1] == "%" and i + 2 < len(field):
-			let code: string = field[i + 1..i + 3]
+			var code: string = field[i + 1..i + 3]
 			if code == "09":
 				result += "\t"
 				i += 3
@@ -143,7 +143,7 @@ function encode_field(field: string) -> string:
 end
 
 function split_fields(line: string) -> string[]:
-	var fields: string[] = []
+	mutable var fields: string[] = []
 	for part: string in line.split("\t"):
 		fields.push(decode_field(part))
 	end
@@ -167,8 +167,8 @@ function join_path(left: string, right: string) -> string:
 end
 
 function dirname_of(path: string) -> string:
-	var found: int = -1
-	let chars: char[] = path.chars()
+	mutable var found: int = -1
+	var chars: char[] = path.chars()
 	for i: int in 0..len(chars):
 		if chars[i] == '/' or chars[i] == '\\':
 			found = i
@@ -184,8 +184,8 @@ function dirname_of(path: string) -> string:
 end
 
 function basename_of(path: string) -> string:
-	var found: int = -1
-	let chars: char[] = path.chars()
+	mutable var found: int = -1
+	var chars: char[] = path.chars()
 	for i: int in 0..len(chars):
 		if chars[i] == '/' or chars[i] == '\\':
 			found = i
@@ -198,9 +198,9 @@ function basename_of(path: string) -> string:
 end
 
 function stem_of(path: string) -> string:
-	let base: string = basename_of(path)
-	var found: int = -1
-	let chars: char[] = base.chars()
+	var base: string = basename_of(path)
+	mutable var found: int = -1
+	var chars: char[] = base.chars()
 	for i: int in 1..len(chars):
 		if chars[i] == '.':
 			found = i
@@ -213,7 +213,7 @@ function stem_of(path: string) -> string:
 end
 
 function sanitize(text: string) -> string:
-	var result: string = ""
+	mutable var result: string = ""
 	for c: char in text.chars():
 		if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c ==
 			'-' or c == '_' or c == '.':
@@ -235,7 +235,7 @@ function contains_string(values: string[], value: string) -> bool:
 end
 
 function push_unique(values: string[], value: string) -> string[]:
-	var result: string[] = values
+	mutable var result: string[] = values
 	if not contains_string(result, value):
 		result.push(value)
 	end
@@ -243,7 +243,7 @@ function push_unique(values: string[], value: string) -> string[]:
 end
 
 function json_escape(text: string) -> string:
-	var result: string = ""
+	mutable var result: string = ""
 	for c: char in text.chars():
 		if c == '"':
 			result += "\\\""
@@ -319,21 +319,21 @@ class Executor:
 		self.last_marks = []
 		self.last_order = []
 	end
-	pub function add_action(var self: Self, action: Action) -> int:
-		var actions: Action[] = self.actions
+	pub function add_action(mutable var self: Self, action: Action) -> int:
+		mutable var actions: Action[] = self.actions
 		actions.push(action)
 		self.actions = actions
-		let index: Map<string, int> = self.action_index
+		var index: Map<string, int> = self.action_index
 		index.insert(action.id, len(actions) - 1)
 		return len(actions) - 1
 	end
-	pub function update_action(var self: Self, at: int, action: Action) -> void:
-		var actions: Action[] = self.actions
+	pub function update_action(mutable var self: Self, at: int, action: Action) -> void:
+		mutable var actions: Action[] = self.actions
 		actions[at] = action
 		self.actions = actions
 	end
-	pub function update_target(var self: Self, at: int, target: TargetInfo) -> void:
-		var targets: TargetInfo[] = self.targets
+	pub function update_target(mutable var self: Self, at: int, target: TargetInfo) -> void:
+		mutable var targets: TargetInfo[] = self.targets
 		targets[at] = target
 		self.targets = targets
 	end
@@ -367,7 +367,7 @@ class Executor:
 	end
 	pub function compile_argv(self: Self, target: TargetInfo, source: string, object_path: string,
 		depfile: string, includes: string[], defines: string[]) -> string[]:
-		var argv: string[] = [self.cxx_program()]
+		mutable var argv: string[] = [self.cxx_program()]
 		if self.toolchain == "msvc":
 			argv.push("/nologo")
 			argv.push("/std:c++20")
@@ -423,7 +423,7 @@ class Executor:
 		return argv
 	end
 	pub function final_argv(self: Self, target: TargetInfo, artifact: string) -> string[]:
-		var argv: string[] = []
+		mutable var argv: string[] = []
 		if target.kind == "library":
 			if self.toolchain == "msvc":
 				argv.push(self.ar_program())
@@ -498,13 +498,13 @@ class Executor:
 		end
 		return argv
 	end
-	pub function parse_manifest(var self: Self, manifest: string) -> bool:
+	pub function parse_manifest(mutable var self: Self, manifest: string) -> bool:
 		for line: string in manifest.split("\n"):
 			if len(line) == 0:
 				continue
 			end
-			let fields: string[] = split_fields(line)
-			let record: string = fields[0]
+			var fields: string[] = split_fields(line)
+			var record: string = fields[0]
 			if record == "meta":
 				self.root = fields[1]
 				self.out_dir = fields[2]
@@ -521,24 +521,24 @@ class Executor:
 					self.shared_cache = fields[12]
 				end
 			elif record == "target":
-				var target: TargetInfo = empty_target()
+				mutable var target: TargetInfo = empty_target()
 				target.name = fields[1]
 				target.kind = fields[2]
 				target.profile = fields[3]
 				target.entry = fields[4]
-				var targets: TargetInfo[] = self.targets
+				mutable var targets: TargetInfo[] = self.targets
 				targets.push(target)
 				self.targets = targets
-				let index: Map<string, int> = self.target_index
+				var index: Map<string, int> = self.target_index
 				index.insert(target.name, len(targets) - 1)
-				var action: Action = empty_action()
+				mutable var action: Action = empty_action()
 				action.target = target.name
 				if target.kind == "custom":
 					action.id = "custom:" + target.name
 					action.kind = "custom"
 					action.env_mode = "declared"
-					let at: int = self.add_action(action)
-					var stored: TargetInfo = self.targets[len(self.targets) - 1]
+					var at: int = self.add_action(action)
+					mutable var stored: TargetInfo = self.targets[len(self.targets) - 1]
 					stored.final_action = at
 					self.update_target(len(self.targets) - 1, stored)
 				else:
@@ -549,111 +549,111 @@ class Executor:
 						"native", "--generate-only", "--out-dir",
 						join_path(join_path(self.out_dir, "gen"), target.name), "--name", target
 						.name, "--profile", target.profile, "--kind", target.kind]
-					let at: int = self.add_action(action)
-					var stored: TargetInfo = self.targets[len(self.targets) - 1]
+					var at: int = self.add_action(action)
+					mutable var stored: TargetInfo = self.targets[len(self.targets) - 1]
 					stored.codegen_action = at
 					self.update_target(len(self.targets) - 1, stored)
 				end
 			elif record == "custom_output":
-				let target_at: int = self.target_at(fields[1])
+				var target_at: int = self.target_at(fields[1])
 				if target_at < 0:
 					build_host_error("freya build: manifest names unknown target " + fields[1])
 					return false
 				end
-				let action_at: int = self.targets[target_at].final_action
-				var action: Action = self.actions[action_at]
-				var outputs: string[] = action.outputs
+				var action_at: int = self.targets[target_at].final_action
+				mutable var action: Action = self.actions[action_at]
+				mutable var outputs: string[] = action.outputs
 				outputs.push(join_path(self.root, fields[2]))
 				action.outputs = outputs
 				self.update_action(action_at, action)
-				let producers: Map<string, int> = self.custom_outputs
+				var producers: Map<string, int> = self.custom_outputs
 				producers.insert(join_path(self.root, fields[2]), action_at)
 			elif record == "dep":
-				let target_at: int = self.target_at(fields[1])
-				let dep_at: int = self.target_at(fields[2])
+				var target_at: int = self.target_at(fields[1])
+				var dep_at: int = self.target_at(fields[2])
 				if target_at < 0 or dep_at < 0:
 					build_host_error("freya build: manifest dependency names an unknown target")
 					return false
 				end
-				var target: TargetInfo = self.targets[target_at]
-				var deps: string[] = target.deps
+				mutable var target: TargetInfo = self.targets[target_at]
+				mutable var deps: string[] = target.deps
 				deps.push(fields[2])
 				target.deps = deps
 				self.update_target(target_at, target)
 				if target.kind == "custom":
-					var action: Action = self.actions[target.final_action]
-					var names: string[] = action.dep_names
+					mutable var action: Action = self.actions[target.final_action]
+					mutable var names: string[] = action.dep_names
 					names.push(fields[2])
 					action.dep_names = names
 					self.update_action(target.final_action, action)
 				elif self.targets[dep_at].kind == "custom":
-					var action: Action = self.actions[target.codegen_action]
-					var names: string[] = action.dep_names
+					mutable var action: Action = self.actions[target.codegen_action]
+					mutable var names: string[] = action.dep_names
 					names.push(fields[2])
 					action.dep_names = names
 					self.update_action(target.codegen_action, action)
 				end
 			elif record == "input":
-				let target_at: int = self.target_at(fields[1])
-				var action: Action = self.actions[self.targets[target_at].codegen_action]
-				var inputs: string[] = action.inputs
+				var target_at: int = self.target_at(fields[1])
+				mutable var action: Action = self.actions[self.targets[target_at].codegen_action]
+				mutable var inputs: string[] = action.inputs
 				inputs.push(fields[2])
 				action.inputs = inputs
-				let producer: int = self.custom_outputs.get(fields[2]).unwrap_or(-1)
+				var producer: int = self.custom_outputs.get(fields[2]).unwrap_or(-1)
 				if producer >= 0:
-					var names: string[] = action.dep_names
+					mutable var names: string[] = action.dep_names
 					names.push(self.actions[producer].target)
 					action.dep_names = names
 				end
 				self.update_action(self.targets[target_at].codegen_action, action)
 			elif record == "codegen_output":
-				let target_at: int = self.target_at(fields[1])
-				var action: Action = self.actions[self.targets[target_at].codegen_action]
-				var outputs: string[] = action.outputs
+				var target_at: int = self.target_at(fields[1])
+				mutable var action: Action = self.actions[self.targets[target_at].codegen_action]
+				mutable var outputs: string[] = action.outputs
 				outputs.push(join_path(self.out_dir, fields[2]))
 				action.outputs = outputs
 				self.update_action(self.targets[target_at].codegen_action, action)
 			elif record == "custom_argv" or record == "custom_env" or record == "custom_input":
-				let target_at: int = self.target_at(fields[1])
-				var action: Action = self.actions[self.targets[target_at].final_action]
+				var target_at: int = self.target_at(fields[1])
+				mutable var action: Action = self.actions[self.targets[target_at].final_action]
 				if record == "custom_argv":
-					var argv: string[] = action.argv
+					mutable var argv: string[] = action.argv
 					argv.push(fields[2])
 					action.argv = argv
 				elif record == "custom_env":
-					var env: string[] = action.env
+					mutable var env: string[] = action.env
 					env.push(fields[2])
 					action.env = env
 				else:
-					var inputs: string[] = action.inputs
+					mutable var inputs: string[] = action.inputs
 					inputs.push(fields[2])
 					action.inputs = inputs
 				end
 				self.update_action(self.targets[target_at].final_action, action)
 			elif record == "compile":
-				let target_at: int = self.target_at(fields[1])
-				var target: TargetInfo = self.targets[target_at]
-				let source_rel: string = fields[2]
-				let include_count: int = fields[3].parse_int().unwrap_or(0)
-				var includes: string[] = []
+				var target_at: int = self.target_at(fields[1])
+				mutable var target: TargetInfo = self.targets[target_at]
+				var source_rel: string = fields[2]
+				var include_count: int = fields[3].parse_int().unwrap_or(0)
+				mutable var includes: string[] = []
 				for i: int in 0..include_count:
 					includes.push(fields[4 + i])
 				end
-				let define_at: int = 4 + include_count
-				let define_count: int = fields[define_at].parse_int().unwrap_or(0)
-				var defines: string[] = []
+				var define_at: int = 4 + include_count
+				var define_count: int = fields[define_at].parse_int().unwrap_or(0)
+				mutable var defines: string[] = []
 				for i: int in 0..define_count:
 					defines.push(fields[define_at + 1 + i])
 				end
-				let source: string = join_path(self.out_dir, source_rel)
-				let object_name: string = stem_of(source_rel) + "-" +
+				var source: string = join_path(self.out_dir, source_rel)
+				var object_name: string = stem_of(source_rel) + "-" +
 					build_host_hash_text(source_rel)[0..8]
-				let object_ext: string = self.toolchain == "msvc" ? ".obj" : ".o"
-				let object_path: string =
+				var object_ext: string = self.toolchain == "msvc" ? ".obj" : ".o"
+				var object_path: string =
 					join_path(join_path(join_path(self.out_dir, "obj"), target.name), object_name +
 					object_ext)
-				let depfile: string = object_path + ".d"
-				var action: Action = empty_action()
+				var depfile: string = object_path + ".d"
+				mutable var action: Action = empty_action()
 				action.id = "compile:" + target.name + ":" + source_rel
 				action.kind = "compile"
 				action.target = target.name
@@ -666,22 +666,22 @@ class Executor:
 					join_path(dirname_of(source), "freya_program.hpp")]
 				action.outputs = [object_path]
 				if self.toolchain != "msvc":
-					var outputs: string[] = action.outputs
+					mutable var outputs: string[] = action.outputs
 					outputs.push(depfile)
 					action.outputs = outputs
 				end
-				var deps: int[] = action.deps
+				mutable var deps: int[] = action.deps
 				deps.push(target.codegen_action)
 				action.deps = deps
-				let action_at: int = self.add_action(action)
-				var objects: string[] = target.objects
+				var action_at: int = self.add_action(action)
+				mutable var objects: string[] = target.objects
 				objects.push(object_path)
 				target.objects = objects
-				var compile_actions: int[] = target.compile_actions
+				mutable var compile_actions: int[] = target.compile_actions
 				compile_actions.push(action_at)
 				target.compile_actions = compile_actions
 				self.update_target(target_at, target)
-				var entry: string = "{{"
+				mutable var entry: string = "{{"
 				entry += "\"directory\": " + json_string(self.root) + ", "
 				entry += "\"file\": " + json_string(source) + ", "
 				entry += "\"output\": " + json_string(object_path) + ", "
@@ -693,33 +693,33 @@ class Executor:
 					entry += json_string(action.argv[i])
 				end
 				entry += "]}"
-				var entries: string[] = self.compile_entries
+				mutable var entries: string[] = self.compile_entries
 				entries.push(entry)
 				self.compile_entries = entries
 			elif record == "final":
-				let target_at: int = self.target_at(fields[1])
-				var target: TargetInfo = self.targets[target_at]
+				var target_at: int = self.target_at(fields[1])
+				mutable var target: TargetInfo = self.targets[target_at]
 				target.support = fields[2]
-				let link_count: int = fields[3].parse_int().unwrap_or(0)
-				var link_libs: string[] = []
+				var link_count: int = fields[3].parse_int().unwrap_or(0)
+				mutable var link_libs: string[] = []
 				for i: int in 0..link_count:
 					link_libs.push(fields[4 + i])
 				end
 				target.link_libs = link_libs
-				let windows_at: int = 4 + link_count
-				let windows_count: int = fields[windows_at].parse_int().unwrap_or(0)
-				var windows_libs: string[] = []
+				var windows_at: int = 4 + link_count
+				var windows_count: int = fields[windows_at].parse_int().unwrap_or(0)
+				mutable var windows_libs: string[] = []
 				for i: int in 0..windows_count:
 					windows_libs.push(fields[windows_at + 1 + i])
 				end
 				target.windows_libs = windows_libs
-				let artifact: string = self.artifact_path(target)
-				var action: Action = empty_action()
+				var artifact: string = self.artifact_path(target)
+				mutable var action: Action = empty_action()
 				action.id = (target.kind == "library" ? "archive:" : "link:") + target.name
 				action.kind = target.kind == "library" ? "archive" : "link"
 				action.target = target.name
 				action.argv = self.final_argv(target, artifact)
-				var inputs: string[] = target.objects
+				mutable var inputs: string[] = target.objects
 				if target.support != "-":
 					inputs.push(join_path(self.out_dir, target.support))
 				end
@@ -727,7 +727,7 @@ class Executor:
 				action.outputs = [artifact]
 				action.deps = target.compile_actions
 				action.dep_names = target.deps
-				let action_at: int = self.add_action(action)
+				var action_at: int = self.add_action(action)
 				target.final_action = action_at
 				self.update_target(target_at, target)
 			else:
@@ -737,23 +737,23 @@ class Executor:
 		end
 		return self.resolve_dependencies()
 	end
-	pub function resolve_dependencies(var self: Self) -> bool:
+	pub function resolve_dependencies(mutable var self: Self) -> bool:
 		for at: int in 0..len(self.actions):
-			var action: Action = self.actions[at]
-			var deps: int[] = action.deps
+			mutable var action: Action = self.actions[at]
+			mutable var deps: int[] = action.deps
 			for name: string in action.dep_names:
-				let target_at: int = self.target_at(name)
+				var target_at: int = self.target_at(name)
 				if target_at < 0:
 					build_host_error("freya build: action " + action.id +
 						" depends on unknown target " + name)
 					return false
 				end
-				let dep_action: int = self.targets[target_at].final_action
+				var dep_action: int = self.targets[target_at].final_action
 				if dep_action < 0:
 					build_host_error("freya build: target " + name + " has no final action")
 					return false
 				end
-				var seen: bool = false
+				mutable var seen: bool = false
 				for existing: int in deps:
 					if existing == dep_action:
 						seen = true
@@ -765,9 +765,9 @@ class Executor:
 			end
 			if action.kind == "custom":
 				for input: string in action.inputs:
-					let producer: int = self.custom_outputs.get(input).unwrap_or(-1)
+					var producer: int = self.custom_outputs.get(input).unwrap_or(-1)
 					if producer >= 0 and producer != at:
-						var seen: bool = false
+						mutable var seen: bool = false
 						for existing: int in deps:
 							if existing == producer:
 								seen = true
@@ -784,15 +784,15 @@ class Executor:
 		end
 		return self.substitute_custom_argv()
 	end
-	pub function substitute_custom_argv(var self: Self) -> bool:
+	pub function substitute_custom_argv(mutable var self: Self) -> bool:
 		for at: int in 0..len(self.actions):
-			var action: Action = self.actions[at]
+			mutable var action: Action = self.actions[at]
 			if action.kind != "custom":
 				continue
 			end
-			var argv: string[] = []
+			mutable var argv: string[] = []
 			for token: string in action.argv:
-				var replaced: string = token.replace("@root@", self.root)
+				mutable var replaced: string = token.replace("@root@", self.root)
 					.replace("@out@", self.out_dir).replace("@target@", action.target)
 				for i: int in 0..len(action.inputs):
 					replaced = replaced.replace("@input{i}@", action.inputs[i])
@@ -813,9 +813,9 @@ class Executor:
 		end
 		return true
 	end
-	pub function topo_order(var self: Self) -> int[]:
-		var order: int[] = []
-		var marks: int[] = []
+	pub function topo_order(mutable var self: Self) -> int[]:
+		mutable var order: int[] = []
+		mutable var marks: int[] = []
 		for i: int in 0..len(self.actions):
 			marks.push(0)
 		end
@@ -828,9 +828,9 @@ class Executor:
 		end
 		return order
 	end
-	pub function visit_action(var self: Self, at: int, marks: int[], order: int[]) -> bool:
-		var current_marks: int[] = marks
-		var current_order: int[] = order
+	pub function visit_action(mutable var self: Self, at: int, marks: int[], order: int[]) -> bool:
+		mutable var current_marks: int[] = marks
+		mutable var current_order: int[] = order
 		if current_marks[at] == 2:
 			self.last_marks = current_marks
 			self.last_order = current_order
@@ -859,30 +859,30 @@ class Executor:
 	pub function state_path(self: Self) -> string:
 		return join_path(self.out_dir, ".freya-state")
 	end
-	pub function load_state(var self: Self) -> void:
-		let text: string = build_host_read_text(self.state_path())
+	pub function load_state(mutable var self: Self) -> void:
+		var text: string = build_host_read_text(self.state_path())
 		for line: string in text.split("\n"):
 			if len(line) == 0:
 				continue
 			end
-			let fields: string[] = split_fields(line)
+			var fields: string[] = split_fields(line)
 			if len(fields) < 5 or fields[0] != "state":
 				continue
 			end
-			var entry: StateEntry = empty_state()
+			mutable var entry: StateEntry = empty_state()
 			entry.key = fields[2]
-			let dep_count: int = fields[3].parse_int().unwrap_or(0)
-			var dep_inputs: string[] = []
+			var dep_count: int = fields[3].parse_int().unwrap_or(0)
+			mutable var dep_inputs: string[] = []
 			for i: int in 0..dep_count:
 				if 4 + i < len(fields):
 					dep_inputs.push(fields[4 + i])
 				end
 			end
 			entry.dep_inputs = dep_inputs
-			let hash_at: int = 4 + dep_count
+			var hash_at: int = 4 + dep_count
 			if hash_at < len(fields):
-				let hash_count: int = fields[hash_at].parse_int().unwrap_or(0)
-				var hashes: string[] = []
+				var hash_count: int = fields[hash_at].parse_int().unwrap_or(0)
+				mutable var hashes: string[] = []
 				for i: int in 0..hash_count:
 					if hash_at + 1 + i < len(fields):
 						hashes.push(fields[hash_at + 1 + i])
@@ -890,14 +890,14 @@ class Executor:
 				end
 				entry.output_hashes = hashes
 			end
-			let states: Map<string, StateEntry> = self.states
+			var states: Map<string, StateEntry> = self.states
 			states.insert(fields[1], entry)
 		end
 	end
 	pub function save_state(self: Self) -> bool:
-		var text: string = ""
+		mutable var text: string = ""
 		for action: Action in self.actions:
-			let entry: StateEntry = self.states.get(action.id).unwrap_or(empty_state())
+			var entry: StateEntry = self.states.get(action.id).unwrap_or(empty_state())
 			if len(entry.key) == 0:
 				continue
 			end
@@ -915,21 +915,21 @@ class Executor:
 		return build_host_write_text_atomic(self.state_path(), text)
 	end
 	pub function file_hash(self: Self, path: string) -> string:
-		let simulated: string = self.simulated_hashes.get(path).unwrap_or("")
+		var simulated: string = self.simulated_hashes.get(path).unwrap_or("")
 		if len(simulated) > 0:
 			return simulated
 		end
 		return build_host_hash_file(path)
 	end
 	pub function action_key(self: Self, action: Action, extra_inputs: string[]) -> string:
-		var text: string = action.kind + "\n" + action.id + "\n" + action.env_mode + "\n"
+		mutable var text: string = action.kind + "\n" + action.id + "\n" + action.env_mode + "\n"
 		for token: string in action.argv:
 			text += "argv\t" + token + "\n"
 		end
 		for entry: string in action.env:
 			text += "env\t" + entry + "\n"
 		end
-		var inputs: string[] = action.inputs
+		mutable var inputs: string[] = action.inputs
 		for input: string in extra_inputs:
 			inputs = push_unique(inputs, input)
 		end
@@ -943,7 +943,7 @@ class Executor:
 		return build_host_hash_text(text)
 	end
 	pub function output_hashes(self: Self, action: Action) -> string[]:
-		var hashes: string[] = []
+		mutable var hashes: string[] = []
 		for output: string in action.outputs:
 			hashes.push(self.file_hash(output))
 		end
@@ -966,29 +966,29 @@ class Executor:
 		end
 		return join_path(join_path(self.out_dir, ".freya-cache"), key)
 	end
-	pub function try_cache_restore(var self: Self, action: Action, base_key: string,
+	pub function try_cache_restore(mutable var self: Self, action: Action, base_key: string,
 		dry_run: bool) -> bool:
-		let dir: string = self.cache_dir(base_key)
-		let meta: string = build_host_read_text(join_path(dir, "meta"))
+		var dir: string = self.cache_dir(base_key)
+		var meta: string = build_host_read_text(join_path(dir, "meta"))
 		if len(meta) == 0:
 			return false
 		end
-		let fields: string[] = split_fields(meta.split("\n")[0])
+		var fields: string[] = split_fields(meta.split("\n")[0])
 		if len(fields) < 3 or fields[0] != "cache":
 			return false
 		end
-		let dep_count: int = fields[1].parse_int().unwrap_or(-1)
+		var dep_count: int = fields[1].parse_int().unwrap_or(-1)
 		if dep_count < 0:
 			return false
 		end
-		var dep_inputs: string[] = []
-		var at: int = 2
+		mutable var dep_inputs: string[] = []
+		mutable var at: int = 2
 		for i: int in 0..dep_count:
 			if at + 1 >= len(fields):
 				return false
 			end
-			let dep: string = fields[at]
-			let hash: string = fields[at + 1]
+			var dep: string = fields[at]
+			var hash: string = fields[at + 1]
 			if build_host_hash_file(dep) != hash:
 				return false
 			end
@@ -998,21 +998,21 @@ class Executor:
 		if at >= len(fields):
 			return false
 		end
-		let hash_count: int = fields[at].parse_int().unwrap_or(-1)
+		var hash_count: int = fields[at].parse_int().unwrap_or(-1)
 		at += 1
 		if hash_count != len(action.outputs) or at + hash_count > len(fields):
 			return false
 		end
-		var hashes: string[] = []
+		mutable var hashes: string[] = []
 		for i: int in 0..hash_count:
-			let cached: string = join_path(dir, "{i}")
+			var cached: string = join_path(dir, "{i}")
 			if build_host_hash_file(cached) != fields[at + i]:
 				return false
 			end
 			hashes.push(fields[at + i])
 		end
 		if dry_run:
-			let simulated: Map<string, string> = self.simulated_hashes
+			var simulated: Map<string, string> = self.simulated_hashes
 			for i: int in 0..len(action.outputs):
 				simulated.insert(action.outputs[i], hashes[i])
 			end
@@ -1025,17 +1025,17 @@ class Executor:
 				end
 			end
 		end
-		var entry: StateEntry = empty_state()
+		mutable var entry: StateEntry = empty_state()
 		entry.key = self.action_key(action, dep_inputs)
 		entry.dep_inputs = dep_inputs
 		entry.output_hashes = hashes
-		let states: Map<string, StateEntry> = self.states
+		var states: Map<string, StateEntry> = self.states
 		states.insert(action.id, entry)
 		return true
 	end
 	pub function store_cache(self: Self, action: Action, base_key: string, dep_inputs: string[],
 		hashes: string[]) -> void:
-		let dir: string = self.cache_dir(base_key)
+		var dir: string = self.cache_dir(base_key)
 		if not build_host_mkdir(dir):
 			return
 		end
@@ -1044,7 +1044,7 @@ class Executor:
 				return
 			end
 		end
-		var meta: string = "cache\t" + "{len(dep_inputs)}"
+		mutable var meta: string = "cache\t" + "{len(dep_inputs)}"
 		for dep: string in dep_inputs:
 			meta += "\t" + encode_field(dep) + "\t" + build_host_hash_file(dep)
 		end
@@ -1053,19 +1053,19 @@ class Executor:
 			meta += "\t" + hash
 		end
 		meta += "\n"
-		let written: bool = build_host_write_text_atomic(join_path(dir, "meta"), meta)
+		var written: bool = build_host_write_text_atomic(join_path(dir, "meta"), meta)
 		assert(written or not written)
 	end
-	pub function evaluate(var self: Self, at: int) -> string:
-		let action: Action = self.actions[at]
-		let entry: StateEntry = self.states.get(action.id).unwrap_or(empty_state())
+	pub function evaluate(mutable var self: Self, at: int) -> string:
+		var action: Action = self.actions[at]
+		var entry: StateEntry = self.states.get(action.id).unwrap_or(empty_state())
 		if len(entry.key) == 0:
 			if self.try_cache_restore(action, self.action_key(action, []), self.explain):
 				return "restored"
 			end
 			return "run:no recorded state"
 		end
-		let key: string = self.action_key(action, entry.dep_inputs)
+		var key: string = self.action_key(action, entry.dep_inputs)
 		if key != entry.key:
 			return "run:inputs or command changed"
 		end
@@ -1081,17 +1081,17 @@ class Executor:
 		if len(action.depfile) == 0:
 			return []
 		end
-		let text: string = build_host_read_text(action.depfile)
+		var text: string = build_host_read_text(action.depfile)
 		if len(text) == 0:
 			return []
 		end
-		let joined: string = text.replace("\\\r\n", " ").replace("\\\n", " ")
-		var deps: string[] = []
-		var current: string = ""
-		var seen_colon: bool = false
-		var i: int = 0
+		var joined: string = text.replace("\\\r\n", " ").replace("\\\n", " ")
+		mutable var deps: string[] = []
+		mutable var current: string = ""
+		mutable var seen_colon: bool = false
+		mutable var i: int = 0
 		while i < len(joined):
-			let c: string = joined[i..i + 1]
+			var c: string = joined[i..i + 1]
 			if c == "\\" and i + 1 < len(joined):
 				current += joined[i + 1..i + 2]
 				i += 2
@@ -1105,7 +1105,7 @@ class Executor:
 			end
 			if c == " " or c == "\t" or c == "\n" or c == "\r":
 				if seen_colon and len(current) > 0:
-					let dep: string = current.starts_with("/") or current.starts_with("\\") or
+					var dep: string = current.starts_with("/") or current.starts_with("\\") or
 						(len(current) >= 3 and current[1..2] ==
 						":") ? current : join_path(self.root, current)
 					deps = push_unique(deps, dep)
@@ -1118,15 +1118,15 @@ class Executor:
 			i += 1
 		end
 		if seen_colon and len(current) > 0:
-			let dep: string = current.starts_with("/") or current.starts_with("\\") or
+			var dep: string = current.starts_with("/") or current.starts_with("\\") or
 				(len(current) >= 3 and current[1..2] == ":") ? current : join_path(self.root,
 				current)
 			deps = push_unique(deps, dep)
 		end
 		return deps
 	end
-	pub function record_success(var self: Self, at: int) -> bool:
-		let action: Action = self.actions[at]
+	pub function record_success(mutable var self: Self, at: int) -> bool:
+		var action: Action = self.actions[at]
 		for output: string in action.outputs:
 			if not build_host_exists(output):
 				build_host_error("freya build: action " + action.id +
@@ -1134,25 +1134,25 @@ class Executor:
 				return false
 			end
 		end
-		let dep_inputs: string[] = self.parse_depfile(action)
-		let hashes: string[] = self.output_hashes(action)
-		var entry: StateEntry = empty_state()
+		var dep_inputs: string[] = self.parse_depfile(action)
+		var hashes: string[] = self.output_hashes(action)
+		mutable var entry: StateEntry = empty_state()
 		entry.key = self.action_key(action, dep_inputs)
 		entry.dep_inputs = dep_inputs
 		entry.output_hashes = hashes
-		let states: Map<string, StateEntry> = self.states
+		var states: Map<string, StateEntry> = self.states
 		states.insert(action.id, entry)
 		self.store_cache(action, self.action_key(action, []), dep_inputs, hashes)
 		return true
 	end
 	pub function cleanup_outputs(self: Self, action: Action) -> void:
 		for output: string in action.outputs:
-			let removed: bool = build_host_remove(output)
+			var removed: bool = build_host_remove(output)
 			assert(removed or not removed)
 		end
 	end
 	pub function write_compile_commands(self: Self) -> bool:
-		var text: string = "[\n"
+		mutable var text: string = "[\n"
 		for i: int in 0..len(self.compile_entries):
 			if i > 0:
 				text += ",\n"
@@ -1162,20 +1162,20 @@ class Executor:
 		text += "\n]\n"
 		return build_host_write_text_atomic(join_path(self.out_dir, "compile_commands.json"), text)
 	end
-	pub function explain_graph(var self: Self, order: int[]) -> int:
-		var would_run: int = 0
-		var may_run: int = 0
-		var restored: int = 0
-		var fresh: int = 0
+	pub function explain_graph(mutable var self: Self, order: int[]) -> int:
+		mutable var would_run: int = 0
+		mutable var may_run: int = 0
+		mutable var restored: int = 0
+		mutable var fresh: int = 0
 		for at: int in order:
-			var action: Action = self.actions[at]
-			var upstream: bool = false
+			mutable var action: Action = self.actions[at]
+			mutable var upstream: bool = false
 			for dep: int in action.deps:
 				if self.actions[dep].will_run or self.actions[dep].may_run:
 					upstream = true
 				end
 			end
-			let verdict: string = self.evaluate(at)
+			var verdict: string = self.evaluate(at)
 			if verdict == "fresh":
 				if upstream:
 					action.may_run = true
@@ -1200,18 +1200,18 @@ class Executor:
 		print("explain: {would_run} to run, {may_run} may run, {restored} to restore, {fresh} fresh")
 		return 0
 	end
-	pub function run_batch(var self: Self, batch: int[]) -> bool:
-		var spec: string = ""
+	pub function run_batch(mutable var self: Self, batch: int[]) -> bool:
+		mutable var spec: string = ""
 		for at: int in batch:
-			let action: Action = self.actions[at]
+			var action: Action = self.actions[at]
 			for output: string in action.outputs:
-				let made: bool = build_host_mkdir(dirname_of(output))
+				var made: bool = build_host_mkdir(dirname_of(output))
 				if not made:
 					build_host_error("freya build: cannot create output directory for " + output)
 					return false
 				end
 			end
-			let log_path: string =
+			var log_path: string =
 				join_path(join_path(self.out_dir, "logs"), sanitize(action.id) + ".log")
 			spec += encode_field(action.id) + "\t" + encode_field(self.root) + "\t" +
 				encode_field(log_path) + "\t" + action.env_mode + "\t" + "{len(action.env)}"
@@ -1225,20 +1225,20 @@ class Executor:
 			print("[{self.executed + 1}] {action.id}")
 			self.executed += 1
 		end
-		let results: string = build_host_run_batch(spec)
-		var statuses: Map<string, int> = Map<string, int> {}
+		var results: string = build_host_run_batch(spec)
+		mutable var statuses: Map<string, int> = Map<string, int> {}
 		for line: string in results.split("\n"):
 			if len(line) == 0:
 				continue
 			end
-			let fields: string[] = split_fields(line)
+			var fields: string[] = split_fields(line)
 			statuses.insert(fields[0], fields[1].parse_int().unwrap_or(125))
 		end
-		var failed_at: int = -1
-		var failed_status: int = 0
+		mutable var failed_at: int = -1
+		mutable var failed_status: int = 0
 		for at: int in batch:
-			let action: Action = self.actions[at]
-			let status: int = statuses.get(action.id).unwrap_or(125)
+			var action: Action = self.actions[at]
+			var status: int = statuses.get(action.id).unwrap_or(125)
 			if status != 0 and status != 125 and failed_at < 0:
 				failed_at = at
 				failed_status = status
@@ -1246,8 +1246,8 @@ class Executor:
 		end
 		if failed_at < 0:
 			for at: int in batch:
-				let action: Action = self.actions[at]
-				let status: int = statuses.get(action.id).unwrap_or(125)
+				var action: Action = self.actions[at]
+				var status: int = statuses.get(action.id).unwrap_or(125)
 				if status != 0:
 					failed_at = at
 					failed_status = status
@@ -1255,14 +1255,14 @@ class Executor:
 			end
 		end
 		for at: int in batch:
-			let action: Action = self.actions[at]
-			let status: int = statuses.get(action.id).unwrap_or(125)
+			var action: Action = self.actions[at]
+			var status: int = statuses.get(action.id).unwrap_or(125)
 			if status == 0:
 				if not self.record_success(at):
 					self.cleanup_outputs(action)
 					return false
 				end
-				var done_action: Action = self.actions[at]
+				mutable var done_action: Action = self.actions[at]
 				done_action.done = true
 				self.update_action(at, done_action)
 			else:
@@ -1270,12 +1270,12 @@ class Executor:
 			end
 		end
 		if failed_at >= 0:
-			let action: Action = self.actions[failed_at]
-			let log_path: string =
+			var action: Action = self.actions[failed_at]
+			var log_path: string =
 				join_path(join_path(self.out_dir, "logs"), sanitize(action.id) + ".log")
 			build_host_error("freya build: action " + action.id +
 				" failed with status {failed_status}")
-			let log: string = build_host_read_text(log_path)
+			var log: string = build_host_read_text(log_path)
 			if len(log) > 0:
 				build_host_error(log.trim())
 			end
@@ -1284,11 +1284,11 @@ class Executor:
 		end
 		return self.save_state()
 	end
-	pub function run(var self: Self) -> int:
+	pub function run(mutable var self: Self) -> int:
 		if self.jobs < 1:
 			self.jobs = 1
 		end
-		let order: int[] = self.topo_order()
+		var order: int[] = self.topo_order()
 		if len(order) != len(self.actions):
 			return 1
 		end
@@ -1304,16 +1304,16 @@ class Executor:
 			build_host_error("freya build: cannot write compile_commands.json in " + self.out_dir)
 			return 2
 		end
-		var remaining: int = len(self.actions)
+		mutable var remaining: int = len(self.actions)
 		while remaining > 0:
-			var batch: int[] = []
-			var progressed: bool = false
+			mutable var batch: int[] = []
+			mutable var progressed: bool = false
 			for at: int in order:
-				var action: Action = self.actions[at]
+				mutable var action: Action = self.actions[at]
 				if action.done:
 					continue
 				end
-				var ready: bool = true
+				mutable var ready: bool = true
 				for dep: int in action.deps:
 					if not self.actions[dep].done:
 						ready = false
@@ -1322,7 +1322,7 @@ class Executor:
 				if not ready:
 					continue
 				end
-				let verdict: string = self.evaluate(at)
+				var verdict: string = self.evaluate(at)
 				if verdict == "fresh":
 					action.done = true
 					self.update_action(at, action)
@@ -1342,7 +1342,7 @@ class Executor:
 			end
 			if len(batch) > 0:
 				if not self.run_batch(batch):
-					let saved: bool = self.save_state()
+					var saved: bool = self.save_state()
 					assert(saved or not saved)
 					return 1
 				end
@@ -1370,7 +1370,7 @@ end
 
 // Executes one manifest. Returns a process status.
 pub function execute(manifest: string) -> int:
-	var executor: Executor = Executor::new()
+	mutable var executor: Executor = new Executor()
 	if not executor.parse_manifest(manifest):
 		return 1
 	end

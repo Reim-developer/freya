@@ -29,7 +29,7 @@ diagnostic at its opening span. There is no `#` comment.
 function main() -> void:
     // A line comment runs to the end of the line.
     /* A block comment /* nests */ like this. */
-    let total: int = 1 +
+    var total: int = 1 +
         2
     print(total)
 end
@@ -43,7 +43,7 @@ An identifier is a name for a variable, parameter, field, function,
 type, or module alias. The words `test`, `setup`, `teardown`, and
 `skip` are recognized only in test-block position and remain
 ordinary identifiers elsewhere, so `function test(n: int) -> int:`
-and `let skip: int = 1` keep working. The words `generator` and
+and `var skip: int = 1` keep working. The words `generator` and
 `yield` are reserved, as are `async`, `await`, `extern`, and
 `unsafe`. `macro_rules` is contextual: it introduces a macro
 declaration only in declaration position before `!`, and remains
@@ -60,6 +60,12 @@ declaration position before `function`, and remains an ordinary
 identifier elsewhere, so a variable or field named `host` keeps
 working.
 
+`new` and `mutable` are reserved keywords: `new` introduces a
+constructor expression (`new Point(10, 20)`) and `mutable` only
+appears in `mutable var`. `let` is reserved only so the removed
+spelling can be diagnosed with a migration suggestion; it does
+not declare a binding.
+
 `use` is a reserved keyword: it introduces a use binding or a
 re-export (see [Modules](modules.md)) and cannot name a variable,
 parameter, field, function, or type. The words `class`, `static`,
@@ -75,7 +81,7 @@ so existing identifiers with those names keep working. See
 Integer literals are decimal. A sized literal carries an adjacent
 suffix: `42i32`, `42u32`, `42u64`, `1.5f32`, `2f32`. A plain literal
 is always `int` or `float`, even where a sized type is annotated,
-so `let x: i32 = 1` is a type error and `let x: i32 = 1i32` is
+so `var x: i32 = 1` is a type error and `var x: i32 = 1i32` is
 required. Any other adjacent suffix is a diagnostic. A suffixed
 literal outside its type range is a diagnostic, except the signed
 minima written with a leading `-`: `-2147483648i32` and
@@ -83,8 +89,8 @@ minima written with a leading `-`: `-2147483648i32` and
 
 ```freya run
 function main() -> void:
-    let answer: i32 = 40i32 + 2i32
-    let biggest: u64 = 18446744073709551615u64
+    var answer: i32 = 40i32 + 2i32
+    var biggest: u64 = 18446744073709551615u64
     print(answer)
     print(biggest)
     print(biggest.wrapping_add(1u64))
@@ -122,8 +128,8 @@ Width and precision are at most 1000.
 
 ```freya run
 function main() -> void:
-    let name: string = "freya"
-    let n: int = 42
+    var name: string = "freya"
+    var n: int = 42
     print("hello, {name}! n={n + 1}")
     print("{{literal} brace")
     print("{42:5}|{3.14159:.2}")

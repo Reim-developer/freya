@@ -49,7 +49,7 @@ typedef struct {
     int no_application; /* equation parameter list: juxtaposition
                            is pattern application, not a call */
     int no_pipe; /* comprehension element: | separates, not or */
-    int no_in; /* let initializer: in separates, not membership */
+    int no_in; /* var initializer: in separates, not membership */
 } Parser;
 
 static inline const FreyaToken *peek(const Parser *parser) {
@@ -95,6 +95,15 @@ static inline void skip_newlines(Parser *parser) {
    (parser_node.c, shared with concise mode). */
 void freya_parser_error_at(Parser *parser, FreyaSpan span,
                            const char *message);
+/* freya_parser_error_at with a caret label and help line. */
+void freya_parser_error_ex(Parser *parser, FreyaSpan span,
+                           const char *label, const char *help,
+                           const char *message);
+/* Removed-syntax diagnostics with migration help: 'let' bindings
+   and bare 'var' parameters. Parsing continues with the new
+   meaning so one error does not cascade. */
+void freya_parser_error_let(Parser *parser, FreyaSpan span);
+int freya_parser_parse_mutable_param(Parser *parser);
 /* The removed alias.name module access: a caret diagnostic
    naming the alias::name form. Parsing continues with the
    qualified node so one error does not cascade. */
@@ -275,7 +284,7 @@ FreyaExpr *freya_parser_concise_apply(Parser *parser,
 FreyaExpr *freya_parser_concise_compose(Parser *parser,
                                        FreyaExpr *left,
                                        FreyaExpr *right);
-FreyaExpr *freya_parser_concise_let(Parser *parser,
+FreyaExpr *freya_parser_concise_var(Parser *parser, int is_mutable,
                                    FreyaSpan span);
 FreyaExpr *freya_parser_concise_do(Parser *parser,
                                    FreyaSpan span);

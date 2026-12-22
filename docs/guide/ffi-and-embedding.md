@@ -61,7 +61,7 @@ end
 unsafe extern function c_div(numer: i32, denom: i32) -> DivResult from "c" symbol "div"
 
 function main() -> void:
-    let d: DivResult = unsafe c_div(i32(17), i32(5))
+    var d: DivResult = unsafe c_div(i32(17), i32(5))
     print(d.quot)
     print(d.rem)
 end
@@ -83,8 +83,8 @@ import "std/ffi" as ffi
 unsafe extern function sprintf(buf: ptr, fmt: string, ...) -> i32 from "c" symbol "sprintf"
 
 function main() -> void:
-    let buf: ptr = unsafe ffi::alloc(128)
-    let written: i32 = unsafe sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
+    var buf: ptr = unsafe ffi::alloc(128)
+    var written: i32 = unsafe sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
     print(written)
     unsafe ffi::free(buf)
 end
@@ -117,14 +117,14 @@ import "std/ffi" as ffi
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function main() -> void:
-    let p: ptr = unsafe ffi::alloc(40)
-    var values: int[] = [5, 2, 9, 1, 7]
+    var p: ptr = unsafe ffi::alloc(40)
+    mutable var values: int[] = [5, 2, 9, 1, 7]
     for i: int in 0..5:
         unsafe ffi::write_int(unsafe ffi::ptr_add(p, i * 8), values[i])
     end
     unsafe c_qsort(p, u64(5), u64(8), fn(a: ptr, b: ptr) -> int:
-        let x: int = unsafe ffi::read_int(a)
-        let y: int = unsafe ffi::read_int(b)
+        var x: int = unsafe ffi::read_int(a)
+        var y: int = unsafe ffi::read_int(b)
         if x < y:
             return -1
         end
@@ -163,9 +163,9 @@ import "std/ffi" as ffi
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function main() -> void:
-    let cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:
-        let x: int = unsafe ffi::read_int(a)
-        let y: int = unsafe ffi::read_int(b)
+    var cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:
+        var x: int = unsafe ffi::read_int(a)
+        var y: int = unsafe ffi::read_int(b)
         if x < y:
             return -1
         end
@@ -174,8 +174,8 @@ function main() -> void:
         end
         return 0
     end)
-    let p: ptr = unsafe ffi::alloc(24)
-    var values: int[] = [3, 1, 2]
+    var p: ptr = unsafe ffi::alloc(24)
+    mutable var values: int[] = [3, 1, 2]
     for i: int in 0..3:
         unsafe ffi::write_int(unsafe ffi::ptr_add(p, i * 8), values[i])
     end
@@ -240,7 +240,7 @@ end
 ```
 
 The declaration type-checks like any function, including as
-a value: `let add: fn(int, int) -> int = host_add` binds the
+a value: `var add: fn(int, int) -> int = host_add` binds the
 host function itself. It may be `pub` and imported like any
 other declaration, so a module declares its host boundary
 once and importers call it as `lib::host_add(...)`. The
@@ -249,7 +249,7 @@ modules: declaring the same host name in two modules is an
 error, because both would compete for one host callback.
 Declare it in one module and import it. A host function
 cannot be generic and its parameters cannot be variadic,
-defaulted, or `var`, because the host callback receives
+defaulted, or `mutable var`, because the host callback receives
 exactly the declared parameters; `main` cannot be a host
 function.
 

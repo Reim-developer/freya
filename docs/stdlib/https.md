@@ -174,10 +174,10 @@ the full `HttpResponse` and update the session cookie jar
 from every response, so a login flow is:
 
 ```text
-var session: https::Session = https::session()
-let login: https::HttpResponse =
+mutable var session: https::Session = https::session()
+var login: https::HttpResponse =
     session.post_json(url, credentials).unwrap()
-let page: https::HttpResponse =
+var page: https::HttpResponse =
     session.get(account_url).unwrap()
 ```
 
@@ -339,7 +339,7 @@ and the environment is not consulted.
 import "std/https" as https
 
 async function fetch(url: string) -> Future<string>:
-    let result: Result<string, string> =
+    var result: Result<string, string> =
         await https::get_follow_async(url)
     return result.unwrap_or("fetch failed")
 end

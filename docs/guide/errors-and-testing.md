@@ -8,12 +8,12 @@ failure is `Result<T, E>`, and both are handled explicitly with
 
 ```freya run
 function main() -> void:
-    let parsed: Result<int, string> = "42".parse_int()
+    var parsed: Result<int, string> = "42".parse_int()
     print(parsed.map(fn(n: int) -> int => n + 1).unwrap_or(0))
     print("nope".parse_int().is_err())
-    let maybe: Option<int> = Some(41)
+    var maybe: Option<int> = Some(41)
     print(maybe.map(fn(n: int) -> int => n + 1).unwrap_or(0))
-    let missing: Option<int> = None
+    var missing: Option<int> = None
     print(missing.is_none())
 end
 // output:
@@ -41,7 +41,7 @@ or `Result` type.
 
 ```freya run
 function parse_positive(text: string) -> Result<int, string>:
-    let value: int = text.parse_int()?
+    var value: int = text.parse_int()?
     if value <= 0:
         return Err("not positive")
     end
@@ -137,7 +137,7 @@ runtime errors explicit and located instead of crashes:
 
 ```freya runtime-error
 function main() -> void:
-    let values: int[] = [1, 2, 3]
+    var values: int[] = [1, 2, 3]
     print(values[10])
 end
 // error: out of bounds

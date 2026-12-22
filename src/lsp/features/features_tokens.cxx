@@ -368,6 +368,77 @@ JsonBuilder::Value Features::codeActions(
             diagnostic.range.offset > end) {
             continue;
         }
+        /* Removed-syntax and mutability quickfixes. */
+        if (diagnostic.message.find("'let' keyword was removed") !=
+            std::string::npos) {
+            addAction("Change 'let' to 'var'", "quickfix",
+                      diagnostic.range, "var");
+            continue;
+        }
+        if (diagnostic.message.find(
+                "constructor spelling was removed") !=
+            std::string::npos) {
+            /* Point::new(args) -> new Point(args): replace the
+               Type::new span the diagnostic points at. */
+            std::string text = snapshot->text().substr(
+                diagnostic.range.offset, diagnostic.range.length);
+            std::size_t colon = text.rfind("::new");
+            if (colon != std::string::npos) {
+                addAction("Change to 'new " + text.substr(0, colon) +
+                              "(...)'",
+                          "quickfix", diagnostic.range,
+                          "new " + text.substr(0, colon));
+            }
+            continue;
+        }
+        if (diagnostic.message.find("because it is immutable") !=
+                std::string::npos ||
+            diagnostic.message.find("but it is immutable") !=
+                std::string::npos) {
+            /* Insert 'mutable ' before the declaration when the
+               binding declaration is in this file. */
+            ByteRange word;
+            std::string name = wordAt(
+                snapshot->text(), diagnostic.range.offset, word);
+            if (!name.empty()) {
+                std::string needle = "var " + name;
+                std::size_t at = snapshot->text().find(needle);
+                if (at != std::string::npos &&
+                    (at == 0 ||
+                     snapshot->text().compare(
+                         at >= 8 ? at - 8 : 0, 8, "mutable ") != 0)) {
+                    addAction("Declare '" + name +
+                                  "' as 'mutable var'",
+                              "quickfix", {at, 0}, "mutable ");
+                }
+            }
+            continue;
+        }
+        if (diagnostic.message.find("missing type annotation") !=
+                std::string::npos &&
+            diagnostic.help.find("write '") != std::string::npos) {
+            std::size_t colon = diagnostic.help.find(": ");
+            std::size_t quote = diagnostic.help.find('\'', colon);
+            if (colon != std::string::npos &&
+                quote != std::string::npos) {
+                std::string type = diagnostic.help.substr(
+                    colon + 2, quote - colon - 2);
+                /* Strip any example suffix after the type. */
+                std::size_t space = type.find(' ');
+                if (space != std::string::npos) {
+                    type = type.substr(0, space);
+                }
+                if (!type.empty() && type != "type") {
+                    addAction("Add type annotation ': " + type + "'",
+                              "quickfix",
+                              {diagnostic.range.offset +
+                                   diagnostic.range.length,
+                               0},
+                              ": " + type);
+                }
+            }
+            continue;
+        }
         /* did-you-mean quickfix from the checker's help. */
         const std::string marker = "did you mean '";
         std::size_t at = diagnostic.help.find(marker);

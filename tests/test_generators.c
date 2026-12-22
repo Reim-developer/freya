@@ -32,7 +32,7 @@ static void expect_no_leak(const char *source, const char *expected) {
 
 static const char *COUNT_UP =
     "generator function count_up(limit: int) -> Iterator<int>:\n"
-    "\tvar i: int = 0\n"
+    "\tmutable var i: int = 0\n"
     "\twhile i < limit:\n"
     "\t\tyield i\n"
     "\t\ti += 1\n"
@@ -47,7 +47,7 @@ static void test_basic_and_exhaustion(void) {
              "\tfor x: int in count_up(3):\n"
              "\t\tprint(x)\n"
              "\tend\n"
-             "\tlet g: Iterator<int> = count_up(2)\n"
+             "\tvar g: Iterator<int> = count_up(2)\n"
              "\tprint(g.sum())\n"
              /* Use after exhaustion stays exhausted. */
              "\tprint(g.count())\n"
@@ -67,7 +67,7 @@ static void test_body_is_lazy(void) {
         "\tyield 2\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet g: Iterator<int> = traced()\n"
+        "\tvar g: Iterator<int> = traced()\n"
         "\tprint(\"created\")\n"
         "\tprint(g.take(1).sum())\n"
         "\tprint(g.sum())\n"
@@ -78,7 +78,7 @@ static void test_body_is_lazy(void) {
 static void test_infinite_take_and_alias(void) {
     expect_no_leak(
         "generator function naturals() -> Iterator<int>:\n"
-        "\tvar i: int = 0\n"
+        "\tmutable var i: int = 0\n"
         "\twhile true:\n"
         "\t\tyield i\n"
         "\t\ti += 1\n"
@@ -86,8 +86,8 @@ static void test_infinite_take_and_alias(void) {
         "end\n"
         "function main() -> void:\n"
         "\tprint(naturals().take(4).sum())\n"
-        "\tlet g: Iterator<int> = naturals()\n"
-        "\tlet h: Iterator<int> = g\n"
+        "\tvar g: Iterator<int> = naturals()\n"
+        "\tvar h: Iterator<int> = g\n"
         "\tfor x: int in g:\n"
         "\t\tif x >= 2:\n"
         "\t\t\tbreak\n"
@@ -110,7 +110,7 @@ static void test_nested_calls_closures_adapters(void) {
         "\treturn x * 2\n"
         "end\n"
         "generator function outer() -> Iterator<int>:\n"
-        "\tlet add: fn(int) -> int = fn(x: int) -> int => x + 1\n"
+        "\tvar add: fn(int) -> int = fn(x: int) -> int => x + 1\n"
         "\tfor v: int in inner(3).map(add):\n"
         "\t\tyield double(v)\n"
         "\tend\n"
@@ -129,7 +129,7 @@ static void test_generic_defaults_variadic_value(void) {
     expect_no_leak(
         "generator function repeat<T>(value: T, n: int) "
         "-> Iterator<T>:\n"
-        "\tvar i: int = 0\n"
+        "\tmutable var i: int = 0\n"
         "\twhile i < n:\n"
         "\t\tyield value\n"
         "\t\ti += 1\n"
@@ -147,7 +147,7 @@ static void test_generic_defaults_variadic_value(void) {
         "\tprint(seeded().sum())\n"
         "\tprint(seeded(1, 2, 3).sum())\n"
         "\tprint(seeded(start: 10).sum())\n"
-        "\tlet f: fn(int, int[]) -> Iterator<int> = seeded\n"
+        "\tvar f: fn(int, int[]) -> Iterator<int> = seeded\n"
         "\tprint(f(7, [8]).sum())\n"
         "end\n",
         "ab-ab-ab\n5\n6\n10\n15\n");
@@ -156,8 +156,8 @@ static void test_generic_defaults_variadic_value(void) {
 static void test_generator_lambda_captures(void) {
     expect_no_leak(
         "function main() -> void:\n"
-        "\tvar base: int = 100\n"
-        "\tlet g: fn(int) -> Iterator<int> = generator fn(n: int) "
+        "\tmutable var base: int = 100\n"
+        "\tvar g: fn(int) -> Iterator<int> = generator fn(n: int) "
         "-> Iterator<int>:\n"
         "\t\tfor i: int in 0..n:\n"
         "\t\t\tbase += 1\n"
@@ -175,8 +175,8 @@ static void test_drop_releases_suspended_locals(void) {
        locals are released deterministically, not leaked. */
     expect_no_leak(
         "generator function words() -> Iterator<string>:\n"
-        "\tlet held: string[] = [\"a\" + \"b\", \"c\" + \"d\"]\n"
-        "\tvar i: int = 0\n"
+        "\tvar held: string[] = [\"a\" + \"b\", \"c\" + \"d\"]\n"
+        "\tmutable var i: int = 0\n"
         "\twhile true:\n"
         "\t\tyield held[0] + held[1]\n"
         "\t\ti += 1\n"
@@ -197,20 +197,20 @@ static void test_cycle_through_generator_locals(void) {
        the last external reference drops, the cycle is collected. */
     expect_no_leak(
         "function main() -> void:\n"
-        "\tvar holder: Iterator<int> = "
+        "\tmutable var holder: Iterator<int> = "
         "[0].map(fn(x: int) -> int => x)\n"
-        "\tlet make: fn() -> Iterator<int> = generator fn() "
+        "\tvar make: fn() -> Iterator<int> = generator fn() "
         "-> Iterator<int>:\n"
-        "\t\tlet cycle: Iterator<int>[] = [holder]\n"
+        "\t\tvar cycle: Iterator<int>[] = [holder]\n"
         "\t\tyield len(cycle)\n"
         "\t\tyield 99\n"
         "\tend\n"
         "\tholder = make()\n"
         "\tprint(holder.take(1).sum())\n"
         "\tholder = [0].map(fn(x: int) -> int => x)\n"
-        "\tvar i: int = 0\n"
+        "\tmutable var i: int = 0\n"
         "\twhile i < 20000:\n"
-        "\t\tlet s: string = \"churn\" + \"x\"\n"
+        "\t\tvar s: string = \"churn\" + \"x\"\n"
         "\t\ti += len(s)\n"
         "\tend\n"
         "\tprint(i)\n"
@@ -222,7 +222,7 @@ static void test_error_inside_propagates(void) {
     RunResult result = run_source(
         "generator function bad() -> Iterator<int>:\n"
         "\tyield 1\n"
-        "\tlet xs: int[] = [1]\n"
+        "\tvar xs: int[] = [1]\n"
         "\tprint(xs[5])\n"
         "\tyield 2\n"
         "end\n"
@@ -244,9 +244,9 @@ static void test_error_inside_propagates(void) {
 static void test_reentrant_pull_is_error(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tvar holder: Iterator<int> = "
+        "\tmutable var holder: Iterator<int> = "
         "[0].map(fn(x: int) -> int => x)\n"
-        "\tlet selfish: fn() -> Iterator<int> = generator fn() "
+        "\tvar selfish: fn() -> Iterator<int> = generator fn() "
         "-> Iterator<int>:\n"
         "\t\tyield 1\n"
         "\t\tprint(holder.sum())\n"
@@ -267,7 +267,7 @@ static void test_reentrant_pull_is_error(void) {
 static void test_exit_inside_generator(void) {
     RunResult result = run_source(
         "generator function g() -> Iterator<int>:\n"
-        "\tlet held: string = \"held\" + \"!\"\n"
+        "\tvar held: string = \"held\" + \"!\"\n"
         "\tyield len(held)\n"
         "\texit(3)\n"
         "\tyield 2\n"
@@ -285,7 +285,7 @@ static void test_hostile_declarations(void) {
                  "end\n",
                  "yield outside a generator");
     expect_error("generator function g() -> Iterator<int>:\n"
-                 "\tlet f: fn() -> int = fn() -> int:\n"
+                 "\tvar f: fn() -> int = fn() -> int:\n"
                  "\t\tyield 1\n"
                  "\t\treturn 2\n"
                  "\tend\n"
@@ -321,14 +321,14 @@ static void test_hostile_declarations(void) {
                  "end\n",
                  "main cannot be a generator");
     expect_error("function main() -> void:\n"
-                 "\tlet g: fn() -> Iterator<int> = generator fn() "
+                 "\tvar g: fn() -> Iterator<int> = generator fn() "
                  "-> Iterator<int> => [1].map(fn(x: int) -> int => x)\n"
                  "\tprint(g().sum())\n"
                  "end\n",
                  "generator lambda must use a block body");
     /* ? has no Option/Result return to propagate through. */
     expect_error("generator function g() -> Iterator<int>:\n"
-                 "\tlet maybe: Option<int> = Some(1)\n"
+                 "\tvar maybe: Option<int> = Some(1)\n"
                  "\tyield maybe?\n"
                  "end\n"
                  "function main() -> void:\n"
@@ -337,7 +337,7 @@ static void test_hostile_declarations(void) {
                  "requires the enclosing function to return");
     /* Yield is a statement, not an expression. */
     expect_error("generator function g() -> Iterator<int>:\n"
-                 "\tlet x: int = yield 1\n"
+                 "\tvar x: int = yield 1\n"
                  "\tyield x\n"
                  "end\n"
                  "function main() -> void:\n"
@@ -389,8 +389,8 @@ static void test_jit_generator_state_machine(void) {
        all resumed natively after every yield. */
     expect_jit_differential(
         "generator function inner(n: int) -> Iterator<string>:\n"
-        "\tlet held: string[] = [\"a\" + \"b\", \"c\"]\n"
-        "\tvar i: int = 0\n"
+        "\tvar held: string[] = [\"a\" + \"b\", \"c\"]\n"
+        "\tmutable var i: int = 0\n"
         "\twhile true:\n"
         "\t\tyield held[0] + \"{i}\"\n"
         "\t\ti += 1\n"
@@ -400,7 +400,7 @@ static void test_jit_generator_state_machine(void) {
         "\tend\n"
         "end\n"
         "generator function outer() -> Iterator<int>:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor s: string in inner(100):\n"
         "\t\ttotal += len(s)\n"
         "\t\tyield total\n"
@@ -412,8 +412,8 @@ static void test_jit_generator_state_machine(void) {
         "end\n");
     expect_jit_differential(
         "function main() -> void:\n"
-        "\tvar base: int = 10\n"
-        "\tlet g: fn(int) -> Iterator<int> = generator fn(n: int) "
+        "\tmutable var base: int = 10\n"
+        "\tvar g: fn(int) -> Iterator<int> = generator fn(n: int) "
         "-> Iterator<int>:\n"
         "\t\tfor i: int in 0..n:\n"
         "\t\t\tbase += 1\n"
@@ -432,7 +432,7 @@ static void test_jit_generator_errors_and_reentrancy(void) {
     expect_jit_differential(
         "generator function bad() -> Iterator<int>:\n"
         "\tyield 1\n"
-        "\tvar big: int = 9223372036854775807\n"
+        "\tmutable var big: int = 9223372036854775807\n"
         "\tyield big + 1\n"
         "end\n"
         "function main() -> void:\n"
@@ -443,7 +443,7 @@ static void test_jit_generator_errors_and_reentrancy(void) {
     expect_jit_differential(
         "generator function bad() -> Iterator<int>:\n"
         "\tyield 1\n"
-        "\tlet xs: int[] = [1]\n"
+        "\tvar xs: int[] = [1]\n"
         "\tyield xs[9]\n"
         "end\n"
         "function main() -> void:\n"
@@ -451,9 +451,9 @@ static void test_jit_generator_errors_and_reentrancy(void) {
         "end\n");
     expect_jit_differential(
         "function main() -> void:\n"
-        "\tvar holder: Iterator<int> = "
+        "\tmutable var holder: Iterator<int> = "
         "[0].map(fn(x: int) -> int => x)\n"
-        "\tlet selfish: fn() -> Iterator<int> = generator fn() "
+        "\tvar selfish: fn() -> Iterator<int> = generator fn() "
         "-> Iterator<int>:\n"
         "\t\tyield 1\n"
         "\t\tprint(holder.sum())\n"
@@ -472,16 +472,16 @@ static void test_jit_generator_gc_drop_and_cycle(void) {
        it after take() releases them deterministically. */
     const char *words =
         "generator function words() -> Iterator<string>:\n"
-        "\tlet held: string[] = [\"x\" + \"y\"]\n"
+        "\tvar held: string[] = [\"x\" + \"y\"]\n"
         "\twhile true:\n"
         "\t\tyield held[0]\n"
         "\tend\n"
         "end\n"
         "function main() -> void:\n"
         "\tprint(words().take(3).collect().join(\",\"))\n"
-        "\tvar i: int = 0\n"
+        "\tmutable var i: int = 0\n"
         "\twhile i < 5000:\n"
-        "\t\tlet s: string = \"churn\" + \"x\"\n"
+        "\t\tvar s: string = \"churn\" + \"x\"\n"
         "\t\ti += len(s)\n"
         "\tend\n"
         "\tprint(i)\n"
@@ -490,20 +490,20 @@ static void test_jit_generator_gc_drop_and_cycle(void) {
        collected after the last external reference drops. */
     const char *cycle =
         "function main() -> void:\n"
-        "\tvar holder: Iterator<int> = "
+        "\tmutable var holder: Iterator<int> = "
         "[0].map(fn(x: int) -> int => x)\n"
-        "\tlet make: fn() -> Iterator<int> = generator fn() "
+        "\tvar make: fn() -> Iterator<int> = generator fn() "
         "-> Iterator<int>:\n"
-        "\t\tlet cycle: Iterator<int>[] = [holder]\n"
+        "\t\tvar cycle: Iterator<int>[] = [holder]\n"
         "\t\tyield len(cycle)\n"
         "\t\tyield 99\n"
         "\tend\n"
         "\tholder = make()\n"
         "\tprint(holder.take(1).sum())\n"
         "\tholder = [0].map(fn(x: int) -> int => x)\n"
-        "\tvar i: int = 0\n"
+        "\tmutable var i: int = 0\n"
         "\twhile i < 20000:\n"
-        "\t\tlet s: string = \"churn\" + \"x\"\n"
+        "\t\tvar s: string = \"churn\" + \"x\"\n"
         "\t\ti += len(s)\n"
         "\tend\n"
         "\tprint(i)\n"
@@ -541,7 +541,7 @@ static void test_jit_generator_compiles_mid_life(void) {
     const char *source =
         "generator function count_up(limit: int) "
         "-> Iterator<int>:\n"
-        "\tvar i: int = 0\n"
+        "\tmutable var i: int = 0\n"
         "\twhile i < limit:\n"
         "\t\tyield i * i\n"
         "\t\ti += 1\n"
@@ -564,7 +564,7 @@ static void test_jit_differential(void) {
        natively, with identical observable behavior. */
     const char *source =
         "function hot(n: int) -> int:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..n:\n"
         "\t\ttotal += i\n"
         "\tend\n"
@@ -575,7 +575,7 @@ static void test_jit_differential(void) {
         "\tyield hot(100)\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar i: int = 0\n"
+        "\tmutable var i: int = 0\n"
         "\twhile i < 300:\n"
         "\t\thot(10)\n"
         "\t\ti += 1\n"

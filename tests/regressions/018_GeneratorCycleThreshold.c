@@ -17,7 +17,7 @@ void test_regression_018_generator_cycle_threshold(void) {
         "\tvalue: int\n"
         "end\n"
         "generator function live_cycle() -> Iterator<int>:\n"
-        "\tvar nodes: Node[] = [Node { items: [], value: 7 }]\n"
+        "\tmutable var nodes: Node[] = [Node { items: [], value: 7 }]\n"
         "\tnodes[0].items = nodes\n"
         "\tyield nodes[0].items[0].value\n"
         "\tnodes[0].items = []\n"

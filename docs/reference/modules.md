@@ -27,7 +27,7 @@ Then `main.frey`, in the same directory:
 import "containers" as containers
 
 function main() -> void:
-    let boxed: containers::Box<containers::Box<int>> =
+    var boxed: containers::Box<containers::Box<int>> =
         containers::wrap<containers::Box<int>>(
             containers::Box<int> { value: 42 })
     print(containers::identity<int>(boxed.value.value))
@@ -70,8 +70,8 @@ end
   `pub struct` iterator can be used by importing modules.
 - Imported declarations are reached through the module alias:
   `math::add(1, 2)`, `math::Box<int>`, `math::Box<int> { value: 1 }`,
-  `math::Counter::new("main")`, `math::LIMIT`,
-  `let f: math::IntFn = math::double`. Unqualified
+  `new math::Counter("main")`, `math::LIMIT`,
+  `var f: math::IntFn = math::double`. Unqualified
   imported names do not leak into the importing module on their own.
   Functions, constants, and type aliases cross modules the same way.
 - An import alias must not collide with a declaration in the

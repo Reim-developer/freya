@@ -203,7 +203,7 @@ static void test_diamond_imports_share_one_module(void) {
                "import \"sub/left.frey\" as left\n"
                "import \"sub/right.frey\" as right\n"
                "function main() -> void:\n"
-               "\tlet b: math::Box<int> = math::Box<int> { value: "
+               "\tvar b: math::Box<int> = math::Box<int> { value: "
                "left::left() + right::right() }\n"
                "\tprint(math::identity<int>(b.value))\n"
                "end\n");
@@ -238,7 +238,7 @@ static void test_private_declarations_are_hidden(void) {
     write_file("main.frey",
                "import \"math.frey\" as math\n"
                "function main() -> void:\n"
-               "\tlet h: math::Hidden = math::Hidden { value: 1 }\n"
+               "\tvar h: math::Hidden = math::Hidden { value: 1 }\n"
                "\tprint(h.value)\n"
                "end\n");
     result = run_entry("main.frey");
@@ -308,7 +308,7 @@ static void test_type_error_in_imported_module_blocks_execution(void) {
     begin_case();
     write_file("bad.frey",
                "pub function f() -> int:\n"
-               "\tlet x: int = \"nope\"\n"
+               "\tvar x: int = \"nope\"\n"
                "\treturn x\n"
                "end\n");
     write_file("main.frey",
@@ -421,9 +421,9 @@ static void test_use_and_pub_use_chain(void) {
                "\tprint(mid::add(1, 2))\n"
                "\tprint(sum(3, 4))\n"
                "\tprint(mid::ANSWER)\n"
-               "\tlet p: Point = Point { x: 1, y: 2 }\n"
+               "\tvar p: Point = Point { x: 1, y: 2 }\n"
                "\tprint(p.x + p.y)\n"
-               "\tlet s: mid::Shape = mid::Shape::Circle(2.0)\n"
+               "\tvar s: mid::Shape = mid::Shape::Circle(2.0)\n"
                "\tmatch s:\n"
                "\t\tCircle(r):\n"
                "\t\t\tprint(r)\n"
@@ -432,7 +432,7 @@ static void test_use_and_pub_use_chain(void) {
                "\t\t\tprint(0.0)\n"
                "\t\tend\n"
                "\tend\n"
-               "\tlet d: mid::Meters = 1.5\n"
+               "\tvar d: mid::Meters = 1.5\n"
                "\tprint(d)\n"
                "\tprint(mid::via_plus(5, 6))\n"
                "end\n");
@@ -653,7 +653,7 @@ static void write_crate_project(void) {
                "\"lib/core/net/http.frey\")\n"
                "\tb.module(\"core::helper\", file: "
                "\"lib/core/helper.frey\")\n"
-               "\tlet app: build::Target = b.freya_binary("
+               "\tvar app: build::Target = b.freya_binary("
                "\"app\", entry: \"src/deep/main.frey\")\n"
                "\treturn b.graph([app])\n"
                "end\n");
@@ -844,7 +844,7 @@ static void write_build_tree(const char *declarations) {
              "pub function targets(b: build::Builder) -> "
              "build::Graph:\n"
              "%s"
-             "\tlet app: build::Target = b.freya_binary("
+             "\tvar app: build::Target = b.freya_binary("
              "\"app\", entry: \"src/deep/main.frey\")\n"
              "\treturn b.graph([app])\n"
              "end\n",
@@ -903,7 +903,7 @@ static void test_build_tree_validation(void) {
     /* Declarations are literals: the loader reads the tree
        without executing the build file. */
     write_build_tree(
-        "\tlet root: string = \"lib/core.frey\"\n"
+        "\tvar root: string = \"lib/core.frey\"\n"
         "\tb.crate(\"core\", root: root)\n");
     result = run_entry("src/deep/main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -941,7 +941,7 @@ static void test_nested_build_tree_and_crate_cycle(void) {
                "\tb.crate(\"greeter\", root: \"src/greeter.frey\")\n"
                "\tb.module(\"greeter::helper\", file: "
                "\"src/helper.frey\")\n"
-               "\tlet lib: build::Target = b.freya_library("
+               "\tvar lib: build::Target = b.freya_library("
                "\"greeter\", entry: \"src/greeter.frey\")\n"
                "\treturn b.graph([lib])\n"
                "end\n");

@@ -45,10 +45,10 @@ static FreyaType *check_target(FreyaChecker *checker, FreyaExpr *target) {
     if (root->kind == FREYA_EXPR_NAME) {
         symbol = freya_checker_lookup_symbol(checker, root->text);
         if (symbol != NULL && !symbol->mutable) {
-            freya_checker_diag(checker, target->span,
-                 "cannot assign to '%s' because it is immutable; "
-                 "declare it with var to allow assignment",
-                 root->text);
+            freya_checker_diag_immutable(
+                checker, target->span, root->text,
+                "cannot assign to '%s' because it is immutable",
+                root->text);
         }
     }
     {
@@ -62,7 +62,6 @@ static FreyaType *check_target(FreyaChecker *checker, FreyaExpr *target) {
 static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
     size_t i;
     switch (stmt->kind) {
-    case FREYA_STMT_LET:
     case FREYA_STMT_VAR: {
         FreyaType *actual;
         if (stmt->bindings.count > 0) {
@@ -130,14 +129,26 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     binding->type = freya_checker_error_type(
                         checker, binding->span);
                 }
+                if (binding->annotation_missing) {
+                    char what[192];
+                    char prefix[192];
+                    snprintf(what, sizeof what,
+                             "destructured binding '%s'",
+                             binding->name);
+                    snprintf(prefix, sizeof prefix, "%s",
+                             binding->name);
+                    freya_checker_diag_missing_annotation(
+                        checker, binding->span, what, binding->type,
+                        prefix, "");
+                }
                 freya_checker_declare_symbol_flag(
                     checker, binding->name, binding->type,
-                    stmt->kind == FREYA_STMT_VAR, binding->span,
+                    stmt->is_mutable, binding->span,
                     &binding->is_captured);
             }
             return 0;
         }
-        int recursive = stmt->kind == FREYA_STMT_VAR &&
+        int recursive = stmt->is_mutable &&
                         stmt->expr->kind == FREYA_EXPR_LAMBDA &&
                         stmt->declared != NULL;
         if (stmt->declared != NULL) {
@@ -151,6 +162,18 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         actual = freya_checker_check_expr(checker, stmt->expr, stmt->declared);
         if (stmt->declared == NULL) {
             stmt->declared = actual;
+            if (stmt->annotation_missing) {
+                char what[192];
+                char prefix[224];
+                snprintf(what, sizeof what, "variable '%s'",
+                         stmt->name);
+                snprintf(prefix, sizeof prefix, "%svar %s",
+                         stmt->is_mutable ? "mutable " : "",
+                         stmt->name);
+                freya_checker_diag_missing_annotation(
+                    checker, stmt->name_span, what, actual, prefix,
+                    " = value");
+            }
         } else {
             freya_checker_expect_type(checker, stmt->expr->span, stmt->declared, actual,
                         "initializer type mismatch");
@@ -158,7 +181,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         if (!recursive) {
             freya_checker_declare_symbol_flag(
                 checker, stmt->name, stmt->declared,
-                stmt->kind == FREYA_STMT_VAR, stmt->span, &stmt->is_captured);
+                stmt->is_mutable, stmt->span, &stmt->is_captured);
         }
         return 0;
     }
@@ -215,11 +238,11 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                             freya_checker_lookup_symbol(checker,
                                                         root->text);
                         if (symbol != NULL && !symbol->mutable) {
-                            freya_checker_diag(
+                            freya_checker_diag_immutable(
                                 checker, stmt->target->span,
+                                root->text,
                                 "cannot assign to '%s' because it "
-                                "is immutable; declare it with var "
-                                "to allow assignment",
+                                "is immutable",
                                 root->text);
                         }
                     }
@@ -426,15 +449,32 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         FreyaType *actual;
         size_t mark;
         int body_returns;
-        freya_checker_validate_type(checker, stmt->declared, 0,
-                                    "a resource");
+        if (stmt->declared != NULL) {
+            freya_checker_validate_type(checker, stmt->declared, 0,
+                                        "a resource");
+        }
         actual = freya_checker_check_expr(checker, stmt->expr,
                                           stmt->declared);
-        freya_checker_expect_type(checker, stmt->expr->span,
-                                  stmt->declared, actual,
-                                  "resource type mismatch");
+        if (stmt->declared == NULL) {
+            stmt->declared = actual;
+            if (stmt->annotation_missing) {
+                char what[192];
+                char prefix[224];
+                snprintf(what, sizeof what, "resource '%s'",
+                         stmt->name);
+                snprintf(prefix, sizeof prefix, "using %s",
+                         stmt->name);
+                freya_checker_diag_missing_annotation(
+                    checker, stmt->name_span, what, actual, prefix,
+                    " = value:");
+            }
+        } else {
+            freya_checker_expect_type(checker, stmt->expr->span,
+                                      stmt->declared, actual,
+                                      "resource type mismatch");
+        }
         mark = freya_checker_scope_enter(checker);
-        /* Mutable so close may take var self. */
+        /* Mutable so close may take mutable var self. */
         freya_checker_declare_symbol_flag(
             checker, stmt->name, stmt->declared, 1, stmt->span,
             &stmt->is_captured);
@@ -542,10 +582,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     freya_checker_lookup_symbol(checker,
                                                 stmt->expr->text);
                 if (symbol != NULL && !symbol->mutable) {
-                    freya_checker_diag(
-                        checker, stmt->expr->span,
+                    freya_checker_diag_immutable(
+                        checker, stmt->expr->span, stmt->expr->text,
                         "iterator '%s' is immutable but its next "
-                        "method takes var self; declare it with var",
+                        "method takes mutable var self",
                         stmt->expr->text);
                 }
             }
@@ -598,7 +638,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                             receiver_name);
                     }
                 }
-                /* next takes var self: a named iterator must be
+                /* next takes mutable var self: a named iterator must be
                    mutable so it advances in place; a temporary is
                    owned by the loop. */
                 if (stmt->expr->kind == FREYA_EXPR_NAME) {
@@ -606,10 +646,11 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         freya_checker_lookup_symbol(checker,
                                                     stmt->expr->text);
                     if (symbol != NULL && !symbol->mutable) {
-                        freya_checker_diag(
+                        freya_checker_diag_immutable(
                             checker, stmt->expr->span,
+                            stmt->expr->text,
                             "iterator '%s' is immutable but its next "
-                            "method takes var self; declare it with var",
+                            "method takes mutable var self",
                             stmt->expr->text);
                     }
                 }
@@ -627,12 +668,26 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                                  ? elem
                                  : freya_checker_error_type(
                                        checker, stmt->span);
+            if (stmt->annotation_missing) {
+                char what[192];
+                char prefix[224];
+                snprintf(what, sizeof what, "loop variable '%s'",
+                         stmt->name);
+                snprintf(prefix, sizeof prefix, "for %s%s",
+                         stmt->is_mutable ? "mutable var " : "",
+                         stmt->name);
+                freya_checker_diag_missing_annotation(
+                    checker, stmt->name_span, what, elem, prefix,
+                    " in iterable:");
+            }
         } else if (elem != NULL) {
             freya_checker_expect_type(checker, stmt->declared->span, elem,
                         stmt->declared, "loop variable type mismatch");
         }
         mark = freya_checker_scope_enter(checker);
-        freya_checker_declare_symbol(checker, stmt->name, stmt->declared, 0, stmt->span);
+        freya_checker_declare_symbol(checker, stmt->name,
+                                     stmt->declared,
+                                     stmt->is_mutable, stmt->span);
         checker->loop_depth++;
         freya_checker_check_block(checker, &stmt->body);
         checker->loop_depth--;

@@ -77,7 +77,7 @@ as a file error, and the remaining files still run.
 
 `test`, `setup`, `teardown`, and `skip` are recognized only in
 these positions; they remain ordinary identifiers everywhere else,
-so `function test(n: int) -> int:` and `let skip: int = 1` keep
+so `function test(n: int) -> int:` and `var skip: int = 1` keep
 working.
 
 A test body is a void block: bare `return` ends the test early,

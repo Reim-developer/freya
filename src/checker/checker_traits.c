@@ -1132,7 +1132,7 @@ FreyaType *freya_checker_substitute_trait_type(
 }
 
 /* Checks a trait method call: arguments against the substituted
-   trait signature, var self against the receiver variable, and
+   trait signature, mutable var self against the receiver variable, and
    dispatch annotation. */
 FreyaType *freya_checker_check_trait_method_call(
     FreyaChecker *checker, FreyaExpr *expr, FreyaType *receiver,
@@ -1157,11 +1157,11 @@ FreyaType *freya_checker_check_trait_method_call(
     if (match->method->params.count > 0) {
         const FreyaParam *self_param = (const FreyaParam *)freya_vec_get(
             &match->method->params, 0);
-        if (self_param->is_var) {
+        if (self_param->is_mutable) {
             if (expr->left->kind != FREYA_EXPR_NAME) {
                 freya_checker_diag(
                     checker, expr->span,
-                    "method '%s' takes var self and must be called "
+                    "method '%s' takes mutable var self and must be called "
                     "on a mutable variable",
                     expr->text);
             } else {
@@ -1169,10 +1169,10 @@ FreyaType *freya_checker_check_trait_method_call(
                     freya_checker_lookup_symbol(checker,
                                                 expr->left->text);
                 if (symbol != NULL && !symbol->mutable) {
-                    freya_checker_diag(
-                        checker, expr->span,
-                        "method '%s' takes var self but '%s' is "
-                        "immutable; declare it with var",
+                    freya_checker_diag_immutable(
+                        checker, expr->span, expr->left->text,
+                        "method '%s' takes mutable var self but '%s' "
+                        "is immutable",
                         expr->text, expr->left->text);
                 }
             }

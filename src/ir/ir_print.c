@@ -18,7 +18,7 @@ static const char *const EXPR_KIND_NAMES[] = {
 };
 
 static const char *const STMT_KIND_NAMES[] = {
-    "let", "var", "assign", "expr", "if", "while", "for",
+    "var", "assign", "expr", "if", "while", "for",
     "break", "continue", "return", "match", "yield", "defer",
     "using", "macro_call",
 };
@@ -104,6 +104,9 @@ static void print_stmt(FILE *out, const FreyaIrStmt *stmt, int depth) {
     }
     print_indent(out, depth);
     fprintf(out, "%s", STMT_KIND_NAMES[stmt->kind]);
+    if (stmt->kind == FREYA_STMT_VAR && stmt->is_mutable) {
+        fputs(" mutable", out);
+    }
     if (stmt->name != NULL) {
         fprintf(out, " %s", stmt->name);
     }

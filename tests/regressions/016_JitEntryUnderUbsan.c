@@ -24,7 +24,7 @@ void test_regression_016_jit_entry_under_ubsan(void) {
         1, 1);
     RunResult general = run_source_options(
         "function shout(words: string[]) -> string:\n"
-        "\tvar joined: string = \"\"\n"
+        "\tmutable var joined: string = \"\"\n"
         "\tfor word: string in words:\n"
         "\t\tjoined = joined + word + \"!\"\n"
         "\tend\n"

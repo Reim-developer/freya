@@ -11,7 +11,7 @@ import "std/env" as env
 import "std/time" as time
 
 function main() -> void:
-	var heap: collections::Heap<int> = collections::heap_new<int>()
+	mutable var heap: collections::Heap<int> = collections::heap_new<int>()
 	for n: int in [5, 1, 9, 3]:
 		heap.push<int>(n)
 	end

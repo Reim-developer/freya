@@ -203,7 +203,7 @@ pub function request_full(method: string, url: string, headers: string[], body: 
 		read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem,
 		client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth):
 		Ok(parts):
-			let (status: int, response_headers: string[], response_body: string,
+			var (status: int, response_headers: string[], response_body: string,
 				response_cookies: string[], response_version: string) = parts
 			return Ok(HttpResponse { status: status, headers: response_headers, body: response_body,
 				cookies: response_cookies, version: response_version })
@@ -228,7 +228,7 @@ pub async function request_full_async(method: string, url: string, headers: stri
 		connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding,
 		client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth):
 		Ok(parts):
-			let (status: int, response_headers: string[], response_body: string,
+			var (status: int, response_headers: string[], response_body: string,
 				response_cookies: string[], response_version: string) = parts
 			return Ok(HttpResponse { status: status, headers: response_headers, body: response_body,
 				cookies: response_cookies, version: response_version })
@@ -242,12 +242,12 @@ end
 // Every value of the named response header, in wire order.
 // The name matches case-insensitively; values are trimmed.
 pub function headers_all(response: HttpResponse, name: string) -> string[]:
-	var values: string[] = []
+	mutable var values: string[] = []
 	for line: string in response.headers:
-		let parts: string[] = line.split(":")
+		var parts: string[] = line.split(":")
 		if len(parts) > 1 and parts[0].lower() == name.lower():
-			var value: string = parts[1]
-			var at: int = 2
+			mutable var value: string = parts[1]
+			mutable var at: int = 2
 			while at < len(parts):
 				value = value + ":" + parts[at]
 				at = at + 1
@@ -262,7 +262,7 @@ end
 // the response does not carry it. Use headers_all when
 // duplicates matter.
 pub function header(response: HttpResponse, name: string) -> Option<string>:
-	let values: string[] = headers_all(response, name)
+	var values: string[] = headers_all(response, name)
 	if len(values) == 0:
 		return None
 	end
@@ -322,13 +322,13 @@ impl Session:
 	// One request through the session policy. The cookie
 	// jar is always opted in for a session, and the
 	// updated jar replaces session.cookies on success.
-	function request(var self: Session, method: string, url: string, headers: string[] = [],
+	function request(mutable var self: Session, method: string, url: string, headers: string[] = [],
 		body: string = "") -> Result<HttpResponse, string>:
-		var sent: string[] = self.headers
+		mutable var sent: string[] = self.headers
 		for line: string in headers:
 			sent.push(line)
 		end
-		let result: Result<HttpResponse, string> =
+		var result: Result<HttpResponse, string> =
 			request_full(method, url, sent, body: body, max_redirects: self.max_redirects,
 			allow_https_downgrade: self.allow_https_downgrade, ca_pem: self.ca_pem,
 			proxy_url: self.proxy_url, proxy_username: self.proxy_username,
@@ -347,39 +347,39 @@ impl Session:
 		end
 		return result
 	end
-	function get(var self: Session, url: string, headers: string[] =
+	function get(mutable var self: Session, url: string, headers: string[] =
 		[]) -> Result<HttpResponse, string>:
 		return self.request("GET", url, headers: headers)
 	end
-	function head(var self: Session, url: string, headers: string[] =
+	function head(mutable var self: Session, url: string, headers: string[] =
 		[]) -> Result<HttpResponse, string>:
 		return self.request("HEAD", url, headers: headers)
 	end
-	function delete(var self: Session, url: string, headers: string[] =
+	function delete(mutable var self: Session, url: string, headers: string[] =
 		[]) -> Result<HttpResponse, string>:
 		return self.request("DELETE", url, headers: headers)
 	end
-	function post(var self: Session, url: string, headers: string[] = [], body: string =
+	function post(mutable var self: Session, url: string, headers: string[] = [], body: string =
 		"") -> Result<HttpResponse, string>:
 		return self.request("POST", url, headers: headers, body: body)
 	end
-	function put(var self: Session, url: string, headers: string[] = [], body: string =
+	function put(mutable var self: Session, url: string, headers: string[] = [], body: string =
 		"") -> Result<HttpResponse, string>:
 		return self.request("PUT", url, headers: headers, body: body)
 	end
-	function patch(var self: Session, url: string, headers: string[] = [], body: string =
+	function patch(mutable var self: Session, url: string, headers: string[] = [], body: string =
 		"") -> Result<HttpResponse, string>:
 		return self.request("PATCH", url, headers: headers, body: body)
 	end
 	// POST a JSON body: the value is stringified and
 	// Content-Type: application/json is sent unless the
 	// caller already named a content type.
-	function post_json(var self: Session, url: string, value: JsonValue, headers: string[] =
+	function post_json(mutable var self: Session, url: string, value: JsonValue, headers: string[] =
 		[]) -> Result<HttpResponse, string>:
 		return self.request("POST", url, headers: with_json_content_type(headers),
 			body: builtin::json_stringify(value))
 	end
-	function put_json(var self: Session, url: string, value: JsonValue, headers: string[] =
+	function put_json(mutable var self: Session, url: string, value: JsonValue, headers: string[] =
 		[]) -> Result<HttpResponse, string>:
 		return self.request("PUT", url, headers: with_json_content_type(headers),
 			body: builtin::json_stringify(value))
@@ -388,12 +388,12 @@ end
 
 function with_json_content_type(headers: string[]) -> string[]:
 	for line: string in headers:
-		let parts: string[] = line.split(":")
+		var parts: string[] = line.split(":")
 		if len(parts) > 1 and parts[0].lower() == "content-type":
 			return headers
 		end
 	end
-	var sent: string[] = headers
+	mutable var sent: string[] = headers
 	sent.push("Content-Type: application/json")
 	return sent
 end
@@ -421,7 +421,7 @@ pub function post(url: string, headers: string[] = [], body: string = "", max_re
 	connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0,
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "", allow_ntlm_proxy_auth: bool = false) -> Result<HttpResponse, string>:
-	var fresh: Session =
+	mutable var fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,
@@ -438,7 +438,7 @@ pub function put(url: string, headers: string[] = [], body: string = "", max_red
 	connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0,
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "", allow_ntlm_proxy_auth: bool = false) -> Result<HttpResponse, string>:
-	var fresh: Session =
+	mutable var fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,
@@ -455,7 +455,7 @@ pub function patch(url: string, headers: string[] = [], body: string = "", max_r
 	connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0,
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "", allow_ntlm_proxy_auth: bool = false) -> Result<HttpResponse, string>:
-	var fresh: Session =
+	mutable var fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,
@@ -472,7 +472,7 @@ pub function delete(url: string, headers: string[] = [], max_redirects: int = 10
 	connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0,
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "", allow_ntlm_proxy_auth: bool = false) -> Result<HttpResponse, string>:
-	var fresh: Session =
+	mutable var fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,
@@ -489,7 +489,7 @@ pub function head(url: string, headers: string[] = [], max_redirects: int = 10,
 	connect_timeout_ms: int = 30000, read_timeout_ms: int = 30000, total_timeout_ms: int = 0,
 	http_version: string = "auto", accept_encoding: string = "gzip, deflate, br",
 	client_cert_pem: string = "", client_key_pem: string = "", allow_ntlm_proxy_auth: bool = false) -> Result<HttpResponse, string>:
-	var fresh: Session =
+	mutable var fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,

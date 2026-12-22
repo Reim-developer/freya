@@ -358,8 +358,8 @@ int freya_macro_expand_template(Expand *expand,
     {
         const FreyaToken *body = (const FreyaToken *)decl->body;
         for (i = 0; i + 1 < decl->body_count; i++) {
-            if ((body[i].kind == FREYA_TOK_LET ||
-                 body[i].kind == FREYA_TOK_VAR ||
+            if ((body[i].kind == FREYA_TOK_VAR ||
+                 body[i].kind == FREYA_TOK_MUTABLE ||
                  body[i].kind == FREYA_TOK_FOR) &&
                 body[i + 1].kind == FREYA_TOK_IDENT) {
                 size_t p;
@@ -471,7 +471,7 @@ int freya_macro_expand_template(Expand *expand,
     }
     if (context == MACRO_CTX_STMT && has_typed) {
         /* Statement template with typed parameters: bind each
-           once with a hygienic let, then splice the body so
+           once with a hygienic var, then splice the body so
            return, break, and continue keep caller meaning. */
         for (i = 0; i < decl->params.count; i++) {
             const FreyaMacroParam *param =
@@ -482,7 +482,7 @@ int freya_macro_expand_template(Expand *expand,
             if (param->fragment_kind != NULL) {
                 continue;
             }
-            emit_punct(emit, FREYA_TOK_LET, span, origin);
+            emit_punct(emit, FREYA_TOK_VAR, span, origin);
             emit_ident(emit, param->name, span, origin);
             emit_punct(emit, FREYA_TOK_COLON, span, origin);
             emit_type_tokens(emit, param->type, span, origin);

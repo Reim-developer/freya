@@ -694,7 +694,7 @@ static void dyn_flatten_trait(Codegen *gen, DynFlatten *flat,
         if (method->params.count > 0) {
             FreyaIrParam *self =
                 (FreyaIrParam *)freya_vec_get(&method->params, 0);
-            entry.var_self = self->is_var;
+            entry.mutable_self = self->is_mutable;
             entry.param_count = method->params.count - 1;
             entry.param_types = (FreyaIrType **)freya_arena_alloc(
                 gen->arena,

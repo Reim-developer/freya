@@ -794,7 +794,7 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
     for (i = 0; i < stmt->type_args.count; i++) {
         freya_loader_rewrite_type(rewrite, *(FreyaType **)freya_vec_get(&stmt->type_args, i));
     }
-    if (stmt->kind == FREYA_STMT_LET || stmt->kind == FREYA_STMT_VAR) {
+    if (stmt->kind == FREYA_STMT_VAR) {
         if (stmt->bindings.count > 0) {
             freya_loader_rewrite_expr(rewrite, stmt->expr);
             for (i = 0; i < stmt->bindings.count; i++) {
@@ -803,7 +803,7 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
                 freya_loader_rewrite_type(rewrite, binding->type);
                 rewrite_push_local(rewrite, binding->name);
             }
-        } else if (stmt->kind == FREYA_STMT_VAR && stmt->expr != NULL &&
+        } else if (stmt->is_mutable && stmt->expr != NULL &&
             stmt->expr->kind == FREYA_EXPR_LAMBDA) {
             rewrite_push_local(rewrite, stmt->name);
             freya_loader_rewrite_expr(rewrite, stmt->expr);

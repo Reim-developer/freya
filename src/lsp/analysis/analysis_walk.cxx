@@ -465,7 +465,7 @@ void addLocal(Builder &builder, const std::string &name,
     symbol.container = container;
     symbol.scopeOffset = scope;
     symbol.visibleFrom = visibleFrom;
-    symbol.detail = std::string(isMutable ? "var " : "let ") + name +
+    symbol.detail = std::string(isMutable ? "mutable var " : "var ") + name +
                     (typeName.empty() ? "" : ": " + typeName);
     builder.out.file_.symbols.push_back(std::move(symbol));
 }
@@ -581,7 +581,6 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
         return;
     }
     switch (stmt->kind) {
-    case FREYA_STMT_LET:
     case FREYA_STMT_VAR: {
         walkExpr(builder, stmt->expr, scope);
         walkType(builder, stmt->declared, scope);
@@ -595,7 +594,7 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
             addLocal(builder, stmt->name,
                      builder.findName(stmt->span.offset, stmt->name),
                      typeName, inferred,
-                     stmt->kind == FREYA_STMT_VAR, scope, container,
+                     stmt->is_mutable, scope, container,
                      builder.statementEnd(stmt->span.offset));
         }
         for (std::size_t i = 0; i < stmt->bindings.count; i++) {
@@ -606,7 +605,7 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
                          rangeOf(binding->span,
                                  std::strlen(binding->name)),
                          renderType(binding->type), false,
-                         stmt->kind == FREYA_STMT_VAR, scope,
+                         stmt->is_mutable, scope,
                          container);
             }
         }

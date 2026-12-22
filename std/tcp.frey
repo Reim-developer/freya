@@ -15,7 +15,7 @@ pub class TcpStream:
 	pub static function connect(host: string, port: int) -> Result<TcpStream, string>:
 		match builtin::tcp_connect(host, port):
 			Ok(handle):
-				return Ok(TcpStream::new(handle))
+				return Ok(new TcpStream(handle))
 			end
 			Err(message):
 				return Err(message)
@@ -45,7 +45,7 @@ pub class TcpListener:
 	pub static function bind(port: int) -> Result<TcpListener, string>:
 		match builtin::tcp_listen(port):
 			Ok(handle):
-				return Ok(TcpListener::new(handle))
+				return Ok(new TcpListener(handle))
 			end
 			Err(message):
 				return Err(message)
@@ -56,7 +56,7 @@ pub class TcpListener:
 	pub function accept(self: Self) -> Result<TcpStream, string>:
 		match builtin::tcp_accept(self.handle):
 			Ok(handle):
-				return Ok(TcpStream::new(handle))
+				return Ok(new TcpStream(handle))
 			end
 			Err(message):
 				return Err(message)

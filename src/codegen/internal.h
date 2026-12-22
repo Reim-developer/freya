@@ -227,7 +227,7 @@ typedef struct {
     FreyaIrType **param_types;
     size_t param_count;
     FreyaIrType *return_type;
-    int var_self;
+    int mutable_self;
 } CppDynMethod;
 
 size_t cpp_dyn_methods(Codegen *gen, FreyaIrType *dyn_type,

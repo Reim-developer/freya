@@ -28,7 +28,7 @@ function main() -> void:
     print(option::flatten<int>(Some(Some(7))).unwrap_or(0))
     print(option::filter<int>(Some(4), fn(n: int) -> bool => n % 2 == 0)
         .unwrap_or(-1))
-    let missing: Option<int> = None
+    var missing: Option<int> = None
     print(option::or_else<int>(missing, fn() -> Option<int> => Some(9))
         .unwrap_or(0))
     print(option::map_or<int, string>(Some(1), "none",

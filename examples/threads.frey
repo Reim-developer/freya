@@ -2,9 +2,9 @@
 // Run with: freya run examples/threads.frey
 
 function main() -> void:
-	let ch: Channel<int> = channel<int>(0)
-	let handle: JoinHandle<int> = thread_spawn(fn() -> int:
-		var total: int = 0
+	var ch: Channel<int> = channel<int>(0)
+	var handle: JoinHandle<int> = thread_spawn(fn() -> int:
+		mutable var total: int = 0
 		for i: int in 0..5:
 			match ch.recv():
 				Some(v):

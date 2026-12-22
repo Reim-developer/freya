@@ -16,7 +16,7 @@ static void test_initializer_mismatch_blocks_execution(void) {
     expect_type_error(
         "function main() -> void:\n"
         "\tprint(\"before\")\n"
-        "\tlet x: int = \"nope\"\n"
+        "\tvar x: int = \"nope\"\n"
         "\tprint(x)\n"
         "end\n",
         "expected int, found string");
@@ -33,7 +33,7 @@ static void test_no_implicit_numeric_conversion(void) {
 static void test_immutable_assignment(void) {
     expect_type_error(
         "function main() -> void:\n"
-        "\tlet x: int = 1\n"
+        "\tvar x: int = 1\n"
         "\tx = 2\n"
         "end\n",
         "immutable");
@@ -127,7 +127,7 @@ static void test_struct_literal_fields(void) {
         "\ty: int\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet p: Point = Point { x: 1 }\n"
+        "\tvar p: Point = Point { x: 1 }\n"
         "\tprint(p.x)\n"
         "end\n",
         "missing field 'y'");
@@ -136,7 +136,7 @@ static void test_struct_literal_fields(void) {
         "\tx: int\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet p: Point = Point { x: 1, z: 2 }\n"
+        "\tvar p: Point = Point { x: 1, z: 2 }\n"
         "\tprint(p.x)\n"
         "end\n",
         "has no field 'z'");
@@ -165,7 +165,7 @@ static void test_void_variable(void) {
         "function f() -> void:\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet x: void = f()\n"
+        "\tvar x: void = f()\n"
         "end\n",
         "void is not a valid type");
 }
@@ -173,8 +173,8 @@ static void test_void_variable(void) {
 static void test_duplicate_declaration(void) {
     expect_type_error(
         "function main() -> void:\n"
-        "\tlet x: int = 1\n"
-        "\tlet x: int = 2\n"
+        "\tvar x: int = 1\n"
+        "\tvar x: int = 2\n"
         "\tprint(x)\n"
         "end\n",
         "already declared");

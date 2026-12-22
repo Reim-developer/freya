@@ -91,6 +91,9 @@ void test_regression_085_crate_import_malformed_segment(void);
 void test_regression_086_relative_import_declared_module(void);
 void test_regression_088_pkg_hostile_paths(void);
 void test_regression_089_http_interim_flood(void);
+void test_regression_087_explicit_constructors_and_mutability(void);
+void test_regression_090_missing_annotation_diagnostics(void);
+void test_regression_091_rust_quality_diagnostics(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -182,5 +185,8 @@ int main(void) {
     RUN_TEST(test_regression_086_relative_import_declared_module);
     RUN_TEST(test_regression_088_pkg_hostile_paths);
     RUN_TEST(test_regression_089_http_interim_flood);
+    RUN_TEST(test_regression_087_explicit_constructors_and_mutability);
+    RUN_TEST(test_regression_090_missing_annotation_diagnostics);
+    RUN_TEST(test_regression_091_rust_quality_diagnostics);
     return UNITY_END();
 }

@@ -56,9 +56,9 @@ def write_project(root: Path) -> None:
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
         '\tb.crate("core", root: "lib/core.frey")\n'
-        '\tlet core: build::Target = b.freya_library("core", '
+        '\tvar core: build::Target = b.freya_library("core", '
         'entry: "lib/core.frey")\n'
-        '\tlet app: build::Target = b.freya_binary("app", '
+        '\tvar app: build::Target = b.freya_binary("app", '
         'entry: "src/main.frey", deps: [":core"])\n'
         "\treturn b.graph([core, app])\nend\n",
         encoding="utf-8")

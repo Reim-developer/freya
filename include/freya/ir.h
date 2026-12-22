@@ -198,6 +198,8 @@ struct FreyaIrExpr {
                            the loader uses it to tell a module
                            function call from a bare module
                            function or constant reference */
+    int is_new_expr; /* new Type(...) before checker desugaring;
+                        never set on a lowered constructor call */
 };
 
 typedef struct {
@@ -208,8 +210,9 @@ typedef struct {
 struct FreyaIrStmt {
     FreyaStmtKind kind;
     FreyaSpan span;
-    const char *name;     /* let/var/for variable name */
-    FreyaIrType *declared;  /* let/var/for annotation */
+    const char *name;     /* var/for/using variable name */
+    FreyaIrType *declared;  /* var/for/using annotation */
+    int is_mutable;       /* mutable var binding */
     FreyaIrExpr *expr;      /* initializer, condition, value, return value */
     FreyaIrExpr *target;    /* assignment target */
     FreyaIrExpr *range_end; /* for loop upper bound */
@@ -220,11 +223,12 @@ struct FreyaIrStmt {
     FreyaOp op;           /* compound assignment operator */
     int is_compound;
     int iterable_kind;    /* FreyaIterableKind, filled by checker */
-    int is_captured;      /* var captured by a lambda: cell storage */
+    int is_captured;      /* mutable var captured by a lambda:
+                             cell storage */
     const char *resolved_name; /* iterator next function, or trait
                                   operator function for compound assign */
     const char *trait_name; /* checker: trait dispatch pending or done */
-    FreyaVec bindings; /* FreyaIrBinding for destructuring let/var */
+    FreyaVec bindings; /* FreyaIrBinding for destructuring var */
     size_t dyn_slot;   /* vtable slot of next for a dyn iterator */
 };
 
@@ -232,7 +236,7 @@ typedef struct {
     const char *name;
     FreyaSpan span;
     FreyaIrType *type; /* element type when is_variadic; local is type[] */
-    int is_var;
+    int is_mutable;
     int is_captured;
     FreyaIrExpr *default_value; /* literal default, or NULL */
     int is_variadic; /* last parameter, collects trailing arguments */

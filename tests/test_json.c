@@ -154,7 +154,7 @@ static void test_depth_cap(void) {
     snprintf(source, sizeof source,
              "%s"
              "function main() -> void:\n"
-             "\tlet ok: string = \"[\" * 128 + \"]\" * 128\n"
+             "\tvar ok: string = \"[\" * 128 + \"]\" * 128\n"
              "\tmatch json::parse(ok):\n"
              "\t\tOk(value):\n"
              "\t\t\tprint(len(json::stringify(value)))\n"
@@ -179,11 +179,11 @@ static void test_construct_match_and_propagate(void) {
     expect_no_leak(
         "import \"std/json\" as json\n"
         "function load(text: string) -> Result<JsonValue, string>:\n"
-        "\tlet value: JsonValue = json::parse(text)?\n"
+        "\tvar value: JsonValue = json::parse(text)?\n"
         "\treturn Ok(value)\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet value: JsonValue = JsonValue::Object("
+        "\tvar value: JsonValue = JsonValue::Object("
         "Map<string, JsonValue> { \"x\": JsonValue::Array("
         "[JsonValue::Number(1.5), JsonValue::Null, "
         "JsonValue::Bool(true), JsonValue::String(\"s\")]) })\n"
@@ -233,8 +233,8 @@ static void test_stringify_hostile_values(void) {
     /* Hand-built nesting past the cap is a runtime error. */
     expect_error("import \"std/json\" as json\n"
 "function main() -> void:\n"
-                 "\tvar value: JsonValue = JsonValue::Null\n"
-                 "\tvar i: int = 0\n"
+                 "\tmutable var value: JsonValue = JsonValue::Null\n"
+                 "\tmutable var i: int = 0\n"
                  "\twhile i < 200:\n"
                  "\t\tvalue = JsonValue::Array([value])\n"
                  "\t\ti += 1\n"
@@ -248,7 +248,7 @@ static void test_stringify_hostile_values(void) {
         RunResult result = run_source(
             "import \"std/json\" as json\n"
             "function main() -> void:\n"
-            "\tvar fields: Map<string, JsonValue> = "
+            "\tmutable var fields: Map<string, JsonValue> = "
             "Map<string, JsonValue> {}\n"
             "\tfields.insert(\"self\", JsonValue::Object(fields))\n"
             "\tprint(json::stringify("
@@ -291,7 +291,7 @@ static void test_type_errors(void) {
                  "argument type mismatch");
     expect_error("import \"std/json\" as json\n"
 "function main() -> void:\n"
-                 "\tlet value: JsonValue = "
+                 "\tvar value: JsonValue = "
                  "JsonValue::Number(\"x\")\n"
                  "\tprint(json::stringify(value))\n"
                  "end\n",
@@ -305,7 +305,7 @@ static void test_type_errors(void) {
                  "reserved");
     expect_error("import \"std/json\" as json\n"
 "function main() -> void:\n"
-                 "\tlet value: JsonValue<int> = JsonValue::Null\n"
+                 "\tvar value: JsonValue<int> = JsonValue::Null\n"
                  "\tprint(json::stringify(value))\n"
                  "end\n",
                  "is not generic");

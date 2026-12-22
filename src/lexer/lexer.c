@@ -102,7 +102,8 @@ static const Keyword KEYWORDS[] = {
     {"generator", 9, FREYA_TOK_GENERATOR}, {"async", 5, FREYA_TOK_ASYNC},
     {"await", 5, FREYA_TOK_AWAIT}, {"extern", 6, FREYA_TOK_EXTERN},
     {"unsafe", 6, FREYA_TOK_UNSAFE}, {"defer", 5, FREYA_TOK_DEFER},
-    {"using", 5, FREYA_TOK_USING},
+    {"using", 5, FREYA_TOK_USING}, {"new", 3, FREYA_TOK_NEW},
+    {"mutable", 7, FREYA_TOK_MUTABLE},
 };
 
 static void lex_ident(Lexer *lx) {
@@ -743,7 +744,8 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "for", "in", "break", "continue", "return",
         "end", "true", "false", "and", "or",
         "not", "fn", "type", "const", "trait", "yield", "generator", "async",
-        "await", "extern", "unsafe", "defer", "using", "':'", "','",
+        "await", "extern", "unsafe", "defer", "using", "new", "mutable",
+        "':'", "','",
         "'.'", "'..'",
         "'('", "')'", "'['", "']'", "'{'",
         "'}'", "'->'", "'='", "'=='", "'!='",

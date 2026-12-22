@@ -470,7 +470,6 @@ FreyaOpcode freya_compiler_binary_opcode(FreyaOp op, const FreyaIrType *left_typ
     }
 }
 
-
 static int is_iter_core_method(int method) {
     return method >= FREYA_CORE_ITER_MAP && method <= FREYA_CORE_ITER_FOLD;
 }

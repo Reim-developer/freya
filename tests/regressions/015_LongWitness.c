@@ -20,7 +20,7 @@ void test_regression_015_long_witness(void) {
     }
     used += (size_t)snprintf(source + used, sizeof source - used,
                              "end\nfunction main() -> void:\n"
-                             "\tlet b: Big = Big { ");
+                             "\tvar b: Big = Big { ");
     for (i = 0; i < 80; i++) {
         used += (size_t)snprintf(
             source + used, sizeof source - used,

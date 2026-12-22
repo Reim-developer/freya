@@ -24,7 +24,7 @@ class Counter:
 		self.n = value / 2
 	end
 	pub static function starting_at(n: int) -> Self:
-		var counter: Counter = Counter::new("seed")
+		mutable var counter: Counter = new Counter("seed")
 		counter.doubled = n * 2
 		return counter
 	end
@@ -45,17 +45,17 @@ class Box<T>:
 end
 
 function main() -> void:
-	var counter: Counter = Counter::new("main")
+	mutable var counter: Counter = new Counter("main")
 	print(counter.get())
 	print(counter.doubled)
 	counter.doubled = 50
 	print(counter.get())
 	print(Counter::starting_at(3).get())
-	let shown: dyn Show = counter
+	var shown: dyn Show = counter
 	print(shown.show())
-	let boxed: Box<int> = Box<int>::new(7)
+	var boxed: Box<int> = new Box<int>(7)
 	print(boxed.get())
-	var copy: Counter = counter
+	mutable var copy: Counter = counter
 	copy.doubled = 2
 	print(counter.get())
 	print(copy.get())

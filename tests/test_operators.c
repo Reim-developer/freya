@@ -82,12 +82,12 @@ static void test_compound_assignment(void) {
         "struct Point:\n"
         "\tx: int\n"
         "end\n"
-        "function next(var state: int[]) -> int:\n"
+        "function next(mutable var state: int[]) -> int:\n"
         "\tstate[0] = state[0] + 1\n"
         "\treturn state[0] - 1\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar x: int = 10\n"
+        "\tmutable var x: int = 10\n"
         "\tx += 5\n"
         "\tx -= 3\n"
         "\tx *= 2\n"
@@ -101,20 +101,20 @@ static void test_compound_assignment(void) {
         "\tx **= 2\n"
         "\tx = x div 7\n"
         "\tprint(x)\n"
-        "\tvar point: Point = Point { x: 1 }\n"
+        "\tmutable var point: Point = Point { x: 1 }\n"
         "\tpoint.x += 41\n"
         "\tprint(point.x)\n"
-        "\tvar state: int[] = [0]\n"
-        "\tvar xs: int[] = [10, 20]\n"
+        "\tmutable var state: int[] = [0]\n"
+        "\tmutable var xs: int[] = [10, 20]\n"
         "\txs[next(state)] += next(state) * 100\n"
         "\tprint(xs[0])\n"
         "\tprint(xs[1])\n"
         "\tprint(state[0])\n"
-        "\tvar s: string = \"ab\"\n"
+        "\tmutable var s: string = \"ab\"\n"
         "\ts *= 2\n"
         "\ts += \"c\"\n"
         "\tprint(s)\n"
-        "\tvar f: float = 1.5\n"
+        "\tmutable var f: float = 1.5\n"
         "\tf++\n"
         "\t--f\n"
         "\tprint(f)\n"
@@ -124,12 +124,12 @@ static void test_compound_assignment(void) {
         "end\n",
         "69\n42\n110\n20\n2\nababc\n1.5\n71\n");
     expect_error("function main() -> void:\n"
-                 "\tlet x: int = 1\n"
+                 "\tvar x: int = 1\n"
                  "\tx += 1\n"
                  "end\n",
                  "immutable");
     expect_error("function main() -> void:\n"
-                 "\tvar x: int = 1\n"
+                 "\tmutable var x: int = 1\n"
                  "\tprint(x++)\n"
                  "end\n",
                  "expected");
@@ -137,12 +137,12 @@ static void test_compound_assignment(void) {
 
 static void test_ternary_short_circuit(void) {
     expect_output(
-        "function bump(var state: int[]) -> int:\n"
+        "function bump(mutable var state: int[]) -> int:\n"
         "\tstate[0] = state[0] + 1\n"
         "\treturn state[0]\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar state: int[] = [0]\n"
+        "\tmutable var state: int[] = [0]\n"
         "\tprint(true ? bump(state) : bump(state))\n"
         "\tprint(false ? bump(state) : bump(state))\n"
         "\tprint(state[0])\n"
@@ -161,7 +161,7 @@ static void test_ternary_short_circuit(void) {
 
 static void test_membership(void) {
     expect_output("function main() -> void:\n"
-                  "\tlet xs: int[] = [1, 2, 3]\n"
+                  "\tvar xs: int[] = [1, 2, 3]\n"
                   "\tprint(2 in xs)\n"
                   "\tprint(9 in xs)\n"
                   "\tprint(9 not in xs)\n"
@@ -171,7 +171,7 @@ static void test_membership(void) {
                   "\tprint(3 in 1..4)\n"
                   "\tprint(4 in 1..4)\n"
                   "\tprint(4 in 1..=4)\n"
-                  "\tlet names: string[] = [\"a\", \"b\"]\n"
+                  "\tvar names: string[] = [\"a\", \"b\"]\n"
                   "\tprint(\"b\" in names)\n"
                   "end\n",
                   "true\nfalse\ntrue\ntrue\ntrue\ntrue\n"
@@ -184,8 +184,8 @@ static void test_membership(void) {
 
 static void test_slicing(void) {
     expect_output("function main() -> void:\n"
-                  "\tlet xs: int[] = [1, 2, 3, 4]\n"
-                  "\tlet mid: int[] = xs[1..3]\n"
+                  "\tvar xs: int[] = [1, 2, 3, 4]\n"
+                  "\tvar mid: int[] = xs[1..3]\n"
                   "\tprint(len(mid))\n"
                   "\tprint(mid[0])\n"
                   "\tprint(mid[1])\n"
@@ -195,13 +195,13 @@ static void test_slicing(void) {
                   "\tprint(\"hello\"[1..4])\n"
                   "\tprint(\"hello\"[..2])\n"
                   "\tprint(\"hello\"[3..])\n"
-                  "\tvar ys: int[] = xs[0..2]\n"
+                  "\tmutable var ys: int[] = xs[0..2]\n"
                   "\tys[0] = 99\n"
                   "\tprint(xs[0])\n"
                   "end\n",
                   "2\n2\n3\n2\n3\n4\nell\nhe\nlo\n1\n");
     expect_error("function main() -> void:\n"
-                 "\tlet xs: int[] = [1, 2]\n"
+                 "\tvar xs: int[] = [1, 2]\n"
                  "\tprint(xs[0..3][0])\n"
                  "end\n",
                  "slice bounds 0..3 are out of range");
@@ -217,13 +217,13 @@ static void test_slicing(void) {
 
 static void test_range_values(void) {
     expect_output("function main() -> void:\n"
-                  "\tlet r: range = 2..5\n"
+                  "\tvar r: range = 2..5\n"
                   "\tprint(len(r))\n"
                   "\tprint(len(2..=5))\n"
                   "\tprint(len(5..2))\n"
                   "\tprint(r == 2..5)\n"
                   "\tprint(r != 2..=5)\n"
-                  "\tvar total: int = 0\n"
+                  "\tmutable var total: int = 0\n"
                   "\tfor i: int in r:\n"
                   "\t\ttotal += i\n"
                   "\tend\n"

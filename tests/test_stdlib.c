@@ -60,7 +60,7 @@ static void test_time_and_sleep(void) {
     RunResult result = run_source(
         "import \"std/time\" as time\n"
         "function main() -> void:\n"
-        "\tlet start: float = time::now()\n"
+        "\tvar start: float = time::now()\n"
         "\ttime::sleep_ms(1)\n"
         "\tprint(time::now() >= start)\n"
         "\tprint(start > 1000000000.0)\n"
@@ -129,7 +129,7 @@ static void test_text_file_functions_jit_and_vm_agree(void) {
     const char *source =
         "import \"std/fs\" as fs\n"
         "function probe() -> int:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..200:\n"
         "\t\tif fs::read_text(\"/nonexistent/freya-text\").is_err():\n"
         "\t\t\ttotal += 1\n"

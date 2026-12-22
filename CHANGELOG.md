@@ -13,6 +13,19 @@
   the final response; a peer flooding `100 Continue` is
   `Err` ("too many interim responses") instead of holding
   the request open.
+- Explicit constructors and mutability: values are constructed
+  with `new Point(10, 20)` (named arguments and generic type
+  arguments included) instead of `Point::new(...)`, `let` is
+  removed, `var` declares an immutable binding, and
+  `mutable var` declares a mutable one, including parameters,
+  `mutable var self`, loop variables, and concise-mode
+  bindings. The removed spellings and assignment to an
+  immutable binding are diagnosed with migration help.
+  Diagnostics are Rust-style across lexer, parser, checker,
+  module, build, LSP, and runtime errors: stable error codes
+  by class, caret spans with labels, expected/found wording,
+  and `= help:` suggestions, including concrete suggested
+  types for missing annotations.
 
 - Packages declare themselves in `deps.frey`, analyzed in
   the same capability-free sandbox as `build.frey`:

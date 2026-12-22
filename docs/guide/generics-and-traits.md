@@ -21,7 +21,7 @@ function wrap<T>(value: T) -> Box<T>:
 end
 
 function main() -> void:
-    let boxed: Box<Box<int>> = wrap<Box<int>>(Box<int> { value: 42 })
+    var boxed: Box<Box<int>> = wrap<Box<int>>(Box<int> { value: 42 })
     print(identity<int>(boxed.value.value))
     print(identity<string>("freya"))
 end
@@ -133,8 +133,8 @@ function total<T: Add>(a: T, b: T) -> T:
 end
 
 function main() -> void:
-    let a: Vec = Vec { x: 1, y: 2 }
-    let b: Vec = Vec { x: 3, y: 4 }
+    var a: Vec = Vec { x: 1, y: 2 }
+    var b: Vec = Vec { x: 3, y: 4 }
     print(total<Vec>(a, b).x)
     print(total<int>(2, 3))
     print(a == Vec { x: 1, y: 2 })
@@ -167,7 +167,7 @@ impl Repeat:
 end
 
 function main() -> void:
-    let repeat: Repeat = Repeat { value: 1 }
+    var repeat: Repeat = Repeat { value: 1 }
     print(repeat.peek<string>("fallback"))
     print(repeat.value)
 end

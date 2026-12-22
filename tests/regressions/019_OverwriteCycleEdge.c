@@ -19,7 +19,7 @@ void test_regression_019_overwrite_cycle_edge(void) {
         "\tvalue: int\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar nodes: Node[] = [Node { items: [], "
+        "\tmutable var nodes: Node[] = [Node { items: [], "
         "table: Map<string, Node[]> {}, value: 7 }]\n"
         "\tnodes[0].items = nodes\n"
         "\tprint(nodes[0].items[0].value)\n"

@@ -7,7 +7,7 @@ void tearDown(void) {}
 static void test_tuple_literal_and_index(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet pair: (int, string) = (42, \"freya\")\n"
+        "\tvar pair: (int, string) = (42, \"freya\")\n"
         "\tprint(pair.0)\n"
         "\tprint(pair.1)\n"
         "end\n");
@@ -18,8 +18,8 @@ static void test_tuple_literal_and_index(void) {
 static void test_one_element_and_nested(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet one: (int,) = (7,)\n"
-        "\tlet nested: ((int, int), string) = ((3, 4), \"x\")\n"
+        "\tvar one: (int,) = (7,)\n"
+        "\tvar nested: ((int, int), string) = ((3, 4), \"x\")\n"
         "\tprint(one.0 + nested.0.1)\n"
         "\tprint(nested.1)\n"
         "end\n");
@@ -33,8 +33,8 @@ static void test_destructuring(void) {
         "\treturn (a / b, a % b)\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet (q: int, r: int) = divmod(17, 5)\n"
-        "\tvar (x: int, _) = (1, \"drop\")\n"
+        "\tvar (q: int, r: int) = divmod(17, 5)\n"
+        "\tmutable var (x: int, _) = (1, \"drop\")\n"
         "\tx += q + r\n"
         "\tprint(x)\n"
         "end\n");
@@ -45,7 +45,7 @@ static void test_destructuring(void) {
 static void test_tuple_mutation_and_equality(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tvar point: (int, int) = (1, 2)\n"
+        "\tmutable var point: (int, int) = (1, 2)\n"
         "\tpoint.0 = 10\n"
         "\tpoint.1 += 20\n"
         "\tprint(point == (10, 22))\n"
@@ -65,9 +65,9 @@ static void test_tuple_in_containers(void) {
         "\treturn value\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet rows: (int, string)[] = [(1, \"a\"), (2, \"b\")]\n"
-        "\tlet entry: Entry = Entry { key: (\"k\", 9) }\n"
-        "\tlet pair: (int, int) = identity<(int, int)>((4, 5))\n"
+        "\tvar rows: (int, string)[] = [(1, \"a\"), (2, \"b\")]\n"
+        "\tvar entry: Entry = Entry { key: (\"k\", 9) }\n"
+        "\tvar pair: (int, int) = identity<(int, int)>((4, 5))\n"
         "\tprint(rows[1].1)\n"
         "\tprint(entry.key.1)\n"
         "\tprint(pair.0 + pair.1)\n"
@@ -81,7 +81,7 @@ static void test_tuple_cycle_collected(void) {
        collectable cycle through tuple storage. */
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tvar items: (int, (int, int)[])[] = []\n"
+        "\tmutable var items: (int, (int, int)[])[] = []\n"
         "\titems.push((1, []))\n"
         "\tprint(items[0].0)\n"
         "end\n");
@@ -92,7 +92,7 @@ static void test_tuple_cycle_collected(void) {
 static void test_destructuring_arity_mismatch(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet (a: int, b: int, c: int) = (1, 2)\n"
+        "\tvar (a: int, b: int, c: int) = (1, 2)\n"
         "\tprint(a + b + c)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -102,7 +102,7 @@ static void test_destructuring_arity_mismatch(void) {
 static void test_destructuring_non_tuple(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet (a: int, b: int) = 42\n"
+        "\tvar (a: int, b: int) = 42\n"
         "\tprint(a + b)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -113,7 +113,7 @@ static void test_destructuring_non_tuple(void) {
 static void test_tuple_index_out_of_range(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet pair: (int, int) = (1, 2)\n"
+        "\tvar pair: (int, int) = (1, 2)\n"
         "\tprint(pair.2)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -123,7 +123,7 @@ static void test_tuple_index_out_of_range(void) {
 static void test_tuple_named_field_rejected(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet pair: (int, int) = (1, 2)\n"
+        "\tvar pair: (int, int) = (1, 2)\n"
         "\tprint(pair.first)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -133,7 +133,7 @@ static void test_tuple_named_field_rejected(void) {
 static void test_tuple_type_mismatch(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet pair: (int, string) = (1, 2)\n"
+        "\tvar pair: (int, string) = (1, 2)\n"
         "\tprint(pair.0)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

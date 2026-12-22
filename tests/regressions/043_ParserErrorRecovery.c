@@ -26,8 +26,8 @@ void test_regression_043_parser_error_recovery(void) {
         "\tc bool\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet x: int = * 1\n"
-        "\tlet y: int = * 2\n"
+        "\tvar x: int = * 1\n"
+        "\tvar y: int = * 2\n"
         "end\n"
         "function broken( -> void:\n"
         "end\n");

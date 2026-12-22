@@ -7,8 +7,8 @@ void tearDown(void) {}
 static void test_scalars_and_expressions(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet name: string = \"freya\"\n"
-        "\tlet n: int = 42\n"
+        "\tvar name: string = \"freya\"\n"
+        "\tvar n: int = 42\n"
         "\tprint(\"hello, {name}! n={n + 1} pi={3.5} ok={true}\")\n"
         "\tprint(\"{name} {name}\")\n"
         "end\n");
@@ -36,7 +36,7 @@ static void test_nested_and_braced_expressions(void) {
         "\tx: int\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet n: int = 42\n"
+        "\tvar n: int = 42\n"
         "\tprint(\"nested {\"inner {n}\"} done\")\n"
         "\tprint(\"x={Point { x: 7 }.x}\")\n"
         "\tprint(\"{len(\"abc\")}\")\n"

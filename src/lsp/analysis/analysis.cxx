@@ -25,7 +25,7 @@ struct Arena {
 };
 
 bool isKeyword(FreyaTokenKind kind) {
-    return kind >= FREYA_TOK_FUNCTION && kind <= FREYA_TOK_USING;
+    return kind >= FREYA_TOK_FUNCTION && kind <= FREYA_TOK_MUTABLE;
 }
 
 TokenClass tokenClass(FreyaTokenKind kind) {
@@ -103,8 +103,8 @@ std::string functionDetail(const FreyaFunction *fn,
             result += ", ";
         }
         first = false;
-        if (param->is_var) {
-            result += "var ";
+        if (param->is_mutable) {
+            result += "mutable var ";
         }
         result += textOf(param->name);
         result += ": ";
@@ -188,7 +188,7 @@ void extractFunctionBody(Builder &builder, const FreyaFunction *fn,
         symbol.typeName = renderType(param->type);
         symbol.detail = symbol.name + ": " + symbol.typeName;
         symbol.container = container;
-        symbol.isMutable = param->is_var != 0;
+        symbol.isMutable = param->is_mutable != 0;
         symbol.scopeOffset = scope;
         builder.out.file_.symbols.push_back(symbol);
         walkType(builder, param->type, scope);

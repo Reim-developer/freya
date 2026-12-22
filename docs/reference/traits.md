@@ -3,7 +3,7 @@
 ## Declaring traits
 
 A trait declares method signatures whose first parameter is
-`self: Self` or `var self: Self`. A signature without a body is a
+`self: Self` or `mutable var self: Self`. A signature without a body is a
 required method; a method with a body is a default method that an
 impl may override. Default methods are checked once against `Self`
 bounded by the trait itself, so they may call other methods of the
@@ -65,7 +65,7 @@ naming the type and the bound.
 
 Dispatch on a bounded `T` is static: a method call resolves at
 monomorphization to the concrete impl. A trait name alone is not a
-type (`let x: Show` is a type error); dynamic dispatch uses an
+type (`var x: Show` is a type error); dynamic dispatch uses an
 explicit trait object type, `dyn Show`, covered in
 [Trait objects](#trait-objects-dyn-trait).
 
@@ -143,11 +143,11 @@ trait bound, so `dyn Iterator<int>` can instantiate
 `I: Iterator<int>`.
 
 Only trait methods are accessible through a `dyn` value; field
-access is an error. A `var self` method still requires a mutable
+access is an error. A `mutable var self` method still requires a mutable
 variable receiver.
 
 A `dyn` value is a shared heap object, like an array: copying it
-aliases the same concrete value, so a `var self` call through one
+aliases the same concrete value, so a `mutable var self` call through one
 alias is visible through every alias. This is the one place the
 struct copy semantics do not apply; it is also what makes cycles
 through a `dyn` value collectable by the ordinary cycle
@@ -189,7 +189,7 @@ impl Show for Counter:
 end
 
 function main() -> void:
-    let items: dyn Show[] = [Tag { text: "a" }, Counter { n: 2 }]
+    var items: dyn Show[] = [Tag { text: "a" }, Counter { n: 2 }]
     for item: dyn Show in items:
         print(item.show())
     end
@@ -205,7 +205,7 @@ The builtin traits are `Add`, `Sub`, `Mul`, `Div`, `Mod`
 (`add`/`sub`/`mul`/`div`/`mod(self, other) -> Self`), `Neg`
 (`neg(self) -> Self`), `Eq` (`eq(self, other) -> bool`), `Ord`
 (`cmp(self, other) -> int`, returning negative, zero, or positive),
-`Iterator<Item>` (`next(var self) -> Option<Item>`), and `Hash`, a
+`Iterator<Item>` (`next(mutable var self) -> Option<Item>`), and `Hash`, a
 marker bound for map keys and set elements whose `hash` method is
 not callable and which cannot be implemented. Their names are
 reserved and cannot be redeclared.
@@ -243,8 +243,8 @@ impl Ord for Vec:
 end
 
 function main() -> void:
-    let a: Vec = Vec { x: 1, y: 2 }
-    let b: Vec = Vec { x: 3, y: 4 }
+    var a: Vec = Vec { x: 1, y: 2 }
+    var b: Vec = Vec { x: 3, y: 4 }
     print(a < b)
     print(a.cmp(b))
     print(5.add(2))

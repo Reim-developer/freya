@@ -13,7 +13,7 @@ being written out:
 
 - Enum variant construction: the type arguments come from an
   annotated context of the same enum type (annotation, parameter,
-  return, or field), so `let x: Option<int> = None` and a `Result`
+  return, or field), so `var x: Option<int> = None` and a `Result`
   return of `Ok(value)` or `Err(error)` need no type arguments. A
   variant of a one-parameter enum whose payload is exactly that
   parameter also infers it from the payload, as `Some(value)` does
@@ -116,7 +116,7 @@ byte bounds-checked, `s.chars()` is the `char[]` of codepoints, and
 import "std/strings" as strings
 
 function main() -> void:
-    let greeting: string = "hello"
+    var greeting: string = "hello"
     print(len(greeting))
     print(greeting.byte_len())
     print(greeting.chars()[0])
