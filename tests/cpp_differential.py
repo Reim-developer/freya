@@ -1612,8 +1612,33 @@ class Handler(BaseHTTPRequestHandler):
                    marker.encode())
 
 
+class DifferentialHTTPServer(ThreadingHTTPServer):
+    # socketserver's default listen backlog is 5. The VM runs
+    # one worker thread per async HTTP request, so the
+    # async-http-many case alone opens dozens of connections
+    # at once (and a second differential case may run beside
+    # it on the shared server); the generated C++ pool of 4
+    # workers never exceeded the backlog, which masked it.
+    # On Windows the excess connections are reset instead of
+    # queued, so the VM run failed with a connection error
+    # while the native run passed. Size the backlog for the
+    # concurrency this suite itself creates.
+    request_queue_size = 512
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # The cancellation cases deliberately abandon running
+        # requests, so a reset peer is expected there; it is
+        # not a server failure and must not bury real errors
+        # under tracebacks.
+        if isinstance(sys.exc_info()[1],
+                      (ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def start_http(tls=False):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = DifferentialHTTPServer(("127.0.0.1", 0), Handler)
     if tls:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         with tempfile.NamedTemporaryFile(
@@ -1712,13 +1737,24 @@ import "std/https" as https
 
 async function fetch(base: string) -> Future<int>:
 	let body: Result<string, string> = await https::request_async("GET", base + "/slow", [])
-	return len(body.expect("value"))
+	match body:
+		Ok(text):
+			return len(text)
+		end
+		Err(message):
+			// Surface the transport error itself: an
+			// expect() here once hid a Windows
+			// connection reset behind the word "value".
+			print(message)
+			return -1
+		end
+	end
 end
 
 async function run(base: string) -> Future<int>:
 	var tasks: Task<int>[] = []
 	var i: int = 0
-	while i < 24:
+	while i < 64:
 		tasks.push(spawn(fetch(base)))
 		i = i + 1
 	end
