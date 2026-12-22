@@ -195,9 +195,12 @@ void cpp_emit_host_slots(Codegen *gen) {
         if (!gen->function_reachable[i] || !function->is_host) {
             continue;
         }
+        const char *slot_name = function->host_name != NULL
+                                    ? function->host_name
+                                    : function->name;
         cpp_line(gen, "{%s, nullptr, nullptr},",
-                 cpp_escape_string(gen, function->name,
-                                   strlen(function->name)));
+                 cpp_escape_string(gen, slot_name,
+                                   strlen(slot_name)));
     }
     cpp_block_end_with(gen, "};");
     cpp_return(gen, "slots");

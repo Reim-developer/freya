@@ -329,6 +329,31 @@ static void validate_function_signature(FreyaChecker *checker,
                 function->name);
         }
     }
+    if (function->is_host) {
+        size_t h;
+        if (function->type_params.count > 0) {
+            freya_checker_diag(
+                checker, function->span,
+                "host function '%s' cannot be generic; the host "
+                "callback has one concrete signature",
+                function->host_name != NULL ? function->host_name
+                                            : function->name);
+        }
+        for (h = 0; h < function->params.count; h++) {
+            const FreyaParam *param =
+                (const FreyaParam *)freya_vec_get(
+                    &function->params, h);
+            if (param->is_variadic || param->default_value != NULL ||
+                param->is_var) {
+                freya_checker_diag(
+                    checker, param->span,
+                    "host parameter '%s' cannot be variadic, "
+                    "defaulted, or var; the host callback "
+                    "receives exactly the declared parameters",
+                    param->name);
+            }
+        }
+    }
     {
         int seen_default = 0;
         for (j = 0; j < function->params.count; j++) {
@@ -532,6 +557,35 @@ static int test_block_included(const FreyaChecker *checker,
            function->in_entry_module;
 }
 
+/* Source host declarations carry no index until here. Assign
+   each one past every index a synthesized declaration already
+   owns (embedding registrations, macro host functions), so an
+   unregistered declaration selects no callback and the VM
+   reports it at the call site, and a registered declaration
+   the embedding layer already matched keeps its index. */
+static void assign_host_indices(FreyaProgram *program) {
+    size_t next = 0;
+    size_t i;
+    for (i = 0; i < program->functions.count; i++) {
+        const FreyaFunction *function =
+            (const FreyaFunction *)freya_vec_get(
+                &program->functions, i);
+        if (function->is_host &&
+            function->host_index != (size_t)-1 &&
+            function->host_index >= next) {
+            next = function->host_index + 1;
+        }
+    }
+    for (i = 0; i < program->functions.count; i++) {
+        FreyaFunction *function =
+            (FreyaFunction *)freya_vec_get(&program->functions, i);
+        if (function->is_host &&
+            function->host_index == (size_t)-1) {
+            function->host_index = next++;
+        }
+    }
+}
+
 int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                              FreyaDiagList *diags,
                              FreyaCheckOptions options) {
@@ -556,6 +610,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     freya_vec_init(&checker.symbols, sizeof(FreyaCheckerSymbol));
     freya_vec_init(&checker.lambdas, sizeof(FreyaExpr *));
     freya_vec_init(&checker.alias_stack, sizeof(const char *));
+    assign_host_indices(program);
 
     for (i = 0; i < program->structs.count; i++) {
         FreyaStructDecl *decl =
@@ -1353,6 +1408,21 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                 strcmp(function->name, other->name) == 0) {
                 freya_checker_diag(&checker, function->span,
                      "function '%s' is already declared", function->name);
+            } else if (function->is_host && other->is_host &&
+                       function->host_name != NULL &&
+                       other->host_name != NULL &&
+                       strcmp(function->host_name,
+                              other->host_name) == 0) {
+                /* Registration is by declared name, in every
+                   backend, so the name is global across modules:
+                   two declarations would compete for one host
+                   callback. Declare it once and import it. */
+                freya_checker_diag(
+                    &checker, function->span,
+                    "host function '%s' is already declared; "
+                    "host registration names are global, so "
+                    "declare it in one module and import it",
+                    function->host_name);
             }
         }
     }

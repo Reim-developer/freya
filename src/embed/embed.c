@@ -707,6 +707,7 @@ static void synthesize_host_decls(FreyaEmbedVm *vm,
         function.span = freya_span_make(0, 0, 1, 1);
         function.is_pub = 1;
         function.is_host = 1;
+        function.host_name = registration->name;
         function.host_index = i;
         function.has_body = 0;
         function.return_type =

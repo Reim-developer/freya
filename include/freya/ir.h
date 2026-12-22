@@ -274,9 +274,12 @@ struct FreyaIrFunction {
     int is_extern_variadic; /* extern declaration ends in ... */
     const char *extern_library;
     const char *extern_symbol;
-    /* Host function registered through the embedding API:
-       host_index selects the registered native callback. */
+    /* Host function: declared in source with host function, or
+       synthesized for a native registered through the embedding
+       API. host_name is the registration name; host_index
+       selects the registered native callback. */
     int is_host;
+    const char *host_name;
     size_t host_index;
     int has_body; /* 0 for a trait method signature without a default */
     /* Native testing: a test block, or the per-file setup/teardown

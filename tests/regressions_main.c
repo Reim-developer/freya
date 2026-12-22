@@ -76,6 +76,7 @@ void test_regression_068_ffi_callback_string_return(void);
 void test_regression_069_cpp_codegen_self_contained_support(void);
 void test_regression_071_debugger_command_whitespace(void);
 void test_regression_072_tcp_concurrent_handles(void);
+void test_regression_073_host_function_declarations(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -152,5 +153,6 @@ int main(void) {
     RUN_TEST(test_regression_069_cpp_codegen_self_contained_support);
     RUN_TEST(test_regression_071_debugger_command_whitespace);
     RUN_TEST(test_regression_072_tcp_concurrent_handles);
+    RUN_TEST(test_regression_073_host_function_declarations);
     return UNITY_END();
 }
