@@ -9,11 +9,15 @@ extern "C" {
 #endif
 
 /* Loads an entry .frey file and its transitive imports into one
-   merged program. Import paths are relative to the importing file
-   and must carry the .frey extension, except "std/<name>.frey"
-   paths, which resolve through the standard library directory
+   merged program. A crate-qualified import (import core::net
+   as net) resolves through the module tree declared in the
+   nearest build.frey; a string import names a module relative
+   to the importing file, in vendor/, or under "std/<name>",
+   which resolves through the standard library directory
    ($FREYA_STD, the executable directory layouts, then ./std; see
-   docs/stdlib/index.md). Declarations are private by
+   docs/stdlib/index.md). A string import resolving to a
+   declared tree node is diagnosed with the crate-qualified
+   import to write. Declarations are private by
    default; only pub declarations are visible through a module
    qualifier. Each file is loaded once, however many import paths
    reach it. Import cycles are an error.

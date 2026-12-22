@@ -1,5 +1,7 @@
-// The binary target's entry module.
-import "../lib/core" as core
+// The binary target's entry module. The core crate is
+// imported by its module-tree name, declared in
+// ../build.frey, not by a path relative to this file.
+import core as core
 
 function main() -> void:
 	print(core::answer())

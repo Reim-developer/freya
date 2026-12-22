@@ -695,19 +695,19 @@ static void test_crate_imports_resolve_through_build_tree(void) {
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("243\n", result.output);
 
-    /* The same module reached by crate name and by relative
-       path is one module: its generic instantiation is
-       shared, not duplicated. */
+    /* The same module reached by two crate aliases is one
+       module: its generic instantiation is shared, not
+       duplicated. */
     write_file("lib/core.frey",
                "pub function identity<T>(value: T) -> T:\n"
                "\treturn value\n"
                "end\n");
     write_file("src/deep/main.frey",
                "import core as core\n"
-               "import \"../../lib/core\" as relative\n"
+               "import core as again\n"
                "function main() -> void:\n"
                "\tprint(core::identity<int>(40) +\n"
-               "\t      relative::identity<int>(2))\n"
+               "\t      again::identity<int>(2))\n"
                "end\n");
     result = run_entry("src/deep/main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -716,6 +716,20 @@ static void test_crate_imports_resolve_through_build_tree(void) {
     TEST_ASSERT_EQUAL_size_t(
         1, count_occurrences(result.disasm,
                              "function core.identity<int>"));
+
+    /* A relative path to the declared crate root does not
+       bypass the tree: the diagnostic names the crate
+       import to write. */
+    write_file("src/deep/main.frey",
+               "import \"../../lib/core\" as relative\n"
+               "function main() -> void:\n"
+               "\tprint(relative::identity<int>(2))\n"
+               "end\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(
+        result.diagnostics,
+        "write 'import core as relative'"));
 }
 
 static void test_crate_import_diagnostics(void) {

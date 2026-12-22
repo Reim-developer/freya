@@ -119,7 +119,7 @@ void test_regression_078_build_file_sandbox(void) {
                "\treturn 42\n"
                "end\n");
     write_file("src/main.frey",
-               "import \"../lib/core\" as core\n"
+               "import core as core\n"
                "function main() -> void:\n"
                "\tprint(core::answer())\n"
                "end\n");
@@ -133,6 +133,7 @@ void test_regression_078_build_file_sandbox(void) {
         "pub function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
+        "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tlet core: build::Target = b.freya_library("
         "\"core\", entry: \"lib/core.frey\")\n"
         "\tlet app: build::Target = b.freya_binary("
@@ -280,6 +281,7 @@ void test_regression_078_build_file_sandbox(void) {
         "import \"std/build\" as build\n"
         "pub function targets(b: build::Builder) -> "
         "build::Graph:\n"
+        "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tlet core: build::Target = b.freya_library("
         "\"core\", entry: \"lib/core.frey\")\n"
         "\tlet app: build::Target = b.freya_binary("
