@@ -94,9 +94,11 @@ pub struct Graph:
 	// Comprehensive project configuration, in settings
 	// order: backend, profile, toolchain, cxx, ar,
 	// target triple, sysroot, jobs, shared cache
-	// directory, hermetic mode, daemon mode. Empty
-	// strings select the documented defaults; the CLI
-	// overrides any of it for one invocation.
+	// directory, hermetic mode, daemon mode, async
+	// runtime, remote cache URL, remote cache auth
+	// environment variable name. Empty strings select
+	// the documented defaults; the CLI overrides any of
+	// it for one invocation.
 	config: string[]
 end
 
@@ -115,7 +117,7 @@ pub class Builder:
 		self.declared = Map<string, int> {}
 		self.modules = []
 		self.module_names = Map<string, int> {}
-		self.settings = ["cmake", "release", "", "", "", "", "", "4", "", "hermetic", "no-daemon", "reactor"]
+		self.settings = ["cmake", "release", "", "", "", "", "", "4", "", "hermetic", "no-daemon", "reactor", "", ""]
 	end
 	// Selects the backend explicitly. The default is CMake.
 	pub function set_backend(self: Self, backend: Backend) -> void:
@@ -157,13 +159,35 @@ pub class Builder:
 		mutable var settings: string[] = self.settings
 		settings[8] = dir
 	end
-	// Hermetic execution: declared inputs and environment
-	// only, explicit argv, no shell. This is the native
-	// executor's only mode; declaring it makes the
-	// requirement explicit in the project.
+	// Hermetic execution, the native executor's default:
+	// every action runs in a staging sandbox holding
+	// only its declared inputs, with a scrubbed
+	// deterministic environment, explicit argv, and no
+	// shell, and only its declared outputs leave the
+	// sandbox. An action that reads an undeclared
+	// project file fails instead of silently depending
+	// on it. Declaring false opts out explicitly:
+	// actions then run in the project root with the
+	// inherited environment.
 	pub function set_hermetic(self: Self, hermetic: bool) -> void:
 		mutable var settings: string[] = self.settings
 		settings[9] = hermetic ? "hermetic" : "non-hermetic"
+	end
+	// Remote action cache, explicit opt-in: the base URL
+	// of an HTTP content-addressed cache the native
+	// executor fetches verified action outputs from and
+	// stores them to, keyed by action hash. auth_env
+	// names the environment variable holding the bearer
+	// token to send; the token value is never declared
+	// here. A remote failure is a diagnostic and a local
+	// build, never a silent wrong hit. This is a cache,
+	// not remote execution: actions run locally or
+	// restore from a verified entry.
+	pub function set_remote_cache(self: Self, url: string, auth_env: string = "") -> void:
+		assert(len(url) > 0, "remote cache declares no URL")
+		mutable var settings: string[] = self.settings
+		settings[12] = url
+		settings[13] = auth_env
 	end
 	// Daemon mode is declared configuration; a build that
 	// requests it is diagnosed until the daemon ships,

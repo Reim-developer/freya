@@ -339,6 +339,7 @@ static int build_native_entry(const FreyaBuildCliOptions *options) {
     graph.project_name = freya_build_cli_copy_cli_string(name);
     graph.backend = FREYA_BUILD_BACKEND_NATIVE;
     graph.profile = options->profile;
+    graph.hermetic = 1;
     target = freya_declared_graph_add_target(&graph);
     target->name = freya_build_cli_copy_cli_string(name);
     target->kind = options->kind != NULL &&
@@ -384,6 +385,12 @@ static int build_native_entry(const FreyaBuildCliOptions *options) {
     native_options.ar = options->ar;
     native_options.target_triple = options->target_triple;
     native_options.sysroot = options->sysroot;
+    native_options.hermetic =
+        options->hermetic != 0 ? options->hermetic > 0 : 1;
+    native_options.remote_cache_url =
+        options->remote_cache_url;
+    native_options.remote_cache_auth_env =
+        options->remote_cache_auth_env;
     native_options.freya_executable = options->freya_executable;
     status = freya_build_native(arena, &graph, out_dir,
                                 native_options, &diags);
@@ -415,7 +422,8 @@ int freya_build_command(int argc, char **argv) {
             "--profile",   "--name",    "--generator",
             "--file",      "--kind",    "--toolchain",
             "--cxx",       "--ar",      "--target-triple",
-            "--sysroot",   "--jobs",
+            "--sysroot",   "--jobs",    "--remote-cache",
+            "--remote-cache-auth-env",
         };
         size_t v;
         int matched = 0;
@@ -520,6 +528,10 @@ int freya_build_command(int argc, char **argv) {
                     options.target_triple = value;
                 } else if (v == 12) {
                     options.sysroot = value;
+                } else if (v == 14) {
+                    options.remote_cache_url = value;
+                } else if (v == 15) {
+                    options.remote_cache_auth_env = value;
                 } else {
                     char *end = NULL;
                     long jobs = strtol(value, &end, 10);
@@ -583,6 +595,10 @@ int freya_build_command(int argc, char **argv) {
             options.explain = 1;
         } else if (strcmp(arg, "--generate-only") == 0) {
             options.generate_only = 1;
+        } else if (strcmp(arg, "--hermetic") == 0) {
+            options.hermetic = 1;
+        } else if (strcmp(arg, "--no-hermetic") == 0) {
+            options.hermetic = -1;
         } else if (arg[0] == '-' && arg[1] != '\0') {
             fprintf(stderr, "freya build: unknown option '%s'\n",
                     arg);
@@ -668,6 +684,9 @@ int freya_build_command(int argc, char **argv) {
             options.ar != NULL ||
             options.target_triple != NULL ||
             options.sysroot != NULL ||
+            options.remote_cache_url != NULL ||
+            options.remote_cache_auth_env != NULL ||
+            options.hermetic != 0 ||
             options.backend != FREYA_BUILD_BACKEND_CMAKE) {
             fputs("freya build: --single-file takes only -o; "
                   "project options (--backend, --out-dir, "
@@ -694,6 +713,17 @@ int freya_build_command(int argc, char **argv) {
               stderr);
         return 2;
     }
+    if (options.generate_only &&
+        (options.remote_cache_url != NULL ||
+         options.remote_cache_auth_env != NULL ||
+         options.hermetic != 0)) {
+        fputs("freya build: --generate-only executes no "
+              "actions, so hermetic and remote cache "
+              "options do not apply; drop them or drop "
+              "--generate-only\n",
+              stderr);
+        return 2;
+    }
     if (options.backend == FREYA_BUILD_BACKEND_NATIVE &&
         !options.generate_only) {
         if (options.configure || options.build ||
@@ -710,7 +740,10 @@ int freya_build_command(int argc, char **argv) {
     if (options.explain || options.toolchain != NULL ||
         options.cxx != NULL || options.ar != NULL ||
         options.target_triple != NULL ||
-        options.sysroot != NULL) {
+        options.sysroot != NULL ||
+        options.remote_cache_url != NULL ||
+        options.remote_cache_auth_env != NULL ||
+        options.hermetic != 0) {
         fputs("freya build: --explain and toolchain options "
               "need the native backend; the cmake and bazel "
               "backends select their toolchain themselves\n",

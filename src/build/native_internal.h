@@ -16,6 +16,12 @@
                         IO, directories) and the entry
                         point
      native_batch.c     the parallel argv batch primitive
+     native_sandbox.c   hermetic staging sandbox: declared
+                        inputs in, declared outputs out,
+                        scrubbed environment, and the
+                        Linux Landlock confinement
+     remote_cache.c     HTTP content-addressed cache
+                        client and the bundle base64
    No freshness or scheduling decision lives here; the
    executor is Freya code. */
 
@@ -41,6 +47,71 @@ char *freya_native_build_manifest(FreyaArena *arena,
                             FreyaNativeBuildOptions options,
                             const char *toolchain,
                             FreyaDiagList *diags);
+
+/* One action in a batch the executor asks the host to
+   run. argv/env/cwd are the declared spellings; when
+   hermetic is set the sandbox rewrites them into the
+   effective_* spellings inside the staging directory
+   and collects the declared outputs afterwards. */
+typedef struct {
+    char *id;
+    char *cwd;
+    char *log_path;
+    int declared_env;
+    int hermetic;
+    char *root;
+    char *out_dir;
+    FreyaBuildStringList env;
+    FreyaBuildStringList argv;
+    FreyaBuildStringList inputs;
+    FreyaBuildStringList outputs;
+    /* Sandbox state, filled by freya_sandbox_prepare. */
+    char *sandbox_dir;
+    char *effective_cwd;
+    FreyaBuildStringList effective_env;
+    FreyaBuildStringList effective_argv;
+    int status;
+} FreyaBatchItem;
+
+/* Hermetic staging sandbox (native_sandbox.c). Prepare
+   creates <out>/.freya-sandbox/<action>/ holding copies
+   of the declared inputs under root/ and out/ mirrors,
+   rewrites argv and env paths into it, and scrubs the
+   environment to the declared entries plus sandbox
+   HOME/TMPDIR. Collect copies the declared outputs back
+   (rewriting depfile paths to the real tree) and
+   removes the sandbox; discard removes it without
+   collecting. Confine applies the Linux Landlock
+   confinement in the forked child and is a no-op where
+   Landlock is unavailable; staging and verification
+   still apply there. Prepare and collect return 1 on
+   success and 0 with a message appended to the action
+   log on failure. */
+int freya_sandbox_prepare(FreyaBatchItem *item);
+int freya_sandbox_collect(FreyaBatchItem *item);
+void freya_sandbox_discard(FreyaBatchItem *item);
+void freya_sandbox_confine(const FreyaBatchItem *item);
+void freya_sandbox_item_clear(FreyaBatchItem *item);
+
+/* Remote action cache client (remote_cache.c). Get and
+   put return a malloc-owned outcome string for the
+   executor: "miss", "stored", "error\t<message>", or
+   "hit\n<bundle>". The bundle's binary spelling is
+   strict base64; read returns NULL when the file cannot
+   be read, write returns 0 on any malformed encoding or
+   IO failure. */
+char *freya_remote_cache_get(const char *base_url,
+                             const char *auth_env,
+                             const char *key);
+char *freya_remote_cache_put(const char *base_url,
+                             const char *auth_env,
+                             const char *key,
+                             const char *body,
+                             size_t body_length);
+char *freya_remote_cache_read_base64(const char *path);
+int freya_remote_cache_write_base64(const char *path,
+                                    const char *encoded,
+                                    size_t length);
 
 /* native_host.c: the string argument of a host primitive,
    or "" when the argument is not a string. */

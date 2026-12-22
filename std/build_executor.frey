@@ -23,6 +23,17 @@
 // generation actions invoke the running freya executable
 // with the explicit generate-only form.
 //
+// Hermetic execution is the default: actions run in a
+// staging sandbox holding only declared inputs, with a
+// scrubbed deterministic environment, and strict
+// declared-dependency verification rejects argv,
+// environment, and depfile references to undeclared
+// project files. The remote cache, when declared, is an
+// HTTP content-addressed store keyed by action hash;
+// entries are verified totally before any restore and
+// every remote failure is a diagnostic plus a local
+// build. It is a cache, not remote execution.
+//
 // Freshness is content, never timestamps: an action key
 // hashes its kind, argv, declared environment, output
 // paths, and the SHA-256 of every input, including the
@@ -48,6 +59,13 @@ pub host function build_host_copy_file(source: string, destination: string) -> b
 pub host function build_host_mkdir(path: string) -> bool
 pub host function build_host_error(text: string) -> void
 pub host function build_host_run_batch(spec: string) -> string
+pub host function build_host_hermetic_env() -> string
+pub host function build_host_remote_get(url: string, auth_env: string, key: string) -> string
+pub host function build_host_remote_put(url: string, auth_env: string, key: string, body: string) -> string
+pub host function build_host_read_base64(path: string) -> string
+pub host function build_host_write_base64(path: string, encoded: string) -> bool
+pub host function build_host_file_mode(path: string) -> int
+pub host function build_host_set_file_mode(path: string, mode: int) -> bool
 
 struct TargetInfo:
 	name: string
@@ -198,7 +216,7 @@ function basename_of(path: string) -> string:
 end
 
 function stem_of(path: string) -> string:
-	var base: string = basename_of(path)
+	mutable var base: string = basename_of(path)
 	mutable var found: int = -1
 	var chars: char[] = base.chars()
 	for i: int in 1..len(chars):
@@ -279,6 +297,12 @@ class Executor:
 	triple: string
 	sysroot: string
 	shared_cache: string
+	hermetic: bool
+	remote_url: string
+	remote_auth_env: string
+	remote_warned: bool
+	remote_restored: int
+	remote_stored: int
 	targets: TargetInfo[]
 	target_index: Map<string, int>
 	actions: Action[]
@@ -305,6 +329,12 @@ class Executor:
 		self.triple = "-"
 		self.sysroot = "-"
 		self.shared_cache = "-"
+		self.hermetic = true
+		self.remote_url = "-"
+		self.remote_auth_env = "-"
+		self.remote_warned = false
+		self.remote_restored = 0
+		self.remote_stored = 0
 		self.targets = []
 		self.target_index = Map<string, int> {}
 		self.actions = []
@@ -370,6 +400,9 @@ class Executor:
 		mutable var argv: string[] = [self.cxx_program()]
 		if self.toolchain == "msvc":
 			argv.push("/nologo")
+			if self.hermetic:
+				argv.push("/Brepro")
+			end
 			argv.push("/std:c++20")
 			argv.push("/EHsc")
 			if target.profile == "debug":
@@ -394,6 +427,11 @@ class Executor:
 			return argv
 		end
 		argv.push("-std=c++20")
+		if self.hermetic:
+			argv.push("-ffile-prefix-map=" + self.root + "=.")
+			argv.push("-ffile-prefix-map=" + self.out_dir + "=.")
+			argv.push("-Wdate-time")
+		end
 		if target.profile == "debug":
 			argv.push("-O0")
 			argv.push("-g")
@@ -428,6 +466,9 @@ class Executor:
 			if self.toolchain == "msvc":
 				argv.push(self.ar_program())
 				argv.push("/nologo")
+				if self.hermetic:
+					argv.push("/Brepro")
+				end
 				argv.push("/OUT:" + artifact)
 			else:
 				argv.push(self.ar_program())
@@ -442,6 +483,9 @@ class Executor:
 		if self.toolchain == "msvc":
 			argv.push(self.cxx_program())
 			argv.push("/nologo")
+			if self.hermetic:
+				argv.push("/Brepro")
+			end
 			if target.profile == "debug":
 				argv.push("/Od")
 				argv.push("/Zi")
@@ -479,6 +523,9 @@ class Executor:
 		end
 		if target.support != "-":
 			argv.push(join_path(self.out_dir, target.support))
+		end
+		if self.hermetic and self.platform == "linux":
+			argv.push("-Wl,--build-id=none")
 		end
 		argv.push("-o")
 		argv.push(artifact)
@@ -520,6 +567,11 @@ class Executor:
 				if len(fields) > 12:
 					self.shared_cache = fields[12]
 				end
+				if len(fields) > 15:
+					self.hermetic = fields[13] == "hermetic"
+					self.remote_url = fields[14]
+					self.remote_auth_env = fields[15]
+				end
 			elif record == "target":
 				mutable var target: TargetInfo = empty_target()
 				target.name = fields[1]
@@ -537,7 +589,7 @@ class Executor:
 					action.id = "custom:" + target.name
 					action.kind = "custom"
 					action.env_mode = "declared"
-					var at: int = self.add_action(action)
+					mutable var at: int = self.add_action(action)
 					mutable var stored: TargetInfo = self.targets[len(self.targets) - 1]
 					stored.final_action = at
 					self.update_target(len(self.targets) - 1, stored)
@@ -549,7 +601,7 @@ class Executor:
 						"native", "--generate-only", "--out-dir",
 						join_path(join_path(self.out_dir, "gen"), target.name), "--name", target
 						.name, "--profile", target.profile, "--kind", target.kind]
-					var at: int = self.add_action(action)
+					mutable var at: int = self.add_action(action)
 					mutable var stored: TargetInfo = self.targets[len(self.targets) - 1]
 					stored.codegen_action = at
 					self.update_target(len(self.targets) - 1, stored)
@@ -661,9 +713,15 @@ class Executor:
 				action.depfile = self.toolchain == "msvc" ? "" : depfile
 				action.argv = self
 					.compile_argv(target, source, object_path, depfile, includes, defines)
-				action.inputs =
+				mutable var compile_inputs: string[] =
 					[source, join_path(dirname_of(source), "freya_runtime.hpp"),
 					join_path(dirname_of(source), "freya_program.hpp")]
+				for generated: string in self.actions[target.codegen_action].outputs:
+					if generated.ends_with(".hpp") or generated.ends_with(".h"):
+						compile_inputs = push_unique(compile_inputs, generated)
+					end
+				end
+				action.inputs = compile_inputs
 				action.outputs = [object_path]
 				if self.toolchain != "msvc":
 					mutable var outputs: string[] = action.outputs
@@ -735,7 +793,167 @@ class Executor:
 				return false
 			end
 		end
-		return self.resolve_dependencies()
+		if not self.resolve_dependencies():
+			return false
+		end
+		if self.hermetic:
+			self.apply_hermetic_env()
+			return self.verify_hermetic()
+		end
+		return true
+	end
+	pub function env_name(self: Self, entry: string) -> string:
+		mutable var i: int = 0
+		while i < len(entry):
+			if entry[i..i + 1] == "=":
+				return entry[0..i]
+			end
+			i += 1
+		end
+		return entry
+	end
+	// Hermetic environment: the deterministic base and
+	// named toolchain allowlist from the host, with the
+	// action's declared entries winning by name. Every
+	// action is declared-environment; nothing inherits.
+	pub function apply_hermetic_env(mutable var self: Self) -> void:
+		mutable var base: string[] = []
+		for line: string in build_host_hermetic_env().split("\n"):
+			if len(line) > 0:
+				base.push(line)
+			end
+		end
+		for at: int in 0..len(self.actions):
+			mutable var action: Action = self.actions[at]
+			mutable var merged: string[] = []
+			for entry: string in base:
+				mutable var overridden: bool = false
+				for declared: string in action.env:
+					if self.env_name(declared) == self.env_name(entry):
+						overridden = true
+					end
+				end
+				if not overridden:
+					merged.push(entry)
+				end
+			end
+			for declared: string in action.env:
+				merged.push(declared)
+			end
+			action.env = merged
+			action.env_mode = "declared"
+			self.update_action(at, action)
+		end
+	end
+	pub function find_substring(self: Self, text: string, needle: string) -> int:
+		if len(needle) == 0 or len(needle) > len(text):
+			return -1
+		end
+		mutable var i: int = 0
+		while i + len(needle) <= len(text):
+			if text[i..i + len(needle)] == needle:
+				return i
+			end
+			i += 1
+		end
+		return -1
+	end
+	// A path is declared when it is an input or output, a
+	// directory holding one, or a sidecar of one (the
+	// .pdb beside an object, the depfile beside it).
+	pub function path_declared(self: Self, action: Action, candidate: string) -> bool:
+		mutable var declared: string[] = action.inputs
+		for output: string in action.outputs:
+			declared.push(output)
+		end
+		for path: string in declared:
+			if candidate == path or candidate.starts_with(path + "/") or candidate
+				.starts_with(path + ".") or path.starts_with(candidate + "/"):
+				return true
+			end
+		end
+		return false
+	end
+	pub function verify_hermetic_token(self: Self, action: Action, token: string,
+		is_program: bool) -> bool:
+		if token.contains("-ffile-prefix-map="):
+			return true
+		end
+		for prefix: string in [self.out_dir, self.root]:
+			mutable var at: int = self.find_substring(token, prefix)
+			if at >= 0:
+				var candidate: string = token[at..]
+				if candidate == prefix or candidate.starts_with(prefix + "="):
+					return true
+				end
+				if self.path_declared(action, candidate):
+					return true
+				end
+				build_host_error("freya build: hermetic action " + action.id +
+					" names undeclared path " + candidate +
+					"; declare it as an input or output, or build with --no-hermetic")
+				return false
+			end
+		end
+		if is_program or token.starts_with("-"):
+			return true
+		end
+		if token.starts_with("/") and self.platform != "windows":
+			for system: string in ["/usr/", "/lib/", "/lib64/", "/bin/", "/sbin/", "/etc/", "/dev/"]:
+				if token.starts_with(system):
+					return true
+				end
+			end
+			if self.path_declared(action, token):
+				return true
+			end
+			build_host_error("freya build: hermetic action " + action.id +
+				" names undeclared absolute path " + token +
+				"; declare it as an input, or build with --no-hermetic")
+			return false
+		end
+		if token.contains("/") or token.contains("\\") or token.contains("."):
+			var joined: string = join_path(self.root, token)
+			if self.path_declared(action, joined):
+				return true
+			end
+			if build_host_exists(joined):
+				build_host_error("freya build: hermetic action " + action.id +
+					" names undeclared project file " + token +
+					"; declare it as an input, or build with --no-hermetic")
+				return false
+			end
+		end
+		return true
+	end
+	// Strict declared dependencies, checked before any
+	// action runs: argv and declared environment may name
+	// only declared inputs and outputs inside the project,
+	// and a relative token naming an existing project file
+	// must be declared. The staging sandbox then makes
+	// undeclared relative reads fail at run time, and the
+	// depfile check catches undeclared headers after a
+	// compile.
+	pub function verify_hermetic(self: Self) -> bool:
+		for action: Action in self.actions:
+			for i: int in 0..len(action.argv):
+				if not self.verify_hermetic_token(action, action.argv[i], i == 0):
+					return false
+				end
+			end
+			for entry: string in action.env:
+				var name: string = self.env_name(entry)
+				if name == "PATH" or name == "FREYA_STD" or name == "INCLUDE" or name ==
+					"LIB" or name == "LIBPATH" or name == "SDKROOT" or name ==
+					"DEVELOPER_DIR":
+					continue
+				end
+				if not self.verify_hermetic_token(action, entry, false):
+					return false
+				end
+			end
+		end
+		return true
 	end
 	pub function resolve_dependencies(mutable var self: Self) -> bool:
 		for at: int in 0..len(self.actions):
@@ -921,13 +1139,44 @@ class Executor:
 		end
 		return build_host_hash_file(path)
 	end
+	// The key spelling of a path or token: the project
+	// root and output directory become placeholders, so
+	// the same action in another checkout has the same
+	// key and a shared or remote cache can hit. Content
+	// hashes still pin every input byte.
+	pub function normalize_for_key(self: Self, text: string) -> string:
+		mutable var result: string = ""
+		mutable var i: int = 0
+		while i < len(text):
+			mutable var replaced: bool = false
+			for pair: string[] in [[self.out_dir, "@out@"], [self.root, "@root@"]]:
+				mutable var prefix: string = pair[0]
+				if len(prefix) > 1 and i + len(prefix) <= len(text) and text[i..i +
+					len(prefix)] == prefix and (i + len(prefix) == len(text) or text[i +
+					len(prefix)..i + len(prefix) + 1] == "/" or text[i + len(prefix)..i +
+					len(prefix) + 1] == "\\" or text[i + len(prefix)..i + len(prefix) + 1] ==
+					"="):
+					result += pair[1]
+					i += len(prefix)
+					replaced = true
+					break
+				end
+			end
+			if not replaced:
+				result += text[i..i + 1]
+				i += 1
+			end
+		end
+		return result
+	end
 	pub function action_key(self: Self, action: Action, extra_inputs: string[]) -> string:
-		mutable var text: string = action.kind + "\n" + action.id + "\n" + action.env_mode + "\n"
+		mutable var text: string = action.kind + "\n" + action.id + "\n" + action.env_mode + "\n" +
+			(self.hermetic ? "hermetic" : "open") + "\n"
 		for token: string in action.argv:
-			text += "argv\t" + token + "\n"
+			text += "argv\t" + self.normalize_for_key(token) + "\n"
 		end
 		for entry: string in action.env:
-			text += "env\t" + entry + "\n"
+			text += "env\t" + self.normalize_for_key(entry) + "\n"
 		end
 		mutable var inputs: string[] = action.inputs
 		for input: string in extra_inputs:
@@ -935,10 +1184,11 @@ class Executor:
 		end
 		inputs.sort()
 		for input: string in inputs:
-			text += "input\t" + input + "\t" + self.file_hash(input) + "\n"
+			text += "input\t" + self.normalize_for_key(input) + "\t" + self.file_hash(input) +
+				"\n"
 		end
 		for output: string in action.outputs:
-			text += "output\t" + output + "\n"
+			text += "output\t" + self.normalize_for_key(output) + "\n"
 		end
 		return build_host_hash_text(text)
 	end
@@ -969,7 +1219,7 @@ class Executor:
 	pub function try_cache_restore(mutable var self: Self, action: Action, base_key: string,
 		dry_run: bool) -> bool:
 		var dir: string = self.cache_dir(base_key)
-		var meta: string = build_host_read_text(join_path(dir, "meta"))
+		mutable var meta: string = build_host_read_text(join_path(dir, "meta"))
 		if len(meta) == 0:
 			return false
 		end
@@ -1033,6 +1283,17 @@ class Executor:
 		states.insert(action.id, entry)
 		return true
 	end
+	pub function cache_meta(self: Self, dep_inputs: string[], hashes: string[]) -> string:
+		mutable var meta: string = "cache\t" + "{len(dep_inputs)}"
+		for dep: string in dep_inputs:
+			meta += "\t" + encode_field(dep) + "\t" + build_host_hash_file(dep)
+		end
+		meta += "\t" + "{len(hashes)}"
+		for hash: string in hashes:
+			meta += "\t" + hash
+		end
+		return meta
+	end
 	pub function store_cache(self: Self, action: Action, base_key: string, dep_inputs: string[],
 		hashes: string[]) -> void:
 		var dir: string = self.cache_dir(base_key)
@@ -1044,23 +1305,199 @@ class Executor:
 				return
 			end
 		end
-		mutable var meta: string = "cache\t" + "{len(dep_inputs)}"
-		for dep: string in dep_inputs:
-			meta += "\t" + encode_field(dep) + "\t" + build_host_hash_file(dep)
-		end
-		meta += "\t" + "{len(hashes)}"
-		for hash: string in hashes:
-			meta += "\t" + hash
-		end
-		meta += "\n"
-		var written: bool = build_host_write_text_atomic(join_path(dir, "meta"), meta)
+		var written: bool = build_host_write_text_atomic(join_path(dir, "meta"),
+			self.cache_meta(dep_inputs, hashes) + "\n")
 		assert(written or not written)
 	end
+	pub function remote_configured(self: Self) -> bool:
+		return self.remote_url != "-"
+	end
+	pub function remote_auth(self: Self) -> string:
+		return self.remote_auth_env == "-" ? "" : self.remote_auth_env
+	end
+	// A remote failure is a diagnostic and a local build:
+	// warn once per build so an unreachable cache does not
+	// flood the log, and never fail the build for it.
+	pub function warn_remote(mutable var self: Self, message: string) -> void:
+		if not self.remote_warned:
+			self.remote_warned = true
+			build_host_error("freya build: warning: " + message +
+				"; continuing with the local cache and local execution")
+		end
+	end
+	// Fetches and verifies one remote entry. Verification
+	// is total before any byte is trusted: the bundle
+	// trailer hash, the action key, every output hash
+	// against the entry meta, and the depfile input
+	// hashes against the current tree. A mismatch is a
+	// diagnostic and a miss, never a restore. Verified
+	// outputs land in the local cache first, so the
+	// restore itself is the local verified path.
+	pub function try_remote_restore(mutable var self: Self, action: Action, base_key: string) -> bool:
+		var answer: string = build_host_remote_get(self.remote_url, self.remote_auth(), base_key)
+		if answer == "miss":
+			return false
+		end
+		if answer.starts_with("error\t"):
+			self.warn_remote(answer[6..])
+			return false
+		end
+		if not answer.starts_with("hit\n"):
+			self.warn_remote("remote cache returned a malformed outcome")
+			return false
+		end
+		var body: string = answer[4..]
+		mutable var lines: string[] = []
+		for line: string in body.split("\n"):
+			if len(line) > 0:
+				lines.push(line)
+			end
+		end
+		if len(lines) < 4 or lines[0] != "freya-remote-cache 1" or lines[1] != "key " +
+			base_key or not lines[2].starts_with("meta ") or not lines[len(lines) - 1]
+			.starts_with("sha256 "):
+			build_host_error("freya build: warning: remote cache entry for " + action.id +
+				" failed verification (malformed bundle or wrong action key); treating it as a miss")
+			return false
+		end
+		mutable var prefix: string = ""
+		for i: int in 0..len(lines) - 1:
+			prefix += lines[i] + "\n"
+		end
+		if build_host_hash_text(prefix) != lines[len(lines) - 1][7..]:
+			build_host_error("freya build: warning: remote cache entry for " + action.id +
+				" failed verification (bundle hash mismatch); treating it as a miss")
+			return false
+		end
+		mutable var meta: string = lines[2][5..]
+		var fields: string[] = split_fields(meta)
+		if len(fields) < 3 or fields[0] != "cache":
+			build_host_error("freya build: warning: remote cache entry for " + action.id +
+				" failed verification (malformed meta); treating it as a miss")
+			return false
+		end
+		var dep_count: int = fields[1].parse_int().unwrap_or(-1)
+		if dep_count < 0:
+			return false
+		end
+		mutable var at: int = 2
+		for i: int in 0..dep_count:
+			if at + 1 >= len(fields):
+				return false
+			end
+			if build_host_hash_file(fields[at]) != fields[at + 1]:
+				return false
+			end
+			at += 2
+		end
+		if at >= len(fields):
+			return false
+		end
+		var hash_count: int = fields[at].parse_int().unwrap_or(-1)
+		at += 1
+		if hash_count != len(action.outputs) or at + hash_count > len(fields) or len(lines) !=
+			4 + hash_count:
+			build_host_error("freya build: warning: remote cache entry for " + action.id +
+				" failed verification (output count mismatch); treating it as a miss")
+			return false
+		end
+		var dir: string = self.cache_dir(base_key)
+		if not build_host_mkdir(dir):
+			return false
+		end
+		for i: int in 0..hash_count:
+			var parts: string[] = lines[3 + i].split(" ")
+			if len(parts) < 4 or parts[0] != "output" or parts[1] != "{i}" or parts[2] !=
+				fields[at + i]:
+				build_host_error("freya build: warning: remote cache entry for " + action.id +
+					" failed verification (output hash mismatch); treating it as a miss")
+				return false
+			end
+			var mode: int = parts[3].parse_int().unwrap_or(-1)
+			if mode < 0 or mode > 511:
+				build_host_error("freya build: warning: remote cache entry for " + action.id +
+					" failed verification (output mode out of range); treating it as a miss")
+				return false
+			end
+			var encoded: string = len(parts) > 4 ? parts[4] : ""
+			var temporary: string = join_path(dir, "{i}.remote-tmp")
+			if not build_host_write_base64(temporary, encoded) or build_host_hash_file(temporary) !=
+				fields[at + i]:
+				var removed: bool = build_host_remove(temporary)
+				assert(removed or not removed)
+				build_host_error("freya build: warning: remote cache entry for " + action.id +
+					" failed verification (output bytes do not match their hash); treating it as a miss")
+				return false
+			end
+			if mode > 0:
+				var moded: bool = build_host_set_file_mode(temporary, mode)
+				assert(moded or not moded)
+			end
+			if not build_host_copy_file(temporary, join_path(dir, "{i}")):
+				var removed: bool = build_host_remove(temporary)
+				assert(removed or not removed)
+				return false
+			end
+			var removed: bool = build_host_remove(temporary)
+			assert(removed or not removed)
+		end
+		if not build_host_write_text_atomic(join_path(dir, "meta"), meta + "\n"):
+			return false
+		end
+		if self.try_cache_restore(action, base_key, false):
+			self.remote_restored += 1
+			return true
+		end
+		return false
+	end
+	pub function try_restore(mutable var self: Self, action: Action, base_key: string, dry_run: bool) -> bool:
+		if self.try_cache_restore(action, base_key, dry_run):
+			return true
+		end
+		if dry_run or not self.remote_configured():
+			return false
+		end
+		return self.try_remote_restore(action, base_key)
+	end
+	// Stores one verified local result in the remote
+	// cache. The bundle carries the same meta as the
+	// local entry plus each output base64-encoded with
+	// its hash, sealed by a trailer hash over the whole
+	// bundle. A store failure warns once and the build
+	// stands on its local result.
+	pub function store_remote(mutable var self: Self, action: Action, base_key: string,
+		dep_inputs: string[], hashes: string[]) -> void:
+		if not self.remote_configured():
+			return
+		end
+		mutable var bundle: string = "freya-remote-cache 1\nkey " + base_key + "\nmeta " +
+			self.cache_meta(dep_inputs, hashes) + "\n"
+		for i: int in 0..len(action.outputs):
+			var encoded: string = build_host_read_base64(action.outputs[i])
+			if len(encoded) == 0 and hashes[i] != build_host_hash_text(""):
+				self.warn_remote("remote cache store skipped for " + action.id +
+					": output cannot be read")
+				return
+			end
+			bundle += "output {i} " + hashes[i] + " {build_host_file_mode(action.outputs[i])} " +
+				encoded + "\n"
+		end
+		bundle += "sha256 " + build_host_hash_text(bundle) + "\n"
+		var answer: string = build_host_remote_put(self.remote_url, self.remote_auth(), base_key,
+			bundle)
+		if answer == "stored":
+			self.remote_stored += 1
+		elif answer.starts_with("error\t"):
+			self.warn_remote(answer[6..])
+		else:
+			self.warn_remote("remote cache store returned a malformed outcome")
+		end
+	end
 	pub function evaluate(mutable var self: Self, at: int) -> string:
-		var action: Action = self.actions[at]
+		mutable var action: Action = self.actions[at]
 		var entry: StateEntry = self.states.get(action.id).unwrap_or(empty_state())
 		if len(entry.key) == 0:
-			if self.try_cache_restore(action, self.action_key(action, []), self.explain):
+			if self.try_restore(action, self.action_key(action, []), self.explain):
 				return "restored"
 			end
 			return "run:no recorded state"
@@ -1070,7 +1507,7 @@ class Executor:
 			return "run:inputs or command changed"
 		end
 		if not self.outputs_match(action, entry.output_hashes):
-			if self.try_cache_restore(action, self.action_key(action, []), self.explain):
+			if self.try_restore(action, self.action_key(action, []), self.explain):
 				return "restored"
 			end
 			return "run:output missing or changed"
@@ -1126,7 +1563,7 @@ class Executor:
 		return deps
 	end
 	pub function record_success(mutable var self: Self, at: int) -> bool:
-		var action: Action = self.actions[at]
+		mutable var action: Action = self.actions[at]
 		for output: string in action.outputs:
 			if not build_host_exists(output):
 				build_host_error("freya build: action " + action.id +
@@ -1135,6 +1572,17 @@ class Executor:
 			end
 		end
 		var dep_inputs: string[] = self.parse_depfile(action)
+		if self.hermetic:
+			for dep: string in dep_inputs:
+				if (dep.starts_with(self.root + "/") or dep.starts_with(self.out_dir + "/")) and
+					not contains_string(action.inputs, dep):
+					build_host_error("freya build: hermetic action " + action.id +
+						" read undeclared input " + dep +
+						"; declare it, or build with --no-hermetic")
+					return false
+				end
+			end
+		end
 		var hashes: string[] = self.output_hashes(action)
 		mutable var entry: StateEntry = empty_state()
 		entry.key = self.action_key(action, dep_inputs)
@@ -1142,7 +1590,9 @@ class Executor:
 		entry.output_hashes = hashes
 		var states: Map<string, StateEntry> = self.states
 		states.insert(action.id, entry)
-		self.store_cache(action, self.action_key(action, []), dep_inputs, hashes)
+		var base_key: string = self.action_key(action, [])
+		self.store_cache(action, base_key, dep_inputs, hashes)
+		self.store_remote(action, base_key, dep_inputs, hashes)
 		return true
 	end
 	pub function cleanup_outputs(self: Self, action: Action) -> void:
@@ -1203,7 +1653,7 @@ class Executor:
 	pub function run_batch(mutable var self: Self, batch: int[]) -> bool:
 		mutable var spec: string = ""
 		for at: int in batch:
-			var action: Action = self.actions[at]
+			mutable var action: Action = self.actions[at]
 			for output: string in action.outputs:
 				var made: bool = build_host_mkdir(dirname_of(output))
 				if not made:
@@ -1218,6 +1668,18 @@ class Executor:
 			for entry: string in action.env:
 				spec += "\t" + encode_field(entry)
 			end
+			spec += "\t" + (self.hermetic ? "hermetic" : "open")
+			spec += "\t" + encode_field(self.root)
+			spec += "\t" + encode_field(self.out_dir)
+			spec += "\t" + "{len(action.inputs)}"
+			for input: string in action.inputs:
+				spec += "\t" + encode_field(input)
+			end
+			spec += "\t" + "{len(action.outputs)}"
+			for output: string in action.outputs:
+				spec += "\t" + encode_field(output)
+			end
+			spec += "\t" + "{len(action.argv)}"
 			for token: string in action.argv:
 				spec += "\t" + encode_field(token)
 			end
@@ -1237,7 +1699,7 @@ class Executor:
 		mutable var failed_at: int = -1
 		mutable var failed_status: int = 0
 		for at: int in batch:
-			var action: Action = self.actions[at]
+			mutable var action: Action = self.actions[at]
 			var status: int = statuses.get(action.id).unwrap_or(125)
 			if status != 0 and status != 125 and failed_at < 0:
 				failed_at = at
@@ -1246,7 +1708,7 @@ class Executor:
 		end
 		if failed_at < 0:
 			for at: int in batch:
-				var action: Action = self.actions[at]
+				mutable var action: Action = self.actions[at]
 				var status: int = statuses.get(action.id).unwrap_or(125)
 				if status != 0:
 					failed_at = at
@@ -1255,7 +1717,7 @@ class Executor:
 			end
 		end
 		for at: int in batch:
-			var action: Action = self.actions[at]
+			mutable var action: Action = self.actions[at]
 			var status: int = statuses.get(action.id).unwrap_or(125)
 			if status == 0:
 				if not self.record_success(at):
@@ -1270,7 +1732,7 @@ class Executor:
 			end
 		end
 		if failed_at >= 0:
-			var action: Action = self.actions[failed_at]
+			mutable var action: Action = self.actions[failed_at]
 			var log_path: string =
 				join_path(join_path(self.out_dir, "logs"), sanitize(action.id) + ".log")
 			build_host_error("freya build: action " + action.id +
@@ -1363,7 +1825,11 @@ class Executor:
 				print("built " + self.artifact_path(target))
 			end
 		end
-		print("native build: {self.executed} executed, {self.restored} restored, {self.fresh} fresh")
+		if self.remote_configured():
+			print("native build: {self.executed} executed, {self.restored} restored, {self.fresh} fresh, {self.remote_restored} remote restored, {self.remote_stored} remote stored")
+		else:
+			print("native build: {self.executed} executed, {self.restored} restored, {self.fresh} fresh")
+		end
 		return 0
 	end
 end
