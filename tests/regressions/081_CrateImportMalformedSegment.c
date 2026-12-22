@@ -1,5 +1,5 @@
 #include "unity.h"
-#include "test_util.h"
+#include "../test_util.h"
 
 /* Regression: a malformed crate import crashed the parser.
    The fuzzer fed "import" followed by NUL bytes; the failed
