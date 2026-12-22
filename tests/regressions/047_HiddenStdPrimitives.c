@@ -8,11 +8,8 @@
    positional HTTP request. Only the listed plain language
    builtins are callable unqualified; a user program calling a
    hidden primitive, through the removed std. form or through
-   the removed catch-all namespace, is rejected with a
-   diagnostic naming the module to import, while the module
-   wrapper itself keeps working. The removed namespace is
-   spelled by concatenation so a repo grep for it stays
-   empty.
+   builtin::, is rejected with a diagnostic naming the module
+   to import, while the module wrapper itself keeps working.
    The ffi wrappers are unsafe functions, so hiding the
    primitives does not swallow the unsafe boundary. */
 void test_regression_047_hidden_std_primitives(void) {
@@ -30,13 +27,13 @@ void test_regression_047_hidden_std_primitives(void) {
 
     result = run_source(
         "function main() -> void:\n"
-        "\tprint(" "builtin" "::json_parse(\"1\").is_ok())\n"
+        "\tprint(builtin::json_parse(\"1\").is_ok())\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "there is no 'builtin' namespace; use 'json::parse' "
-        "from \"std/json\""));
+        "'builtin::json_parse' is not part of the public "
+        "surface; use 'json::parse' from \"std/json\""));
 
     result = run_source(
         "function main() -> void:\n"

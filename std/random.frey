@@ -10,7 +10,7 @@
 pub function shuffle<T>(var xs: T[]) -> void:
 	var i: int = len(xs) - 1
 	while i > 0:
-		let j: int = random::int(0, i)
+		let j: int = builtin::random_int(0, i)
 		let held: T = xs[i]
 		xs[i] = xs[j]
 		xs[j] = held
@@ -22,7 +22,7 @@ pub function choice<T>(xs: T[]) -> Option<T>:
 	if len(xs) == 0:
 		return None
 	end
-	return Some(xs[random::int(0, len(xs) - 1)])
+	return Some(xs[builtin::random_int(0, len(xs) - 1)])
 end
 
 // k distinct elements in random order. k is clamped to the
@@ -39,16 +39,16 @@ pub function sample<T>(xs: T[], k: int) -> T[]:
 end
 
 pub function boolean() -> bool:
-	return random::int(0, 1) == 1
+	return builtin::random_int(0, 1) == 1
 end
 
 // Reseeds the generator. Seed 0 selects the default state.
 pub function seed(value: int) -> void:
-	random::seed(value)
+	builtin::random_seed(value)
 end
 
 // Uniform in the inclusive range, without modulo bias.
 // min > max is a runtime error.
 pub function int(min: int, max: int) -> int:
-	return random::int(min, max)
+	return builtin::random_int(min, max)
 end

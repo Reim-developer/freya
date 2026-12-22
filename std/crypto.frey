@@ -5,17 +5,17 @@
 
 // SHA-256 digest of the text as lowercase hex.
 pub function sha256(text: string) -> string:
-	return crypto::sha256(text)
+	return builtin::crypto_sha256(text)
 end
 
 // HMAC-SHA-256 of the text under the key, as lowercase hex.
 pub function hmac_sha256(key: string, text: string) -> string:
-	return crypto::hmac_sha256(key, text)
+	return builtin::crypto_hmac_sha256(key, text)
 end
 
 // Cryptographic random bytes as lowercase hex, from the mbedTLS
 // entropy source. Failure is a runtime error, never a
 // seeded-generator fallback.
 pub function random_bytes(count: int) -> string:
-	return crypto::random_bytes(count)
+	return builtin::random_bytes(count)
 end

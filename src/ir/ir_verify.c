@@ -297,10 +297,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
                     "expression has no checked type");
     }
     if (expr->module_alias != NULL &&
-        !(expr->kind == FREYA_EXPR_CALL &&
-          expr->std_id != FREYA_STD_NONE)) {
-        /* The only qualifier that survives resolution is the
-           owning namespace on a native primitive call. */
+        strcmp(expr->module_alias, "builtin") != 0) {
         verify_fail(verify, expr->span,
                     "unresolved module qualifier on an expression");
     }

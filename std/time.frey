@@ -24,16 +24,16 @@ end
 
 // Milliseconds elapsed since a now() reading.
 pub function elapsed_ms(since: float) -> int:
-	return int((time::now() - since) * 1000.0)
+	return int((builtin::time_now() - since) * 1000.0)
 end
 
 // Seconds since the Unix epoch, wall clock.
 pub function now() -> float:
-	return time::now()
+	return builtin::time_now()
 end
 
 // Sleeps at least ms milliseconds. A negative duration is a
 // runtime error.
 pub function sleep_ms(ms: int) -> void:
-	time::sleep_ms(ms)
+	builtin::sleep_ms(ms)
 end
