@@ -100,8 +100,21 @@ function Assert-PathEntry {
 function Invoke-Msiexec {
     param([string[]]$Arguments, [string]$LogName)
     $log = Join-Path $script:LogDir $LogName
+    # Quote only where msiexec expects it: a property value
+    # with spaces is NAME="value", a plain argument with
+    # spaces is "argument", and a property without spaces
+    # stays bare. Quoting the whole NAME=value assignment
+    # makes msiexec reject the command line with a modal
+    # dialog before it opens the log, which hangs a silent
+    # CI install.
     $quoted = foreach ($arg in $Arguments) {
-        if ($arg -match '[\s=]') { '"' + $arg + '"' } else { $arg }
+        if ($arg -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*\s.*)$') {
+            $Matches[1] + '="' + $Matches[2] + '"'
+        } elseif ($arg -match '\s') {
+            '"' + $arg + '"'
+        } else {
+            $arg
+        }
     }
     $argLine = ($quoted -join ' ') + " /l*v `"$log`""
     Write-Host "  msiexec $argLine"
@@ -112,6 +125,7 @@ function Invoke-Msiexec {
     $process = Start-Process msiexec.exe -ArgumentList $argLine `
         -PassThru
     if (-not $process.WaitForExit(180000)) {
+        Write-Host "  msiexec log exists: $(Test-Path $log)"
         if (Test-Path $log) {
             Write-Host "--- tail of $log ---"
             Get-Content $log -Tail 60 | Write-Host
