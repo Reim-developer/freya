@@ -1,0 +1,173 @@
+#ifndef FREYA_MODULE_LOADER_INTERNAL_H
+#define FREYA_MODULE_LOADER_INTERNAL_H
+
+#define _POSIX_C_SOURCE 200809L
+
+#include "freya/loader.h"
+
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "core/alloc.h"
+#include "freya/comptime.h"
+#include "freya/lexer.h"
+#include "freya/parser.h"
+
+/* Module loader internals shared by the translation units
+   that split loading by responsibility:
+     loader_path.c    import path and std resolution
+     loader.c         reading, parsing, and merging modules
+     loader_rewrite.c declaration resolution and name rewriting
+     loader_program.c validation, expansion, and final merge
+   Types keep their short names inside this header; functions
+   crossing a file boundary carry a freya_loader_ prefix so no
+   generic names leak into the static library symbol table. */
+
+typedef struct {
+    const char *alias;
+    size_t target; /* module index */
+} ResolvedImport;
+
+typedef struct {
+    const char *path;      /* normalized display path */
+    /* Typed companion merged into this module
+       (<name>.typed.frey beside <name>.frey), or NULL. The
+       user names one module; the loader merges the Freya
+       implementation and the typed native surface. */
+    const char *companion_path;
+    const char *qualifier; /* internal name prefix, "" for the entry */
+    FreyaProgram program;
+    FreyaVec resolved; /* ResolvedImport, parallel to program.imports */
+    int visiting;
+    /* Loaded through a std/<name> import: its functions may call
+       the hidden std.* primitives behind the public wrappers. */
+    int is_stdlib;
+} Module;
+
+typedef struct {
+    FreyaArena *arena;
+    FreyaDiagList *diags;
+    FreyaVec modules; /* Module */
+    FreyaVec stack;   /* size_t module indices on the import path */
+    int failed;
+    /* Entry source supplied in memory (the REPL), or NULL to read
+       the entry file. Imports still resolve from disk, relative
+       to the entry name's directory. */
+    const char *entry_source;
+    size_t entry_source_length;
+    /* Import restriction for sandboxed analysis, or NULL
+       for the ordinary load. See FreyaLoadPolicy. */
+    const FreyaLoadPolicy *policy;
+} Loader;
+
+typedef struct {
+    const char *primary;   /* .frey file, or the typed file alone */
+    const char *companion; /* .typed.frey beside primary, or NULL */
+} ModuleFiles;
+
+typedef struct {
+    Loader *loader;
+    Module *module;
+    const FreyaVec *type_params;
+    const FreyaVec *extra_type_params;
+    FreyaVec locals; /* const char* */
+} Rewrite;
+
+typedef enum {
+    DECL_NONE,
+    DECL_FUNCTION,
+    DECL_STRUCT,
+    DECL_ENUM,
+    DECL_ALIAS,
+    DECL_CONST,
+    DECL_TRAIT,
+    DECL_MACRO
+} DeclKind;
+
+typedef struct {
+    DeclKind kind;
+    const Module *module;
+    const char *name;
+    int is_pub;
+} ResolvedDecl;
+
+/* Diagnostics and path resolution (loader_path.c). */
+void freya_loader_diag(Loader *loader, const char *file,
+                       FreyaSpan span, const char *message);
+void freya_loader_diag_module_dot(Loader *loader, const char *file,
+                                  FreyaSpan span, const char *alias,
+                                  const char *name);
+char *freya_loader_read_file(const char *path, size_t *length);
+char *freya_loader_arena_join(Loader *loader, const char *first,
+                                    size_t first_length, char separator,
+                                    const char *second,
+                                    size_t second_length);
+const char *freya_loader_normalize_path(Loader *loader,
+                                        const char *path);
+const char *freya_loader_resolve_import_path(Loader *loader,
+                                             const char *importer,
+                                             const char *path);
+const char *freya_loader_join_path(Loader *loader, const char *base,
+                                   const char *path);
+int freya_loader_probe_module(Loader *loader, const char *base,
+                              ModuleFiles *files);
+const char *freya_loader_import_base(Loader *loader,
+                                     const char *path);
+int freya_loader_is_std_import(const char *path);
+int freya_loader_std_rest_is_safe(const char *rest);
+int freya_loader_resolve_std_path(Loader *loader, const char *rest,
+                                  ModuleFiles *files);
+int freya_loader_is_absolute_import(const char *path);
+const char *freya_loader_unique_qualifier(Loader *loader,
+                                          const char *hint);
+const char *freya_loader_find_last_separator(const char *text);
+
+/* Module loading (loader.c). */
+int freya_loader_load_module(Loader *loader, const char *path,
+                             const char *companion_path,
+                             const char *qualifier_hint,
+                             FreyaSpan import_span,
+                             const char *importer_path, int is_stdlib,
+                             size_t *index_out);
+
+/* Declaration resolution and rewriting (loader_rewrite.c). */
+const char *freya_loader_qualified_name(Loader *loader,
+                                        const Module *module,
+                                        const char *name);
+const FreyaFunction *freya_loader_find_own_function(
+    const Module *module, const char *name);
+const FreyaEnumDecl *freya_loader_find_own_enum(const Module *module,
+                                                const char *name);
+const FreyaAliasDecl *freya_loader_find_own_alias(
+    const Module *module, const char *name);
+const FreyaConstDecl *freya_loader_find_own_const(
+    const Module *module, const char *name);
+const FreyaStructDecl *freya_loader_find_own_struct(
+    const Module *module, const char *name);
+const FreyaTraitDecl *freya_loader_find_own_trait(
+    const Module *module, const char *name);
+const FreyaMacroDecl *freya_loader_find_own_macro(
+    const Module *module, const char *name);
+int freya_loader_has_any_own_decl(const Module *module,
+                                  const char *name,
+                                  const DeclKind *kinds,
+                                  size_t count);
+const Module *freya_loader_find_import_in(Loader *loader,
+                                          const Module *module,
+                                          const char *alias);
+ResolvedDecl freya_loader_resolve_decl(Loader *loader,
+                                       const Module *module,
+                                       const char *name, int external,
+                                       int depth);
+void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type);
+void freya_loader_rewrite_trait_ref(Rewrite *rewrite,
+                                    const char **name,
+                                    const char **module_alias);
+void freya_loader_rewrite_bounds(Rewrite *rewrite, FreyaVec *params);
+void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr);
+void freya_loader_rewrite_function_body(Rewrite *rewrite,
+                                        FreyaFunction *function);
+
+#endif

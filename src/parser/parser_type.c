@@ -7,19 +7,17 @@
 
 /* Type syntax: named, generic, function, tuple, and builtin
    types, plus type argument and trait reference parsing. */
-typedef struct {
-    const char *name;
-    FreyaTypeKind kind;
-} BuiltinType;
-
-static const BuiltinType BUILTIN_TYPES[] = {
-    {"void", FREYA_TYPE_VOID},     {"int", FREYA_TYPE_INT},
-    {"float", FREYA_TYPE_FLOAT},   {"bool", FREYA_TYPE_BOOL},
-    {"string", FREYA_TYPE_STRING}, {"range", FREYA_TYPE_RANGE},
-    {"i32", FREYA_TYPE_I32},       {"u32", FREYA_TYPE_U32},
-    {"u64", FREYA_TYPE_U64},       {"f32", FREYA_TYPE_F32},
-    {"char", FREYA_TYPE_CHAR},   {"ptr", FREYA_TYPE_PTR},
-};
+/* Array suffixes after any type form: T, T[], T[][]. */
+static FreyaType *parse_array_suffix(Parser *parser,
+                                     FreyaType *type) {
+    while (check(parser, FREYA_TOK_LBRACKET)) {
+        FreyaSpan span = advance(parser)->span;
+        freya_parser_expect(parser, FREYA_TOK_RBRACKET,
+                            "']' after '[' in array type");
+        type = freya_parser_make_array_type(parser, type, span);
+    }
+    return type;
+}
 
 FreyaType *freya_parser_parse_type(Parser *parser) {
     const FreyaToken *name;
@@ -49,16 +47,7 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         freya_parser_expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
         type->macro_tokens = freya_parser_collect_delimited(
             parser, &type->macro_token_count, first->span);
-        while (check(parser, FREYA_TOK_LBRACKET)) {
-            FreyaSpan array_span = advance(parser)->span;
-            FreyaType *array;
-            freya_parser_expect(parser, FREYA_TOK_RBRACKET,
-                   "']' after '[' in array type");
-            array = freya_parser_new_type(parser, FREYA_TYPE_ARRAY, array_span);
-            array->elem = type;
-            type = array;
-        }
-        return type;
+        return parse_array_suffix(parser, type);
     }
     if (check(parser, FREYA_TOK_LPAREN)) {
         FreyaType *type;
@@ -89,16 +78,7 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         }
         skip_newlines(parser);
         freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after parenthesized type");
-        while (check(parser, FREYA_TOK_LBRACKET)) {
-            FreyaSpan array_span = advance(parser)->span;
-            FreyaType *array;
-            freya_parser_expect(parser, FREYA_TOK_RBRACKET,
-                   "']' after '[' in array type");
-            array = freya_parser_new_type(parser, FREYA_TYPE_ARRAY, array_span);
-            array->elem = type;
-            type = array;
-        }
-        return type;
+        return parse_array_suffix(parser, type);
     }
     if (check(parser, FREYA_TOK_FN)) {
         FreyaSpan span = advance(parser)->span;
@@ -124,15 +104,7 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         parser->depth++;
         type->return_type = freya_parser_parse_type(parser);
         parser->depth--;
-        while (check(parser, FREYA_TOK_LBRACKET)) {
-            FreyaSpan array_span = advance(parser)->span;
-            FreyaType *array;
-            freya_parser_expect(parser, FREYA_TOK_RBRACKET, "']' after '[' in array type");
-            array = freya_parser_new_type(parser, FREYA_TYPE_ARRAY, array_span);
-            array->elem = type;
-            type = array;
-        }
-        return type;
+        return parse_array_suffix(parser, type);
     }
     if (check(parser, FREYA_TOK_IDENT) &&
         strcmp(peek(parser)->text, "dyn") == 0 &&
@@ -175,20 +147,11 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
             skip_newlines(parser);
             freya_parser_expect_gt(parser);
         }
-        while (check(parser, FREYA_TOK_LBRACKET)) {
-            FreyaSpan array_span = advance(parser)->span;
-            FreyaType *array;
-            freya_parser_expect(parser, FREYA_TOK_RBRACKET,
-                   "']' after '[' in array type");
-            array = freya_parser_new_type(parser, FREYA_TYPE_ARRAY, array_span);
-            array->elem = type;
-            type = array;
-        }
-        return type;
+        return parse_array_suffix(parser, type);
     }
     name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a type name");
     FreyaType *type = NULL;
-    size_t i;
+    FreyaTypeKind elem_kind;
     if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
         freya_parser_error_at(parser, name->span, "type is nested too deeply");
         return freya_parser_new_type(parser, FREYA_TYPE_ERROR, name->span);
@@ -208,13 +171,9 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
                                           name->text, member->text);
         }
     } else if (!check(parser, FREYA_TOK_LT)) {
-        for (i = 0; i < sizeof BUILTIN_TYPES / sizeof BUILTIN_TYPES[0];
-             i++) {
-            if (name->text != NULL &&
-                strcmp(name->text, BUILTIN_TYPES[i].name) == 0) {
-                type = freya_parser_new_type(parser, BUILTIN_TYPES[i].kind, name->span);
-                break;
-            }
+        FreyaTypeKind builtin;
+        if (freya_parser_builtin_type_kind(name->text, &builtin)) {
+            type = freya_parser_new_type(parser, builtin, name->span);
         }
         if (type == NULL) {
             type = freya_parser_new_type(parser, FREYA_TYPE_STRUCT, name->span);
@@ -250,26 +209,11 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         skip_newlines(parser);
         freya_parser_expect_gt(parser);
         type = collection;
-    } else if (name->text != NULL &&
-        (strcmp(name->text, "Iterator") == 0 ||
-         strcmp(name->text, "Callback") == 0 ||
-         strcmp(name->text, "Future") == 0 ||
-         strcmp(name->text, "Task") == 0 ||
-         strcmp(name->text, "Channel") == 0 ||
-         strcmp(name->text, "JoinHandle") == 0) &&
-        type->module_alias == NULL && check(parser, FREYA_TOK_LT)) {
-        FreyaTypeKind kind = strcmp(name->text, "Iterator") == 0
-                                 ? FREYA_TYPE_ITERATOR
-                             : strcmp(name->text, "Callback") == 0
-                                 ? FREYA_TYPE_CALLBACK
-                             : strcmp(name->text, "Future") == 0
-                                 ? FREYA_TYPE_FUTURE
-                             : strcmp(name->text, "Task") == 0
-                                 ? FREYA_TYPE_TASK
-                             : strcmp(name->text, "Channel") == 0
-                                 ? FREYA_TYPE_CHANNEL
-                                 : FREYA_TYPE_JOIN_HANDLE;
-        FreyaType *iterator = freya_parser_new_type(parser, kind, name->span);
+    } else if (type->module_alias == NULL &&
+               check(parser, FREYA_TOK_LT) &&
+               freya_parser_elem_type_kind(name->text, &elem_kind)) {
+        FreyaType *iterator =
+            freya_parser_new_type(parser, elem_kind, name->span);
         advance(parser);
         skip_newlines(parser);
         parser->depth++;
@@ -297,15 +241,7 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
         skip_newlines(parser);
         freya_parser_expect_gt(parser);
     }
-    while (check(parser, FREYA_TOK_LBRACKET)) {
-        FreyaSpan span = advance(parser)->span;
-        FreyaType *array;
-        freya_parser_expect(parser, FREYA_TOK_RBRACKET, "']' after '[' in array type");
-        array = freya_parser_new_type(parser, FREYA_TYPE_ARRAY, span);
-        array->elem = type;
-        type = array;
-    }
-    return type;
+    return parse_array_suffix(parser, type);
 }
 
 /* Speculatively parses <type, ...> at the current '<'. Commits only

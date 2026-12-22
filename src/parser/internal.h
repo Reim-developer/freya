@@ -5,7 +5,10 @@
 
 /* Parser internals shared by the translation units that split
    the recursive descent parser by responsibility:
-     parser.c            statements, declarations, entry points
+     parser.c            diagnostics and statements
+     parser_decl.c       top-level declarations
+     parser_program.c    program entry and token slices
+     parser_node.c       shared AST node constructors and tables
      parser_expr.c       expressions, patterns, match arms
      parser_type.c       type syntax and type arguments
      parser_macro_decl.c macro/template/comptime declarations
@@ -88,7 +91,8 @@ static inline void skip_newlines(Parser *parser) {
     }
 }
 
-/* Diagnostics and node constructors (parser.c). */
+/* Diagnostics (parser.c) and node constructors
+   (parser_node.c, shared with concise mode). */
 void freya_parser_error_at(Parser *parser, FreyaSpan span,
                            const char *message);
 /* The removed alias.name module access: a caret diagnostic
@@ -121,6 +125,76 @@ FreyaStmt *freya_parser_new_stmt(Parser *parser, FreyaStmtKind kind,
                                  FreyaSpan span);
 FreyaType *freya_parser_new_type(Parser *parser, FreyaTypeKind kind,
                                  FreyaSpan span);
+FreyaExpr *freya_parser_make_name_expr(Parser *parser,
+                                       const char *name,
+                                       FreyaSpan span);
+FreyaExpr *freya_parser_make_int_expr(Parser *parser, int64_t value,
+                                      FreyaSpan span,
+                                      FreyaTypeKind literal_kind);
+FreyaExpr *freya_parser_make_binary_expr(Parser *parser, FreyaOp op,
+                                         FreyaExpr *left,
+                                         FreyaExpr *right,
+                                         FreyaSpan span);
+void freya_parser_push_arg(Parser *parser, FreyaExpr *expr,
+                           FreyaExpr *arg);
+FreyaExpr *freya_parser_make_call_expr(Parser *parser,
+                                       FreyaExpr *callee,
+                                       FreyaVec *args,
+                                       FreyaSpan span);
+FreyaExpr *freya_parser_make_method_expr(Parser *parser,
+                                         FreyaExpr *receiver,
+                                         const char *name,
+                                         FreyaExpr *arg,
+                                         FreyaSpan span);
+FreyaType *freya_parser_make_array_type(Parser *parser,
+                                        FreyaType *elem,
+                                        FreyaSpan span);
+FreyaType *freya_parser_make_iterator_type(Parser *parser,
+                                           FreyaType *elem,
+                                           FreyaSpan span);
+FreyaType *freya_parser_make_named_type(Parser *parser,
+                                        const char *name,
+                                        FreyaSpan span);
+FreyaType *freya_parser_make_generic_type(Parser *parser,
+                                          FreyaTypeKind kind,
+                                          const char *name,
+                                          FreyaType *a, FreyaType *b,
+                                          FreyaSpan span);
+FreyaType *freya_parser_make_fn_type(Parser *parser, FreyaType *param,
+                                     FreyaType *result,
+                                     FreyaSpan span);
+void freya_parser_init_function(FreyaFunction *function,
+                                const char *name, FreyaSpan span);
+FreyaFunction *freya_parser_new_function(Parser *parser,
+                                         const char *name,
+                                         FreyaSpan span);
+void freya_parser_push_param(Parser *parser, FreyaFunction *function,
+                             const char *name, FreyaSpan span,
+                             FreyaType *type, int is_inferred);
+FreyaExpr *freya_parser_make_lambda_expr(Parser *parser,
+                                         FreyaFunction *function,
+                                         FreyaSpan span);
+FreyaExpr *freya_parser_make_inferred_lambda(Parser *parser,
+                                             const char *param_name,
+                                             FreyaType *param_type,
+                                             FreyaExpr *body,
+                                             FreyaSpan span);
+FreyaExpr *freya_parser_make_operator_lambda(Parser *parser,
+                                             FreyaExpr *body,
+                                             FreyaSpan span);
+int freya_parser_text_in(const char *text,
+                         const char *const *names, size_t count);
+#define FREYA_PARSER_TEXT_IN(text, names)                              \
+    freya_parser_text_in((text), (names),                              \
+                         sizeof(names) / sizeof((names)[0]))
+int freya_parser_builtin_type_kind(const char *name,
+                                   FreyaTypeKind *kind_out);
+const char *freya_parser_builtin_type_name(FreyaTypeKind kind);
+int freya_parser_elem_type_kind(const char *name,
+                                FreyaTypeKind *kind_out);
+const char *freya_parser_elem_type_name(FreyaTypeKind kind);
+int freya_parser_compound_op(FreyaTokenKind kind, FreyaOp *op_out);
+int freya_parser_section_op(FreyaTokenKind kind, FreyaOp *op_out);
 void freya_parser_expect_statement_end(Parser *parser);
 FreyaStmt *freya_parser_parse_stmt(Parser *parser);
 void freya_parser_finish_constructor(Parser *parser,
@@ -128,8 +202,63 @@ void freya_parser_finish_constructor(Parser *parser,
                                      const FreyaStructDecl *decl);
 void freya_parser_parse_block(Parser *parser, FreyaVec *body);
 
-/* Concise mode (parser_concise.c): pure syntax sugar that
-   desugars to the ordinary AST, so no backend knows it exists. */
+/* Top-level declarations (parser_decl.c), called by the
+   program entry point (parser_program.c). */
+void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
+                                      int is_pub,
+                                      int allow_signature_only,
+                                      int is_generator, int is_async,
+                                      int is_unsafe);
+void freya_parser_parse_bodyless_function(Parser *parser,
+                                          FreyaProgram *program,
+                                          int is_pub, int is_host);
+void freya_parser_parse_struct(Parser *parser,
+                               FreyaProgram *program, int is_pub);
+void freya_parser_parse_struct_repr(Parser *parser,
+                                    FreyaProgram *program,
+                                    int is_pub, int is_repr_c);
+void freya_parser_parse_enum(Parser *parser, FreyaProgram *program,
+                             int is_pub);
+void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
+                              int is_pub);
+void freya_parser_parse_impl(Parser *parser, FreyaProgram *program);
+void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
+                              int is_pub);
+void freya_parser_parse_import(Parser *parser,
+                               FreyaProgram *program);
+void freya_parser_parse_use(Parser *parser, FreyaProgram *program,
+                            int is_pub);
+void freya_parser_parse_test_block(Parser *parser,
+                                   FreyaProgram *program, int kind);
+int freya_parser_at_test_block(const Parser *parser, int *kind);
+void freya_parser_parse_alias(Parser *parser, FreyaProgram *program,
+                              int is_pub);
+void freya_parser_parse_const(Parser *parser, FreyaProgram *program,
+                              int is_pub);
+FreyaType *freya_parser_builtin_named_type(Parser *parser,
+                                           const char *name);
+void freya_parser_add_builtin_traits(Parser *parser,
+                                     FreyaProgram *program);
+
+/* Concise mode: pure syntax sugar that desugars to the
+   ordinary AST, so no backend knows it exists.
+   parser_concise.c       expression desugaring
+   parser_concise_decl.c  equation declarations, inference
+   parser_concise_class.c classes, dispatch, file header */
+FreyaType *freya_parser_concise_closure_elem(Parser *parser,
+                                             FreyaExpr *closure,
+                                             FreyaSpan span);
+FreyaType *freya_parser_concise_literal_type(Parser *parser,
+                                             const FreyaExpr *expr);
+FreyaType *freya_parser_concise_infer_from_uses(Parser *parser,
+                                                const char *name,
+                                                FreyaVec *guards,
+                                                FreyaVec *bodies,
+                                                FreyaSpan span);
+void freya_parser_concise_parse_equations(Parser *parser,
+                                          FreyaProgram *program,
+                                          const FreyaToken *name,
+                                          int is_pub);
 int freya_parser_concise_header(Parser *parser);
 int freya_parser_at_concise_decl(const Parser *parser);
 void freya_parser_parse_concise_decl(Parser *parser,
@@ -157,7 +286,20 @@ FreyaPattern *freya_parser_new_pattern(Parser *parser,
                                       FreyaPatternKind kind,
                                       FreyaSpan span);
 
-/* Expressions and patterns (parser_expr.c). */
+/* Expressions: parser_primary.c (primary expressions and
+   literal tails), parser_pattern.c (patterns and match
+   arms), parser_expr.c (postfix and binary operators). */
+FreyaExpr *freya_parser_parse_primary(Parser *parser);
+FreyaExpr *freya_parser_parse_collection_literal_body(
+    Parser *parser, FreyaExpr *expr);
+FreyaExpr *freya_parser_parse_struct_literal_body(Parser *parser,
+                                                  FreyaExpr *expr);
+void freya_parser_parse_call_args(Parser *parser, FreyaExpr *expr);
+FreyaExpr *freya_parser_parse_enum_variant_tail(
+    Parser *parser, const char *enum_name,
+    const char *module_alias, FreyaVec type_args, FreyaSpan span);
+FreyaExpr *freya_parser_parse_match_expr(Parser *parser,
+                                         FreyaSpan span);
 FreyaExpr *freya_parser_parse_expr(Parser *parser);
 FreyaExpr *freya_parser_parse_binary(Parser *parser,
                                      int min_precedence);

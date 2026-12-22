@@ -1,4 +1,5 @@
 #include "parser/internal.h"
+#include "parser/macro_internal.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -394,16 +395,8 @@ static const FreyaToken *collect_body_tokens(Parser *parser,
 }
 
 static int is_fragment_kind(const char *text) {
-    static const char *const kinds[] = {"expr", "ident", "ty",
-                                        "stmt", "literal", "tt",
-                                        "pat"};
-    size_t i;
-    for (i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
-        if (strcmp(text, kinds[i]) == 0) {
-            return 1;
-        }
-    }
-    return 0;
+    FragKind kind;
+    return freya_macro_frag_kind(text, &kind);
 }
 
 /* Parses (name: kind-or-type, ...) for a template or AST macro.
