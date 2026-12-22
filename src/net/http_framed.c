@@ -129,6 +129,7 @@ static void conn_set_pending(Conn *conn, const char *data,
    the connection cannot carry another request. */
 void freya_http_read_framed_response(Conn *conn, const char *method,
                                  HopResult *hop, int *closed_out) {
+    int interim = 0;
     memset(hop, 0, sizeof *hop);
     *closed_out = 1;
     for (;;) {
@@ -167,6 +168,11 @@ void freya_http_read_framed_response(Conn *conn, const char *method,
         }
         if (status >= 100 && status < 200 && status != 101) {
             free(block);
+            if (++interim > FREYA_HTTP_MAX_INTERIM_RESPONSES) {
+                hop->result.error = freya_http_dup_error(
+                    "too many interim responses");
+                return;
+            }
             continue;
         }
         if (freya_http_find_header(block, block + block_length - 4,

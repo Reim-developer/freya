@@ -124,8 +124,11 @@ proxy, so the credential cannot leak to an intermediary.
   Transport failures, policy rejections, and malformed
   responses are `Err`.
 - Chunked transfer encoding is decoded and `Content-Length` is
-  honored. Interim 1xx responses are skipped. `HEAD`, 204, and
-  304 responses have an empty body. The response is capped at
+  honored. Interim 1xx responses are skipped, at most 16
+  before the final response; a peer sending more is `Err`
+  ("too many interim responses"), so an endless
+  `100 Continue` flood cannot hold a request open. `HEAD`,
+  204, and 304 responses have an empty body. The response is capped at
   64 MiB. Timeouts are explicit arguments:
   `connect_timeout_ms` bounds establishing each connection,
   `read_timeout_ms` bounds inactivity while sending and

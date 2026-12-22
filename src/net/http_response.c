@@ -307,13 +307,14 @@ static int collect_response_headers(const char *headers,
 
 /* Turns a complete raw response into a hop outcome. Takes
    ownership of response in all cases. Interim 1xx responses
-   (100 Continue, 103 Early Hints) are skipped: they carry
-   no body and the final response follows in the same
-   buffer. HEAD, 204, and 304 responses have no body by
+   (100 Continue, 103 Early Hints) are skipped, up to
+   FREYA_HTTP_MAX_INTERIM_RESPONSES: they carry no body and
+   the final response follows in the same buffer. HEAD, 204, and 304 responses have no body by
    definition, whatever their headers claim. */
 void freya_http_parse_response(char *response, size_t length,
                            const char *method, HopResult *hop) {
     size_t offset = 0;
+    int interim = 0;
     memset(hop, 0, sizeof *hop);
     for (;;) {
         char *headers_end = NULL;
@@ -357,6 +358,12 @@ void freya_http_parse_response(char *response, size_t length,
             return;
         }
         if (status >= 100 && status < 200 && status != 101) {
+            if (++interim > FREYA_HTTP_MAX_INTERIM_RESPONSES) {
+                free(response);
+                hop->result.error = freya_http_dup_error(
+                    "too many interim responses");
+                return;
+            }
             offset = (size_t)(headers_end + 4 - response);
             continue;
         }
