@@ -70,11 +70,32 @@ Emacs with Eglot:
 ```
 
 VS Code uses the extension in `editors/vscode/`: syntax
-highlighting, snippets, and FreyaLSP as its client. Build
-it with `npm install && npm run package` in that directory
-and install the resulting `.vsix`, or set
-`freya.server.path` to `freya` with `freya.server.args` set
-to `["lsp"]` when only the `freya` binary is installed.
+highlighting, snippets, and FreyaLSP as its client. The
+extension ships on stable and nightly channels. Stable
+versions use an even minor number (`0.2.0`); nightly
+prereleases use the following odd minor with the build
+date as the patch number (`0.3.20261223`), because the
+Marketplace rejects prerelease version suffixes. The minor
+number never rolls over into `1.0.0`: after `0.98.x` comes
+`0.100.0`, and `1.0.0` is an explicit stability decision.
+Install the stable extension from the Marketplace, switch
+to the pre-release version there to follow nightly builds,
+or install a `.vsix` asset from the `vscode-nightly`
+GitHub prerelease or a stable `vscode-v<version>` release.
+Build from source with `npm ci && npm run package:stable`
+or `npm run package:nightly` in that directory.
+
+The server binary follows the same channels through the
+`freya.channel` setting (`stable` by default, or
+`nightly`), also available as the **Freya: Select Language
+Server Channel** command. Stable launches
+`freya.server.stablePath` (default `freya-lsp`). Nightly
+launches `freya.server.nightlyPath` when set, otherwise
+the nightly install under `$FREYA_HOME/nightly/bin/` or
+`~/.freya/nightly/bin/`, otherwise `freya-lsp-nightly` on
+the `PATH`. An explicit `freya.server.path` overrides the
+channel; set it to `freya` with `freya.server.args` set to
+`["lsp"]` when only the `freya` binary is installed.
 The same command works in Zed through a custom language
 server entry in `settings.json`:
 
