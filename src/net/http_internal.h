@@ -14,7 +14,9 @@
  *                    environment opt-in, NO_PROXY matching)
  *                    and Basic proxy authentication.
  *   http_digest.c Digest proxy authentication.
- *   http_ntlm.c   NTLMv2 proxy authentication.
+ *   http_ntlm.c   NTLMv2 proxy authentication;
+ *   http_ntlm_codec.c
+ *                  its wire codec.
  *   http_socks.c  the SOCKS5 handshake.
  *   http_tls.c    TLS over mbedTLS with mandatory
  *                    certificate verification.

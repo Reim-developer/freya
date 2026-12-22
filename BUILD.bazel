@@ -627,6 +627,7 @@ cc_library(
         "src/net/http_encoding.c",
         "src/net/http_framed.c",
         "src/net/http_ntlm.c",
+        "src/net/http_ntlm_codec.c",
         "src/net/http_proxy.c",
         "src/net/http_response.c",
         "src/net/http_socks.c",
@@ -638,6 +639,7 @@ cc_library(
     hdrs = [
         "include/freya/cpp_support.h",
         "src/net/http_internal.h",
+        "src/net/http_ntlm_internal.h",
         "src/net/net_internal.h",
     ],
     copts = COPTS,
