@@ -1,0 +1,283 @@
+#include "lsp/index/index.hxx"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <system_error>
+#include <utility>
+
+#include "freya/build_file.h"
+#include "lsp/core/uri.hxx"
+
+namespace freya::lsp {
+namespace {
+
+bool exists(const std::string &path) {
+    std::error_code error;
+    return std::filesystem::is_regular_file(path, error);
+}
+
+bool underRoot(const std::string &path, const std::string &root) {
+    std::string base = normalizePath(root);
+    return path == base || path.starts_with(base + "/");
+}
+
+bool hasMain(const ParsedAst &snapshot) {
+    for (const Symbol &symbol : snapshot.file().symbols) {
+        if (symbol.name == "main" &&
+            symbol.kind == SymbolKind::Function &&
+            symbol.container.empty() && symbol.scopeOffset == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Nearest ancestor directory holding a build.frey, or empty.
+   The declared graph in that file is the module tree's
+   definition: target entries are roots, everything they
+   transitively import is in the tree, and a workspace file
+   outside it is detached, exactly as a Rust file outside
+   every crate's mod tree is. */
+std::string projectRootFor(const std::string &path) {
+    std::string dir = parentPath(path);
+    for (int depth = 0; depth < 64; depth++) {
+        if (exists(joinPath(dir, "build.frey"))) {
+            return dir;
+        }
+        std::string parent = parentPath(dir);
+        if (parent == dir || parent.empty()) {
+            return "";
+        }
+        dir = parent;
+    }
+    return "";
+}
+
+std::uint64_t hashFile(const std::string &path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        return 0;
+    }
+    std::string text((std::istreambuf_iterator<char>(input)),
+                     std::istreambuf_iterator<char>());
+    return Database::hashText(text);
+}
+
+} // namespace
+
+void Index::setWorkspaceRoots(std::vector<std::string> roots) {
+    std::lock_guard<std::mutex> lock(linkageMutex_);
+    workspaceRoots_.clear();
+    for (const std::string &root : roots) {
+        workspaceRoots_.push_back(normalizePath(root));
+    }
+    reachableRevision_ = 0;
+}
+
+std::vector<std::shared_ptr<const ParsedAst>> Index::allFilesRaw()
+    const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<std::shared_ptr<const ParsedAst>> result = dynamic_;
+    for (const auto &entry : background_) {
+        bool shadowed = false;
+        for (const auto &open : dynamic_) {
+            if (open->uri() == entry->uri() ||
+                (!open->path().empty() &&
+                 normalizePath(open->path()) ==
+                     normalizePath(entry->path()))) {
+                shadowed = true;
+                break;
+            }
+        }
+        if (!shadowed) {
+            result.push_back(entry);
+        }
+    }
+    std::sort(result.begin(), result.end(),
+              [](const auto &left, const auto &right) {
+                  return left->uri() < right->uri();
+              });
+    return result;
+}
+
+std::vector<std::shared_ptr<const ParsedAst>> Index::allFiles() {
+    /* Detached files are refused services, including being
+       offered to other files' references, rename, and
+       workspace search. Unknown linkage (scan still running,
+       no project) keeps the file: refusal needs proof. */
+    std::vector<std::shared_ptr<const ParsedAst>> result;
+    for (const auto &file : allFilesRaw()) {
+        if (!file->path().empty() &&
+            linkage(file->path()) == Linkage::Unlinked) {
+            continue;
+        }
+        result.push_back(file);
+    }
+    return result;
+}
+
+std::set<std::string> Index::reachablePaths(
+    const std::string &forPath, bool &known) {
+    known = false;
+    std::string projectRoot = projectRootFor(forPath);
+    std::string key;
+    std::vector<std::string> roots;
+    if (!projectRoot.empty()) {
+        std::string buildFile = joinPath(projectRoot, "build.frey");
+        key = "project:" + projectRoot + ":" +
+              std::to_string(hashFile(buildFile));
+        FreyaArena *arena = freya_arena_new();
+        FreyaDiagList diags;
+        freya_diag_init(&diags);
+        FreyaDeclaredGraph graph;
+        int status = freya_analyze_build_file(
+            arena, buildFile.c_str(), &graph, &diags);
+        if (status != 0) {
+            /* A broken build file is its own diagnostic; it
+               does not detach every file in the project. */
+            freya_declared_graph_free(&graph);
+            freya_arena_free(arena);
+            return {};
+        }
+        for (std::size_t i = 0; i < graph.target_count; i++) {
+            const FreyaDeclaredTarget &target = graph.targets[i];
+            if (target.entry != nullptr) {
+                roots.push_back(
+                    joinPath(projectRoot, target.entry));
+            }
+            for (std::size_t j = 0; j < target.srcs.count; j++) {
+                roots.push_back(joinPath(
+                    projectRoot, target.srcs.items[j]));
+            }
+            for (std::size_t j = 0; j < target.inputs.count; j++) {
+                if (pathHasSuffix(target.inputs.items[j],
+                                  ".frey")) {
+                    roots.push_back(joinPath(
+                        projectRoot, target.inputs.items[j]));
+                }
+            }
+        }
+        freya_declared_graph_free(&graph);
+        freya_arena_free(arena);
+        known = true;
+    } else {
+        bool inWorkspace = false;
+        {
+            std::lock_guard<std::mutex> lock(linkageMutex_);
+            for (const std::string &root : workspaceRoots_) {
+                if (underRoot(forPath, root)) {
+                    inWorkspace = true;
+                    key += root + ";";
+                }
+            }
+        }
+        if (!inWorkspace || !backgroundReady()) {
+            /* No declared tree, and the scan that would prove
+               detachment has not finished (or is disabled):
+               linkage is unknown and services proceed. */
+            return {};
+        }
+        key = "workspace:" + key;
+        for (const auto &file : allFilesRaw()) {
+            if (!file->path().empty() && hasMain(*file)) {
+                roots.push_back(normalizePath(file->path()));
+            }
+        }
+        known = true;
+    }
+    Revision revision = database_.revision();
+    {
+        std::lock_guard<std::mutex> lock(linkageMutex_);
+        if (reachableKnown_ && reachableKey_ == key &&
+            reachableRevision_ == revision) {
+            return reachableCache_;
+        }
+    }
+    std::set<std::string> reachable;
+    std::vector<std::string> frontier;
+    auto addRoot = [&](const std::string &path) {
+        std::string normalized = normalizePath(path);
+        if (reachable.insert(normalized).second) {
+            frontier.push_back(normalized);
+        }
+        /* A typed companion is part of its module. */
+        if (pathHasSuffix(normalized, ".frey") &&
+            !pathHasSuffix(normalized, ".typed.frey")) {
+            std::string companion =
+                normalized.substr(0, normalized.size() - 5) +
+                ".typed.frey";
+            reachable.insert(companion);
+        }
+    };
+    for (const std::string &root : roots) {
+        addRoot(root);
+    }
+    while (!frontier.empty()) {
+        std::string current = frontier.back();
+        frontier.pop_back();
+        auto snapshot = loadPath(current);
+        if (snapshot == nullptr) {
+            if (auto found = findByPath(current)) {
+                snapshot = found;
+            } else {
+                continue;
+            }
+        }
+        for (const Import &import : snapshot->file().imports) {
+            std::string target =
+                resolveImport(current, import.path);
+            if (!target.empty()) {
+                addRoot(target);
+            }
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(linkageMutex_);
+        reachableCache_ = reachable;
+        reachableKey_ = key;
+        reachableKnown_ = true;
+        /* Loading may have advanced the revision; cache
+           against the settled one. */
+        reachableRevision_ = database_.revision();
+    }
+    return reachable;
+}
+
+Linkage Index::linkage(const std::string &path) {
+    if (path.empty() || !pathHasSuffix(path, ".frey")) {
+        return Linkage::Linked;
+    }
+    std::string normalized = normalizePath(path);
+    if (baseName(normalized) == "build.frey" ||
+        durabilityFor(normalized) == Durability::High) {
+        /* The build file defines the tree; standard library
+           and vendor modules belong to theirs. */
+        return Linkage::Linked;
+    }
+    /* Without a declared project, a file declaring main is
+       its own tree root, including an unsaved buffer the
+       index has not published yet. Inside a project only
+       target entries are roots: a stray main does not link
+       a file the graph never declared. */
+    std::string uri = pathToUri(normalized);
+    if (projectRootFor(normalized).empty() &&
+        database_.hasInput(uri)) {
+        if (auto syntax = database_.syntax(uri)) {
+            if (hasMain(*syntax)) {
+                return Linkage::Linked;
+            }
+        }
+    }
+    bool known = false;
+    std::set<std::string> reachable =
+        reachablePaths(normalized, known);
+    if (!known) {
+        return Linkage::Unknown;
+    }
+    return reachable.count(normalized) > 0 ? Linkage::Linked
+                                           : Linkage::Unlinked;
+}
+
+} // namespace freya::lsp
