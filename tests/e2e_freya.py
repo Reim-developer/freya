@@ -1861,7 +1861,7 @@ with tempfile.TemporaryDirectory() as directory:
         '\td.package("greeter", version: "0.2.0")\n'
         "\treturn d.manifest([])\nend\n",
         encoding="utf-8")
-    (greeter / "lib.frey").write_text(
+    (greeter / "mod.frey").write_text(
         "pub function greet() -> string:\n"
         '\treturn "hi"\nend\n', encoding="utf-8")
     result = run_long(
@@ -1876,7 +1876,7 @@ with tempfile.TemporaryDirectory() as directory:
           in (scaffold / "freya.lock").read_text(
               encoding="utf-8")
           and (scaffold / "vendor" / "greeter"
-               / "lib.frey").exists(),
+               / "mod.frey").exists(),
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
     (scaffold / "src" / "main.frey").write_text(
