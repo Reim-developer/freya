@@ -27,8 +27,10 @@ Cases are independent (own temporary directory, shared local
 servers only) and run on a bounded thread pool: each case is
 dominated by a system-compiler invocation, so sequential
 execution left every other core idle and pushed the MSVC
-runners past the test timeout. The pool is capped at four
-workers to bound concurrent compiler memory.
+runners past the test timeout. The pool is capped at two
+workers per shard: three shards run beside each other (and
+beside the other tests), so a larger pool only multiplies
+concurrent compiler memory and contention.
 """
 
 import gzip
@@ -63,7 +65,7 @@ checks = 0
 _check_lock = threading.Lock()
 _jobs = []
 _job_counter = 0
-JOBS = max(1, min(4, os.cpu_count() or 1))
+JOBS = max(1, min(2, os.cpu_count() or 1))
 print(f"differential shard {SHARD_INDEX}/{SHARD_COUNT}, "
       f"{JOBS} workers, {os.cpu_count()} cpus", flush=True)
 
@@ -178,32 +180,36 @@ def find_compiler():
                 arm = platform.machine().lower() in (
                     "arm64", "aarch64")
                 arch = "arm64" if arm else "x64"
+                # Build generated projects with the Ninja the
+                # installation ships, driven by the vcvars
+                # environment captured below. CMake's Visual
+                # Studio 18 generator cannot find the compiler
+                # in the windows-2025 installation, and
+                # MSBuild project builds on the MSVC 2022
+                # runner are slow enough under shard
+                # contention to time the project cases out;
+                # Ninja builds the same generated graph
+                # directly. Without a shipped Ninja, name the
+                # Visual Studio generator for this exact
+                # installation instead of CMake's default.
+                ninja = (Path(install) / "Common7" / "IDE" /
+                         "CommonExtensions" / "Microsoft" /
+                         "CMake" / "Ninja" / "ninja.exe")
+                found = (str(ninja) if ninja.exists()
+                         else shutil.which("ninja"))
                 generator = {
                     16: "Visual Studio 16 2019",
                     17: "Visual Studio 17 2022",
+                    18: "Visual Studio 18 2026",
                 }.get(version_of(chosen)[0])
-                if generator is not None:
+                if found:
+                    CMAKE_GENERATOR_ARGS[:] = [
+                        "-G", "Ninja",
+                        f"-DCMAKE_MAKE_PROGRAM={found}"]
+                elif generator is not None:
                     CMAKE_GENERATOR_ARGS[:] = [
                         "-G", generator, "-A",
                         "ARM64" if arm else "x64"]
-                else:
-                    # Visual Studio 18: CMake configure with
-                    # its Visual Studio generator cannot find
-                    # the compiler in this installation, so
-                    # build the project with the Ninja the
-                    # installation ships, driven by the vcvars
-                    # environment captured below. The Visual
-                    # Studio generator path stays covered by
-                    # the 17-and-older installations.
-                    ninja = (Path(install) / "Common7" / "IDE" /
-                             "CommonExtensions" / "Microsoft" /
-                             "CMake" / "Ninja" / "ninja.exe")
-                    found = (str(ninja) if ninja.exists()
-                             else shutil.which("ninja"))
-                    if found:
-                        CMAKE_GENERATOR_ARGS[:] = [
-                            "-G", "Ninja",
-                            f"-DCMAKE_MAKE_PROGRAM={found}"]
                 print(f"msvc installation: {install} "
                       f"generator: {CMAKE_GENERATOR_ARGS}",
                       flush=True)
