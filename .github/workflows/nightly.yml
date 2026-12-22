@@ -1,0 +1,55 @@
+name: Nightly
+
+# Rust-style nightly channel: every day master is built for
+# every tier-1 platform with a <version>-nightly.<date>
+# stamp (for example 0.2.0-nightly.20261222) and published
+# as the rolling "nightly" prerelease, replacing the
+# previous night. Stable releases stay manual tag pushes
+# through release.yml; this workflow never touches them.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  dist:
+    uses: ./.github/workflows/release.yml
+    with:
+      channel: nightly
+    secrets: inherit
+
+  publish:
+    name: Publish nightly prerelease
+    needs: dist
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+      - name: Publish rolling nightly prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          date="$(date -u +%Y%m%d)"
+          files="$(find artifacts -type f | sort)"
+          echo "$files"
+          gh release delete nightly --yes --cleanup-tag \
+            --repo "$GITHUB_REPOSITORY" || true
+          # shellcheck disable=SC2086
+          gh release create nightly $files \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Freya nightly ${date}" \
+            --notes "Nightly build of master ${GITHUB_SHA} (${date}). Version stamp: <version>-nightly.${date}, Rust-channel style. Prerelease: not a stable release."
