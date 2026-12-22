@@ -109,7 +109,7 @@ FREYA_VERSION = module_version()
 # AST; reserve the same 8 MiB main-thread stack Linux gives by
 # default instead of the 1 MiB Windows default.
 STACK_LINKOPTS = select({
-    "@platforms//os:windows": ["/STACK:8388608", "ws2_32.lib"],
+    "@platforms//os:windows": ["/STACK:8388608", "ws2_32.lib", "advapi32.lib"],
     "//conditions:default": [],
 })
 

@@ -561,6 +561,11 @@ int freya_daemon_route_build(
         fflush(stderr);
     }
     if (strcmp(response.fields[1], "disabled") == 0) {
+        /* The daemon shuts down after draining its queue;
+           wait for its lock so the local build that follows
+           (and any status check after it) never races a
+           daemon that is still exiting. */
+        wait_lock_free(&paths, 10000);
         status = FREYA_DAEMON_DISABLED_STATUS;
     } else if (strcmp(response.fields[1], "ok") == 0) {
         status = atoi(response.fields[2]);
