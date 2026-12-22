@@ -423,12 +423,15 @@ int freya_loader_load_module(Loader *loader, const char *path,
             loader->diags->current_file = path;
             freya_diag_add(
                 loader->arena, loader->diags, import->span,
-                "import '%s' is not allowed in a build file: "
+                "import '%s' is not allowed in a %s file: "
                 "analysis may import only \"%s\"; file, "
                 "environment, process, and network access "
-                "are not available while the graph is "
-                "declared",
+                "are not available while the declaration "
+                "is analyzed",
                 import->path,
+                loader->policy->file_kind == NULL
+                    ? "build"
+                    : loader->policy->file_kind,
                 loader->policy->allowed_std_module);
             loader->diags->current_file = NULL;
             loader->failed = 1;

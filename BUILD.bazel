@@ -424,14 +424,17 @@ cc_library(
     linkstatic = True,
 )
 
-# Sandboxed build.frey analysis: runs the declaration in
-# the embedding sandbox (no capabilities, budget, memory
-# cap) and validates the declared graph every backend
-# consumes.
+# Sandboxed build.frey and deps.frey analysis: runs the
+# declaration in the embedding sandbox (no capabilities,
+# budget, memory cap) and validates the declared graph
+# every backend consumes and the declared manifest the
+# package manager resolves.
 cc_library(
     name = "freya_build_file",
     srcs = [
         "src/build/build_file.c",
+        "src/build/deps_file.c",
+        "src/build/sandbox.c",
         "src/build/build_prepare.c",
         "src/build/build_validate.c",
         "src/build/declared_project.c",
@@ -439,6 +442,7 @@ cc_library(
     ],
     hdrs = [
         "include/freya/build_file.h",
+        "include/freya/deps_file.h",
         "src/build/declared_internal.h",
     ],
     copts = COPTS,
