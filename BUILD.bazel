@@ -544,8 +544,16 @@ cc_library(
 
 cc_library(
     name = "freya_loader",
-    srcs = ["src/module/loader.c"],
-    hdrs = ["include/freya/loader.h"],
+    srcs = [
+        "src/module/loader.c",
+        "src/module/loader_path.c",
+        "src/module/loader_program.c",
+        "src/module/loader_rewrite.c",
+    ],
+    hdrs = [
+        "include/freya/loader.h",
+        "src/module/loader_internal.h",
+    ],
     copts = COPTS,
     defines = DEFINES,
     includes = ["include"],
