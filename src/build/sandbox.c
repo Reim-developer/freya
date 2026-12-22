@@ -152,13 +152,41 @@ int freya_declared_run_sandbox(
             return 1;
         }
         entry_index = compiled->function_count;
-        for (i = 0; i < compiled->function_count; i++) {
-            if (strcmp(compiled->functions[i].name,
-                       entry_name) == 0 &&
-                compiled->functions[i].file != NULL &&
-                strcmp(compiled->functions[i].file, path) ==
-                    0) {
-                entry_index = i;
+        {
+            /* The loader records the entry file as it
+               resolved it, which may differ from the path
+               as given ("./../greeter/deps.frey"); the
+               entry function is the one with the entry
+               name in a file of the same base name. The
+               one allowed std module declares no such
+               function. */
+            const char *base = strrchr(path, '/');
+            const char *backslash = strrchr(path, '\\');
+            size_t base_length;
+            if (backslash != NULL &&
+                (base == NULL || backslash > base)) {
+                base = backslash;
+            }
+            base = base == NULL ? path : base + 1;
+            base_length = strlen(base);
+            for (i = 0; i < compiled->function_count; i++) {
+                const char *file =
+                    compiled->functions[i].file;
+                size_t file_length =
+                    file == NULL ? 0 : strlen(file);
+                if (strcmp(compiled->functions[i].name,
+                           entry_name) == 0 &&
+                    file != NULL &&
+                    file_length >= base_length &&
+                    strcmp(file + file_length - base_length,
+                           base) == 0 &&
+                    (file_length == base_length ||
+                     file[file_length - base_length - 1] ==
+                         '/' ||
+                     file[file_length - base_length - 1] ==
+                         '\\')) {
+                    entry_index = i;
+                }
             }
         }
         if (entry_index == compiled->function_count) {

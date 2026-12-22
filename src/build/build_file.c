@@ -426,30 +426,57 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
     }
     if (!ok) return 1;
 
-    /* Common inputs and the project name. */
+    /* Common inputs, the project name, and the declared
+       package dependencies. deps.frey is analyzed in its
+       sandbox when present; a freya.toml is the removed
+       manifest format and is diagnosed with the migration
+       instead of being read. */
     {
         const char *base = slash == NULL ? path : slash + 1;
-        char *toml;
-        char *lock;
+        char *deps_path =
+            freya_declared_join_root(graph_out->root, "deps.frey");
+        char *toml_path =
+            freya_declared_join_root(graph_out->root, "freya.toml");
+        char *lock =
+            freya_declared_join_root(graph_out->root, "freya.lock");
         freya_declared_list_add_or_oom(&graph_out->common_inputs, base);
-        toml = freya_declared_join_root(graph_out->root, "freya.toml");
-        lock = freya_declared_join_root(graph_out->root, "freya.lock");
-        if (freya_declared_file_exists(toml)) {
-            freya_declared_list_add_or_oom(&graph_out->common_inputs,
-                            "freya.toml");
+        if (freya_declared_file_exists(toml_path)) {
+            freya_declared_diag(
+                arena, diags, path,
+                "freya.toml is no longer read; declare the "
+                "package and its dependencies in deps.frey "
+                "through std/deps and remove freya.toml");
+            ok = 0;
+        }
+        if (freya_declared_file_exists(deps_path)) {
+            FreyaDepsManifest manifest;
+            freya_declared_list_add_or_oom(
+                &graph_out->common_inputs, "deps.frey");
+            if (freya_analyze_deps_file(arena, deps_path,
+                                        &manifest,
+                                        diags) != 0) {
+                ok = 0;
+            } else {
+                size_t d;
+                graph_out->project_name =
+                    freya_declared_copy_string(manifest.name);
+                for (d = 0; d < manifest.dependency_count;
+                     d++) {
+                    freya_declared_list_add_or_oom(
+                        &graph_out->package_dependencies,
+                        manifest.dependencies[d].name);
+                }
+            }
+            freya_deps_manifest_free(&manifest);
         }
         if (freya_declared_file_exists(lock)) {
             freya_declared_list_add_or_oom(&graph_out->common_inputs,
                             "freya.lock");
         }
-        free(toml);
+        free(deps_path);
+        free(toml_path);
         free(lock);
-        graph_out->project_name =
-            freya_declared_manifest_name(graph_out->root);
-        if (graph_out->project_name == NULL ||
-            !freya_declared_valid_name(graph_out->project_name)) {
-            free(graph_out->project_name);
-            graph_out->project_name = NULL;
+        if (graph_out->project_name == NULL) {
             for (i = 0; i < graph_out->target_count; i++) {
                 if (graph_out->targets[i].kind ==
                     FREYA_DECLARED_BINARY) {
@@ -464,6 +491,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
             }
         }
     }
+    if (!ok) return 1;
     return 0;
 }
 

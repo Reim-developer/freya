@@ -480,15 +480,20 @@ int freya_loader_load_module(Loader *loader, const char *path,
                    and import "greeter/util" finds
                    vendor/greeter/util.frey. */
                 const char *dir = path;
-                if (freya_loader_find_last_separator(dir) == NULL) {
-                    found = freya_loader_probe_module(
-                        loader, freya_loader_join_path(loader, "vendor", base),
-                        &files);
-                }
                 while (found == 0) {
                     const char *slash = freya_loader_find_last_separator(dir);
                     char *vendor_base;
                     if (slash == NULL) {
+                        /* The last ancestor is the working
+                           directory itself: vendor/ beside
+                           the project root, which is where
+                           freya pkg install puts it when
+                           the importer lives in src/. */
+                        found = freya_loader_probe_module(
+                            loader,
+                            freya_loader_join_path(
+                                loader, "vendor", base),
+                            &files);
                         break;
                     }
                     vendor_base = (char *)freya_arena_alloc(

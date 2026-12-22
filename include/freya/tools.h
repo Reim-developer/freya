@@ -27,12 +27,12 @@ char *freya_format_source(FreyaArena *arena, const char *source,
    file is not formatted, naming each such file on out. */
 int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err);
 
-/* freya pkg <init|add|install|vendor>: manifest freya.toml,
+/* freya pkg <init|add|install|vendor>: manifest deps.frey,
    lockfile freya.lock, dependencies vendored into vendor/. */
 int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err);
 
 /* freya new <name>: scaffold the standard project
-   (freya.toml, build.frey, src/main.frey) in ./<name>. */
+   (deps.frey, build.frey, src/main.frey) in ./<name>. */
 int freya_new_command(int argc, char **argv, FILE *out, FILE *err);
 
 /* freya doctor: probe the C++ build toolchains on this

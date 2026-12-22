@@ -47,9 +47,6 @@ int freya_declared_check_cycles(FreyaArena *arena,
 int freya_declared_file_exists(const char *path);
 char *freya_declared_join_root(const char *root,
                                const char *path);
-char *freya_declared_manifest_name(const char *root);
-int freya_declared_manifest_has_deps(const char *root);
-
 /* Sandboxed declaration analysis (sandbox.c): loads the
    entry file under the import policy, refuses host and
    extern declarations, checks and compiles it, seeds the

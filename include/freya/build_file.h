@@ -74,8 +74,8 @@ typedef struct {
     char *root;
     /* The build file path as given. */
     char *build_file;
-    /* Package name from freya.toml when present, else the
-       first binary target name, else "app". */
+    /* Package name from deps.frey when present, else the
+       first binary target name. */
     char *project_name;
     FreyaBuildBackend backend;
     FreyaBuildProfile profile;
@@ -97,8 +97,12 @@ typedef struct {
     size_t target_capacity;
     /* Files every code generation action reads besides the
        module files: the build file itself and, when
-       present, freya.toml and freya.lock. */
+       present, deps.frey and freya.lock. */
     FreyaBuildStringList common_inputs;
+    /* Dependency names deps.frey declares, in declaration
+       order; empty without a deps file. Preparation
+       requires freya.lock and vendor/ to cover each. */
+    FreyaBuildStringList package_dependencies;
 } FreyaDeclaredGraph;
 
 /* Analyzes a build file in the sandbox and validates the
@@ -119,8 +123,8 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
    transitive module files, checks declared inputs exist,
    enforces strict dependencies (importing another
    target's entry or declared srcs without naming it in
-   deps is an error), and checks freya.toml dependencies
-   are vendored (freya.lock present). Returns 0 on
+   deps is an error), and checks deps.frey dependencies
+   are locked and vendored. Returns 0 on
    success and 1 on a diagnostic. */
 int freya_declared_graph_prepare(FreyaArena *arena,
                                  FreyaDeclaredGraph *graph,
