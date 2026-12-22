@@ -1839,6 +1839,27 @@ with tempfile.TemporaryDirectory() as directory:
           result.returncode == 2
           and "build.frey is required" in result.stderr,
           f"rc={result.returncode} err={result.stderr!r}")
+    result = run_long(["new", "fresh"], cwd=work,
+                      env=BUILD_ENV)
+    check("freya new scaffolds standard project",
+          result.returncode == 0
+          and (work / "fresh" / "freya.toml").exists()
+          and (work / "fresh" / "build.frey").exists()
+          and (work / "fresh" / "src" / "main.frey").exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run_long(["new", "fresh"], cwd=work,
+                      env=BUILD_ENV)
+    check("freya new refuses existing directory",
+          result.returncode == 1
+          and "already exists" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run_long(["build", "--backend", "native"],
+                      cwd=work / "fresh", env=BUILD_ENV)
+    fresh = work / "fresh" / "build" / (
+        "fresh.exe" if os.name == "nt" else "fresh")
+    check("freya new project builds",
+          result.returncode == 0 and fresh.exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
 
 
 if failures:

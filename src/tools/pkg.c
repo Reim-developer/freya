@@ -573,9 +573,18 @@ static int pkg_install(FILE *out, FILE *err) {
     return 0;
 }
 
-static int pkg_init(FILE *out, FILE *err, const char *name) {
-    const char *package = name == NULL ? "app" : name;
+/* The standard project shape, shared by freya pkg init
+   (root ".") and freya new <name> (root "<name>"):
+   freya.toml, build.frey declaring one freya_binary
+   target, and its src/main.frey entry module. */
+static int scaffold_project(FILE *out, FILE *err,
+                            const char *root,
+                            const char *package) {
     char text[1024];
+    char toml[1200];
+    char build_file[1200];
+    char src_dir[1200];
+    char main_file[1200];
     size_t i;
     for (i = 0; package[i] != '\0'; i++) {
         char c = package[i];
@@ -583,28 +592,38 @@ static int pkg_init(FILE *out, FILE *err, const char *name) {
                  (c >= 'A' && c <= 'Z') ||
                  (c >= '0' && c <= '9') || c == '-' || c == '_';
         if (!ok) {
-            fprintf(err, "freya pkg: package name '%s' must use "
+            fprintf(err, "freya: package name '%s' must use "
                          "letters, digits, '-' or '_'\n",
                     package);
             return 2;
         }
     }
-    if (file_exists("freya.toml") || file_exists("build.frey") ||
-        file_exists("src/main.frey")) {
-        fprintf(err, "freya pkg: freya.toml, build.frey, or "
-                     "src/main.frey already exists\n");
+    snprintf(toml, sizeof toml, "%s/freya.toml", root);
+    snprintf(build_file, sizeof build_file, "%s/build.frey",
+             root);
+    snprintf(src_dir, sizeof src_dir, "%s/src", root);
+    snprintf(main_file, sizeof main_file, "%s/src/main.frey",
+             root);
+    if (file_exists(toml) || file_exists(build_file) ||
+        file_exists(main_file)) {
+        fprintf(err, "freya: freya.toml, build.frey, or "
+                     "src/main.frey already exists in '%s'\n",
+                root);
+        return 1;
+    }
+    if (strcmp(root, ".") != 0 && !make_dir(root)) {
+        fprintf(err, "freya: cannot create directory '%s'\n",
+                root);
         return 1;
     }
     snprintf(text, sizeof text,
              "[package]\nname = \"%s\"\nversion = \"0.1.0\"\n\n"
              "[dependencies]\n",
              package);
-    if (!write_file("freya.toml", text)) {
-        fprintf(err, "freya pkg: cannot write freya.toml\n");
+    if (!write_file(toml, text)) {
+        fprintf(err, "freya: cannot write %s\n", toml);
         return 1;
     }
-    /* The standard project shape: build.frey declares the
-       targets, src/main.frey is the binary entry module. */
     snprintf(text, sizeof text,
              "import \"std/build\" as build\n\n"
              "pub function targets(b: build::Builder) -> "
@@ -613,20 +632,43 @@ static int pkg_init(FILE *out, FILE *err, const char *name) {
              "entry: \"src/main.frey\")\n"
              "\treturn b.graph([app])\nend\n",
              package);
-    if (!write_file("build.frey", text)) {
-        fprintf(err, "freya pkg: cannot write build.frey\n");
+    if (!write_file(build_file, text)) {
+        fprintf(err, "freya: cannot write %s\n", build_file);
         return 1;
     }
-    if (!make_dir("src") ||
-        !write_file("src/main.frey",
+    if (!make_dir(src_dir) ||
+        !write_file(main_file,
                     "function main() -> void:\n"
                     "\tprint(\"hello, freya\")\nend\n")) {
-        fprintf(err, "freya pkg: cannot write src/main.frey\n");
+        fprintf(err, "freya: cannot write %s\n", main_file);
         return 1;
     }
-    fprintf(out, "created freya.toml, build.frey, and "
-                 "src/main.frey\n");
+    fprintf(out, "created %s/freya.toml, %s/build.frey, and "
+                 "%s/src/main.frey\n",
+            root, root, root);
     return 0;
+}
+
+static int pkg_init(FILE *out, FILE *err, const char *name) {
+    return scaffold_project(out, err, ".",
+                            name == NULL ? "app" : name);
+}
+
+/* freya new <name>: scaffold the standard project in a new
+   directory named after the package. */
+int freya_new_command(int argc, char **argv, FILE *out,
+                      FILE *err) {
+    struct stat info;
+    if (argc != 3) {
+        fprintf(err, "usage: freya new <name>\n");
+        return 2;
+    }
+    if (stat(argv[2], &info) == 0) {
+        fprintf(err, "freya new: '%s' already exists\n",
+                argv[2]);
+        return 1;
+    }
+    return scaffold_project(out, err, argv[2], argv[2]);
 }
 
 static int pkg_add(FILE *out, FILE *err, int argc, char **argv) {

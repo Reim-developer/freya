@@ -4,6 +4,7 @@
 freya run [--no-jit] <file.frey> [args...]
 freya check <file.frey>
 freya disasm [--ir] <file.frey>
+freya new <name>
 freya build [target] [--file <build.frey>]
                   [--backend cmake|bazel|native]
                   [--out-dir <dir>] [--profile debug|release]
@@ -39,6 +40,21 @@ carry LF, CRLF, or CR line endings, mixed in one file; see
 streams are binary on every platform: `print` terminates lines
 with one LF byte, string data is written exactly, and
 `io::read_line` accepts LF, CRLF, and CR terminators.
+
+## freya new
+
+```sh
+freya new demo
+cd demo
+freya build --backend native
+./build/demo
+```
+
+Creates `./demo/` with the standard project shape:
+`freya.toml`, a `build.frey` declaring one `freya_binary`
+target named `demo`, and `src/main.frey`. It refuses a
+name that already exists. `freya pkg init [name]` creates
+the same shape in the current directory.
 
 ## freya run
 

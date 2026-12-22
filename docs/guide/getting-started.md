@@ -126,7 +126,9 @@ program does is what the source says.
 A project, as opposed to a single file, carries two
 standard files: `freya.toml` (package name, version, and
 dependencies) and `build.frey` (the declared targets).
-`freya pkg init` creates both plus `src/main.frey`, and
+`freya new <name>` creates both plus `src/main.frey`
+in a new directory (`freya pkg init` does the same in
+the current directory), and
 `freya build` in that directory builds every declared
 target. See [Build system](build-system.md) and
 [Packages](packages.md).
