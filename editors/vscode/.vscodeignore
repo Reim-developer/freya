@@ -8,3 +8,5 @@ scripts/**
 test/**
 *.vsix
 *.vsix.sha256
+node_modules/**
+out/channel.js
