@@ -1155,14 +1155,19 @@ py_test(
 # Differential tests for the C++ code generation target: corpus
 # programs and examples run through the VM and as native binaries
 # compiled from the generated C++20, comparing stdout, stderr,
-# and exit status. Requires a system C++ compiler.
-py_test(
-    name = "cpp_differential",
+# and exit status. Requires a system C++ compiler. Cases are
+# sharded round-robin across three targets: pooled execution
+# still leaves the slowest runner (MSVC 2022) past the
+# large-test timeout with the whole compile load in one test,
+# while each shard carries a third of it.
+[py_test(
+    name = "cpp_differential_%d" % shard,
     srcs = ["tests/cpp_differential.py"],
     args = [
         "$(rootpath :freya)",
         "examples",
         "$(rootpath :freya_cpp_support_bundle_dist)",
+        "%d/3" % shard,
     ],
     data = [
         ":example_files",
@@ -1182,4 +1187,4 @@ py_test(
     ],
     main = "tests/cpp_differential.py",
     size = "large",
-)
+) for shard in range(3)]

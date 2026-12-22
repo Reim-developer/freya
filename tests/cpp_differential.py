@@ -50,11 +50,22 @@ from pathlib import Path
 FREYA = str(Path(sys.argv[1]).resolve())
 EXAMPLES = Path(sys.argv[2]).resolve()
 SUPPORT_BUNDLE = str(Path(sys.argv[3]).resolve())
+# Optional shard "index/count": the Bazel targets split the
+# cases round-robin across shards so no single test carries
+# the whole compile load on the slowest runner (MSVC 2022,
+# where the unsharded suite exceeds the large-test timeout
+# even pooled). Without the argument every case runs.
+SHARD_INDEX, SHARD_COUNT = (
+    (int(part) for part in sys.argv[4].split("/"))
+    if len(sys.argv) > 4 else (0, 1))
 failures = []
 checks = 0
 _check_lock = threading.Lock()
 _jobs = []
+_job_counter = 0
 JOBS = max(1, min(4, os.cpu_count() or 1))
+print(f"differential shard {SHARD_INDEX}/{SHARD_COUNT}, "
+      f"{JOBS} workers, {os.cpu_count()} cpus", flush=True)
 
 
 def check(name, condition, detail=""):
@@ -67,7 +78,11 @@ def check(name, condition, detail=""):
 
 
 def _enqueue(function, *args, **kwargs):
-    _jobs.append((function, args, kwargs))
+    global _job_counter
+    index = _job_counter
+    _job_counter += 1
+    if index % SHARD_COUNT == SHARD_INDEX:
+        _jobs.append((function, args, kwargs))
 
 
 # Case entry points enqueue; the pool runs them after every
@@ -166,12 +181,29 @@ def find_compiler():
                 generator = {
                     16: "Visual Studio 16 2019",
                     17: "Visual Studio 17 2022",
-                    18: "Visual Studio 18 2026",
                 }.get(version_of(chosen)[0])
                 if generator is not None:
                     CMAKE_GENERATOR_ARGS[:] = [
                         "-G", generator, "-A",
                         "ARM64" if arm else "x64"]
+                else:
+                    # Visual Studio 18: CMake configure with
+                    # its Visual Studio generator cannot find
+                    # the compiler in this installation, so
+                    # build the project with the Ninja the
+                    # installation ships, driven by the vcvars
+                    # environment captured below. The Visual
+                    # Studio generator path stays covered by
+                    # the 17-and-older installations.
+                    ninja = (Path(install) / "Common7" / "IDE" /
+                             "CommonExtensions" / "Microsoft" /
+                             "CMake" / "Ninja" / "ninja.exe")
+                    found = (str(ninja) if ninja.exists()
+                             else shutil.which("ninja"))
+                    if found:
+                        CMAKE_GENERATOR_ARGS[:] = [
+                            "-G", "Ninja",
+                            f"-DCMAKE_MAKE_PROGRAM={found}"]
                 print(f"msvc installation: {install} "
                       f"generator: {CMAKE_GENERATOR_ARGS}",
                       flush=True)
@@ -1241,52 +1273,56 @@ end
 # name before main supplies the implementation. The VM has
 # no registration, so the same program reports the
 # not-registered runtime error there.
-with tempfile.TemporaryDirectory() as directory:
-    work = Path(directory)
-    example = EXAMPLES / "host_functions" / "main.frey"
-    vm = subprocess.run(
-        [FREYA, "run", "--no-jit", str(example)],
-        capture_output=True, timeout=30)
-    check("host-registered vm-unregistered",
-          vm.returncode == 1
-          and b"host function is not registered" in vm.stderr,
-          f"rc={vm.returncode} err={vm.stderr!r}")
-    build = subprocess.run(
-        [FREYA, "build", "--target", "cpp", str(example),
-         "--single-file", "-o", str(work / "program.cpp")],
-        capture_output=True, timeout=30)
-    check("host-registered build", build.returncode == 0,
-          build.stderr.decode(errors="replace"))
-    if build.returncode == 0:
-        generated_text = (work / "program.cpp").read_text(
-            encoding="utf-8", errors="replace")
-        check("host-registered slot",
-              generated_text.count(
-                  '{"host_add", nullptr, nullptr}') == 1
-              and "freya_cpp_register_host" in generated_text,
-              "generated program has no single host_add slot")
-        binary = work / ("program.exe" if KIND == "msvc"
-                         else "program")
-        include = EXAMPLES.parent / "include"
-        include_flag = ("/I" if KIND == "msvc" else "-I") + \
-            str(include)
-        compiled = compile_cpp(
-            work / "program.cpp", binary, False,
-            extra=(str(EXAMPLES / "host_functions" /
-                       "host.cpp"), include_flag))
-        check("host-registered cxx", compiled.returncode == 0,
-              (compiled.stdout + compiled.stderr).decode(
-                  errors="replace")[-3000:])
-        if compiled.returncode == 0:
-            native = run_native(binary, (), b"",
-                                dict(os.environ))
-            check("host-registered run",
-                  native.returncode == 0
-                  and native.stdout == b"42\n42\n"
-                  and native.stderr == b"",
-                  f"rc={native.returncode} "
-                  f"out={native.stdout!r} "
-                  f"err={native.stderr!r}")
+# Inline checks run on shard 0 only; the pooled
+# cases are the sharded part.
+if SHARD_INDEX == 0:
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        example = EXAMPLES / "host_functions" / "main.frey"
+        vm = subprocess.run(
+            [FREYA, "run", "--no-jit", str(example)],
+            capture_output=True, timeout=30)
+        check("host-registered vm-unregistered",
+              vm.returncode == 1
+              and b"host function is not registered" in vm.stderr,
+              f"rc={vm.returncode} err={vm.stderr!r}")
+        build = subprocess.run(
+            [FREYA, "build", "--target", "cpp", str(example),
+             "--single-file", "-o", str(work / "program.cpp")],
+            capture_output=True, timeout=30)
+        check("host-registered build", build.returncode == 0,
+              build.stderr.decode(errors="replace"))
+        if build.returncode == 0:
+            generated_text = (work / "program.cpp").read_text(
+                encoding="utf-8", errors="replace")
+            check("host-registered slot",
+                  generated_text.count(
+                      '{"host_add", nullptr, nullptr}') == 1
+                  and "freya_cpp_register_host" in generated_text,
+                  "generated program has no single host_add slot")
+            binary = work / ("program.exe" if KIND == "msvc"
+                             else "program")
+            include = EXAMPLES.parent / "include"
+            include_flag = ("/I" if KIND == "msvc" else "-I") + \
+                str(include)
+            compiled = compile_cpp(
+                work / "program.cpp", binary, False,
+                extra=(str(EXAMPLES / "host_functions" /
+                           "host.cpp"), include_flag))
+            check("host-registered cxx", compiled.returncode == 0,
+                  (compiled.stdout + compiled.stderr).decode(
+                      errors="replace")[-3000:])
+            if compiled.returncode == 0:
+                native = run_native(binary, (), b"",
+                                    dict(os.environ))
+                check("host-registered run",
+                      native.returncode == 0
+                      and native.stdout == b"42\n42\n"
+                      and native.stderr == b"",
+                      f"rc={native.returncode} "
+                      f"out={native.stdout!r} "
+                      f"err={native.stderr!r}")
+
 
 unsupported("host-tree-type", """
 host function host_wait(ch: Channel<int>) -> int
@@ -2137,7 +2173,8 @@ end
 # must exit clean. Other platforms have no leak sanitizer in
 # the documented compiler route, so the check is Linux-only
 # and says so instead of silently passing.
-if platform.system() == "Linux" and KIND == "posix":
+if (platform.system() == "Linux" and KIND == "posix"
+        and SHARD_INDEX == 0):
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         program = work / "program.frey"
