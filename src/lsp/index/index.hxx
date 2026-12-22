@@ -1,0 +1,102 @@
+#ifndef FREYA_LSP_INDEX_HXX
+#define FREYA_LSP_INDEX_HXX
+
+#include <atomic>
+#include <cstddef>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "lsp/analysis/analysis.hxx"
+#include "lsp/query/query.hxx"
+
+namespace freya::lsp {
+
+/* The merged symbol index, after clangd: a dynamic layer of
+   open documents (always fresh, shadows everything) over a
+   background layer built by scanning the workspace on a
+   thread pool. Features query one merged view and never
+   learn which layer answered. Background files are analyzed
+   syntax-only through the query database, so a rescan of
+   unchanged files reuses memos instead of reparsing, and
+   each file is published as soon as it is indexed rather
+   than when the whole scan lands. Opening a file replaces
+   its background entry with the checked snapshot. The index
+   owns the database: it is the one component every layer
+   already reaches. */
+class Index {
+public:
+    static constexpr std::size_t kMaxBackgroundFiles = 20000;
+    static constexpr std::size_t kMaxBackgroundFileBytes =
+        4u * 1024u * 1024u;
+
+    Index() = default;
+    ~Index();
+    Index(const Index &) = delete;
+    Index &operator=(const Index &) = delete;
+
+    void updateDynamic(std::shared_ptr<const ParsedAst> snapshot);
+    void removeDynamic(const std::string &uri);
+    void updateBackground(std::shared_ptr<const ParsedAst> snapshot);
+    void removeBackground(const std::string &uri);
+
+    /* Starts (or restarts) the background scan of the given
+       workspace roots. Safe to call again when folders
+       change; the previous scan is cancelled and joined. */
+    void startBackground(std::vector<std::string> roots);
+    void stopBackground();
+    bool backgroundReady() const { return backgroundDone_.load(); }
+    std::size_t backgroundFileCount() const;
+
+    /* Merged snapshot for one URI or path, dynamic first. */
+    std::shared_ptr<const ParsedAst> findByUri(
+        const std::string &uri) const;
+    std::shared_ptr<const ParsedAst> findByPath(
+        const std::string &path) const;
+    std::vector<std::shared_ptr<const ParsedAst>> allFiles() const;
+
+    /* Resolves an import written in fromPath to a file on
+       disk, following the loader rules that matter here:
+       beside the importer, directory modules, vendor
+       ancestors, and std/ against FREYA_STD or a std
+       directory beside the workspace. Returns an empty
+       string when nothing exists. */
+    std::string resolveImport(const std::string &fromPath,
+                              const std::string &importPath) const;
+
+    /* Snapshot for a path, analyzing it on demand when the
+       background scan has not reached it. This is how
+       definition jumps into a file nobody opened. The file
+       is re-read and hash-checked on every call, so an edit
+       on disk is seen without a watcher event, while an
+       unchanged file costs one read and no reparse. */
+    std::shared_ptr<const ParsedAst> loadPath(
+        const std::string &path);
+
+    void setStdRoots(std::vector<std::string> roots) {
+        stdRoots_ = std::move(roots);
+    }
+
+    Database &database() { return database_; }
+
+    /* Standard library and vendor files change rarely and
+       are High durability inputs; everything else is Low. */
+    Durability durabilityFor(const std::string &path) const;
+
+private:
+    void scan(std::vector<std::string> roots);
+    Database database_;
+    mutable std::mutex mutex_;
+    std::vector<std::shared_ptr<const ParsedAst>> dynamic_;
+    std::vector<std::shared_ptr<const ParsedAst>> background_;
+    std::vector<std::string> stdRoots_;
+    std::thread worker_;
+    std::atomic<bool> cancelled_{false};
+    std::atomic<bool> backgroundDone_{false};
+};
+
+} // namespace freya::lsp
+
+#endif

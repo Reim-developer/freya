@@ -257,7 +257,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
             source[length] = '\0';
         }
     } else {
-        source = freya_loader_read_file(path, &length);
+        source = freya_loader_read_source(loader, path, &length);
     }
     if (source == NULL) {
         if (importer_path == NULL) {
@@ -292,8 +292,8 @@ int freya_loader_load_module(Loader *loader, const char *path,
 
     if (companion_path != NULL) {
         size_t companion_length = 0;
-        char *companion_source =
-            freya_loader_read_file(companion_path, &companion_length);
+        char *companion_source = freya_loader_read_source(
+            loader, companion_path, &companion_length);
         if (companion_source == NULL) {
             loader->diags->current_file = importer_path;
             freya_diag_add(loader->arena, loader->diags, import_span,

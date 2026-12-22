@@ -303,7 +303,7 @@ static void lower_captures(Lower *lower, const FreyaVec *from,
         FreyaIrCapture out;
         out.name = capture->name;
         out.type = lower_type(lower, capture->type);
-        out.mutable = capture->mutable;
+        out.is_mutable = capture->is_mutable;
         FREYA_VEC_PUSH(lower->arena, to, FreyaIrCapture, out);
     }
 }

@@ -36,6 +36,12 @@ build:debug --compilation_mode=dbg
 
 build:asan --compilation_mode=dbg
 build:asan --copt=-fsanitize=address,undefined
+# -fno-sanitize=vptr: the vptr check needs the C++ UBSan
+# runtime, which the C link driver does not pull in when the
+# C++ language server (src/lsp/) is linked into freya. The
+# server has no polymorphic types of its own, so the check
+# would only cover libstdc++ internals.
+build:asan --copt=-fno-sanitize=vptr
 build:asan --copt=-fno-sanitize-recover=all
 build:asan --copt=-fno-omit-frame-pointer
 build:asan --linkopt=-fsanitize=address,undefined
@@ -43,6 +49,7 @@ build:asan --strip=never
 
 build:ubsan --compilation_mode=dbg
 build:ubsan --copt=-fsanitize=undefined
+build:ubsan --copt=-fno-sanitize=vptr
 build:ubsan --copt=-fno-sanitize-recover=all
 build:ubsan --copt=-fno-omit-frame-pointer
 build:ubsan --linkopt=-fsanitize=undefined
@@ -60,6 +67,7 @@ build:coverage --linkopt=--coverage
 build:fuzz --compilation_mode=dbg
 build:fuzz --define=freya_fuzz=1
 build:fuzz --copt=-fsanitize=fuzzer-no-link,address,undefined
+build:fuzz --copt=-fno-sanitize=vptr
 build:fuzz --copt=-fno-sanitize-recover=all
 build:fuzz --copt=-g
 build:fuzz --linkopt=-fsanitize=address,undefined

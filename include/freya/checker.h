@@ -4,6 +4,10 @@
 #include "freya/core.h"
 #include "freya/ast.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     /* Check test/setup/teardown bodies. When 0 they are ignored
        entirely, so a broken test never breaks freya run. */
@@ -25,5 +29,9 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
 /* Ordinary program checking: test blocks ignored, main required. */
 int freya_check(FreyaArena *arena, FreyaProgram *program,
                 FreyaDiagList *diags);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

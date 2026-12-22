@@ -5,6 +5,10 @@
 #include "freya/lexer.h"
 #include "freya/ast.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     FreyaProgram program;
 } FreyaParseResult;
@@ -92,5 +96,9 @@ typedef int (*FreyaMacroEvaluator)(FreyaArena *arena,
                                    FreyaToken **tokens_out,
                                    size_t *count_out);
 void freya_set_macro_evaluator(FreyaMacroEvaluator evaluator);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

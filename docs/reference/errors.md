@@ -122,7 +122,7 @@ the `freya fmt`, `freya repl`, and `freya debug` commands; see the
 
 ## Deliberately absent
 
-- There is no package manager or LSP, and no class inheritance,
+- There is no class inheritance,
   exceptions, or null: `Option` and `Result` with `match` and
   `?` are the explicit forms.
 - Generators take no sent-back value and have no `yield`

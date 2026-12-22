@@ -14,6 +14,33 @@
   generated tab-separated name, version, and source
   lines that a build requires to cover every declared
   dependency, vendored under `vendor/`.
+- FreyaLSP: the language server is now a C++20 server with a
+  clangd-shaped architecture (immutable per-version analysis
+  snapshots, a merged open-document and background index,
+  requests in arrival order), shipped as the `freya-lsp`
+  binary beside `freya` and as `freya lsp`. Diagnostics come
+  from the real loader and checker (module files no longer
+  need a `main`), rename and references are semantic and
+  never touch comments, strings, or shadowed bindings, and
+  completion, signature help, document and workspace
+  symbols, semantic tokens, inlay hints, code actions, and
+  formatting are all served over incremental sync. The
+  tier-2 armv7 and riscv64 cross builds, whose toolchain has
+  no C++ compiler, report the server as unavailable instead
+  of shipping the old text-based one. Analysis is
+  incremental in the rust-analyzer/Salsa sense: file texts
+  are inputs to a memoized query database (syntax, public
+  signature, checked), revalidated red-green with
+  durability tiers and signature backdating, so an edit
+  inside a function body never rechecks or republishes its
+  importers and only a public-surface change does. Checking
+  resolves imports through an overlay of the open buffers,
+  so unsaved edits are what importers are judged against.
+  Scheduling follows clangd: a reader thread makes
+  pipelined writes visible, superseded `didChange` writes
+  coalesce into one analysis, and the background index
+  scans on a thread pool, publishing each file as it lands
+  and reusing cached analysis for unchanged files.
 
 ## 0.2.0
 

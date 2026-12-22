@@ -78,10 +78,10 @@ static void gen_function_body(Codegen *gen, int index) {
             FreyaIrCapture *capture = (FreyaIrCapture *)freya_vec_get(
                 &function->captures, i);
             char *cpp_name = cpp_declare_local(
-                gen, capture->name, capture->type, capture->mutable);
+                gen, capture->name, capture->type, capture->is_mutable);
             if (!first) cpp_buf_puts(&params, ", ");
             first = 0;
-            if (capture->mutable) {
+            if (capture->is_mutable) {
                 cpp_buf_printf(&params, "frt::Shared<%s> %s",
                                cpp_type(gen, capture->type),
                                cpp_name);
@@ -142,7 +142,7 @@ static void gen_function_body(Codegen *gen, int index) {
             if (local != NULL) {
                 cpp_emit_frame_slot(
                     gen, local->cpp,
-                    capture->mutable ? NULL : capture->type);
+                    capture->is_mutable ? NULL : capture->type);
             }
         }
     }

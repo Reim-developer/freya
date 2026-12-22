@@ -70,6 +70,27 @@ COPTS = ["-Isrc"] + select({
     ],
 })
 
+# The language server (src/lsp/) is the one C++20 component:
+# clangd-shaped classes over the C core, whose internal
+# headers carry extern "C" guards for it. Everything else
+# stays C11 under COPTS above.
+CXXOPTS = ["-Isrc"] + select({
+    "@platforms//os:windows": [
+        "/std:c++20",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/EHsc",
+    ],
+    "//conditions:default": [
+        "-std=c++20",
+        "-Wall",
+        "-Wextra",
+        "-Wpedantic",
+        "-Werror",
+    ],
+})
+
 DEFINES = select({
     "@platforms//os:windows": ["_CRT_SECURE_NO_WARNINGS"],
     "//conditions:default": [],
@@ -781,7 +802,6 @@ cc_library(
         "src/tools/doctor.c",
         "src/tools/format.c",
         "src/tools/lint_doc_bench.c",
-        "src/tools/lsp.c",
         "src/tools/pkg.c",
         "src/tools/repl.c",
     ],
@@ -801,6 +821,106 @@ cc_library(
         ":freya_vm",
         "@yyjson",
     ],
+)
+
+# FreyaLSP: the C++20 language server behind `freya lsp` and
+# the freya-lsp binary. Modules live in separate include
+# directories under src/lsp/ so no directory explodes:
+# core/ (transport, JSON, documents, symbols, text utils),
+# analysis/ (snapshots over the C core), query/ (the
+# incremental query database), index/ (merged open-document
+# and background index), features/ (LSP feature handlers),
+# server/ (scheduling, dispatch, entry points).
+# It consumes the checker, loader,
+# parser, and lexer through their internal headers and the
+# formatter through freya_tools; nothing in the C core
+# depends on it. The tier-2 armv7/riscv64 cross toolchains
+# have no C++ compiler, so those targets select the explicit
+# stub in src/lsp/server/lsp_stub.c; every other platform builds
+# the real server.
+cc_library(
+    name = "freya_lsp_impl",
+    srcs = [
+        "src/lsp/analysis/analysis.cxx",
+        "src/lsp/analysis/analysis_types.cxx",
+        "src/lsp/analysis/analysis_walk.cxx",
+        "src/lsp/core/document.cxx",
+        "src/lsp/core/json.cxx",
+        "src/lsp/core/symbol.cxx",
+        "src/lsp/core/text.cxx",
+        "src/lsp/core/transport.cxx",
+        "src/lsp/core/uri.cxx",
+        "src/lsp/features/features.cxx",
+        "src/lsp/features/features_symbols.cxx",
+        "src/lsp/features/features_tokens.cxx",
+        "src/lsp/index/index.cxx",
+        "src/lsp/query/query.cxx",
+        "src/lsp/server/server.cxx",
+    ],
+    hdrs = [
+        "src/lsp/analysis/analysis.hxx",
+        "src/lsp/analysis/analysis_internal.hxx",
+        "src/lsp/core/document.hxx",
+        "src/lsp/core/json.hxx",
+        "src/lsp/core/symbol.hxx",
+        "src/lsp/core/text.hxx",
+        "src/lsp/core/transport.hxx",
+        "src/lsp/core/uri.hxx",
+        "src/lsp/features/features.hxx",
+        "src/lsp/features/features_internal.hxx",
+        "src/lsp/index/index.hxx",
+        "src/lsp/query/query.hxx",
+        "src/lsp/server/server.hxx",
+    ],
+    copts = CXXOPTS,
+    defines = DEFINES + ["FREYA_VERSION=" + FREYA_VERSION],
+    includes = ["include"],
+    linkopts = select({
+        "@platforms//os:linux": ["-pthread"],
+        "//conditions:default": [],
+    }),
+    linkstatic = True,
+    deps = [
+        ":freya_checker",
+        ":freya_lexer",
+        ":freya_loader",
+        ":freya_parser",
+        ":freya_tools",
+        "@yyjson",
+    ],
+)
+
+cc_library(
+    name = "freya_lsp_stub",
+    srcs = ["src/lsp/server/lsp_stub.c"],
+    copts = COPTS,
+    defines = DEFINES,
+    includes = ["include"],
+    linkstatic = True,
+    deps = [":freya_tools"],
+)
+
+alias(
+    name = "freya_lsp",
+    actual = select({
+        "@platforms//cpu:armv7": ":freya_lsp_stub",
+        "@platforms//cpu:riscv64": ":freya_lsp_stub",
+        "//conditions:default": ":freya_lsp_impl",
+    }),
+)
+
+# The language server as its own binary, the way clangd and
+# rust-analyzer ship; `freya lsp` runs the same server.
+cc_binary(
+    name = "freya-lsp",
+    srcs = ["src/lsp/server/main.c"],
+    copts = COPTS,
+    data = [":std_files"],
+    defines = DEFINES,
+    linkopts = STACK_LINKOPTS,
+    linkstatic = True,
+    visibility = ["//visibility:public"],
+    deps = [":freya_lsp"],
 )
 
 # Public embedding API: host VM, native registration, sandbox.
@@ -885,6 +1005,7 @@ cc_library(
         ":freya_compiler",
         ":freya_jit",
         ":freya_loader",
+        ":freya_lsp",
         ":freya_testing",
         ":freya_tools",
         ":freya_vm",
@@ -928,6 +1049,7 @@ cc_binary(
             ":freya_compiler",
             ":freya_jit",
             ":freya_loader",
+            ":freya_lsp",
             ":freya_testing",
             ":freya_tools",
             ":freya_vm",
@@ -953,7 +1075,10 @@ cc_test(
 # `bazel build //:dist`; the archive lands in bazel-bin/.
 pkg_files(
     name = "dist_bin",
-    srcs = [":freya"] + select({
+    srcs = [
+        ":freya",
+        ":freya-lsp",
+    ] + select({
         # The DLL ships beside freya.exe so the thin
         # launcher loads it from the install folder.
         "@platforms//os:windows": [":libfreya"],
@@ -1252,8 +1377,14 @@ py_test(
 py_test(
     name = "lsp_harness",
     srcs = ["tests/lsp_harness.py"],
-    args = ["$(rootpath :freya)"],
-    data = [":freya"],
+    args = [
+        "$(rootpath :freya)",
+        "$(rootpath :freya-lsp)",
+    ],
+    data = [
+        ":freya",
+        ":freya-lsp",
+    ],
     main = "tests/lsp_harness.py",
 )
 

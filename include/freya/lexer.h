@@ -3,6 +3,10 @@
 
 #include "freya/core.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     FREYA_TOK_EOF,
     FREYA_TOK_NEWLINE,
@@ -132,5 +136,9 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
                          FreyaDiagList *diags);
 
 const char *freya_token_kind_name(FreyaTokenKind kind);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

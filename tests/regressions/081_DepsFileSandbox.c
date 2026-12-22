@@ -90,7 +90,7 @@ static void expect_error(const char *source,
     "deps::Manifest:\n"                                            \
     "\td.package(\"app\", version: \"0.1.0\")\n"
 
-void test_regression_080_deps_file_sandbox(void) {
+void test_regression_081_deps_file_sandbox(void) {
     long pid;
     Analysis result;
 #if defined(_WIN32)
@@ -99,7 +99,7 @@ void test_regression_080_deps_file_sandbox(void) {
     pid = (long)getpid();
 #endif
     snprintf(work_dir, sizeof work_dir,
-             "freya-regression-080-%ld-%ld", pid,
+             "freya-regression-081-%ld-%ld", pid,
              (long)time(NULL));
 #if defined(_WIN32)
     TEST_ASSERT_EQUAL_INT(0, _mkdir(work_dir));
