@@ -442,8 +442,15 @@ void Server::refreshLinkage() {
         if (known == linkageState_.end()) {
             continue;
         }
-        if (linkageOf(document->uri()) != known->second) {
+        Linkage now = linkageOf(document->uri());
+        if ((now == Linkage::Unlinked) !=
+            (known->second == Linkage::Unlinked)) {
             analyzeAndPublish(document);
+        } else {
+            /* Unknown resolving to Linked changes nothing the
+               client was told; republishing would only queue
+               a stale duplicate diagnostics notification. */
+            known->second = now;
         }
     }
     refreshingLinkage_ = false;
