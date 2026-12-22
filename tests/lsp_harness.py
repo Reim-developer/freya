@@ -10,6 +10,7 @@ with UTF-16 positions, and hostile protocol input.
 """
 import json
 import os
+import pathlib
 import subprocess
 import sys
 import tempfile
@@ -28,7 +29,7 @@ def pos_of(text, needle, occurrence=0):
 
 
 def uri_of(path):
-    return "file://" + path
+    return pathlib.Path(path).as_uri()
 
 
 class Client:
@@ -214,8 +215,10 @@ def run_suite(argv, root):
                                {"query": "add"}, req_id=4242)
     assert cancelled["error"]["code"] == -32800, cancelled
 
-    assert client.open(main_uri, MAIN) == []
-    assert client.open(lib_uri, LIB) == []
+    diagnostics = client.open(main_uri, MAIN)
+    assert diagnostics == [], diagnostics
+    diagnostics = client.open(lib_uri, LIB)
+    assert diagnostics == [], diagnostics
 
     def at(text, needle, occurrence=0, offset=1):
         position = pos_of(text, needle, occurrence)
