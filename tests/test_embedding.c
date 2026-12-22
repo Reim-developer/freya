@@ -297,6 +297,230 @@ static void test_value_trees_and_typed_native(void) {
     freya_embed_destroy(vm);
 }
 
+
+static int native_identity(void *userdata,
+                           const FreyaEmbedValue *args,
+                           size_t argc,
+                           FreyaEmbedValue *result_out,
+                           char *error,
+                           size_t error_capacity) {
+    (void)userdata;
+    (void)error;
+    (void)error_capacity;
+    if (argc != 1) return 1;
+    *result_out = freya_embed_int(args[0].int_value);
+    return 0;
+}
+
+/* A source host declaration and a registration of the same
+   name and signature are one host function: the declaration
+   is satisfied, never duplicated. A declaration nobody
+   registered loads and type-checks, and calling it is the
+   runtime error "host function is not registered", without
+   disturbing the indices of registered natives beside it. */
+static void test_declared_host_functions(void) {
+    FreyaEmbedVm *vm = freya_embed_create(NULL);
+    FreyaEmbedKind params[2] = {FREYA_EMBED_INT, FREYA_EMBED_INT};
+    FreyaEmbedValue args[1] = {freya_embed_int(20)};
+    FreyaEmbedValue result;
+    char *generated = NULL;
+    const char *slot;
+    TEST_ASSERT_NOT_NULL(vm);
+    TEST_ASSERT_EQUAL_INT(
+        FREYA_EMBED_OK,
+        freya_embed_register_native(vm, "host_add", params, 2,
+                                    FREYA_EMBED_INT, native_add,
+                                    NULL));
+    TEST_ASSERT_EQUAL_INT(
+        FREYA_EMBED_OK,
+        freya_embed_register_native_typed(
+            vm, "host_sum", "fn(int[]) -> int", host_sum, NULL));
+    TEST_ASSERT_EQUAL_INT(
+        FREYA_EMBED_OK,
+        freya_embed_register_native_typed(
+            vm, "host_count", "fn(int) -> int", native_identity,
+            NULL));
+    TEST_ASSERT_EQUAL_INT(
+        FREYA_EMBED_OK,
+        freya_embed_load_source(
+            vm, "declared.frey",
+            "type Count = int\n"
+            "host function host_count(x: Count) -> Count\n"
+
+            "host function host_missing(x: int) -> int\n"
+            "host function host_add(x: int, y: int) -> int\n"
+            "host function host_sum(xs: int[]) -> int\n"
+            "function compute(x: int) -> int:\n"
+            "\tlet add: fn(int, int) -> int = host_add\n"
+            "\treturn add(x, 22) + host_sum([1, 2, 3]) - 6"
+            " + host_count(0)\n"
+            "end\n"
+            "function missing(x: int) -> int:\n"
+            "\treturn host_missing(x)\n"
+            "end\n"));
+    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
+                          freya_embed_call(vm, "compute", args, 1,
+                                           &result, NULL));
+    TEST_ASSERT_EQUAL_INT64(42, result.int_value);
+    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
+                          freya_embed_call(vm, "missing", args, 1,
+                                           &result, NULL));
+    TEST_ASSERT_NOT_NULL(strstr(freya_embed_last_error(vm),
+                                "host function is not "
+                                "registered"));
+    /* Generation from the same declarations emits one slot
+       per reachable host function, registered or not. */
+    TEST_ASSERT_EQUAL_INT(
+        FREYA_EMBED_OK,
+        freya_embed_generate_cpp(
+            vm, "declared.frey",
+            "host function host_missing(x: int) -> int\n"
+            "host function host_add(x: int, y: int) -> int\n"
+            "function main() -> void:\n"
+            "\tprint(host_add(20, 22) + host_missing(0))\n"
+            "end\n",
+            &generated));
+    TEST_ASSERT_NOT_NULL(generated);
+    slot = strstr(generated, "{\"host_add\", nullptr, nullptr}");
+    TEST_ASSERT_NOT_NULL(slot);
+    TEST_ASSERT_NULL(strstr(slot + 1,
+                            "{\"host_add\", nullptr, nullptr}"));
+    TEST_ASSERT_NOT_NULL(strstr(
+        generated, "{\"host_missing\", nullptr, nullptr}"));
+    free(generated);
+    freya_embed_destroy(vm);
+}
+
+
+static int native_shift(void *userdata,
+                        const FreyaEmbedValue *args, size_t argc,
+                        FreyaEmbedValue *result_out, char *error,
+                        size_t error_capacity) {
+    FreyaEmbedValue *fields;
+    const char **names;
+    (void)userdata;
+    (void)error;
+    (void)error_capacity;
+    if (argc != 1 || args[0].kind != FREYA_EMBED_STRUCT ||
+        args[0].count != 2) {
+        return 1;
+    }
+    fields = (FreyaEmbedValue *)calloc(2, sizeof *fields);
+    names = (const char **)calloc(2, sizeof *names);
+    fields[0] = freya_embed_int(args[0].items[0].int_value + 10);
+    fields[1] = freya_embed_int(args[0].items[1].int_value + 20);
+    names[0] = "x";
+    names[1] = "y";
+    *result_out =
+        freya_embed_struct(args[0].type_name, names, fields, 2);
+    free((void *)names);
+    return 0;
+}
+
+/* A pub host declaration in an imported module registers
+   under its declared name, and a typed registration written
+   with the bare struct name matches the module-qualified
+   declared type. */
+static void test_imported_declared_host_function(void) {
+    const char *lib_path = "test_host_decl_lib.frey";
+    FILE *lib = fopen(lib_path, "wb");
+    FreyaEmbedVm *vm;
+    FreyaEmbedValue result;
+    TEST_ASSERT_NOT_NULL(lib);
+    fputs("pub struct Point:\n"
+          "\tx: int\n"
+          "\ty: int\n"
+          "end\n"
+          "\n"
+          "pub host function host_shift(p: Point) -> Point\n"
+          "\n"
+          "pub function shifted() -> Point:\n"
+          "\treturn host_shift(Point { x: 1, y: 2 })\n"
+          "end\n",
+          lib);
+    fclose(lib);
+    vm = freya_embed_create(NULL);
+    TEST_ASSERT_NOT_NULL(vm);
+    TEST_ASSERT_EQUAL_INT(
+        FREYA_EMBED_OK,
+        freya_embed_register_native_typed(
+            vm, "host_shift", "fn(Point) -> Point", native_shift,
+            NULL));
+    TEST_ASSERT_EQUAL_INT(
+        FREYA_EMBED_OK,
+        freya_embed_load_source(
+            vm, "test_host_decl_main.frey",
+            "import \"test_host_decl_lib\" as lib\n"
+            "function compute() -> int:\n"
+            "\tlet p: lib::Point = lib::shifted()\n"
+            "\tlet q: lib::Point = lib::host_shift(p)\n"
+            "\treturn q.x + q.y\n"
+            "end\n"));
+    TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
+                          freya_embed_call(vm, "compute", NULL, 0,
+                                           &result, NULL));
+    TEST_ASSERT_EQUAL_INT64(63, result.int_value);
+    freya_embed_destroy(vm);
+    remove(lib_path);
+}
+
+static void test_declared_host_signature_mismatch(void) {
+    static const char *const sources[] = {
+        /* Return kind differs from the scalar registration. */
+        "host function host_add(x: int, y: int) -> string\n"
+        "function f() -> string:\n"
+        "\treturn host_add(1, 2)\n"
+        "end\n",
+        /* Arity differs from the scalar registration. */
+        "host function host_add(x: int) -> int\n"
+        "function f() -> int:\n"
+        "\treturn host_add(1)\n"
+        "end\n",
+        /* Parameter type differs from the typed registration. */
+        "host function host_sum(xs: string[]) -> int\n"
+        "function f() -> int:\n"
+        "\treturn host_sum([\"a\"])\n"
+        "end\n",
+    };
+    size_t i;
+    for (i = 0; i < sizeof sources / sizeof sources[0]; i++) {
+        FreyaEmbedVm *vm = freya_embed_create(NULL);
+        FreyaEmbedKind params[2] = {FREYA_EMBED_INT,
+                                    FREYA_EMBED_INT};
+        char *generated = NULL;
+        TEST_ASSERT_NOT_NULL(vm);
+        TEST_ASSERT_EQUAL_INT(
+            FREYA_EMBED_OK,
+            freya_embed_register_native(vm, "host_add", params,
+                                        2, FREYA_EMBED_INT,
+                                        native_add, NULL));
+        TEST_ASSERT_EQUAL_INT(
+            FREYA_EMBED_OK,
+            freya_embed_register_native_typed(
+                vm, "host_sum", "fn(int[]) -> int", host_sum,
+                NULL));
+        TEST_ASSERT_EQUAL_INT(
+            FREYA_EMBED_ERROR,
+            freya_embed_load_source(vm, "mismatch.frey",
+                                    sources[i]));
+        TEST_ASSERT_NOT_NULL(strstr(
+            freya_embed_last_error(vm),
+            "declaration does not match the registered "
+            "native signature"));
+        TEST_ASSERT_EQUAL_INT(
+            FREYA_EMBED_ERROR,
+            freya_embed_generate_cpp(
+                vm, "mismatch.frey",
+                "host function host_add(x: int) -> int\n"
+                "function main() -> void:\n"
+                "\tprint(host_add(1))\n"
+                "end\n",
+                &generated));
+        TEST_ASSERT_NULL(generated);
+        freya_embed_destroy(vm);
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_call_and_native);
@@ -307,5 +531,8 @@ int main(void) {
     RUN_TEST(test_memory_cap_recovers);
     RUN_TEST(test_exit_is_value);
     RUN_TEST(test_value_trees_and_typed_native);
+    RUN_TEST(test_declared_host_functions);
+    RUN_TEST(test_declared_host_signature_mismatch);
+    RUN_TEST(test_imported_declared_host_function);
     return UNITY_END();
 }
