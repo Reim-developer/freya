@@ -21,6 +21,8 @@ freya test [--no-jit] [--list] [--nocapture] [--filter <text>]
            [path ...]
 freya fmt [--check] <file.frey> [file.frey ...]
 freya repl
+freya lsp
+freya-lsp [--stdio] [--version]
 freya debug <file.frey>
 freya --help
 freya --version
@@ -372,6 +374,31 @@ by `main`, or the code passed to `exit`; 1 on a parse, type, or
 runtime error; and 2 on a command-line or file error such as a
 missing entry file.
 
+## freya lsp and freya-lsp
+
+```sh
+freya lsp
+freya-lsp --stdio
+freya-lsp --version
+```
+
+Runs FreyaLSP, the Language Server Protocol server, on
+stdio: diagnostics from the real checker, hover, definition,
+references, semantic rename, completion, signature help,
+document and workspace symbols over a background index,
+semantic tokens, inlay hints, code actions, and formatting.
+`freya lsp` and the standalone `freya-lsp` binary are the
+same server; editors usually launch `freya-lsp --stdio`.
+See [FreyaLSP: the language server](advanced/lsp.md) for
+editor configuration and options.
+
+Exit status is 0 after a clean `shutdown` and `exit`
+sequence, 1 when the client exits without shutdown or the
+framing is malformed, and 2 on a usage error. On the tier-2
+armv7 and riscv64 cross builds, which have no C++ compiler
+in their toolchain, the command reports that the server is
+unavailable in that build and exits with status 2.
+
 ## Building and installing
 
 ```sh
@@ -384,7 +411,8 @@ The build is C11 with Bazel; bazelisk reads the pinned Bazel
 version from `.bazelversion`, and the module graph in
 `MODULE.bazel` fetches the test framework (Unity) and the other
 build dependencies. `bazel build //:dist` produces a distribution
-archive (`bazel-bin/dist.tar.gz`) containing `bin/freya`, the
+archive (`bazel-bin/dist.tar.gz`) containing `bin/freya` and
+`bin/freya-lsp`, the
 static libraries under `lib/`, the public headers under
 `include/freya/`, and the Freya standard library under
 `share/freya/std/`, which is one of the locations

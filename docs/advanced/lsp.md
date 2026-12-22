@@ -1,0 +1,205 @@
+# FreyaLSP: the language server
+
+FreyaLSP is the Language Server Protocol server for Freya. It
+ships as the `freya-lsp` binary beside `freya`, and
+`freya lsp` runs the same server in-process. The transport is
+stdio only: there is no socket mode. Point any LSP client at
+either command for files with the `.frey` extension.
+
+```sh
+freya-lsp --stdio
+freya lsp
+```
+
+## Features
+
+| Feature | Behavior |
+| --- | --- |
+| Diagnostics | The real loader and checker run on every open and change, including test blocks. A module file needs no `main`. Diagnostics in imported files are reported against those files, not the importer. |
+| Hover | Signature, doc comment, and inferred-type notes for declarations, locals, builtins, and imported symbols. |
+| Definition | Across imports, `pub use` re-exports, methods, fields, enum variants, and into standard library modules. |
+| References and highlight | Semantic: occurrences resolve through scope, imports, and containers. Comments, strings, and shadowed bindings are never matches. |
+| Rename | Workspace-wide `WorkspaceEdit` with per-document versions, with `prepareRename`. Invalid names and language-fixed names are rejected with an error. |
+| Completion | Keywords, builtins, locals in scope, declarations, module members after `alias::`, and fields, methods, and core methods after `.`. |
+| Signature help | Active parameter tracking inside a call. |
+| Document and workspace symbols | Hierarchical outline per file; workspace search over the background index. |
+| Semantic tokens | Full and range requests, classified from the token stream and symbol resolution. |
+| Inlay hints | Parameter names at call sites and inferred types for bindings without an annotation. |
+| Code actions | The checker's did-you-mean suggestion as a quickfix, and importing an exported workspace symbol. |
+| Formatting | The canonical `freya fmt` layout as one whole-document edit. |
+
+Synchronization is incremental with document versions.
+Positions use UTF-8 when the client offers it in
+`general.positionEncodings`, and UTF-16 otherwise, as the
+protocol requires.
+
+## Editor configuration
+
+Neovim (0.11 or later):
+
+```lua
+vim.lsp.config("freya", {
+  cmd = { "freya-lsp", "--stdio" },
+  filetypes = { "freya" },
+  root_markers = { "freya.toml", "build.frey", ".git" },
+})
+vim.lsp.enable("freya")
+vim.filetype.add({ extension = { frey = "freya" } })
+```
+
+Helix, in `languages.toml`:
+
+```toml
+[language-server.freya-lsp]
+command = "freya-lsp"
+args = ["--stdio"]
+
+[[language]]
+name = "freya"
+scope = "source.freya"
+file-types = ["frey"]
+roots = ["freya.toml", "build.frey"]
+language-servers = ["freya-lsp"]
+```
+
+Emacs with Eglot:
+
+```elisp
+(add-to-list 'eglot-server-programs
+             '(freya-mode . ("freya-lsp" "--stdio")))
+```
+
+VS Code has no built-in generic LSP client; use a generic
+LSP client extension and register the server for the
+`freya` language with the command `freya-lsp --stdio`, or
+run `freya lsp` when only the `freya` binary is installed.
+The same command works in Zed through a custom language
+server entry in `settings.json`:
+
+```json
+{
+  "lsp": {
+    "freya-lsp": {
+      "binary": { "path": "freya-lsp", "arguments": ["--stdio"] }
+    }
+  },
+  "languages": {
+    "Freya": { "language_servers": ["freya-lsp"] }
+  }
+}
+```
+
+## Options
+
+Options are explicit, in `initializationOptions`, and can be
+changed later with `workspace/didChangeConfiguration` under
+the `freyaLsp` key:
+
+```json
+{
+  "backgroundIndex": true,
+  "inlayHints": { "parameterNames": true, "typeHints": true }
+}
+```
+
+`backgroundIndex` scans the workspace folders for `.frey`
+files on a thread pool so workspace symbols, references,
+and rename cover files nobody opened. Files enter the
+index as they are scanned, and rescanning unchanged files
+reuses cached analysis. Open documents always shadow the
+background entry for the same file. The scan skips `.git`,
+`vendor`, `node_modules`, and Bazel output directories,
+and is bounded in file count and file size.
+
+## Architecture
+
+The server combines the two reference designs for language
+servers, scaled to Freya: clangd's scheduling and index,
+and rust-analyzer's incremental query model (Salsa).
+
+A transport layer frames JSON-RPC strictly: one
+`Content-Length`, decimal digits, bounded headers and
+bodies, no resync after a protocol error. A reader thread
+frames messages into an inbox so the dispatch thread can
+see pipelined work, the way clangd's `TUScheduler` queues
+per-file operations: consecutive `didChange` writes for one
+file that are already queued coalesce into one analysis of
+the latest version, superseded writes never build a
+snapshot, and a `$/cancelRequest` that arrives before its
+request answers that request with the cancellation error.
+Reads dispatch in arrival order after the writes issued
+before them, so a request always sees the latest document
+version.
+
+Analysis is a query database, not a pipeline. Inputs are
+file texts -- open buffers, workspace files, standard
+library modules -- set only from outside a query. Derived
+queries are memoized: `syntax` (lex, parse, extract),
+`signature` (a fingerprint of the public surface: exported
+names, kinds, parameter and return types, fields, variants,
+re-exports), and `checked` (the loader and checker, with
+the signatures of everything the file transitively imports
+recorded as dependencies). Setting an input whose text is
+unchanged advances nothing. When a query is asked again it
+revalidates red-green: unchanged inputs verify green and
+reuse the memo, changed inputs recompute. A recomputation
+whose signature is unchanged -- an edit inside a function
+body, a comment, a private helper -- backdates its
+changed-at revision, so importers recorded against that
+signature stay green and are not rechecked or republished.
+Only a public-surface change rechecks open importers.
+Inputs carry durability: open buffers are volatile,
+standard library and vendor files are durable, and a memo
+that read only durable inputs skips revalidation while no
+durable input has changed, however many keystrokes land
+elsewhere. Each snapshot is immutable -- tokens, symbols,
+references, diagnostics, no compiler pointer escaping the
+analysis layer -- so a stale snapshot can be read while a
+newer version is analyzed.
+
+Checking sees the editor's text, not the disk's. The
+database inputs form a virtual filesystem overlay for the
+module loader: an import resolves to the open buffer for
+its path when there is one, including a module that exists
+only as an unsaved buffer, and falls through to disk
+otherwise.
+
+The index is clangd's merged shape: a dynamic layer of
+open documents, always fresh and shadowing everything,
+over a background layer built by scanning the workspace on
+a bounded thread pool. Each background file is published
+as soon as it is indexed, syntax-only, through the same
+query database, so a rescan of unchanged files reuses
+memos instead of reparsing. Features query one merged view
+and resolve names through scopes, imports, and containers,
+never by text search. Watched-file events reload through
+the hash-checked input path: an event for unchanged
+content invalidates nothing, and a signature change on
+disk rechecks open importers exactly like an edit.
+
+The server is C++20 (`src/lsp/`, `.hxx` and `.cxx`, one
+module directory per responsibility: `core`, `analysis`,
+`query`, `index`, `features`, `server`) over the C core,
+whose internal headers carry `extern "C"` guards. The
+tier-2 armv7 and riscv64 cross builds have no C++
+compiler in their toolchain, so `freya lsp` there reports
+that the server is unavailable in that build and exits with
+status 2; every other platform, including the musl and
+FreeBSD tier-2 builds, runs the full server.
+
+## Limits
+
+- Names introduced only by macro expansion have no source
+  occurrence to navigate to; the macro invocation itself
+  resolves to its declaration.
+- A receiver whose type cannot be determined from a declared
+  or inferred local type completes from member names in the
+  file, and definition may offer every declaration with that
+  member name.
+- Type inference for inlay hints is deliberately shallow:
+  literals, known calls, struct literals, and simple
+  operators. When it is unsure, it shows nothing.
+
+---
+
+Previous: [Machine description and SIMD kernels](machine.md)

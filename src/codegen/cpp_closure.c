@@ -27,7 +27,7 @@ char *cpp_gen_closure(Codegen *gen, FreyaIrExpr *expr,
                       "unknown capture '%s'",
                       capture->name);
             cpp_buf_puts(&captures, "0");
-        } else if (capture->mutable) {
+        } else if (capture->is_mutable) {
             /* The cell itself: shared with the enclosing
                scope, traced as one edge. */
             cpp_buf_printf(&captures, "%s", local->cpp);
@@ -46,7 +46,7 @@ char *cpp_gen_closure(Codegen *gen, FreyaIrExpr *expr,
         {
             int copy_index = cpp_type_list_index(
                 &gen->deepcopy_types, capture->type);
-            if (capture->mutable) {
+            if (capture->is_mutable) {
                 cpp_buf_printf(
                     &clone_args,
                     "frt::clone_cell(std::get<%zu>(caps), ctx, "

@@ -46,6 +46,7 @@ static int load_program_common(FreyaArena *arena,
                                const char *entry_source,
                                size_t entry_source_length,
                                const FreyaLoadPolicy *policy,
+                               const FreyaSourceOverlay *overlay,
                                FreyaProgram *program_out,
                                FreyaDiagList *diags) {
     Loader loader;
@@ -59,6 +60,7 @@ static int load_program_common(FreyaArena *arena,
     loader.entry_source = entry_source;
     loader.entry_source_length = entry_source_length;
     loader.policy = policy;
+    loader.overlay = overlay;
     freya_vec_init(&loader.modules, sizeof(Module));
     freya_vec_init(&loader.stack, sizeof(size_t));
     freya_vec_init(&program_out->imports, sizeof(FreyaImport));
@@ -502,7 +504,7 @@ static int load_program_common(FreyaArena *arena,
 int freya_load_program(FreyaArena *arena, const char *entry_path,
                        FreyaProgram *program_out, FreyaDiagList *diags) {
     return load_program_common(arena, entry_path, NULL, 0, NULL,
-                               program_out, diags);
+                               NULL, program_out, diags);
 }
 
 int freya_load_program_source(FreyaArena *arena, const char *name,
@@ -510,7 +512,15 @@ int freya_load_program_source(FreyaArena *arena, const char *name,
                               FreyaProgram *program_out,
                               FreyaDiagList *diags) {
     return load_program_common(arena, name, source, length, NULL,
-                               program_out, diags);
+                               NULL, program_out, diags);
+}
+
+int freya_load_program_source_overlay(
+    FreyaArena *arena, const char *name, const char *source,
+    size_t length, const FreyaSourceOverlay *overlay,
+    FreyaProgram *program_out, FreyaDiagList *diags) {
+    return load_program_common(arena, name, source, length, NULL,
+                               overlay, program_out, diags);
 }
 
 int freya_load_program_with_policy(FreyaArena *arena,
@@ -519,5 +529,5 @@ int freya_load_program_with_policy(FreyaArena *arena,
                                    FreyaProgram *program_out,
                                    FreyaDiagList *diags) {
     return load_program_common(arena, entry_path, NULL, 0, policy,
-                               program_out, diags);
+                               NULL, program_out, diags);
 }

@@ -1,0 +1,149 @@
+#ifndef FREYA_LSP_SYMBOL_HXX
+#define FREYA_LSP_SYMBOL_HXX
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace freya::lsp {
+
+/* The symbol model every feature shares, extracted from the
+   real AST by the analysis layer. A Symbol is a declaration;
+   a Reference is one name occurrence. Ranges are byte
+   offsets into the file text, converted to LSP positions
+   only at the protocol boundary. This is the contract that
+   keeps LSP code out of the compiler's internal headers:
+   analysis consumes FreyaProgram, features consume this. */
+
+enum class SymbolKind {
+    Function,
+    Method,
+    Struct,
+    Class,
+    Enum,
+    EnumVariant,
+    Trait,
+    Field,
+    Property,
+    Constant,
+    Alias,
+    Macro,
+    Module,
+    Parameter,
+    Variable,
+    TypeParameter,
+};
+
+struct ByteRange {
+    std::size_t offset = 0;
+    std::size_t length = 0;
+    bool contains(std::size_t at) const {
+        return at >= offset && at < offset + length;
+    }
+    bool empty() const { return length == 0; }
+};
+
+struct Symbol {
+    std::string name;
+    SymbolKind kind = SymbolKind::Variable;
+    std::string uri;
+    ByteRange nameRange;
+    ByteRange fullRange;
+    /* Signature or declaration line, for hover and completion. */
+    std::string detail;
+    /* Doc comment text above the declaration, when present. */
+    std::string documentation;
+    /* Enclosing declaration name: struct of a field, function
+       of a local, enum of a variant. Empty at top level. */
+    std::string container;
+    /* Declared type name for locals, parameters, and fields;
+       receiver type for methods. Drives member completion. */
+    std::string typeName;
+    bool isPublic = false;
+    bool isStatic = false;
+    bool isAsync = false;
+    bool isMutable = false;
+    /* typeName came from the initializer, not an annotation:
+       an inlay hint may show it, hover states it as inferred. */
+    bool typeIsInferred = false;
+    /* Parameter names and types for functions and methods,
+       in order, for signature help and inlay hints. */
+    std::vector<std::string> parameterNames;
+    std::vector<std::string> parameterTypes;
+    std::string returnType;
+    /* Scope identity for locals: the byte offset of the
+       enclosing function declaration, or 0 at top level.
+       Two locals with one name in different functions are
+       different symbols; shadowing inside one function is
+       resolved by nearest preceding declaration. */
+    std::size_t scopeOffset = 0;
+    /* Offset from which a local binding is visible: after
+       its initializer, so `let value = value + 1` reads the
+       outer value on the right. Zero means the name itself. */
+    std::size_t visibleFrom = 0;
+};
+
+enum class ReferenceRole {
+    Name,       /* plain identifier use */
+    Call,       /* callee */
+    Type,       /* type position */
+    Field,      /* after a dot */
+    Method,     /* method call after a dot */
+    Variant,    /* Enum::Variant */
+    Qualified,  /* alias::name or Type::name */
+    MacroCall,  /* name!(...) */
+};
+
+struct Reference {
+    std::string name;
+    std::string uri;
+    ByteRange range;
+    ReferenceRole role = ReferenceRole::Name;
+    /* Qualifier before "::", or empty. For Field and Method
+       this is the receiver variable name when the receiver
+       is a plain name, else empty. */
+    std::string qualifier;
+    std::size_t scopeOffset = 0;
+    /* Call arguments as byte ranges, for inlay hints and
+       signature help. Empty for non-calls. */
+    std::vector<ByteRange> argumentRanges;
+    /* True when the argument at the same index is a plain
+       name identical to its text, so a parameter hint would
+       repeat it. Filled by analysis. */
+    std::vector<std::string> argumentNames;
+    /* Parallel to argumentRanges: the argument was written
+       with an explicit name, so no hint is needed. */
+    std::vector<bool> argumentNamed;
+};
+
+struct Import {
+    std::string path;  /* as written: "std/strings", "containers" */
+    std::string alias;
+    ByteRange range;   /* the alias occurrence */
+    bool isPublic = false;
+};
+
+/* Everything one file contributes to the index. */
+struct FileSymbols {
+    std::string uri;
+    std::string path; /* filesystem path, empty for non-file URIs */
+    std::vector<Symbol> symbols;
+    std::vector<Reference> references;
+    std::vector<Import> imports;
+    /* Re-exports: use alias::name as other. */
+    struct Use {
+        std::string moduleAlias;
+        std::string name;
+        std::string asName;
+        bool isPublic = false;
+        ByteRange range;
+    };
+    std::vector<Use> uses;
+};
+
+int lspSymbolKind(SymbolKind kind);
+const char *symbolKindName(SymbolKind kind);
+
+} // namespace freya::lsp
+
+#endif

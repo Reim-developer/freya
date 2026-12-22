@@ -237,6 +237,37 @@ static int file_exists(const char *path) {
     return 1;
 }
 
+int freya_loader_source_exists(Loader *loader, const char *path) {
+    if (loader->overlay != NULL && loader->overlay->read != NULL) {
+        size_t length = 0;
+        if (loader->overlay->read(loader->overlay->context, path,
+                                  &length) != NULL) {
+            return 1;
+        }
+    }
+    return file_exists(path);
+}
+
+char *freya_loader_read_source(Loader *loader, const char *path,
+                               size_t *length) {
+    if (loader->overlay != NULL && loader->overlay->read != NULL) {
+        size_t overlay_length = 0;
+        const char *text = loader->overlay->read(
+            loader->overlay->context, path, &overlay_length);
+        if (text != NULL) {
+            char *copy = (char *)malloc(overlay_length + 1);
+            if (copy == NULL) {
+                return NULL;
+            }
+            memcpy(copy, text, overlay_length);
+            copy[overlay_length] = '\0';
+            *length = overlay_length;
+            return copy;
+        }
+    }
+    return freya_loader_read_file(path, length);
+}
+
 const char *freya_loader_join_path(Loader *loader, const char *base,
                              const char *rest) {
     size_t base_length = strlen(base);
@@ -282,10 +313,11 @@ int freya_loader_probe_module(Loader *loader, const char *base,
     const char *lib = with_suffix(loader, lib_base, ".frey");
     const char *lib_typed =
         with_suffix(loader, lib_base, ".typed.frey");
-    int have_plain = file_exists(plain);
-    int have_typed = file_exists(typed);
-    int have_lib = file_exists(lib);
-    int have_lib_typed = file_exists(lib_typed);
+    int have_plain = freya_loader_source_exists(loader, plain);
+    int have_typed = freya_loader_source_exists(loader, typed);
+    int have_lib = freya_loader_source_exists(loader, lib);
+    int have_lib_typed =
+        freya_loader_source_exists(loader, lib_typed);
     files->primary = NULL;
     files->companion = NULL;
     if ((have_plain || have_typed) && (have_lib || have_lib_typed)) {

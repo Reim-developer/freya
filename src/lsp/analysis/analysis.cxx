@@ -1,0 +1,659 @@
+#include "lsp/analysis/analysis.hxx"
+
+#include <algorithm>
+#include <cstring>
+#include <set>
+#include <utility>
+
+#include "freya/checker.h"
+#include "freya/lexer.h"
+#include "freya/loader.h"
+#include "freya/parser.h"
+#include "lsp/core/uri.hxx"
+
+#include "lsp/analysis/analysis_internal.hxx"
+
+namespace freya::lsp {
+namespace {
+
+struct Arena {
+    Arena() = default;
+    FreyaArena *value = freya_arena_new();
+    ~Arena() { freya_arena_free(value); }
+    Arena(const Arena &) = delete;
+    Arena &operator=(const Arena &) = delete;
+};
+
+bool isKeyword(FreyaTokenKind kind) {
+    return kind >= FREYA_TOK_FUNCTION && kind <= FREYA_TOK_USING;
+}
+
+TokenClass tokenClass(FreyaTokenKind kind) {
+    if (isKeyword(kind)) {
+        return TokenClass::Keyword;
+    }
+    switch (kind) {
+    case FREYA_TOK_IDENT:
+        return TokenClass::Identifier;
+    case FREYA_TOK_INT:
+    case FREYA_TOK_FLOAT:
+    case FREYA_TOK_CHAR:
+        return TokenClass::Number;
+    case FREYA_TOK_STRING:
+    case FREYA_TOK_INTERP_START:
+    case FREYA_TOK_INTERP_MID:
+    case FREYA_TOK_INTERP_END:
+        return TokenClass::String;
+    default:
+        return TokenClass::Operator;
+    }
+}
+
+using namespace detail;
+
+std::string functionDetail(const FreyaFunction *fn,
+                           const std::string &container) {
+    std::string result;
+    if (fn->is_pub) {
+        result += "pub ";
+    }
+    if (fn->is_static && fn->is_class_member) {
+        result += "static ";
+    }
+    if (fn->is_async) {
+        result += "async ";
+    }
+    if (fn->is_generator) {
+        result += "generator ";
+    }
+    if (fn->is_unsafe) {
+        result += "unsafe ";
+    }
+    if (fn->is_extern) {
+        result += "extern ";
+    }
+    if (fn->is_host) {
+        result += "host ";
+    }
+    result += "function ";
+    if (!container.empty()) {
+        result += container + "::";
+    }
+    result += textOf(fn->name);
+    if (fn->type_params.count > 0) {
+        result += "<";
+        for (std::size_t i = 0; i < fn->type_params.count; i++) {
+            if (i > 0) {
+                result += ", ";
+            }
+            result += textOf(
+                vecAt<FreyaTypeParam>(fn->type_params, i)->name);
+        }
+        result += ">";
+    }
+    result += "(";
+    bool first = true;
+    for (std::size_t i = 0; i < fn->params.count; i++) {
+        const FreyaParam *param = vecAt<FreyaParam>(fn->params, i);
+        if (std::string(textOf(param->name)) == "self" &&
+            fn->is_class_member) {
+            continue;
+        }
+        if (!first) {
+            result += ", ";
+        }
+        first = false;
+        if (param->is_var) {
+            result += "var ";
+        }
+        result += textOf(param->name);
+        result += ": ";
+        result += renderType(param->type);
+        if (param->is_variadic) {
+            result += "...";
+        }
+    }
+    result += ") -> ";
+    result += renderType(fn->return_type);
+    return result;
+}
+
+Symbol functionSymbol(Builder &builder, const FreyaFunction *fn,
+                      SymbolKind kind, const std::string &container,
+                      const std::string &receiverType) {
+    Symbol symbol;
+    symbol.name = textOf(fn->name);
+    if (fn->is_property_setter &&
+        symbol.name.starts_with("$set$")) {
+        symbol.name = symbol.name.substr(5);
+    }
+    symbol.kind = fn->is_property ? SymbolKind::Property : kind;
+    symbol.uri = builder.out.uri_;
+    symbol.nameRange = builder.findName(fn->span.offset, symbol.name);
+    if (fn->is_constructor) {
+        symbol.nameRange = {fn->span.offset, 4}; /* init */
+    }
+    symbol.fullRange = {fn->span.offset, symbol.nameRange.length};
+    symbol.detail = functionDetail(fn, container);
+    symbol.documentation = builder.docComment(fn->span.offset);
+    symbol.container = container;
+    symbol.typeName = receiverType;
+    symbol.isPublic = fn->is_pub != 0;
+    symbol.isStatic = fn->is_static != 0;
+    symbol.isAsync = fn->is_async != 0;
+    symbol.returnType = renderType(fn->return_type);
+    for (std::size_t i = 0; i < fn->params.count; i++) {
+        const FreyaParam *param = vecAt<FreyaParam>(fn->params, i);
+        symbol.parameterNames.push_back(textOf(param->name));
+        symbol.parameterTypes.push_back(renderType(param->type));
+    }
+    return symbol;
+}
+
+void extractFunctionBody(Builder &builder, const FreyaFunction *fn,
+                         const std::string &container) {
+    std::size_t scope = fn->span.offset == 0 ? 1 : fn->span.offset;
+    for (std::size_t i = 0; i < fn->type_params.count; i++) {
+        const FreyaTypeParam *param =
+            vecAt<FreyaTypeParam>(fn->type_params, i);
+        Symbol symbol;
+        symbol.name = textOf(param->name);
+        symbol.kind = SymbolKind::TypeParameter;
+        symbol.uri = builder.out.uri_;
+        symbol.nameRange = rangeOf(param->span, symbol.name.size());
+        symbol.fullRange = symbol.nameRange;
+        symbol.detail = "type parameter " + symbol.name;
+        symbol.container = container;
+        symbol.scopeOffset = scope;
+        builder.out.file_.symbols.push_back(symbol);
+        for (std::size_t j = 0; j < param->bounds.count; j++) {
+            const FreyaBound *bound =
+                vecAt<FreyaBound>(param->bounds, j);
+            builder.addReference(
+                textOf(bound->trait_name),
+                rangeOf(bound->span,
+                        std::strlen(textOf(bound->trait_name).c_str())),
+                ReferenceRole::Type, textOf(bound->module_alias),
+                scope);
+        }
+    }
+    for (std::size_t i = 0; i < fn->params.count; i++) {
+        const FreyaParam *param = vecAt<FreyaParam>(fn->params, i);
+        Symbol symbol;
+        symbol.name = textOf(param->name);
+        symbol.kind = SymbolKind::Parameter;
+        symbol.uri = builder.out.uri_;
+        symbol.nameRange = rangeOf(param->span, symbol.name.size());
+        symbol.fullRange = symbol.nameRange;
+        symbol.typeName = renderType(param->type);
+        symbol.detail = symbol.name + ": " + symbol.typeName;
+        symbol.container = container;
+        symbol.isMutable = param->is_var != 0;
+        symbol.scopeOffset = scope;
+        builder.out.file_.symbols.push_back(symbol);
+        walkType(builder, param->type, scope);
+        walkExpr(builder, param->default_value, scope);
+    }
+    walkType(builder, fn->return_type, scope);
+    walkBlock(builder, fn->body, scope, container);
+}
+
+} // namespace
+
+namespace detail {
+
+void extractProgram(Builder &builder, const FreyaProgram &program) {
+    FileSymbols &file = builder.out.file_;
+    for (std::size_t i = 0; i < program.imports.count; i++) {
+        const FreyaImport *import =
+            vecAt<FreyaImport>(program.imports, i);
+        Import entry;
+        entry.path = textOf(import->path);
+        entry.alias = textOf(import->alias);
+        entry.range = builder.findName(import->span.offset, entry.alias);
+        file.imports.push_back(entry);
+        Symbol symbol;
+        symbol.name = entry.alias;
+        symbol.kind = SymbolKind::Module;
+        symbol.uri = builder.out.uri_;
+        symbol.nameRange = entry.range;
+        symbol.fullRange = {import->span.offset,
+                            entry.range.offset + entry.range.length -
+                                import->span.offset};
+        symbol.detail = "import \"" + entry.path + "\" as " +
+                        entry.alias;
+        symbol.documentation = builder.docComment(import->span.offset);
+        file.symbols.push_back(symbol);
+    }
+    for (std::size_t i = 0; i < program.uses.count; i++) {
+        const FreyaUse *use = vecAt<FreyaUse>(program.uses, i);
+        FileSymbols::Use entry;
+        entry.moduleAlias = textOf(use->module_alias);
+        entry.name = textOf(use->name);
+        entry.asName = textOf(use->as_name);
+        entry.isPublic = use->is_pub != 0;
+        entry.range = builder.findName(use->span.offset, entry.asName);
+        file.uses.push_back(entry);
+        builder.addReference(
+            entry.moduleAlias,
+            builder.findName(use->span.offset, entry.moduleAlias),
+            ReferenceRole::Qualified, "", 0);
+        builder.addReference(
+            entry.name,
+            builder.findName(use->span.offset +
+                                 entry.moduleAlias.size(),
+                             entry.name),
+            ReferenceRole::Qualified, entry.moduleAlias, 0);
+    }
+
+    /* Pass one: declaration signatures, so bodies resolve
+       against the whole file regardless of order. */
+    struct Body {
+        const FreyaFunction *fn;
+        std::string container;
+    };
+    std::vector<Body> bodies;
+    for (std::size_t i = 0; i < program.functions.count; i++) {
+        const FreyaFunction *fn =
+            vecAt<FreyaFunction>(program.functions, i);
+        if (fn->is_test || fn->is_setup || fn->is_teardown) {
+            bodies.push_back({fn, ""});
+            continue;
+        }
+        file.symbols.push_back(functionSymbol(
+            builder, fn, SymbolKind::Function, "", ""));
+        bodies.push_back({fn, textOf(fn->name)});
+    }
+    for (std::size_t i = 0; i < program.structs.count; i++) {
+        const FreyaStructDecl *decl =
+            vecAt<FreyaStructDecl>(program.structs, i);
+        if (decl->is_builtin) {
+            continue;
+        }
+        Symbol symbol;
+        symbol.name = textOf(decl->name);
+        symbol.kind = decl->is_class ? SymbolKind::Class
+                                     : SymbolKind::Struct;
+        symbol.uri = builder.out.uri_;
+        symbol.nameRange =
+            builder.findName(decl->span.offset, symbol.name);
+        symbol.fullRange = {decl->span.offset, symbol.name.size()};
+        symbol.detail = std::string(decl->is_pub ? "pub " : "") +
+                        (decl->is_class ? "class " : "struct ") +
+                        symbol.name;
+        symbol.documentation = builder.docComment(decl->span.offset);
+        symbol.isPublic = decl->is_pub != 0;
+        file.symbols.push_back(symbol);
+        for (std::size_t j = 0; j < decl->type_params.count; j++) {
+            const FreyaTypeParam *param =
+                vecAt<FreyaTypeParam>(decl->type_params, j);
+            Symbol typeParam;
+            typeParam.name = textOf(param->name);
+            typeParam.kind = SymbolKind::TypeParameter;
+            typeParam.uri = builder.out.uri_;
+            typeParam.nameRange =
+                rangeOf(param->span, typeParam.name.size());
+            typeParam.fullRange = typeParam.nameRange;
+            typeParam.detail = "type parameter " + typeParam.name;
+            typeParam.container = symbol.name;
+            typeParam.scopeOffset = decl->span.offset == 0
+                                        ? 1
+                                        : decl->span.offset;
+            file.symbols.push_back(typeParam);
+        }
+        for (std::size_t j = 0; j < decl->fields.count; j++) {
+            const FreyaStructField *field =
+                vecAt<FreyaStructField>(decl->fields, j);
+            Symbol member;
+            member.name = textOf(field->name);
+            member.kind = SymbolKind::Field;
+            member.uri = builder.out.uri_;
+            member.nameRange =
+                rangeOf(field->span, member.name.size());
+            member.fullRange = member.nameRange;
+            member.typeName = renderType(field->type);
+            member.detail = symbol.name + "::" + member.name +
+                            ": " + member.typeName;
+            member.documentation =
+                builder.docComment(field->span.offset);
+            member.container = symbol.name;
+            member.isPublic = field->is_pub != 0;
+            file.symbols.push_back(member);
+            walkType(builder, field->type, 0);
+        }
+    }
+    for (std::size_t i = 0; i < program.enums.count; i++) {
+        const FreyaEnumDecl *decl =
+            vecAt<FreyaEnumDecl>(program.enums, i);
+        if (decl->is_builtin) {
+            continue;
+        }
+        Symbol symbol;
+        symbol.name = textOf(decl->name);
+        symbol.kind = SymbolKind::Enum;
+        symbol.uri = builder.out.uri_;
+        symbol.nameRange =
+            builder.findName(decl->span.offset, symbol.name);
+        symbol.fullRange = {decl->span.offset, symbol.name.size()};
+        symbol.detail = std::string(decl->is_pub ? "pub " : "") +
+                        "enum " + symbol.name;
+        symbol.documentation = builder.docComment(decl->span.offset);
+        symbol.isPublic = decl->is_pub != 0;
+        file.symbols.push_back(symbol);
+        for (std::size_t j = 0; j < decl->variants.count; j++) {
+            const FreyaEnumVariant *variant =
+                vecAt<FreyaEnumVariant>(decl->variants, j);
+            Symbol member;
+            member.name = textOf(variant->name);
+            member.kind = SymbolKind::EnumVariant;
+            member.uri = builder.out.uri_;
+            member.nameRange =
+                rangeOf(variant->span, member.name.size());
+            member.fullRange = member.nameRange;
+            member.typeName = symbol.name;
+            member.detail = symbol.name + "::" + member.name;
+            if (variant->payload != nullptr) {
+                member.detail +=
+                    "(" + renderType(variant->payload) + ")";
+                walkType(builder, variant->payload, 0);
+            }
+            member.documentation =
+                builder.docComment(variant->span.offset);
+            member.container = symbol.name;
+            member.isPublic = symbol.isPublic;
+            file.symbols.push_back(member);
+        }
+    }
+    for (std::size_t i = 0; i < program.traits.count; i++) {
+        const FreyaTraitDecl *decl =
+            vecAt<FreyaTraitDecl>(program.traits, i);
+        if (decl->is_builtin) {
+            continue;
+        }
+        Symbol symbol;
+        symbol.name = textOf(decl->name);
+        symbol.kind = SymbolKind::Trait;
+        symbol.uri = builder.out.uri_;
+        symbol.nameRange =
+            builder.findName(decl->span.offset, symbol.name);
+        symbol.fullRange = {decl->span.offset, symbol.name.size()};
+        symbol.detail = std::string(decl->is_pub ? "pub " : "") +
+                        "trait " + symbol.name;
+        symbol.documentation = builder.docComment(decl->span.offset);
+        symbol.isPublic = decl->is_pub != 0;
+        file.symbols.push_back(symbol);
+        for (std::size_t j = 0; j < decl->methods.count; j++) {
+            const FreyaFunction *fn =
+                vecAt<FreyaFunction>(decl->methods, j);
+            file.symbols.push_back(functionSymbol(
+                builder, fn, SymbolKind::Method, symbol.name,
+                symbol.name));
+            bodies.push_back({fn, symbol.name});
+        }
+    }
+    for (std::size_t i = 0; i < program.impls.count; i++) {
+        const FreyaImplDecl *impl =
+            vecAt<FreyaImplDecl>(program.impls, i);
+        std::string receiver = baseTypeName(impl->receiver);
+        if (receiver.empty()) {
+            receiver = renderType(impl->receiver);
+        }
+        walkType(builder, impl->receiver, 0);
+        if (impl->trait_name != nullptr) {
+            builder.addReference(
+                textOf(impl->trait_name),
+                builder.findName(impl->span.offset,
+                                 textOf(impl->trait_name)),
+                ReferenceRole::Type,
+                textOf(impl->trait_module_alias), 0);
+        }
+        for (std::size_t j = 0; j < impl->methods.count; j++) {
+            const FreyaFunction *fn =
+                vecAt<FreyaFunction>(impl->methods, j);
+            file.symbols.push_back(functionSymbol(
+                builder, fn, SymbolKind::Method, receiver, receiver));
+            bodies.push_back({fn, receiver});
+        }
+    }
+    for (std::size_t i = 0; i < program.aliases.count; i++) {
+        const FreyaAliasDecl *decl =
+            vecAt<FreyaAliasDecl>(program.aliases, i);
+        Symbol symbol;
+        symbol.name = textOf(decl->name);
+        symbol.kind = SymbolKind::Alias;
+        symbol.uri = builder.out.uri_;
+        symbol.nameRange =
+            builder.findName(decl->span.offset, symbol.name);
+        symbol.fullRange = {decl->span.offset, symbol.name.size()};
+        symbol.typeName = renderType(decl->type);
+        symbol.detail = std::string(decl->is_pub ? "pub " : "") +
+                        "type " + symbol.name + " = " +
+                        symbol.typeName;
+        symbol.documentation = builder.docComment(decl->span.offset);
+        symbol.isPublic = decl->is_pub != 0;
+        file.symbols.push_back(symbol);
+        walkType(builder, decl->type, 0);
+    }
+    for (std::size_t i = 0; i < program.constants.count; i++) {
+        const FreyaConstDecl *decl =
+            vecAt<FreyaConstDecl>(program.constants, i);
+        Symbol symbol;
+        symbol.name = textOf(decl->name);
+        symbol.kind = SymbolKind::Constant;
+        symbol.uri = builder.out.uri_;
+        symbol.nameRange =
+            builder.findName(decl->span.offset, symbol.name);
+        symbol.fullRange = {decl->span.offset, symbol.name.size()};
+        symbol.typeName = renderType(decl->type);
+        symbol.detail = std::string(decl->is_pub ? "pub " : "") +
+                        "const " + symbol.name + ": " +
+                        symbol.typeName;
+        symbol.documentation = builder.docComment(decl->span.offset);
+        symbol.isPublic = decl->is_pub != 0;
+        file.symbols.push_back(symbol);
+        walkType(builder, decl->type, 0);
+        walkExpr(builder, decl->value, 0);
+    }
+    for (std::size_t i = 0; i < program.macros.count; i++) {
+        const FreyaMacroDecl *decl =
+            vecAt<FreyaMacroDecl>(program.macros, i);
+        Symbol symbol;
+        symbol.name = textOf(decl->name);
+        symbol.kind = SymbolKind::Macro;
+        symbol.uri = builder.out.uri_;
+        symbol.nameRange =
+            builder.findName(decl->span.offset, symbol.name);
+        symbol.fullRange = {decl->span.offset, symbol.name.size()};
+        symbol.detail = std::string(decl->is_pub ? "pub " : "") +
+                        "macro " + symbol.name + "!(...)";
+        symbol.documentation = builder.docComment(decl->span.offset);
+        symbol.isPublic = decl->is_pub != 0;
+        file.symbols.push_back(symbol);
+    }
+
+    /* Pass two: bodies, with every signature known. */
+    for (const Body &body : bodies) {
+        extractFunctionBody(builder, body.fn, body.container);
+    }
+
+    /* Full ranges: a top-level declaration runs until the
+       next top-level declaration. Members run until the next
+       member of the same container. This bounds document
+       symbols and scope queries without inventing spans the
+       AST does not carry. */
+    std::vector<Symbol *> ordered;
+    for (Symbol &symbol : file.symbols) {
+        if (symbol.scopeOffset == 0) {
+            ordered.push_back(&symbol);
+        }
+    }
+    std::sort(ordered.begin(), ordered.end(),
+              [](const Symbol *left, const Symbol *right) {
+                  return left->fullRange.offset <
+                         right->fullRange.offset;
+              });
+    for (std::size_t i = 0; i < ordered.size(); i++) {
+        std::size_t end = builder.text().size();
+        for (std::size_t j = i + 1; j < ordered.size(); j++) {
+            if (ordered[j]->container == ordered[i]->container ||
+                ordered[i]->container.empty()) {
+                end = ordered[j]->fullRange.offset;
+                break;
+            }
+        }
+        if (end > ordered[i]->fullRange.offset) {
+            ordered[i]->fullRange.length =
+                end - ordered[i]->fullRange.offset;
+        }
+    }
+}
+
+} // namespace detail
+
+namespace {
+
+void collectDiagnostics(ParsedAst &out, const FreyaDiagList &diags,
+                        const std::string &entryPath) {
+    std::set<std::string> seen;
+    for (std::size_t i = 0; i < diags.items.count; i++) {
+        const FreyaDiag *diag = vecAt<FreyaDiag>(diags.items, i);
+        /* Diagnostics in imported files belong to those
+           files; publishing them against this URI would put
+           squiggles on the wrong lines. A missing import is
+           diagnosed in the importing file, so nothing the
+           user can fix here is hidden. */
+        if (diag->file != nullptr && !entryPath.empty() &&
+            normalizePath(diag->file) != normalizePath(entryPath)) {
+            continue;
+        }
+        Diagnostic entry;
+        entry.range = rangeOf(diag->span);
+        entry.message = textOf(diag->message);
+        entry.code = textOf(diag->code);
+        entry.label = textOf(diag->label);
+        entry.help = textOf(diag->help);
+        std::string key = std::to_string(entry.range.offset) + ":" +
+                          entry.message;
+        if (seen.insert(key).second) {
+            out.diagnostics_.push_back(std::move(entry));
+        }
+    }
+}
+
+} // namespace
+
+std::shared_ptr<const ParsedAst> ParsedAst::build(
+    std::string uri, std::string path, std::string text,
+    std::int64_t version, bool check, const Overlay &overlay) {
+    auto parsed = std::make_shared<ParsedAst>();
+    parsed->uri_ = uri;
+    parsed->path_ = path;
+    parsed->text_ = text;
+    parsed->version_ = version;
+    parsed->file_.uri = uri;
+    parsed->file_.path = path;
+
+    Builder builder(*parsed);
+    {
+        Arena arena;
+        FreyaDiagList diags;
+        freya_diag_init(&diags);
+        FreyaLexResult lexed = freya_lex(
+            arena.value, parsed->text_.data(), parsed->text_.size(),
+            &diags);
+        for (std::size_t i = 0; i < lexed.tokens.count; i++) {
+            const FreyaToken *token =
+                vecAt<FreyaToken>(lexed.tokens, i);
+            builder.tokens.push_back(*token);
+            /* Identifier tokens carry interned text with no
+               length; the source slice is authoritative for
+               every token except string literals, whose text
+               is decoded. */
+            if (token->kind == FREYA_TOK_STRING ||
+                token->kind == FREYA_TOK_CHAR ||
+                token->kind == FREYA_TOK_INTERP_START ||
+                token->kind == FREYA_TOK_INTERP_MID ||
+                token->kind == FREYA_TOK_INTERP_END) {
+                builder.tokenTexts.push_back(
+                    token->text == nullptr
+                        ? std::string()
+                        : std::string(token->text,
+                                      token->text_length));
+            } else {
+                builder.tokenTexts.push_back(
+                    parsed->text_.substr(token->span.offset,
+                                         token->span.length));
+            }
+            if (token->kind != FREYA_TOK_EOF &&
+                token->kind != FREYA_TOK_NEWLINE) {
+                TokenInfo info;
+                info.kind = tokenClass(token->kind);
+                info.range = rangeOf(token->span);
+                info.text = builder.tokenTexts.back();
+                parsed->tokens_.push_back(std::move(info));
+            }
+        }
+        FreyaParseResult result =
+            freya_parse(arena.value, &lexed, &diags);
+        extractProgram(builder, result.program);
+        if (!check) {
+            collectDiagnostics(*parsed, diags, path);
+        }
+    }
+    if (check) {
+        Arena arena;
+        FreyaDiagList diags;
+        freya_diag_init(&diags);
+        FreyaProgram program;
+        std::string name = path.empty() ? uri : path;
+        /* The overlay callback returns a pointer the loader
+           copies immediately; the optional it came from lives
+           in this frame until the load returns. */
+        std::optional<std::string> overlayText;
+        struct OverlayContext {
+            const Overlay *overlay;
+            std::optional<std::string> *text;
+        } context{&overlay, &overlayText};
+        FreyaSourceOverlay sourceOverlay{
+            [](void *raw, const char *overlayPath,
+               std::size_t *lengthOut) -> const char * {
+                auto *ctx =
+                    static_cast<OverlayContext *>(raw);
+                if (!*ctx->overlay) {
+                    return nullptr;
+                }
+                *ctx->text = (*ctx->overlay)(overlayPath);
+                if (!ctx->text->has_value()) {
+                    return nullptr;
+                }
+                *lengthOut = (*ctx->text)->size();
+                return (*ctx->text)->data();
+            },
+            &context};
+        int status = freya_load_program_source_overlay(
+            arena.value, name.c_str(), parsed->text_.data(),
+            parsed->text_.size(),
+            overlay ? &sourceOverlay : nullptr, &program,
+            &diags);
+        if (status == 0) {
+            FreyaCheckOptions options;
+            options.include_tests = 1;
+            options.entry_tests_only = 1;
+            /* A module file is not required to declare main;
+               the old server flagged every library file. */
+            options.require_main = 0;
+            freya_check_with_options(arena.value, &program, &diags,
+                                     options);
+        }
+        collectDiagnostics(*parsed, diags, path);
+    }
+    std::sort(parsed->diagnostics_.begin(),
+              parsed->diagnostics_.end(),
+              [](const Diagnostic &left, const Diagnostic &right) {
+                  return left.range.offset < right.range.offset;
+              });
+    return parsed;
+}
+
+} // namespace freya::lsp
+

@@ -109,6 +109,9 @@ The exact rules, chapter by chapter.
 - [C++ code generation](advanced/cpp-codegen.md) - the
   `freya build --target cpp` target, supported subset, and memory
   model.
+- [FreyaLSP: the language server](advanced/lsp.md) - editor
+  integration over stdio: diagnostics, navigation, rename,
+  completion, semantic tokens, and inlay hints.
 
 ---
 

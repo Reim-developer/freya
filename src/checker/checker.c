@@ -766,7 +766,7 @@ const FreyaCheckerSymbol *freya_checker_lookup_symbol(FreyaChecker *checker,
             FreyaCapture capture;
             capture.name = symbol->name;
             capture.type = symbol->type;
-            capture.mutable = symbol->mutable;
+            capture.is_mutable = symbol->mutable;
             FREYA_VEC_PUSH(checker->arena, &lambda->captures, FreyaCapture, capture);
         }
     }

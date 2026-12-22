@@ -6,6 +6,10 @@
 
 #include "freya/core.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Developer tools behind the freya fmt, freya repl, and freya debug
    commands. Each entry point is explicit about its streams and
    returns a process exit status: 0 on success, 1 on a program or
@@ -41,7 +45,9 @@ int freya_new_command(int argc, char **argv, FILE *out, FILE *err);
 int freya_doctor_command(int argc, char **argv, FILE *out,
                          FILE *err);
 
-/* freya lsp: language server over stdio. */
+/* freya lsp: the FreyaLSP language server over stdio
+   (src/lsp/, C++20). Returns 0 after a shutdown request,
+   1 on a protocol error or an exit without shutdown. */
 int freya_lsp_command(FILE *in, FILE *out, FILE *err);
 
 /* freya lint/doc commands. */
@@ -61,5 +67,9 @@ int freya_repl_command(FILE *in, FILE *out, FILE *err);
    continue, locals, print, quit. */
 int freya_debug_command(const char *path, FILE *in, FILE *out,
                         FILE *err);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
