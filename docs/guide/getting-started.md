@@ -124,8 +124,9 @@ program does is what the source says.
 ## A standard project
 
 A project, as opposed to a single file, carries two
-standard files: `freya.toml` (package name, version, and
-dependencies) and `build.frey` (the declared targets).
+standard files: `deps.frey` (package name, version, and
+dependencies, declared through `std/deps`) and
+`build.frey` (the declared targets).
 `freya new <name>` creates both plus `src/main.frey`
 in a new directory (`freya pkg init` does the same in
 the current directory), and

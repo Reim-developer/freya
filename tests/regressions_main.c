@@ -83,6 +83,7 @@ void test_regression_076_incremental_relink_depends(void);
 void test_regression_078_build_file_sandbox(void);
 void test_regression_079_declared_graph_backends(void);
 void test_regression_080_loader_source_overlay(void);
+void test_regression_081_deps_file_sandbox(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -166,5 +167,6 @@ int main(void) {
     RUN_TEST(test_regression_078_build_file_sandbox);
     RUN_TEST(test_regression_079_declared_graph_backends);
     RUN_TEST(test_regression_080_loader_source_overlay);
+    RUN_TEST(test_regression_081_deps_file_sandbox);
     return UNITY_END();
 }

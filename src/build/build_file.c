@@ -4,15 +4,11 @@
 
 #include "build/declared_internal.h"
 
-#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "freya/bytecode.h"
-#include "freya/checker.h"
-#include "freya/compiler.h"
-#include "freya/loader.h"
 #include "freya/value.h"
 #include "freya/vm.h"
 
@@ -23,36 +19,6 @@
 
 /* ---- Graph extraction from the analysis result ---- */
 
-static int name_has_suffix(const char *name, const char *suffix) {
-    size_t name_length = strlen(name);
-    size_t suffix_length = strlen(suffix);
-    return name_length > suffix_length &&
-           strcmp(name + name_length - suffix_length, suffix) ==
-               0;
-}
-
-static const FreyaValue *struct_field(const FreyaValue *value,
-                                      const char *field) {
-    size_t i;
-    if (value->kind != FREYA_TYPE_STRUCT) return NULL;
-    for (i = 0; i < value->struct_decl->fields.count; i++) {
-        const FreyaIrStructField *declared =
-            (const FreyaIrStructField *)freya_vec_get(
-                &value->struct_decl->fields, i);
-        if (strcmp(declared->name, field) == 0) {
-            return &value->struct_fields[i];
-        }
-    }
-    return NULL;
-}
-
-static const char *value_string(const FreyaValue *value) {
-    if (value == NULL || value->kind != FREYA_TYPE_STRING) {
-        return NULL;
-    }
-    return value->string->data;
-}
-
 static int extract_string_list(const FreyaValue *value,
                                FreyaBuildStringList *list) {
     size_t i;
@@ -61,7 +27,7 @@ static int extract_string_list(const FreyaValue *value,
     }
     for (i = 0; i < value->array->length; i++) {
         const char *text =
-            value_string(&value->array->items[i]);
+            freya_declared_value_string(&value->array->items[i]);
         if (text == NULL) return 0;
         freya_declared_list_add_or_oom(list, text);
     }
@@ -97,18 +63,42 @@ static int parse_profile(const char *text,
 /* Validates one extracted target in place: name, kind,
    declared paths, dependency labels, environment entries,
    and the custom-action contract. Returns 1 when valid. */
-#define FREYA_BUILD_ANALYSIS_BUDGET 50000000u
-#define FREYA_BUILD_ANALYSIS_MEMORY_CAP (256u * 1024u * 1024u)
+/* The host-seeded builder: no declared targets, CMake
+   backend, Release profile. The settings array is shared
+   state the builder methods write through; see
+   std/build.frey. */
+static FreyaValue seed_builder(
+    const FreyaIrStructDecl *builder_decl) {
+    FreyaValue builder = freya_value_struct(builder_decl);
+    size_t f;
+    for (f = 0; f < builder_decl->fields.count; f++) {
+        const FreyaIrStructField *field =
+            (const FreyaIrStructField *)freya_vec_get(
+                &builder_decl->fields, f);
+        if (strcmp(field->name, "declared") == 0) {
+            builder.struct_fields[f] = freya_vm_map_new();
+        } else if (strcmp(field->name, "settings") == 0) {
+            static const char *const defaults[12] = {
+                "cmake", "release", "", "", "", "", "",
+                "4", "", "hermetic", "no-daemon", "reactor"};
+            FreyaValue settings = freya_value_array(12);
+            size_t k;
+            for (k = 0; k < 12; k++) {
+                settings.array->items[k] =
+                    freya_value_string(defaults[k],
+                                       strlen(defaults[k]));
+            }
+            builder.struct_fields[f] = settings;
+        }
+    }
+    return builder;
+}
 
 int freya_analyze_build_file(FreyaArena *arena, const char *path,
                              FreyaDeclaredGraph *graph_out,
                              FreyaDiagList *diags) {
-    FreyaProgram program;
-    FreyaLoadPolicy policy;
-    FreyaCheckOptions check_options;
     FreyaCompiledProgram *compiled = NULL;
     FreyaValue result = freya_value_void();
-    FreyaValue *args = NULL;
     const char *slash;
     const char *backslash;
     size_t i;
@@ -137,180 +127,12 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
     graph_out->backend = FREYA_BUILD_BACKEND_CMAKE;
     graph_out->profile = FREYA_BUILD_PROFILE_RELEASE;
 
-    policy.allowed_std_module = "std/build";
-    memset(&program, 0, sizeof program);
-    status = freya_load_program_with_policy(
-        arena, path, &policy, &program, diags);
-    if (status == 2) return 2;
-    if (status != 0 || freya_diag_has_errors(diags)) return 1;
-
-    /* Host and extern declarations are an escape hatch a
-       build file does not get: analysis has no host to
-       register them and no FFI capability. */
-    for (i = 0; i < program.functions.count; i++) {
-        const FreyaFunction *function =
-            (const FreyaFunction *)freya_vec_get(
-                &program.functions, i);
-        if (!function->in_entry_module) continue;
-        if (function->is_host || function->is_extern) {
-            diags->current_file = path;
-            freya_diag_add(
-                arena, diags, function->span,
-                "%s function '%s' is not allowed in a build "
-                "file: analysis declares a graph in the "
-                "sandbox and calls no host code",
-                function->is_host ? "host" : "extern",
-                function->name);
-            diags->current_file = NULL;
-            ok = 0;
-        }
-    }
-    if (!ok) return 1;
-
-    memset(&check_options, 0, sizeof check_options);
-    check_options.require_main = 0;
-    if (!freya_check_with_options(arena, &program, diags,
-                                  check_options) ||
-        freya_diag_has_errors(diags)) {
-        return 1;
-    }
-
-    {
-        const FreyaFunction *targets_fn = NULL;
-        size_t targets_index = 0;
-        const FreyaIrStructDecl *builder_decl = NULL;
-        FreyaVmOptions options;
-        jmp_buf jump;
-        int cap_exceeded = 0;
-        FILE *sink;
-        for (i = 0; i < program.functions.count; i++) {
-            const FreyaFunction *function =
-                (const FreyaFunction *)freya_vec_get(
-                    &program.functions, i);
-            if (function->in_entry_module &&
-                strcmp(function->name, "targets") == 0) {
-                targets_fn = function;
-                targets_index = i;
-            }
-        }
-        if (targets_fn == NULL || !targets_fn->is_pub ||
-            targets_fn->params.count != 1 ||
-            targets_fn->is_async || targets_fn->is_generator) {
-            freya_declared_diag(arena, diags, path,
-                 "build file must declare pub function "
-                 "targets(b: build::Builder) -> "
-                 "build::Graph");
-            return 1;
-        }
-        (void)targets_index;
-        compiled = freya_compile(arena, &program, diags);
-        if (compiled == NULL || freya_diag_has_errors(diags)) {
-            if (compiled != NULL) {
-                freya_compiled_program_free(compiled);
-            }
-            return 1;
-        }
-        targets_index = compiled->function_count;
-        for (i = 0; i < compiled->function_count; i++) {
-            if (strcmp(compiled->functions[i].name,
-                       "targets") == 0 &&
-                compiled->functions[i].file != NULL &&
-                strcmp(compiled->functions[i].file, path) ==
-                    0) {
-                targets_index = i;
-            }
-        }
-        if (targets_index == compiled->function_count) {
-            freya_declared_diag(arena, diags, path,
-                 "build file targets function was not "
-                 "compiled");
-            freya_compiled_program_free(compiled);
-            return 1;
-        }
-        for (i = 0; i < compiled->struct_count; i++) {
-            if (name_has_suffix(compiled->structs[i]->name,
-                                ".Builder")) {
-                builder_decl = compiled->structs[i];
-            }
-        }
-        if (builder_decl == NULL) {
-            freya_declared_diag(arena, diags, path,
-                 "build file does not import \"std/build\"; "
-                 "targets receives a build::Builder");
-            freya_compiled_program_free(compiled);
-            return 1;
-        }
-        /* The host-seeded builder: no declared targets,
-           CMake backend, Release profile. The settings
-           array is shared state the builder methods write
-           through; see std/build.frey. */
-        {
-            FreyaValue builder =
-                freya_value_struct(builder_decl);
-            size_t f;
-            for (f = 0; f < builder_decl->fields.count; f++) {
-                const FreyaIrStructField *field =
-                    (const FreyaIrStructField *)freya_vec_get(
-                        &builder_decl->fields, f);
-                if (strcmp(field->name, "declared") == 0) {
-                    builder.struct_fields[f] =
-                        freya_vm_map_new();
-                } else if (strcmp(field->name, "settings") ==
-                           0) {
-                    static const char *const defaults[12] = {
-                        "cmake", "release", "", "", "", "",
-                        "", "4", "", "hermetic", "no-daemon",
-                        "reactor"};
-                    FreyaValue settings =
-                        freya_value_array(12);
-                    size_t k;
-                    for (k = 0; k < 12; k++) {
-                        settings.array->items[k] =
-                            freya_value_string(
-                                defaults[k],
-                                strlen(defaults[k]));
-                    }
-                    builder.struct_fields[f] = settings;
-                }
-            }
-            args = (FreyaValue *)malloc(sizeof *args);
-            if (args == NULL) freya_declared_oom();
-            args[0] = builder;
-        }
-        memset(&options, 0, sizeof options);
-        options.instruction_budget =
-            FREYA_BUILD_ANALYSIS_BUDGET;
-        options.memory_cap = FREYA_BUILD_ANALYSIS_MEMORY_CAP;
-        /* A nonzero mask with no capability bits: file,
-           environment, exit, FFI, threads, stdin, and
-           network are all denied during analysis. */
-        options.capabilities = (1u << 31);
-        options.memory_cap_jump = &jump;
-        options.memory_cap_exceeded = &cap_exceeded;
-        /* Analysis print is not a build output; discard
-           it so a build file cannot write to the build
-           log by declaring a graph. */
-        sink = tmpfile();
-        status = freya_vm_call_function(
-            arena, compiled, diags,
-            sink == NULL ? stderr : sink, options,
-            targets_index, args, 1, &result);
-        free(args);
-        args = NULL;
-        if (sink != NULL) fclose(sink);
-        if (status != 0) {
-            if (!freya_diag_has_errors(diags)) {
-                freya_declared_diag(arena, diags, path,
-                     cap_exceeded
-                         ? "build file analysis exceeded "
-                           "the memory cap"
-                         : "build file analysis failed");
-            }
-            freya_value_release(result);
-            freya_compiled_program_free(compiled);
-            return 1;
-        }
-    }
+    status = freya_declared_run_sandbox(
+        arena, path, "std/build", "build", "targets",
+        "pub function targets(b: build::Builder) -> "
+        "build::Graph",
+        ".Builder", seed_builder, diags, &result, &compiled);
+    if (status != 0) return status;
 
     /* Extract the returned Graph value into owned data. */
     {
@@ -320,7 +142,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         const char *backend_text;
         const char *profile_text;
         if (result.kind != FREYA_TYPE_STRUCT ||
-            !name_has_suffix(result.struct_decl->name,
+            !freya_declared_name_has_suffix(result.struct_decl->name,
                              ".Graph")) {
             freya_declared_diag(arena, diags, path,
                  "targets must return a build::Graph");
@@ -328,11 +150,11 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
             freya_compiled_program_free(compiled);
             return 1;
         }
-        backend_value = struct_field(&result, "backend");
-        profile_value = struct_field(&result, "profile");
-        targets_value = struct_field(&result, "targets");
-        backend_text = value_string(backend_value);
-        profile_text = value_string(profile_value);
+        backend_value = freya_declared_struct_field(&result, "backend");
+        profile_value = freya_declared_struct_field(&result, "profile");
+        targets_value = freya_declared_struct_field(&result, "targets");
+        backend_text = freya_declared_value_string(backend_value);
+        profile_text = freya_declared_value_string(profile_value);
         if (backend_text == NULL ||
             !parse_backend(backend_text, &graph_out->backend)) {
             freya_declared_diag(arena, diags, path,
@@ -355,7 +177,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         }
         {
             const FreyaValue *config_value =
-                struct_field(&result, "config");
+                freya_declared_struct_field(&result, "config");
             if (config_value != NULL &&
                 config_value->kind == FREYA_TYPE_ARRAY &&
                 config_value->array->length >= 12) {
@@ -366,7 +188,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                 static const size_t indices[6] = {2, 3, 4, 5, 6, 8};
                 size_t k;
                 for (k = 0; k < 6; k++) {
-                    const char *text = value_string(
+                    const char *text = freya_declared_value_string(
                         &config_value->array->items[indices[k]]);
                     if (text != NULL && text[0] != '\0') {
                         *slots[k] =
@@ -374,7 +196,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     }
                 }
                 {
-                    const char *jobs = value_string(
+                    const char *jobs = freya_declared_value_string(
                         &config_value->array->items[7]);
                     graph_out->jobs =
                         jobs == NULL ? 4 : atoi(jobs);
@@ -389,15 +211,15 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     }
                 }
                 graph_out->hermetic =
-                    strcmp(value_string(
+                    strcmp(freya_declared_value_string(
                                &config_value->array->items[9]),
                            "hermetic") == 0;
                 graph_out->daemon =
-                    strcmp(value_string(
+                    strcmp(freya_declared_value_string(
                                &config_value->array->items[10]),
                            "daemon") == 0;
                 {
-                    const char *async_runtime = value_string(
+                    const char *async_runtime = freya_declared_value_string(
                         &config_value->array->items[11]);
                     graph_out->async_runtime =
                         freya_declared_copy_string(
@@ -442,7 +264,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                 const char *kind;
                 const char *profile;
                 if (item->kind != FREYA_TYPE_STRUCT ||
-                    !name_has_suffix(item->struct_decl->name,
+                    !freya_declared_name_has_suffix(item->struct_decl->name,
                                      ".Target")) {
                     freya_declared_diag(arena, diags, path,
                          "build graph target %zu is not a "
@@ -453,12 +275,12 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                 }
                 target = freya_declared_graph_add_target(graph_out);
                 target->name = freya_declared_copy_string(
-                    value_string(struct_field(item, "name")) ==
+                    freya_declared_value_string(freya_declared_struct_field(item, "name")) ==
                             NULL
                         ? ""
-                        : value_string(
-                              struct_field(item, "name")));
-                kind = value_string(struct_field(item, "kind"));
+                        : freya_declared_value_string(
+                              freya_declared_struct_field(item, "name")));
+                kind = freya_declared_value_string(freya_declared_struct_field(item, "kind"));
                 if (kind != NULL &&
                     strcmp(kind, "binary") == 0) {
                     target->kind = FREYA_DECLARED_BINARY;
@@ -478,30 +300,30 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     ok = 0;
                 }
                 {
-                    const char *entry = value_string(
-                        struct_field(item, "entry"));
+                    const char *entry = freya_declared_value_string(
+                        freya_declared_struct_field(item, "entry"));
                     target->entry =
                         entry == NULL || entry[0] == '\0'
                             ? NULL
                             : freya_declared_copy_string(entry);
                 }
                 if (!extract_string_list(
-                        struct_field(item, "deps"),
+                        freya_declared_struct_field(item, "deps"),
                         &target->deps) ||
                     !extract_string_list(
-                        struct_field(item, "srcs"),
+                        freya_declared_struct_field(item, "srcs"),
                         &target->srcs) ||
                     !extract_string_list(
-                        struct_field(item, "argv"),
+                        freya_declared_struct_field(item, "argv"),
                         &target->argv) ||
                     !extract_string_list(
-                        struct_field(item, "env"),
+                        freya_declared_struct_field(item, "env"),
                         &target->env) ||
                     !extract_string_list(
-                        struct_field(item, "inputs"),
+                        freya_declared_struct_field(item, "inputs"),
                         &target->inputs) ||
                     !extract_string_list(
-                        struct_field(item, "outputs"),
+                        freya_declared_struct_field(item, "outputs"),
                         &target->outputs)) {
                     freya_declared_diag(arena, diags, path,
                          "target '%s' has a field that is "
@@ -510,7 +332,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     ok = 0;
                 }
                 profile =
-                    value_string(struct_field(item, "profile"));
+                    freya_declared_value_string(freya_declared_struct_field(item, "profile"));
                 if (profile != NULL && profile[0] != '\0') {
                     target->profile_explicit = 1;
                     if (!parse_profile(profile,
@@ -604,30 +426,57 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
     }
     if (!ok) return 1;
 
-    /* Common inputs and the project name. */
+    /* Common inputs, the project name, and the declared
+       package dependencies. deps.frey is analyzed in its
+       sandbox when present; a freya.toml is the removed
+       manifest format and is diagnosed with the migration
+       instead of being read. */
     {
         const char *base = slash == NULL ? path : slash + 1;
-        char *toml;
-        char *lock;
+        char *deps_path =
+            freya_declared_join_root(graph_out->root, "deps.frey");
+        char *toml_path =
+            freya_declared_join_root(graph_out->root, "freya.toml");
+        char *lock =
+            freya_declared_join_root(graph_out->root, "freya.lock");
         freya_declared_list_add_or_oom(&graph_out->common_inputs, base);
-        toml = freya_declared_join_root(graph_out->root, "freya.toml");
-        lock = freya_declared_join_root(graph_out->root, "freya.lock");
-        if (freya_declared_file_exists(toml)) {
-            freya_declared_list_add_or_oom(&graph_out->common_inputs,
-                            "freya.toml");
+        if (freya_declared_file_exists(toml_path)) {
+            freya_declared_diag(
+                arena, diags, path,
+                "freya.toml is no longer read; declare the "
+                "package and its dependencies in deps.frey "
+                "through std/deps and remove freya.toml");
+            ok = 0;
+        }
+        if (freya_declared_file_exists(deps_path)) {
+            FreyaDepsManifest manifest;
+            freya_declared_list_add_or_oom(
+                &graph_out->common_inputs, "deps.frey");
+            if (freya_analyze_deps_file(arena, deps_path,
+                                        &manifest,
+                                        diags) != 0) {
+                ok = 0;
+            } else {
+                size_t d;
+                graph_out->project_name =
+                    freya_declared_copy_string(manifest.name);
+                for (d = 0; d < manifest.dependency_count;
+                     d++) {
+                    freya_declared_list_add_or_oom(
+                        &graph_out->package_dependencies,
+                        manifest.dependencies[d].name);
+                }
+            }
+            freya_deps_manifest_free(&manifest);
         }
         if (freya_declared_file_exists(lock)) {
             freya_declared_list_add_or_oom(&graph_out->common_inputs,
                             "freya.lock");
         }
-        free(toml);
+        free(deps_path);
+        free(toml_path);
         free(lock);
-        graph_out->project_name =
-            freya_declared_manifest_name(graph_out->root);
-        if (graph_out->project_name == NULL ||
-            !freya_declared_valid_name(graph_out->project_name)) {
-            free(graph_out->project_name);
-            graph_out->project_name = NULL;
+        if (graph_out->project_name == NULL) {
             for (i = 0; i < graph_out->target_count; i++) {
                 if (graph_out->targets[i].kind ==
                     FREYA_DECLARED_BINARY) {
@@ -642,6 +491,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
             }
         }
     }
+    if (!ok) return 1;
     return 0;
 }
 

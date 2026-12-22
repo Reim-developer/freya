@@ -13,8 +13,8 @@
 
 /* Declared-graph validation: names, root-relative paths
    with no glob or escape, dependency labels, custom-action
-   contract, dependency cycles, and the freya.toml reads
-   analysis needs. See include/freya/build_file.h. */
+   contract, and dependency cycles. See
+   include/freya/build_file.h. */
 
 char *freya_declared_copy_string(const char *text) {
     size_t length = strlen(text) + 1;
@@ -132,6 +132,7 @@ void freya_declared_graph_free(FreyaDeclaredGraph *graph) {
     free(graph->cache_dir);
     free(graph->async_runtime);
     freya_declared_list_free(&graph->common_inputs);
+    freya_declared_list_free(&graph->package_dependencies);
     memset(graph, 0, sizeof *graph);
 }
 
@@ -569,69 +570,6 @@ char *freya_declared_join_root(const char *root, const char *path) {
     }
     return joined;
 }
-
-/* The package name from freya.toml, or NULL. The manifest
-   shape is the package manager's; only [package] name is
-   read here. */
-char *freya_declared_manifest_name(const char *root) {
-    char *path = freya_declared_join_root(root, "freya.toml");
-    FILE *file = fopen(path, "rb");
-    char line[512];
-    char *name = NULL;
-    int in_package = 0;
-    free(path);
-    if (file == NULL) return NULL;
-    while (fgets(line, sizeof line, file) != NULL) {
-        char *trimmed = line;
-        while (isspace((unsigned char)*trimmed)) trimmed++;
-        if (trimmed[0] == '[') {
-            in_package =
-                strncmp(trimmed, "[package]", 9) == 0;
-            continue;
-        }
-        if (in_package && strncmp(trimmed, "name", 4) == 0) {
-            char *open = strchr(trimmed, '"');
-            char *close =
-                open == NULL ? NULL : strchr(open + 1, '"');
-            if (open != NULL && close != NULL &&
-                close > open + 1) {
-                name = freya_declared_copy_range(open + 1,
-                                  (size_t)(close - open - 1));
-                break;
-            }
-        }
-    }
-    fclose(file);
-    return name;
-}
-
-int freya_declared_manifest_has_deps(const char *root) {
-    char *path = freya_declared_join_root(root, "freya.toml");
-    FILE *file = fopen(path, "rb");
-    char line[512];
-    int in_dependencies = 0;
-    int found = 0;
-    free(path);
-    if (file == NULL) return 0;
-    while (fgets(line, sizeof line, file) != NULL) {
-        char *trimmed = line;
-        while (isspace((unsigned char)*trimmed)) trimmed++;
-        if (trimmed[0] == '[') {
-            in_dependencies =
-                strncmp(trimmed, "[dependencies]", 14) == 0;
-            continue;
-        }
-        if (in_dependencies && trimmed[0] != '\0' &&
-            trimmed[0] != '#' && strchr(trimmed, '=') != NULL) {
-            found = 1;
-            break;
-        }
-    }
-    fclose(file);
-    return found;
-}
-
-
 
 int freya_declared_graph_retain(FreyaArena *arena,
                                 FreyaDeclaredGraph *graph,

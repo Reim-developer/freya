@@ -1,33 +1,56 @@
 # Packages
 
-A package is a directory with a `freya.toml` manifest and
+A package is a directory with a `deps.frey` manifest and
 a `build.frey` declaring its targets; both are standard
 requirements, and `freya pkg add`/`install` refuse a
-directory missing `build.frey`:
+directory missing either one. The manifest is Freya
+code, analyzed in the same sandbox as `build.frey`: it
+imports only `std/deps`, and analysis runs with no file,
+environment, process, or network capability, so the
+manifest is a pure function of the `deps.frey` text.
+Every dependency names its source kind explicitly --
+`path`, `git`, or `registry` -- and declares only the
+fields that kind needs:
 
-```toml
-[package]
-name = "app"
-version = "0.1.0"
+```text
+import "std/deps" as deps
 
-[dependencies]
-greeter = { path = "../greeter" }
-helper = { git = "https://example.com/helper.git", tag = "v1.0.0" }
-json = "^1.2.0"
+pub function manifest(d: deps::Deps) -> deps::Manifest:
+    d.package("app", version: "0.1.0")
+    let greeter = d.path("greeter", "../greeter")
+    let helper = d.git("helper",
+        "https://example.com/helper.git", tag: "v1.0.0")
+    let json = d.registry("json", "^1.2.0")
+    return d.manifest([greeter, helper, json])
+end
 ```
+
+A `path` dependency names the package directory relative
+to this package's root. A `git` dependency names the
+clone URL and, explicitly, the `tag:` or `rev:` to check
+out; naming neither tracks the default branch, and
+naming both is rejected. A `registry` dependency names
+its version constraint; an unpinned dependency is
+written `"*"`, never implied.
 
 `freya new <name>` creates the standard project in
 `./<name>/`; `freya pkg init [name]` creates it in the
-current directory: the manifest, a `build.frey` declaring one `freya_binary`
-target named after the package, and `src/main.frey`.
+current directory: the `deps.frey` manifest, a
+`build.frey` declaring one `freya_binary` target named
+after the package, and `src/main.frey`.
 `freya pkg add <name> [--path <dir> | --git <url> | <constraint>]`
-records a dependency and installs it.
+records the dependency in `deps.frey` and installs it.
 `freya pkg install` (also `vendor` and `update`) resolves
 every dependency transitively, copies each package into
-`vendor/<name>/`, and writes `freya.lock` with the exact
-resolved version and source of each package. Commit both
-`freya.toml` and `freya.lock`; `vendor/` is reproducible
-from them and may be committed or regenerated.
+`vendor/<name>/`, and writes `freya.lock`: generated
+data, one tab-separated name, version, and source line
+per package, with the exact resolved version and source
+of each. Commit both `deps.frey` and `freya.lock`;
+`vendor/` is reproducible from them and may be committed
+or regenerated. A build requires the lock to cover every
+dependency `deps.frey` declares and `vendor/<name>` to
+hold its sources; a stale lock is an error naming the
+dependency, and `freya pkg install` is the fix.
 
 Import a vendored package by its package name:
 
@@ -57,6 +80,11 @@ the package archive whose SHA-256 the index names. A hosted
 registry is infrastructure the project operates separately;
 the client resolution, lockfile, and vendoring above are the
 same either way.
+
+A `freya.toml` manifest is no longer read. A directory
+carrying one is diagnosed with the migration: declare
+the package and its dependencies in `deps.frey` through
+`std/deps` and remove `freya.toml`.
 
 ---
 

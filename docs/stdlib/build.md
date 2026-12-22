@@ -74,4 +74,4 @@ without argv or outputs are analysis errors.
 ---
 
 Previous: [std/testing](testing.md) |
-Next: [Command line reference](../cli.md)
+Next: [std/deps](deps.md)

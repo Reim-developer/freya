@@ -423,12 +423,15 @@ int freya_loader_load_module(Loader *loader, const char *path,
             loader->diags->current_file = path;
             freya_diag_add(
                 loader->arena, loader->diags, import->span,
-                "import '%s' is not allowed in a build file: "
+                "import '%s' is not allowed in a %s file: "
                 "analysis may import only \"%s\"; file, "
                 "environment, process, and network access "
-                "are not available while the graph is "
-                "declared",
+                "are not available while the declaration "
+                "is analyzed",
                 import->path,
+                loader->policy->file_kind == NULL
+                    ? "build"
+                    : loader->policy->file_kind,
                 loader->policy->allowed_std_module);
             loader->diags->current_file = NULL;
             loader->failed = 1;
@@ -477,15 +480,20 @@ int freya_loader_load_module(Loader *loader, const char *path,
                    and import "greeter/util" finds
                    vendor/greeter/util.frey. */
                 const char *dir = path;
-                if (freya_loader_find_last_separator(dir) == NULL) {
-                    found = freya_loader_probe_module(
-                        loader, freya_loader_join_path(loader, "vendor", base),
-                        &files);
-                }
                 while (found == 0) {
                     const char *slash = freya_loader_find_last_separator(dir);
                     char *vendor_base;
                     if (slash == NULL) {
+                        /* The last ancestor is the working
+                           directory itself: vendor/ beside
+                           the project root, which is where
+                           freya pkg install puts it when
+                           the importer lives in src/. */
+                        found = freya_loader_probe_module(
+                            loader,
+                            freya_loader_join_path(
+                                loader, "vendor", base),
+                            &files);
                         break;
                     }
                     vendor_base = (char *)freya_arena_alloc(
