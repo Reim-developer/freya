@@ -1,6 +1,9 @@
-// The core crate root, declared in ../deps.frey.
+// The core crate root, declared in ../build.frey. The
+// private helper module is importable only inside core.
+import core::helper as helper
+
 pub const ANSWER: int = 42
 
 pub function answer() -> int:
-	return ANSWER
+	return ANSWER + helper::bonus() - 1
 end

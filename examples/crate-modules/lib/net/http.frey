@@ -1,5 +1,0 @@
-// A submodule of the core crate: imported as
-// core::net::http from anywhere in the project.
-pub function status() -> int:
-	return 200
-end

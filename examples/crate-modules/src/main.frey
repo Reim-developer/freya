@@ -1,6 +1,6 @@
-// Crate-qualified imports resolve through deps.frey at the
-// project root, not relative to this file. Run from the
-// repository root:
+// Crate-qualified imports resolve through the module tree
+// declared in ../build.frey, not relative to this file.
+// Run from the repository root:
 //   freya run examples/crate-modules/src/main.frey
 // Or build the declared graph from this directory's parent:
 //   freya build

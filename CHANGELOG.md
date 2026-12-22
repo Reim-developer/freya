@@ -44,24 +44,30 @@
   Code extension in `editors/vscode/` provides syntax
   highlighting, snippets, and the FreyaLSP client.
 
-- Crate-qualified imports resolve through a declared crate
-  graph instead of a path relative to the importing file:
-  `import core::net::http as http` names the `core` crate
-  and its `net::http` submodule, and `import std::strings
-  as strings` names the builtin `std` crate. Crates are
-  declared explicitly in `deps.frey` beside `build.frey`,
-  one `pub const` per crate naming its root module file;
-  the nearest `deps.frey` at or above the importing file
-  governs, so a vendored crate with its own `deps.frey`
-  resolves against its own graph. Unknown crates list the
-  declared crates, duplicate or reserved crate names and
-  roots escaping the project are errors, and file-versus-
-  directory submodule ambiguity is diagnosed as for
-  relative imports. The string form keeps its relative,
-  vendor, and std meaning; a string import naming a
-  declared crate is diagnosed with the crate spelling to
-  migrate to, and is ambiguous when a relative module also
-  matches.
+- Crate-qualified imports resolve through an explicit
+  module tree instead of a path relative to the importing
+  file: `import core::net::http as http` names the `core`
+  crate and its `net::http` submodule, and
+  `import std::strings as strings` names the builtin `std`
+  crate. The tree is declared in `build.frey` beside the
+  targets: `b.crate` names a crate root file,
+  `b.pub_module` a module importable from outside its
+  crate, and `b.module` a private module. Every node names
+  its file directly; there is no `lib.frey` convention, a
+  file no declaration names is not part of any crate, and
+  the nearest `build.frey` at or above the importing file
+  governs, so a vendored crate with its own `build.frey`
+  resolves against its own tree. Unknown crates list the
+  declared crates, undeclared submodules name the
+  declaration to add, and duplicate paths, undeclared
+  parents, reserved `std`, non-literal declarations, and
+  files escaping the project are errors. The directory
+  module form is `<name>/mod.frey`; `<name>/lib.frey` no
+  longer resolves. The string import form keeps its
+  relative, vendor, and std meaning; a string import
+  naming a declared crate is diagnosed with the crate
+  spelling to migrate to, and is ambiguous when a relative
+  module also matches.
 
 ## 0.2.0
 

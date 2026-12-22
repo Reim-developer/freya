@@ -30,11 +30,11 @@ resolved version and source of each package. Commit both
 from them and may be committed or regenerated.
 
 Import a vendored package by its crate name. Declare the
-crate in `deps.frey`, beside `build.frey` at the project
-root:
+crate and its modules in the module tree in `build.frey`:
 
 ```text
-pub const greeter: string = "vendor/greeter/lib.frey"
+b.crate("greeter", root: "vendor/greeter/src/greeter.frey")
+b.pub_module("greeter::util", file: "vendor/greeter/src/util.frey")
 ```
 
 ```text
@@ -42,20 +42,19 @@ import greeter as g
 import greeter::util as util
 ```
 
-Crate imports resolve through that declared graph, never
+Crate imports resolve through that declared tree, never
 relative to the importing file, so nested modules import
-the same crate by the same name and moving a module does
-not rewrite its imports. The package module is
-`vendor/greeter/lib.frey` (merged with its typed companion
-when present); a submodule lives beside the root file, so
-`greeter::util` is `vendor/greeter/util.frey` or
-`vendor/greeter/util/lib.frey`. The older string form,
-`import "greeter" as g`, searches `vendor/` beside the
-importing file and each ancestor directory; once `greeter`
-is declared in `deps.frey`, that form is diagnosed with
-the crate spelling to migrate to, and it is ambiguous when
-a module also resolves beside the importing file. See
-[Modules](../reference/modules.md#crates-and-the-declared-graph).
+the same crate by the same name and moving a module file
+is one `build.frey` edit. Every node names its file
+directly; there is no `lib.frey` convention, and a file no
+declaration names is not part of the crate. The older
+string form, `import "greeter" as g`, searches `vendor/`
+beside the importing file and each ancestor directory for
+`vendor/greeter/mod.frey`; once `greeter` is declared in
+the tree, that form is diagnosed with the crate spelling
+to migrate to, and it is ambiguous when a module also
+resolves beside the importing file. See
+[Modules](../reference/modules.md#crates-and-the-module-tree).
 
 Version constraints are exact (`"1.2.0"`), caret (`"^1.2.0"`,
 same major), tilde (`"~1.2.0"`, same major and minor),
