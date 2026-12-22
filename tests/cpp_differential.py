@@ -1582,7 +1582,7 @@ async function run(base: string) -> Future<int>:
 		i = i + 1
 	end
 	var total: int = 0
-	for task in tasks:
+	for task: Task<int> in tasks:
 		total = total + await task
 	end
 	return total
@@ -1609,8 +1609,8 @@ async function run(base: string) -> Future<int>:
 		tasks.push(spawn(fetch(base)))
 		i = i + 1
 	end
-	# Cancel half before any completes: queued requests are
-	# skipped, running ones are discarded on completion.
+	// Cancel half before any completes: queued requests are
+	// skipped, running ones are discarded on completion.
 	var cancelled: int = 0
 	i = 0
 	while i < 12:
@@ -1848,7 +1848,7 @@ end
 """,
     "textx.frey": """
 pub function label(value: int) -> string:
-	return "value=" + value.to_string()
+	return "value={value}"
 end
 """,
 }, "main.frey", edit=("mathx.frey", """
