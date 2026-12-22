@@ -278,6 +278,7 @@ class Executor:
 	ar: string
 	triple: string
 	sysroot: string
+	shared_cache: string
 	targets: TargetInfo[]
 	target_index: Map<string, int>
 	actions: Action[]
@@ -303,6 +304,7 @@ class Executor:
 		self.ar = "-"
 		self.triple = "-"
 		self.sysroot = "-"
+		self.shared_cache = "-"
 		self.targets = []
 		self.target_index = Map<string, int> {}
 		self.actions = []
@@ -515,6 +517,8 @@ class Executor:
 				self.ar = fields[9]
 				self.triple = fields[10]
 				self.sysroot = fields[11]
+				if len(fields) > 12:
+					self.shared_cache = fields[12]
 			elif record == "target":
 				var target: TargetInfo = empty_target()
 				target.name = fields[1]
@@ -956,6 +960,9 @@ class Executor:
 		return true
 	end
 	pub function cache_dir(self: Self, key: string) -> string:
+		if self.shared_cache != "-":
+			return join_path(self.shared_cache, key)
+		end
 		return join_path(join_path(self.out_dir, ".freya-cache"), key)
 	end
 	pub function try_cache_restore(var self: Self, action: Action, base_key: string,

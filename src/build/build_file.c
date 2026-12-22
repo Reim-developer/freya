@@ -257,12 +257,18 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                         freya_vm_map_new();
                 } else if (strcmp(field->name, "settings") ==
                            0) {
+                    static const char *const defaults[11] = {
+                        "cmake", "release", "", "", "", "",
+                        "", "4", "", "hermetic", "no-daemon"};
                     FreyaValue settings =
-                        freya_value_array(2);
-                    settings.array->items[0] =
-                        freya_value_string("cmake", 5);
-                    settings.array->items[1] =
-                        freya_value_string("release", 7);
+                        freya_value_array(11);
+                    size_t k;
+                    for (k = 0; k < 11; k++) {
+                        settings.array->items[k] =
+                            freya_value_string(
+                                defaults[k],
+                                strlen(defaults[k]));
+                    }
                     builder.struct_fields[f] = settings;
                 }
             }
@@ -329,8 +335,9 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
         if (backend_text == NULL ||
             !parse_backend(backend_text, &graph_out->backend)) {
             freya_declared_diag(arena, diags, path,
-                 "build graph backend '%s' is unknown; "
-                 "select build::Backend::CMake, "
+                 "build graph backend '%s' is not available "
+                 "in this version; select "
+                 "build::Backend::CMake, "
                  "build::Backend::Bazel, or "
                  "build::Backend::Native",
                  backend_text == NULL ? "" : backend_text);
@@ -344,6 +351,60 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                  "build::Profile::Release",
                  profile_text == NULL ? "" : profile_text);
             ok = 0;
+        }
+        {
+            const FreyaValue *config_value =
+                struct_field(&result, "config");
+            if (config_value != NULL &&
+                config_value->kind == FREYA_TYPE_ARRAY &&
+                config_value->array->length >= 11) {
+                char **slots[6] = {
+                    &graph_out->toolchain, &graph_out->cxx,
+                    &graph_out->ar, &graph_out->target_triple,
+                    &graph_out->sysroot, &graph_out->cache_dir};
+                static const size_t indices[6] = {2, 3, 4, 5, 6, 8};
+                size_t k;
+                for (k = 0; k < 6; k++) {
+                    const char *text = value_string(
+                        &config_value->array->items[indices[k]]);
+                    if (text != NULL && text[0] != '\0') {
+                        *slots[k] =
+                            freya_declared_copy_string(text);
+                    }
+                }
+                {
+                    const char *jobs = value_string(
+                        &config_value->array->items[7]);
+                    graph_out->jobs =
+                        jobs == NULL ? 4 : atoi(jobs);
+                    if (graph_out->jobs < 1 ||
+                        graph_out->jobs > 1024) {
+                        freya_declared_diag(
+                            arena, diags, path,
+                            "build config jobs '%s' is out of "
+                            "range 1..1024",
+                            jobs == NULL ? "" : jobs);
+                        ok = 0;
+                    }
+                }
+                graph_out->hermetic =
+                    strcmp(value_string(
+                               &config_value->array->items[9]),
+                           "hermetic") == 0;
+                graph_out->daemon =
+                    strcmp(value_string(
+                               &config_value->array->items[10]),
+                           "daemon") == 0;
+                if (graph_out->daemon) {
+                    freya_declared_diag(
+                        arena, diags, path,
+                        "build config requests daemon mode, "
+                        "which is not available in this "
+                        "version; set_daemon(false) or remove "
+                        "the declaration");
+                    ok = 0;
+                }
+            }
         }
         if (targets_value == NULL ||
             targets_value->kind != FREYA_TYPE_ARRAY ||

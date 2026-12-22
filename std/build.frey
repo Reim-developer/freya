@@ -30,6 +30,12 @@ pub enum Backend:
 	CMake
 	Bazel
 	Native
+	// Reserved for the JavaScript transpile backend: the
+	// graph and target classes are backend-neutral, so a
+	// project can declare the intent today and a build
+	// diagnoses it until the backend ships, instead of
+	// the declaration shape changing later.
+	JavaScript
 end
 
 // Optimization profile. Debug is -O0 with debug info (or
@@ -72,6 +78,13 @@ pub struct Graph:
 	backend: string
 	profile: string
 	targets: Target[]
+	// Comprehensive project configuration, in settings
+	// order: backend, profile, toolchain, cxx, ar,
+	// target triple, sysroot, jobs, shared cache
+	// directory, hermetic mode, daemon mode. Empty
+	// strings select the documented defaults; the CLI
+	// overrides any of it for one invocation.
+	config: string[]
 end
 
 // The builder the host hands to targets(). It records
@@ -85,7 +98,7 @@ pub class Builder:
 	settings: string[]
 	init():
 		self.declared = Map<string, int> {}
-		self.settings = ["cmake", "release"]
+		self.settings = ["cmake", "release", "", "", "", "", "", "4", "", "hermetic", "no-daemon"]
 	end
 	// Selects the backend explicitly. The default is CMake.
 	pub function set_backend(self: Self, backend: Backend) -> void:
@@ -96,6 +109,51 @@ pub class Builder:
 	pub function set_profile(self: Self, profile: Profile) -> void:
 		var settings: string[] = self.settings
 		settings[1] = profile_name(profile)
+	end
+	// Toolchain configuration for the native backend:
+	// kind is "gnu" or "msvc"; cxx and ar name the
+	// compiler and archiver programs explicitly.
+	pub function set_toolchain(self: Self, kind: string, cxx: string = "", ar: string = "") -> void:
+		var settings: string[] = self.settings
+		settings[2] = kind
+		settings[3] = cxx
+		settings[4] = ar
+	end
+	pub function set_target_triple(self: Self, triple: string) -> void:
+		var settings: string[] = self.settings
+		settings[5] = triple
+	end
+	pub function set_sysroot(self: Self, sysroot: string) -> void:
+		var settings: string[] = self.settings
+		settings[6] = sysroot
+	end
+	// Parallel action jobs for the native executor.
+	pub function set_jobs(self: Self, jobs: int) -> void:
+		assert(jobs >= 1, "build jobs must be at least 1")
+		var settings: string[] = self.settings
+		settings[7] = "{jobs}"
+	end
+	// Shared action cache directory, relative to the
+	// project root or absolute; empty keeps the cache
+	// under the output directory.
+	pub function set_cache_dir(self: Self, dir: string) -> void:
+		var settings: string[] = self.settings
+		settings[8] = dir
+	end
+	// Hermetic execution: declared inputs and environment
+	// only, explicit argv, no shell. This is the native
+	// executor's only mode; declaring it makes the
+	// requirement explicit in the project.
+	pub function set_hermetic(self: Self, hermetic: bool) -> void:
+		var settings: string[] = self.settings
+		settings[9] = hermetic ? "hermetic" : "non-hermetic"
+	end
+	// Daemon mode is declared configuration; a build that
+	// requests it is diagnosed until the daemon ships,
+	// never silently run without one.
+	pub function set_daemon(self: Self, daemon: bool) -> void:
+		var settings: string[] = self.settings
+		settings[10] = daemon ? "daemon" : "no-daemon"
 	end
 	// Declares an executable from a Freya entry module with
 	// a main function. deps names other declared targets
@@ -147,7 +205,8 @@ pub class Builder:
 		return Graph {
 			backend: self.settings[0],
 			profile: self.settings[1],
-			targets: targets }
+			targets: targets,
+			config: self.settings }
 	end
 	function declare(self: Self, target: Target) -> Target:
 		assert(len(target.name) > 0, "build target declares no name")
@@ -163,7 +222,8 @@ function backend_name(backend: Backend) -> string:
 	return match backend {
 		CMake => "cmake",
 		Bazel => "bazel",
-		Native => "native"
+		Native => "native",
+		JavaScript => "javascript"
 	}
 end
 

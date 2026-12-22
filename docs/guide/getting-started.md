@@ -133,6 +133,22 @@ the current directory), and
 target. See [Build system](build-system.md) and
 [Packages](packages.md).
 
+The everyday project workflow needs no CMake or other
+build-system knowledge:
+
+```sh
+freya new demo
+cd demo
+freya run src/main.frey
+freya build --backend native
+./build/demo
+freya test
+freya doctor
+```
+
+`freya doctor` checks the C++ compiler, archiver, CMake,
+and Bazel on the machine and names what is missing.
+
 ## Where to go next
 
 - [Values and control flow](values-and-control-flow.md) covers the

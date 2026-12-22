@@ -1136,14 +1136,31 @@ static int build_declared(const BuildOptions *options) {
         {
             FreyaNativeBuildOptions native_options;
             memset(&native_options, 0, sizeof native_options);
-            native_options.jobs = options->jobs;
+            /* build.frey config is the project default;
+               CLI options override it for one invocation. */
+            native_options.jobs =
+                options->jobs != 4 || graph.jobs == 0
+                    ? options->jobs
+                    : graph.jobs;
             native_options.explain = options->explain;
-            native_options.toolchain = options->toolchain;
-            native_options.cxx = options->cxx;
-            native_options.ar = options->ar;
+            native_options.toolchain =
+                options->toolchain != NULL
+                    ? options->toolchain
+                    : graph.toolchain;
+            native_options.cxx = options->cxx != NULL
+                                     ? options->cxx
+                                     : graph.cxx;
+            native_options.ar = options->ar != NULL
+                                    ? options->ar
+                                    : graph.ar;
             native_options.target_triple =
-                options->target_triple;
-            native_options.sysroot = options->sysroot;
+                options->target_triple != NULL
+                    ? options->target_triple
+                    : graph.target_triple;
+            native_options.sysroot =
+                options->sysroot != NULL ? options->sysroot
+                                         : graph.sysroot;
+            native_options.cache_dir = graph.cache_dir;
             native_options.freya_executable =
                 options->freya_executable;
             status = freya_build_native(arena, &graph, out_dir,
