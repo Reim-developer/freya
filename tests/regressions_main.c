@@ -85,6 +85,8 @@ void test_regression_079_declared_graph_backends(void);
 void test_regression_080_loader_source_overlay(void);
 void test_regression_081_deps_file_sandbox(void);
 void test_regression_082_macro_token_string_spelling(void);
+void test_regression_083_build_path_helpers(void);
+void test_regression_084_pkg_write_failure(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -170,5 +172,7 @@ int main(void) {
     RUN_TEST(test_regression_080_loader_source_overlay);
     RUN_TEST(test_regression_081_deps_file_sandbox);
     RUN_TEST(test_regression_082_macro_token_string_spelling);
+    RUN_TEST(test_regression_083_build_path_helpers);
+    RUN_TEST(test_regression_084_pkg_write_failure);
     return UNITY_END();
 }
