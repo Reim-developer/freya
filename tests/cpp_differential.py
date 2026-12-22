@@ -1941,17 +1941,64 @@ def _project_differential(name, files, entry, args=(),
         if edit is None:
             return
         relative, new_text, unit_name = edit
+        # Simulate the same-second relink hazard
+        # deterministically: backdate the generated sources
+        # below the oldest object, so only the edited unit
+        # (rewritten and stamped at the next whole second by
+        # regeneration) can trigger work, then pin the
+        # executable late in the regeneration second. The
+        # headers keep their stamps: the precompiled header
+        # records them and Clang rejects a moved header
+        # mtime in either direction. The
+        # recompiled object then shares the executable's
+        # second, which a second-granularity build tool (the
+        # macOS make) compares as no newer: without a link
+        # dependency on the generated sources themselves it
+        # recompiles the unit, skips the relink, and the
+        # stale binary fails edited-match below.
+        objects = [path for path in
+                   (project / "build").rglob("*")
+                   if path.suffix in (".o", ".obj")]
+        if objects:
+            backdated = min(path.stat().st_mtime
+                            for path in objects) - 10
+            for path in [project / "CMakeLists.txt",
+                         *(project / "src").glob("*.cpp")]:
+                stamp = min(backdated,
+                            path.stat().st_mtime)
+                os.utime(path, (stamp, stamp))
         (work / relative).write_text(new_text,
                                      encoding="utf-8")
         vm = subprocess.run([FREYA, "run", "--no-jit", entry,
                              *args], capture_output=True,
                             timeout=60, cwd=work, env=env)
+        # Regenerate early in a second so the rebuild's
+        # compile normally finishes inside it, before the
+        # changed unit's stamp.
+        while time.time() % 1 > 0.3:
+            time.sleep(0.01)
         regen = subprocess.run(
             [FREYA, "build", "--target", "cpp", entry,
              "--out-dir", str(project), "--name", "app"],
             capture_output=True, timeout=60, cwd=work, env=env)
         check(name + " regenerate", regen.returncode == 0,
               regen.stderr.decode(errors="replace"))
+        edited_unit = next(
+            (unit for unit in
+             (project / "src").glob("module_*.cpp")
+             if unit.name.endswith(unit_name)), None)
+        # The pin simulates second-granularity comparison;
+        # the Visual Studio generator ignores LINK_DEPENDS
+        # and compares at tick granularity, where the real
+        # (unpinned) object is newer than the executable.
+        if (edited_unit is not None
+                and platform.system() != "Windows"):
+            pinned = edited_unit.stat().st_mtime - 0.01
+            binary = project_binary(project)
+            os.utime(binary, (pinned, pinned))
+            for archive in (project / "build").rglob("*"):
+                if archive.suffix in (".a", ".lib"):
+                    os.utime(archive, (pinned, pinned))
         rebuilt = subprocess.run(
             [cmake, "--build", str(project / "build"),
              "--config", "Release", "-j", "2"],

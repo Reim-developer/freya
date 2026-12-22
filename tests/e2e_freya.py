@@ -1455,11 +1455,12 @@ with tempfile.TemporaryDirectory() as directory:
           f"rc={result.returncode} err={result.stderr!r}")
     # Editing one module rewrites only its unit: the other
     # module's content and timestamp are untouched, and the
-    # changed unit is stamped at the next whole second so a
-    # second-granularity build tool (the macOS make) cannot
-    # compare it, or the object built from it, equal to the
-    # executable built from the previous content in the same
-    # second and skip the relink.
+    # changed unit is stamped at the next whole second. The
+    # generated link rule depends on the generated sources
+    # themselves, so a second-granularity build tool (the
+    # macOS make) relinks against that stamp even when the
+    # recompiled object shares the previous executable's
+    # second.
     (work / "main.frey").write_text(
         'import "mathx" as mathx\n'
         'import "textx" as textx\n'
@@ -1518,6 +1519,37 @@ with tempfile.TemporaryDirectory() as directory:
               >= int(regen_start) + 1,
               f"mtime={mathx_unit.stat().st_mtime} "
               f"regen_start={regen_start}")
+        cmake_text = (work / "multi-cpp" /
+                      "CMakeLists.txt").read_text(
+                          encoding="utf-8")
+        check("build link rule depends on generated sources",
+              "APPEND PROPERTY LINK_DEPENDS" in cmake_text
+              and f"/src/{mathx_unit.name}\")" in cmake_text
+              and "/src/freya_runtime.cpp\")" in cmake_text,
+              "generated CMakeLists.txt lacks the link "
+              "dependency on the generated sources")
+        # A changed file's stamp never moves backwards: a
+        # unit stamped in the future (an earlier generation
+        # or a clock step) keeps that stamp when rewritten,
+        # so it cannot compare older than artifacts built
+        # from its previous content.
+        future = time.time() + 3600
+        os.utime(mathx_unit, (future, future))
+        (work / "mathx.frey").write_text(
+            "pub function square(x: int) -> int:\n"
+            "\treturn x * x + 2\n"
+            "end\n",
+            encoding="utf-8")
+        result = run(["build", "--target", "cpp", "main.frey",
+                      "--out-dir", "multi-cpp",
+                      "--name", "app"], cwd=work)
+        check("build changed unit stamp never moves back",
+              result.returncode == 0
+              and mathx_unit.stat().st_mtime >= future - 1
+              and textx_unit.stat().st_mtime_ns == textx_stamp,
+              f"rc={result.returncode} "
+              f"mtime={mathx_unit.stat().st_mtime} "
+              f"future={future} err={result.stderr!r}")
 
 if failures:
     print(f"e2e: {checks - len(failures)}/{checks} passed")
