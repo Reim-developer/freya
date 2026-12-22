@@ -746,7 +746,7 @@ void freya_parser_parse_import(Parser *parser, FreyaProgram *program) {
     } else {
         /* Crate-qualified form: import core::net::http as http.
            The first segment names a crate declared in the
-           project graph (deps.frey); the rest name modules
+           module tree declared in build.frey; the rest name modules
            under that crate's root. No segment is a relative
            path, so resolution never depends on where the
            importing file sits. Segments are stored joined by

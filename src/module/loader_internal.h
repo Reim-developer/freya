@@ -51,7 +51,7 @@ typedef struct {
     FreyaDiagList *diags;
     FreyaVec modules; /* Module */
     FreyaVec stack;   /* size_t module indices on the import path */
-    FreyaVec graphs;  /* CrateGraph*, parsed deps.frey files */
+    FreyaVec graphs;  /* CrateGraph*, parsed build.frey trees */
     int failed;
     /* Entry source supplied in memory (the REPL), or NULL to read
        the entry file. Imports still resolve from disk, relative
@@ -71,21 +71,25 @@ typedef struct {
     const char *companion; /* .typed.frey beside primary, or NULL */
 } ModuleFiles;
 
-/* One crate declared in deps.frey: its explicit name and the
-   root module base (extension stripped) relative to the
-   deps.frey directory. */
+/* One node of the module tree declared in build.frey: its
+   crate-qualified path, the module file base (extension
+   stripped) relative to build.frey, and whether modules
+   outside the crate may import it. */
 typedef struct {
-    const char *name;
-    const char *root_base;
-} CrateDecl;
+    const char *path;
+    const char *file_base;
+    int is_pub;
+    FreyaSpan span;
+} ModuleDecl;
 
-/* A parsed deps.frey: the crate graph governing every module
-   under its directory until a nearer deps.frey. failed marks
-   a graph whose diagnostics were already emitted. */
+/* A parsed build.frey module tree: the declarations
+   governing every module under its directory until a nearer
+   build.frey. failed marks a tree whose diagnostics were
+   already emitted. */
 typedef struct {
-    const char *deps_path;
+    const char *build_path;
     const char *dir;
-    FreyaVec crates; /* CrateDecl */
+    FreyaVec modules; /* ModuleDecl */
     int failed;
 } CrateGraph;
 
@@ -152,12 +156,11 @@ const char *freya_loader_unique_qualifier(Loader *loader,
 const char *freya_loader_find_last_separator(const char *text);
 
 /* Crate graph resolution (loader_crate.c). */
-int freya_loader_resolve_crate_import(Loader *loader,
-                                      const char *importer_path,
-                                      const FreyaImport *import,
-                                      ModuleFiles *files,
-                                      int *is_stdlib);
-const CrateDecl *freya_loader_declared_crate(
+int freya_loader_load_crate_import(Loader *loader,
+                                   const char *importer_path,
+                                   const FreyaImport *import,
+                                   size_t *target_out);
+const ModuleDecl *freya_loader_declared_crate(
     Loader *loader, const char *importer_path, const char *name,
     const CrateGraph **graph_out);
 

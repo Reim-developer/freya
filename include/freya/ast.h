@@ -725,7 +725,7 @@ typedef struct {
     FreyaSpan span;
     /* Crate-qualified import (import core::net::http as http):
        path holds the segments joined by "::" and resolution
-       goes through the declared crate graph (deps.frey), never
+       goes through the module tree declared in build.frey, never
        relative to the importing file. The string form keeps
        its relative, vendor, and std resolution. */
     int is_crate_path;
