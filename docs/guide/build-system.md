@@ -1,8 +1,23 @@
 # Build system
 
-A Freya project declares its targets in `build.frey`, a
-Freya module that imports only `std/build` and returns a
-declarative graph. The same graph builds with three
+`build.frey` is a standard requirement: every Freya
+project declares its targets in `build.frey`, a Freya
+module that imports only `std/build` and returns a
+declarative graph. A directory with `freya.toml` but no
+`build.frey` is not a complete project: `freya build`
+without a build file, and `freya pkg add`/`install` in
+such a directory, fail with a diagnostic naming the
+missing file instead of guessing targets. Single-file
+programs need no project: `freya run hello.frey` and
+`freya build --target cpp hello.frey` keep working
+without one.
+
+`freya pkg init [name]` creates the standard project
+shape: `freya.toml`, a `build.frey` declaring one
+`freya_binary` target, and its `src/main.frey` entry
+module. Migrating an older package is the same shape by
+hand: add `build.frey` declaring the targets the package
+already builds, with each entry module named explicitly. The same graph builds with three
 backends, selected explicitly: CMake (the default), Bazel,
 and the native executor written in Freya.
 

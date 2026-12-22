@@ -25,7 +25,7 @@ freya --version
 ```
 
 `freya --help` (or `-h`) prints the usage text and exits 0.
-`freya --version` prints the version, for example `freya 0.1.1`, and
+`freya --version` prints the version, for example `freya 0.2.0`, and
 exits 0. Any other command line shape is a usage error: the usage
 text goes to stderr and the exit status is 2.
 
@@ -104,8 +104,11 @@ freya build --target cpp hello.frey --single-file -o hello.cpp
 ```
 
 Without `--target`, the command builds the declared graph
-in `./build.frey` (`--file <path>` names another build
-file; the project root is its directory). A positional
+in `./build.frey`, which is a standard requirement for a
+project (`--file <path>` names another build file; the
+project root is its directory). With no `build.frey`
+present the command fails naming the missing file;
+`freya pkg init` creates the standard project shape. A positional
 target builds that target and its transitive
 dependencies; without one, every declared target builds.
 Analysis runs in the sandbox with no file, environment,

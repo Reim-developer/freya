@@ -1794,6 +1794,52 @@ with tempfile.TemporaryDirectory() as directory:
           and "unsupported backend" in result.stderr,
           f"rc={result.returncode} err={result.stderr!r}")
 
+    # build.frey is a standard requirement: pkg init creates
+    # the whole standard project shape and it builds; a
+    # package directory without build.frey is refused by
+    # build and by pkg install with the migration path.
+    scaffold = work / "scaffold"
+    scaffold.mkdir()
+    result = run_long(["pkg", "init", "demo"], cwd=scaffold,
+                      env=BUILD_ENV)
+    check("pkg init standard project",
+          result.returncode == 0
+          and (scaffold / "freya.toml").exists()
+          and (scaffold / "build.frey").exists()
+          and (scaffold / "src" / "main.frey").exists(),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = run_long(["build", "--backend", "native"],
+                      cwd=scaffold, env=BUILD_ENV)
+    demo = scaffold / "build" / (
+        "demo.exe" if os.name == "nt" else "demo")
+    check("pkg init project builds",
+          result.returncode == 0 and demo.exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+    if demo.exists():
+        ran = run_process([str(demo)], text=True,
+                          encoding="utf-8", errors="replace")
+        check("pkg init project runs",
+              ran.returncode == 0
+              and ran.stdout == "hello, freya\n",
+              f"rc={ran.returncode} out={ran.stdout!r}")
+    legacy = work / "legacy"
+    legacy.mkdir()
+    (legacy / "freya.toml").write_text(
+        '[package]\nname = "legacy"\nversion = "0.1.0"\n\n'
+        "[dependencies]\n", encoding="utf-8")
+    result = run_long(["build"], cwd=legacy, env=BUILD_ENV)
+    check("build without build.frey refused",
+          result.returncode == 2
+          and "build.frey is required" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run_long(["pkg", "install"], cwd=legacy,
+                      env=BUILD_ENV)
+    check("pkg install without build.frey refused",
+          result.returncode == 2
+          and "build.frey is required" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+
 
 if failures:
     print(f"e2e: {checks - len(failures)}/{checks} passed")
