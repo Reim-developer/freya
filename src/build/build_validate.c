@@ -132,6 +132,7 @@ void freya_declared_graph_free(FreyaDeclaredGraph *graph) {
     free(graph->cache_dir);
     free(graph->async_runtime);
     freya_declared_list_free(&graph->common_inputs);
+    freya_declared_list_free(&graph->modules);
     memset(graph, 0, sizeof *graph);
 }
 
@@ -468,6 +469,123 @@ int freya_declared_validate_target(FreyaArena *arena,
 /* Cycle check over declared dependencies plus the ordering
    edges a custom input that is another custom output
    implies. Reports the cycle path. */
+/* Validates the declared module tree: entries parse as
+   visibility, crate-qualified path, and root-relative file;
+   paths are unique, every parent is declared, the crate
+   segment is a valid name and not the reserved std, and
+   files stay inside the project. The loader applies the
+   same rules when an import resolves through the tree. */
+int freya_declared_validate_modules(FreyaArena *arena,
+                                    FreyaDiagList *diags,
+                                    const char *file,
+                                    const FreyaDeclaredGraph *graph) {
+    size_t i;
+    int ok = 1;
+    for (i = 0; i < graph->modules.count; i++) {
+        const char *entry = graph->modules.items[i];
+        const char *tab1 = strchr(entry, '\t');
+        const char *tab2 =
+            tab1 == NULL ? NULL : strchr(tab1 + 1, '\t');
+        const char *path;
+        const char *module_file;
+        size_t j;
+        if (tab1 == NULL || tab2 == NULL ||
+            (strncmp(entry, "pub\t", 4) != 0 &&
+             strncmp(entry, "mod\t", 4) != 0)) {
+            freya_declared_diag(arena, diags, file,
+                 "module tree entry '%s' is malformed; declare "
+                 "modules with b.crate, b.pub_module, and "
+                 "b.module",
+                 entry);
+            ok = 0;
+            continue;
+        }
+        path = freya_arena_strndup(arena, tab1 + 1,
+                                   (size_t)(tab2 - tab1 - 1));
+        module_file = tab2 + 1;
+        for (j = 0; j < i; j++) {
+            const char *other = graph->modules.items[j];
+            const char *other_tab = strchr(other, '\t');
+            const char *other_tab2 =
+                other_tab == NULL ? NULL
+                                  : strchr(other_tab + 1, '\t');
+            if (other_tab2 != NULL &&
+                (size_t)(other_tab2 - other_tab - 1) ==
+                    strlen(path) &&
+                strncmp(other_tab + 1, path, strlen(path)) == 0) {
+                freya_declared_diag(arena, diags, file,
+                     "module '%s' is declared twice in the "
+                     "tree",
+                     path);
+                ok = 0;
+            }
+        }
+        {
+            const char *parent_end = NULL;
+            const char *cursor = path;
+            const char *found;
+            while ((found = strstr(cursor, "::")) != NULL) {
+                parent_end = found;
+                cursor = found + 2;
+            }
+            if (parent_end == NULL) {
+                if (!freya_declared_valid_name(path) ||
+                    strchr(path, '-') != NULL) {
+                    freya_declared_diag(arena, diags, file,
+                         "crate name '%s' is invalid; a crate "
+                         "name is an identifier",
+                         path);
+                    ok = 0;
+                }
+                if (strcmp(path, "std") == 0) {
+                    freya_declared_diag(arena, diags, file,
+                         "crate name 'std' is reserved for the "
+                         "standard library");
+                    ok = 0;
+                }
+            } else {
+                const char *parent = freya_arena_strndup(
+                    arena, path, (size_t)(parent_end - path));
+                int parent_found = 0;
+                for (j = 0; j < graph->modules.count; j++) {
+                    const char *other = graph->modules.items[j];
+                    const char *other_tab = strchr(other, '\t');
+                    const char *other_tab2 =
+                        other_tab == NULL
+                            ? NULL
+                            : strchr(other_tab + 1, '\t');
+                    if (other_tab2 != NULL &&
+                        (size_t)(other_tab2 - other_tab - 1) ==
+                            strlen(parent) &&
+                        strncmp(other_tab + 1, parent,
+                                strlen(parent)) == 0) {
+                        parent_found = 1;
+                    }
+                }
+                if (!parent_found) {
+                    freya_declared_diag(arena, diags, file,
+                         "module '%s' declares no parent; "
+                         "declare '%s' in the tree first",
+                         path, parent);
+                    ok = 0;
+                }
+            }
+        }
+        {
+            char what[256];
+            char *normalized;
+            snprintf(what, sizeof what, "module '%s'", path);
+            normalized = freya_declared_validate_path(
+                arena, diags, file, what, module_file);
+            if (normalized == NULL) {
+                ok = 0;
+            }
+            free(normalized);
+        }
+    }
+    return ok;
+}
+
 int freya_declared_check_cycles(FreyaArena *arena, FreyaDiagList *diags,
                         const char *file,
                         const FreyaDeclaredGraph *graph) {
