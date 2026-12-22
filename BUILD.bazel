@@ -807,10 +807,12 @@ cc_library(
         "src/tools/lint_doc_bench.c",
         "src/tools/pkg.c",
         "src/tools/repl.c",
+        "src/tools/repl_session.c",
     ],
     hdrs = [
         "include/freya/tools.h",
         "src/tools/format_internal.h",
+        "src/tools/repl_internal.h",
     ],
     copts = COPTS,
     defines = DEFINES,
