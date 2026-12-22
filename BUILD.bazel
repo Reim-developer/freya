@@ -282,6 +282,8 @@ cc_library(
         "src/parser/parser_expr.c",
         "src/parser/parser_macro_decl.c",
         "src/parser/parser_node.c",
+        "src/parser/parser_pattern.c",
+        "src/parser/parser_primary.c",
         "src/parser/parser_program.c",
         "src/parser/parser_type.c",
         "src/parser/type.c",

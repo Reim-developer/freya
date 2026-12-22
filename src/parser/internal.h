@@ -280,7 +280,20 @@ FreyaPattern *freya_parser_new_pattern(Parser *parser,
                                       FreyaPatternKind kind,
                                       FreyaSpan span);
 
-/* Expressions and patterns (parser_expr.c). */
+/* Expressions: parser_primary.c (primary expressions and
+   literal tails), parser_pattern.c (patterns and match
+   arms), parser_expr.c (postfix and binary operators). */
+FreyaExpr *freya_parser_parse_primary(Parser *parser);
+FreyaExpr *freya_parser_parse_collection_literal_body(
+    Parser *parser, FreyaExpr *expr);
+FreyaExpr *freya_parser_parse_struct_literal_body(Parser *parser,
+                                                  FreyaExpr *expr);
+void freya_parser_parse_call_args(Parser *parser, FreyaExpr *expr);
+FreyaExpr *freya_parser_parse_enum_variant_tail(
+    Parser *parser, const char *enum_name,
+    const char *module_alias, FreyaVec type_args, FreyaSpan span);
+FreyaExpr *freya_parser_parse_match_expr(Parser *parser,
+                                         FreyaSpan span);
 FreyaExpr *freya_parser_parse_expr(Parser *parser);
 FreyaExpr *freya_parser_parse_binary(Parser *parser,
                                      int min_precedence);
