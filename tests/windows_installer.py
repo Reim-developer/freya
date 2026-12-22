@@ -181,9 +181,9 @@ def main():
           "(redirected to LocalAppData Programs per-user)")
 
     check("FreyaRuntimeDll" in components,
-          "freya_runtime.dll component present")
-    check("freya_runtime.dll" in text,
-          "MSI bundles freya_runtime.dll beside freya.exe")
+          "libfreya.dll component present")
+    check("libfreya.dll" in text,
+          "MSI bundles libfreya.dll beside freya.exe")
 
     smoke = SMOKE.read_text(encoding="utf-8")
     for needle, message in (
@@ -202,7 +202,7 @@ def main():
             ("ALLUSERS=1", "smoke covers explicit all-users"),
             ("--version", "smoke runs freya --version"),
             ("hello", "smoke runs the hello example"),
-            ("freya_runtime.dll",
+            ("libfreya.dll",
              "smoke asserts the bundled DLL")):
         check(needle in smoke, message)
 

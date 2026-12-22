@@ -268,7 +268,7 @@ static int test_command(int argc, char **argv) {
 
 /* The CLI entry point. On Windows the shipped freya.exe is
    a thin launcher and this function lives in
-   freya_runtime.dll beside it (shared packaging, like
+   libfreya.dll beside it (shared packaging, like
    Python's python.exe + python3xx.dll), so it is exported
    from the shared library; elsewhere the binary is static
    and main below calls it directly. */

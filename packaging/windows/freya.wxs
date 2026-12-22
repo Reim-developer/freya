@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- WiX installer: freya.exe (thin launcher),
-     freya_runtime.dll bundled beside it, std library,
+     libfreya.dll bundled beside it, std library,
      and Freya.h.
 
      The package architecture must match the payload, and
@@ -96,7 +96,7 @@
              folder, so it is a required part of the
              package, never an optional component. -->
         <Component Id="FreyaRuntimeDll" Guid="*">
-          <File Source="$(var.DistRoot)\bin\freya_runtime.dll" />
+          <File Source="$(var.DistRoot)\bin\libfreya.dll" />
         </Component>
         <Component Id="FreyaHeader" Guid="*">
           <File Source="$(var.DistRoot)\include\Freya.h" />

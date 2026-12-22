@@ -834,15 +834,15 @@ DIST_LIBRARIES = [
 ]
 
 # Shared CLI library: on Windows the shipped freya.exe is a
-# thin launcher over freya_runtime.dll (bundled beside the
+# thin launcher over libfreya.dll (bundled beside the
 # exe by the MSI and the distribution archive), the way
 # Python ships python.exe with python3xx.dll, instead of
 # one large static binary. Other platforms keep the static
 # binary. The library is built everywhere so the shared
 # surface stays verified; only Windows links the exe
 # against it.
-cc_shared_library(
-    name = "freya_runtime",
+cc_library(
+    name = "freya_cli",
     srcs = [
         "src/build_cli.c",
         "src/cli.c",
@@ -854,7 +854,6 @@ cc_shared_library(
         "FREYA_SHARED_CLI",
     ],
     linkopts = STACK_LINKOPTS,
-    visibility = ["//visibility:public"],
     deps = [
         ":freya_build_file",
         ":freya_checker",
@@ -865,6 +864,12 @@ cc_shared_library(
         ":freya_tools",
         ":freya_vm",
     ],
+)
+
+cc_shared_library(
+    name = "libfreya",
+    visibility = ["//visibility:public"],
+    deps = [":freya_cli"],
 )
 
 cc_binary(
@@ -887,7 +892,7 @@ cc_binary(
     linkstatic = True,
     visibility = ["//visibility:public"],
     deps = select({
-        "@platforms//os:windows": [":freya_runtime"],
+        "@platforms//os:windows": [":libfreya"],
         "//conditions:default": [
             ":freya_build_file",
             ":freya_checker",
@@ -922,7 +927,7 @@ pkg_files(
     srcs = [":freya"] + select({
         # The DLL ships beside freya.exe so the thin
         # launcher loads it from the install folder.
-        "@platforms//os:windows": [":freya_runtime"],
+        "@platforms//os:windows": [":libfreya"],
         "//conditions:default": [],
     }),
     attributes = pkg_attributes(mode = "0755"),

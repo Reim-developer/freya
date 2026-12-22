@@ -1,5 +1,5 @@
 /* Thin Windows launcher: the CLI lives in
-   freya_runtime.dll, bundled beside freya.exe by the MSI
+   libfreya.dll, bundled beside freya.exe by the MSI
    and the distribution archive. */
 #if defined(_WIN32)
 #define FREYA_CLI_IMPORT __declspec(dllimport)
