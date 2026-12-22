@@ -4,3 +4,7 @@ tsconfig.json
 **/*.map
 **/*.ts
 node_modules/.bin/**
+scripts/**
+test/**
+*.vsix
+*.vsix.sha256

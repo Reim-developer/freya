@@ -189,10 +189,13 @@
   },
   "scripts": {
     "compile": "tsc -p ./",
-    "package": "vsce package",
+    "package": "node scripts/package-channel.mjs stable",
+    "package:nightly": "node scripts/package-channel.mjs nightly",
+    "package:stable": "node scripts/package-channel.mjs stable",
     "test": "npm run compile && node --test \"test/*.test.mjs\"",
+    "version:channel": "node scripts/channel-version.mjs",
     "vscode:prepublish": "npm run compile",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
