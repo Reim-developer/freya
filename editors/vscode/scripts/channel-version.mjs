@@ -10,21 +10,24 @@
  * - Stable releases use an even minor: 0.2.0, 0.2.1, 0.4.0.
  *   The version committed in package.json is always the next
  *   stable version.
- * - Nightly prereleases use the following odd minor with the
- *   build date as the patch number: 0.3.20261223. Dates make
- *   every nightly strictly newer than the previous one and
- *   older than the next stable release.
+ * - Nightly prereleases use the following odd minor with a
+ *   monotonic build counter as the patch number: 0.3.1,
+ *   0.3.2, and so on. The counter (the CI run number in the
+ *   publish workflow) makes every nightly strictly newer
+ *   than the previous one and older than the next stable
+ *   release. Date and commit identity live in the GitHub
+ *   prerelease notes and the CHANGELOG, not the version,
+ *   and a published Marketplace version is never reused.
  * - The minor number never rolls over into the major number:
- *   after 0.98.x stable and 0.99.<date> nightly comes 0.100.0,
- *   not 1.0.0. A 1.0.0 release is a stability decision, made
- *   explicitly, never by arithmetic.
+ *   after 0.98.x stable and 0.99.<build> nightly comes
+ *   0.100.0, not 1.0.0. A 1.0.0 release is a stability
+ *   decision, made explicitly, never by arithmetic.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)$/;
-const DATE_PATTERN = /^(\d{4})(\d{2})(\d{2})$/;
 
 export function parseVersion(version) {
     const match = VERSION_PATTERN.exec(version);
@@ -54,36 +57,24 @@ function requireStableBase(base) {
     return parsed;
 }
 
-export function validateDate(date) {
-    const match = DATE_PATTERN.exec(date);
-    if (match === null) {
+export function validateBuild(build) {
+    const value = typeof build === "string" && /^\d+$/.test(build)
+        ? Number(build)
+        : build;
+    if (!Number.isSafeInteger(value) || value < 1) {
         throw new Error(
-            `invalid nightly date "${date}": expected YYYYMMDD`);
+            `invalid nightly build "${build}": expected a ` +
+            "positive integer build counter");
     }
-    const year = Number(match[1]);
-    const month = Number(match[2]);
-    const day = Number(match[3]);
-    const roundTrip = new Date(Date.UTC(year, month - 1, day));
-    if (roundTrip.getUTCFullYear() !== year ||
-        roundTrip.getUTCMonth() !== month - 1 ||
-        roundTrip.getUTCDate() !== day) {
-        throw new Error(`invalid nightly date "${date}": not a real date`);
-    }
-    return date;
-}
-
-export function todayUtc(now = new Date()) {
-    const year = now.getUTCFullYear();
-    const month = String(now.getUTCMonth() + 1).padStart(2, "0");
-    const day = String(now.getUTCDate()).padStart(2, "0");
-    return `${year}${month}${day}`;
+    return value;
 }
 
 /**
  * The version to stamp on a package for `channel`, derived
  * from the stable base version committed in package.json.
+ * `build` is the monotonic nightly build counter.
  */
-export function channelVersion(base, channel, date = todayUtc()) {
+export function channelVersion(base, channel, build = 1) {
     const parsed = requireStableBase(base);
     if (channel === "stable") {
         return formatVersion(parsed);
@@ -92,7 +83,7 @@ export function channelVersion(base, channel, date = todayUtc()) {
         return formatVersion({
             major: parsed.major,
             minor: parsed.minor + 1,
-            patch: Number(validateDate(date)),
+            patch: validateBuild(build),
         });
     }
     throw new Error(
@@ -122,11 +113,11 @@ export function readBaseVersion(
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-    const [channel, date] = process.argv.slice(2);
+    const [channel, build] = process.argv.slice(2);
     if (channel !== "stable" && channel !== "nightly") {
         console.error(
-            "usage: channel-version.mjs <stable|nightly> [YYYYMMDD]");
+            "usage: channel-version.mjs <stable|nightly> [build]");
         process.exit(2);
     }
-    console.log(channelVersion(readBaseVersion(), channel, date));
+    console.log(channelVersion(readBaseVersion(), channel, build));
 }

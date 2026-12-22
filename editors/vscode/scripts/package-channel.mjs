@@ -3,7 +3,7 @@
  * Package the extension for one release channel.
  *
  *   node scripts/package-channel.mjs stable
- *   node scripts/package-channel.mjs nightly [YYYYMMDD]
+ *   node scripts/package-channel.mjs nightly [build]
  *
  * The stamped version comes from channel-version.mjs; the
  * committed package.json is never modified (--no-update-
@@ -20,14 +20,16 @@ import { fileURLToPath } from "node:url";
 import { channelVersion, readBaseVersion } from "./channel-version.mjs";
 
 const extensionDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-const [channel, date] = process.argv.slice(2);
+const [channel, build] = process.argv.slice(2);
 if (channel !== "stable" && channel !== "nightly") {
     console.error(
-        "usage: package-channel.mjs <stable|nightly> [YYYYMMDD]");
+        "usage: package-channel.mjs <stable|nightly> [build]");
     process.exit(2);
 }
 
-const version = channelVersion(readBaseVersion(), channel, date);
+const version = channelVersion(
+    readBaseVersion(), channel,
+    build ?? process.env["FREYA_VSIX_BUILD"] ?? 1);
 const outDir = resolve(
     process.env["FREYA_VSIX_OUT_DIR"] ?? extensionDir);
 mkdirSync(outDir, { recursive: true });
