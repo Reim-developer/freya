@@ -1372,6 +1372,22 @@ py_test(
     main = "tests/windows_installer.py",
 )
 
+# Static checks for the release and nightly asset wiring:
+# the MSI builds with its pinned UI extension and is
+# smoke-tested in both install scopes, and installer asset
+# basenames are unique per platform for the rolling nightly
+# prerelease.
+py_test(
+    name = "release_assets",
+    srcs = ["tests/release_assets.py"],
+    args = ["."],
+    data = [
+        ".github/workflows/nightly.yml",
+        ".github/workflows/release.yml",
+    ],
+    main = "tests/release_assets.py",
+)
+
 # Benchmark programs must run and print their checksums. Speed
 # is never asserted: shared CI machines cannot measure it
 # honestly. See docs/advanced/benchmarks.md.
