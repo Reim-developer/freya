@@ -168,8 +168,14 @@ static int copy_file(const char *source,
 
 static int remove_tree(const char *path) {
     struct stat info;
+    int is_directory;
     if (stat(path, &info) != 0) return 1;
-    if (!S_ISDIR(info.st_mode)) return remove(path) == 0;
+#if defined(_WIN32)
+    is_directory = (info.st_mode & _S_IFMT) == _S_IFDIR;
+#else
+    is_directory = S_ISDIR(info.st_mode);
+#endif
+    if (!is_directory) return remove(path) == 0;
 #if defined(_WIN32)
     {
         char *pattern = join2(path, "*");
