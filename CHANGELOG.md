@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Projects declare targets in `build.frey`: analysis runs
+  in the embedding sandbox with no file, environment,
+  process, or network capability and returns a declarative
+  graph (`freya_binary`, `freya_library`, `custom_action`)
+  through `std/build`. The same intermediate graph builds
+  with the CMake backend (default), the Bazel backend, or
+  the native executor written in Freya, selected
+  explicitly in the graph or with `--backend`. The native
+  executor provides content-hash freshness, early cutoff,
+  a verified action cache, depfile inputs, parallel
+  fail-fast scheduling, `--explain`, and
+  `compile_commands.json`, with an explicit toolchain and
+  no shell. `freya build --target cpp --backend native`
+  builds one entry through the same executor, and
+  `--kind library` generates a static library rooted at
+  the entry module's pub functions.
+
 - TCP streams and listeners may be created, used, and closed
   concurrently from several threads: accepting on one thread
   while connecting on another no longer races the socket
@@ -31,8 +48,7 @@
   library per Freya module, executable, imported support
   archive when needed) and an explicitly selected backend
   renders it - CMake by default, Bazel with `--backend
-  bazel`; the native executor will consume the same graph
-  in a later phase. `--out-dir`, `--name`, and `--profile`
+  bazel`; the native executor consumes the same graph. `--out-dir`, `--name`, and `--profile`
   select the project directory, executable name, and graph
   profile; `--configure` and `--build` run CMake explicitly,
   and regeneration rewrites only changed files so one

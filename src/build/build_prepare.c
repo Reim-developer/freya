@@ -211,6 +211,53 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                                 target, graph->root, decl->file);
                         }
                     }
+                    for (f = 0; f < program.impls.count; f++) {
+                        const FreyaImplDecl *decl =
+                            (const FreyaImplDecl *)freya_vec_get(
+                                &program.impls, f);
+                        collect_module_file(target, graph->root,
+                                            decl->file);
+                    }
+                    for (f = 0; f < program.traits.count; f++) {
+                        const FreyaTraitDecl *decl =
+                            (const FreyaTraitDecl *)freya_vec_get(
+                                &program.traits, f);
+                        collect_module_file(target, graph->root,
+                                            decl->file);
+                    }
+                    for (f = 0; f < program.aliases.count; f++) {
+                        const FreyaAliasDecl *decl =
+                            (const FreyaAliasDecl *)freya_vec_get(
+                                &program.aliases, f);
+                        collect_module_file(target, graph->root,
+                                            decl->file);
+                    }
+                    for (f = 0; f < program.constants.count;
+                         f++) {
+                        const FreyaConstDecl *decl =
+                            (const FreyaConstDecl *)freya_vec_get(
+                                &program.constants, f);
+                        collect_module_file(target, graph->root,
+                                            decl->file);
+                    }
+                    for (f = 0; f < program.macros.count; f++) {
+                        const FreyaMacroDecl *decl =
+                            (const FreyaMacroDecl *)freya_vec_get(
+                                &program.macros, f);
+                        collect_module_file(target, graph->root,
+                                            decl->file);
+                    }
+                    for (f = 0;
+                         f < program.comptime_functions.count;
+                         f++) {
+                        const FreyaComptimeDecl *decl =
+                            (const FreyaComptimeDecl *)
+                                freya_vec_get(
+                                    &program.comptime_functions,
+                                    f);
+                        collect_module_file(target, graph->root,
+                                            decl->file);
+                    }
                     if (!freya_declared_list_contains(&target->module_files,
                                        target->entry)) {
                         freya_declared_list_add_or_oom(&target->module_files,

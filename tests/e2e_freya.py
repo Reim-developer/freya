@@ -1568,6 +1568,65 @@ def run_long(args, **kwargs):
                           **kwargs)
 
 
+def native_build_env():
+    """The environment the native executor inherits.
+
+    On Windows the MSVC toolchain programs need the vcvars
+    environment (INCLUDE, LIB, PATH); capture it once from
+    the installed Visual Studio, as the C++ differential
+    suite does. Elsewhere the ambient environment is the
+    toolchain environment.
+    """
+    env = dict(os.environ)
+    if os.name != "nt":
+        return env
+    import json as json_module
+    import platform as platform_module
+    import shutil as shutil_module
+    if shutil_module.which("cl", path=env.get("PATH")):
+        return env
+    roots = [env.get("ProgramFiles(x86)", ""),
+             env.get("ProgramFiles", ""),
+             r"C:\Program Files (x86)", r"C:\Program Files"]
+    vswhere = next(
+        (Path(root) / "Microsoft Visual Studio" / "Installer" /
+         "vswhere.exe" for root in roots if root and
+         (Path(root) / "Microsoft Visual Studio" / "Installer" /
+          "vswhere.exe").exists()),
+        None)
+    if vswhere is None:
+        return env
+    result = subprocess.run(
+        [str(vswhere), "-all", "-products", "*", "-requires",
+         "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+         "-format", "json"],
+        capture_output=True, text=True, timeout=60)
+    try:
+        installations = json_module.loads(result.stdout)
+    except ValueError:
+        return env
+    if not installations:
+        return env
+    install = installations[0].get("installationPath", "")
+    vcvars = Path(install) / "VC" / "Auxiliary" / "Build" / \
+        "vcvarsall.bat"
+    if not vcvars.exists():
+        return env
+    arch = "arm64" if platform_module.machine().lower() in (
+        "arm64", "aarch64") else "x64"
+    captured = subprocess.run(
+        ["cmd", "/c", str(vcvars), arch, "&&", "set"],
+        capture_output=True, text=True, timeout=120)
+    for line in captured.stdout.splitlines():
+        key, separator, value = line.partition("=")
+        if separator and key:
+            env[key] = value
+    return env
+
+
+BUILD_ENV = native_build_env()
+
+
 with tempfile.TemporaryDirectory() as directory:
     work = Path(directory)
     project = work / "project"
@@ -1592,7 +1651,7 @@ with tempfile.TemporaryDirectory() as directory:
         'entry: "src/main.frey", deps: [":core"])\n'
         "\treturn b.graph([core, app])\nend\n",
         encoding="utf-8")
-    result = run_long(["build", "--explain"], cwd=project)
+    result = run_long(["build", "--explain"], cwd=project, env=BUILD_ENV)
     check("build.frey explain",
           result.returncode == 0
           and "run codegen:app" in result.stdout
@@ -1600,7 +1659,7 @@ with tempfile.TemporaryDirectory() as directory:
           and not (project / "build").exists(),
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
-    result = run_long(["build", "-j", "4"], cwd=project)
+    result = run_long(["build", "-j", "4"], cwd=project, env=BUILD_ENV)
     artifact = project / "build" / (
         "app.exe" if os.name == "nt" else "app")
     library = project / "build" / (
@@ -1618,7 +1677,7 @@ with tempfile.TemporaryDirectory() as directory:
         check("build.frey native artifact runs",
               ran.returncode == 0 and ran.stdout == "42\n",
               f"rc={ran.returncode} out={ran.stdout!r}")
-    result = run_long(["build"], cwd=project)
+    result = run_long(["build"], cwd=project, env=BUILD_ENV)
     check("build.frey native no-op",
           result.returncode == 0
           and "0 executed" in result.stdout,
@@ -1626,7 +1685,7 @@ with tempfile.TemporaryDirectory() as directory:
     (project / "lib" / "core.frey").write_text(
         "pub function answer() -> int:\n\treturn 43\nend\n",
         encoding="utf-8")
-    result = run_long(["build"], cwd=project)
+    result = run_long(["build"], cwd=project, env=BUILD_ENV)
     check("build.frey one-module rebuild",
           result.returncode == 0
           and "compile:app:gen/app/src/module_1_core.cpp"
@@ -1636,7 +1695,7 @@ with tempfile.TemporaryDirectory() as directory:
           f"err={result.stderr!r}")
     if artifact.exists():
         artifact.unlink()
-        result = run_long(["build"], cwd=project)
+        result = run_long(["build"], cwd=project, env=BUILD_ENV)
         ran = run_process([str(artifact)], text=True,
                           encoding="utf-8", errors="replace")
         check("build.frey cache restore",
@@ -1645,14 +1704,14 @@ with tempfile.TemporaryDirectory() as directory:
               and ran.stdout == "43\n",
               f"rc={result.returncode} out={result.stdout!r} "
               f"ran={ran.stdout!r}")
-    result = run_long(["build", "missing"], cwd=project)
+    result = run_long(["build", "missing"], cwd=project, env=BUILD_ENV)
     check("build.frey unknown target",
           result.returncode == 1
           and "not declared" in result.stderr,
           f"rc={result.returncode} err={result.stderr!r}")
     result = run_long(
         ["build", "--backend", "bazel", "--out-dir",
-         "build-bazel"], cwd=project)
+         "build-bazel"], cwd=project, env=BUILD_ENV)
     check("build.frey bazel rendering",
           result.returncode == 0
           and (project / "build-bazel" /
@@ -1723,13 +1782,13 @@ with tempfile.TemporaryDirectory() as directory:
     for name, source, needle in hostile_cases:
         (project / "build.frey").write_text(source,
                                             encoding="utf-8")
-        result = run_long(["build"], cwd=project)
+        result = run_long(["build"], cwd=project, env=BUILD_ENV)
         check(f"build.frey hostile {name}",
               result.returncode == 1
               and needle in result.stderr,
               f"rc={result.returncode} err={result.stderr!r}")
     result = run_long(["build", "--backend", "make"],
-                      cwd=project)
+                      cwd=project, env=BUILD_ENV)
     check("build.frey unknown backend",
           result.returncode == 2
           and "unsupported backend" in result.stderr,

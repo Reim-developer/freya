@@ -1318,7 +1318,7 @@ static int build_declared(const BuildOptions *options) {
         configure_argv[at] = NULL;
         status = run_external(configure_argv);
         if (status == 0 && options->build) {
-            char *build_argv[7];
+            char *build_argv[8];
             int bat = 0;
             build_argv[bat++] = (char *)"cmake";
             build_argv[bat++] = (char *)"--build";

@@ -285,6 +285,7 @@ class Executor:
 	custom_outputs: Map<string, int>
 	states: Map<string, StateEntry>
 	compile_entries: string[]
+	simulated_hashes: Map<string, string>
 	executed: int
 	restored: int
 	fresh: int
@@ -309,6 +310,7 @@ class Executor:
 		self.custom_outputs = Map<string, int> {}
 		self.states = Map<string, StateEntry> {}
 		self.compile_entries = []
+		self.simulated_hashes = Map<string, string> {}
 		self.executed = 0
 		self.restored = 0
 		self.fresh = 0
@@ -907,6 +909,13 @@ class Executor:
 		end
 		return build_host_write_text_atomic(self.state_path(), text)
 	end
+	pub function file_hash(self: Self, path: string) -> string:
+		let simulated: string = self.simulated_hashes.get(path).unwrap_or("")
+		if len(simulated) > 0:
+			return simulated
+		end
+		return build_host_hash_file(path)
+	end
 	pub function action_key(self: Self, action: Action, extra_inputs: string[]) -> string:
 		var text: string = action.kind + "\n" + action.id + "\n" + action.env_mode + "\n"
 		for token: string in action.argv:
@@ -921,7 +930,7 @@ class Executor:
 		end
 		inputs.sort()
 		for input: string in inputs:
-			text += "input\t" + input + "\t" + build_host_hash_file(input) + "\n"
+			text += "input\t" + input + "\t" + self.file_hash(input) + "\n"
 		end
 		for output: string in action.outputs:
 			text += "output\t" + output + "\n"
@@ -931,7 +940,7 @@ class Executor:
 	pub function output_hashes(self: Self, action: Action) -> string[]:
 		var hashes: string[] = []
 		for output: string in action.outputs:
-			hashes.push(build_host_hash_file(output))
+			hashes.push(self.file_hash(output))
 		end
 		return hashes
 	end
@@ -940,7 +949,7 @@ class Executor:
 			return false
 		end
 		for i: int in 0..len(action.outputs):
-			if len(hashes[i]) == 0 or build_host_hash_file(action.outputs[i]) != hashes[i]:
+			if len(hashes[i]) == 0 or self.file_hash(action.outputs[i]) != hashes[i]:
 				return false
 			end
 		end
@@ -949,7 +958,8 @@ class Executor:
 	pub function cache_dir(self: Self, key: string) -> string:
 		return join_path(join_path(self.out_dir, ".freya-cache"), key)
 	end
-	pub function try_cache_restore(var self: Self, action: Action, base_key: string) -> bool:
+	pub function try_cache_restore(var self: Self, action: Action, base_key: string,
+		dry_run: bool) -> bool:
 		let dir: string = self.cache_dir(base_key)
 		let meta: string = build_host_read_text(join_path(dir, "meta"))
 		if len(meta) == 0:
@@ -993,6 +1003,13 @@ class Executor:
 			end
 			hashes.push(fields[at + i])
 		end
+		if dry_run:
+			let simulated: Map<string, string> = self.simulated_hashes
+			for i: int in 0..len(action.outputs):
+				simulated.insert(action.outputs[i], hashes[i])
+			end
+			return true
+		end
 		for i: int in 0..len(action.outputs):
 			if build_host_hash_file(action.outputs[i]) != hashes[i]:
 				if not build_host_copy_file(join_path(dir, "{i}"), action.outputs[i]):
@@ -1035,7 +1052,7 @@ class Executor:
 		let action: Action = self.actions[at]
 		let entry: StateEntry = self.states.get(action.id).unwrap_or(empty_state())
 		if len(entry.key) == 0:
-			if self.try_cache_restore(action, self.action_key(action, [])):
+			if self.try_cache_restore(action, self.action_key(action, []), self.explain):
 				return "restored"
 			end
 			return "run:no recorded state"
@@ -1045,7 +1062,7 @@ class Executor:
 			return "run:inputs or command changed"
 		end
 		if not self.outputs_match(action, entry.output_hashes):
-			if self.try_cache_restore(action, self.action_key(action, [])):
+			if self.try_cache_restore(action, self.action_key(action, []), self.explain):
 				return "restored"
 			end
 			return "run:output missing or changed"
