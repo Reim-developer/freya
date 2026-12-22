@@ -941,11 +941,18 @@ check("example reexport", result.returncode == 0
       and result.stdout == "3\n7\n42\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
-# Crate-qualified imports resolve through deps.frey, not
-# relative to the importing file.
+# Crate-qualified imports resolve through the module tree
+# declared in build.frey, not relative to the importing file.
 result = run(["run", str(EXAMPLES / "crate-modules" / "src" / "main.frey")])
 check("example crate-modules", result.returncode == 0
       and result.stdout == "242\nFreya\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+
+# The build-system example imports its library crate by its
+# module-tree name; the entry runs through the real binary.
+result = run(["run", str(EXAMPLES / "build-system" / "src" / "main.frey")])
+check("example build-system", result.returncode == 0
+      and result.stdout == "42\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
 # Stdlib through the real binary: argv, env, stdin, file round-trip,
@@ -1643,7 +1650,7 @@ with tempfile.TemporaryDirectory() as directory:
         "pub function answer() -> int:\n\treturn 42\nend\n",
         encoding="utf-8")
     (project / "src" / "main.frey").write_text(
-        'import "../lib/core" as core\n'
+        'import core as core\n'
         "function main() -> void:\n"
         "\tprint(core::answer())\nend\n",
         encoding="utf-8")
@@ -1652,6 +1659,7 @@ with tempfile.TemporaryDirectory() as directory:
         "pub function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
+        '\tb.crate("core", root: "lib/core.frey")\n'
         '\tlet core: build::Target = b.freya_library("core", '
         'entry: "lib/core.frey")\n'
         '\tlet app: build::Target = b.freya_binary("app", '

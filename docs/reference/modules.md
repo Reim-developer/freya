@@ -163,9 +163,16 @@ to the importing file or in `vendor/`, the import is
 ambiguous and the error names the declared crate, the
 relative module, and the crate spelling; when nothing
 resolves relative to the importer, the error names the
-declared crate and the crate spelling to write. String
-imports whose first component is not a declared crate are
-unchanged, so a project migrates one crate at a time.
+declared crate and the crate spelling to write. The same
+diagnostic applies to any string spelling that resolves to
+a declared tree node, including a relative path:
+`import "../lib/core" as core` in a project declaring
+`b.crate("core", root: "lib/core.frey")` is an error naming
+`import core as core`, and a relative path to a private
+module from outside its crate also names the
+`b.pub_module` declaration that would export it. String
+imports resolving to no declared node are unchanged, so a
+project migrates one crate at a time.
 
 ## Use and re-export
 

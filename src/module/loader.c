@@ -518,6 +518,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
             const CrateGraph *graph = NULL;
             const ModuleDecl *declared = NULL;
             const char *crate_spelling = NULL;
+            const char *relative_base;
             if (!is_stdlib) {
                 const char *slash = strchr(base, '/');
                 const char *first =
@@ -554,9 +555,10 @@ int freya_loader_load_module(Loader *loader, const char *path,
             /* Relative to the importing file first; a file
                beside the importer shadows a vendored package
                of the same name, deterministically. */
-            found = freya_loader_probe_module(
-                loader, freya_loader_resolve_import_path(loader, path, base),
-                &files);
+            relative_base =
+                freya_loader_resolve_import_path(loader, path, base);
+            found = freya_loader_probe_module(loader, relative_base,
+                                              &files);
             if (found == 0) {
                 /* Vendored dependency: search vendor/ beside
                    each ancestor directory of the importer, so
@@ -598,6 +600,22 @@ int freya_loader_load_module(Loader *loader, const char *path,
                         loader->arena, dir,
                         (size_t)(slash - dir));
                 }
+            }
+            /* A spelling that resolves to a declared tree
+               node never bypasses the tree: a relative path
+               such as "../lib/core" names no crate in its
+               first component, so the check above cannot
+               see it, but the resolved file is the declared
+               module and the diagnostic names the crate
+               import to write. This runs before the
+               not-found and ambiguity diagnostics so the
+               suggestion is the declared module actually
+               reached, and it also covers a declared file
+               that is missing on disk. */
+            if (!is_stdlib &&
+                freya_loader_diagnose_declared_string_import(
+                    loader, path, import, relative_base, &files)) {
+                continue;
             }
             if (found == 0 && declared != NULL) {
                 loader->diags->current_file = path;
