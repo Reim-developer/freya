@@ -7,6 +7,10 @@
 #include "freya/core.h"
 #include "freya/cpp_codegen.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* The declared graph a build.frey file returns, and its
    sandboxed analysis.
  *
@@ -208,5 +212,9 @@ int freya_declared_list_contains(
     const FreyaBuildStringList *list, const char *value);
 
 void freya_declared_graph_free(FreyaDeclaredGraph *graph);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

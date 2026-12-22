@@ -340,34 +340,6 @@ std::shared_ptr<const ParsedAst> Index::findByPath(
     return nullptr;
 }
 
-std::vector<std::shared_ptr<const ParsedAst>> Index::allFiles()
-    const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    std::vector<std::shared_ptr<const ParsedAst>> result = dynamic_;
-    for (const auto &entry : background_) {
-        bool shadowed = false;
-        for (const auto &open : dynamic_) {
-            if (open->uri() == entry->uri() ||
-                (!open->path().empty() &&
-                 normalizePath(open->path()) ==
-                     normalizePath(entry->path()))) {
-                shadowed = true;
-                break;
-            }
-        }
-        if (!shadowed) {
-            result.push_back(entry);
-        }
-    }
-    /* The background pool publishes in completion order;
-       feature results must not depend on thread timing. */
-    std::sort(result.begin(), result.end(),
-              [](const auto &left, const auto &right) {
-                  return left->uri() < right->uri();
-              });
-    return result;
-}
-
 std::string Index::resolveImport(const std::string &fromPath,
                                  const std::string &importPath)
     const {

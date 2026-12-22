@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -26,6 +27,16 @@ namespace freya::lsp {
    its background entry with the checked snapshot. The index
    owns the database: it is the one component every layer
    already reaches. */
+/* Whether a file belongs to a module tree: reachable from
+   a declared target entry in build.frey, or, without a
+   project, from a workspace file declaring main. Unknown
+   means detachment cannot be proved yet -- the background
+   scan is still running, is disabled, or the build file
+   does not analyze -- and services proceed. Unlinked is
+   proof, and services are refused, as rust-analyzer
+   refuses detached files outside every mod tree. */
+enum class Linkage { Linked, Unlinked, Unknown };
+
 class Index {
 public:
     static constexpr std::size_t kMaxBackgroundFiles = 20000;
@@ -55,7 +66,13 @@ public:
         const std::string &uri) const;
     std::shared_ptr<const ParsedAst> findByPath(
         const std::string &path) const;
-    std::vector<std::shared_ptr<const ParsedAst>> allFiles() const;
+    /* Merged view with detached files removed: an unlinked
+       file is not offered to references, rename, or
+       workspace search either. */
+    std::vector<std::shared_ptr<const ParsedAst>> allFiles();
+
+    void setWorkspaceRoots(std::vector<std::string> roots);
+    Linkage linkage(const std::string &path);
 
     /* Resolves an import written in fromPath to a file on
        disk, following the loader rules that matter here:
@@ -87,7 +104,19 @@ public:
 
 private:
     void scan(std::vector<std::string> roots);
+    std::vector<std::shared_ptr<const ParsedAst>> allFilesRaw()
+        const;
+    /* Reachable module paths for the tree governing
+       forPath; known=false when no tree can be proved. */
+    std::set<std::string> reachablePaths(
+        const std::string &forPath, bool &known);
     Database database_;
+    std::mutex linkageMutex_;
+    std::vector<std::string> workspaceRoots_;
+    std::set<std::string> reachableCache_;
+    std::string reachableKey_;
+    Revision reachableRevision_ = 0;
+    bool reachableKnown_ = false;
     mutable std::mutex mutex_;
     std::vector<std::shared_ptr<const ParsedAst>> dynamic_;
     std::vector<std::shared_ptr<const ParsedAst>> background_;

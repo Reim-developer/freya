@@ -402,6 +402,95 @@ void Server::recheckDependents(const std::string &changedUri) {
     }
 }
 
+Linkage Server::linkageOf(const std::string &uri) {
+    auto path = uriToPath(uri);
+    if (!path.has_value()) {
+        return Linkage::Linked;
+    }
+    return index_.linkage(*path);
+}
+
+void Server::publishUnlinked(
+    const std::shared_ptr<Document> &document,
+    const std::shared_ptr<const ParsedAst> &syntax) {
+    auto snapshot = std::make_shared<ParsedAst>(*syntax);
+    Diagnostic diagnostic;
+    diagnostic.range = {0, document->text().empty()
+                                   ? std::size_t{0}
+                                   : std::size_t{1}};
+    diagnostic.code = "unlinked-file";
+    diagnostic.message =
+        "this file is not part of any module tree: no "
+        "declared target entry imports it, so FreyaLSP "
+        "cannot offer services for it";
+    diagnostic.help =
+        "import it from a target entry module, declare it "
+        "as a target entry in build.frey, or give it a main "
+        "function";
+    diagnostic.severity = 1;
+    snapshot->diagnostics_ = {diagnostic};
+    publishDiagnostics(snapshot, document->version());
+}
+
+void Server::refreshLinkage() {
+    if (refreshingLinkage_) {
+        return;
+    }
+    refreshingLinkage_ = true;
+    for (const auto &document : store_.all()) {
+        auto known = linkageState_.find(document->uri());
+        if (known == linkageState_.end()) {
+            continue;
+        }
+        Linkage now = linkageOf(document->uri());
+        if ((now == Linkage::Unlinked) !=
+            (known->second == Linkage::Unlinked)) {
+            analyzeAndPublish(document);
+        } else {
+            /* Unknown resolving to Linked changes nothing the
+               client was told; republishing would only queue
+               a stale duplicate diagnostics notification. */
+            known->second = now;
+        }
+    }
+    refreshingLinkage_ = false;
+}
+
+bool Server::refuseUnlinked(Json id, const std::string &method,
+                            Json params) {
+    std::string uri = uriOf(params);
+    if (uri.empty() || linkageOf(uri) != Linkage::Unlinked) {
+        return false;
+    }
+    JsonBuilder json;
+    if (method == "textDocument/rename" ||
+        method == "textDocument/prepareRename") {
+        sendError(id, -32602,
+                  "file is not part of any module tree");
+    } else if (method == "textDocument/completion") {
+        JsonBuilder::Value result = json.object();
+        json.add(result, "isIncomplete", json.boolean(false));
+        json.add(result, "items", json.array());
+        sendResult(id, json, result);
+    } else if (method == "textDocument/references" ||
+               method == "textDocument/documentHighlight" ||
+               method == "textDocument/documentSymbol" ||
+               method == "textDocument/formatting" ||
+               method == "textDocument/codeAction" ||
+               method == "textDocument/inlayHint") {
+        sendResult(id, json, json.array());
+    } else if (method == "textDocument/semanticTokens/full" ||
+               method == "textDocument/semanticTokens/range") {
+        JsonBuilder::Value result = json.object();
+        json.add(result, "data", json.array());
+        sendResult(id, json, result);
+    } else {
+        /* hover, definition, declaration, signature help */
+        sendResult(id, json, json.null());
+    }
+    return true;
+}
+
 void Server::analyzeAndPublish(
     const std::shared_ptr<Document> &document) {
     Database &database = index_.database();
@@ -415,6 +504,18 @@ void Server::analyzeAndPublish(
     if (syntax == nullptr) {
         return;
     }
+    Linkage linkage = linkageOf(uri);
+    linkageState_[uri] = linkage;
+    if (linkage == Linkage::Unlinked) {
+        /* Detached from every module tree: one diagnostic,
+           no checker run, no services. The syntax snapshot
+           stays indexed so an edit that links the file --
+           here or in an importer -- is seen immediately. */
+        index_.updateDynamic(syntax);
+        publishUnlinked(document, syntax);
+        refreshLinkage();
+        return;
+    }
     auto snapshot = database.checked(uri, dependenciesOf(syntax));
     index_.updateDynamic(snapshot);
     publishDiagnostics(snapshot, document->version());
@@ -426,6 +527,9 @@ void Server::analyzeAndPublish(
         database.signature(uri) != oldSignature) {
         recheckDependents(uri);
     }
+    /* This edit may have linked or detached another open
+       file by adding or removing its only import. */
+    refreshLinkage();
 }
 
 void Server::handleDidOpen(Json params) {
@@ -560,6 +664,8 @@ void Server::handleDidClose(Json params) {
         database.signature(uri) != oldSignature) {
         recheckDependents(uri);
     }
+    linkageState_.erase(uri);
+    refreshLinkage();
 }
 
 namespace {
@@ -625,8 +731,10 @@ void Server::handleInitialize(Json id, Json params) {
         stdRoots.push_back(joinPath(root, "std"));
     }
     index_.setStdRoots(stdRoots);
+    index_.setWorkspaceRoots(workspaceRoots_);
     if (options_.backgroundIndex) {
         index_.startBackground(workspaceRoots_);
+        scanSettled_ = false;
     }
     state_ = State::Running;
 
@@ -781,6 +889,15 @@ void Server::handle(Json root) {
             return;
         }
     }
+    if (!scanSettled_ && index_.backgroundReady()) {
+        /* The scan finishing can prove an open file detached
+           (or linked) for the first time. */
+        scanSettled_ = true;
+        refreshLinkage();
+    }
+    if (isRequest && refuseUnlinked(id, method, params)) {
+        return;
+    }
 
     /* Notifications. */
     if (!isRequest) {
@@ -821,9 +938,12 @@ void Server::handle(Json root) {
                     }
                 }
             }
+            index_.setWorkspaceRoots(workspaceRoots_);
             if (options_.backgroundIndex) {
                 index_.startBackground(workspaceRoots_);
+                scanSettled_ = false;
             }
+            refreshLinkage();
         } else if (method == "workspace/didChangeWatchedFiles") {
             for (Json change : params.get("changes").items()) {
                 auto uri = change.get("uri").asString();
@@ -853,6 +973,9 @@ void Server::handle(Json root) {
                     recheckDependents(std::string(*uri));
                 }
             }
+            /* A build.frey edit or a new entry file on disk
+               can link or detach open files. */
+            refreshLinkage();
         }
         return;
     }

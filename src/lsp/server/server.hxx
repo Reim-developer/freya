@@ -39,7 +39,12 @@ namespace freya::lsp {
    never stale. Analysis itself is demand-driven through
    the query database: an edit recomputes its own file, and
    importers recompute only when the edited file's public
-   signature actually changed. */
+   signature actually changed. A file outside every module
+   tree -- not reachable from a declared target entry, and
+   without a project not reachable from a workspace main --
+   is detached: it gets one diagnostic saying so and every
+   service request for it is refused, until an edit links
+   it into a tree. */
 class Server {
 public:
     Server(std::FILE *in, std::FILE *out, std::FILE *err);
@@ -95,6 +100,19 @@ private:
         const std::shared_ptr<const ParsedAst> &snapshot,
         std::int64_t version);
     void clearDiagnostics(const std::string &uri);
+    /* Module-tree linkage for one URI, and the refusal
+       surface built on it. */
+    Linkage linkageOf(const std::string &uri);
+    void publishUnlinked(
+        const std::shared_ptr<Document> &document,
+        const std::shared_ptr<const ParsedAst> &syntax);
+    /* Re-analyzes open documents whose linkage changed
+       since they were last published: an import added or
+       removed elsewhere, a build file edited, the
+       background scan settling. */
+    void refreshLinkage();
+    bool refuseUnlinked(Json id, const std::string &method,
+                        Json params);
 
     std::shared_ptr<const ParsedAst> snapshotFor(
         const std::string &uri);
@@ -118,6 +136,9 @@ private:
     bool exitRequested_ = false;
     std::vector<std::string> workspaceRoots_;
     std::set<std::string> cancelledIds_;
+    std::map<std::string, Linkage> linkageState_;
+    bool refreshingLinkage_ = false;
+    bool scanSettled_ = true;
     std::map<std::string, std::vector<Diagnostic>>
         lastDiagnostics_;
 };

@@ -1,0 +1,170 @@
+{
+  "activationEvents": [
+    "onLanguage:freya",
+    "workspaceContains:**/*.frey"
+  ],
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters",
+    "Snippets"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "freya.restartServer",
+        "title": "Freya: Restart Language Server"
+      }
+    ],
+    "configuration": {
+      "properties": {
+        "freya.backgroundIndex": {
+          "default": true,
+          "description": "Scan the workspace in the background so workspace symbols, references, and rename cover unopened files.",
+          "type": "boolean"
+        },
+        "freya.inlayHints.parameterNames": {
+          "default": true,
+          "description": "Show parameter names at call sites.",
+          "type": "boolean"
+        },
+        "freya.inlayHints.typeHints": {
+          "default": true,
+          "description": "Show inferred types for bindings without an annotation.",
+          "type": "boolean"
+        },
+        "freya.server.args": {
+          "default": [
+            "--stdio"
+          ],
+          "description": "Arguments passed to the FreyaLSP server binary.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "freya.server.path": {
+          "default": "freya-lsp",
+          "description": "Path to the FreyaLSP server binary. Use \"freya\" with freya.server.args set to [\"lsp\"] when only the freya binary is installed.",
+          "type": "string"
+        },
+        "freya.trace.server": {
+          "default": "off",
+          "description": "Trace communication with the FreyaLSP server.",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "type": "string"
+        }
+      },
+      "title": "Freya"
+    },
+    "grammars": [
+      {
+        "language": "freya",
+        "path": "./syntaxes/freya.tmLanguage.json",
+        "scopeName": "source.freya"
+      }
+    ],
+    "languages": [
+      {
+        "aliases": [
+          "Freya",
+          "freya"
+        ],
+        "configuration": "./language-configuration.json",
+        "extensions": [
+          ".frey"
+        ],
+        "id": "freya"
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "freya",
+        "scopes": {
+          "class": [
+            "entity.name.type.class.freya"
+          ],
+          "enum": [
+            "entity.name.type.enum.freya"
+          ],
+          "enumMember": [
+            "variable.other.enummember.freya"
+          ],
+          "function": [
+            "entity.name.function.freya"
+          ],
+          "interface": [
+            "entity.name.type.interface.freya"
+          ],
+          "macro": [
+            "entity.name.function.macro.freya"
+          ],
+          "method": [
+            "entity.name.function.method.freya"
+          ],
+          "namespace": [
+            "entity.name.namespace.freya"
+          ],
+          "parameter": [
+            "variable.parameter.freya"
+          ],
+          "property": [
+            "variable.other.property.freya"
+          ],
+          "struct": [
+            "entity.name.type.struct.freya"
+          ],
+          "type": [
+            "entity.name.type.freya"
+          ],
+          "typeParameter": [
+            "entity.name.type.parameter.freya"
+          ],
+          "variable": [
+            "variable.other.freya"
+          ]
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "language": "freya",
+        "path": "./snippets/freya.json"
+      }
+    ]
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "description": "Freya language support: syntax highlighting and the FreyaLSP language server (diagnostics, hover, definition, references, rename, completion, semantic tokens, inlay hints).",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.6.0"
+  },
+  "displayName": "Freya",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "license": "Apache-2.0",
+  "main": "./out/extension.js",
+  "name": "freya",
+  "publisher": "scheherazade",
+  "repository": {
+    "directory": "editors/vscode",
+    "type": "git",
+    "url": "https://github.com/Reim-developer/freya.git"
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "package": "vsce package",
+    "vscode:prepublish": "npm run compile",
+    "watch": "tsc -watch -p ./"
+  },
+  "version": "0.1.0"
+}

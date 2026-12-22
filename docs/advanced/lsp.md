@@ -15,7 +15,7 @@ freya lsp
 
 | Feature | Behavior |
 | --- | --- |
-| Diagnostics | The real loader and checker run on every open and change, including test blocks. A module file needs no `main`. Diagnostics in imported files are reported against those files, not the importer. |
+| Diagnostics | The real loader and checker run on every open and change, including test blocks. A module file needs no `main`. Diagnostics in imported files are reported against those files, not the importer. A file outside every module tree gets one `unlinked-file` diagnostic and no services (see Module trees). |
 | Hover | Signature, doc comment, and inferred-type notes for declarations, locals, builtins, and imported symbols. |
 | Definition | Across imports, `pub use` re-exports, methods, fields, enum variants, and into standard library modules. |
 | References and highlight | Semantic: occurrences resolve through scope, imports, and containers. Comments, strings, and shadowed bindings are never matches. |
@@ -69,10 +69,12 @@ Emacs with Eglot:
              '(freya-mode . ("freya-lsp" "--stdio")))
 ```
 
-VS Code has no built-in generic LSP client; use a generic
-LSP client extension and register the server for the
-`freya` language with the command `freya-lsp --stdio`, or
-run `freya lsp` when only the `freya` binary is installed.
+VS Code uses the extension in `editors/vscode/`: syntax
+highlighting, snippets, and FreyaLSP as its client. Build
+it with `npm install && npm run package` in that directory
+and install the resulting `.vsix`, or set
+`freya.server.path` to `freya` with `freya.server.args` set
+to `["lsp"]` when only the `freya` binary is installed.
 The same command works in Zed through a custom language
 server entry in `settings.json`:
 
@@ -110,6 +112,36 @@ reuses cached analysis. Open documents always shadow the
 background entry for the same file. The scan skips `.git`,
 `vendor`, `node_modules`, and Bazel output directories,
 and is bounded in file count and file size.
+
+## Module trees
+
+A file receives services only when it belongs to a module
+tree, as in Rust, where a file outside every crate's `mod`
+tree is detached. Inside a project, the tree is declared:
+the target entries in the nearest `build.frey`, everything
+they transitively import, and declared target inputs. A
+project file no entry reaches -- including one declaring
+its own `main` -- is detached. Without a `build.frey`, each
+workspace file declaring `main` is a tree root and its
+transitive imports are the tree; this needs the background
+index, so with `backgroundIndex` off, or while the scan is
+still running, linkage is unknown and services proceed
+rather than guess. The `build.frey` file itself, standard
+library modules, and vendor modules always receive
+services.
+
+A detached file publishes one error diagnostic, code
+`unlinked-file`, naming the remedy, and every service
+request for it is refused: hover, definition, and
+signature help return null; references, symbols, semantic
+tokens, inlay hints, formatting, and code actions return
+empty; completion returns no items; rename is an error.
+Detached files are also excluded from workspace symbols,
+references, and rename in other files. Linking is live:
+importing the file from a tree member, declaring it a
+target entry, or giving it a `main` outside a project
+clears the diagnostic and resumes services, and removing
+its last import detaches it again.
 
 ## Architecture
 
