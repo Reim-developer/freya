@@ -154,9 +154,15 @@ void freya_http_legacy_get(const char *url, size_t url_length,
 
 /* TCP sockets. A handle is a small integer naming a socket in
    a process table; closing twice is a no-op and a stale handle
-   is an error, never a crash. Every function returns 1 on
-   success; on failure it returns 0 with a static message in
-   *error_out, matching the std/tcp error strings. */
+   is an error, never a crash. Distinct handles may be created,
+   used, and closed concurrently from several threads (accept
+   on one thread while connecting on another is the canonical
+   shape); closing a handle concurrently with an operation on
+   that same handle is the caller's synchronization. Connected
+   and accepted streams carry a 30 second inactivity timeout
+   on read and write. Every function returns 1 on success; on
+   failure it returns 0 with a static message in *error_out,
+   matching the std/tcp error strings. */
 int freya_tcp_connect(const char *host, int64_t port,
                       int64_t *handle_out,
                       const char **error_out);

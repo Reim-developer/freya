@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- TCP streams and listeners may be created, used, and closed
+  concurrently from several threads: accepting on one thread
+  while connecting on another no longer races the socket
+  handle table, which could hand both sides the same handle
+  and park both threads in a read. Accepted streams carry the
+  same 30 second inactivity timeout as connected streams.
+  `freya test` flushes each test result as it completes, so a
+  hanging test leaves the completed results visible.
+
 - Generated C++ programs reaching `std/crypto` hashes,
   `std/tcp`, or `std/https` are self-contained with respect to
   the support bundle: `freya build --target cpp` writes the

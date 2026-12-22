@@ -3,9 +3,11 @@
 
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 # Resolve both arguments up front: several checks run the binary
@@ -17,13 +19,41 @@ failures = []
 checks = 0
 
 
+# Every subprocess here normally finishes in well under a
+# second, and the whole suite in a few seconds even on the
+# slowest CI runner, so 30 seconds is a hang bound with an
+# order of magnitude of headroom, not a budget a healthy run
+# approaches. A timeout is reported as the named check that
+# was running, with the partial output the process produced
+# before it was killed, instead of a traceback that loses
+# both; it still fails that check, so no hang is masked.
+TIMEOUT_SECONDS = 30
+
+
+def run_process(argv, **kwargs):
+    try:
+        return subprocess.run(argv, capture_output=True,
+                              timeout=TIMEOUT_SECONDS, **kwargs)
+    except subprocess.TimeoutExpired as expired:
+        # Partial output arrives as bytes even in text mode.
+        stdout = expired.stdout or b""
+        stderr = expired.stderr or b""
+        note = (f"timed out after {TIMEOUT_SECONDS} seconds: "
+                f"{argv!r}\n")
+        if kwargs.get("text"):
+            stdout = stdout.decode("utf-8", errors="replace")
+            stderr = stderr.decode("utf-8", errors="replace") + note
+        else:
+            stderr = stderr + note.encode("utf-8")
+        return subprocess.CompletedProcess(argv, 124, stdout, stderr)
+
+
 def run(args, **kwargs):
     # Freya output is UTF-8 on every platform; decode it as such
     # instead of the locale encoding (cp1252 on Windows runners
     # mangles non-ASCII output such as the unicode example).
-    return subprocess.run([FREYA, *args], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace",
-                          timeout=30, **kwargs)
+    return run_process([FREYA, *args], text=True,
+                       encoding="utf-8", errors="replace", **kwargs)
 
 
 def freya_string_literal(value):
@@ -87,7 +117,21 @@ def run_with_peak_rss_kib(path):
         os.dup2(out, 1)
         os.execv(FREYA if os.path.isabs(FREYA) else os.path.abspath(FREYA),
                  [FREYA, "run", path])
-    _, status, usage = os.wait4(pid, 0)
+    # The same hang bound as run_process: poll instead of
+    # blocking in wait4 forever, kill on expiry, and report
+    # exit code 124 with whatever output was produced.
+    deadline = time.monotonic() + TIMEOUT_SECONDS
+    while True:
+        done_pid, status, usage = os.wait4(pid, os.WNOHANG)
+        if done_pid == pid:
+            break
+        if time.monotonic() >= deadline:
+            os.kill(pid, signal.SIGKILL)
+            _, status, usage = os.wait4(pid, 0)
+            output = Path(path + ".out").read_text(encoding="utf-8")
+            return 124, output + (
+                f"timed out after {TIMEOUT_SECONDS} seconds\n"), 0
+        time.sleep(0.01)
     output = Path(path + ".out").read_text(encoding="utf-8")
     rss_kib = usage.ru_maxrss // 1024 if sys.platform == "darwin" \
         else usage.ru_maxrss
@@ -190,8 +234,7 @@ for label, eol in [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")]:
                                      delete=False) as handle:
         handle.write(source.encode("utf-8"))
         path = handle.name
-    done = subprocess.run([FREYA, "run", path], capture_output=True,
-                          timeout=30)
+    done = run_process([FREYA, "run", path])
     check(f"{label} source runs with LF output",
           done.returncode == 0 and done.stdout == b"1\n2\n"
           and done.stderr == b"",
@@ -207,8 +250,7 @@ for label, eol in [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")]:
                                      delete=False) as handle:
         handle.write(bad.encode("utf-8"))
         path = handle.name
-    done = subprocess.run([FREYA, "run", path], capture_output=True,
-                          timeout=30)
+    done = run_process([FREYA, "run", path])
     check(f"{label} source diagnostic position",
           done.returncode == 1 and b":2:11: error[" in done.stderr,
           f"rc={done.returncode} err={done.stderr!r}")
@@ -919,8 +961,7 @@ with tempfile.TemporaryDirectory() as directory:
                                      delete=False) as handle:
         handle.write(source)
         path = handle.name
-    done = subprocess.run([FREYA, "run", path], capture_output=True,
-                          timeout=30)
+    done = run_process([FREYA, "run", path])
     check("file newline modes",
           done.returncode == 0
           and done.stdout == b"8\ntrue\ntrue\n9\ntrue\ntrue\n"
@@ -937,8 +978,7 @@ with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                  "\tprint(\"a\\r\\nb\")\n"
                  "end\n")
     path = handle.name
-done = subprocess.run([FREYA, "run", path], capture_output=True,
-                      timeout=30)
+done = run_process([FREYA, "run", path])
 check("print exact bytes, LF terminator",
       done.returncode == 0 and done.stdout == b"a\r\nb\n",
       f"rc={done.returncode} out={done.stdout!r} err={done.stderr!r}")
@@ -957,15 +997,14 @@ with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
         "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
         "end\n")
     path = handle.name
-done = subprocess.run([FREYA, "run", path],
-                      input=b"one\r\ntwo\rthree\nfour",
-                      capture_output=True, timeout=30)
+done = run_process([FREYA, "run", path],
+                     input=b"one\r\ntwo\rthree\nfour")
 check("read_line terminators",
       done.returncode == 0
       and done.stdout == b"one\ntwo\nthree\nfour\n<eof>\n",
       f"rc={done.returncode} out={done.stdout!r} err={done.stderr!r}")
-done = subprocess.run([FREYA, "run", path], input=b"\r\n\r",
-                      capture_output=True, timeout=30)
+done = run_process([FREYA, "run", path],
+                     input=b"\r\n\r")
 check("read_line empty lines",
       done.returncode == 0
       and done.stdout == b"\n\n<eof>\n<eof>\n<eof>\n",
