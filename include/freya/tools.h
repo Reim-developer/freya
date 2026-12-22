@@ -31,6 +31,10 @@ int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err);
    lockfile freya.lock, dependencies vendored into vendor/. */
 int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err);
 
+/* freya new <name>: scaffold the standard project
+   (freya.toml, build.frey, src/main.frey) in ./<name>. */
+int freya_new_command(int argc, char **argv, FILE *out, FILE *err);
+
 /* freya lsp: language server over stdio. */
 int freya_lsp_command(FILE *in, FILE *out, FILE *err);
 

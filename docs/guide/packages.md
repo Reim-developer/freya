@@ -16,8 +16,9 @@ helper = { git = "https://example.com/helper.git", tag = "v1.0.0" }
 json = "^1.2.0"
 ```
 
-`freya pkg init [name]` creates the standard project:
-the manifest, a `build.frey` declaring one `freya_binary`
+`freya new <name>` creates the standard project in
+`./<name>/`; `freya pkg init [name]` creates it in the
+current directory: the manifest, a `build.frey` declaring one `freya_binary`
 target named after the package, and `src/main.frey`.
 `freya pkg add <name> [--path <dir> | --git <url> | <constraint>]`
 records a dependency and installs it.
