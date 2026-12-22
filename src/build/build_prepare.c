@@ -296,9 +296,32 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                 if (!owned) {
                     owned = freya_declared_list_contains(&other->srcs, file);
                 }
+                /* Two targets may declare one entry or
+                   src file; importing a file the target
+                   itself or a depended target declares is
+                   already a declared edge. */
                 if (owned &&
+                    (target->entry == NULL ||
+                     strcmp(file, target->entry) != 0) &&
+                    !freya_declared_list_contains(
+                        &target->srcs, file) &&
                     !target_depends_transitively(
                         graph, target, other->name, 0)) {
+                    size_t d;
+                    int covered = 0;
+                    for (d = 0; d < graph->target_count; d++) {
+                        const FreyaDeclaredTarget *dep =
+                            &graph->targets[d];
+                        if (target_depends_transitively(
+                                graph, target, dep->name, 0) &&
+                            ((dep->entry != NULL &&
+                              strcmp(file, dep->entry) == 0) ||
+                             freya_declared_list_contains(
+                                 &dep->srcs, file))) {
+                            covered = 1;
+                        }
+                    }
+                    if (!covered) {
                     freya_declared_diag(arena, diags, graph->build_file,
                          "target '%s' imports '%s', which "
                          "target '%s' declares, without "
@@ -306,7 +329,8 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                          "deps of '%s'",
                          target->name, file, other->name,
                          other->name, target->name);
-                    ok = 0;
+                        ok = 0;
+                    }
                 }
             }
         }
