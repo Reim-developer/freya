@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Package vendoring copies and removes directory trees
+  natively instead of through a shell command, so a package
+  path containing spaces, quotes, or shell syntax names a
+  directory instead of executing; symlinks inside a package
+  tree are never followed, and a stale vendor tree that
+  cannot be removed is an error instead of being vendored
+  over.
+- The HTTP client caps interim 1xx responses at 16 before
+  the final response; a peer flooding `100 Continue` is
+  `Err` ("too many interim responses") instead of holding
+  the request open.
+
 - Packages declare themselves in `deps.frey`, analyzed in
   the same capability-free sandbox as `build.frey`:
   `std/deps` declares the package identity and its path,
