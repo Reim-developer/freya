@@ -13,8 +13,9 @@
 /* freya debug: a pdb-style command loop over the VM debugger hook.
    The program runs on the bytecode VM with the JIT disabled, so
    every source line is observable. Execution pauses at the first
-   line; commands are break <line>, step, next, continue, locals,
-   print <name>, print <slot> (or print $<slot>), and quit.
+   line; commands are break <line>, step, next, continue, locals
+   (or local), print <name>, print <slot> (or print $<slot>), and
+   quit.
    Compiled functions retain a named-local range table, so locals
    lists the names in scope at the paused instruction, innermost
    binding winning under shadowing; hidden compiler slots have no
@@ -172,6 +173,15 @@ static char *read_command_line(FILE *in) {
     if (c == EOF && count == 0) {
         free(line);
         return NULL;
+    }
+    /* Drop trailing spaces, tabs, and carriage returns: a CRLF
+       line ending (the Windows console default) must not stick
+       to the command or its argument, or a bare quit or locals
+       would never match its name. */
+    while (count > 0 && (line[count - 1] == ' ' ||
+                         line[count - 1] == '\t' ||
+                         line[count - 1] == '\r')) {
+        count--;
     }
     line[count] = '\0';
     return line;
@@ -337,6 +347,7 @@ static int debug_hook(void *userdata, const FreyaDebugEvent *event) {
                         at);
             }
         } else if (strcmp(command, "locals") == 0 ||
+                   strcmp(command, "local") == 0 ||
                    strcmp(command, "l") == 0) {
             print_named_locals(debugger->out, event);
         } else if (strcmp(command, "print") == 0 ||
@@ -350,7 +361,8 @@ static int debug_hook(void *userdata, const FreyaDebugEvent *event) {
             size_t length = strlen(arg);
             while (length > 0 &&
                    (arg[length - 1] == ' ' ||
-                    arg[length - 1] == '\t')) {
+                    arg[length - 1] == '\t' ||
+                    arg[length - 1] == '\r')) {
                 arg[--length] = '\0';
             }
             if (slot_text[0] == '$') {
@@ -391,7 +403,7 @@ static int debug_hook(void *userdata, const FreyaDebugEvent *event) {
         } else {
             fprintf(debugger->out,
                     "unknown command '%s' (break, step, next, "
-                    "continue, locals, print, quit)\n",
+                    "continue, local, locals, print, quit)\n",
                     command);
         }
         free(line);
