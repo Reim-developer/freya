@@ -100,18 +100,11 @@ static char *copy_string(const char *value) {
     return copy;
 }
 
+/* Join with the host OOM policy: allocation failure in
+   manifest preparation is fatal, as elsewhere here. */
 static char *join_path(const char *left, const char *right) {
-    size_t left_length = strlen(left);
-    size_t right_length = strlen(right);
-    int separator = left_length > 0 &&
-                    left[left_length - 1] != '/' &&
-                    left[left_length - 1] != '\\';
-    char *path = (char *)malloc(left_length + right_length +
-                                (separator ? 2 : 1));
+    char *path = freya_build_join_path(left, right);
     if (path == NULL) freya_declared_oom();
-    memcpy(path, left, left_length);
-    if (separator) path[left_length++] = '/';
-    memcpy(path + left_length, right, right_length + 1);
     return path;
 }
 
@@ -234,11 +227,6 @@ static const char *kind_name(FreyaDeclaredKind kind) {
     }
 }
 
-static const char *profile_name(FreyaBuildProfile profile) {
-    return profile == FREYA_BUILD_PROFILE_DEBUG ? "debug"
-                                                : "release";
-}
-
 /* The declared target an inner graph target belongs to:
    the declared name itself, or the longest declared name
    that prefixes it with "__". */
@@ -346,7 +334,7 @@ static char *build_manifest(FreyaArena *arena,
         manifest_field(&manifest, "target", 1);
         manifest_field(&manifest, target->name, 0);
         manifest_field(&manifest, kind_name(target->kind), 0);
-        manifest_field(&manifest, profile_name(target->profile),
+        manifest_field(&manifest, freya_build_profile_name(target->profile),
                        0);
         if (target->entry == NULL) {
             manifest_field(&manifest, "-", 0);
@@ -643,59 +631,6 @@ static char *build_manifest(FreyaArena *arena,
 
 /* ---- Host primitives ---- */
 
-static int make_directories(const char *path) {
-    char *copy;
-    char *at;
-    int ok = 1;
-    if (path == NULL || path[0] == '\0') return 0;
-    copy = copy_string(path);
-    for (at = copy + 1; *at != '\0'; at++) {
-        if (*at == '/' || *at == '\\') {
-            *at = '\0';
-            if (copy[0] != '\0' &&
-                !(isalpha((unsigned char)copy[0]) &&
-                  copy[1] == ':' && copy[2] == '\0')) {
-#if defined(_WIN32)
-                if (_mkdir(copy) != 0 && errno != EEXIST) {
-                    ok = 0;
-                }
-#else
-                if (mkdir(copy, 0777) != 0 && errno != EEXIST) {
-                    ok = 0;
-                }
-#endif
-            }
-            *at = '/';
-        }
-    }
-#if defined(_WIN32)
-    if (_mkdir(copy) != 0 && errno != EEXIST) ok = 0;
-#else
-    if (mkdir(copy, 0777) != 0 && errno != EEXIST) ok = 0;
-#endif
-    free(copy);
-    return ok;
-}
-
-static int make_parent_directories(const char *path) {
-    const char *slash = strrchr(path, '/');
-    const char *backslash = strrchr(path, '\\');
-    char *parent;
-    int ok;
-    if (backslash != NULL &&
-        (slash == NULL || backslash > slash)) {
-        slash = backslash;
-    }
-    if (slash == NULL) return 1;
-    if (slash == path) return 1;
-    parent = freya_declared_copy_range(
-        path, (size_t)(slash - path));
-    if (parent == NULL) freya_declared_oom();
-    ok = make_directories(parent);
-    free(parent);
-    return ok;
-}
-
 static unsigned char *read_whole_file(const char *path,
                                       size_t *length_out) {
     FILE *file = fopen(path, "rb");
@@ -731,7 +666,7 @@ static int write_whole_file(const char *path,
                             const unsigned char *data,
                             size_t length) {
     FILE *file;
-    if (!make_parent_directories(path)) return 0;
+    if (!freya_build_make_parent_directories(path)) return 0;
     file = fopen(path, "wb");
     if (file == NULL) return 0;
     if (length > 0 && fwrite(data, 1, length, file) != length) {
@@ -828,15 +763,13 @@ static int host_write_text_atomic(void *userdata,
                                   FreyaValue *result, char *error,
                                   size_t error_capacity) {
     const char *path = arg_string(args, 0);
-    char *temporary = join_path(path, ".tmp");
+    char *temporary;
     int ok;
     (void)userdata;
     (void)argc;
     (void)error;
     (void)error_capacity;
-    /* join_path inserts a separator; the temporary name is
-       the path with a suffix, so rebuild it directly. */
-    free(temporary);
+    /* The temporary name is the path with a suffix. */
     temporary = (char *)malloc(strlen(path) + 5);
     if (temporary == NULL) freya_declared_oom();
     sprintf(temporary, "%s.tmp", path);
@@ -930,7 +863,7 @@ static int host_mkdir(void *userdata, const FreyaValue *args,
     (void)error;
     (void)error_capacity;
     *result = freya_value_bool(
-        make_directories(arg_string(args, 0)));
+        freya_build_make_directories(arg_string(args, 0)));
     return 0;
 }
 
@@ -1070,7 +1003,7 @@ static void run_batch_posix(BatchItem *items, size_t count) {
     for (i = 0; i < count; i++) {
         int log_fd;
         pid_t pid;
-        make_parent_directories(items[i].log_path);
+        freya_build_make_parent_directories(items[i].log_path);
         log_fd = open(items[i].log_path,
                       O_WRONLY | O_CREAT | O_TRUNC, 0666);
         if (log_fd < 0) {
@@ -1239,7 +1172,7 @@ static void run_batch_windows(BatchItem *items, size_t count) {
         Text command;
         char *environment = NULL;
         size_t m;
-        make_parent_directories(items[i].log_path);
+        freya_build_make_parent_directories(items[i].log_path);
         memset(&security, 0, sizeof security);
         security.nLength = sizeof security;
         security.bInheritHandle = TRUE;

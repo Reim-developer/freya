@@ -296,48 +296,6 @@ static int write_support_bundle_if_changed(const char *path) {
            stamp_generated_file(path, previous);
 }
 
-static int make_directory(const char *path) {
-#if defined(_WIN32)
-    return _mkdir(path) == 0 || errno == EEXIST;
-#else
-    return mkdir(path, 0777) == 0 || errno == EEXIST;
-#endif
-}
-
-/* Creates every directory on the way to a file path
-   (project root, then src/). */
-static int make_parent_directories(const char *path) {
-    char *copy = (char *)malloc(strlen(path) + 1);
-    char *at;
-    int ok = 1;
-    if (copy == NULL) return 0;
-    strcpy(copy, path);
-    for (at = copy + 1; *at != '\0'; at++) {
-        if (*at == '/' || *at == '\\') {
-            *at = '\0';
-            if (!make_directory(copy)) ok = 0;
-            *at = '/';
-        }
-    }
-    free(copy);
-    return ok;
-}
-
-static char *join_path(const char *directory, const char *name) {
-    size_t directory_length = strlen(directory);
-    size_t name_length = strlen(name);
-    int separator = directory_length > 0 &&
-                    directory[directory_length - 1] != '/' &&
-                    directory[directory_length - 1] != '\\';
-    char *path = (char *)malloc(directory_length + name_length +
-                                (separator ? 2 : 1));
-    if (path == NULL) return NULL;
-    memcpy(path, directory, directory_length);
-    if (separator) path[directory_length++] = '/';
-    memcpy(path + directory_length, name, name_length + 1);
-    return path;
-}
-
 /* The default project directory: "<stem>-cpp" beside the
    entry file. */
 static char *default_project_dir(const char *path) {
@@ -590,7 +548,7 @@ static int build_project(const BuildOptions *options) {
     }
     for (i = 0; i < project.file_count; i++) {
         char *file_path =
-            join_path(out_dir, project.files[i].path);
+            freya_build_join_path(out_dir, project.files[i].path);
         if (file_path == NULL) {
             fputs("freya: out of memory\n", stderr);
             freya_cpp_project_free(&project);
@@ -598,7 +556,7 @@ static int build_project(const BuildOptions *options) {
             free(owned_dir);
             return 2;
         }
-        if (!make_parent_directories(file_path) ||
+        if (!freya_build_make_parent_directories(file_path) ||
             !write_text_file_if_changed(
                 file_path, project.files[i].content)) {
             fprintf(stderr, "freya: cannot write '%s'\n",
@@ -627,7 +585,7 @@ static int build_project(const BuildOptions *options) {
         }
         archive_path =
             location == NULL ? NULL
-                             : join_path(out_dir, location);
+                             : freya_build_join_path(out_dir, location);
         if (archive_path == NULL ||
             !write_support_bundle_if_changed(archive_path)) {
             fprintf(stderr, "freya: cannot write '%s'\n",
@@ -661,7 +619,7 @@ static int build_project(const BuildOptions *options) {
         return status == 0 ? 0 : 2;
     }
     if (options->configure || options->build) {
-        char *build_dir = join_path(out_dir, "build");
+        char *build_dir = freya_build_join_path(out_dir, "build");
         char *build_type = (char *)(options->profile ==
                                             FREYA_BUILD_PROFILE_DEBUG
                                         ? "-DCMAKE_BUILD_TYPE=Debug"
@@ -752,7 +710,7 @@ static char *absolute_cli_path(const char *path) {
             return copy_cli_string(path);
         }
 #endif
-        joined = join_path(cwd, path);
+        joined = freya_build_join_path(cwd, path);
         if (joined == NULL) {
             fputs("freya: out of memory\n", stderr);
             exit(2);
@@ -926,7 +884,7 @@ static int copy_file_if_changed(const char *source,
             return 1;
         }
     }
-    if (!make_parent_directories(destination)) {
+    if (!freya_build_make_parent_directories(destination)) {
         free(data);
         return 0;
     }
@@ -954,11 +912,6 @@ static const char *backend_name(FreyaBuildBackend backend) {
     default:
         return "cmake";
     }
-}
-
-static const char *profile_name(FreyaBuildProfile profile) {
-    return profile == FREYA_BUILD_PROFILE_DEBUG ? "debug"
-                                                : "release";
 }
 
 static const char *declared_kind_name(FreyaDeclaredKind kind) {
@@ -1039,7 +992,7 @@ static int build_declared(const BuildOptions *options) {
         return 1;
     }
     if (out_dir == NULL) {
-        owned_out_dir = join_path(
+        owned_out_dir = freya_build_join_path(
             strcmp(graph.root, ".") == 0 ? "." : graph.root,
             "build");
         if (owned_out_dir == NULL) {
@@ -1103,14 +1056,14 @@ static int build_declared(const BuildOptions *options) {
         graph.backend != FREYA_BUILD_BACKEND_NATIVE) {
         printf("backend %s, profile %s, out-dir %s\n",
                backend_name(graph.backend),
-               profile_name(graph.profile), out_dir);
+               freya_build_profile_name(graph.profile), out_dir);
         for (i = 0; i < graph.target_count; i++) {
             const FreyaDeclaredTarget *target =
                 &graph.targets[i];
             size_t j;
             printf("%s %s (%s profile)", target->name,
                    declared_kind_name(target->kind),
-                   profile_name(target->profile));
+                   freya_build_profile_name(target->profile));
             if (target->entry != NULL) {
                 printf(" entry %s", target->entry);
             }
@@ -1207,7 +1160,7 @@ static int build_declared(const BuildOptions *options) {
     }
     for (i = 0; i < project.file_count; i++) {
         char *file_path =
-            join_path(out_dir, project.files[i].path);
+            freya_build_join_path(out_dir, project.files[i].path);
         if (file_path == NULL) {
             fputs("freya: out of memory\n", stderr);
             freya_cpp_project_free(&project);
@@ -1216,7 +1169,7 @@ static int build_declared(const BuildOptions *options) {
             freya_arena_free(arena);
             return 2;
         }
-        if (!make_parent_directories(file_path) ||
+        if (!freya_build_make_parent_directories(file_path) ||
             !write_text_file_if_changed(
                 file_path, project.files[i].content)) {
             fprintf(stderr, "freya: cannot write '%s'\n",
@@ -1255,8 +1208,8 @@ static int build_declared(const BuildOptions *options) {
                     }
                 }
                 if (produced) continue;
-                source = join_path(graph.root, input);
-                destination = join_path(out_dir, input);
+                source = freya_build_join_path(graph.root, input);
+                destination = freya_build_join_path(out_dir, input);
                 if (source == NULL || destination == NULL ||
                     !copy_file_if_changed(source, destination)) {
                     fprintf(stderr,
@@ -1290,9 +1243,9 @@ static int build_declared(const BuildOptions *options) {
         }
         archive_path =
             location == NULL ? NULL
-                             : join_path(out_dir, location);
+                             : freya_build_join_path(out_dir, location);
         if (archive_path == NULL ||
-            !make_parent_directories(archive_path) ||
+            !freya_build_make_parent_directories(archive_path) ||
             !write_support_bundle_if_changed(archive_path)) {
             fprintf(stderr, "freya: cannot write '%s'\n",
                     archive_path == NULL ? out_dir
@@ -1308,12 +1261,12 @@ static int build_declared(const BuildOptions *options) {
     }
     printf("wrote %s (%s backend, %s profile)\n", out_dir,
            backend_name(graph.backend),
-           profile_name(graph.profile));
+           freya_build_profile_name(graph.profile));
     freya_cpp_project_free(&project);
     status = 0;
     if ((options->configure || options->build) &&
         graph.backend == FREYA_BUILD_BACKEND_CMAKE) {
-        char *build_dir = join_path(out_dir, "build");
+        char *build_dir = freya_build_join_path(out_dir, "build");
         char *build_type = (char *)(graph.profile ==
                                             FREYA_BUILD_PROFILE_DEBUG
                                         ? "-DCMAKE_BUILD_TYPE=Debug"

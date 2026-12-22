@@ -454,6 +454,7 @@ cc_library(
     name = "freya_build_file",
     srcs = [
         "src/build/build_file.c",
+        "src/build/build_path.c",
         "src/build/deps_file.c",
         "src/build/sandbox.c",
         "src/build/build_prepare.c",
