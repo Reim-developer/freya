@@ -1144,6 +1144,13 @@ cc_test(
     defines = DEFINES,
     linkopts = STACK_LINKOPTS,
     linkstatic = True,
+    # The default (medium, 300s) timeout is too small: the
+    # codegen regressions compile generated programs with the
+    # system C++ compiler, and the whole aggregated suite
+    # passes on fast runners but times out mid-suite on the
+    # slowest Tier 1 runner (macOS x86-64) while every
+    # regression that ran had passed.
+    size = "large",
     deps = FREYA_LIBRARIES + ["@unity", "@libtomcrypt", "@mbedtls"],
 )
 
