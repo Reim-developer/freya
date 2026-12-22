@@ -234,8 +234,25 @@ FreyaType *freya_parser_builtin_named_type(Parser *parser,
 void freya_parser_add_builtin_traits(Parser *parser,
                                      FreyaProgram *program);
 
-/* Concise mode (parser_concise.c): pure syntax sugar that
-   desugars to the ordinary AST, so no backend knows it exists. */
+/* Concise mode: pure syntax sugar that desugars to the
+   ordinary AST, so no backend knows it exists.
+   parser_concise.c       expression desugaring
+   parser_concise_decl.c  equation declarations, inference
+   parser_concise_class.c classes, dispatch, file header */
+FreyaType *freya_parser_concise_closure_elem(Parser *parser,
+                                             FreyaExpr *closure,
+                                             FreyaSpan span);
+FreyaType *freya_parser_concise_literal_type(Parser *parser,
+                                             const FreyaExpr *expr);
+FreyaType *freya_parser_concise_infer_from_uses(Parser *parser,
+                                                const char *name,
+                                                FreyaVec *guards,
+                                                FreyaVec *bodies,
+                                                FreyaSpan span);
+void freya_parser_concise_parse_equations(Parser *parser,
+                                          FreyaProgram *program,
+                                          const FreyaToken *name,
+                                          int is_pub);
 int freya_parser_concise_header(Parser *parser);
 int freya_parser_at_concise_decl(const Parser *parser);
 void freya_parser_parse_concise_decl(Parser *parser,
