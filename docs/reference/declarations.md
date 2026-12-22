@@ -7,7 +7,8 @@ named on the command line; it imports other modules with `import`.
 A module is a sequence of imports and declarations. There are no
 top-level statements. Execution starts at `main` in the entry
 module, which must take no parameters, must not be generic, and
-must return `void` or `int`, and must not be async or extern. An `int` result becomes the process
+must return `void` or `int`, and must not be async, extern, or
+host. An `int` result becomes the process
 exit status. A `main` in an imported module is an ordinary
 function, never an entry point.
 
@@ -16,7 +17,7 @@ module      = { import | declaration | test-block } ;
 import      = "import" string-literal "as" ident ;
 declaration = [ "pub" ] ( function | generator-function
             | async-function | unsafe-function | extern-function
-            | macro-decl
+            | host-function | macro-decl
             | struct | class | enum | trait | alias | const )
             | impl | use ;
 use         = [ "pub" ] "use" ident "." ident [ "as" ident ] ;
@@ -30,6 +31,8 @@ unsafe-function = "unsafe" function ;
 extern-function = "unsafe" "extern" "function" ident
               "(" [ params ] ")" "->" type
               "from" string-literal "symbol" string-literal ;
+host-function = "host" "function" ident
+              "(" [ params ] ")" "->" type ;
 macro-decl = "macro_rules" "!" ident ":"
               { matcher "=>" transcriber } "end" ;
 alias       = "type" ident "=" type ;
@@ -105,7 +108,19 @@ An extern declaration,
 names a C function with no body. Every call site must be inside
 an `unsafe` expression, and the signature restrictions and type
 mapping are specified in
-[FFI and embedding](../guide/ffi-and-embedding.md). A macro
+[FFI and embedding](../guide/ffi-and-embedding.md).
+
+A host declaration, `host function name(params) -> type`, names
+a function the host program supplies, with no body and no
+`unsafe` at call sites: values cross as checked embedding
+trees. It may be `pub` and imported. The declared name is the
+registration name and is global across modules, so the same
+host name declared in two modules is an error. A host function
+must not be generic, and its parameters must not be variadic,
+defaulted, or `var`. Calling one nobody registered is the
+runtime error `host function is not registered` at the call
+site. The registration contract for each backend is specified
+in [FFI and embedding](../guide/ffi-and-embedding.md). A macro
 declaration is `macro_rules! name:` followed by
 matcher/transcriber rules and `end`, `template name(params)`
 with an optional `-> type`, or `macro name(params: ast) -> ast`;

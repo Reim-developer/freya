@@ -57,6 +57,20 @@ static void test_format_indentation_and_spacing(void) {
         "end\n");
 }
 
+static void test_format_host_declaration(void) {
+    expect_format(
+        "pub host function host_add( x:int,y:int )->int\n"
+        "\n"
+        "function main() -> void:\n"
+        "\tprint(host_add(20,22))\n"
+        "end\n",
+        "pub host function host_add(x: int, y: int) -> int\n"
+        "\n"
+        "function main() -> void:\n"
+        "\tprint(host_add(20, 22))\n"
+        "end\n");
+}
+
 static void test_format_comments_and_blank_lines(void) {
     expect_format(
         "// header\n"
@@ -395,6 +409,13 @@ static void test_repl_persistent_bindings_and_multiline(void) {
                 "end\n"
                 "total\n",
                 "42\n80\n10\n", NULL);
+}
+
+static void test_repl_host_declaration(void) {
+    expect_repl("host function host_add(x: int, y: int) -> int\n"
+                "print(host_add(20, 22))\n"
+                "print(42)\n",
+                "42\n", "host function is not registered");
 }
 
 static void test_repl_errors_do_not_commit(void) {
@@ -794,6 +815,7 @@ static void test_format_concise_preserves_adjacency(void) {
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_format_indentation_and_spacing);
+    RUN_TEST(test_format_host_declaration);
     RUN_TEST(test_format_comments_and_blank_lines);
     RUN_TEST(test_format_generics_and_comparisons);
     RUN_TEST(test_format_literals_unchanged);
@@ -807,6 +829,7 @@ int main(void) {
     RUN_TEST(test_format_reflow_idempotent);
     RUN_TEST(test_format_reflow_preserves_behavior);
     RUN_TEST(test_repl_persistent_bindings_and_multiline);
+    RUN_TEST(test_repl_host_declaration);
     RUN_TEST(test_repl_errors_do_not_commit);
     RUN_TEST(test_repl_side_effect_runs_once);
     RUN_TEST(test_repl_read_line_runs_once);

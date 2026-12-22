@@ -10,6 +10,21 @@
   same 30 second inactivity timeout as connected streams.
   `freya test` flushes each test result as it completes, so a
   hanging test leaves the completed results visible.
+- Host functions can be declared in source:
+  `host function host_add(x: int, y: int) -> int` names the
+  safe host boundary the way `unsafe extern` names the unsafe
+  one. `freya build --target cpp` generates the wrapper and
+  registration slot from the declaration alone, including a
+  `pub` declaration imported from another module, and a host
+  translation unit registers the callback by the declared
+  name with `freya_cpp_register_host` before `main`. Under
+  `freya run`, and in an embedding that registered no such
+  native, calling a declared host function is the runtime
+  error `host function is not registered` at the call site.
+  An embedding registration of the same name and signature
+  satisfies the declaration; a differing signature is an
+  error at load and generation.
+
 
 - Generated C++ programs reaching `std/crypto` hashes,
   `std/tcp`, or `std/https` are self-contained with respect to

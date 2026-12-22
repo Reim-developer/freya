@@ -222,6 +222,72 @@ a runtime error, never a crash. `ffi::null()` and
 `ffi::is_null(p)` need no unsafe block. A wild non-null
 pointer remains the program's responsibility.
 
+## Declaring host functions in source
+
+A `host function` declaration names a function the host
+program supplies, with an explicit Freya signature and no
+body. It is the safe counterpart of `unsafe extern`: values
+cross as checked embedding trees, so calls need no `unsafe`,
+and the signature is verified against the registration
+instead of trusted.
+
+```freya check
+host function host_add(x: int, y: int) -> int
+
+function compute(x: int) -> int:
+    return host_add(x, 22)
+end
+```
+
+The declaration type-checks like any function, including as
+a value: `let add: fn(int, int) -> int = host_add` binds the
+host function itself. It may be `pub` and imported like any
+other declaration, so a module declares its host boundary
+once and importers call it as `lib::host_add(...)`. The
+registration name is the declared name and is global across
+modules: declaring the same host name in two modules is an
+error, because both would compete for one host callback.
+Declare it in one module and import it. A host function
+cannot be generic and its parameters cannot be variadic,
+defaulted, or `var`, because the host callback receives
+exactly the declared parameters; `main` cannot be a host
+function.
+
+Who supplies the implementation depends on how the program
+runs:
+
+- Under `freya run` there is no host registration, so
+  calling a declared host function is a runtime error at
+  the call site, never an unknown-name diagnostic:
+
+```freya runtime-error
+host function host_add(x: int, y: int) -> int
+
+function main() -> void:
+    print(host_add(20, 22))
+end
+// error: host function is not registered
+```
+
+- Under `freya build --target cpp` the declaration alone
+  generates the wrapper and its registration slot. Link a
+  host translation unit that registers a callback under the
+  declared name with `freya_cpp_register_host` before `main`
+  runs, for example from a static initializer. The callback
+  and value-tree types are the embedding types below, so one
+  callback serves both backends. See
+  [C++ code generation](../advanced/cpp-codegen.md#host-functions)
+  for the registration contract, and
+  `examples/host_functions/` for a complete program.
+
+- Under the embedding API, registering a native of the same
+  name satisfies the declaration when the signatures match.
+  A declaration whose signature differs from the
+  registration is an error when the source loads or
+  generates, and a declaration nobody registered loads and
+  type-checks, then reports `host function is not
+  registered` when called, exactly as under the CLI.
+
 ## Embedding Freya in a C host
 
 The public header is `<Freya.h>`, and it is the entire
@@ -230,7 +296,9 @@ is the supported dependency, and the internal headers in the
 source tree are not installed and may change without notice.
 A host creates a VM,
 registers native functions Freya code calls by name, loads
-source, and calls functions.
+source, and calls functions. Source may declare the same
+boundary with `host function`, as above; a registration of
+the declared name and signature satisfies the declaration.
 Every failure is a status value plus a message from
 `freya_embed_last_error`; the embedding layer never exits the
 process on a Freya error.
@@ -325,9 +393,12 @@ on distinct threads are independent.
 
 `freya_embed_generate_cpp` generates a self-contained C++20
 translation unit from source that declares `main`, with
-every registered native reachable from `main` in generated
-form. The generated program links beside a host translation
-unit that registers each reachable native by name with
+every host function reachable from `main` in generated
+form, whether it was registered here, declared in source,
+or both; `freya build --target cpp` generates the same form
+from source declarations alone. The generated program links
+beside a host translation unit that registers each reachable
+host function by its declared name with
 `freya_cpp_register_host` before `main` runs; the callback
 and value-tree types are the embedding types above, so one
 callback serves both backends. See
@@ -357,7 +428,7 @@ supported API. The surface is:
 | `freya_embed_call` | Call an entry-module function by name. |
 | `freya_embed_run_main` | Run `main()` when declared. |
 | `freya_embed_eval` | Evaluate one expression against the loaded program. |
-| `freya_embed_generate_cpp` | Generate C++20 from source, with reachable registered natives in generated form. |
+| `freya_embed_generate_cpp` | Generate C++20 from source, with reachable host functions in generated form. |
 | `freya_embed_generate_cpp_ex` | Generate C++20 and report whether the program reaches the support primitives. |
 | `freya_embed_cpp_support_bundle_filename` / `freya_embed_cpp_support_bundle_length` / `freya_embed_cpp_support_bundle_copy` | Name, length, and bytes of the bundled support archive to write beside a generated file that reaches `std/crypto` hashes, `std/tcp`, or `std/https`. |
 | `freya_cpp_register_host` | Register a host callback by name in a generated program; implemented by the generated file. |

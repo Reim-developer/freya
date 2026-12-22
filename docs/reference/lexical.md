@@ -55,6 +55,11 @@ The names `Option`, `Result`, `Pair`, `Iterator`, `Map`, `Set`,
 builtin types and variants, as are the builtin trait names `Add`,
 `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`, `Ord`, and `Hash`.
 
+`host` is contextual: it introduces a host declaration only in
+declaration position before `function`, and remains an ordinary
+identifier elsewhere, so a variable or field named `host` keeps
+working.
+
 `use` is a reserved keyword: it introduces a use binding or a
 re-export (see [Modules](modules.md)) and cannot name a variable,
 parameter, field, function, or type. The words `class`, `static`,
