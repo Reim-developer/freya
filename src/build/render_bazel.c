@@ -1,0 +1,153 @@
+#include "build/internal.h"
+
+#include <string.h>
+
+/* Bazel backend renderer: reads the same intermediate graph
+   as the CMake renderer and writes BUILD.bazel. The graph
+   profile becomes explicit copts (Bazel's compilation mode
+   remains the caller's choice for everything else), the
+   abstract link libraries become platform linkopts, and the
+   support archive is a cc_import whose location selects per
+   platform family. */
+
+static void emit_string_list(BuildBuf *buf, const char *field,
+                             const FreyaBuildStringList *list,
+                             int colon_prefix) {
+    size_t i;
+    if (list->count == 0) return;
+    build_buf_printf(buf, "    %s = [", field);
+    for (i = 0; i < list->count; i++) {
+        if (i > 0) build_buf_puts(buf, ", ");
+        if (colon_prefix) {
+            build_buf_printf(buf, "\":%s\"", list->items[i]);
+        } else {
+            build_buf_quoted(buf, list->items[i]);
+        }
+    }
+    build_buf_line(buf, "],");
+}
+
+/* copts for one target: C++20 plus the graph profile, in
+   each compiler family's spelling. */
+static void emit_copts(BuildBuf *buf,
+                       const FreyaBuildGraph *graph) {
+    int debug = graph->profile == FREYA_BUILD_PROFILE_DEBUG;
+    build_buf_line(buf, "    copts = select({");
+    build_buf_line(buf,
+                   "        \"@platforms//os:windows\": "
+                   "[\"/std:c++20\", \"%s\"],",
+                   debug ? "/Od" : "/O2");
+    build_buf_line(buf,
+                   "        \"//conditions:default\": "
+                   "[\"-std=c++20\", \"%s\"],",
+                   debug ? "-O0" : "-O2");
+    build_buf_line(buf, "    }),");
+}
+
+/* Abstract link libraries as platform linkopts. "threads"
+   and "dl" are POSIX spellings; Windows folds both into its
+   runtimes and takes the target's windows_link_libraries
+   instead. */
+static void emit_linkopts(BuildBuf *buf,
+                          const FreyaBuildTarget *target) {
+    size_t i;
+    int any = target->link_libraries.count > 0 ||
+              target->windows_link_libraries.count > 0;
+    if (!any) return;
+    build_buf_line(buf, "    linkopts = select({");
+    build_buf_printf(buf, "        \"@platforms//os:windows\": [");
+    for (i = 0; i < target->windows_link_libraries.count;
+         i++) {
+        if (i > 0) build_buf_puts(buf, ", ");
+        build_buf_quoted(
+            buf, target->windows_link_libraries.items[i]);
+    }
+    build_buf_line(buf, "],");
+    build_buf_printf(buf,
+                     "        \"//conditions:default\": [");
+    {
+        int first = 1;
+        for (i = 0; i < target->link_libraries.count; i++) {
+            const char *library =
+                target->link_libraries.items[i];
+            const char *spelling = NULL;
+            if (strcmp(library, "threads") == 0) {
+                spelling = "-pthread";
+            } else if (strcmp(library, "dl") == 0) {
+                spelling = "-ldl";
+            }
+            if (!first) build_buf_puts(buf, ", ");
+            first = 0;
+            if (spelling != NULL) {
+                build_buf_quoted(buf, spelling);
+            } else {
+                build_buf_printf(buf, "\"-l%s\"", library);
+            }
+        }
+    }
+    build_buf_line(buf, "],");
+    build_buf_line(buf, "    }),");
+}
+
+static void emit_target(BuildBuf *buf,
+                        const FreyaBuildGraph *graph,
+                        const FreyaBuildTarget *target) {
+    build_buf_line(buf, "");
+    if (target->kind == FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
+        build_buf_line(buf, "cc_import(");
+        build_buf_line(buf, "    name = \"%s\",", target->name);
+        build_buf_line(buf, "    static_library = select({");
+        build_buf_line(buf,
+                       "        \"@platforms//os:windows\": "
+                       "\"%s\",",
+                       target->imported_location_windows);
+        build_buf_line(buf,
+                       "        \"//conditions:default\": "
+                       "\"%s\",",
+                       target->imported_location);
+        build_buf_line(buf, "    }),");
+        emit_linkopts(buf, target);
+        build_buf_line(buf, ")");
+        return;
+    }
+    if (target->kind == FREYA_BUILD_TARGET_EXECUTABLE) {
+        build_buf_line(buf, "cc_binary(");
+    } else {
+        build_buf_line(buf, "cc_library(");
+    }
+    build_buf_line(buf, "    name = \"%s\",", target->name);
+    emit_string_list(buf, "srcs", &target->sources, 0);
+    emit_string_list(buf, "hdrs", &target->headers, 0);
+    emit_string_list(buf, "includes",
+                     &target->include_directories, 0);
+    emit_string_list(buf, "defines",
+                     &target->compile_definitions, 0);
+    emit_copts(buf, graph);
+    emit_linkopts(buf, target);
+    emit_string_list(buf, "deps", &target->dependencies, 1);
+    build_buf_line(buf, ")");
+}
+
+char *freya_build_render_bazel(const FreyaBuildGraph *graph) {
+    BuildBuf buf;
+    size_t i;
+    build_buf_init(&buf);
+    build_buf_line(&buf,
+                   "# Generated by freya build --target cpp "
+                   "from %s. Do not edit.",
+                   graph->entry_module);
+    build_buf_line(&buf, "# Backend: bazel (explicitly "
+                         "selected). The target graph is the "
+                         "source of truth;");
+    build_buf_line(&buf, "# this file is one rendering of "
+                         "it.");
+    build_buf_line(&buf, "");
+    build_buf_line(&buf,
+                   "load(\"@rules_cc//cc:defs.bzl\", "
+                   "\"cc_binary\", \"cc_import\", "
+                   "\"cc_library\")");
+    for (i = 0; i < graph->target_count; i++) {
+        emit_target(&buf, graph, &graph->targets[i]);
+    }
+    return build_buf_take(&buf);
+}

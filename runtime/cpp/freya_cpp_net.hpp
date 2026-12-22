@@ -443,10 +443,15 @@ inline bool http_request_build(
     return true;
 }
 
-// Runs one built request on a worker thread and completes
-// the future on the owning scheduler, like the async file
-// primitives. Cancellation completes the future first and
-// the worker result is discarded.
+// Runs one built request on the bounded blocking pool and
+// completes the future on the owning scheduler, like the
+// async file primitives. The support engine is blocking
+// (TLS, redirects, proxy negotiation, HTTP/2), so it has no
+// readiness form for the reactor; the pool bounds the
+// threads instead of spawning one per request. A request
+// cancelled while queued never opens a socket; cancellation
+// of a running request completes the future first and the
+// engine result is discarded.
 template <typename Outcome, typename Convert>
 Future<Outcome> http_request_async(FreyaHttpRequest request,
                                    Convert convert) {
@@ -455,8 +460,14 @@ Future<Outcome> http_request_async(FreyaHttpRequest request,
     state->started = true;
     Scheduler* owner = state->owner;
     owner->external_waiters++;
-    std::thread([state, owner, request, convert]() mutable {
-        register_mutator();
+    submit_blocking([state, owner, request, convert]() mutable {
+        if (state->done()) {
+            freya_http_request_free(&request);
+            post_external(owner, [owner]() {
+                owner->external_waiters--;
+            });
+            return;
+        }
         FreyaHttpResult result;
         {
             SafeRegion safe;
@@ -475,7 +486,7 @@ Future<Outcome> http_request_async(FreyaHttpRequest request,
                         state, FutureStateBase::Status::Ready);
                 }
             });
-    }).detach();
+    });
     return Future<Outcome>(state);
 }
 
@@ -488,9 +499,15 @@ Future<Outcome> http_legacy_async(std::string url,
     state->started = true;
     Scheduler* owner = state->owner;
     owner->external_waiters++;
-    std::thread([state, owner, url = std::move(url),
-                 ca = std::move(ca), has_ca, convert]() mutable {
-        register_mutator();
+    submit_blocking([state, owner, url = std::move(url),
+                     ca = std::move(ca), has_ca,
+                     convert]() mutable {
+        if (state->done()) {
+            post_external(owner, [owner]() {
+                owner->external_waiters--;
+            });
+            return;
+        }
         FreyaHttpResult result;
         {
             SafeRegion safe;
@@ -510,7 +527,7 @@ Future<Outcome> http_legacy_async(std::string url,
                         state, FutureStateBase::Status::Ready);
                 }
             });
-    }).detach();
+    });
     return Future<Outcome>(state);
 }
 

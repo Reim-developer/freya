@@ -16,6 +16,7 @@
 // Copyright 2026 Scheherazade. Licensed under Apache-2.0; see
 // the NOTICE file shipped with Freya.
 
+#pragma once
 
 #include <algorithm>
 #include <array>

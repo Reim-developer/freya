@@ -1,0 +1,238 @@
+#include "build/internal.h"
+
+#include <string.h>
+
+/* CMake backend renderer: reads the intermediate graph and
+   writes CMakeLists.txt. CMake is one backend, not the
+   product: every fact emitted here (targets, sources by
+   module, dependencies, definitions, link libraries,
+   support archive, profile) comes from the graph, so the
+   Bazel renderer and the future native executor describe
+   the same build. */
+
+static void emit_list(BuildBuf *buf,
+                      const FreyaBuildStringList *list) {
+    size_t i;
+    for (i = 0; i < list->count; i++) {
+        build_buf_puts(buf, " ");
+        build_buf_quoted(buf, list->items[i]);
+    }
+}
+
+static int list_contains(const FreyaBuildStringList *list,
+                         const char *value) {
+    size_t i;
+    for (i = 0; i < list->count; i++) {
+        if (strcmp(list->items[i], value) == 0) return 1;
+    }
+    return 0;
+}
+
+static int graph_links_threads(const FreyaBuildGraph *graph) {
+    size_t i;
+    for (i = 0; i < graph->target_count; i++) {
+        if (list_contains(&graph->targets[i].link_libraries,
+                          "threads")) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Abstract link libraries in CMake spelling: "threads" is
+   Threads::Threads, "dl" is ${CMAKE_DL_LIBS} (empty where
+   libc folds it in), anything else passes through. */
+static void emit_link_libraries(BuildBuf *buf,
+                                const FreyaBuildTarget *target) {
+    size_t i;
+    for (i = 0; i < target->link_libraries.count; i++) {
+        const char *library = target->link_libraries.items[i];
+        if (strcmp(library, "threads") == 0) {
+            build_buf_puts(buf, " Threads::Threads");
+        } else if (strcmp(library, "dl") == 0) {
+            build_buf_puts(buf, " ${CMAKE_DL_LIBS}");
+        } else {
+            build_buf_puts(buf, " ");
+            build_buf_quoted(buf, library);
+        }
+    }
+}
+
+static void emit_target(BuildBuf *buf,
+                        const FreyaBuildGraph *graph,
+                        const FreyaBuildTarget *target) {
+    build_buf_line(buf, "");
+    if (target->kind == FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
+        build_buf_printf(buf, "add_library(%s STATIC IMPORTED",
+                         target->name);
+        build_buf_line(buf, " GLOBAL)");
+        build_buf_line(buf, "if(WIN32)");
+        build_buf_line(
+            buf,
+            "  set_target_properties(%s PROPERTIES "
+            "IMPORTED_LOCATION "
+            "\"${CMAKE_CURRENT_SOURCE_DIR}/%s\")",
+            target->name, target->imported_location_windows);
+        build_buf_line(buf, "else()");
+        build_buf_line(
+            buf,
+            "  set_target_properties(%s PROPERTIES "
+            "IMPORTED_LOCATION "
+            "\"${CMAKE_CURRENT_SOURCE_DIR}/%s\")",
+            target->name, target->imported_location);
+        build_buf_line(buf, "endif()");
+        if (target->windows_link_libraries.count > 0) {
+            build_buf_line(buf, "if(WIN32)");
+            build_buf_printf(
+                buf, "  target_link_libraries(%s INTERFACE",
+                target->name);
+            emit_list(buf, &target->windows_link_libraries);
+            build_buf_line(buf, ")");
+            build_buf_line(buf, "endif()");
+        }
+        return;
+    }
+    if (target->kind == FREYA_BUILD_TARGET_EXECUTABLE) {
+        build_buf_printf(buf, "add_executable(%s",
+                         target->name);
+    } else if (target->kind ==
+               FREYA_BUILD_TARGET_MODULE_LIBRARY) {
+        build_buf_printf(buf, "add_library(%s OBJECT",
+                         target->name);
+    } else {
+        build_buf_printf(buf, "add_library(%s STATIC",
+                         target->name);
+    }
+    emit_list(buf, &target->sources);
+    emit_list(buf, &target->headers);
+    build_buf_line(buf, ")");
+    build_buf_line(buf,
+                   "target_compile_features(%s PRIVATE "
+                   "cxx_std_20)",
+                   target->name);
+    if (target->include_directories.count > 0) {
+        const char *scope =
+            target->kind == FREYA_BUILD_TARGET_RUNTIME_LIBRARY
+                ? "PUBLIC"
+                : "PRIVATE";
+        build_buf_printf(buf,
+                         "target_include_directories(%s %s",
+                         target->name, scope);
+        emit_list(buf, &target->include_directories);
+        build_buf_line(buf, ")");
+    }
+    if (target->compile_definitions.count > 0) {
+        build_buf_printf(buf,
+                         "target_compile_definitions(%s "
+                         "PRIVATE",
+                         target->name);
+        emit_list(buf, &target->compile_definitions);
+        build_buf_line(buf, ")");
+    }
+    if (target->dependencies.count > 0 ||
+        target->link_libraries.count > 0) {
+        const char *scope =
+            target->kind == FREYA_BUILD_TARGET_RUNTIME_LIBRARY
+                ? "PUBLIC"
+                : "PRIVATE";
+        build_buf_printf(buf, "target_link_libraries(%s %s",
+                         target->name, scope);
+        emit_list(buf, &target->dependencies);
+        emit_link_libraries(buf, target);
+        build_buf_line(buf, ")");
+    }
+    if (target->precompile_header != NULL) {
+        /* One precompiled runtime header shared by every
+           translation unit. MSVC precompiled headers are
+           not shared across object libraries, so the
+           sharing is for the other compilers; MSVC builds
+           the same graph without it. */
+        build_buf_line(buf, "if(NOT MSVC)");
+        build_buf_line(buf,
+                       "  target_precompile_headers(%s "
+                       "PUBLIC \"%s\")",
+                       target->name, target->precompile_header);
+        build_buf_line(buf, "endif()");
+    } else {
+        /* Reuse the runtime library's precompiled header
+           where the graph declares one. */
+        size_t i;
+        for (i = 0; i < target->dependencies.count; i++) {
+            const FreyaBuildTarget *dependency =
+                freya_build_graph_find(
+                    graph, target->dependencies.items[i]);
+            if (dependency != NULL &&
+                dependency->precompile_header != NULL) {
+                build_buf_line(buf, "if(NOT MSVC)");
+                build_buf_line(
+                    buf,
+                    "  target_precompile_headers(%s "
+                    "REUSE_FROM %s)",
+                    target->name, dependency->name);
+                build_buf_line(buf, "endif()");
+                break;
+            }
+        }
+    }
+}
+
+char *freya_build_render_cmake(const FreyaBuildGraph *graph) {
+    BuildBuf buf;
+    size_t i;
+    build_buf_init(&buf);
+    build_buf_line(&buf,
+                   "# Generated by freya build --target cpp "
+                   "from %s. Do not edit.",
+                   graph->entry_module);
+    build_buf_line(&buf, "# Backend: cmake (explicitly "
+                         "selected). The target graph is the "
+                         "source of truth;");
+    build_buf_line(&buf, "# this file is one rendering of "
+                         "it.");
+    build_buf_line(&buf, "cmake_minimum_required(VERSION "
+                         "3.20)");
+    build_buf_line(&buf, "project(%s CXX)",
+                   graph->project_name);
+    build_buf_line(&buf, "");
+    build_buf_line(&buf, "# The graph profile is the default "
+                         "build type; an explicit");
+    build_buf_line(&buf, "# -DCMAKE_BUILD_TYPE=... at "
+                         "configure time overrides it.");
+    build_buf_line(&buf,
+                   "if(NOT CMAKE_BUILD_TYPE AND NOT "
+                   "CMAKE_CONFIGURATION_TYPES)");
+    build_buf_line(&buf, "  set(CMAKE_BUILD_TYPE %s CACHE "
+                         "STRING \"\" FORCE)",
+                   graph->profile == FREYA_BUILD_PROFILE_DEBUG
+                       ? "Debug"
+                       : "Release");
+    build_buf_line(&buf, "endif()");
+    build_buf_line(&buf, "set(CMAKE_CXX_STANDARD 20)");
+    build_buf_line(&buf,
+                   "set(CMAKE_CXX_STANDARD_REQUIRED ON)");
+    build_buf_line(&buf, "set(CMAKE_CXX_EXTENSIONS OFF)");
+    if (graph->uses_support_bundle) {
+        build_buf_line(&buf, "");
+        build_buf_line(&buf,
+                       "# The bundled support archive is "
+                       "built against the static");
+        build_buf_line(&buf,
+                       "# MSVC runtime; match it so the "
+                       "link is one runtime.");
+        build_buf_line(&buf, "if(MSVC)");
+        build_buf_line(&buf,
+                       "  set(CMAKE_MSVC_RUNTIME_LIBRARY "
+                       "\"MultiThreaded$<$<CONFIG:Debug>:"
+                       "Debug>\")");
+        build_buf_line(&buf, "endif()");
+    }
+    if (graph_links_threads(graph)) {
+        build_buf_line(&buf, "");
+        build_buf_line(&buf,
+                       "find_package(Threads REQUIRED)");
+    }
+    for (i = 0; i < graph->target_count; i++) {
+        emit_target(&buf, graph, &graph->targets[i]);
+    }
+    return build_buf_take(&buf);
+}

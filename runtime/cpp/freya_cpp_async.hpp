@@ -21,7 +21,12 @@ namespace frt {
 // body. Tasks run only while block_on drives the scheduler;
 // spawned tasks nobody awaits still run while the loop is driven
 // for other work, and pending tasks are dropped when the
-// outermost block_on returns.
+// outermost block_on returns. The scheduler wait is a platform
+// reactor (epoll, kqueue, or an I/O completion port; see
+// freya_cpp_reactor.hpp): timers bound the wait, cross-thread
+// completions wake it, and blocking work with no readiness
+// form runs on a bounded worker pool, never one thread per
+// request.
 // ----------------------------------------------------------------
 
 struct Unit {
@@ -35,7 +40,11 @@ struct Scheduler;
 
 struct FutureStateBase {
     enum class Status { Pending, Ready, Failed, Cancelled };
-    Status status = Status::Pending;
+    // Atomic: a blocking-pool job reads done() on its worker
+    // thread to skip work whose future was cancelled while
+    // queued, while cancellation writes on the scheduler
+    // thread.
+    std::atomic<Status> status{Status::Pending};
     std::exception_ptr error;
     bool cancel_requested = false;
     bool cancel_delivered = false;
@@ -91,7 +100,10 @@ struct FutureStateBase {
             std::rethrow_exception(captured);
         }
     }
-    bool done() const { return status != Status::Pending; }
+    bool done() const {
+        return status.load(std::memory_order_acquire) !=
+               Status::Pending;
+    }
     Shared<FutureStateBase> shared_from_this() {
         return self_weak.lock();
     }
@@ -125,11 +137,31 @@ struct Scheduler {
     std::vector<Shared<FutureStateBase>> spawned;
     std::vector<Weak<FutureStateBase>> timers;
     std::mutex mutex;
-    std::condition_variable cv;
     std::deque<std::function<void()>> external;
     int external_waiters = 0;
     int driving = 0;
+    // The platform reactor for this scheduler thread, created
+    // on first wait. Atomic because post_external reads it
+    // from worker threads to wake the wait.
+    std::atomic<void*> reactor_state{nullptr};
 };
+
+// Reactor and blocking-pool entry points, defined once per
+// program by the freya_cpp_reactor.hpp implementation
+// template (the runtime library translation unit of a
+// generated project, or the single-file form after this
+// template). reactor_wake_state is safe from any thread; a
+// wake that lands before the wait starts is not lost.
+void* reactor_create_state();
+void reactor_destroy_state(void* state);
+void reactor_wake_state(void* state);
+void reactor_wait_state(
+    void* state, bool has_deadline,
+    std::chrono::steady_clock::time_point deadline);
+// Queues blocking work (the HTTP support engine, file reads
+// and writes) on the bounded worker pool. The job runs on a
+// pool thread that is registered with the cycle collector.
+void submit_blocking(std::function<void()> job);
 
 inline bool& scheduler_created() {
     thread_local bool created = false;
@@ -169,15 +201,18 @@ inline void complete_state(
     }
 }
 
-// Queues a completion from another thread (channel send, file
-// worker) onto the owning scheduler and wakes block_on.
+// Queues a completion from another thread (channel send,
+// blocking-pool result) onto the owning scheduler and wakes
+// its reactor wait.
 inline void post_external(Scheduler* owner,
                           std::function<void()> action) {
     {
         std::lock_guard<std::mutex> lock(owner->mutex);
         owner->external.push_back(std::move(action));
     }
-    owner->cv.notify_all();
+    void* reactor =
+        owner->reactor_state.load(std::memory_order_acquire);
+    if (reactor != nullptr) reactor_wake_state(reactor);
 }
 
 inline void resume_state(
@@ -493,14 +528,31 @@ Storage<T> block_on(Future<T> future, Span span) {
             continue;
         }
         if (nearest.has_value() || sched.external_waiters > 0) {
-            std::unique_lock<std::mutex> lock(sched.mutex);
-            if (sched.external.empty()) {
+            // The reactor owns the wait: the nearest timer
+            // deadline bounds it and a cross-thread completion
+            // wakes it. The reactor is created before the
+            // queue check so a completion posted after the
+            // check always finds a reactor to wake, and the
+            // wake itself is queued or level-triggered, so a
+            // wake between the check and the wait is not lost.
+            void* reactor = sched.reactor_state.load(
+                std::memory_order_acquire);
+            if (reactor == nullptr) {
+                reactor = reactor_create_state();
+                sched.reactor_state.store(
+                    reactor, std::memory_order_release);
+            }
+            bool queued;
+            {
+                std::lock_guard<std::mutex> lock(sched.mutex);
+                queued = !sched.external.empty();
+            }
+            if (!queued) {
                 SafeRegion safe;
-                if (nearest.has_value()) {
-                    sched.cv.wait_until(lock, *nearest);
-                } else {
-                    sched.cv.wait(lock);
-                }
+                reactor_wait_state(reactor, nearest.has_value(),
+                                   nearest.value_or(
+                                       std::chrono::steady_clock::
+                                           time_point{}));
             }
             continue;
         }
@@ -527,18 +579,23 @@ inline Future<IoResult<std::string>> async_read_file(std::string path,
     state->started = true;
     Scheduler* owner = state->owner;
     owner->external_waiters++;
-    std::thread([state, owner, path = std::move(path),
-                 text_mode]() {
-        register_mutator();
-        IoResult<std::string> result = read_file(path, text_mode);
+    submit_blocking([state, owner, path = std::move(path),
+                     text_mode]() {
+        // Cancelled while queued: skip the read entirely.
+        IoResult<std::string> result;
+        if (!state->done()) {
+            result = read_file(path, text_mode);
+        }
         post_external(owner, [state, result = std::move(result),
                               owner]() mutable {
             owner->external_waiters--;
-            state->value = std::move(result);
-            complete_state(state,
-                           FutureStateBase::Status::Ready);
+            if (!state->done()) {
+                state->value = std::move(result);
+                complete_state(state,
+                               FutureStateBase::Status::Ready);
+            }
         });
-    }).detach();
+    });
     return Future<IoResult<std::string>>(state);
 }
 
@@ -551,18 +608,23 @@ inline Future<IoResult<int64_t>> async_write_file(std::string path,
     state->started = true;
     Scheduler* owner = state->owner;
     owner->external_waiters++;
-    std::thread([state, owner, path = std::move(path),
-                 data = std::move(data), text_mode]() {
-        register_mutator();
-        IoResult<int64_t> result = write_file(path, data, text_mode);
+    submit_blocking([state, owner, path = std::move(path),
+                     data = std::move(data), text_mode]() {
+        // Cancelled while queued: the write never happens.
+        IoResult<int64_t> result;
+        if (!state->done()) {
+            result = write_file(path, data, text_mode);
+        }
         post_external(owner, [state, result = std::move(result),
                               owner]() mutable {
             owner->external_waiters--;
-            state->value = std::move(result);
-            complete_state(state,
-                           FutureStateBase::Status::Ready);
+            if (!state->done()) {
+                state->value = std::move(result);
+                complete_state(state,
+                               FutureStateBase::Status::Ready);
+            }
         });
-    }).detach();
+    });
     return Future<IoResult<int64_t>>(state);
 }
 
@@ -1201,6 +1263,10 @@ inline void shutdown_generated_runtime() {
     sched.spawned.clear();
     sched.timers.clear();
     sched.external_waiters = 0;
+    void* reactor =
+        sched.reactor_state.exchange(nullptr,
+                                     std::memory_order_acq_rel);
+    if (reactor != nullptr) reactor_destroy_state(reactor);
     if (cycle_collector_created().load(
             std::memory_order_relaxed)) {
         collect_cycles();
