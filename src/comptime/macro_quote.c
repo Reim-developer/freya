@@ -1,0 +1,738 @@
+#include "comptime/macro_internal.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* Quote emission: token vectors, token and operator
+ * spelling, the Ast prelude, and emitting Ast construction
+ * tokens for quoted expressions and raw token runs. The
+ * body transform lives in macro_transform.c, Ast values in
+ * macro_ast.c, and evaluation in macro_eval.c. */
+
+void freya_macro_tv_push(TokenVec *vec, FreyaToken token) {
+    if (vec->count == vec->capacity) {
+        vec->capacity = vec->capacity == 0 ? 64 : vec->capacity * 2;
+        vec->tokens = (FreyaToken *)realloc(
+            vec->tokens, vec->capacity * sizeof *vec->tokens);
+        if (vec->tokens == NULL) {
+            exit(1); /* allocation failure, as elsewhere */
+        }
+    }
+    vec->tokens[vec->count++] = token;
+}
+
+FreyaToken freya_macro_make_token(FreyaTokenKind kind, const char *text,
+                             FreyaSpan span) {
+    FreyaToken token;
+    memset(&token, 0, sizeof token);
+    token.kind = kind;
+    token.text = text;
+    token.text_length = text == NULL ? 0 : strlen(text);
+    token.span = span;
+    return token;
+}
+
+void freya_macro_tv_ident(TokenVec *vec, const char *text, FreyaSpan span) {
+    freya_macro_tv_push(vec, freya_macro_make_token(FREYA_TOK_IDENT, text, span));
+}
+
+void freya_macro_tv_kind(TokenVec *vec, FreyaTokenKind kind,
+                    FreyaSpan span) {
+    freya_macro_tv_push(vec, freya_macro_make_token(kind, NULL, span));
+}
+
+void freya_macro_tv_string(TokenVec *vec, const char *text, size_t length,
+                      FreyaSpan span) {
+    FreyaToken token = freya_macro_make_token(FREYA_TOK_STRING, text, span);
+    token.text_length = length;
+    freya_macro_tv_push(vec, token);
+}
+
+void freya_macro_tv_int(TokenVec *vec, int64_t value, FreyaSpan span) {
+    FreyaToken token = freya_macro_make_token(FREYA_TOK_INT, NULL, span);
+    token.int_value = value;
+    token.uint_value = (uint64_t)value;
+    token.literal_kind = FREYA_TYPE_INT;
+    freya_macro_tv_push(vec, token);
+}
+
+/* Spelling of one token, for token Ast nodes. Strings and
+   chars are re-quoted with escapes so the spelling lexes back
+   to the same literal. The buffer is arena-owned. */
+const char *freya_macro_token_spelling(FreyaArena *arena,
+                                  const FreyaToken *token) {
+    char buffer[512];
+    size_t i;
+    switch (token->kind) {
+    case FREYA_TOK_IDENT:
+        return token->text;
+    case FREYA_TOK_INT: {
+        const char *suffix = token->literal_kind == FREYA_TYPE_I32
+                                 ? "i32"
+                             : token->literal_kind == FREYA_TYPE_U32
+                                 ? "u32"
+                             : token->literal_kind == FREYA_TYPE_U64
+                                 ? "u64"
+                                 : "";
+        if (token->literal_kind == FREYA_TYPE_U64) {
+            snprintf(buffer, sizeof buffer, "%llu%s",
+                     (unsigned long long)token->uint_value, suffix);
+        } else {
+            snprintf(buffer, sizeof buffer, "%lld%s",
+                     (long long)token->int_value, suffix);
+        }
+        return freya_arena_strdup(arena, buffer);
+    }
+    case FREYA_TOK_FLOAT:
+        snprintf(buffer, sizeof buffer, "%.17g%s",
+                 token->float_value,
+                 token->literal_kind == FREYA_TYPE_F32 ? "f32" : "");
+        return freya_arena_strdup(arena, buffer);
+    case FREYA_TOK_STRING: {
+        /* One escape per byte class, in one table: a bare
+           '{' would re-lex as interpolation, and a raw
+           control byte is not the literal that was written.
+           The longest form is a unicode escape, six bytes. */
+        static const struct {
+            unsigned char byte;
+            const char *escape;
+        } escapes[] = {
+            {'"', "\\\""}, {'\\', "\\\\"}, {'\n', "\\n"},
+            {'\t', "\\t"},  {'\r', "\\r"},  {0, "\\0"},
+            {'{', "{{"},
+        };
+        size_t used = 0;
+        char *out = (char *)freya_arena_alloc(
+            arena, token->text_length * 6 + 3);
+        out[used++] = '"';
+        for (i = 0; i < token->text_length; i++) {
+            unsigned char c = (unsigned char)token->text[i];
+            size_t k;
+            const char *escape = NULL;
+            for (k = 0; k < sizeof escapes / sizeof escapes[0];
+                 k++) {
+                if (escapes[k].byte == c) {
+                    escape = escapes[k].escape;
+                    break;
+                }
+            }
+            if (escape != NULL) {
+                size_t length = strlen(escape);
+                memcpy(out + used, escape, length);
+                used += length;
+            } else if (c < 0x20 || c == 0x7F) {
+                used += (size_t)snprintf(out + used, 7,
+                                         "\\u{%x}", c);
+            } else {
+                out[used++] = (char)c;
+            }
+        }
+        out[used++] = '"';
+        out[used] = '\0';
+        return out;
+    }
+    case FREYA_TOK_CHAR:
+        if (token->int_value >= 0x20 && token->int_value < 0x7F &&
+            token->int_value != '\'' && token->int_value != '\\') {
+            snprintf(buffer, sizeof buffer, "'%c'",
+                     (int)token->int_value);
+        } else {
+            snprintf(buffer, sizeof buffer, "'\\u{%llx}'",
+                     (long long)token->int_value);
+        }
+        return freya_arena_strdup(arena, buffer);
+    default:
+        break;
+    }
+    {
+        static const struct {
+            FreyaTokenKind kind;
+            const char *spelling;
+        } spellings[] = {
+            {FREYA_TOK_NEWLINE, "\n"}, {FREYA_TOK_FUNCTION, "function"},
+            {FREYA_TOK_STRUCT, "struct"}, {FREYA_TOK_ENUM, "enum"},
+            {FREYA_TOK_MATCH, "match"}, {FREYA_TOK_IMPL, "impl"},
+            {FREYA_TOK_PUB, "pub"}, {FREYA_TOK_IMPORT, "import"},
+            {FREYA_TOK_AS, "as"}, {FREYA_TOK_LET, "let"},
+            {FREYA_TOK_VAR, "var"}, {FREYA_TOK_IF, "if"},
+            {FREYA_TOK_ELIF, "elif"}, {FREYA_TOK_ELSE, "else"},
+            {FREYA_TOK_WHILE, "while"}, {FREYA_TOK_FOR, "for"},
+            {FREYA_TOK_IN, "in"}, {FREYA_TOK_BREAK, "break"},
+            {FREYA_TOK_CONTINUE, "continue"},
+            {FREYA_TOK_RETURN, "return"}, {FREYA_TOK_END, "end"},
+            {FREYA_TOK_TRUE, "true"}, {FREYA_TOK_FALSE, "false"},
+            {FREYA_TOK_AND, "and"}, {FREYA_TOK_OR, "or"},
+            {FREYA_TOK_NOT, "not"}, {FREYA_TOK_FN, "fn"},
+            {FREYA_TOK_TYPE, "type"}, {FREYA_TOK_CONST, "const"},
+            {FREYA_TOK_TRAIT, "trait"}, {FREYA_TOK_YIELD, "yield"},
+            {FREYA_TOK_GENERATOR, "generator"},
+            {FREYA_TOK_ASYNC, "async"}, {FREYA_TOK_AWAIT, "await"},
+            {FREYA_TOK_EXTERN, "extern"}, {FREYA_TOK_UNSAFE, "unsafe"},
+            {FREYA_TOK_COLON, ":"}, {FREYA_TOK_COMMA, ","},
+            {FREYA_TOK_DOT, "."}, {FREYA_TOK_DOTDOT, ".."},
+            {FREYA_TOK_LPAREN, "("}, {FREYA_TOK_RPAREN, ")"},
+            {FREYA_TOK_LBRACKET, "["}, {FREYA_TOK_RBRACKET, "]"},
+            {FREYA_TOK_LBRACE, "{"}, {FREYA_TOK_RBRACE, "}"},
+            {FREYA_TOK_ARROW, "->"}, {FREYA_TOK_ASSIGN, "="},
+            {FREYA_TOK_EQ, "=="}, {FREYA_TOK_NE, "!="},
+            {FREYA_TOK_LT, "<"}, {FREYA_TOK_LE, "<="},
+            {FREYA_TOK_GT, ">"}, {FREYA_TOK_GE, ">="},
+            {FREYA_TOK_PLUS, "+"}, {FREYA_TOK_MINUS, "-"},
+            {FREYA_TOK_STAR, "*"}, {FREYA_TOK_SLASH, "/"},
+            {FREYA_TOK_PERCENT, "%"}, {FREYA_TOK_QUESTION, "?"},
+            {FREYA_TOK_AMP, "&"}, {FREYA_TOK_PIPE, "|"},
+            {FREYA_TOK_CARET, "^"}, {FREYA_TOK_TILDE, "~"},
+            {FREYA_TOK_SHL, "<<"}, {FREYA_TOK_SHR, ">>"},
+            {FREYA_TOK_STARSTAR, "**"}, {FREYA_TOK_DOTDOTEQ, "..="},
+            {FREYA_TOK_COLONCOLON, "::"}, {FREYA_TOK_FAT_ARROW, "=>"},
+            {FREYA_TOK_PLUSPLUS, "++"}, {FREYA_TOK_MINUSMINUS, "--"},
+            {FREYA_TOK_PLUS_ASSIGN, "+="},
+            {FREYA_TOK_MINUS_ASSIGN, "-="},
+            {FREYA_TOK_STAR_ASSIGN, "*="},
+            {FREYA_TOK_SLASH_ASSIGN, "/="},
+            {FREYA_TOK_PERCENT_ASSIGN, "%="},
+            {FREYA_TOK_AMP_ASSIGN, "&="},
+            {FREYA_TOK_PIPE_ASSIGN, "|="},
+            {FREYA_TOK_CARET_ASSIGN, "^="},
+            {FREYA_TOK_SHL_ASSIGN, "<<="},
+            {FREYA_TOK_SHR_ASSIGN, ">>="},
+            {FREYA_TOK_POW_ASSIGN, "**="},
+            {FREYA_TOK_ELLIPSIS, "..."}, {FREYA_TOK_AT, "@"},
+            {FREYA_TOK_USE, "use"}, {FREYA_TOK_DOLLAR, "$"},
+            {FREYA_TOK_BANG, "!"},
+        };
+        size_t k;
+        for (k = 0; k < sizeof spellings / sizeof spellings[0]; k++) {
+            if (spellings[k].kind == token->kind) {
+                return spellings[k].spelling;
+            }
+        }
+    }
+    return "";
+}
+
+const char *freya_macro_op_spelling(FreyaOp op) {
+    switch (op) {
+    case FREYA_OP_NEG: return "-";
+    case FREYA_OP_NOT: return "not";
+    case FREYA_OP_ADD: return "+";
+    case FREYA_OP_SUB: return "-";
+    case FREYA_OP_MUL: return "*";
+    case FREYA_OP_DIV: return "/";
+    case FREYA_OP_MOD: return "%";
+    case FREYA_OP_EQ: return "==";
+    case FREYA_OP_NE: return "!=";
+    case FREYA_OP_LT: return "<";
+    case FREYA_OP_LE: return "<=";
+    case FREYA_OP_GT: return ">";
+    case FREYA_OP_GE: return ">=";
+    case FREYA_OP_AND: return "and";
+    case FREYA_OP_OR: return "or";
+    case FREYA_OP_BIT_AND: return "&";
+    case FREYA_OP_BIT_OR: return "|";
+    case FREYA_OP_BIT_XOR: return "^";
+    case FREYA_OP_BIT_NOT: return "~";
+    case FREYA_OP_SHL: return "<<";
+    case FREYA_OP_SHR: return ">>";
+    case FREYA_OP_POW: return "**";
+    case FREYA_OP_FLOOR_DIV: return "div";
+    case FREYA_OP_IN: return "in";
+    case FREYA_OP_NOT_IN: return "not in";
+    case FREYA_OP_POS: return "+";
+    }
+    return "+";
+}
+
+/* The Ast prelude: the node type and constructors available
+   in every macro body. Origin 1 marks macro-introduced
+   identifiers as hygienic; argument nodes carry origin 0. */
+const char *FREYA_MACRO_AST_PRELUDE =
+    "struct Ast:\n"
+    "\tkind: string\n"
+    "\ttext: string\n"
+    "\tchildren: Ast[]\n"
+    "\tline: int\n"
+    "\tcol: int\n"
+    "\torigin: int\n"
+    "end\n"
+    "function ast_node(kind: string, text: string, "
+    "children: Ast[]) -> Ast:\n"
+    "\treturn Ast { kind: kind, text: text, children: children, "
+    "line: 0, col: 0, origin: 1 }\n"
+    "end\n"
+    "function ast_ident(name: string) -> Ast:\n"
+    "\treturn ast_node(\"ident\", name, [])\n"
+    "end\n"
+    "function ast_int(value: int) -> Ast:\n"
+    "\treturn ast_node(\"int\", \"{value}\", [])\n"
+    "end\n"
+    "function ast_string(value: string) -> Ast:\n"
+    "\treturn ast_node(\"string\", value, [])\n"
+    "end\n"
+    "function ast_bool(value: bool) -> Ast:\n"
+    "\treturn ast_node(\"bool\", value ? \"true\" : \"false\", [])\n"
+    "end\n"
+    "function ast_binary(op: string, left: Ast, right: Ast) -> Ast:\n"
+    "\treturn ast_node(\"binary\", op, [left, right])\n"
+    "end\n"
+    "function ast_unary(op: string, operand: Ast) -> Ast:\n"
+    "\treturn ast_node(\"unary\", op, [operand])\n"
+    "end\n"
+    "function ast_call(callee: Ast, args: Ast[]) -> Ast:\n"
+    "\tvar children: Ast[] = [callee]\n"
+    "\tfor arg: Ast in args:\n"
+    "\t\tchildren.push(arg)\n"
+    "\tend\n"
+    "\treturn ast_node(\"call\", \"\", children)\n"
+    "end\n"
+    "function ast_field(object: Ast, name: string) -> Ast:\n"
+    "\treturn ast_node(\"field\", name, [object])\n"
+    "end\n"
+    "function ast_index(object: Ast, index: Ast) -> Ast:\n"
+    "\treturn ast_node(\"index\", \"\", [object, index])\n"
+    "end\n"
+    "function ast_array(items: Ast[]) -> Ast:\n"
+    "\treturn ast_node(\"array\", \"\", items)\n"
+    "end\n"
+    "function ast_block(statements: Ast[]) -> Ast:\n"
+    "\treturn ast_node(\"block\", \"\", statements)\n"
+    "end\n"
+    "function ast_items(items: Ast[]) -> Ast:\n"
+    "\treturn ast_node(\"items\", \"\", items)\n"
+    "end\n"
+    "function ast_tokens(children: Ast[]) -> Ast:\n"
+    "\treturn ast_node(\"tokens\", \"\", children)\n"
+    "end\n"
+    "function ast_token(text: string) -> Ast:\n"
+    "\treturn ast_node(\"token\", text, [])\n"
+    "end\n"
+    "function ast_join(left: Ast, right: Ast) -> Ast:\n"
+    "\tvar children: Ast[] = []\n"
+    "\tfor child: Ast in left.children:\n"
+    "\t\tchildren.push(child)\n"
+    "\tend\n"
+    "\tfor child: Ast in right.children:\n"
+    "\t\tchildren.push(child)\n"
+    "\tend\n"
+    "\treturn ast_node(\"tokens\", \"\", children)\n"
+    "end\n";
+
+/* Whether an expression converts to a structured Ast node.
+   Anything else converts to token nodes, which preserves it
+   exactly at the cost of structure. */
+int freya_macro_expr_supported(const FreyaExpr *expr) {
+    size_t i;
+    if (expr == NULL) {
+        return 1;
+    }
+    switch (expr->kind) {
+    case FREYA_EXPR_INT:
+    case FREYA_EXPR_FLOAT:
+    case FREYA_EXPR_BOOL:
+    case FREYA_EXPR_STRING:
+    case FREYA_EXPR_NAME:
+        return 1;
+    case FREYA_EXPR_UNARY:
+    case FREYA_EXPR_TRY:
+    case FREYA_EXPR_AWAIT:
+    case FREYA_EXPR_UNSAFE:
+        return freya_macro_expr_supported(expr->left);
+    case FREYA_EXPR_BINARY:
+    case FREYA_EXPR_INDEX:
+    case FREYA_EXPR_RANGE:
+        return freya_macro_expr_supported(expr->left) &&
+               freya_macro_expr_supported(expr->right);
+    case FREYA_EXPR_FIELD:
+        return freya_macro_expr_supported(expr->left);
+    case FREYA_EXPR_CALL:
+    case FREYA_EXPR_METHOD_CALL:
+        if (!freya_macro_expr_supported(expr->left)) {
+            return 0;
+        }
+        for (i = 0; i < expr->args.count; i++) {
+            if (!freya_macro_expr_supported(*(FreyaExpr *const *)freya_vec_get(
+                    &expr->args, i))) {
+                return 0;
+            }
+        }
+        return 1;
+    case FREYA_EXPR_ARRAY_LITERAL:
+    case FREYA_EXPR_TUPLE:
+        for (i = 0; i < expr->args.count; i++) {
+            if (!freya_macro_expr_supported(*(FreyaExpr *const *)freya_vec_get(
+                    &expr->args, i))) {
+                return 0;
+            }
+        }
+        return 1;
+    case FREYA_EXPR_STRUCT_LITERAL:
+        for (i = 0; i < expr->fields.count; i++) {
+            const FreyaFieldInit *field =
+                (const FreyaFieldInit *)freya_vec_get(&expr->fields,
+                                                      i);
+            if (!freya_macro_expr_supported(field->value)) {
+                return 0;
+            }
+        }
+        return 1;
+    case FREYA_EXPR_TERNARY:
+        for (i = 0; i < expr->args.count; i++) {
+            if (!freya_macro_expr_supported(*(FreyaExpr *const *)freya_vec_get(
+                    &expr->args, i))) {
+                return 0;
+            }
+        }
+        return freya_macro_expr_supported(expr->left);
+    default:
+        return 0;
+    }
+}
+
+/* Emits Ast construction tokens for one expression. Unquote
+   placeholders (names __freya_unquote_N) splice the recorded
+   unquote expression tokens. */
+static void emit_ast_node(QuoteEmit *quote, TokenVec *out,
+                          const char *kind, const char *text,
+                          size_t text_length, FreyaSpan span,
+                          const FreyaExpr *const *children,
+                          size_t child_count,
+                          const char *const *child_texts);
+
+void freya_macro_emit_expr_ast(QuoteEmit *quote, TokenVec *out,
+                          const FreyaExpr *expr) {
+    char buffer[128];
+    size_t i;
+    if (expr->kind == FREYA_EXPR_NAME && expr->text != NULL &&
+        strncmp(expr->text, "__freya_unquote_", 16) == 0) {
+        size_t index = (size_t)strtol(expr->text + 16, NULL, 10);
+        if (index < quote->unquote_count) {
+            freya_macro_tv_kind(out, FREYA_TOK_LPAREN, expr->span);
+            for (i = 0; i < quote->unquote_counts[index]; i++) {
+                freya_macro_tv_push(out, quote->unquotes[index][i]);
+            }
+            freya_macro_tv_kind(out, FREYA_TOK_RPAREN, expr->span);
+            return;
+        }
+    }
+    switch (expr->kind) {
+    case FREYA_EXPR_INT: {
+        const char *suffix = expr->literal_kind == FREYA_TYPE_I32
+                                 ? "i32"
+                             : expr->literal_kind == FREYA_TYPE_U32
+                                 ? "u32"
+                             : expr->literal_kind == FREYA_TYPE_U64
+                                 ? "u64"
+                                 : "";
+        if (expr->literal_kind == FREYA_TYPE_U64) {
+            snprintf(buffer, sizeof buffer, "%llu%s",
+                     (unsigned long long)expr->uint_value, suffix);
+        } else {
+            snprintf(buffer, sizeof buffer, "%lld%s",
+                     (long long)expr->int_value, suffix);
+        }
+        emit_ast_node(quote, out, "int", buffer, strlen(buffer),
+                      expr->span, NULL, 0, NULL);
+        break;
+    }
+    case FREYA_EXPR_FLOAT:
+        snprintf(buffer, sizeof buffer, "%.17g%s", expr->float_value,
+                 expr->literal_kind == FREYA_TYPE_F32 ? "f32" : "");
+        emit_ast_node(quote, out, "float", buffer, strlen(buffer),
+                      expr->span, NULL, 0, NULL);
+        break;
+    case FREYA_EXPR_BOOL:
+        emit_ast_node(quote, out, "bool",
+                      expr->bool_value ? "true" : "false",
+                      expr->bool_value ? 4 : 5, expr->span, NULL, 0,
+                      NULL);
+        break;
+    case FREYA_EXPR_STRING:
+        emit_ast_node(quote, out, "string", expr->text,
+                      expr->text_length, expr->span, NULL, 0, NULL);
+        break;
+    case FREYA_EXPR_NAME:
+        emit_ast_node(quote, out, "ident", expr->text,
+                      strlen(expr->text), expr->span, NULL, 0, NULL);
+        break;
+    case FREYA_EXPR_UNARY: {
+        const FreyaExpr *children[1] = {expr->left};
+        emit_ast_node(quote, out, "unary", freya_macro_op_spelling(expr->op),
+                      strlen(freya_macro_op_spelling(expr->op)), expr->span,
+                      children, 1, NULL);
+        break;
+    }
+    case FREYA_EXPR_TRY:
+    case FREYA_EXPR_AWAIT:
+    case FREYA_EXPR_UNSAFE: {
+        const FreyaExpr *children[1] = {expr->left};
+        const char *kind = expr->kind == FREYA_EXPR_TRY ? "try"
+                           : expr->kind == FREYA_EXPR_AWAIT
+                               ? "await"
+                               : "unsafe";
+        emit_ast_node(quote, out, kind, "", 0, expr->span, children,
+                      1, NULL);
+        break;
+    }
+    case FREYA_EXPR_BINARY: {
+        const FreyaExpr *children[2] = {expr->left, expr->right};
+        emit_ast_node(quote, out, "binary", freya_macro_op_spelling(expr->op),
+                      strlen(freya_macro_op_spelling(expr->op)), expr->span,
+                      children, 2, NULL);
+        break;
+    }
+    case FREYA_EXPR_RANGE: {
+        const FreyaExpr *children[2] = {expr->left, expr->right};
+        emit_ast_node(quote, out, "range",
+                      expr->inclusive ? "..=" : "..",
+                      expr->inclusive ? 3 : 2, expr->span, children,
+                      2, NULL);
+        break;
+    }
+    case FREYA_EXPR_INDEX: {
+        const FreyaExpr *children[2] = {expr->left, expr->right};
+        emit_ast_node(quote, out, "index", "", 0, expr->span,
+                      children, 2, NULL);
+        break;
+    }
+    case FREYA_EXPR_FIELD: {
+        const FreyaExpr *children[1] = {expr->left};
+        emit_ast_node(quote, out, "field", expr->text,
+                      strlen(expr->text), expr->span, children, 1,
+                      NULL);
+        break;
+    }
+    case FREYA_EXPR_CALL:
+    case FREYA_EXPR_METHOD_CALL:
+    case FREYA_EXPR_ARRAY_LITERAL:
+    case FREYA_EXPR_TUPLE:
+    case FREYA_EXPR_TERNARY: {
+        const char *kind =
+            expr->kind == FREYA_EXPR_CALL ? "call"
+            : expr->kind == FREYA_EXPR_METHOD_CALL ? "method"
+            : expr->kind == FREYA_EXPR_ARRAY_LITERAL ? "array"
+            : expr->kind == FREYA_EXPR_TUPLE ? "tuple"
+                                             : "ternary";
+        const char *text =
+            expr->kind == FREYA_EXPR_METHOD_CALL ? expr->text : "";
+        size_t total = expr->args.count +
+                       (expr->left != NULL ? 1 : 0);
+        const FreyaExpr **children = (const FreyaExpr **)malloc(
+            (total == 0 ? 1 : total) * sizeof *children);
+        size_t at = 0;
+        if (children == NULL) {
+            exit(1);
+        }
+        if (expr->left != NULL) {
+            children[at++] = expr->left;
+        }
+        for (i = 0; i < expr->args.count; i++) {
+            children[at++] =
+                *(FreyaExpr *const *)freya_vec_get(&expr->args, i);
+        }
+        emit_ast_node(quote, out, kind, text, strlen(text),
+                      expr->span, children, total, NULL);
+        free((void *)children);
+        break;
+    }
+    case FREYA_EXPR_STRUCT_LITERAL: {
+        size_t total = expr->fields.count;
+        const FreyaExpr **children = (const FreyaExpr **)malloc(
+            (total == 0 ? 1 : total) * sizeof *children);
+        const char **texts = (const char **)malloc(
+            (total == 0 ? 1 : total) * sizeof *texts);
+        char name_buffer[256];
+        if (children == NULL || texts == NULL) {
+            exit(1);
+        }
+        for (i = 0; i < total; i++) {
+            const FreyaFieldInit *field =
+                (const FreyaFieldInit *)freya_vec_get(&expr->fields,
+                                                      i);
+            children[i] = field->value;
+            texts[i] = field->name;
+        }
+        if (expr->module_alias != NULL) {
+            snprintf(name_buffer, sizeof name_buffer, "%s.%s",
+                     expr->module_alias, expr->text);
+        } else {
+            snprintf(name_buffer, sizeof name_buffer, "%s",
+                     expr->text);
+        }
+        emit_ast_node(quote, out, "struct", name_buffer,
+                      strlen(name_buffer), expr->span, children,
+                      total, texts);
+        free((void *)children);
+        free((void *)texts);
+        break;
+    }
+    default:
+        quote->failed = 1;
+        snprintf(quote->message, sizeof quote->message,
+                 "quote expression form is not structured; use "
+                 "quote_block for statements or build the node "
+                 "with ast_* constructors");
+        break;
+    }
+}
+
+/* Ast { kind: "...", text: "...", children: [...], line: L,
+   col: C, origin: 1 } as tokens. child_texts, when given,
+   wraps each child in a field_init node of that name. */
+static void emit_ast_node(QuoteEmit *quote, TokenVec *out,
+                          const char *kind, const char *text,
+                          size_t text_length, FreyaSpan span,
+                          const FreyaExpr *const *children,
+                          size_t child_count,
+                          const char *const *child_texts) {
+    size_t i;
+    freya_macro_tv_ident(out, "Ast", span);
+    freya_macro_tv_kind(out, FREYA_TOK_LBRACE, span);
+    freya_macro_tv_ident(out, "kind", span);
+    freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+    freya_macro_tv_string(out, kind, strlen(kind), span);
+    freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+    freya_macro_tv_ident(out, "text", span);
+    freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+    {
+        /* Callers pass stack buffers for literal text; the
+           token must own arena storage. */
+        char *copy = (char *)freya_arena_alloc(quote->arena,
+                                               text_length + 1);
+        memcpy(copy, text, text_length);
+        copy[text_length] = '\0';
+        freya_macro_tv_string(out, copy, text_length, span);
+    }
+    freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+    freya_macro_tv_ident(out, "children", span);
+    freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+    freya_macro_tv_kind(out, FREYA_TOK_LBRACKET, span);
+    for (i = 0; i < child_count; i++) {
+        if (i > 0) {
+            freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+        }
+        if (child_texts != NULL) {
+            const FreyaExpr *wrapped[1] = {children[i]};
+            emit_ast_node(quote, out, "field_init", child_texts[i],
+                          strlen(child_texts[i]), span, wrapped, 1,
+                          NULL);
+        } else {
+            freya_macro_emit_expr_ast(quote, out, children[i]);
+        }
+    }
+    freya_macro_tv_kind(out, FREYA_TOK_RBRACKET, span);
+    freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+    freya_macro_tv_ident(out, "line", span);
+    freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+    freya_macro_tv_int(out, (int64_t)span.line, span);
+    freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+    freya_macro_tv_ident(out, "col", span);
+    freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+    freya_macro_tv_int(out, (int64_t)span.column, span);
+    freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+    freya_macro_tv_ident(out, "origin", span);
+    freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+    freya_macro_tv_int(out, 1, span);
+    freya_macro_tv_kind(out, FREYA_TOK_RBRACE, span);
+}
+
+/* Emits a tokens-node construction from raw tokens, splicing
+   $(...) and $name unquotes as Ast expressions. */
+void freya_macro_emit_tokens_ast(FreyaArena *arena, TokenVec *out,
+                            const FreyaToken *tokens, size_t count,
+                            const char *kind, FreyaSpan span) {
+    size_t i = 0;
+    int first = 1;
+    freya_macro_tv_ident(out, "Ast", span);
+    freya_macro_tv_kind(out, FREYA_TOK_LBRACE, span);
+    freya_macro_tv_ident(out, "kind", span);
+    freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+    freya_macro_tv_string(out, kind, strlen(kind), span);
+    freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+    freya_macro_tv_ident(out, "text", span);
+    freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+    freya_macro_tv_string(out, "", 0, span);
+    freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+    freya_macro_tv_ident(out, "children", span);
+    freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+    freya_macro_tv_kind(out, FREYA_TOK_LBRACKET, span);
+    while (i < count) {
+        if (!first) {
+            freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+        }
+        first = 0;
+        if (tokens[i].kind == FREYA_TOK_DOLLAR && i + 1 < count &&
+            tokens[i + 1].kind == FREYA_TOK_LPAREN) {
+            int depth = 0;
+            size_t j = i + 1;
+            freya_macro_tv_kind(out, FREYA_TOK_LPAREN, span);
+            for (; j < count; j++) {
+                if (tokens[j].kind == FREYA_TOK_LPAREN) {
+                    depth++;
+                    if (depth > 1) {
+                        freya_macro_tv_push(out, tokens[j]);
+                    }
+                } else if (tokens[j].kind == FREYA_TOK_RPAREN) {
+                    depth--;
+                    if (depth == 0) {
+                        break;
+                    }
+                    freya_macro_tv_push(out, tokens[j]);
+                } else {
+                    freya_macro_tv_push(out, tokens[j]);
+                }
+            }
+            freya_macro_tv_kind(out, FREYA_TOK_RPAREN, span);
+            i = j + 1;
+        } else if (tokens[i].kind == FREYA_TOK_DOLLAR &&
+                   i + 1 < count &&
+                   tokens[i + 1].kind == FREYA_TOK_IDENT) {
+            freya_macro_tv_push(out, tokens[i + 1]);
+            i += 2;
+        } else {
+            const char *spelling = freya_macro_token_spelling(arena, &tokens[i]);
+            freya_macro_tv_ident(out, "Ast", span);
+            freya_macro_tv_kind(out, FREYA_TOK_LBRACE, span);
+            freya_macro_tv_ident(out, "kind", span);
+            freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+            freya_macro_tv_string(out, "token", 5, span);
+            freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+            freya_macro_tv_ident(out, "text", span);
+            freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+            freya_macro_tv_string(out, spelling, strlen(spelling), span);
+            freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+            freya_macro_tv_ident(out, "children", span);
+            freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+            freya_macro_tv_kind(out, FREYA_TOK_LBRACKET, span);
+            freya_macro_tv_kind(out, FREYA_TOK_RBRACKET, span);
+            freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+            freya_macro_tv_ident(out, "line", span);
+            freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+            freya_macro_tv_int(out, (int64_t)tokens[i].span.line, span);
+            freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+            freya_macro_tv_ident(out, "col", span);
+            freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+            freya_macro_tv_int(out, (int64_t)tokens[i].span.column, span);
+            freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+            freya_macro_tv_ident(out, "origin", span);
+            freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+            freya_macro_tv_int(out, 1, span);
+            freya_macro_tv_kind(out, FREYA_TOK_RBRACE, span);
+            i++;
+        }
+    }
+    freya_macro_tv_kind(out, FREYA_TOK_RBRACKET, span);
+    freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+    freya_macro_tv_ident(out, "line", span);
+    freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+    freya_macro_tv_int(out, (int64_t)span.line, span);
+    freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+    freya_macro_tv_ident(out, "col", span);
+    freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+    freya_macro_tv_int(out, (int64_t)span.column, span);
+    freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
+    freya_macro_tv_ident(out, "origin", span);
+    freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+    freya_macro_tv_int(out, 1, span);
+    freya_macro_tv_kind(out, FREYA_TOK_RBRACE, span);
+}
+
