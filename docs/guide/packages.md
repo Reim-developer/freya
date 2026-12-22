@@ -29,18 +29,33 @@ resolved version and source of each package. Commit both
 `freya.toml` and `freya.lock`; `vendor/` is reproducible
 from them and may be committed or regenerated.
 
-Import a vendored package by its package name:
+Import a vendored package by its crate name. Declare the
+crate in `deps.frey`, beside `build.frey` at the project
+root:
 
 ```text
-import "greeter" as g
+pub const greeter: string = "vendor/greeter/lib.frey"
 ```
 
-The loader searches `vendor/` beside the importing file and
-each ancestor directory, so nested modules resolve the same
-package. The package module is `vendor/greeter/lib.frey`
-(merged with `lib::typed.frey` when present); a submodule
-imports as `import "greeter/util" as util`. A file beside the
-importing file shadows a vendored package of the same name.
+```text
+import greeter as g
+import greeter::util as util
+```
+
+Crate imports resolve through that declared graph, never
+relative to the importing file, so nested modules import
+the same crate by the same name and moving a module does
+not rewrite its imports. The package module is
+`vendor/greeter/lib.frey` (merged with its typed companion
+when present); a submodule lives beside the root file, so
+`greeter::util` is `vendor/greeter/util.frey` or
+`vendor/greeter/util/lib.frey`. The older string form,
+`import "greeter" as g`, searches `vendor/` beside the
+importing file and each ancestor directory; once `greeter`
+is declared in `deps.frey`, that form is diagnosed with
+the crate spelling to migrate to, and it is ambiguous when
+a module also resolves beside the importing file. See
+[Modules](../reference/modules.md#crates-and-the-declared-graph).
 
 Version constraints are exact (`"1.2.0"`), caret (`"^1.2.0"`,
 same major), tilde (`"~1.2.0"`, same major and minor),

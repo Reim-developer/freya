@@ -1,0 +1,6 @@
+// The core crate root, declared in ../deps.frey.
+pub const ANSWER: int = 42
+
+pub function answer() -> int:
+	return ANSWER
+end

@@ -39,6 +39,16 @@ freya build --explain  # what would run, and why
 ./build/app
 ```
 
+Crate names are declared beside the build graph, in
+`deps.frey` at the same project root: one `pub const` per
+crate naming its root module file. Targets import crates
+by name (`import core::net::http as http`), resolved
+through `deps.frey` rather than relative to the importing
+file; the build graph declares which targets exist and
+depend on each other, and `deps.frey` declares which crate
+names they may import. See
+[Modules](../reference/modules.md#crates-and-the-declared-graph).
+
 `freya build` reads `./build.frey`; `--file <path>` names
 another build file, and the project root is the directory
 holding it. Artifacts land in `build/` under the root, or

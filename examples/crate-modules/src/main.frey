@@ -1,0 +1,14 @@
+// Crate-qualified imports resolve through deps.frey at the
+// project root, not relative to this file. Run from the
+// repository root:
+//   freya run examples/crate-modules/src/main.frey
+// Or build the declared graph from this directory's parent:
+//   freya build
+import core as core
+import core::net::http as http
+import std::strings as strings
+
+function main() -> void:
+	print(core::ANSWER + http::status())
+	print(strings::capitalize("freya"))
+end

@@ -1,0 +1,5 @@
+// The crate graph: one pub const per crate, naming its root
+// module file relative to this file. Imports name crates
+// (import core::net::http as http), never paths relative to
+// the importing file, so modules move without import edits.
+pub const core: string = "lib/core.frey"

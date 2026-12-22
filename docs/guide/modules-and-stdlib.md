@@ -49,7 +49,12 @@ visibility never widens. An import names a module, not a file:
 `import "math" as math` and `import "std/strings" as strings`,
 with no extension to write and no typed companion to know about;
 the loader merges a module's Freya implementation with the typed
-declaration of its native surface. Import cycles are an error
+declaration of its native surface. In a project, imports name
+crates instead of paths: `import core::net::http as http`
+resolves through the crates declared in `deps.frey` beside
+`build.frey`, never relative to the importing file, and
+`import std::strings as strings` names the builtin `std`
+crate. Import cycles are an error
 naming the cycle. Each module is loaded and checked once, however
 many modules import it. The exact rules are in
 [Modules](../reference/modules.md).

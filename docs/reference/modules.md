@@ -87,6 +87,76 @@ end
   module, are reported with that file's path and location. Any
   error in any module prevents execution.
 
+## Crates and the declared graph
+
+A crate import names a crate and the modules under it, with
+no path relative to the importing file:
+
+```text
+import core as core
+import core::net::http as http
+import std::strings as strings
+```
+
+The crates of a project are declared explicitly in
+`deps.frey`, beside `build.frey` at the project root. The
+file is data, not a program: one `pub const` per crate
+naming its root module file, relative to `deps.frey`
+itself. Nothing else may be declared in it.
+
+```text
+pub const core: string = "lib/core.frey"
+pub const greeter: string = "vendor/greeter/lib.frey"
+```
+
+`build.frey` declares targets and their dependencies;
+`deps.frey` declares which crate names those targets may
+import and where each crate root lives. Resolution uses the
+nearest `deps.frey` at or above the importing file, so a
+vendored crate carrying its own `deps.frey` resolves its
+imports against its own graph, and moving a module inside a
+crate never rewrites its imports. A crate root must stay
+inside the project: no absolute path and no `..` component.
+A crate name denotes one root; declaring it twice is an
+error naming both roots. `std` is the one builtin crate and
+may not be redeclared: `import std::strings as strings`
+resolves against the standard library locations, and
+`import std as std` is an error, because `std` is a crate
+of modules, not a module.
+
+Submodules live beside the crate root file. With root
+`lib/core.frey`, `core::net::http` probes `lib/net/http` as
+a file module merged with its typed companion, or as the
+directory module `lib/net/http/lib.frey`; both forms
+existing is ambiguous and an error naming both, exactly as
+for a relative import. An unknown crate is an error listing
+the declared crates and the declaration to add; an unknown
+submodule names the crate root and the forms searched. When
+no `deps.frey` exists at or above the importing file, the
+error says so and names the declaration to write.
+
+## Migrating relative imports
+
+The string form keeps its meaning: `import "containers" as
+containers` resolves beside the importing file, then in
+`vendor/`, and `import "std/strings" as strings` resolves
+against the standard library. A project migrates by adding
+`deps.frey` and rewriting each import whose first component
+names a declared crate to the crate spelling:
+`import "core/net/http" as http` becomes
+`import core::net::http as http`, and a vendored
+`import "greeter" as greeter` becomes
+`import greeter as greeter` once `greeter` is declared with
+its vendored root. Until an import is rewritten, the loader
+diagnoses it: when the string form also resolves relative
+to the importing file or in `vendor/`, the import is
+ambiguous and the error names the declared crate, the
+relative module, and the crate spelling; when nothing
+resolves relative to the importer, the error names the
+declared crate and the crate spelling to write. String
+imports whose first component is not a declared crate are
+unchanged, so a project migrates one crate at a time.
+
 ## Use and re-export
 
 `use math::add` binds one imported declaration under its own name in

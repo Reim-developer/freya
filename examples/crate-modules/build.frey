@@ -1,0 +1,10 @@
+// The build graph declares targets; deps.frey beside it
+// declares the crates those targets may import.
+import "std/build" as build
+
+pub function targets(b: build::Builder) -> build::Graph:
+	b.set_backend(build::Backend::Native)
+	let core: build::Target = b.freya_library("core", entry: "lib/core.frey")
+	let app: build::Target = b.freya_binary("app", entry: "src/main.frey", deps: [":core"])
+	return b.graph([core, app])
+end
