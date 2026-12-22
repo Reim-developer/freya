@@ -561,8 +561,16 @@ cc_library(
 # the parser never depends on the checker, compiler, or VM.
 cc_library(
     name = "freya_comptime",
-    srcs = ["src/comptime/macro_eval.c"],
-    hdrs = ["include/freya/comptime.h"],
+    srcs = [
+        "src/comptime/macro_ast.c",
+        "src/comptime/macro_eval.c",
+        "src/comptime/macro_quote.c",
+        "src/comptime/macro_transform.c",
+    ],
+    hdrs = [
+        "include/freya/comptime.h",
+        "src/comptime/macro_internal.h",
+    ],
     copts = COPTS,
     defines = DEFINES,
     includes = ["include"],
