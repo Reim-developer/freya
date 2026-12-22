@@ -519,6 +519,7 @@ class Executor:
 				self.sysroot = fields[11]
 				if len(fields) > 12:
 					self.shared_cache = fields[12]
+				end
 			elif record == "target":
 				var target: TargetInfo = empty_target()
 				target.name = fields[1]

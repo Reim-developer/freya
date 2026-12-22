@@ -261,9 +261,9 @@ void test_regression_078_build_file_sandbox(void) {
         "\tlet a: build::Target = b.freya_binary("
         "\"app\", entry: \"src/main.frey\")\n"
         "\treturn build::Graph { backend: \"make\", "
-        "profile: \"release\", targets: [a] }\n"
+        "profile: \"release\", targets: [a], config: [] }\n"
         "end\n",
-        "backend 'make' is unknown");
+        "backend 'make' is not available");
     expect_error(
         "import \"std/build\" as build\n"
         "pub function targets(b: build::Builder) -> "
