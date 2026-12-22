@@ -91,6 +91,7 @@ typedef struct {
     char *cache_dir;
     int hermetic;
     int daemon;
+    char *async_runtime;
     FreyaDeclaredTarget *targets;
     size_t target_count;
     size_t target_capacity;

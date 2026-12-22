@@ -67,6 +67,7 @@ b.set_jobs(8)
 b.set_cache_dir(".freya-shared-cache")
 b.set_hermetic(true)
 b.set_daemon(false)
+b.set_async_runtime("reactor")
 ```
 
 Targets declare their dependencies, sources, environment,
@@ -80,7 +81,11 @@ the native executor's mode, declared explicitly. Daemon
 mode is declared configuration: requesting it is a
 diagnostic until the daemon ships, never a silent
 fallback. The graph and target classes are
-backend-neutral: `build::Backend::JavaScript` reserves
+backend-neutral: async runtime support is selected in
+the same config (`reactor` for the platform
+epoll/kqueue/IOCP scheduler, `thread-pool` for the
+bounded blocking pool), and `build::Backend::JavaScript`
+reserves
 the JavaScript transpile backend in the same declaration
 shape, diagnosed until it ships.
 

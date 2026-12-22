@@ -257,13 +257,14 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                         freya_vm_map_new();
                 } else if (strcmp(field->name, "settings") ==
                            0) {
-                    static const char *const defaults[11] = {
+                    static const char *const defaults[12] = {
                         "cmake", "release", "", "", "", "",
-                        "", "4", "", "hermetic", "no-daemon"};
+                        "", "4", "", "hermetic", "no-daemon",
+                        "reactor"};
                     FreyaValue settings =
-                        freya_value_array(11);
+                        freya_value_array(12);
                     size_t k;
-                    for (k = 0; k < 11; k++) {
+                    for (k = 0; k < 12; k++) {
                         settings.array->items[k] =
                             freya_value_string(
                                 defaults[k],
@@ -357,7 +358,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                 struct_field(&result, "config");
             if (config_value != NULL &&
                 config_value->kind == FREYA_TYPE_ARRAY &&
-                config_value->array->length >= 11) {
+                config_value->array->length >= 12) {
                 char **slots[6] = {
                     &graph_out->toolchain, &graph_out->cxx,
                     &graph_out->ar, &graph_out->target_triple,
@@ -395,6 +396,27 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                     strcmp(value_string(
                                &config_value->array->items[10]),
                            "daemon") == 0;
+                {
+                    const char *async_runtime = value_string(
+                        &config_value->array->items[11]);
+                    graph_out->async_runtime =
+                        freya_declared_copy_string(
+                            async_runtime == NULL
+                                ? "reactor"
+                                : async_runtime);
+                    if (strcmp(graph_out->async_runtime,
+                               "reactor") != 0 &&
+                        strcmp(graph_out->async_runtime,
+                               "thread-pool") != 0) {
+                        freya_declared_diag(
+                            arena, diags, path,
+                            "build config async runtime '%s' "
+                            "is unknown; select reactor or "
+                            "thread-pool",
+                            graph_out->async_runtime);
+                        ok = 0;
+                    }
+                }
                 if (graph_out->daemon) {
                     freya_declared_diag(
                         arena, diags, path,

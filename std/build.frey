@@ -98,7 +98,7 @@ pub class Builder:
 	settings: string[]
 	init():
 		self.declared = Map<string, int> {}
-		self.settings = ["cmake", "release", "", "", "", "", "", "4", "", "hermetic", "no-daemon"]
+		self.settings = ["cmake", "release", "", "", "", "", "", "4", "", "hermetic", "no-daemon", "reactor"]
 	end
 	// Selects the backend explicitly. The default is CMake.
 	pub function set_backend(self: Self, backend: Backend) -> void:
@@ -154,6 +154,17 @@ pub class Builder:
 	pub function set_daemon(self: Self, daemon: bool) -> void:
 		var settings: string[] = self.settings
 		settings[10] = daemon ? "daemon" : "no-daemon"
+	end
+	// Async runtime support for generated and native
+	// programs: "reactor" (platform epoll/kqueue/IOCP
+	// scheduler, the default) or "thread-pool" (bounded
+	// blocking pool). The selection is explicit project
+	// configuration, recorded in the graph.
+	pub function set_async_runtime(self: Self, runtime: string) -> void:
+		assert(runtime == "reactor" or runtime == "thread-pool",
+			"async runtime must be reactor or thread-pool")
+		var settings: string[] = self.settings
+		settings[11] = runtime
 	end
 	// Declares an executable from a Freya entry module with
 	// a main function. deps names other declared targets
