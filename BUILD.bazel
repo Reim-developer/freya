@@ -461,11 +461,13 @@ cc_library(
         "src/build/build_validate.c",
         "src/build/declared_project.c",
         "src/build/native_host.c",
+        "src/build/native_manifest.c",
     ],
     hdrs = [
         "include/freya/build_file.h",
         "include/freya/deps_file.h",
         "src/build/declared_internal.h",
+        "src/build/native_internal.h",
     ],
     copts = COPTS,
     defines = DEFINES,
