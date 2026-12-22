@@ -332,6 +332,11 @@ static char *build_manifest(FreyaArena *arena,
                    options.sysroot == NULL ? "-"
                                            : options.sysroot,
                    0);
+    manifest_field(&manifest,
+                   options.cache_dir == NULL
+                       ? "-"
+                       : options.cache_dir,
+                   0);
     manifest_line_end(&manifest);
     free(freya_exe);
 

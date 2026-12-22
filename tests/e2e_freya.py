@@ -1866,6 +1866,62 @@ with tempfile.TemporaryDirectory() as directory:
           and "CMake" in result.stdout
           and "doctor:" in result.stdout,
           f"rc={result.returncode} out={result.stdout!r}")
+    # Comprehensive build.frey configuration: jobs, shared
+    # cache, hermetic declaration build natively; daemon
+    # and JavaScript backend are diagnosed, not silent.
+    config_project = work / "config-project"
+    (config_project / "src").mkdir(parents=True)
+    (config_project / "src" / "main.frey").write_text(
+        "function main() -> void:\n\tprint(7)\nend\n",
+        encoding="utf-8")
+    (config_project / "build.frey").write_text(
+        'import "std/build" as build\n'
+        "pub function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        "\tb.set_backend(build::Backend::Native)\n"
+        "\tb.set_jobs(2)\n"
+        '\tb.set_cache_dir("shared-cache")\n'
+        "\tb.set_hermetic(true)\n"
+        '\tlet app: build::Target = b.freya_binary("app", '
+        'entry: "src/main.frey")\n'
+        "\treturn b.graph([app])\nend\n",
+        encoding="utf-8")
+    result = run_long(["build"], cwd=config_project,
+                      env=BUILD_ENV)
+    check("build.frey config builds with shared cache",
+          result.returncode == 0
+          and (config_project / "shared-cache").exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+    (config_project / "build.frey").write_text(
+        'import "std/build" as build\n'
+        "pub function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        "\tb.set_daemon(true)\n"
+        '\tlet app: build::Target = b.freya_binary("app", '
+        'entry: "src/main.frey")\n'
+        "\treturn b.graph([app])\nend\n",
+        encoding="utf-8")
+    result = run_long(["build"], cwd=config_project,
+                      env=BUILD_ENV)
+    check("build.frey daemon diagnosed",
+          result.returncode == 1
+          and "daemon mode" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    (config_project / "build.frey").write_text(
+        'import "std/build" as build\n'
+        "pub function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        "\tb.set_backend(build::Backend::JavaScript)\n"
+        '\tlet app: build::Target = b.freya_binary("app", '
+        'entry: "src/main.frey")\n'
+        "\treturn b.graph([app])\nend\n",
+        encoding="utf-8")
+    result = run_long(["build"], cwd=config_project,
+                      env=BUILD_ENV)
+    check("build.frey javascript backend diagnosed",
+          result.returncode == 1
+          and "not available" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
 
 
 if failures:

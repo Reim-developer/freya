@@ -51,6 +51,49 @@ invocation; a target profile declared with `with_profile`
 still wins over the graph profile, and a CLI profile
 overrides every target.
 
+## Project configuration
+
+`build.frey` is the comprehensive project configuration,
+not only a target list. The builder records, and the CLI
+overrides for one invocation:
+
+```text
+b.set_backend(build::Backend::Native)
+b.set_profile(build::Profile::Release)
+b.set_toolchain("gnu", cxx: "c++", ar: "ar")
+b.set_target_triple("x86_64-linux-gnu")
+b.set_sysroot("/opt/sysroot")
+b.set_jobs(8)
+b.set_cache_dir(".freya-shared-cache")
+b.set_hermetic(true)
+b.set_daemon(false)
+b.set_async_runtime("reactor")
+```
+
+Targets declare their dependencies, sources, environment,
+inputs, and outputs; profiles select optimization per
+graph or per target; the toolchain, triple, and sysroot
+name the native compiler explicitly; `set_cache_dir`
+shares the verified action cache across output
+directories and checkouts; hermetic execution (declared
+inputs and environment only, explicit argv, no shell) is
+the native executor's mode, declared explicitly. Daemon
+mode is declared configuration: requesting it is a
+diagnostic until the daemon ships, never a silent
+fallback. The graph and target classes are
+backend-neutral: async runtime support is selected in
+the same config (`reactor` for the platform
+epoll/kqueue/IOCP scheduler, `thread-pool` for the
+bounded blocking pool), and `build::Backend::JavaScript`
+reserves
+the JavaScript transpile backend in the same declaration
+shape, diagnosed until it ships.
+
+A normal Freya project needs no CMake knowledge: the
+default backend renders it, and the native backend needs
+no build system at all. The everyday workflow is
+`freya new`, `freya run`, `freya build`, and `freya test`.
+
 ## Analysis is sandboxed
 
 Analysis runs `targets` in the embedding sandbox with no

@@ -79,6 +79,19 @@ typedef struct {
     char *project_name;
     FreyaBuildBackend backend;
     FreyaBuildProfile profile;
+    /* Comprehensive build.frey configuration. Empty or
+       NULL selects the documented default; CLI options
+       override for one invocation. */
+    char *toolchain;
+    char *cxx;
+    char *ar;
+    char *target_triple;
+    char *sysroot;
+    int jobs;
+    char *cache_dir;
+    int hermetic;
+    int daemon;
+    char *async_runtime;
     FreyaDeclaredTarget *targets;
     size_t target_count;
     size_t target_capacity;
@@ -154,6 +167,7 @@ typedef struct {
     const char *ar;
     const char *target_triple;
     const char *sysroot;
+    const char *cache_dir;
     const char *freya_executable;
 } FreyaNativeBuildOptions;
 

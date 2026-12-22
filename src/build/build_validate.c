@@ -124,6 +124,13 @@ void freya_declared_graph_free(FreyaDeclaredGraph *graph) {
     free(graph->root);
     free(graph->build_file);
     free(graph->project_name);
+    free(graph->toolchain);
+    free(graph->cxx);
+    free(graph->ar);
+    free(graph->target_triple);
+    free(graph->sysroot);
+    free(graph->cache_dir);
+    free(graph->async_runtime);
     freya_declared_list_free(&graph->common_inputs);
     memset(graph, 0, sizeof *graph);
 }
