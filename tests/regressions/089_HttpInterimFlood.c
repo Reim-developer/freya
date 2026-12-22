@@ -93,7 +93,7 @@ static void run_case(const char *response, int framed_proxy,
     TEST_ASSERT_EQUAL_STRING(expected, result.output);
 }
 
-void test_regression_087_http_interim_flood(void) {
+void test_regression_089_http_interim_flood(void) {
     char *few = interim_then_final(3);
     char *flood = interim_then_final(64);
     TEST_ASSERT_NOT_NULL(few);

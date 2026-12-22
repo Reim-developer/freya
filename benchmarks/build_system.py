@@ -38,7 +38,7 @@ def write_project(root: Path) -> None:
     for index in range(4):
         previous = "core::base()" if index == 0 else \
             f"m{index - 1}::value()"
-        import_line = 'import "../lib/core" as core\n' \
+        import_line = 'import core as core\n' \
             if index == 0 else f'import "m{index - 1}" as m{index - 1}\n'
         (root / "src" / f"m{index}.frey").write_text(
             import_line
@@ -55,6 +55,7 @@ def write_project(root: Path) -> None:
         "pub function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
+        '\tb.crate("core", root: "lib/core.frey")\n'
         '\tlet core: build::Target = b.freya_library("core", '
         'entry: "lib/core.frey")\n'
         '\tlet app: build::Target = b.freya_binary("app", '

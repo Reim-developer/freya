@@ -1,4 +1,5 @@
-// The library target's entry module. Its pub functions are
+// The core crate root, declared in ../build.frey and
+// imported as `import core as core`. Its pub functions are
 // the library roots; no main is required.
 pub function answer() -> int:
 	return 42

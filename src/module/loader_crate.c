@@ -36,7 +36,15 @@
    b.module calls in targets(), and their arguments must be
    string literals. Build analysis executes the same calls
    in the sandbox and validates the same tree, so the two
-   readings cannot disagree about a literal declaration. */
+   readings cannot disagree about a literal declaration.
+
+   A string import that resolves to a declared node does
+   not bypass the tree, whatever spelling reaches the file:
+   import "../lib/core" as core is diagnosed with the
+   crate-qualified import to write, exactly as a string
+   import naming the crate is. String imports resolving to
+   no declared node keep their relative and vendor meaning,
+   so a project migrates one crate at a time. */
 
 static int file_exists(const char *path) {
     FILE *file = fopen(path, "rb");
@@ -490,6 +498,124 @@ static int importer_inside_crate(Loader *loader,
         }
     }
     return 0;
+}
+
+/* Whether candidate names the declared node's module: the
+   base itself, or one of its file forms. */
+static int path_names_declared_file(Loader *loader,
+                                    const char *candidate,
+                                    const char *declared_base) {
+    static const char *const SUFFIXES[] = {
+        "", ".frey", ".typed.frey",
+        "/mod", "/mod.frey", "/mod.typed.frey",
+    };
+    const char *normalized;
+    size_t base_length;
+    size_t i;
+    if (candidate == NULL) {
+        return 0;
+    }
+    normalized = freya_loader_normalize_path(loader, candidate);
+    base_length = strlen(declared_base);
+    if (strncmp(normalized, declared_base, base_length) != 0) {
+        return 0;
+    }
+    for (i = 0; i < sizeof SUFFIXES / sizeof SUFFIXES[0]; i++) {
+        if (strcmp(normalized + base_length, SUFFIXES[i]) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* A string import resolving to a declared tree node is
+   diagnosed with the crate-qualified import to write,
+   whatever spelling reached the file: a relative path
+   ("../lib/core"), a dot component ("./../lib/core.frey"),
+   or a plain path from the project root ("lib/core"). The
+   first-component check in loader.c cannot see these,
+   because none of them names the crate. A private module
+   reached from outside its crate also names the
+   declaration that would export it. Returns 1 when a
+   diagnostic was emitted; a string import resolving to no
+   declared node is left to its relative or vendor meaning. */
+int freya_loader_diagnose_declared_string_import(
+    Loader *loader, const char *importer_path,
+    const FreyaImport *import, const char *relative_base,
+    const ModuleFiles *files) {
+    CrateGraph *graph = find_crate_graph(loader, importer_path);
+    const ModuleDecl *match = NULL;
+    const char *crate_name = NULL;
+    int inside_crate = 0;
+    char message[1024];
+    size_t i;
+    if (graph == NULL || graph->failed) {
+        return 0;
+    }
+    for (i = 0; i < graph->modules.count; i++) {
+        const ModuleDecl *decl =
+            (const ModuleDecl *)freya_vec_get(&graph->modules, i);
+        const char *declared_base = freya_loader_join_path(
+            loader, graph->dir, decl->file_base);
+        const char *separator;
+        const char *name;
+        int inside;
+        if (!path_names_declared_file(loader, relative_base,
+                                      declared_base) &&
+            !path_names_declared_file(loader, files->primary,
+                                      declared_base) &&
+            !path_names_declared_file(loader, files->companion,
+                                      declared_base)) {
+            continue;
+        }
+        separator = strstr(decl->path, "::");
+        name = separator == NULL
+                   ? decl->path
+                   : freya_arena_strndup(
+                         loader->arena, decl->path,
+                         (size_t)(separator - decl->path));
+        inside = importer_inside_crate(loader, graph, name,
+                                       importer_path);
+        if (match == NULL) {
+            match = decl;
+            crate_name = name;
+            inside_crate = inside;
+        }
+        if (decl->is_pub || inside) {
+            /* An accessible name for the file wins over a
+               private one declared for the same file. */
+            match = decl;
+            crate_name = name;
+            inside_crate = inside;
+            break;
+        }
+    }
+    if (match == NULL) {
+        return 0;
+    }
+    if (!match->is_pub && !inside_crate) {
+        snprintf(message, sizeof message,
+                 "import '%s' resolves to module '%s' declared "
+                 "in '%s' (file '%s'), but '%s' is private: "
+                 "build.frey declares it with b.module, so "
+                 "only modules inside crate '%s' may import "
+                 "it; write 'import %s as %s' from inside the "
+                 "crate, or declare it with b.pub_module "
+                 "instead of b.module to export it",
+                 import->path, match->path, graph->build_path,
+                 match->file_base, match->path, crate_name,
+                 match->path, import->alias);
+    } else {
+        snprintf(message, sizeof message,
+                 "import '%s' resolves to module '%s' declared "
+                 "in '%s' (file '%s'); write 'import %s as "
+                 "%s' - crate imports do not resolve relative "
+                 "to the importing file",
+                 import->path, match->path, graph->build_path,
+                 match->file_base, match->path, import->alias);
+    }
+    import_diag(loader, importer_path, import->span, message);
+    return 1;
 }
 
 /* Loads one declared tree node. Returns 1 on success. */

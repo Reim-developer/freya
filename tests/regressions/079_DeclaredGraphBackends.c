@@ -108,7 +108,7 @@ void test_regression_079_declared_graph_backends(void) {
                "\treturn 42\n"
                "end\n");
     write_file("src/main.frey",
-               "import \"../lib/core\" as core\n"
+               "import core as core\n"
                "function main() -> void:\n"
                "\tprint(core::answer())\n"
                "end\n");
@@ -118,6 +118,7 @@ void test_regression_079_declared_graph_backends(void) {
         "import \"std/build\" as build\n"
         "pub function targets(b: build::Builder) -> "
         "build::Graph:\n"
+        "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tlet core: build::Target = b.freya_library("
         "\"core\", entry: \"lib/core.frey\")\n"
         "\tlet app: build::Target = b.freya_binary("
@@ -222,6 +223,7 @@ void test_regression_079_declared_graph_backends(void) {
         "import \"std/build\" as build\n"
         "pub function targets(b: build::Builder) -> "
         "build::Graph:\n"
+        "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tlet core: build::Target = b.freya_library("
         "\"core\", entry: \"lib/core.frey\")\n"
         "\tlet app: build::Target = b.freya_binary("

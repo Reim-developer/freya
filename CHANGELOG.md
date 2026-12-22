@@ -91,7 +91,10 @@
   relative, vendor, and std meaning; a string import
   naming a declared crate is diagnosed with the crate
   spelling to migrate to, and is ambiguous when a relative
-  module also matches.
+  module also matches. A string import resolving to a
+  declared tree node by any spelling, including a relative
+  path such as `../lib/core`, is likewise diagnosed with
+  the crate-qualified import to write.
 
 ## 0.2.0
 

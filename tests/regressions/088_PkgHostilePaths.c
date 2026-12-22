@@ -199,7 +199,7 @@ static const char *BUILD_FILE =
     "\treturn b.graph([app])\n"
     "end\n";
 
-void test_regression_086_pkg_hostile_paths(void) {
+void test_regression_088_pkg_hostile_paths(void) {
     char root[256];
     char path[4096];
     char nested[4096];

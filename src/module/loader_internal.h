@@ -163,6 +163,13 @@ int freya_loader_load_crate_import(Loader *loader,
 const ModuleDecl *freya_loader_declared_crate(
     Loader *loader, const char *importer_path, const char *name,
     const CrateGraph **graph_out);
+/* Diagnoses a string import that resolves to a declared
+   tree node, naming the crate-qualified import to write.
+   Returns 1 when a diagnostic was emitted. */
+int freya_loader_diagnose_declared_string_import(
+    Loader *loader, const char *importer_path,
+    const FreyaImport *import, const char *relative_base,
+    const ModuleFiles *files);
 
 /* Module loading (loader.c). */
 int freya_loader_load_module(Loader *loader, const char *path,

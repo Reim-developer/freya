@@ -30,6 +30,7 @@ import "std/build" as build
 
 pub function targets(b: build::Builder) -> build::Graph:
     b.set_backend(build::Backend::Native)
+    b.crate("core", root: "lib/core.frey")
     let core: build::Target = b.freya_library("core", entry: "lib/core.frey")
     let app: build::Target = b.freya_binary("app", entry: "src/main.frey", deps: [":core"])
     return b.graph([core, app])
