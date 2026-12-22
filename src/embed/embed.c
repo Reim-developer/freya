@@ -18,7 +18,9 @@
  *
  * Native registrations become is_host function declarations
  * appended to the loaded program before checking, so Freya
- * calls them by name with full type checking; the VM dispatches
+ * calls them by name with full type checking; a source host
+ * declaration of the same name and signature is satisfied by
+ * the registration instead of duplicated. The VM dispatches
  * to the host table built here. A memory-cap breach unwinds
  * to the call boundary, releases the call heap, and leaves
  * the VM usable. */
@@ -693,100 +695,282 @@ static FreyaType *make_type(FreyaArena *arena, FreyaEmbedKind kind) {
     return type;
 }
 
-/* Appends one is_host declaration per registration. */
-static void synthesize_host_decls(FreyaEmbedVm *vm,
-                                  FreyaArena *arena,
-                                  FreyaProgram *program) {
+/* A declared type and a registered type name the same type
+   when their shapes match and named types match exactly or by
+   the unqualified suffix: a declaration in an imported module
+   carries the loader-qualified name (lib.Point), while a
+   registration signature is written with the bare name
+   (Point). Type aliases expand on both sides. */
+static int host_name_matches(const char *declared,
+                             const char *registered) {
+    size_t declared_length;
+    size_t registered_length;
+    const char *suffix;
+    if (declared == NULL || registered == NULL) return 0;
+    if (strcmp(declared, registered) == 0) return 1;
+    declared_length = strlen(declared);
+    registered_length = strlen(registered);
+    if (declared_length > registered_length) {
+        suffix = declared + declared_length - registered_length;
+        return suffix[-1] == '.' &&
+               strcmp(suffix, registered) == 0;
+    }
+    if (registered_length > declared_length) {
+        suffix =
+            registered + registered_length - declared_length;
+        return suffix[-1] == '.' &&
+               strcmp(suffix, declared) == 0;
+    }
+    return 0;
+}
+
+static const FreyaType *resolve_host_alias(
+    const FreyaProgram *program, const FreyaType *type) {
+    int depth;
+    for (depth = 0; depth < 16 && type != NULL &&
+                    type->kind == FREYA_TYPE_STRUCT &&
+                    type->struct_name != NULL &&
+                    type->type_args.count == 0;
+         depth++) {
+        const FreyaType *expanded = NULL;
+        size_t i;
+        for (i = 0; i < program->aliases.count; i++) {
+            const FreyaAliasDecl *alias =
+                (const FreyaAliasDecl *)freya_vec_get(
+                    &program->aliases, i);
+            if (host_name_matches(alias->name,
+                                  type->struct_name)) {
+                expanded = alias->type;
+                break;
+            }
+        }
+        if (expanded == NULL) break;
+        type = expanded;
+    }
+    return type;
+}
+
+static int host_type_equal(const FreyaProgram *program,
+                           const FreyaType *declared,
+                           const FreyaType *registered) {
+    size_t i;
+    declared = resolve_host_alias(program, declared);
+    registered = resolve_host_alias(program, registered);
+    if (declared == NULL || registered == NULL ||
+        declared->kind != registered->kind) {
+        return 0;
+    }
+    if (declared->elem != NULL || registered->elem != NULL) {
+        if (!host_type_equal(program, declared->elem,
+                             registered->elem)) {
+            return 0;
+        }
+    }
+    if (declared->return_type != NULL ||
+        registered->return_type != NULL) {
+        if (!host_type_equal(program, declared->return_type,
+                             registered->return_type)) {
+            return 0;
+        }
+    }
+    if (declared->params.count != registered->params.count ||
+        declared->type_args.count !=
+            registered->type_args.count) {
+        return 0;
+    }
+    for (i = 0; i < declared->params.count; i++) {
+        if (!host_type_equal(
+                program,
+                *(FreyaType *const *)freya_vec_get(
+                    &declared->params, i),
+                *(FreyaType *const *)freya_vec_get(
+                    &registered->params, i))) {
+            return 0;
+        }
+    }
+    for (i = 0; i < declared->type_args.count; i++) {
+        if (!host_type_equal(
+                program,
+                *(FreyaType *const *)freya_vec_get(
+                    &declared->type_args, i),
+                *(FreyaType *const *)freya_vec_get(
+                    &registered->type_args, i))) {
+            return 0;
+        }
+    }
+    if (declared->kind == FREYA_TYPE_STRUCT ||
+        declared->kind == FREYA_TYPE_ENUM ||
+        declared->kind == FREYA_TYPE_DYN ||
+        declared->kind == FREYA_TYPE_PARAM) {
+        return host_name_matches(declared->struct_name,
+                                 registered->struct_name);
+    }
+    return 1;
+}
+
+/* The registration signature as a function type: the parsed
+   typed signature, or the scalar kinds. NULL when a typed
+   signature does not parse as a function type. */
+static FreyaType *registration_fn_type(
+    FreyaArena *arena, NativeRegistration *registration) {
+    FreyaType *fn_type;
+    size_t k;
+    if (registration->signature != NULL) {
+        FreyaDiagList diags;
+        FreyaLexResult lexed;
+        freya_diag_init(&diags);
+        lexed = freya_lex(arena, registration->signature,
+                          strlen(registration->signature),
+                          &diags);
+        fn_type = freya_parse_type_tokens(
+            arena, (const FreyaToken *)lexed.tokens.items,
+            lexed.tokens.count - 1, &diags);
+        if (fn_type == NULL ||
+            fn_type->kind != FREYA_TYPE_FUNCTION) {
+            return NULL;
+        }
+        return fn_type;
+    }
+    fn_type =
+        (FreyaType *)freya_arena_alloc(arena, sizeof *fn_type);
+    memset(fn_type, 0, sizeof *fn_type);
+    fn_type->kind = FREYA_TYPE_FUNCTION;
+    fn_type->span = freya_span_make(0, 0, 1, 1);
+    freya_vec_init(&fn_type->type_args, sizeof(FreyaType *));
+    freya_vec_init(&fn_type->params, sizeof(FreyaType *));
+    fn_type->return_type =
+        make_type(arena, registration->return_kind);
+    for (k = 0; k < registration->param_count; k++) {
+        FreyaType *param_type =
+            make_type(arena, registration->param_kinds[k]);
+        FREYA_VEC_PUSH(arena, &fn_type->params, FreyaType *,
+                       param_type);
+    }
+    return fn_type;
+}
+
+/* Reconciles registrations with the loaded program. A source
+   host declaration of the registered name is satisfied by the
+   registration when the signatures match, and keeps its
+   declared signature for checking; a mismatch is an error
+   here, never a duplicate declaration. A registration with no
+   declaration appends a synthesized is_host declaration, as
+   before. A declaration with no registration keeps no index
+   until the checker assigns one past every registration, so
+   calling it reports "host function is not registered".
+   Returns 0 with the error set on a signature mismatch. */
+static int synthesize_host_decls(FreyaEmbedVm *vm,
+                                 FreyaArena *arena,
+                                 FreyaProgram *program) {
     size_t i;
     size_t j;
     for (i = 0; i < vm->native_count; i++) {
         NativeRegistration *registration = &vm->natives[i];
-        FreyaFunction function;
-        memset(&function, 0, sizeof function);
-        function.name = registration->name;
-        function.span = freya_span_make(0, 0, 1, 1);
-        function.is_pub = 1;
-        function.is_host = 1;
-        function.host_index = i;
-        function.has_body = 0;
-        function.return_type =
-            make_type(arena, registration->return_kind);
+        FreyaFunction *declared = NULL;
+        FreyaType *fn_type;
         registration->owner = vm;
-        freya_vec_init(&function.type_params,
-                       sizeof(FreyaTypeParam));
-        freya_vec_init(&function.params, sizeof(FreyaParam));
-        freya_vec_init(&function.captures, sizeof(FreyaCapture));
-        freya_vec_init(&function.body, sizeof(FreyaStmt *));
-        if (registration->signature == NULL) {
-            FreyaType *fn_type =
-                (FreyaType *)freya_arena_alloc(arena,
-                                              sizeof *fn_type);
-            size_t k;
-            memset(fn_type, 0, sizeof *fn_type);
-            fn_type->kind = FREYA_TYPE_FUNCTION;
-            fn_type->span = function.span;
-            freya_vec_init(&fn_type->type_args, sizeof(FreyaType *));
-            freya_vec_init(&fn_type->params, sizeof(FreyaType *));
-            fn_type->return_type = function.return_type;
-            for (k = 0; k < registration->param_count; k++) {
-                FreyaType *param_type = make_type(
-                    arena, registration->param_kinds[k]);
-                FREYA_VEC_PUSH(arena, &fn_type->params, FreyaType *,
-                               param_type);
+        for (j = 0; j < program->functions.count; j++) {
+            FreyaFunction *function =
+                (FreyaFunction *)freya_vec_get(
+                    &program->functions, j);
+            if (function->is_host &&
+                function->host_name != NULL &&
+                strcmp(function->host_name,
+                       registration->name) == 0) {
+                declared = function;
+                break;
             }
-            registration->fn_type = fn_type;
         }
-        if (registration->signature != NULL) {
-            FreyaDiagList diags;
-            FreyaLexResult lexed;
-            FreyaType *fn_type;
-            freya_diag_init(&diags);
-            lexed = freya_lex(arena, registration->signature,
-                              strlen(registration->signature),
-                              &diags);
-            fn_type = freya_parse_type_tokens(
-                arena, (const FreyaToken *)lexed.tokens.items,
-                lexed.tokens.count - 1, &diags);
-            if (fn_type != NULL &&
-                fn_type->kind == FREYA_TYPE_FUNCTION) {
+        fn_type = registration_fn_type(arena, registration);
+        if (declared != NULL) {
+            int matches = fn_type != NULL &&
+                declared->params.count == fn_type->params.count &&
+                host_type_equal(program, declared->return_type,
+                                fn_type->return_type);
+            for (j = 0; matches && j < declared->params.count;
+                 j++) {
+                const FreyaParam *param =
+                    (const FreyaParam *)freya_vec_get(
+                        &declared->params, j);
+                matches = host_type_equal(
+                    program, param->type,
+                    *(FreyaType *const *)freya_vec_get(
+                        &fn_type->params, j));
+            }
+            if (!matches) {
+                snprintf(vm->error, sizeof vm->error,
+                         "host function '%s' declaration does "
+                         "not match the registered native "
+                         "signature",
+                         registration->name);
+                return 0;
+            }
+            declared->host_index = i;
+            registration->fn_type = fn_type;
+            registration->param_count = fn_type->params.count;
+            continue;
+        }
+        {
+            FreyaFunction function;
+            memset(&function, 0, sizeof function);
+            function.name = registration->name;
+            function.span = freya_span_make(0, 0, 1, 1);
+            function.is_pub = 1;
+            function.is_host = 1;
+            function.host_name = registration->name;
+            function.host_index = i;
+            function.has_body = 0;
+            function.return_type =
+                make_type(arena, registration->return_kind);
+            freya_vec_init(&function.type_params,
+                           sizeof(FreyaTypeParam));
+            freya_vec_init(&function.params,
+                           sizeof(FreyaParam));
+            freya_vec_init(&function.captures,
+                           sizeof(FreyaCapture));
+            freya_vec_init(&function.body,
+                           sizeof(FreyaStmt *));
+            if (fn_type != NULL) {
                 registration->fn_type = fn_type;
-                size_t k;
                 function.return_type = fn_type->return_type;
-                registration->param_count = fn_type->params.count;
-                for (k = 0; k < fn_type->params.count; k++) {
+                registration->param_count =
+                    fn_type->params.count;
+                for (j = 0; j < fn_type->params.count; j++) {
                     FreyaParam param;
                     char name_buffer[32];
                     memset(&param, 0, sizeof param);
                     snprintf(name_buffer, sizeof name_buffer,
-                             "arg%zu", k);
+                             "arg%zu", j);
                     param.name =
                         freya_arena_strdup(arena, name_buffer);
                     param.span = function.span;
                     param.type = *(FreyaType **)freya_vec_get(
-                        &fn_type->params, k);
+                        &fn_type->params, j);
                     FREYA_VEC_PUSH(arena, &function.params,
                                    FreyaParam, param);
                 }
-                FREYA_VEC_PUSH(arena, &program->functions,
-                               FreyaFunction, function);
-                continue;
+            } else {
+                for (j = 0; j < registration->param_count;
+                     j++) {
+                    FreyaParam param;
+                    char name_buffer[32];
+                    memset(&param, 0, sizeof param);
+                    snprintf(name_buffer, sizeof name_buffer,
+                             "arg%zu", j);
+                    param.name =
+                        freya_arena_strdup(arena, name_buffer);
+                    param.span = function.span;
+                    param.type = make_type(
+                        arena, registration->param_kinds[j]);
+                    FREYA_VEC_PUSH(arena, &function.params,
+                                   FreyaParam, param);
+                }
             }
+            FREYA_VEC_PUSH(arena, &program->functions,
+                           FreyaFunction, function);
         }
-        for (j = 0; j < registration->param_count; j++) {
-            FreyaParam param;
-            char name_buffer[32];
-            memset(&param, 0, sizeof param);
-            snprintf(name_buffer, sizeof name_buffer, "arg%zu", j);
-            param.name = freya_arena_strdup(arena, name_buffer);
-            param.span = function.span;
-            param.type =
-                make_type(arena, registration->param_kinds[j]);
-            FREYA_VEC_PUSH(arena, &function.params, FreyaParam,
-                           param);
-        }
-        FREYA_VEC_PUSH(arena, &program->functions, FreyaFunction,
-                       function);
     }
+    return 1;
 }
 
 /* Host callback trampoline: converts borrowed FreyaValues to
@@ -952,7 +1136,10 @@ static FreyaEmbedStatus load_common(FreyaEmbedVm *vm,
         freya_arena_free(arena);
         return result;
     }
-    synthesize_host_decls(vm, arena, &program);
+    if (!synthesize_host_decls(vm, arena, &program)) {
+        freya_arena_free(arena);
+        return FREYA_EMBED_ERROR;
+    }
     memset(&check_options, 0, sizeof check_options);
     check_options.require_main = require_main;
     if (!freya_check_with_options(arena, &program, &diags,
@@ -1020,7 +1207,10 @@ FreyaEmbedStatus freya_embed_generate_cpp_ex(
         freya_arena_free(arena);
         return result;
     }
-    synthesize_host_decls(vm, arena, &program);
+    if (!synthesize_host_decls(vm, arena, &program)) {
+        freya_arena_free(arena);
+        return FREYA_EMBED_ERROR;
+    }
     memset(&check_options, 0, sizeof check_options);
     check_options.require_main = 1;
     if (!freya_check_with_options(arena, &program, &diags,

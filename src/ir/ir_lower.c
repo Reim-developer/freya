@@ -578,6 +578,7 @@ static void lower_function(Lower *lower, const FreyaFunction *from,
     to->extern_library = from->extern_library;
     to->extern_symbol = from->extern_symbol;
     to->is_host = from->is_host;
+    to->host_name = from->host_name;
     to->host_index = from->host_index;
     to->has_body = from->has_body;
     to->is_test = from->is_test;

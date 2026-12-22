@@ -8,7 +8,9 @@ first declaration in the file. It is advanced syntax for readers
 who want it; readability inside a concise file is the author's
 responsibility. Nothing leaks across files: an importing file
 keeps its own mode, and a concise file may still write ordinary
-explicit declarations.
+explicit declarations, including a `host function`
+declaration, which concise application then calls by
+juxtaposition like any other function.
 
 ```freya run
 enable: concise;

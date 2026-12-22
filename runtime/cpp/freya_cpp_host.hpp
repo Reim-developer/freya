@@ -1,16 +1,17 @@
-// freya_cpp_host.hpp - host functions registered through the
-// embedding API, in generated form.
+// freya_cpp_host.hpp - declared host functions, in generated
+// form.
 //
 // Runtime template header for C++20 code generated from a
-// program whose embedding host registered native functions
-// (freya_embed_generate_cpp). Emitted only when a registered
-// host function is reachable from main; a program that
-// reaches none never mentions this surface.
+// program that declares host functions in source (freya
+// build --target cpp) or registers native functions through
+// the embedding API (freya_embed_generate_cpp). Emitted only
+// when a host function is reachable from main; a program
+// that reaches none never mentions this surface.
 //
 // The host program links one extra translation unit beside
 // the generated one and registers each reachable host
-// function by name before main runs, for example from a
-// static initializer:
+// function by its declared name before main runs, for
+// example from a static initializer:
 //
 //   static int host_add(void* userdata,
 //                       const FreyaCppHostValue* args,

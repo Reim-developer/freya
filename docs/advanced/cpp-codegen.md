@@ -170,8 +170,8 @@ corpus and the differential test suite:
 - threads and channels with deep-copy message passing;
 - FFI: `unsafe extern` declarations, callbacks, and the
   `std/ffi` pointer operations;
-- host functions registered through the embedding API, in
-  the generated form described below;
+- host functions declared in source or registered through
+  the embedding API, in the generated form described below;
 - `std/crypto` hashes and random bytes, `std/tcp` sockets, and
   `std/https` requests, synchronous and asynchronous, including
   sessions, cookie jars, proxies, and mTLS, through the bundled
@@ -199,18 +199,33 @@ deterministic and identical.
 
 ## Host functions
 
-A program that calls functions registered through the
-embedding API generates through
-`freya_embed_generate_cpp` instead of the CLI: register the
-natives on a VM exactly as for loading, then generate C++
-from source that declares `main`. Every registered native
-reachable from `main` becomes a generated wrapper; an
-unreachable registration generates nothing and is never
-diagnosed.
+A program declares its host boundary in source:
+
+```freya check
+host function host_add(x: int, y: int) -> int
+
+function main() -> void:
+    print(host_add(20, 22))
+end
+```
+
+`freya build --target cpp` generates a wrapper and a
+registration slot for every declared host function reachable
+from `main`, including a `pub` declaration imported from
+another module; the slot name is the declared name. A
+program that instead registers natives through the embedding
+API generates through `freya_embed_generate_cpp`: register
+the natives on a VM exactly as for loading, then generate
+C++ from source that declares `main`. A declaration and a
+registration of the same name and signature are one host
+function and generate one slot; a signature mismatch is an
+error at generation. An unreachable declaration or
+registration generates nothing and is never diagnosed.
 
 The generated program is linked beside a host translation
-unit that registers each reachable host function by name
-before `main` runs, for example from a static initializer:
+unit that registers each reachable host function by its
+declared name before `main` runs, for example from a static
+initializer:
 
 ```cpp
 #include <Freya.h>

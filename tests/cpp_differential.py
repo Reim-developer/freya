@@ -125,7 +125,8 @@ def compile_cpp(source_path, binary_path, optimize,
     if KIND == "msvc":
         args = COMPILER + ["/nologo", "/std:c++20", "/EHsc",
                            "/O2" if optimize else "/Od",
-                           f"/Fe:{binary_path}", str(source_path)]
+                           f"/Fe:{binary_path}", str(source_path),
+                           *extra]
         if link_support:
             # The bundle is built against the static CRT.
             # Only the sibling archive and platform libraries
@@ -859,6 +860,14 @@ function main() -> void:
 	print(unsafe c_strlen("freya"))
 end
 """),
+    ("host-unregistered", """
+host function host_add(x: int, y: int) -> int
+
+function main() -> void:
+\tprint("before")
+\tprint(host_add(20, 22))
+end
+"""),
     ("ffi-callbacks", r"""
 import "std/ffi" as ffi
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
@@ -1121,6 +1130,70 @@ pub function run() -> int:
 end
 """,
 })
+
+# Declared host functions through the CLI, on the shipped
+# example: the entry file imports a pub host declaration,
+# freya build --target cpp generates its wrapper and
+# registration slot from the declaration alone, and the
+# example host translation unit registering the declared
+# name before main supplies the implementation. The VM has
+# no registration, so the same program reports the
+# not-registered runtime error there.
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    example = EXAMPLES / "host_functions" / "main.frey"
+    vm = subprocess.run(
+        [FREYA, "run", "--no-jit", str(example)],
+        capture_output=True, timeout=30)
+    check("host-registered vm-unregistered",
+          vm.returncode == 1
+          and b"host function is not registered" in vm.stderr,
+          f"rc={vm.returncode} err={vm.stderr!r}")
+    build = subprocess.run(
+        [FREYA, "build", "--target", "cpp", str(example),
+         "-o", str(work / "program.cpp")],
+        capture_output=True, timeout=30)
+    check("host-registered build", build.returncode == 0,
+          build.stderr.decode(errors="replace"))
+    if build.returncode == 0:
+        generated_text = (work / "program.cpp").read_text(
+            encoding="utf-8", errors="replace")
+        check("host-registered slot",
+              generated_text.count(
+                  '{"host_add", nullptr, nullptr}') == 1
+              and "freya_cpp_register_host" in generated_text,
+              "generated program has no single host_add slot")
+        binary = work / ("program.exe" if KIND == "msvc"
+                         else "program")
+        include = EXAMPLES.parent / "include"
+        include_flag = ("/I" if KIND == "msvc" else "-I") + \
+            str(include)
+        compiled = compile_cpp(
+            work / "program.cpp", binary, False,
+            extra=(str(EXAMPLES / "host_functions" /
+                       "host.cpp"), include_flag))
+        check("host-registered cxx", compiled.returncode == 0,
+              (compiled.stdout + compiled.stderr).decode(
+                  errors="replace")[-3000:])
+        if compiled.returncode == 0:
+            native = run_native(binary, (), b"",
+                                dict(os.environ))
+            check("host-registered run",
+                  native.returncode == 0
+                  and native.stdout == b"42\n42\n"
+                  and native.stderr == b"",
+                  f"rc={native.returncode} "
+                  f"out={native.stdout!r} "
+                  f"err={native.stderr!r}")
+
+unsupported("host-tree-type", """
+host function host_wait(ch: Channel<int>) -> int
+
+function main() -> void:
+\tlet ch: Channel<int> = channel<int>(1)
+\tprint(host_wait(ch))
+end
+""", "host function type 'Channel<int>'")
 
 # Examples through the codegen target: hello and the realistic
 # word_count program at -O2, a representative subset at -O0. The

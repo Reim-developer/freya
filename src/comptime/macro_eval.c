@@ -1733,6 +1733,7 @@ static void append_host_decl(FreyaArena *arena, FreyaProgram *program,
     function.span = freya_span_make(0, 0, 1, 1);
     function.is_pub = 1;
     function.is_host = 1;
+    function.host_name = name;
     function.host_index = host_index;
     function.has_body = 0;
     function.return_type = simple_type(arena, return_kind, NULL);

@@ -217,6 +217,85 @@ check("type error blocks execution",
       and "expected int, found string" in result.stderr,
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
+# A declared host function type-checks from source alone.
+# Running it with no host registration is a runtime error at
+# the call site, with and without the JIT, and building the
+# C++ target generates the registration contract and slot
+# under the declared name.
+with tempfile.TemporaryDirectory() as directory:
+    work = Path(directory)
+    (work / "lib.frey").write_text(
+        "pub host function host_add(x: int, y: int) -> int\n",
+        encoding="utf-8")
+    (work / "main.frey").write_text(
+        "import \"lib\" as lib\n"
+        "\n"
+        "function main() -> void:\n"
+        "\tprint(lib::host_add(20, 22))\n"
+        "end\n", encoding="utf-8")
+    result = run(["check", str(work / "main.frey")])
+    check("host declaration checks",
+          result.returncode == 0 and result.stdout == "",
+          f"rc={result.returncode} err={result.stderr!r}")
+    for label, args in [("jit", ["run"]), ("no-jit",
+                                            ["run", "--no-jit"])]:
+        result = run([*args, str(work / "main.frey")])
+        check(f"host declaration unregistered {label}",
+              result.returncode == 1
+              and result.stdout == ""
+              and "lib.frey" not in result.stderr
+              and ":4:8: error[E0000]: host function is not "
+                  "registered" in result.stderr,
+              f"rc={result.returncode} out={result.stdout!r} "
+              f"err={result.stderr!r}")
+    result = run(["build", "--target", "cpp",
+                  str(work / "main.frey"),
+                  "-o", str(work / "main.cpp")])
+    generated = ""
+    if (work / "main.cpp").exists():
+        generated = (work / "main.cpp").read_text(
+            encoding="utf-8", errors="replace")
+    check("host declaration builds cpp",
+          result.returncode == 0
+          and generated.count(
+              '{"host_add", nullptr, nullptr}') == 1
+          and "freya_cpp_register_host" in generated,
+          f"rc={result.returncode} err={result.stderr!r}")
+    # The same registration name declared in two modules is a
+    # checker error: registration names are global.
+    (work / "other.frey").write_text(
+        "pub host function host_add(x: int, y: int) -> int\n",
+        encoding="utf-8")
+    (work / "dup.frey").write_text(
+        "import \"lib\" as lib\n"
+        "import \"other\" as other\n"
+        "\n"
+        "function main() -> void:\n"
+        "\tprint(lib::host_add(1, 2) + other::host_add(3, 4))\n"
+        "end\n", encoding="utf-8")
+    result = run(["check", str(work / "dup.frey")])
+    check("duplicate host registration name",
+          result.returncode == 1
+          and "host function 'host_add' is already declared"
+              in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    # The formatter keeps the declaration on one line with
+    # canonical spacing.
+    (work / "fmt.frey").write_text(
+        "pub host function host_add( x:int,y:int )->int\n"
+        "\n"
+        "function main() -> void:\n"
+        "\tprint(host_add(20,22))\n"
+        "end\n", encoding="utf-8")
+    result = run(["fmt", str(work / "fmt.frey")])
+    formatted = (work / "fmt.frey").read_text(encoding="utf-8")
+    check("host declaration formats",
+          result.returncode == 0
+          and formatted.startswith(
+              "pub host function host_add(x: int, y: int) "
+              "-> int\n"),
+          f"rc={result.returncode} formatted={formatted!r}")
+
 # Source files with LF, CRLF, CR, or mixed line endings lex
 # identically, and print terminates lines with a single LF byte on
 # every platform. These run in binary mode: text mode would

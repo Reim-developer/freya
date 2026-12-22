@@ -595,6 +595,13 @@ static void copy_function(FreyaCompiledFunction *dst,
     dst->capture_count = src->capture_count;
     dst->return_kind = src->return_kind;
     dst->is_generator = src->is_generator;
+    dst->is_async = src->is_async;
+    /* Bodyless declarations dispatch on these flags and the
+       borrowed declaration; dropping them would turn a host
+       or extern call into a silent void return. */
+    dst->is_extern = src->is_extern;
+    dst->is_host = src->is_host;
+    dst->decl = src->decl;
     dst->max_locals = src->max_locals;
     dst->param_kinds = (FreyaTypeKind *)xrealloc(
         NULL, (src->arity == 0 ? 1 : src->arity) *
@@ -958,6 +965,36 @@ static FreyaTokenKind first_token_kind(const char *chunk) {
     return kind;
 }
 
+/* host is contextual, so a host declaration starts with an
+   identifier token: host function ... . */
+static int chunk_starts_host_function(const char *chunk) {
+    FreyaArena *arena = freya_arena_new();
+    FreyaDiagList diags;
+    FreyaLexResult lexed;
+    const FreyaToken *first = NULL;
+    const FreyaToken *second = NULL;
+    size_t i;
+    int result;
+    freya_diag_init(&diags);
+    lexed = freya_lex(arena, chunk, strlen(chunk), &diags);
+    for (i = 0; i < lexed.tokens.count && second == NULL; i++) {
+        const FreyaToken *token =
+            (const FreyaToken *)freya_vec_get(&lexed.tokens, i);
+        if (token->kind == FREYA_TOK_NEWLINE) continue;
+        if (first == NULL) {
+            first = token;
+        } else {
+            second = token;
+        }
+    }
+    result = first != NULL && second != NULL &&
+             first->kind == FREYA_TOK_IDENT &&
+             strcmp(first->text, "host") == 0 &&
+             second->kind == FREYA_TOK_FUNCTION;
+    freya_arena_free(arena);
+    return result;
+}
+
 static int is_declaration_start(FreyaTokenKind kind) {
     switch (kind) {
     case FREYA_TOK_FUNCTION:
@@ -1129,6 +1166,7 @@ static void eval_chunk(Session *session, const char *chunk, FILE *in,
         return;
     }
     if (is_declaration_start(first) ||
+        chunk_starts_host_function(chunk) ||
         (first == FREYA_TOK_IDENT &&
          strncmp(chunk, "class", 5) == 0)) {
         status = compile_attempt(session, chunk, NULL, &attempt);

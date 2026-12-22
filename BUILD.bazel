@@ -105,7 +105,10 @@ filegroup(
 
 filegroup(
     name = "example_files",
-    srcs = glob(["examples/**/*.frey"]),
+    srcs = glob([
+        "examples/**/*.frey",
+        "examples/**/*.cpp",
+    ]),
 )
 
 # Hand-written assembly kernels (src/core/asm/), selected per
@@ -1136,6 +1139,7 @@ py_test(
         ":example_files",
         ":freya",
         ":freya_cpp_support_bundle_dist",
+        "include/Freya.h",
     ],
     env_inherit = [
         "CC",

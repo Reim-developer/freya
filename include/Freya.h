@@ -348,7 +348,15 @@ FREYA_API void freya_embed_destroy(FreyaEmbedVm *vm);
 
 /* Registers a native function Freya code calls by name with
    the declared scalar signature; calls are type-checked like
-   Freya functions. Register before loading source. */
+   Freya functions. Register before loading source. Source may
+   declare the same boundary explicitly, as in
+   host function host_add(x: int, y: int) -> int: a
+   declaration of the registered name with a matching
+   signature is satisfied by the registration, and a
+   declaration whose signature differs is an error when the
+   source loads or generates. A host declaration with no
+   registration loads and type-checks; calling it is the
+   runtime error "host function is not registered". */
 FREYA_API FreyaEmbedStatus freya_embed_register_native(
     FreyaEmbedVm *vm, const char *name,
     const FreyaEmbedKind *param_kinds, size_t param_count,
@@ -364,13 +372,17 @@ FREYA_API FreyaEmbedStatus freya_embed_register_native_typed(
     FreyaEmbedNative callback, void *userdata);
 
 /* Generates a self-contained C++20 translation unit from
-   source that declares main, with every registered native
-   function reachable from main in generated form: the
+   source that declares main, with every host function
+   reachable from main in generated form, whether it was
+   registered here, declared in source with host function,
+   or both: the
    generated program calls the callback the host registers
-   by name with freya_cpp_register_host (declared in the
-   generated file) before main runs, for example from a
-   static initializer in a second translation unit linked
-   beside it. Values cross as trees with the FreyaEmbedValue
+   by the declared name with freya_cpp_register_host
+   (declared in the generated file) before main runs, for
+   example from a static initializer in a second translation
+   unit linked beside it. The freya CLI generates the same
+   form from source declarations alone, with no registration
+   here. Values cross as trees with the FreyaEmbedValue
    layout; the generated file names the exact types. A
    reachable native whose signature cannot cross as a tree
    (void, int, float, bool, string, array, map, struct,
@@ -431,8 +443,9 @@ FREYA_API FreyaEmbedStatus freya_embed_cpp_support_bundle_copy(
    generated file beside its own. The value tree and
    callback types are the embedding types above, so one
    callback serves both the VM and the generated program.
-   Register each reachable native by name before main runs,
-   for example from a static initializer. Returns 0 on
+   Register each reachable host function by its declared
+   name before main runs, for example from a static
+   initializer. Returns 0 on
    success, 1 for an unknown name, 2 for a name already
    registered, and 3 for a null callback. */
 typedef FreyaEmbedValue FreyaCppHostValue;
