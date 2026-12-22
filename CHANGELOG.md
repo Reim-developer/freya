@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- FreyaLSP refuses services for a file outside every module
+  tree, as rust-analyzer refuses detached files: inside a
+  project the tree is the declared `build.frey` target
+  entries and their transitive imports, and without a
+  project each workspace `main` is a root. A detached file
+  publishes one `unlinked-file` diagnostic naming the
+  remedy, hover/definition/completion/symbols/tokens/
+  formatting return empty, rename errors, and the file is
+  excluded from workspace search and references. Linking
+  it by import, target declaration, or a `main` clears the
+  diagnostic and resumes services live.
+
 - FreyaLSP: the language server is now a C++20 server with a
   clangd-shaped architecture (immutable per-version analysis
   snapshots, a merged open-document and background index,

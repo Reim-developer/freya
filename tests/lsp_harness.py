@@ -162,6 +162,10 @@ OTHER = """import "lib" as lib
 function helper() -> int:
 \treturn lib::add(1, 2)
 end
+
+function main() -> void:
+\tprint(helper())
+end
 """
 
 
@@ -515,6 +519,106 @@ def run_suite(argv, root):
     symbols = client.request("workspace/symbol",
                              {"query": "assistant"})["result"]
     assert any(s["name"] == "assistant" for s in symbols), symbols
+
+    # A file outside every module tree is refused services
+    # with one diagnostic, until an import links it in.
+    orphan_path = os.path.join(root, "orphan.frey")
+    orphan_uri = uri_of(orphan_path)
+    orphan = ("pub function stranded() -> int:\n"
+              "\treturn 7\n"
+              "end\n")
+    with open(orphan_path, "w") as handle:
+        handle.write(orphan)
+    diagnostics = client.open(orphan_uri, orphan)
+    assert len(diagnostics) == 1, diagnostics
+    assert diagnostics[0]["code"] == "unlinked-file", diagnostics
+    assert "module tree" in diagnostics[0]["message"], diagnostics
+    hover = client.request("textDocument/hover", {
+        "textDocument": {"uri": orphan_uri},
+        "position": at(orphan, "stranded")})["result"]
+    assert hover is None, hover
+    symbols = client.request("textDocument/documentSymbol", {
+        "textDocument": {"uri": orphan_uri}})["result"]
+    assert symbols == [], symbols
+    tokens = client.request("textDocument/semanticTokens/full", {
+        "textDocument": {"uri": orphan_uri}})["result"]
+    assert tokens["data"] == [], tokens
+    renamed = client.request("textDocument/rename", {
+        "textDocument": {"uri": orphan_uri},
+        "position": at(orphan, "stranded"),
+        "newName": "rescued"})
+    assert "error" in renamed, renamed
+    found = client.request("workspace/symbol",
+                           {"query": "stranded"})["result"]
+    assert found == [], found
+
+    # Importing it from main links it: diagnostics clear and
+    # services resume. Removing the import detaches it again.
+    client.notify("textDocument/didChange", {
+        "textDocument": {"uri": main_uri, "version": 2},
+        "contentChanges": [
+            {"text": 'import "orphan" as orphan\n' + MAIN}]})
+    assert client.diagnostics(main_uri) == []
+    assert client.diagnostics(orphan_uri) == []
+    hover = client.request("textDocument/hover", {
+        "textDocument": {"uri": orphan_uri},
+        "position": at(orphan, "stranded")})["result"]
+    assert hover and "stranded" in hover["contents"]["value"], hover
+    client.notify("textDocument/didChange", {
+        "textDocument": {"uri": main_uri, "version": 3},
+        "contentChanges": [{"text": MAIN}]})
+    assert client.diagnostics(main_uri) == []
+    diagnostics = client.diagnostics(orphan_uri)
+    assert len(diagnostics) == 1, diagnostics
+    assert diagnostics[0]["code"] == "unlinked-file", diagnostics
+    client.notify("textDocument/didClose",
+                  {"textDocument": {"uri": orphan_uri}})
+    assert client.diagnostics(orphan_uri) == []
+
+    # With a build.frey, the declared target entries define
+    # the tree: a project file no entry imports is detached
+    # even though it sits beside linked files.
+    project = os.path.join(root, "project")
+    os.makedirs(os.path.join(project, "src"))
+    with open(os.path.join(project, "build.frey"), "w") as handle:
+        handle.write(
+            'import "std/build" as build\n\n'
+            "pub function targets(b: build::Builder) "
+            "-> build::Graph:\n"
+            '\tlet app: build::Target = b.freya_binary('
+            '"app", entry: "src/main.frey")\n'
+            "\treturn b.graph([app])\n"
+            "end\n")
+    entry = ('import "lib" as lib\n\n'
+             "function main() -> void:\n"
+             "\tprint(lib::answer())\n"
+             "end\n")
+    project_lib = ("pub function answer() -> int:\n"
+                   "\treturn 42\n"
+                   "end\n")
+    for name, text in [("main.frey", entry),
+                       ("lib.frey", project_lib),
+                       ("orphan.frey", orphan)]:
+        with open(os.path.join(project, "src", name), "w") as handle:
+            handle.write(text)
+    project_orphan_uri = uri_of(
+        os.path.join(project, "src", "orphan.frey"))
+    diagnostics = client.open(project_orphan_uri, orphan)
+    assert len(diagnostics) == 1, diagnostics
+    assert diagnostics[0]["code"] == "unlinked-file", diagnostics
+    project_lib_uri = uri_of(
+        os.path.join(project, "src", "lib.frey"))
+    assert client.open(project_lib_uri, project_lib) == []
+    hover = client.request("textDocument/hover", {
+        "textDocument": {"uri": project_lib_uri},
+        "position": at(project_lib, "answer")})["result"]
+    assert hover and "answer" in hover["contents"]["value"], hover
+    client.notify("textDocument/didClose",
+                  {"textDocument": {"uri": project_orphan_uri}})
+    assert client.diagnostics(project_orphan_uri) == []
+    client.notify("textDocument/didClose",
+                  {"textDocument": {"uri": project_lib_uri}})
+    assert client.diagnostics(project_lib_uri) == []
 
     # didClose clears diagnostics.
     client.notify("textDocument/didClose",

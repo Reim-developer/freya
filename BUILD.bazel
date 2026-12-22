@@ -849,6 +849,7 @@ cc_library(
         "src/lsp/features/features_symbols.cxx",
         "src/lsp/features/features_tokens.cxx",
         "src/lsp/index/index.cxx",
+        "src/lsp/index/linkage.cxx",
         "src/lsp/query/query.cxx",
         "src/lsp/server/server.cxx",
     ],
@@ -876,6 +877,7 @@ cc_library(
     }),
     linkstatic = True,
     deps = [
+        ":freya_build_file",
         ":freya_checker",
         ":freya_lexer",
         ":freya_loader",
