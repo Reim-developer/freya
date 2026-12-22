@@ -1,0 +1,82 @@
+#ifndef FREYA_LSP_ANALYSIS_HXX
+#define FREYA_LSP_ANALYSIS_HXX
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "lsp/symbol.hxx"
+
+namespace freya::lsp {
+
+struct Diagnostic {
+    ByteRange range;
+    std::string message;
+    std::string code;
+    std::string label;
+    std::string help;
+    int severity = 1; /* LSP DiagnosticSeverity.Error */
+};
+
+enum class TokenClass {
+    Keyword,
+    Identifier,
+    Number,
+    String,
+    Operator,
+    Comment,
+};
+
+struct TokenInfo {
+    TokenClass kind = TokenClass::Identifier;
+    ByteRange range;
+    std::string text;
+};
+
+/* One immutable analysis snapshot of one document version:
+   clangd's ParsedAST, scaled to Freya. It owns the text it
+   was built from, the extracted symbols and references, the
+   token stream for semantic highlighting, and the checker
+   diagnostics for exactly that version. No compiler pointer
+   escapes: the arena that held the AST is freed before the
+   snapshot is published, so a stale snapshot can be read by
+   any feature while a newer version is analyzed.
+   This class is the only LSP consumer of the compiler's
+   internal headers; everything above it speaks Symbol,
+   Reference, and Diagnostic. */
+class ParsedAst {
+public:
+    /* check=true runs the loader and checker (open documents,
+       for diagnostics). check=false is syntax only: lex,
+       parse, extract (background index files, where running
+       the whole-program checker per file would be waste and
+       macro evaluation would be a side effect). */
+    static std::shared_ptr<const ParsedAst> build(
+        std::string uri, std::string path, std::string text,
+        std::int64_t version, bool check);
+
+    const std::string &uri() const { return uri_; }
+    const std::string &path() const { return path_; }
+    const std::string &text() const { return text_; }
+    std::int64_t version() const { return version_; }
+    const FileSymbols &file() const { return file_; }
+    const std::vector<Diagnostic> &diagnostics() const {
+        return diagnostics_;
+    }
+    const std::vector<TokenInfo> &tokens() const { return tokens_; }
+
+    /* Written only by build(), before publication as
+       shared_ptr<const ParsedAst>. */
+    std::string uri_;
+    std::string path_;
+    std::string text_;
+    std::int64_t version_ = 0;
+    FileSymbols file_;
+    std::vector<Diagnostic> diagnostics_;
+    std::vector<TokenInfo> tokens_;
+};
+
+} // namespace freya::lsp
+
+#endif

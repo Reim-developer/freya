@@ -1,0 +1,457 @@
+#ifndef FREYA_LSP_FEATURES_INTERNAL_HXX
+#define FREYA_LSP_FEATURES_INTERNAL_HXX
+
+#include <algorithm>
+#include <cctype>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "lsp/features.hxx"
+
+namespace freya::lsp::detail {
+
+
+inline bool identChar(char ch) {
+    return std::isalnum(static_cast<unsigned char>(ch)) || ch == '_';
+}
+
+inline std::string wordAt(const std::string &text, std::size_t offset,
+                   ByteRange &range) {
+    if (offset > text.size()) {
+        offset = text.size();
+    }
+    std::size_t start = offset;
+    while (start > 0 && identChar(text[start - 1])) {
+        start--;
+    }
+    std::size_t end = offset;
+    while (end < text.size() && identChar(text[end])) {
+        end++;
+    }
+    range = {start, end - start};
+    return text.substr(start, end - start);
+}
+
+inline bool containsCursor(ByteRange range, std::size_t offset) {
+    return range.contains(offset) ||
+           (range.length > 0 && offset == range.offset + range.length);
+}
+
+inline const std::vector<std::string> &keywords() {
+    static const std::vector<std::string> words = {
+        "and", "as", "async", "await", "break", "class",
+        "const", "continue", "defer", "elif", "else", "end",
+        "enum", "extern", "false", "fn", "for", "function",
+        "generator", "host", "if", "impl", "import", "in",
+        "let", "macro", "match", "not", "or", "property",
+        "pub", "return", "self", "static", "struct", "trait",
+        "true", "type", "unsafe", "use", "using", "var",
+        "while", "yield",
+    };
+    return words;
+}
+
+struct Builtin {
+    const char *name;
+    const char *detail;
+};
+
+inline const std::vector<Builtin> &builtins() {
+    static const std::vector<Builtin> items = {
+        {"print", "function print(value) -> void"},
+        {"len", "function len(value) -> int"},
+        {"int", "function int(value) -> int"},
+        {"i32", "function i32(value) -> i32"},
+        {"u32", "function u32(value) -> u32"},
+        {"u64", "function u64(value) -> u64"},
+        {"float", "function float(value) -> float"},
+        {"f32", "function f32(value) -> f32"},
+        {"char", "function char(value) -> char"},
+        {"abs", "function abs(value) -> value"},
+        {"min", "function min(a, b) -> value"},
+        {"max", "function max(a, b) -> value"},
+        {"sqrt", "function sqrt(value: float) -> float"},
+        {"floor", "function floor(value: float) -> float"},
+        {"ceil", "function ceil(value: float) -> float"},
+        {"pow", "function pow(base: float, exponent: float) -> float"},
+        {"assert", "function assert(condition: bool) -> void"},
+        {"assert_eq", "function assert_eq(actual, expected) -> void"},
+        {"assert_ne", "function assert_ne(actual, expected) -> void"},
+        {"assert_true", "function assert_true(condition: bool) -> void"},
+        {"assert_false",
+         "function assert_false(condition: bool) -> void"},
+        {"args", "function args() -> string[]"},
+        {"env", "function env(name: string) -> Option<string>"},
+        {"exit", "function exit(code: int) -> void"},
+        {"block_on", "function block_on(future: Future<T>) -> T"},
+        {"spawn", "function spawn(future: Future<T>) -> Task<T>"},
+        {"channel", "function channel<T>(capacity: int) -> Channel<T>"},
+        {"thread_spawn",
+         "function thread_spawn(fn) -> JoinHandle<T>"},
+    };
+    return items;
+}
+
+inline const std::vector<std::string> &builtinTypes() {
+    static const std::vector<std::string> types = {
+        "bool", "char", "f32", "float", "i32", "int", "ptr",
+        "range", "string", "u32", "u64", "void", "Option",
+        "Result", "Map", "Set", "Iterator", "Future", "Task",
+        "Channel", "JoinHandle", "Callback", "Pair",
+    };
+    return types;
+}
+
+inline bool isBuiltinName(const std::string &name) {
+    for (const Builtin &builtin : builtins()) {
+        if (name == builtin.name) {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline std::string baseOf(const std::string &rendered) {
+    std::string name = rendered;
+    std::size_t cut = name.find_first_of("<[(");
+    if (cut != std::string::npos) {
+        name = name.substr(0, cut);
+    }
+    std::size_t colon = name.rfind("::");
+    if (colon != std::string::npos) {
+        name = name.substr(colon + 2);
+    }
+    if (name.starts_with("dyn ")) {
+        name = name.substr(4);
+    }
+    return name;
+}
+
+
+struct FeatureResolver {
+    Features &features;
+    Index &index;
+
+    explicit FeatureResolver(Features &owner)
+        : features(owner), index(owner.index_) {}
+
+    const Symbol *declAt(const ParsedAst &snapshot,
+                         std::size_t offset) const {
+        const Symbol *best = nullptr;
+        for (const Symbol &symbol : snapshot.file().symbols) {
+            if (containsCursor(symbol.nameRange, offset)) {
+                if (best == nullptr ||
+                    symbol.nameRange.length < best->nameRange.length) {
+                    best = &symbol;
+                }
+            }
+        }
+        return best;
+    }
+
+    const Reference *refAt(const ParsedAst &snapshot,
+                           std::size_t offset) const {
+        const Reference *best = nullptr;
+        for (const Reference &ref : snapshot.file().references) {
+            if (containsCursor(ref.range, offset)) {
+                if (best == nullptr ||
+                    ref.range.length < best->range.length) {
+                    best = &ref;
+                }
+            }
+        }
+        return best;
+    }
+
+    const Import *importNamed(const ParsedAst &snapshot,
+                              const std::string &alias) const {
+        for (const Import &import : snapshot.file().imports) {
+            if (import.alias == alias) {
+                return &import;
+            }
+        }
+        return nullptr;
+    }
+
+    std::shared_ptr<const ParsedAst> importTarget(
+        const ParsedAst &snapshot, const std::string &alias) {
+        const Import *import = importNamed(snapshot, alias);
+        if (import == nullptr) {
+            return nullptr;
+        }
+        std::string path =
+            index.resolveImport(snapshot.path(), import->path);
+        if (path.empty()) {
+            return nullptr;
+        }
+        return index.loadPath(path);
+    }
+
+    /* Top-level declaration in one file, following pub use
+       re-exports. Depth-bounded against use cycles. */
+    std::vector<Symbol> topLevelIn(
+        const std::shared_ptr<const ParsedAst> &snapshot,
+        const std::string &name, int depth = 0) {
+        std::vector<Symbol> result;
+        if (snapshot == nullptr || depth > 8) {
+            return result;
+        }
+        for (const Symbol &symbol : snapshot->file().symbols) {
+            if (symbol.name == name && symbol.scopeOffset == 0 &&
+                symbol.container.empty() &&
+                symbol.kind != SymbolKind::Module) {
+                result.push_back(symbol);
+            }
+        }
+        if (!result.empty()) {
+            return result;
+        }
+        for (const auto &use : snapshot->file().uses) {
+            if (use.asName == name) {
+                auto target =
+                    importTarget(*snapshot, use.moduleAlias);
+                auto found = topLevelIn(target, use.name, depth + 1);
+                result.insert(result.end(), found.begin(),
+                              found.end());
+            }
+        }
+        return result;
+    }
+
+    std::vector<Symbol> membersNamed(const std::string &container,
+                                     const std::string &name,
+                                     bool anyContainer) {
+        std::vector<Symbol> result;
+        for (const auto &file : index.allFiles()) {
+            for (const Symbol &symbol : file->file().symbols) {
+                if (symbol.name != name ||
+                    symbol.scopeOffset != 0) {
+                    continue;
+                }
+                if (anyContainer
+                        ? !symbol.container.empty()
+                        : symbol.container == container) {
+                    result.push_back(symbol);
+                }
+            }
+        }
+        return result;
+    }
+
+    const Symbol *localNamed(const ParsedAst &snapshot,
+                             const std::string &name,
+                             std::size_t scope,
+                             std::size_t before) const {
+        const Symbol *best = nullptr;
+        for (const Symbol &symbol : snapshot.file().symbols) {
+            if (symbol.name != name ||
+                symbol.scopeOffset != scope ||
+                (symbol.visibleFrom == 0 ? symbol.nameRange.offset : symbol.visibleFrom) > before) {
+                continue;
+            }
+            if (symbol.kind != SymbolKind::Variable &&
+                symbol.kind != SymbolKind::Parameter &&
+                symbol.kind != SymbolKind::TypeParameter) {
+                continue;
+            }
+            if (best == nullptr ||
+                symbol.nameRange.offset > best->nameRange.offset) {
+                best = &symbol;
+            }
+        }
+        return best;
+    }
+
+    std::string receiverType(const ParsedAst &snapshot,
+                             const Reference &ref) {
+        if (ref.qualifier.empty()) {
+            return "";
+        }
+        if (ref.qualifier == "self") {
+            for (const Symbol &symbol : snapshot.file().symbols) {
+                if (symbol.name == "self" &&
+                    symbol.scopeOffset == ref.scopeOffset) {
+                    return baseOf(symbol.typeName);
+                }
+            }
+        }
+        const Symbol *local = localNamed(snapshot, ref.qualifier,
+                                         ref.scopeOffset,
+                                         ref.range.offset);
+        if (local != nullptr && !local->typeName.empty()) {
+            return baseOf(local->typeName);
+        }
+        /* A type name used as receiver: Type::member and
+           Type.member both land here. */
+        return ref.qualifier;
+    }
+
+    std::vector<Symbol> resolve(
+        const std::shared_ptr<const ParsedAst> &snapshot,
+        const Reference &ref) {
+        std::vector<Symbol> result;
+        if (snapshot == nullptr) {
+            return result;
+        }
+        /* alias::name */
+        if (!ref.qualifier.empty() &&
+            importNamed(*snapshot, ref.qualifier) != nullptr &&
+            ref.role != ReferenceRole::Field &&
+            ref.role != ReferenceRole::Method) {
+            auto target = importTarget(*snapshot, ref.qualifier);
+            result = topLevelIn(target, ref.name);
+            if (!result.empty()) {
+                return result;
+            }
+        }
+        if (ref.role == ReferenceRole::Field ||
+            ref.role == ReferenceRole::Method) {
+            std::string receiver = receiverType(*snapshot, ref);
+            if (!receiver.empty()) {
+                result = membersNamed(receiver, ref.name, false);
+                if (!result.empty()) {
+                    return result;
+                }
+            }
+            return membersNamed("", ref.name, true);
+        }
+        if (ref.role == ReferenceRole::Variant ||
+            (ref.role == ReferenceRole::Qualified &&
+             !ref.qualifier.empty()) ||
+            (ref.role == ReferenceRole::Call &&
+             !ref.qualifier.empty())) {
+            result = membersNamed(ref.qualifier, ref.name, false);
+            if (!result.empty()) {
+                return result;
+            }
+            /* Enum::Variant where the enum lives in an imported
+               file reached as alias::Enum::Variant: the member
+               reference only carries the enum name. */
+            if (ref.role == ReferenceRole::Variant ||
+                ref.role == ReferenceRole::Call) {
+                return membersNamed("", ref.name, true);
+            }
+        }
+        if (ref.role == ReferenceRole::Qualified) {
+            /* The qualifier itself: a module alias or a type. */
+            for (const Symbol &symbol : snapshot->file().symbols) {
+                if (symbol.name == ref.name &&
+                    symbol.kind == SymbolKind::Module) {
+                    result.push_back(symbol);
+                    return result;
+                }
+            }
+            result = topLevelIn(snapshot, ref.name);
+            if (!result.empty()) {
+                return result;
+            }
+            for (const Import &import : snapshot->file().imports) {
+                auto target = importTarget(*snapshot, import.alias);
+                result = topLevelIn(target, ref.name);
+                if (!result.empty()) {
+                    return result;
+                }
+            }
+            return result;
+        }
+        /* Plain name: local, then top level, then use. */
+        if (const Symbol *local =
+                localNamed(*snapshot, ref.name, ref.scopeOffset,
+                           ref.range.offset)) {
+            result.push_back(*local);
+            return result;
+        }
+        result = topLevelIn(snapshot, ref.name);
+        if (!result.empty()) {
+            return result;
+        }
+        for (const Symbol &symbol : snapshot->file().symbols) {
+            if (symbol.name == ref.name &&
+                symbol.kind == SymbolKind::Module) {
+                result.push_back(symbol);
+                return result;
+            }
+        }
+        return result;
+    }
+
+    struct Occurrence {
+        std::string name;
+        ByteRange range;
+        std::vector<Symbol> declarations;
+        bool isDeclaration = false;
+    };
+
+    Occurrence occurrenceAt(
+        const std::shared_ptr<const ParsedAst> &snapshot,
+        std::size_t offset) {
+        Occurrence occurrence;
+        if (snapshot == nullptr) {
+            return occurrence;
+        }
+        if (const Symbol *decl = declAt(*snapshot, offset)) {
+            occurrence.name = decl->name;
+            occurrence.range = decl->nameRange;
+            occurrence.declarations = {*decl};
+            occurrence.isDeclaration = true;
+            return occurrence;
+        }
+        if (const Reference *ref = refAt(*snapshot, offset)) {
+            occurrence.name = ref->name;
+            occurrence.range = ref->range;
+            occurrence.declarations = resolve(snapshot, *ref);
+            return occurrence;
+        }
+        occurrence.name = wordAt(snapshot->text(), offset,
+                                 occurrence.range);
+        return occurrence;
+    }
+
+    static bool sameDecl(const Symbol &left, const Symbol &right) {
+        return left.uri == right.uri && left.name == right.name &&
+               left.nameRange.offset == right.nameRange.offset;
+    }
+
+    /* Every reference in the merged index that resolves to
+       decl. Prefiltered by name; locals stay in their file. */
+    std::vector<std::pair<std::shared_ptr<const ParsedAst>,
+                          Reference>>
+    referencesTo(const Symbol &decl) {
+        std::vector<std::pair<std::shared_ptr<const ParsedAst>,
+                              Reference>> result;
+        bool local = decl.scopeOffset != 0;
+        for (const auto &file : index.allFiles()) {
+            if (local && file->uri() != decl.uri) {
+                continue;
+            }
+            for (const Reference &ref : file->file().references) {
+                if (ref.name != decl.name) {
+                    continue;
+                }
+                for (const Symbol &candidate : resolve(file, ref)) {
+                    if (sameDecl(candidate, decl)) {
+                        result.emplace_back(file, ref);
+                        break;
+                    }
+                }
+            }
+        }
+        std::sort(result.begin(), result.end(),
+                  [](const auto &left, const auto &right) {
+                      if (left.first->uri() != right.first->uri()) {
+                          return left.first->uri() <
+                                 right.first->uri();
+                      }
+                      return left.second.range.offset <
+                             right.second.range.offset;
+                  });
+        return result;
+    }
+};
+
+
+} // namespace freya::lsp::detail
+
+#endif

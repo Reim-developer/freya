@@ -1,0 +1,492 @@
+#include "lsp/features.hxx"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <functional>
+#include <map>
+#include <set>
+#include <utility>
+
+#include "freya/tools.h"
+#include "lsp/uri.hxx"
+
+#include "lsp/features_internal.hxx"
+
+namespace freya::lsp {
+using namespace detail;
+
+const std::vector<std::string> &Features::semanticTokenTypes() {
+    static const std::vector<std::string> types = {
+        "namespace", "type", "class", "enum", "interface",
+        "struct", "typeParameter", "parameter", "variable",
+        "property", "enumMember", "function", "method",
+        "keyword", "modifier", "comment", "string", "number",
+        "operator", "macro",
+    };
+    return types;
+}
+
+const std::vector<std::string> &Features::semanticTokenModifiers() {
+    static const std::vector<std::string> modifiers = {
+        "declaration", "readonly", "static", "async",
+        "defaultLibrary",
+    };
+    return modifiers;
+}
+
+namespace {
+
+int semanticTypeFor(SymbolKind kind) {
+    switch (kind) {
+    case SymbolKind::Module: return 0;
+    case SymbolKind::Alias: return 1;
+    case SymbolKind::Class: return 2;
+    case SymbolKind::Enum: return 3;
+    case SymbolKind::Trait: return 4;
+    case SymbolKind::Struct: return 5;
+    case SymbolKind::TypeParameter: return 6;
+    case SymbolKind::Parameter: return 7;
+    case SymbolKind::Variable: return 8;
+    case SymbolKind::Field:
+    case SymbolKind::Property: return 9;
+    case SymbolKind::EnumVariant: return 10;
+    case SymbolKind::Function:
+    case SymbolKind::Macro: return 11;
+    case SymbolKind::Method: return 12;
+    case SymbolKind::Constant: return 8;
+    }
+    return 8;
+}
+
+} // namespace
+
+JsonBuilder::Value Features::semanticTokens(
+    JsonBuilder &json,
+    const std::shared_ptr<const ParsedAst> &snapshot,
+    std::optional<Range> range) {
+    struct Entry {
+        std::size_t offset;
+        std::size_t length;
+        int type;
+        int modifiers;
+    };
+    std::vector<Entry> entries;
+    FeatureResolver resolver(*this);
+    std::set<std::size_t> classified;
+    for (const Symbol &symbol : snapshot->file().symbols) {
+        int modifiers = 1; /* declaration */
+        if (symbol.kind == SymbolKind::Constant ||
+            (symbol.kind == SymbolKind::Variable &&
+             !symbol.isMutable)) {
+            modifiers |= 2; /* readonly */
+        }
+        if (symbol.isStatic) {
+            modifiers |= 4;
+        }
+        if (symbol.isAsync) {
+            modifiers |= 8;
+        }
+        entries.push_back({symbol.nameRange.offset,
+                           symbol.nameRange.length,
+                           semanticTypeFor(symbol.kind), modifiers});
+        classified.insert(symbol.nameRange.offset);
+    }
+    for (const Reference &ref : snapshot->file().references) {
+        if (classified.count(ref.range.offset) > 0) {
+            continue;
+        }
+        int type = 8;
+        int modifiers = 0;
+        auto declarations = resolver.resolve(snapshot, ref);
+        if (!declarations.empty()) {
+            type = semanticTypeFor(declarations.front().kind);
+            if (declarations.front().isStatic) {
+                modifiers |= 4;
+            }
+            if (declarations.front().isAsync) {
+                modifiers |= 8;
+            }
+            if (declarations.front().kind == SymbolKind::Constant) {
+                modifiers |= 2;
+            }
+        } else if (isBuiltinName(ref.name)) {
+            type = 11;
+            modifiers |= 16;
+        } else if (std::find(builtinTypes().begin(),
+                             builtinTypes().end(), ref.name) !=
+                   builtinTypes().end()) {
+            type = 1;
+            modifiers |= 16;
+        } else if (ref.role == ReferenceRole::Type) {
+            type = 1;
+        } else if (ref.role == ReferenceRole::Field ||
+                   ref.role == ReferenceRole::Method) {
+            type = ref.role == ReferenceRole::Field ? 9 : 12;
+        } else if (ref.role == ReferenceRole::Variant) {
+            type = 10;
+        } else if (ref.role == ReferenceRole::MacroCall) {
+            type = 19;
+        } else if (ref.role == ReferenceRole::Call) {
+            type = 11;
+        } else if (ref.role == ReferenceRole::Qualified) {
+            type = 0;
+        }
+        entries.push_back(
+            {ref.range.offset, ref.range.length, type, modifiers});
+        classified.insert(ref.range.offset);
+    }
+    for (const TokenInfo &token : snapshot->tokens()) {
+        int type = -1;
+        if (token.kind == TokenClass::Keyword) {
+            type = 13;
+        } else if (token.kind == TokenClass::Number) {
+            type = 17;
+        } else if (token.kind == TokenClass::String) {
+            type = 16;
+        } else if (token.kind == TokenClass::Operator) {
+            type = 18;
+        } else if (token.kind == TokenClass::Identifier &&
+                   classified.count(token.range.offset) == 0) {
+            if (std::find(builtinTypes().begin(),
+                          builtinTypes().end(), token.text) !=
+                builtinTypes().end()) {
+                type = 1;
+                entries.push_back({token.range.offset,
+                                   token.range.length, type, 16});
+                continue;
+            }
+            if (token.text == "static" || token.text == "property" ||
+                token.text == "init" || token.text == "self" ||
+                token.text == "set" || token.text == "test" ||
+                token.text == "setup" || token.text == "teardown") {
+                type = 13;
+            } else {
+                type = 8;
+            }
+        }
+        if (type >= 0 && token.range.length > 0) {
+            entries.push_back(
+                {token.range.offset, token.range.length, type, 0});
+        }
+    }
+    /* Comments: scan for // outside string token ranges. */
+    {
+        const std::string &text = snapshot->text();
+        std::vector<ByteRange> strings;
+        for (const TokenInfo &token : snapshot->tokens()) {
+            if (token.kind == TokenClass::String) {
+                strings.push_back(token.range);
+            }
+        }
+        for (std::size_t i = 0; i + 1 < text.size(); i++) {
+            if (text[i] != '/' || text[i + 1] != '/') {
+                continue;
+            }
+            bool inString = false;
+            for (const ByteRange &range : strings) {
+                if (range.contains(i)) {
+                    inString = true;
+                    break;
+                }
+            }
+            if (inString) {
+                continue;
+            }
+            std::size_t end = text.find('\n', i);
+            if (end == std::string::npos) {
+                end = text.size();
+            }
+            entries.push_back({i, end - i, 15, 0});
+            i = end;
+        }
+    }
+    std::sort(entries.begin(), entries.end(),
+              [](const Entry &left, const Entry &right) {
+                  return left.offset < right.offset;
+              });
+    Document document(snapshot->uri(), snapshot->text(), 0);
+    std::optional<std::size_t> rangeStart;
+    std::optional<std::size_t> rangeEnd;
+    if (range.has_value()) {
+        rangeStart = document.offsetAt(range->start, encoding_);
+        rangeEnd = document.offsetAt(range->end, encoding_);
+    }
+    JsonBuilder::Value data = json.array();
+    std::int64_t prevLine = 0;
+    std::int64_t prevChar = 0;
+    bool first = true;
+    for (const Entry &entry : entries) {
+        if (rangeStart.has_value() &&
+            (entry.offset < *rangeStart ||
+             entry.offset >= *rangeEnd)) {
+            continue;
+        }
+        Position position =
+            document.positionAt(entry.offset, encoding_);
+        Position end = document.positionAt(
+            entry.offset + entry.length, encoding_);
+        if (end.line != position.line) {
+            continue; /* semantic tokens are single-line */
+        }
+        std::int64_t deltaLine =
+            first ? position.line : position.line - prevLine;
+        std::int64_t deltaChar =
+            (first || deltaLine > 0)
+                ? position.character
+                : position.character - prevChar;
+        if (deltaLine < 0 || deltaChar < 0) {
+            continue;
+        }
+        json.push(data, json.integer(deltaLine));
+        json.push(data, json.integer(deltaChar));
+        json.push(data, json.integer(end.character -
+                                     position.character));
+        json.push(data, json.integer(entry.type));
+        json.push(data, json.integer(entry.modifiers));
+        prevLine = position.line;
+        prevChar = position.character;
+        first = false;
+    }
+    JsonBuilder::Value result = json.object();
+    json.add(result, "data", data);
+    return result;
+}
+
+JsonBuilder::Value Features::inlayHints(
+    JsonBuilder &json,
+    const std::shared_ptr<const ParsedAst> &snapshot, Range range) {
+    JsonBuilder::Value result = json.array();
+    Document document(snapshot->uri(), snapshot->text(), 0);
+    std::size_t start =
+        document.offsetAt(range.start, encoding_).value_or(0);
+    std::size_t end = document.offsetAt(range.end, encoding_)
+                          .value_or(snapshot->text().size());
+    auto addHint = [&](std::size_t offset, const std::string &label,
+                       int kind, bool paddingLeft,
+                       bool paddingRight) {
+        if (offset < start || offset > end) {
+            return;
+        }
+        JsonBuilder::Value hint = json.object();
+        json.add(hint, "position",
+                 positionJson(json,
+                              document.positionAt(offset,
+                                                  encoding_)));
+        json.add(hint, "label", json.string(label));
+        json.add(hint, "kind", json.integer(kind));
+        json.add(hint, "paddingLeft", json.boolean(paddingLeft));
+        json.add(hint, "paddingRight", json.boolean(paddingRight));
+        json.push(result, hint);
+    };
+    if (options_.inlayTypeHints) {
+        for (const Symbol &symbol : snapshot->file().symbols) {
+            if (symbol.kind == SymbolKind::Variable &&
+                symbol.typeIsInferred && !symbol.typeName.empty()) {
+                addHint(symbol.nameRange.offset +
+                            symbol.nameRange.length,
+                        ": " + symbol.typeName, 1, false, false);
+            }
+        }
+    }
+    if (options_.inlayParameterNames) {
+        FeatureResolver resolver(*this);
+        for (const Reference &ref : snapshot->file().references) {
+            if (ref.argumentRanges.empty()) {
+                continue;
+            }
+            auto declarations = resolver.resolve(snapshot, ref);
+            if (declarations.empty()) {
+                continue;
+            }
+            const Symbol &decl = declarations.front();
+            /* Skip the self parameter of methods: it is not
+               written at the call site. */
+            std::size_t skip = 0;
+            if (!decl.parameterNames.empty() &&
+                decl.parameterNames.front() == "self") {
+                skip = 1;
+            }
+            for (std::size_t i = 0; i < ref.argumentRanges.size();
+                 i++) {
+                std::size_t param = i + skip;
+                if (param >= decl.parameterNames.size()) {
+                    break;
+                }
+                if (i < ref.argumentNamed.size() &&
+                    ref.argumentNamed[i]) {
+                    continue;
+                }
+                if (i < ref.argumentNames.size() &&
+                    ref.argumentNames[i] ==
+                        decl.parameterNames[param]) {
+                    continue;
+                }
+                addHint(ref.argumentRanges[i].offset,
+                        decl.parameterNames[param] + ":", 2, false,
+                        true);
+            }
+        }
+    }
+    return result;
+}
+
+JsonBuilder::Value Features::codeActions(
+    JsonBuilder &json,
+    const std::shared_ptr<const ParsedAst> &snapshot, Range range,
+    const std::vector<Diagnostic> &diagnostics) {
+    JsonBuilder::Value result = json.array();
+    Document document(snapshot->uri(), snapshot->text(), 0);
+    std::size_t start =
+        document.offsetAt(range.start, encoding_).value_or(0);
+    std::size_t end = document.offsetAt(range.end, encoding_)
+                          .value_or(snapshot->text().size());
+    auto addAction = [&](const std::string &title,
+                         const std::string &kind, ByteRange editRange,
+                         const std::string &newText) {
+        JsonBuilder::Value action = json.object();
+        json.add(action, "title", json.string(title));
+        json.add(action, "kind", json.string(kind));
+        JsonBuilder::Value edit = json.object();
+        JsonBuilder::Value changes = json.object();
+        JsonBuilder::Value edits = json.array();
+        JsonBuilder::Value textEdit = json.object();
+        json.add(textEdit, "range",
+                 rangeJson(json, document.rangeOf(editRange.offset,
+                                                  editRange.length,
+                                                  encoding_)));
+        json.add(textEdit, "newText", json.string(newText));
+        json.push(edits, textEdit);
+        json.add(changes, snapshot->uri(), edits);
+        json.add(edit, "changes", changes);
+        json.add(action, "edit", edit);
+        json.push(result, action);
+    };
+    for (const Diagnostic &diagnostic : diagnostics) {
+        if (diagnostic.range.offset < start ||
+            diagnostic.range.offset > end) {
+            continue;
+        }
+        /* did-you-mean quickfix from the checker's help. */
+        const std::string marker = "did you mean '";
+        std::size_t at = diagnostic.help.find(marker);
+        if (at == std::string::npos) {
+            at = diagnostic.message.find(marker);
+            if (at != std::string::npos) {
+                std::size_t nameStart = at + marker.size();
+                std::size_t nameEnd =
+                    diagnostic.message.find('\'', nameStart);
+                if (nameEnd != std::string::npos) {
+                    std::string suggestion = diagnostic.message.substr(
+                        nameStart, nameEnd - nameStart);
+                    ByteRange word;
+                    wordAt(snapshot->text(), diagnostic.range.offset,
+                           word);
+                    addAction("Change to '" + suggestion + "'",
+                              "quickfix", word, suggestion);
+                }
+            }
+            continue;
+        }
+        std::size_t nameStart = at + marker.size();
+        std::size_t nameEnd = diagnostic.help.find('\'', nameStart);
+        if (nameEnd == std::string::npos) {
+            continue;
+        }
+        std::string suggestion =
+            diagnostic.help.substr(nameStart, nameEnd - nameStart);
+        ByteRange word;
+        wordAt(snapshot->text(), diagnostic.range.offset, word);
+        addAction("Change to '" + suggestion + "'", "quickfix", word,
+                  suggestion);
+    }
+    /* Missing import: an unknown name that a workspace file
+       exports can be imported explicitly. */
+    for (const Diagnostic &diagnostic : diagnostics) {
+        if (diagnostic.range.offset < start ||
+            diagnostic.range.offset > end) {
+            continue;
+        }
+        ByteRange word;
+        std::string name =
+            wordAt(snapshot->text(), diagnostic.range.offset, word);
+        if (name.empty() || diagnostic.message.find(name) ==
+                                std::string::npos) {
+            continue;
+        }
+        for (const auto &file : index_.allFiles()) {
+            if (file->uri() == snapshot->uri() ||
+                file->path().empty()) {
+                continue;
+            }
+            for (const Symbol &symbol : file->file().symbols) {
+                if (symbol.name == name && symbol.isPublic &&
+                    symbol.scopeOffset == 0 &&
+                    symbol.container.empty()) {
+                    std::string stem = baseName(file->path());
+                    if (stem.ends_with(".frey")) {
+                        stem = stem.substr(0, stem.size() - 5);
+                    }
+                    if (!isValidIdentifier(stem)) {
+                        continue;
+                    }
+                    bool alreadyImported = false;
+                    for (const Import &import :
+                         snapshot->file().imports) {
+                        if (import.alias == stem) {
+                            alreadyImported = true;
+                        }
+                    }
+                    if (alreadyImported) {
+                        continue;
+                    }
+                    std::string importPath = stem;
+                    std::string dir = parentPath(snapshot->path());
+                    if (parentPath(file->path()) != dir) {
+                        continue; /* only same-directory modules */
+                    }
+                    addAction("Import '" + name + "' from \"" +
+                                  importPath + "\" as " + stem +
+                                  " and qualify the use",
+                              "quickfix", {0, 0},
+                              "import \"" + importPath + "\" as " +
+                                  stem + "\n");
+                    addAction("Qualify as " + stem + "::" + name,
+                              "quickfix", word, stem + "::" + name);
+                    goto nextDiagnostic;
+                }
+            }
+        }
+    nextDiagnostic:
+        continue;
+    }
+    return result;
+}
+
+JsonBuilder::Value Features::formatting(
+    JsonBuilder &json,
+    const std::shared_ptr<const ParsedAst> &snapshot) {
+    JsonBuilder::Value result = json.array();
+    FreyaArena *arena = freya_arena_new();
+    FreyaDiagList diags;
+    freya_diag_init(&diags);
+    char *formatted = freya_format_source(
+        arena, snapshot->text().data(), snapshot->text().size(),
+        &diags);
+    if (formatted != nullptr &&
+        snapshot->text() != formatted) {
+        Document document(snapshot->uri(), snapshot->text(), 0);
+        JsonBuilder::Value edit = json.object();
+        Range whole{{0, 0},
+                    document.positionAt(snapshot->text().size(),
+                                        encoding_)};
+        json.add(edit, "range", rangeJson(json, whole));
+        json.add(edit, "newText", json.string(formatted));
+        json.push(result, edit);
+    }
+    std::free(formatted);
+    freya_arena_free(arena);
+    return result;
+}
+
+} // namespace freya::lsp
