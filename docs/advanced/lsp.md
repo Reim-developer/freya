@@ -69,10 +69,12 @@ Emacs with Eglot:
              '(freya-mode . ("freya-lsp" "--stdio")))
 ```
 
-VS Code has no built-in generic LSP client; use a generic
-LSP client extension and register the server for the
-`freya` language with the command `freya-lsp --stdio`, or
-run `freya lsp` when only the `freya` binary is installed.
+VS Code uses the extension in `editors/vscode/`: syntax
+highlighting, snippets, and FreyaLSP as its client. Build
+it with `npm install && npm run package` in that directory
+and install the resulting `.vsix`, or set
+`freya.server.path` to `freya` with `freya.server.args` set
+to `["lsp"]` when only the `freya` binary is installed.
 The same command works in Zed through a custom language
 server entry in `settings.json`:
 

@@ -1,0 +1,107 @@
+{
+  "autoClosingPairs": [
+    {
+      "close": ")",
+      "open": "("
+    },
+    {
+      "close": "]",
+      "open": "["
+    },
+    {
+      "close": "}",
+      "open": "{"
+    },
+    {
+      "close": "\"",
+      "notIn": [
+        "string",
+        "comment"
+      ],
+      "open": "\""
+    },
+    {
+      "close": "'",
+      "notIn": [
+        "string",
+        "comment"
+      ],
+      "open": "'"
+    },
+    {
+      "close": " */",
+      "notIn": [
+        "string"
+      ],
+      "open": "/*"
+    }
+  ],
+  "brackets": [
+    [
+      "(",
+      ")"
+    ],
+    [
+      "[",
+      "]"
+    ],
+    [
+      "{",
+      "}"
+    ]
+  ],
+  "comments": {
+    "blockComment": [
+      "/*",
+      "*/"
+    ],
+    "lineComment": "//"
+  },
+  "folding": {
+    "markers": {
+      "end": "^\\s*end\\b",
+      "start": ":\\s*(//.*)?$"
+    }
+  },
+  "indentationRules": {
+    "decreaseIndentPattern": "^\\s*(end|elif|else)\\b",
+    "increaseIndentPattern": "^\\s*(function|struct|enum|impl|trait|class|match|if|elif|else|while|for|test|setup|teardown|generator|async|unsafe|defer|using)\\b.*:\\s*(//.*)?$"
+  },
+  "onEnterRules": [
+    {
+      "action": {
+        "indent": "indent"
+      },
+      "beforeText": "^\\s*(function|struct|enum|impl|trait|class|match|if|elif|else|while|for|test|setup|teardown)\\b.*:\\s*(//.*)?$"
+    },
+    {
+      "action": {
+        "indent": "outdent"
+      },
+      "beforeText": "^\\s*end\\b.*$"
+    }
+  ],
+  "surroundingPairs": [
+    [
+      "(",
+      ")"
+    ],
+    [
+      "[",
+      "]"
+    ],
+    [
+      "{",
+      "}"
+    ],
+    [
+      "\"",
+      "\""
+    ],
+    [
+      "'",
+      "'"
+    ]
+  ],
+  "wordPattern": "[A-Za-z_][A-Za-z0-9_]*"
+}
