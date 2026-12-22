@@ -40,6 +40,7 @@ supported on x86-64 and ARM64.
 - [Getting started](docs/guide/getting-started.md)
 - [Command line reference](docs/cli.md)
 - [C++ code generation](docs/advanced/cpp-codegen.md)
+- [FreyaLSP: the language server](docs/advanced/lsp.md)
 - [Examples](examples/) - one runnable program per feature.
 
 ## Contributing

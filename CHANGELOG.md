@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- FreyaLSP: the language server is now a C++20 server with a
+  clangd-shaped architecture (immutable per-version analysis
+  snapshots, a merged open-document and background index,
+  requests in arrival order), shipped as the `freya-lsp`
+  binary beside `freya` and as `freya lsp`. Diagnostics come
+  from the real loader and checker (module files no longer
+  need a `main`), rename and references are semantic and
+  never touch comments, strings, or shadowed bindings, and
+  completion, signature help, document and workspace
+  symbols, semantic tokens, inlay hints, code actions, and
+  formatting are all served over incremental sync. The
+  tier-2 armv7 and riscv64 cross builds, whose toolchain has
+  no C++ compiler, report the server as unavailable instead
+  of shipping the old text-based one.
+
 ## 0.2.0
 
 - `build.frey` is now a standard requirement for a Freya
