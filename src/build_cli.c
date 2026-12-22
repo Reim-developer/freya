@@ -107,14 +107,15 @@ static int write_text_file(const char *path, const char *text) {
    second. Build tools that compare timestamps at second
    granularity (the macOS make) otherwise see a file
    regenerated in the same second as the object and
-   executable built from its previous content as unchanged:
-   the edited unit may even compile and still not relink,
-   leaving a stale binary. The next whole second is newer
-   than every artifact built before this generation, and
-   the object compiled from it is newer still, so the
-   rebuild and the relink both trigger. Unchanged files are
-   never stamped: a no-op regeneration leaves every
-   timestamp untouched. */
+   executable built from its previous content as unchanged.
+   The next whole second is newer than every artifact built
+   before this generation, so the recompile triggers; the
+   relink triggers because the generated link and archive
+   rules depend on the generated sources themselves (see
+   the CMake renderer), not only on the recompiled object,
+   which can finish in the previous executable's second.
+   Unchanged files are never stamped: a no-op regeneration
+   leaves every timestamp untouched. */
 static int stamp_generated_file(const char *path) {
 #if defined(_WIN32)
     FILETIME now;

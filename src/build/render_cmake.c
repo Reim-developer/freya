@@ -58,6 +58,76 @@ static void emit_link_libraries(BuildBuf *buf,
     }
 }
 
+static void emit_link_depends_file(BuildBuf *buf,
+                                   const FreyaBuildTarget *target,
+                                   const char *path) {
+    build_buf_line(buf,
+                   "set_property(TARGET %s APPEND PROPERTY "
+                   "LINK_DEPENDS "
+                   "\"${CMAKE_CURRENT_SOURCE_DIR}/%s\")",
+                   target->name, path);
+}
+
+static void emit_link_depends_list(
+    BuildBuf *buf, const FreyaBuildTarget *target,
+    const FreyaBuildStringList *list) {
+    size_t i;
+    for (i = 0; i < list->count; i++) {
+        emit_link_depends_file(buf, target, list->items[i]);
+    }
+}
+
+/* Link and archive rules depend on the generated sources
+   themselves, not only on the objects built from them. A
+   changed generated file is stamped at the next whole
+   second (see the CLI writer), so it is newer than every
+   artifact built from its previous content; the object
+   recompiled from it is not: a fast compile finishes in
+   the same wall-clock second the previous executable was
+   linked in, and a build tool comparing timestamps at
+   second granularity (the macOS make) then sees the new
+   object as no newer than the executable and skips the
+   relink, leaving a stale binary. Depending on the source
+   makes the link rule compare against the stamp instead.
+   The executable depends on every generated source and
+   header in the graph; a static library on its own, so
+   its archive rule re-archives on the same terms. Object
+   libraries have no link or archive rule and need none.
+   Unchanged files keep their timestamps, so a no-op
+   regeneration still relinks nothing. */
+static void emit_link_depends(BuildBuf *buf,
+                              const FreyaBuildGraph *graph,
+                              const FreyaBuildTarget *target) {
+    size_t i;
+    if (target->kind == FREYA_BUILD_TARGET_MODULE_LIBRARY ||
+        target->kind ==
+            FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
+        return;
+    }
+    build_buf_line(buf, "# The link/archive rule depends on "
+                        "the generated sources, not only");
+    build_buf_line(buf, "# the objects: a recompiled object "
+                        "can share the previous");
+    build_buf_line(buf, "# executable's second, and a "
+                        "second-granularity build tool");
+    build_buf_line(buf, "# would skip the relink. The "
+                        "changed source's stamp cannot.");
+    if (target->kind != FREYA_BUILD_TARGET_EXECUTABLE) {
+        emit_link_depends_list(buf, target, &target->sources);
+        emit_link_depends_list(buf, target, &target->headers);
+        return;
+    }
+    for (i = 0; i < graph->target_count; i++) {
+        const FreyaBuildTarget *other = &graph->targets[i];
+        if (other->kind ==
+            FREYA_BUILD_TARGET_IMPORTED_ARCHIVE) {
+            continue;
+        }
+        emit_link_depends_list(buf, target, &other->sources);
+        emit_link_depends_list(buf, target, &other->headers);
+    }
+}
+
 static void emit_target(BuildBuf *buf,
                         const FreyaBuildGraph *graph,
                         const FreyaBuildTarget *target) {
@@ -190,6 +260,7 @@ static void emit_target(BuildBuf *buf,
             }
         }
     }
+    emit_link_depends(buf, graph, target);
 }
 
 char *freya_build_render_cmake(const FreyaBuildGraph *graph) {

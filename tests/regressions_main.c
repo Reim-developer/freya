@@ -79,6 +79,7 @@ void test_regression_072_tcp_concurrent_handles(void);
 void test_regression_073_host_function_declarations(void);
 void test_regression_074_build_graph_project(void);
 void test_regression_075_incremental_project_regeneration(void);
+void test_regression_076_incremental_relink_depends(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -158,5 +159,6 @@ int main(void) {
     RUN_TEST(test_regression_073_host_function_declarations);
     RUN_TEST(test_regression_074_build_graph_project);
     RUN_TEST(test_regression_075_incremental_project_regeneration);
+    RUN_TEST(test_regression_076_incremental_relink_depends);
     return UNITY_END();
 }

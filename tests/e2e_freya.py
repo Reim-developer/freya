@@ -1455,11 +1455,12 @@ with tempfile.TemporaryDirectory() as directory:
           f"rc={result.returncode} err={result.stderr!r}")
     # Editing one module rewrites only its unit: the other
     # module's content and timestamp are untouched, and the
-    # changed unit is stamped at the next whole second so a
-    # second-granularity build tool (the macOS make) cannot
-    # compare it, or the object built from it, equal to the
-    # executable built from the previous content in the same
-    # second and skip the relink.
+    # changed unit is stamped at the next whole second. The
+    # generated link rule depends on the generated sources
+    # themselves, so a second-granularity build tool (the
+    # macOS make) relinks against that stamp even when the
+    # recompiled object shares the previous executable's
+    # second.
     (work / "main.frey").write_text(
         'import "mathx" as mathx\n'
         'import "textx" as textx\n'
@@ -1518,6 +1519,15 @@ with tempfile.TemporaryDirectory() as directory:
               >= int(regen_start) + 1,
               f"mtime={mathx_unit.stat().st_mtime} "
               f"regen_start={regen_start}")
+        cmake_text = (work / "multi-cpp" /
+                      "CMakeLists.txt").read_text(
+                          encoding="utf-8")
+        check("build link rule depends on generated sources",
+              "APPEND PROPERTY LINK_DEPENDS" in cmake_text
+              and f"/src/{mathx_unit.name}\")" in cmake_text
+              and "/src/freya_runtime.cpp\")" in cmake_text,
+              "generated CMakeLists.txt lacks the link "
+              "dependency on the generated sources")
 
 if failures:
     print(f"e2e: {checks - len(failures)}/{checks} passed")
