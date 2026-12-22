@@ -5,6 +5,10 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Return conventions across the public headers. Each function
  * also documents its own contract; this table is the summary
  * embedders can rely on when reading a signature cold.
@@ -288,5 +292,9 @@ void freya_diag_print(const FreyaDiagList *list, const char *file_name,
    On failure, *bad_offset receives the first offending byte offset. */
 int freya_source_is_clean(const char *source, size_t length,
                           size_t *bad_offset);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

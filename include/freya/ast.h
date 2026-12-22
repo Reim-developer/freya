@@ -5,6 +5,10 @@
 
 #include <stddef.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Adding a node kind: every walk below switches or recurses on
  * these kinds by hand, so a new kind is not done until each
  * relevant walk handles it (or is shown not to need it).
@@ -334,7 +338,7 @@ typedef struct FreyaFunction FreyaFunction;
 typedef struct {
     const char *name;
     FreyaType *type;
-    int mutable;
+    int is_mutable;
 } FreyaCapture;
 
 typedef enum {
@@ -843,5 +847,9 @@ typedef struct {
     FreyaVec item_macros; /* FreyaItemMacro, expanded in place */
     FreyaVec comptime_functions; /* FreyaComptimeDecl */
 } FreyaProgram;
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

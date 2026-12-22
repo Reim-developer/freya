@@ -806,7 +806,7 @@ void freya_compiler_compile_expr(Compiler *compiler, FreyaIrExpr *expr) {
                 slot = 0;
             }
             freya_compiler_emit_op(compiler,
-                    capture->mutable ? FREYA_OPCODE_LOAD_RAW_LOCAL
+                    capture->is_mutable ? FREYA_OPCODE_LOAD_RAW_LOCAL
                                      : FREYA_OPCODE_LOAD_LOCAL,
                     expr->span);
             freya_compiler_emit_u16(compiler, slot, expr->span);

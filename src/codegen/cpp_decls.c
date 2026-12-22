@@ -320,7 +320,7 @@ static char *function_param_types(Codegen *gen,
             (FreyaIrCapture *)freya_vec_get(&function->captures, i);
         if (!first) cpp_buf_puts(&buf, ", ");
         first = 0;
-        if (capture->mutable) {
+        if (capture->is_mutable) {
             cpp_buf_printf(&buf, "frt::Shared<%s>",
                            cpp_type(gen, capture->type));
         } else {

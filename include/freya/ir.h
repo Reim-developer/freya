@@ -73,7 +73,7 @@ typedef struct FreyaIrPattern FreyaIrPattern;
 typedef struct {
     const char *name;
     FreyaIrType *type;
-    int mutable;
+    int is_mutable;
 } FreyaIrCapture;
 
 typedef struct {

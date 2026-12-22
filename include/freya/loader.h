@@ -4,6 +4,10 @@
 #include "freya/core.h"
 #include "freya/ast.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Loads an entry .frey file and its transitive imports into one
    merged program. Import paths are relative to the importing file
    and must carry the .frey extension, except "std/<name>.frey"
@@ -44,5 +48,9 @@ int freya_load_program_with_policy(FreyaArena *arena,
                                    const FreyaLoadPolicy *policy,
                                    FreyaProgram *program_out,
                                    FreyaDiagList *diags);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
