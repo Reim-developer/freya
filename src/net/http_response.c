@@ -18,7 +18,7 @@
 /* Finds a header value in the header block [headers, end).
    Returns 1 and the trimmed value range when present. Header
    names match case-insensitively, per RFC 9110. */
-int freya_http_freya_http_find_header(const char *headers, const char *end,
+int freya_http_find_header(const char *headers, const char *end,
                        const char *name, const char **value_out,
                        size_t *length_out) {
     size_t name_length = strlen(name);
@@ -67,7 +67,7 @@ int freya_http_freya_http_find_header(const char *headers, const char *end,
     return 0;
 }
 
-int freya_http_freya_http_value_contains_token(const char *value, size_t length,
+int freya_http_value_contains_token(const char *value, size_t length,
                                 const char *token) {
     size_t token_length = strlen(token);
     size_t i;

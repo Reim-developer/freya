@@ -220,7 +220,7 @@ int freya_http_parse_proxy(const char *text, int allow_bare,
 
 /* Parses dotted IPv4 into four octets. Returns 0 when text
    is not exactly that shape. */
-int freya_http_freya_http_parse_ipv4(const char *text, size_t length,
+int freya_http_parse_ipv4(const char *text, size_t length,
                       unsigned char octets[4]) {
     size_t at = 0;
     int part;
@@ -266,7 +266,7 @@ static int hex_digit(char c) {
    compression and an embedded IPv4 tail. A zone identifier
    ("%eth0") is not part of the address and is rejected, so
    a scoped entry never silently matches an unscoped host. */
-int freya_http_freya_http_parse_ipv6(const char *text, size_t length,
+int freya_http_parse_ipv6(const char *text, size_t length,
                       unsigned char bytes[16]) {
     unsigned groups[8];
     size_t at = 0;
