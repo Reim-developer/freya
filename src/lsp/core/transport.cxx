@@ -106,4 +106,6 @@ bool Transport::write(std::string_view body) {
     return std::fflush(out_) == 0;
 }
 
+void Transport::flush() { std::fflush(out_); }
+
 } // namespace freya::lsp

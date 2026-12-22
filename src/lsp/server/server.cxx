@@ -1,6 +1,8 @@
 #include "lsp/server/server.hxx"
 
 #include <algorithm>
+#include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <utility>
 
@@ -61,7 +63,7 @@ std::string uriOf(Json params) {
 } // namespace
 
 Server::Server(std::FILE *in, std::FILE *out, std::FILE *err)
-    : transport_(in, out), err_(err),
+    : transport_(std::make_shared<Transport>(in, out)), err_(err),
       features_(index_, encoding_, options_) {}
 
 void Server::log(const std::string &message) {
@@ -73,7 +75,7 @@ void Server::log(const std::string &message) {
 
 void Server::send(JsonBuilder &json, JsonBuilder::Value root) {
     json.setRoot(root);
-    if (!transport_.write(json.serialize())) {
+    if (!transport_->write(json.serialize())) {
         exitRequested_ = true;
     }
 }
@@ -110,20 +112,82 @@ void Server::sendNotification(const std::string &method,
     send(json, root);
 }
 
+Transport::Frame Server::nextFrame() {
+    if (!pending_.empty()) {
+        Transport::Frame frame = std::move(pending_.front());
+        pending_.pop_front();
+        return frame;
+    }
+    std::unique_lock<std::mutex> lock(inbox_->mutex);
+    inbox_->ready.wait(lock,
+                       [this]() { return !inbox_->frames.empty(); });
+    Transport::Frame frame = std::move(inbox_->frames.front());
+    inbox_->frames.pop_front();
+    return frame;
+}
+
+std::optional<Transport::Frame> Server::tryNextFrame() {
+    if (!pending_.empty()) {
+        Transport::Frame frame = std::move(pending_.front());
+        pending_.pop_front();
+        return frame;
+    }
+    std::unique_lock<std::mutex> lock(inbox_->mutex);
+    /* A pipelined write is already in the pipe; give the
+       reader a brief grace window to frame it before
+       deciding this write stands alone. Five milliseconds
+       is far below typing cadence and far above framing
+       time, so coalescing is deterministic in practice
+       without debouncing real keystrokes. */
+    inbox_->ready.wait_for(
+        lock, std::chrono::milliseconds(5),
+        [this]() { return !inbox_->frames.empty(); });
+    if (inbox_->frames.empty()) {
+        return std::nullopt;
+    }
+    Transport::Frame frame = std::move(inbox_->frames.front());
+    inbox_->frames.pop_front();
+    return frame;
+}
+
 int Server::run() {
 #if defined(_WIN32)
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
+    /* The reader thread only frames bytes; all dispatch,
+       analysis, and writing stay on this thread, so no
+       feature ever races another. Its one job is making
+       pipelined writes visible for coalescing. */
+    std::thread reader([transport = transport_,
+                        inbox = inbox_]() {
+        for (;;) {
+            Transport::Frame frame = transport->read();
+            bool terminal =
+                frame.status != Transport::Status::Message;
+            {
+                std::lock_guard<std::mutex> lock(inbox->mutex);
+                inbox->frames.push_back(std::move(frame));
+            }
+            inbox->ready.notify_one();
+            if (terminal) {
+                return;
+            }
+        }
+    });
+    int status = 0;
+    bool readerFinished = false;
     while (!exitRequested_) {
-        Transport::Frame frame = transport_.read();
+        Transport::Frame frame = nextFrame();
         if (frame.status == Transport::Status::EndOfStream) {
+            readerFinished = true;
             break;
         }
         if (frame.status == Transport::Status::ProtocolError) {
             log("protocol error: " + frame.error);
-            index_.stopBackground();
-            return 1;
+            readerFinished = true;
+            status = 1;
+            break;
         }
         std::optional<JsonDocument> document =
             JsonDocument::parse(frame.body);
@@ -144,19 +208,80 @@ int Server::run() {
         }
     }
     index_.stopBackground();
-    return state_ == State::Shutdown ? 0 : 1;
+    if (status != 0) {
+        reader.join();
+        return status;
+    }
+    int code = state_ == State::Shutdown ? 0 : 1;
+    if (readerFinished) {
+        reader.join();
+        return code;
+    }
+    /* The client sent exit and kept stdin open, so the
+       reader is blocked inside the stream holding its lock;
+       returning through exit() would deadlock flushing it.
+       The protocol's exit is a process exit: flush what we
+       owe the client and leave. */
+    transport_->flush();
+    if (err_ != nullptr) {
+        std::fflush(err_);
+    }
+    reader.detach();
+    std::_Exit(code);
+}
+
+std::vector<Dependency> Server::dependenciesOf(
+    const std::shared_ptr<const ParsedAst> &snapshot) {
+    /* Transitive imports: a re-export chain means a change
+       two modules away can move this file's diagnostics,
+       and the checked query must record every signature it
+       implicitly read. Resolution follows the index rules;
+       unresolvable imports record nothing, matching the
+       loader diagnostic the checker already reports. */
+    std::vector<Dependency> dependencies;
+    std::set<std::string> visited{snapshot->uri()};
+    std::vector<std::shared_ptr<const ParsedAst>> frontier{
+        snapshot};
+    Database &database = index_.database();
+    while (!frontier.empty()) {
+        auto current = frontier.back();
+        frontier.pop_back();
+        for (const Import &import : current->file().imports) {
+            std::string path = index_.resolveImport(
+                current->path(), import.path);
+            if (path.empty()) {
+                continue;
+            }
+            auto target = index_.loadPath(path);
+            if (target == nullptr ||
+                !visited.insert(target->uri()).second) {
+                continue;
+            }
+            dependencies.push_back(
+                {target->uri(), database.signature(target->uri())});
+            frontier.push_back(target);
+        }
+    }
+    return dependencies;
 }
 
 std::shared_ptr<const ParsedAst> Server::snapshotFor(
     const std::string &uri) {
-    if (auto snapshot = index_.findByUri(uri)) {
+    if (auto document = store_.find(uri)) {
+        Database &database = index_.database();
+        database.setInput(uri, uriToPath(uri).value_or(""),
+                          document->text(), document->version(),
+                          Durability::Low);
+        auto syntax = database.syntax(uri);
+        if (syntax == nullptr) {
+            return nullptr;
+        }
+        auto snapshot =
+            database.checked(uri, dependenciesOf(syntax));
+        index_.updateDynamic(snapshot);
         return snapshot;
     }
-    if (auto document = store_.find(uri)) {
-        auto snapshot = ParsedAst::build(
-            uri, uriToPath(uri).value_or(""), document->text(),
-            document->version(), true);
-        index_.updateDynamic(snapshot);
+    if (auto snapshot = index_.findByUri(uri)) {
         return snapshot;
     }
     if (auto path = uriToPath(uri)) {
@@ -196,12 +321,17 @@ bool Server::rangeParams(Json params, Range &range) {
 }
 
 void Server::publishDiagnostics(
-    const std::shared_ptr<const ParsedAst> &snapshot) {
+    const std::shared_ptr<const ParsedAst> &snapshot,
+    std::int64_t version) {
     lastDiagnostics_[snapshot->uri()] = snapshot->diagnostics();
     JsonBuilder json;
     JsonBuilder::Value params = json.object();
     json.add(params, "uri", json.string(snapshot->uri()));
-    json.add(params, "version", json.integer(snapshot->version()));
+    /* The client's version, not the snapshot's: a memo
+       reused for identical text carries the version it was
+       built at, and diagnostics must name the version the
+       client thinks it sent. */
+    json.add(params, "version", json.integer(version));
     JsonBuilder::Value items = json.array();
     Document document(snapshot->uri(), snapshot->text(),
                       snapshot->version());
@@ -244,13 +374,58 @@ void Server::clearDiagnostics(const std::string &uri) {
                      params);
 }
 
+void Server::recheckDependents(const std::string &changedUri) {
+    for (const auto &document : store_.all()) {
+        if (document->uri() == changedUri) {
+            continue;
+        }
+        auto syntax = index_.database().syntax(document->uri());
+        if (syntax == nullptr) {
+            continue;
+        }
+        bool depends = false;
+        for (const Dependency &dependency :
+             dependenciesOf(syntax)) {
+            if (dependency.uri == changedUri) {
+                depends = true;
+                break;
+            }
+        }
+        if (depends) {
+            /* The dependent's own text is unchanged; its
+               checked query recomputes because a recorded
+               dependency signature moved. Its signature
+               cannot move in turn -- signatures are syntax
+               only -- so one pass settles the graph. */
+            analyzeAndPublish(document);
+        }
+    }
+}
+
 void Server::analyzeAndPublish(
     const std::shared_ptr<Document> &document) {
-    auto snapshot = ParsedAst::build(
-        document->uri(), uriToPath(document->uri()).value_or(""),
-        document->text(), document->version(), true);
+    Database &database = index_.database();
+    const std::string &uri = document->uri();
+    std::uint64_t oldSignature =
+        database.hasInput(uri) ? database.signature(uri) : 0;
+    database.setInput(uri, uriToPath(uri).value_or(""),
+                      document->text(), document->version(),
+                      Durability::Low);
+    auto syntax = database.syntax(uri);
+    if (syntax == nullptr) {
+        return;
+    }
+    auto snapshot = database.checked(uri, dependenciesOf(syntax));
     index_.updateDynamic(snapshot);
-    publishDiagnostics(snapshot);
+    publishDiagnostics(snapshot, document->version());
+    /* The signature firewall: importers are rechecked only
+       when the public surface moved. An edit inside a body,
+       a comment, or a private helper republishes nothing
+       beyond this file. */
+    if (oldSignature != 0 &&
+        database.signature(uri) != oldSignature) {
+        recheckDependents(uri);
+    }
 }
 
 void Server::handleDidOpen(Json params) {
@@ -273,20 +448,20 @@ void Server::handleDidOpen(Json params) {
     analyzeAndPublish(document);
 }
 
-void Server::handleDidChange(Json params) {
+std::shared_ptr<Document> Server::applyDidChange(Json params) {
     Json textDocument = params.get("textDocument");
     auto uri = textDocument.get("uri").asString();
     auto version = textDocument.get("version").asInt();
     Json changes = params.get("contentChanges");
     if (!uri.has_value() || !changes.isArray()) {
         log("didChange without uri or contentChanges");
-        return;
+        return nullptr;
     }
     auto current = store_.find(std::string(*uri));
     if (current == nullptr) {
         log("didChange for a document that is not open: " +
             std::string(*uri));
-        return;
+        return nullptr;
     }
     /* Apply to a copy first: a hostile or out-of-sync change
        set must not leave the document half-edited. */
@@ -296,27 +471,66 @@ void Server::handleDidChange(Json params) {
         auto text = change.get("text").asString();
         if (!text.has_value()) {
             log("didChange entry without text");
-            return;
+            return nullptr;
         }
         std::optional<Range> range;
         if (change.get("range").valid()) {
             range = parseRange(change.get("range"));
             if (!range.has_value()) {
                 log("didChange entry with an invalid range");
-                return;
+                return nullptr;
             }
         }
         if (!next.applyChange(range, *text, encoding_)) {
             log("didChange range outside the document");
-            return;
+            return nullptr;
         }
     }
-    auto document = store_.open(
+    return store_.open(
         next.uri(), next.text(),
         version.has_value() ? *version : current->version() + 1);
-    if (document != nullptr) {
-        analyzeAndPublish(document);
+}
+
+void Server::handleDidChange(Json params) {
+    auto document = applyDidChange(params);
+    if (document == nullptr) {
+        return;
     }
+    /* Coalesce pipelined writes, clangd's dropped superseded
+       updates: while the inbox already holds another
+       didChange for this file, apply it to the store and
+       analyze only the latest version. The first frame that
+       is anything else -- a read, another file's write, a
+       cancellation -- stops coalescing and is handled next,
+       in arrival order. */
+    for (;;) {
+        std::optional<Transport::Frame> frame = tryNextFrame();
+        if (!frame.has_value()) {
+            break;
+        }
+        bool consumed = false;
+        if (frame->status == Transport::Status::Message) {
+            if (auto next = JsonDocument::parse(frame->body)) {
+                Json root = next->root();
+                auto method = root.get("method").asString();
+                if (method.has_value() &&
+                    *method == "textDocument/didChange" &&
+                    !root.get("id").valid() &&
+                    uriOf(root.get("params")) == document->uri()) {
+                    if (auto applied =
+                            applyDidChange(root.get("params"))) {
+                        document = applied;
+                    }
+                    consumed = true;
+                }
+            }
+        }
+        if (!consumed) {
+            pending_.push_front(std::move(*frame));
+            break;
+        }
+    }
+    analyzeAndPublish(document);
 }
 
 void Server::handleDidClose(Json params) {
@@ -324,14 +538,27 @@ void Server::handleDidClose(Json params) {
     if (uri.empty()) {
         return;
     }
+    Database &database = index_.database();
+    std::uint64_t oldSignature =
+        database.hasInput(uri) ? database.signature(uri) : 0;
     store_.close(uri);
     index_.removeDynamic(uri);
     clearDiagnostics(uri);
     /* The background layer takes over again with the text on
-       disk, which may differ from the last edited buffer. */
+       disk, which may differ from the last edited buffer.
+       loadPath hash-checks, so closing an unmodified buffer
+       invalidates nothing. */
+    bool loaded = false;
     if (auto path = uriToPath(uri)) {
+        loaded = index_.loadPath(*path) != nullptr;
+    }
+    if (!loaded) {
         index_.removeBackground(uri);
-        index_.loadPath(*path);
+        database.removeInput(uri);
+    }
+    if (oldSignature != 0 &&
+        database.signature(uri) != oldSignature) {
+        recheckDependents(uri);
     }
 }
 
@@ -607,11 +834,23 @@ void Server::handle(Json root) {
                 if (store_.find(std::string(*uri)) != nullptr) {
                     continue; /* open buffer wins */
                 }
+                Database &database = index_.database();
+                std::uint64_t oldSignature =
+                    database.hasInput(std::string(*uri))
+                        ? database.signature(std::string(*uri))
+                        : 0;
                 if (*type == 3) {
                     index_.removeBackground(std::string(*uri));
+                    database.removeInput(std::string(*uri));
                 } else if (auto path = uriToPath(*uri)) {
-                    index_.removeBackground(std::string(*uri));
+                    /* Hash-checked reload: an event for
+                       unchanged content invalidates nothing. */
                     index_.loadPath(*path);
+                }
+                if (oldSignature != 0 &&
+                    database.signature(std::string(*uri)) !=
+                        oldSignature) {
+                    recheckDependents(std::string(*uri));
                 }
             }
         }

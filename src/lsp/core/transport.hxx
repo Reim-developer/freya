@@ -34,6 +34,7 @@ public:
 
     Frame read();
     bool write(std::string_view body);
+    void flush();
 
 private:
     std::optional<std::string> readLine(bool &tooLong);

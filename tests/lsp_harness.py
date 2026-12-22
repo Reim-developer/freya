@@ -423,6 +423,99 @@ def run_suite(argv, root):
         "options": {"tabSize": 4, "insertSpaces": False}})["result"]
     assert edits and "\tprint(1)" in edits[0]["newText"], edits
 
+    # Signature firewall: an edit inside a function body in
+    # lib.frey republishes nothing for its importer, while a
+    # signature edit rechecks the importer and republishes.
+    def change(uri, version, text, needle, replacement):
+        start = pos_of(text, needle)
+        end = dict(start)
+        end["character"] += len(needle)
+        client.notify("textDocument/didChange", {
+            "textDocument": {"uri": uri, "version": version},
+            "contentChanges": [{
+                "range": {"start": start, "end": end},
+                "text": replacement}]})
+        return text.replace(needle, replacement, 1)
+
+    lib_now = change(lib_uri, 2, LIB, "return left + right",
+                     "return right + left")
+    assert client.diagnostics(lib_uri) == []
+    client.request("workspace/symbol", {"query": "greet"})
+    leaked = [note for note in client.notifications
+              if note.get("method") ==
+              "textDocument/publishDiagnostics" and
+              note["params"]["uri"] == main_uri]
+    assert leaked == [], leaked
+
+    lib_now = change(lib_uri, 3, lib_now, "function add(",
+                     "function add2(")
+    assert client.diagnostics(lib_uri) == []
+    importer = client.diagnostics(main_uri)
+    assert importer and importer[0]["severity"] == 1, importer
+    lib_now = change(lib_uri, 4, lib_now, "function add2(",
+                     "function add(")
+    assert client.diagnostics(lib_uri) == []
+    assert client.diagnostics(main_uri) == []
+
+    # Identical text is not a change: diagnostics republish
+    # under the new version from the memoized snapshot.
+    client.notify("textDocument/didChange", {
+        "textDocument": {"uri": lib_uri, "version": 5},
+        "contentChanges": [{"text": lib_now}]})
+    note = client.wait_notification(
+        "textDocument/publishDiagnostics", lib_uri)
+    assert note["params"]["version"] == 5, note
+    assert note["params"]["diagnostics"] == [], note
+
+    # Pipelined writes coalesce: two changes in one flush
+    # produce one publish, for the latest version only.
+    def frame(obj):
+        body = json.dumps(obj).encode()
+        return b"Content-Length: %d\r\n\r\n" % len(body) + body
+
+    broken_now = broken.replace("totla", "total")
+    first = frame({"jsonrpc": "2.0",
+                   "method": "textDocument/didChange",
+                   "params": {
+                       "textDocument": {"uri": broken_uri,
+                                        "version": 4},
+                       "contentChanges": [
+                           {"text": broken}]}})
+    second = frame({"jsonrpc": "2.0",
+                    "method": "textDocument/didChange",
+                    "params": {
+                        "textDocument": {"uri": broken_uri,
+                                         "version": 5},
+                        "contentChanges": [
+                            {"text": broken_now}]}})
+    client.proc.stdin.write(first + second)
+    client.proc.stdin.flush()
+    note = client.wait_notification(
+        "textDocument/publishDiagnostics", broken_uri)
+    assert note["params"]["version"] == 5, note
+    assert note["params"]["diagnostics"] == [], note
+    client.request("workspace/symbol", {"query": "greet"})
+    extra = [note for note in client.notifications
+             if note.get("method") ==
+             "textDocument/publishDiagnostics" and
+             note["params"]["uri"] == broken_uri]
+    assert extra == [], extra
+
+    # A watched file changed on disk is re-indexed; an event
+    # for unchanged content changes nothing.
+    with open(other_path, "w") as handle:
+        handle.write(OTHER.replace("helper", "assistant"))
+    client.notify("workspace/didChangeWatchedFiles", {
+        "changes": [{"uri": uri_of(other_path), "type": 2}]})
+    symbols = client.request("workspace/symbol",
+                             {"query": "assistant"})["result"]
+    assert any(s["name"] == "assistant" for s in symbols), symbols
+    client.notify("workspace/didChangeWatchedFiles", {
+        "changes": [{"uri": uri_of(other_path), "type": 2}]})
+    symbols = client.request("workspace/symbol",
+                             {"query": "assistant"})["result"]
+    assert any(s["name"] == "assistant" for s in symbols), symbols
+
     # didClose clears diagnostics.
     client.notify("textDocument/didClose",
                   {"textDocument": {"uri": broken_uri}})
