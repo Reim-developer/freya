@@ -80,6 +80,7 @@ void test_regression_073_host_function_declarations(void);
 void test_regression_074_build_graph_project(void);
 void test_regression_075_incremental_project_regeneration(void);
 void test_regression_076_incremental_relink_depends(void);
+void test_regression_078_build_file_sandbox(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -160,5 +161,6 @@ int main(void) {
     RUN_TEST(test_regression_074_build_graph_project);
     RUN_TEST(test_regression_075_incremental_project_regeneration);
     RUN_TEST(test_regression_076_incremental_relink_depends);
+    RUN_TEST(test_regression_078_build_file_sandbox);
     return UNITY_END();
 }

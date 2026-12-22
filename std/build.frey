@@ -1,0 +1,175 @@
+// Declarative build graph for build.frey files. A build file
+// imports only this module and returns a Graph from its
+// targets function:
+//
+//   import "std/build" as build
+//
+//   pub function targets(b: build::Builder) -> build::Graph:
+//       b.set_backend(build::Backend::Native)
+//       let core = b.freya_library("core", entry: "lib/core.frey")
+//       let app = b.freya_binary("app", entry: "src/main.frey",
+//           deps: [":core"])
+//       return b.graph([core, app])
+//   end
+//
+// The graph is data, not a program: analysis runs in a
+// sandbox with no file, environment, process, or network
+// capability, and every input a target needs is declared
+// here or discovered from the entry module's imports.
+// There is no glob and no environment read; a path that is
+// not declared does not exist as far as the build is
+// concerned. The same graph renders for the CMake and
+// Bazel backends and executes on the native executor; the
+// backend is selected explicitly, CMake by default.
+// Import with: import "std/build" as build
+
+// The build system that consumes the graph. CMake renders
+// CMakeLists.txt, Bazel renders BUILD.bazel, and Native
+// executes the action graph with the Freya executor.
+pub enum Backend:
+	CMake
+	Bazel
+	Native
+end
+
+// Optimization profile. Debug is -O0 with debug info (or
+// the MSVC spelling); Release is -O2 with NDEBUG.
+pub enum Profile:
+	Debug
+	Release
+end
+
+// One declared target. The fields are the graph data the
+// host validates; construct targets through Builder
+// methods, not literals, so kind and entry stay consistent.
+// profile is "" when the target inherits the graph profile.
+pub struct Target:
+	name: string
+	kind: string
+	entry: string
+	deps: string[]
+	srcs: string[]
+	argv: string[]
+	env: string[]
+	inputs: string[]
+	outputs: string[]
+	profile: string
+end
+
+impl Target:
+	// The same target with an explicit profile, overriding
+	// the graph profile for this target only.
+	pub function with_profile(self: Target, profile: Profile) -> Target:
+		var copy: Target = self
+		copy.profile = profile_name(profile)
+		return copy
+	end
+end
+
+// The declarative graph a build file returns: the selected
+// backend and profile plus every target to build.
+pub struct Graph:
+	backend: string
+	profile: string
+	targets: Target[]
+end
+
+// The builder the host hands to targets(). It records
+// declared target names so a duplicate declaration fails
+// during analysis, and carries the backend and profile
+// selection. The fields are host-seeded state, not a
+// construction surface: a build file receives a Builder,
+// it does not make one.
+pub class Builder:
+	declared: Map<string, int>
+	settings: string[]
+	init():
+		self.declared = Map<string, int> {}
+		self.settings = ["cmake", "release"]
+	end
+	// Selects the backend explicitly. The default is CMake.
+	pub function set_backend(self: Self, backend: Backend) -> void:
+		var settings: string[] = self.settings
+		settings[0] = backend_name(backend)
+	end
+	// Selects the graph profile. The default is Release.
+	pub function set_profile(self: Self, profile: Profile) -> void:
+		var settings: string[] = self.settings
+		settings[1] = profile_name(profile)
+	end
+	// Declares an executable from a Freya entry module with
+	// a main function. deps names other declared targets
+	// (":core", "core", or "//lib:core"); srcs declares
+	// extra input files the code generation action reads.
+	pub function freya_binary(self: Self, name: string, entry: string, deps: string[] = [], srcs: string[] = []) -> Target:
+		return self.declare(Target {
+			name: name, kind: "binary", entry: entry,
+			deps: deps, srcs: srcs, argv: [], env: [],
+			inputs: [], outputs: [], profile: "" })
+	end
+	// Declares a static library from a Freya entry module.
+	// The library roots are the entry module's pub
+	// functions; no main is required or generated.
+	pub function freya_library(self: Self, name: string, entry: string, deps: string[] = [], srcs: string[] = []) -> Target:
+		return self.declare(Target {
+			name: name, kind: "library", entry: entry,
+			deps: deps, srcs: srcs, argv: [], env: [],
+			inputs: [], outputs: [], profile: "" })
+	end
+	// Declares a custom action: an explicit argv, never a
+	// shell, with every input and output declared and the
+	// environment named as "NAME=value" entries. argv
+	// tokens may contain @root@, @out@, @target@,
+	// @input0@, @output0@ and further numbered forms,
+	// substituted by the backend. An input that is another
+	// custom target's output orders the actions.
+	pub function custom_action(self: Self, name: string, argv: string[], inputs: string[] = [], outputs: string[] = [], env: string[] = [], deps: string[] = []) -> Target:
+		assert(len(argv) > 0, "custom action '" + name + "' declares no argv")
+		assert(len(outputs) > 0, "custom action '" + name + "' declares no outputs")
+		return self.declare(Target {
+			name: name, kind: "custom", entry: "",
+			deps: deps, srcs: [], argv: argv, env: env,
+			inputs: inputs, outputs: outputs, profile: "" })
+	end
+	// Assembles the graph from the declared targets to
+	// build, in declaration order. Every target in the
+	// list must have been declared through this builder.
+	pub function graph(self: Self, targets: Target[]) -> Graph:
+		assert(len(targets) > 0, "build graph declares no targets")
+		var seen: Map<string, int> = Map<string, int> {}
+		for target: Target in targets:
+			assert(self.declared.get(target.name).is_some(),
+				"target '" + target.name + "' was not declared through the builder")
+			assert(seen.get(target.name).is_none(),
+				"target '" + target.name + "' is listed twice in the graph")
+			seen.insert(target.name, 1)
+		end
+		return Graph {
+			backend: self.settings[0],
+			profile: self.settings[1],
+			targets: targets }
+	end
+	function declare(self: Self, target: Target) -> Target:
+		assert(len(target.name) > 0, "build target declares no name")
+		assert(self.declared.get(target.name).is_none(),
+			"duplicate build target '" + target.name + "'")
+		let declared: Map<string, int> = self.declared
+		declared.insert(target.name, 1)
+		return target
+	end
+end
+
+function backend_name(backend: Backend) -> string:
+	return match backend {
+		CMake => "cmake",
+		Bazel => "bazel",
+		Native => "native"
+	}
+end
+
+function profile_name(profile: Profile) -> string:
+	return match profile {
+		Debug => "debug",
+		Release => "release"
+	}
+end

@@ -27,4 +27,22 @@ int freya_load_program_source(FreyaArena *arena, const char *name,
                               FreyaProgram *program_out,
                               FreyaDiagList *diags);
 
+/* Import restriction for sandboxed analysis (build.frey):
+   the entry module may import only allowed_std_module (a
+   module base such as "std/build"), and every other module
+   may import nothing. The check runs at import resolution,
+   before the imported file is read, so a denied import
+   never touches the filesystem beyond the entry file and
+   the one allowed module. A NULL policy is the ordinary
+   unrestricted load. */
+typedef struct {
+    const char *allowed_std_module;
+} FreyaLoadPolicy;
+
+int freya_load_program_with_policy(FreyaArena *arena,
+                                   const char *entry_path,
+                                   const FreyaLoadPolicy *policy,
+                                   FreyaProgram *program_out,
+                                   FreyaDiagList *diags);
+
 #endif

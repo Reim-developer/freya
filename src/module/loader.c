@@ -54,6 +54,9 @@ typedef struct {
        to the entry name's directory. */
     const char *entry_source;
     size_t entry_source_length;
+    /* Import restriction for sandboxed analysis, or NULL
+       for the ordinary load. See FreyaLoadPolicy. */
+    const FreyaLoadPolicy *policy;
 } Loader;
 
 static char *read_file(const char *path, size_t *length) {
@@ -1074,6 +1077,29 @@ static int load_module(Loader *loader, const char *path,
             loader->failed = 1;
             continue;
         }
+        if (loader->policy != NULL &&
+            !(importer_path == NULL &&
+              strcmp(base, loader->policy->allowed_std_module) ==
+                  0)) {
+            /* Sandboxed analysis: the entry module may
+               import the one allowed std module and nothing
+               else, and that module imports nothing. The
+               denial happens before resolution, so the
+               denied file is never read. */
+            loader->diags->current_file = path;
+            freya_diag_add(
+                loader->arena, loader->diags, import->span,
+                "import '%s' is not allowed in a build file: "
+                "analysis may import only \"%s\"; file, "
+                "environment, process, and network access "
+                "are not available while the graph is "
+                "declared",
+                import->path,
+                loader->policy->allowed_std_module);
+            loader->diags->current_file = NULL;
+            loader->failed = 1;
+            continue;
+        }
         if (is_std_import(base)) {
             if (!std_rest_is_safe(base + 4)) {
                 loader->diags->current_file = path;
@@ -2089,6 +2115,7 @@ static int load_program_common(FreyaArena *arena,
                                const char *entry_path,
                                const char *entry_source,
                                size_t entry_source_length,
+                               const FreyaLoadPolicy *policy,
                                FreyaProgram *program_out,
                                FreyaDiagList *diags) {
     Loader loader;
@@ -2101,6 +2128,7 @@ static int load_program_common(FreyaArena *arena,
     loader.failed = 0;
     loader.entry_source = entry_source;
     loader.entry_source_length = entry_source_length;
+    loader.policy = policy;
     freya_vec_init(&loader.modules, sizeof(Module));
     freya_vec_init(&loader.stack, sizeof(size_t));
     freya_vec_init(&program_out->imports, sizeof(FreyaImport));
@@ -2535,14 +2563,23 @@ static int load_program_common(FreyaArena *arena,
 
 int freya_load_program(FreyaArena *arena, const char *entry_path,
                        FreyaProgram *program_out, FreyaDiagList *diags) {
-    return load_program_common(arena, entry_path, NULL, 0, program_out,
-                               diags);
+    return load_program_common(arena, entry_path, NULL, 0, NULL,
+                               program_out, diags);
 }
 
 int freya_load_program_source(FreyaArena *arena, const char *name,
                               const char *source, size_t length,
                               FreyaProgram *program_out,
                               FreyaDiagList *diags) {
-    return load_program_common(arena, name, source, length,
+    return load_program_common(arena, name, source, length, NULL,
+                               program_out, diags);
+}
+
+int freya_load_program_with_policy(FreyaArena *arena,
+                                   const char *entry_path,
+                                   const FreyaLoadPolicy *policy,
+                                   FreyaProgram *program_out,
+                                   FreyaDiagList *diags) {
+    return load_program_common(arena, entry_path, NULL, 0, policy,
                                program_out, diags);
 }
