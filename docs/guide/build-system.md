@@ -3,8 +3,9 @@
 `build.frey` is a standard requirement: every Freya
 project declares its targets in `build.frey`, a Freya
 module that imports only `std/build` and returns a
-declarative graph. A directory with `freya.toml` but no
-`build.frey` is not a complete project: `freya build`
+declarative graph. A directory with a `deps.frey`
+manifest but no `build.frey` is not a complete project:
+`freya build`
 without a build file, and `freya pkg add`/`install` in
 such a directory, fail with a diagnostic naming the
 missing file instead of guessing targets. Single-file
@@ -13,11 +14,14 @@ programs need no project: `freya run hello.frey` and
 without one.
 
 `freya pkg init [name]` creates the standard project
-shape: `freya.toml`, a `build.frey` declaring one
-`freya_binary` target, and its `src/main.frey` entry
-module. Migrating an older package is the same shape by
-hand: add `build.frey` declaring the targets the package
-already builds, with each entry module named explicitly. The same graph builds with three
+shape: `deps.frey` declaring the package, a
+`build.frey` declaring one `freya_binary` target, and
+its `src/main.frey` entry module. Migrating an older
+package is the same shape by hand: add `build.frey`
+declaring the targets the package already builds, with
+each entry module named explicitly, and declare the
+package and its dependencies in `deps.frey` through
+`std/deps` (see [Packages](packages.md)). The same graph builds with three
 backends, selected explicitly: CMake (the default), Bazel,
 and the native executor written in Freya.
 
@@ -117,12 +121,14 @@ environment read: declared paths are relative to the
 project root, normalized, and may not escape it. A binary
 or library target's inputs are its entry module, the
 transitive modules that entry imports, its declared
-`srcs`, the build file, and `freya.toml` and `freya.lock`
+`srcs`, the build file, and `deps.frey` and `freya.lock`
 when present. Importing another target's entry module or
 declared `srcs` without naming that target in `deps` is an
-analysis error. When `freya.toml` declares dependencies,
-`freya.lock` must exist: run `freya pkg install` first so
-the build reads vendored, locked sources.
+analysis error. When `deps.frey` declares dependencies,
+`freya.lock` must cover every one of them and
+`vendor/<name>` must hold its sources: run
+`freya pkg install` first so the build reads vendored,
+locked sources.
 
 ## Backends
 

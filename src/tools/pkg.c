@@ -4,6 +4,8 @@
 #endif
 #include "freya/tools.h"
 
+#include "freya/deps_file.h"
+
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,20 +21,26 @@
 
 /* Package manager.
  *
- * Manifest freya.toml:
- *   [package]
- *   name = "app"
- *   version = "0.1.0"
- *   [dependencies]
- *   greeter = { path = "../greeter" }
- *   helper = { git = "https://example.com/helper.git", tag = "v1" }
- *   json = "^1.2.0"
+ * Manifest deps.frey, analyzed in the sandbox like
+ * build.frey (see include/freya/deps_file.h):
+ *   import "std/deps" as deps
+ *   pub function manifest(d: deps::Deps) -> deps::Manifest:
+ *       d.package("app", version: "0.1.0")
+ *       let greeter = d.path("greeter", "../greeter")
+ *       let helper = d.git("helper",
+ *           "https://example.com/helper.git", tag: "v1")
+ *       let json = d.registry("json", "^1.2.0")
+ *       return d.manifest([greeter, helper, json])
+ *   end
  *
  * install resolves dependencies (transitively, highest
  * version satisfying every constraint), copies each package
  * into vendor/<name>/, and writes freya.lock with the exact
- * version and source of each. Registry dependencies resolve
- * against $FREYA_REGISTRY, a directory laid out as
+ * version and source of each, one tab-separated
+ * name/version/source line per package. The lockfile is
+ * generated data: a build requires it to cover every
+ * dependency deps.frey declares. Registry dependencies
+ * resolve against $FREYA_REGISTRY, a directory laid out as
  * <name>/<version>/ containing the package; the hosted
  * registry protocol is documented in the guide and mirrors
  * this layout over HTTPS.
@@ -49,13 +57,6 @@ typedef struct {
     char version[64]; /* resolved */
     char source[1200];
 } Dependency;
-
-typedef struct {
-    char name[128];
-    char version[64];
-    Dependency deps[64];
-    size_t dep_count;
-} Manifest;
 
 static char *read_file(const char *path) {
     FILE *file = fopen(path, "rb");
@@ -101,122 +102,23 @@ static int write_file(const char *path, const char *text) {
     return 1;
 }
 
-static void trim(char *text) {
-    char *start = text;
-    size_t length;
-    while (*start != '\0' && isspace((unsigned char)*start)) {
-        start++;
+/* Analyzes a deps.frey manifest in the sandbox. Returns
+   the analysis status: 0 with the manifest filled, 1 on a
+   diagnostic (printed to err), 2 when the file cannot be
+   read. */
+static int load_manifest(FILE *err, const char *path,
+                         FreyaDepsManifest *manifest) {
+    FreyaArena *arena = freya_arena_new();
+    FreyaDiagList diags;
+    int status;
+    freya_diag_init(&diags);
+    status = freya_analyze_deps_file(arena, path, manifest,
+                                     &diags);
+    if (status == 1) {
+        freya_diag_print(&diags, path, err);
     }
-    memmove(text, start, strlen(start) + 1);
-    length = strlen(text);
-    while (length > 0 && isspace((unsigned char)text[length - 1])) {
-        text[--length] = '\0';
-    }
-}
-
-static int quoted_value(const char *text, char *out, size_t capacity) {
-    const char *open = strchr(text, '"');
-    const char *close;
-    size_t length;
-    if (open == NULL) {
-        return 0;
-    }
-    close = strchr(open + 1, '"');
-    if (close == NULL) {
-        return 0;
-    }
-    length = (size_t)(close - open - 1);
-    if (length >= capacity) {
-        length = capacity - 1;
-    }
-    memcpy(out, open + 1, length);
-    out[length] = '\0';
-    return 1;
-}
-
-static int key_value(const char *text, const char *key, char *out,
-                     size_t capacity) {
-    const char *at = strstr(text, key);
-    if (at == NULL) {
-        return 0;
-    }
-    at += strlen(key);
-    while (*at == ' ' || *at == '\t' || *at == '=') {
-        at++;
-    }
-    return quoted_value(at, out, capacity);
-}
-
-static int parse_manifest(const char *path, Manifest *manifest) {
-    char *text = read_file(path);
-    char *line;
-    char *save = NULL;
-    int section = 0; /* 1 package, 2 dependencies */
-    if (text == NULL) {
-        return 0;
-    }
-    memset(manifest, 0, sizeof *manifest);
-    for (line = strtok_r(text, "\n", &save); line != NULL;
-         line = strtok_r(NULL, "\n", &save)) {
-        char *hash = strchr(line, '#');
-        char *equals;
-        if (hash != NULL) {
-            *hash = '\0';
-        }
-        trim(line);
-        if (line[0] == '\0') {
-            continue;
-        }
-        if (strcmp(line, "[package]") == 0) {
-            section = 1;
-            continue;
-        }
-        if (strcmp(line, "[dependencies]") == 0) {
-            section = 2;
-            continue;
-        }
-        if (line[0] == '[') {
-            section = 0;
-            continue;
-        }
-        equals = strchr(line, '=');
-        if (equals == NULL) {
-            continue;
-        }
-        *equals = '\0';
-        trim(line);
-        if (section == 1 && strcmp(line, "name") == 0) {
-            quoted_value(equals + 1, manifest->name,
-                         sizeof manifest->name);
-        } else if (section == 1 && strcmp(line, "version") == 0) {
-            quoted_value(equals + 1, manifest->version,
-                         sizeof manifest->version);
-        } else if (section == 2 &&
-                   manifest->dep_count < 64) {
-            Dependency *dep = &manifest->deps[manifest->dep_count];
-            memset(dep, 0, sizeof *dep);
-            snprintf(dep->name, sizeof dep->name, "%s", line);
-            if (strchr(equals + 1, '{') != NULL) {
-                key_value(equals + 1, "path", dep->path,
-                          sizeof dep->path);
-                key_value(equals + 1, "git", dep->git,
-                          sizeof dep->git);
-                if (!key_value(equals + 1, "rev", dep->rev,
-                               sizeof dep->rev)) {
-                    key_value(equals + 1, "tag", dep->rev,
-                              sizeof dep->rev);
-                }
-                key_value(equals + 1, "version", dep->constraint,
-                          sizeof dep->constraint);
-            } else {
-                quoted_value(equals + 1, dep->constraint,
-                             sizeof dep->constraint);
-            }
-            manifest->dep_count++;
-        }
-    }
-    free(text);
-    return manifest->name[0] != '\0';
+    freya_arena_free(arena);
+    return status;
 }
 
 static void parse_version(const char *text, long parts[3]) {
@@ -303,6 +205,25 @@ static int require_build_file(FILE *err) {
     fprintf(err, "freya pkg: build.frey is required; add one "
                  "declaring the project targets (freya pkg init "
                  "creates it in a new directory)\n");
+    return 0;
+}
+
+/* deps.frey is the manifest; a freya.toml is the removed
+   format and is diagnosed with the migration instead of
+   being read. */
+static int require_deps_file(FILE *err) {
+    if (file_exists("deps.frey")) {
+        return 1;
+    }
+    if (file_exists("freya.toml")) {
+        fprintf(err, "freya pkg: freya.toml is no longer "
+                     "read; declare the package and its "
+                     "dependencies in deps.frey through "
+                     "std/deps and remove freya.toml\n");
+        return 0;
+    }
+    fprintf(err, "freya pkg: no deps.frey; run freya pkg "
+                 "init first\n");
     return 0;
 }
 
@@ -408,22 +329,26 @@ static Dependency *resolution_find(Resolution *resolution,
 }
 
 static int resolve_into(FILE *err, const char *root,
-                        const Manifest *manifest,
+                        const FreyaDepsManifest *manifest,
                         Resolution *resolution, int depth) {
     size_t i;
     if (depth > 16) {
         fprintf(err, "freya pkg: dependency graph too deep\n");
         return 0;
     }
-    for (i = 0; i < manifest->dep_count; i++) {
-        const Dependency *dep = &manifest->deps[i];
-        Dependency *existing = resolution_find(resolution, dep->name);
+    for (i = 0; i < manifest->dependency_count; i++) {
+        const FreyaDependency *dep =
+            &manifest->dependencies[i];
+        Dependency *existing =
+            resolution_find(resolution, dep->name);
         Dependency entry;
         char source_dir[2048];
-        Manifest child;
+        FreyaDepsManifest child;
         char child_manifest[2400];
+        char child_toml[2400];
+        int child_status;
         if (existing != NULL) {
-            if (dep->constraint[0] != '\0' &&
+            if (dep->constraint != NULL &&
                 existing->version[0] != '\0' &&
                 !version_satisfies(existing->version,
                                    dep->constraint)) {
@@ -435,49 +360,72 @@ static int resolve_into(FILE *err, const char *root,
             }
             continue;
         }
-        entry = *dep;
-        if (dep->path[0] != '\0') {
-            snprintf(source_dir, sizeof source_dir, "%s/%s", root,
+        memset(&entry, 0, sizeof entry);
+        snprintf(entry.name, sizeof entry.name, "%s",
+                 dep->name);
+        if (dep->constraint != NULL) {
+            snprintf(entry.constraint,
+                     sizeof entry.constraint, "%s",
+                     dep->constraint);
+        }
+        if (dep->kind == FREYA_DEPENDENCY_PATH) {
+            snprintf(entry.path, sizeof entry.path, "%s",
                      dep->path);
-            snprintf(entry.source, sizeof entry.source, "path:%s",
-                     dep->path);
-        } else if (dep->git[0] != '\0') {
+            snprintf(source_dir, sizeof source_dir, "%s/%s",
+                     root, dep->path);
+            snprintf(entry.source, sizeof entry.source,
+                     "path:%s", dep->path);
+        } else if (dep->kind == FREYA_DEPENDENCY_GIT) {
             char command[8192];
+            snprintf(entry.git, sizeof entry.git, "%s",
+                     dep->git);
+            if (dep->rev != NULL) {
+                snprintf(entry.rev, sizeof entry.rev, "%s",
+                         dep->rev);
+            }
             snprintf(source_dir, sizeof source_dir,
                      "%s/.freya-git/%s", root, dep->name);
             remove_tree(source_dir);
             {
                 char parent[2048];
-                snprintf(parent, sizeof parent, "%s/.freya-git",
-                         root);
+                snprintf(parent, sizeof parent,
+                         "%s/.freya-git", root);
                 make_dir(parent);
             }
             snprintf(command, sizeof command,
-                     "git clone --quiet \"%s\" \"%s\"", dep->git,
-                     source_dir);
+                     "git clone --quiet \"%s\" \"%s\"",
+                     dep->git, source_dir);
             if (!run_quiet(command)) {
-                fprintf(err, "freya pkg: git clone failed for %s\n",
+                fprintf(err,
+                        "freya pkg: git clone failed for %s\n",
                         dep->name);
                 return 0;
             }
-            if (dep->rev[0] != '\0') {
+            if (dep->rev != NULL) {
                 snprintf(command, sizeof command,
-                         "git -C \"%s\" checkout --quiet \"%s\"",
+                         "git -C \"%s\" checkout --quiet "
+                         "\"%s\"",
                          source_dir, dep->rev);
                 if (!run_quiet(command)) {
                     fprintf(err,
-                            "freya pkg: git checkout %s failed "
-                            "for %s\n",
+                            "freya pkg: git checkout %s "
+                            "failed for %s\n",
                             dep->rev, dep->name);
                     return 0;
                 }
             }
-            snprintf(entry.source, sizeof entry.source, "git:%s",
-                     dep->git);
+            if (dep->rev != NULL) {
+                snprintf(entry.source, sizeof entry.source,
+                         "git:%s@%s", dep->git, dep->rev);
+            } else {
+                snprintf(entry.source, sizeof entry.source,
+                         "git:%s", dep->git);
+            }
         } else {
             if (!registry_resolve(dep->name, dep->constraint,
                                   entry.version,
-                                  sizeof entry.version, source_dir,
+                                  sizeof entry.version,
+                                  source_dir,
                                   sizeof source_dir)) {
                 fprintf(err,
                         "freya pkg: cannot resolve %s %s "
@@ -490,17 +438,35 @@ static int resolve_into(FILE *err, const char *root,
                      "registry:%s", entry.version);
         }
         snprintf(child_manifest, sizeof child_manifest,
+                 "%s/deps.frey", source_dir);
+        snprintf(child_toml, sizeof child_toml,
                  "%s/freya.toml", source_dir);
-        if (parse_manifest(child_manifest, &child)) {
+        memset(&child, 0, sizeof child);
+        child_status =
+            load_manifest(err, child_manifest, &child);
+        if (child_status == 0) {
             if (entry.version[0] == '\0') {
-                snprintf(entry.version, sizeof entry.version, "%s",
+                snprintf(entry.version,
+                         sizeof entry.version, "%s",
                          child.version);
             }
-        } else {
-            memset(&child, 0, sizeof child);
+        } else if (child_status == 2 &&
+                   file_exists(child_toml)) {
+            fprintf(err,
+                    "freya pkg: dependency %s declares "
+                    "freya.toml, which is no longer read; "
+                    "it must declare deps.frey through "
+                    "std/deps\n",
+                    dep->name);
+            freya_deps_manifest_free(&child);
+            return 0;
+        } else if (child_status == 1) {
+            freya_deps_manifest_free(&child);
+            return 0;
         }
         if (resolution->count >= 128) {
             fprintf(err, "freya pkg: too many dependencies\n");
+            freya_deps_manifest_free(&child);
             return 0;
         }
         resolution->resolved[resolution->count++] = entry;
@@ -509,16 +475,20 @@ static int resolve_into(FILE *err, const char *root,
                resolve relative to the vendored copy. */
             char vendor_dir[2400];
             char target[2600];
-            snprintf(vendor_dir, sizeof vendor_dir, "%s/vendor",
-                     root);
+            int resolved;
+            snprintf(vendor_dir, sizeof vendor_dir,
+                     "%s/vendor", root);
             make_dir(vendor_dir);
-            snprintf(target, sizeof target, "%s/%s", vendor_dir,
-                     dep->name);
+            snprintf(target, sizeof target, "%s/%s",
+                     vendor_dir, dep->name);
             remove_tree(target);
             make_dir(target);
             if (!copy_tree(source_dir, target)) {
-                fprintf(err, "freya pkg: cannot vendor %s from %s\n",
+                fprintf(err,
+                        "freya pkg: cannot vendor %s from "
+                        "%s\n",
                         dep->name, source_dir);
+                freya_deps_manifest_free(&child);
                 return 0;
             }
             {
@@ -527,44 +497,52 @@ static int resolve_into(FILE *err, const char *root,
                          target);
                 remove_tree(git_dir);
             }
-            if (!resolve_into(err, target, &child, resolution,
-                              depth + 1)) {
-                return 0;
-            }
+            resolved = resolve_into(err, target, &child,
+                                    resolution, depth + 1);
+            freya_deps_manifest_free(&child);
+            if (!resolved) return 0;
         }
     }
     return 1;
 }
 
 static int pkg_install(FILE *out, FILE *err) {
-    Manifest manifest;
+    FreyaDepsManifest manifest;
     Resolution resolution;
     char lock[16384];
     size_t used = 0;
     size_t i;
-    if (!parse_manifest("freya.toml", &manifest)) {
-        fprintf(err, "freya pkg: no readable freya.toml with a "
-                     "[package] name\n");
+    int status;
+    if (!require_deps_file(err)) {
         return 2;
     }
+    status = load_manifest(err, "deps.frey", &manifest);
+    if (status != 0) {
+        freya_deps_manifest_free(&manifest);
+        return status == 2 ? 2 : 1;
+    }
     if (!require_build_file(err)) {
+        freya_deps_manifest_free(&manifest);
         return 2;
     }
     memset(&resolution, 0, sizeof resolution);
     if (!resolve_into(err, ".", &manifest, &resolution, 0)) {
+        freya_deps_manifest_free(&manifest);
         return 1;
     }
-    used += (size_t)snprintf(lock + used, sizeof lock - used,
-                             "# Generated by freya pkg install. "
-                             "Do not edit.\n");
+    freya_deps_manifest_free(&manifest);
+    used += (size_t)snprintf(
+        lock + used, sizeof lock - used,
+        "# Generated by freya pkg install. Do not edit.\n"
+        "# name\tversion\tsource\n");
     for (i = 0; i < resolution.count; i++) {
         const Dependency *dep = &resolution.resolved[i];
-        used += (size_t)snprintf(
-            lock + used, sizeof lock - used,
-            "[[package]]\nname = \"%s\"\nversion = \"%s\"\n"
-            "source = \"%s\"\n\n",
-            dep->name, dep->version, dep->source);
-        fprintf(out, "vendored %s %s\n", dep->name, dep->version);
+        used += (size_t)snprintf(lock + used,
+                                 sizeof lock - used,
+                                 "%s\t%s\t%s\n", dep->name,
+                                 dep->version, dep->source);
+        fprintf(out, "vendored %s %s\n", dep->name,
+                dep->version);
     }
     if (!write_file("freya.lock", lock)) {
         fprintf(err, "freya pkg: cannot write freya.lock\n");
@@ -575,13 +553,14 @@ static int pkg_install(FILE *out, FILE *err) {
 
 /* The standard project shape, shared by freya pkg init
    (root ".") and freya new <name> (root "<name>"):
-   freya.toml, build.frey declaring one freya_binary
-   target, and its src/main.frey entry module. */
+   deps.frey declaring the package with no dependencies,
+   build.frey declaring one freya_binary target, and its
+   src/main.frey entry module. */
 static int scaffold_project(FILE *out, FILE *err,
                             const char *root,
                             const char *package) {
     char text[1024];
-    char toml[1200];
+    char deps_file[1200];
     char build_file[1200];
     char src_dir[1200];
     char main_file[1200];
@@ -598,15 +577,16 @@ static int scaffold_project(FILE *out, FILE *err,
             return 2;
         }
     }
-    snprintf(toml, sizeof toml, "%s/freya.toml", root);
+    snprintf(deps_file, sizeof deps_file, "%s/deps.frey",
+             root);
     snprintf(build_file, sizeof build_file, "%s/build.frey",
              root);
     snprintf(src_dir, sizeof src_dir, "%s/src", root);
     snprintf(main_file, sizeof main_file, "%s/src/main.frey",
              root);
-    if (file_exists(toml) || file_exists(build_file) ||
+    if (file_exists(deps_file) || file_exists(build_file) ||
         file_exists(main_file)) {
-        fprintf(err, "freya: freya.toml, build.frey, or "
+        fprintf(err, "freya: deps.frey, build.frey, or "
                      "src/main.frey already exists in '%s'\n",
                 root);
         return 1;
@@ -617,11 +597,14 @@ static int scaffold_project(FILE *out, FILE *err,
         return 1;
     }
     snprintf(text, sizeof text,
-             "[package]\nname = \"%s\"\nversion = \"0.1.0\"\n\n"
-             "[dependencies]\n",
+             "import \"std/deps\" as deps\n\n"
+             "pub function manifest(d: deps::Deps) -> "
+             "deps::Manifest:\n"
+             "\td.package(\"%s\", version: \"0.1.0\")\n"
+             "\treturn d.manifest([])\nend\n",
              package);
-    if (!write_file(toml, text)) {
-        fprintf(err, "freya: cannot write %s\n", toml);
+    if (!write_file(deps_file, text)) {
+        fprintf(err, "freya: cannot write %s\n", deps_file);
         return 1;
     }
     snprintf(text, sizeof text,
@@ -643,7 +626,7 @@ static int scaffold_project(FILE *out, FILE *err,
         fprintf(err, "freya: cannot write %s\n", main_file);
         return 1;
     }
-    fprintf(out, "created %s/freya.toml, %s/build.frey, and "
+    fprintf(out, "created %s/deps.frey, %s/build.frey, and "
                  "%s/src/main.frey\n",
             root, root, root);
     return 0;
@@ -671,46 +654,163 @@ int freya_new_command(int argc, char **argv, FILE *out,
     return scaffold_project(out, err, argv[2], argv[2]);
 }
 
-static int pkg_add(FILE *out, FILE *err, int argc, char **argv) {
+/* A value written into deps.frey as a string literal:
+   quotes, backslashes, and newlines would change the
+   declaration being written, so they are refused. */
+static int writable_literal(const char *text) {
+    return text[0] != '\0' && strchr(text, '"') == NULL &&
+           strchr(text, '\\') == NULL &&
+           strchr(text, '\n') == NULL &&
+           strchr(text, '\r') == NULL;
+}
+
+static int pkg_add(FILE *out, FILE *err, int argc,
+                   char **argv) {
     /* freya pkg add <name> [--path <dir> | --git <url> |
        <constraint>] */
+    FreyaDepsManifest manifest;
     char *text;
-    char line[2400];
-    FILE *file;
+    char *updated;
+    char declaration[2400];
+    char ident[160];
+    const char *method;
+    const char *value;
+    char *manifest_call;
+    char *list_close;
+    size_t i;
+    int status;
     if (argc < 4) {
-        fprintf(err, "usage: freya pkg add <name> [--path <dir> | "
-                     "--git <url> | <constraint>]\n");
+        fprintf(err, "usage: freya pkg add <name> [--path "
+                     "<dir> | --git <url> | <constraint>]\n");
         return 2;
     }
-    text = read_file("freya.toml");
-    if (text == NULL) {
-        fprintf(err, "freya pkg: no freya.toml; run freya pkg "
-                     "init first\n");
+    if (!require_deps_file(err) ||
+        !require_build_file(err)) {
         return 2;
     }
-    free(text);
-    if (!require_build_file(err)) {
+    status = load_manifest(err, "deps.frey", &manifest);
+    if (status != 0) {
+        freya_deps_manifest_free(&manifest);
+        return status == 2 ? 2 : 1;
+    }
+    /* The binding the declaration is listed under: the
+       package name with '-' spelled '_'. It must be a
+       usable binding that collides with no declared
+       dependency and shadows neither the declarator nor
+       the std/deps alias. */
+    snprintf(ident, sizeof ident, "%s", argv[3]);
+    for (i = 0; ident[i] != '\0'; i++) {
+        if (ident[i] == '-') ident[i] = '_';
+    }
+    if (!((ident[0] >= 'a' && ident[0] <= 'z') ||
+          (ident[0] >= 'A' && ident[0] <= 'Z') ||
+          ident[0] == '_') ||
+        strcmp(ident, "d") == 0 ||
+        strcmp(ident, "deps") == 0) {
+        fprintf(err,
+                "freya pkg: dependency name '%s' cannot be "
+                "recorded as a deps.frey binding; declare "
+                "it in deps.frey directly\n",
+                argv[3]);
+        freya_deps_manifest_free(&manifest);
         return 2;
     }
+    for (i = 0; i < manifest.dependency_count; i++) {
+        char other[160];
+        size_t j;
+        snprintf(other, sizeof other, "%s",
+                 manifest.dependencies[i].name);
+        for (j = 0; other[j] != '\0'; j++) {
+            if (other[j] == '-') other[j] = '_';
+        }
+        if (strcmp(manifest.dependencies[i].name,
+                   argv[3]) == 0 ||
+            strcmp(other, ident) == 0) {
+            fprintf(err,
+                    "freya pkg: dependency '%s' is already "
+                    "declared in deps.frey\n",
+                    argv[3]);
+            freya_deps_manifest_free(&manifest);
+            return 1;
+        }
+    }
+    freya_deps_manifest_free(&manifest);
     if (argc >= 6 && strcmp(argv[4], "--path") == 0) {
-        snprintf(line, sizeof line, "%s = { path = \"%s\" }\n",
-                 argv[3], argv[5]);
+        method = "path";
+        value = argv[5];
     } else if (argc >= 6 && strcmp(argv[4], "--git") == 0) {
-        snprintf(line, sizeof line, "%s = { git = \"%s\" }\n",
-                 argv[3], argv[5]);
+        method = "git";
+        value = argv[5];
     } else if (argc >= 5) {
-        snprintf(line, sizeof line, "%s = \"%s\"\n", argv[3],
-                 argv[4]);
+        method = "registry";
+        value = argv[4];
     } else {
-        snprintf(line, sizeof line, "%s = \"*\"\n", argv[3]);
+        method = "registry";
+        value = "*";
     }
-    file = fopen("freya.toml", "ab");
-    if (file == NULL) {
-        fprintf(err, "freya pkg: cannot append to freya.toml\n");
+    if (!writable_literal(argv[3]) ||
+        !writable_literal(value)) {
+        fprintf(err, "freya pkg: dependency name and source "
+                     "must be non-empty and contain no "
+                     "quotes, backslashes, or newlines\n");
+        return 2;
+    }
+    snprintf(declaration, sizeof declaration,
+             "let %s: deps::Dependency = d.%s(\"%s\", "
+             "\"%s\")\n",
+             ident, method, argv[3], value);
+    text = read_file("deps.frey");
+    if (text == NULL) {
+        fprintf(err, "freya pkg: cannot read deps.frey\n");
+        return 2;
+    }
+    /* Record the declaration in the standard shape: a let
+       before the manifest return, listed in it. A deps
+       file written another way is the developer's to
+       edit; rewriting it would destroy the declaration
+       logic the sandbox exists to allow. */
+    manifest_call = strstr(text, "return d.manifest([");
+    list_close = manifest_call == NULL
+                     ? NULL
+                     : strstr(manifest_call, "])");
+    if (manifest_call == NULL || list_close == NULL) {
+        fprintf(err, "freya pkg: deps.frey does not end in "
+                     "the standard return d.manifest([...]) "
+                     "shape; declare '%s' in deps.frey "
+                     "directly, then run freya pkg "
+                     "install\n",
+                argv[3]);
+        free(text);
         return 1;
     }
-    fputs(line, file);
-    fclose(file);
+    {
+        size_t head = (size_t)(manifest_call - text);
+        size_t list = (size_t)(list_close - manifest_call);
+        int empty_list =
+            strncmp(manifest_call, "return d.manifest([])",
+                    21) == 0;
+        size_t capacity = strlen(text) +
+                          strlen(declaration) +
+                          strlen(ident) + 8;
+        updated = (char *)malloc(capacity);
+        if (updated == NULL) {
+            free(text);
+            fprintf(err, "freya pkg: out of memory\n");
+            return 1;
+        }
+        snprintf(updated, capacity, "%.*s%s\t%.*s%s%s",
+                 (int)head, text, declaration, (int)list,
+                 manifest_call, empty_list ? "" : ", ",
+                 ident);
+        strcat(updated, list_close);
+    }
+    free(text);
+    if (!write_file("deps.frey", updated)) {
+        fprintf(err, "freya pkg: cannot write deps.frey\n");
+        free(updated);
+        return 1;
+    }
+    free(updated);
     fprintf(out, "added %s\n", argv[3]);
     return pkg_install(out, err);
 }

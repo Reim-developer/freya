@@ -1,0 +1,361 @@
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
+#include "build/declared_internal.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "freya/vm.h"
+
+/* Sandboxed deps.frey analysis: runs the declaration in
+   the shared sandbox (sandbox.c) and extracts the
+   manifest it returns, validating the explicit source
+   contract host-side. See include/freya/deps_file.h. */
+
+/* The host-seeded declarator: no package identity and no
+   dependencies. The fields are the state the std/deps
+   methods write; see std/deps.frey. */
+static FreyaValue seed_deps(
+    const FreyaIrStructDecl *deps_decl) {
+    FreyaValue deps = freya_value_struct(deps_decl);
+    size_t f;
+    for (f = 0; f < deps_decl->fields.count; f++) {
+        const FreyaIrStructField *field =
+            (const FreyaIrStructField *)freya_vec_get(
+                &deps_decl->fields, f);
+        if (strcmp(field->name, "identity") == 0) {
+            FreyaValue identity = freya_value_array(2);
+            identity.array->items[0] =
+                freya_value_string("", 0);
+            identity.array->items[1] =
+                freya_value_string("", 0);
+            deps.struct_fields[f] = identity;
+        } else if (strcmp(field->name, "declared") == 0) {
+            deps.struct_fields[f] = freya_vm_map_new();
+        }
+    }
+    return deps;
+}
+
+static char *copy_field(const FreyaValue *value,
+                        const char *field) {
+    const char *text = freya_declared_value_string(
+        freya_declared_struct_field(value, field));
+    if (text == NULL || text[0] == '\0') return NULL;
+    return freya_declared_copy_string(text);
+}
+
+/* A version is dotted numeric components ("0.1.0"); a
+   constraint is "*", or an operator prefix ("^", "~",
+   ">=") over a version, or an exact version. Anything
+   else is not a constraint the resolver can honor, so it
+   is an analysis error, not a resolution surprise. */
+static int valid_version(const char *text) {
+    int component = 0;
+    if (text == NULL || text[0] == '\0') return 0;
+    for (; *text != '\0'; text++) {
+        if (isdigit((unsigned char)*text)) {
+            component = 1;
+        } else if (*text == '.' && component) {
+            component = 0;
+        } else {
+            return 0;
+        }
+    }
+    return component;
+}
+
+static int valid_constraint(const char *text) {
+    if (text == NULL) return 0;
+    if (strcmp(text, "*") == 0) return 1;
+    if (text[0] == '^' || text[0] == '~') text++;
+    if (text[0] == '>' && text[1] == '=') text += 2;
+    return valid_version(text);
+}
+
+static FreyaDependency *manifest_add_dependency(
+    FreyaDepsManifest *manifest) {
+    FreyaDependency *dependency;
+    if (manifest->dependency_count ==
+        manifest->dependency_capacity) {
+        size_t capacity = manifest->dependency_capacity == 0
+                              ? 8
+                              : manifest->dependency_capacity * 2;
+        manifest->dependencies =
+            (FreyaDependency *)realloc(
+                manifest->dependencies,
+                capacity * sizeof *manifest->dependencies);
+        if (manifest->dependencies == NULL) {
+            freya_declared_oom();
+        }
+        manifest->dependency_capacity = capacity;
+    }
+    dependency =
+        &manifest->dependencies[manifest->dependency_count++];
+    memset(dependency, 0, sizeof *dependency);
+    return dependency;
+}
+
+/* Validates one extracted dependency: a valid name, a
+   known kind, and exactly the fields that kind uses --
+   a field the kind does not use is an implicit second
+   source, and the declaration has no implicit parts. */
+static int validate_dependency(FreyaArena *arena,
+                               FreyaDiagList *diags,
+                               const char *path,
+                               const FreyaDependency *dep,
+                               const char *kind) {
+    int ok = 1;
+    if (dep->name == NULL ||
+        !freya_declared_valid_name(dep->name)) {
+        freya_declared_diag(
+            arena, diags, path,
+            "dependency name '%s' is not a valid package "
+            "name",
+            dep->name == NULL ? "" : dep->name);
+        return 0;
+    }
+    if (kind == NULL) {
+        freya_declared_diag(
+            arena, diags, path,
+            "dependency '%s' declares no source kind; "
+            "declare it with d.path, d.git, or d.registry",
+            dep->name);
+        return 0;
+    }
+    switch (dep->kind) {
+    case FREYA_DEPENDENCY_PATH:
+        if (dep->path == NULL) {
+            freya_declared_diag(
+                arena, diags, path,
+                "path dependency '%s' declares no path",
+                dep->name);
+            ok = 0;
+        }
+        if (dep->constraint != NULL || dep->git != NULL ||
+            dep->rev != NULL) {
+            freya_declared_diag(
+                arena, diags, path,
+                "path dependency '%s' also declares "
+                "constraint, git, or rev fields; a "
+                "dependency has exactly one source",
+                dep->name);
+            ok = 0;
+        }
+        break;
+    case FREYA_DEPENDENCY_GIT:
+        if (dep->git == NULL) {
+            freya_declared_diag(
+                arena, diags, path,
+                "git dependency '%s' declares no url",
+                dep->name);
+            ok = 0;
+        }
+        if (dep->constraint != NULL || dep->path != NULL) {
+            freya_declared_diag(
+                arena, diags, path,
+                "git dependency '%s' also declares "
+                "constraint or path fields; a dependency "
+                "has exactly one source",
+                dep->name);
+            ok = 0;
+        }
+        break;
+    case FREYA_DEPENDENCY_REGISTRY:
+        if (!valid_constraint(dep->constraint)) {
+            freya_declared_diag(
+                arena, diags, path,
+                "registry dependency '%s' constraint '%s' "
+                "is not a version constraint; write an "
+                "exact version, ^, ~, >=, or \"*\"",
+                dep->name,
+                dep->constraint == NULL ? ""
+                                        : dep->constraint);
+            ok = 0;
+        }
+        if (dep->path != NULL || dep->git != NULL ||
+            dep->rev != NULL) {
+            freya_declared_diag(
+                arena, diags, path,
+                "registry dependency '%s' also declares "
+                "path, git, or rev fields; a dependency "
+                "has exactly one source",
+                dep->name);
+            ok = 0;
+        }
+        break;
+    }
+    return ok;
+}
+
+int freya_analyze_deps_file(FreyaArena *arena, const char *path,
+                            FreyaDepsManifest *manifest_out,
+                            FreyaDiagList *diags) {
+    FreyaCompiledProgram *compiled = NULL;
+    FreyaValue result = freya_value_void();
+    int status;
+    int ok = 1;
+    size_t i;
+
+    memset(manifest_out, 0, sizeof *manifest_out);
+    status = freya_declared_run_sandbox(
+        arena, path, "std/deps", "deps", "manifest",
+        "pub function manifest(d: deps::Deps) -> "
+        "deps::Manifest",
+        ".Deps", seed_deps, diags, &result, &compiled);
+    if (status != 0) return status;
+
+    if (result.kind != FREYA_TYPE_STRUCT ||
+        !freya_declared_name_has_suffix(
+            result.struct_decl->name, ".Manifest")) {
+        freya_declared_diag(arena, diags, path,
+                            "manifest must return a "
+                            "deps::Manifest");
+        ok = 0;
+    } else {
+        const FreyaValue *dependencies =
+            freya_declared_struct_field(&result,
+                                        "dependencies");
+        manifest_out->name = copy_field(&result, "name");
+        manifest_out->version =
+            copy_field(&result, "version");
+        if (manifest_out->name == NULL ||
+            !freya_declared_valid_name(manifest_out->name)) {
+            freya_declared_diag(
+                arena, diags, path,
+                "package name '%s' is not a valid package "
+                "name; declare it with d.package(name, "
+                "version: ...)",
+                manifest_out->name == NULL
+                    ? ""
+                    : manifest_out->name);
+            ok = 0;
+        }
+        if (!valid_version(manifest_out->version)) {
+            freya_declared_diag(
+                arena, diags, path,
+                "package '%s' version '%s' is not a "
+                "dotted numeric version",
+                manifest_out->name == NULL
+                    ? ""
+                    : manifest_out->name,
+                manifest_out->version == NULL
+                    ? ""
+                    : manifest_out->version);
+            ok = 0;
+        }
+        if (dependencies == NULL ||
+            dependencies->kind != FREYA_TYPE_ARRAY) {
+            freya_declared_diag(arena, diags, path,
+                                "manifest dependencies "
+                                "are not a dependency "
+                                "list");
+            ok = 0;
+        } else {
+            for (i = 0; i < dependencies->array->length;
+                 i++) {
+                const FreyaValue *item =
+                    &dependencies->array->items[i];
+                FreyaDependency *dep;
+                const char *kind;
+                size_t j;
+                if (item->kind != FREYA_TYPE_STRUCT ||
+                    !freya_declared_name_has_suffix(
+                        item->struct_decl->name,
+                        ".Dependency")) {
+                    freya_declared_diag(
+                        arena, diags, path,
+                        "manifest dependency %zu is not a "
+                        "deps::Dependency",
+                        i);
+                    ok = 0;
+                    continue;
+                }
+                dep = manifest_add_dependency(manifest_out);
+                dep->name = copy_field(item, "name");
+                dep->constraint =
+                    copy_field(item, "constraint");
+                dep->path = copy_field(item, "path");
+                dep->git = copy_field(item, "git");
+                dep->rev = copy_field(item, "rev");
+                kind = freya_declared_value_string(
+                    freya_declared_struct_field(item,
+                                                "kind"));
+                if (kind != NULL &&
+                    strcmp(kind, "path") == 0) {
+                    dep->kind = FREYA_DEPENDENCY_PATH;
+                } else if (kind != NULL &&
+                           strcmp(kind, "git") == 0) {
+                    dep->kind = FREYA_DEPENDENCY_GIT;
+                } else if (kind != NULL &&
+                           strcmp(kind, "registry") == 0) {
+                    dep->kind = FREYA_DEPENDENCY_REGISTRY;
+                } else {
+                    freya_declared_diag(
+                        arena, diags, path,
+                        "dependency '%s' kind '%s' is "
+                        "unknown; declare it with d.path, "
+                        "d.git, or d.registry",
+                        dep->name == NULL ? "" : dep->name,
+                        kind == NULL ? "" : kind);
+                    ok = 0;
+                    continue;
+                }
+                if (!validate_dependency(arena, diags, path,
+                                         dep, kind)) {
+                    ok = 0;
+                }
+                for (j = 0;
+                     j + 1 < manifest_out->dependency_count;
+                     j++) {
+                    const FreyaDependency *other =
+                        &manifest_out->dependencies[j];
+                    if (dep->name != NULL &&
+                        other->name != NULL &&
+                        strcmp(dep->name, other->name) ==
+                            0) {
+                        freya_declared_diag(
+                            arena, diags, path,
+                            "duplicate dependency '%s'",
+                            dep->name);
+                        ok = 0;
+                    }
+                }
+                if (dep->name != NULL &&
+                    manifest_out->name != NULL &&
+                    strcmp(dep->name, manifest_out->name) ==
+                        0) {
+                    freya_declared_diag(
+                        arena, diags, path,
+                        "package '%s' depends on itself",
+                        dep->name);
+                    ok = 0;
+                }
+            }
+        }
+    }
+    freya_value_release(result);
+    freya_compiled_program_free(compiled);
+    return ok ? 0 : 1;
+}
+
+void freya_deps_manifest_free(FreyaDepsManifest *manifest) {
+    size_t i;
+    if (manifest == NULL) return;
+    free(manifest->name);
+    free(manifest->version);
+    for (i = 0; i < manifest->dependency_count; i++) {
+        FreyaDependency *dep = &manifest->dependencies[i];
+        free(dep->name);
+        free(dep->constraint);
+        free(dep->path);
+        free(dep->git);
+        free(dep->rev);
+    }
+    free(manifest->dependencies);
+    memset(manifest, 0, sizeof *manifest);
+}

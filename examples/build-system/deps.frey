@@ -1,0 +1,10 @@
+// The package declaration for this example: no
+// dependencies, declared in the deps.frey sandbox.
+// Build it from this directory:
+//   freya build
+import "std/deps" as deps
+
+pub function manifest(d: deps::Deps) -> deps::Manifest:
+	d.package("build-system", version: "0.1.0")
+	return d.manifest([])
+end

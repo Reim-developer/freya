@@ -128,13 +128,22 @@ jobs:
               ;;
             macos-*)
               packaging/macos/build-pkg.sh "$root" "$version" .
+              # build-pkg.sh names the package by version; the release
+              # asset name is per-slug like the other installers.
+              mv "freya-$version.pkg" "freya-${{ matrix.slug }}.pkg"
               ;;
             windows-*)
               dotnet tool install --global wix --version 5.0.2 || true
               export PATH="$PATH:$HOME/.dotnet/tools"
+              # freya.wxs uses the WiX UI extension (WixUI_InstallDir); without
+              # it wix build fails with WIX0200 (unresolved UI symbol).
+              if ! wix extension list -g | grep -q 'WixToolset\.UI\.wixext'; then
+                wix extension add -g WixToolset.UI.wixext/5.0.2
+              fi
               arch=x64
               if [ "${{ matrix.slug }}" = "windows-arm64" ]; then arch=arm64; fi
               wix build packaging/windows/freya.wxs -arch "$arch" \
+                -ext WixToolset.UI.wixext \
                 -d Version="$version" -d DistRoot="$root" \
                 -o "freya-${{ matrix.slug }}.msi"
               ;;
@@ -146,17 +155,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $msi = Join-Path $PWD "freya-${{ matrix.slug }}.msi"
           if (-not (Test-Path $msi)) { throw "Installer not found: $msi" }
-          $install = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart') -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "msiexec install failed with exit code $($install.ExitCode)" }
-          $exe = Join-Path $env:ProgramFiles 'Freya\freya.exe'
-          if (-not (Test-Path $exe)) { throw "Installed executable not found: $exe" }
-          & $exe --version
-          if ($LASTEXITCODE -ne 0) { throw "freya --version failed with exit code $LASTEXITCODE" }
-          & $exe run examples/hello.frey
-          if ($LASTEXITCODE -ne 0) { throw "freya run examples/hello.frey failed with exit code $LASTEXITCODE" }
-          $uninstall = Start-Process msiexec.exe -ArgumentList @('/x', "`"$msi`"", '/qn', '/norestart') -Wait -PassThru
-          if ($uninstall.ExitCode -ne 0) { throw "msiexec uninstall failed with exit code $($uninstall.ExitCode)" }
-          if (Test-Path $exe) { throw "Executable still present after uninstall: $exe" }
+          # Delegate to the shared smoke script: it installs per-machine and
+          # per-user (both MSI scopes), verifies the installed binary, and
+          # uninstalls, failing on any non-zero exit code.
+          $arch = if ('${{ matrix.slug }}' -eq 'windows-arm64') { 'arm64' } else { 'x64' }
+          & pwsh -NoProfile -File packaging/windows/smoke-msi.ps1 -MsiPath $msi -Arch $arch
+          if ($LASTEXITCODE -ne 0) { throw "smoke-msi.ps1 failed with exit code $LASTEXITCODE" }
 
       - name: Smoke test installed binary
         shell: bash

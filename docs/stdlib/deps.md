@@ -1,0 +1,46 @@
+# std/deps
+
+The declarative package manifest a `deps.frey` file
+returns. Import with `import "std/deps" as deps`. It is
+the only module a deps file may import; analysis runs in
+a sandbox with no file, environment, process, or network
+capability, exactly like `build.frey`. The guide is
+[Packages](../guide/packages.md).
+
+## Dependency
+
+One declared dependency. Construct dependencies through
+`Deps` methods, not literals, so the source kind and its
+fields stay consistent. Exactly the fields of the
+declared kind are set: `path` for a path dependency,
+`git` plus `rev` for a git dependency, `constraint` for
+a registry dependency.
+
+## Manifest
+
+The declarative manifest: the package `name` and
+`version` plus the `dependencies` to resolve, assembled
+by `Deps.manifest`.
+
+## Deps
+
+The declarator the host hands to `manifest`. A deps file
+receives a `Deps`; it does not construct one.
+
+| Method | Meaning |
+| --- | --- |
+| `package(name, version:)` | Declare the package identity, exactly once. |
+| `path(name, path)` | Depend on the package directory at `path`, relative to the package root. |
+| `git(name, url, tag: "", rev: "")` | Depend on a git clone, checked out at the named tag or rev; naming both is rejected. |
+| `registry(name, constraint)` | Depend on a registry package under an explicit version constraint; `"*"` is any version. |
+| `manifest(dependencies)` | Assemble the manifest from the declared identity and dependencies. |
+
+Duplicate dependency names, a dependency on the package
+itself, a malformed version or constraint, and a
+dependency carrying fields of a second source kind are
+analysis errors.
+
+---
+
+Previous: [std/build](build.md) |
+Next: [Command line reference](../cli.md)

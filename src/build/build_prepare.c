@@ -60,15 +60,72 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                                  FreyaDiagList *diags) {
     size_t i;
     int ok = 1;
-    if (freya_declared_manifest_has_deps(graph->root)) {
+    /* Declared dependencies must be locked and vendored:
+       freya.lock covers every dependency deps.frey
+       declares and vendor/<name> holds its sources. A
+       lock written for other declarations is stale, not
+       a substitute, so coverage is checked by name. */
+    if (graph->package_dependencies.count > 0) {
         char *lock = freya_declared_join_root(graph->root, "freya.lock");
-        if (!freya_declared_file_exists(lock)) {
+        FILE *file = fopen(lock, "rb");
+        if (file == NULL) {
             freya_declared_diag(arena, diags, graph->build_file,
-                 "freya.toml declares dependencies but "
+                 "deps.frey declares dependencies but "
                  "freya.lock is missing; run freya pkg "
                  "install so the build reads vendored, "
                  "locked sources");
             ok = 0;
+        } else {
+            FreyaBuildStringList locked = {0};
+            char line[4096];
+            while (fgets(line, sizeof line, file) != NULL) {
+                char *tab;
+                if (line[0] == '#' || line[0] == '\n' ||
+                    line[0] == '\0') {
+                    continue;
+                }
+                tab = strchr(line, '\t');
+                if (tab != NULL) *tab = '\0';
+                freya_declared_list_add_or_oom(&locked, line);
+            }
+            fclose(file);
+            for (i = 0;
+                 i < graph->package_dependencies.count; i++) {
+                const char *name =
+                    graph->package_dependencies.items[i];
+                char *vendor = NULL;
+                size_t length = strlen("vendor/") +
+                                strlen(name) + 1;
+                vendor = (char *)malloc(length);
+                if (vendor == NULL) freya_declared_oom();
+                snprintf(vendor, length, "vendor/%s", name);
+                {
+                    char *full = freya_declared_join_root(
+                        graph->root, vendor);
+                    if (!freya_declared_list_contains(
+                            &locked, name)) {
+                        freya_declared_diag(
+                            arena, diags, graph->build_file,
+                            "dependency '%s' is declared in "
+                            "deps.frey but not in freya.lock; "
+                            "run freya pkg install",
+                            name);
+                        ok = 0;
+                    } else if (!freya_declared_file_exists(
+                                   full)) {
+                        freya_declared_diag(
+                            arena, diags, graph->build_file,
+                            "dependency '%s' is locked but "
+                            "vendor/%s is missing; run freya "
+                            "pkg install",
+                            name, name);
+                        ok = 0;
+                    }
+                    free(full);
+                }
+                free(vendor);
+            }
+            freya_declared_list_free(&locked);
         }
         free(lock);
     }
