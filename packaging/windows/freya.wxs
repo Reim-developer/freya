@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- WiX installer: freya.exe, std library, and Freya.h.
+<!-- WiX installer: freya.exe (thin launcher),
+     libfreya.dll bundled beside it, std library,
+     and Freya.h.
 
      The package architecture must match the payload, and
      WiX 5 takes it only from the -arch command-line switch
@@ -89,6 +91,13 @@
         <Component Id="FreyaExe" Guid="*">
           <File Source="$(var.DistRoot)\bin\freya.exe" />
         </Component>
+        <!-- The shared CLI library: freya.exe is a thin
+             launcher and loads this DLL from the install
+             folder, so it is a required part of the
+             package, never an optional component. -->
+        <Component Id="FreyaRuntimeDll" Guid="*">
+          <File Source="$(var.DistRoot)\bin\libfreya.dll" />
+        </Component>
         <Component Id="FreyaHeader" Guid="*">
           <File Source="$(var.DistRoot)\include\Freya.h" />
         </Component>
@@ -130,6 +139,7 @@
 
     <Feature Id="Main" Title="Freya" Level="1">
       <ComponentRef Id="FreyaExe" />
+      <ComponentRef Id="FreyaRuntimeDll" />
       <ComponentRef Id="FreyaHeader" />
       <ComponentRef Id="PathEnvironmentMachine" />
       <ComponentRef Id="PathEnvironmentUser" />

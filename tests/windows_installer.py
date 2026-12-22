@@ -180,6 +180,11 @@ def main():
           "INSTALLFOLDER rooted at ProgramFiles64Folder "
           "(redirected to LocalAppData Programs per-user)")
 
+    check("FreyaRuntimeDll" in components,
+          "libfreya.dll component present")
+    check("libfreya.dll" in text,
+          "MSI bundles libfreya.dll beside freya.exe")
+
     smoke = SMOKE.read_text(encoding="utf-8")
     for needle, message in (
             ("WixToolset.UI.wixext/5.0.2",
@@ -196,7 +201,9 @@ def main():
             ("MSIINSTALLPERUSER=1", "smoke covers explicit per-user"),
             ("ALLUSERS=1", "smoke covers explicit all-users"),
             ("--version", "smoke runs freya --version"),
-            ("hello", "smoke runs the hello example")):
+            ("hello", "smoke runs the hello example"),
+            ("libfreya.dll",
+             "smoke asserts the bundled DLL")):
         check(needle in smoke, message)
 
     if failures:
