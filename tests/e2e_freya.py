@@ -1861,6 +1861,11 @@ with tempfile.TemporaryDirectory() as directory:
           result.returncode == 0 and fresh.exists(),
           f"rc={result.returncode} err={result.stderr!r}")
     result = run_long(["doctor"], cwd=work, env=BUILD_ENV)
+    check("freya doctor reports toolchains",
+          "C++ compiler" in result.stdout
+          and "CMake" in result.stdout
+          and "doctor:" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r}")
     # Comprehensive build.frey configuration: jobs, shared
     # cache, hermetic declaration build natively; daemon
     # and JavaScript backend are diagnosed, not silent.
@@ -1917,11 +1922,6 @@ with tempfile.TemporaryDirectory() as directory:
           result.returncode == 1
           and "not available" in result.stderr,
           f"rc={result.returncode} err={result.stderr!r}")
-    check("freya doctor reports toolchains",
-          "C++ compiler" in result.stdout
-          and "CMake" in result.stdout
-          and "doctor:" in result.stdout,
-          f"rc={result.returncode} out={result.stdout!r}")
 
 
 if failures:
