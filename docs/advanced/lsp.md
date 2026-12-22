@@ -103,34 +103,85 @@ the `freyaLsp` key:
 ```
 
 `backgroundIndex` scans the workspace folders for `.frey`
-files on a worker thread so workspace symbols, references,
-and rename cover files nobody opened. Open documents always
-shadow the background entry for the same file. The scan
-skips `.git`, `vendor`, `node_modules`, and Bazel output
-directories, and is bounded in file count and file size.
+files on a thread pool so workspace symbols, references,
+and rename cover files nobody opened. Files enter the
+index as they are scanned, and rescanning unchanged files
+reuses cached analysis. Open documents always shadow the
+background entry for the same file. The scan skips `.git`,
+`vendor`, `node_modules`, and Bazel output directories,
+and is bounded in file count and file size.
 
 ## Architecture
 
-The server follows the clangd shape, scaled to Freya. A
-transport layer frames JSON-RPC strictly: one
-`Content-Length`, decimal digits, bounded headers and
-bodies, no resync after a protocol error. A document store
-tracks text, version, and a line index per open file. Each
-document version is analyzed into an immutable snapshot:
-tokens, extracted symbols and references, and checker
-diagnostics, with no compiler pointer escaping the analysis
-layer. Features consume snapshots and a merged index (open
-documents over the background scan) and resolve names
-through scopes, imports, and containers, never by text
-search. Requests run in arrival order on the main thread,
-so a request always sees the latest version; the only other
-thread is the background scan. A `$/cancelRequest` for a
-pipelined request is answered with the cancellation error
-code when that request arrives.
+The server combines the two reference designs for language
+servers, scaled to Freya: clangd's scheduling and index,
+and rust-analyzer's incremental query model (Salsa).
 
-The server is C++20 (`src/lsp/`, `.hxx` and `.cxx`) over the
-C core, whose internal headers carry `extern "C"` guards.
-The tier-2 armv7 and riscv64 cross builds have no C++
+A transport layer frames JSON-RPC strictly: one
+`Content-Length`, decimal digits, bounded headers and
+bodies, no resync after a protocol error. A reader thread
+frames messages into an inbox so the dispatch thread can
+see pipelined work, the way clangd's `TUScheduler` queues
+per-file operations: consecutive `didChange` writes for one
+file that are already queued coalesce into one analysis of
+the latest version, superseded writes never build a
+snapshot, and a `$/cancelRequest` that arrives before its
+request answers that request with the cancellation error.
+Reads dispatch in arrival order after the writes issued
+before them, so a request always sees the latest document
+version.
+
+Analysis is a query database, not a pipeline. Inputs are
+file texts -- open buffers, workspace files, standard
+library modules -- set only from outside a query. Derived
+queries are memoized: `syntax` (lex, parse, extract),
+`signature` (a fingerprint of the public surface: exported
+names, kinds, parameter and return types, fields, variants,
+re-exports), and `checked` (the loader and checker, with
+the signatures of everything the file transitively imports
+recorded as dependencies). Setting an input whose text is
+unchanged advances nothing. When a query is asked again it
+revalidates red-green: unchanged inputs verify green and
+reuse the memo, changed inputs recompute. A recomputation
+whose signature is unchanged -- an edit inside a function
+body, a comment, a private helper -- backdates its
+changed-at revision, so importers recorded against that
+signature stay green and are not rechecked or republished.
+Only a public-surface change rechecks open importers.
+Inputs carry durability: open buffers are volatile,
+standard library and vendor files are durable, and a memo
+that read only durable inputs skips revalidation while no
+durable input has changed, however many keystrokes land
+elsewhere. Each snapshot is immutable -- tokens, symbols,
+references, diagnostics, no compiler pointer escaping the
+analysis layer -- so a stale snapshot can be read while a
+newer version is analyzed.
+
+Checking sees the editor's text, not the disk's. The
+database inputs form a virtual filesystem overlay for the
+module loader: an import resolves to the open buffer for
+its path when there is one, including a module that exists
+only as an unsaved buffer, and falls through to disk
+otherwise.
+
+The index is clangd's merged shape: a dynamic layer of
+open documents, always fresh and shadowing everything,
+over a background layer built by scanning the workspace on
+a bounded thread pool. Each background file is published
+as soon as it is indexed, syntax-only, through the same
+query database, so a rescan of unchanged files reuses
+memos instead of reparsing. Features query one merged view
+and resolve names through scopes, imports, and containers,
+never by text search. Watched-file events reload through
+the hash-checked input path: an event for unchanged
+content invalidates nothing, and a signature change on
+disk rechecks open importers exactly like an edit.
+
+The server is C++20 (`src/lsp/`, `.hxx` and `.cxx`, one
+module directory per responsibility: `core`, `analysis`,
+`query`, `index`, `features`, `server`) over the C core,
+whose internal headers carry `extern "C"` guards. The
+tier-2 armv7 and riscv64 cross builds have no C++
 compiler in their toolchain, so `freya lsp` there reports
 that the server is unavailable in that build and exits with
 status 2; every other platform, including the musl and
