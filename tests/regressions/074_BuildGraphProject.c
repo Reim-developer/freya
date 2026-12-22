@@ -156,6 +156,8 @@ void test_regression_074_build_graph_project(void) {
         "set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)"));
     TEST_ASSERT_NOT_NULL(
         strstr(cmake_lists, "add_link_options(/LTCG:OFF)"));
+    TEST_ASSERT_NOT_NULL(strstr(
+        cmake_lists, "VS_GLOBAL_WholeProgramOptimization"));
     TEST_ASSERT_NOT_NULL(strstr(build_bazel, "-pthread"));
     TEST_ASSERT_NOT_NULL(
         project_file(&bazel, "MODULE.bazel"));

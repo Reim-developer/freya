@@ -32,6 +32,7 @@ workers to bound concurrent compiler memory.
 """
 
 import gzip
+import json
 import os
 import platform
 import shutil
@@ -40,6 +41,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import time
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -122,38 +124,57 @@ def find_compiler():
               "vswhere.exe").exists()),
             Path("vswhere.exe"))
         if vswhere.exists():
-            def vswhere_property(name):
-                result = subprocess.run(
-                    [str(vswhere), "-latest", "-products", "*",
-                     "-requires",
-                     "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
-                     "-property", name],
-                    capture_output=True, text=True, timeout=60)
-                return result.stdout.strip()
+            result = subprocess.run(
+                [str(vswhere), "-all", "-products", "*",
+                 "-requires",
+                 "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                 "-format", "json"],
+                capture_output=True, text=True, timeout=60)
+            try:
+                installations = json.loads(result.stdout)
+            except ValueError:
+                installations = []
 
-            install = vswhere_property("installationPath")
+            def version_of(entry):
+                parts = entry.get("installationVersion",
+                                  "0").split(".")
+                return tuple(int(part) if part.isdigit() else 0
+                             for part in parts)
+
+            # Name the CMake generator for the exact
+            # installation used. CMake's default generator
+            # picks the newest Visual Studio on the machine;
+            # on the windows-2025 runner that is a Visual
+            # Studio 18 installation whose compiler CMake
+            # cannot find, even though vcvars and cl from it
+            # work and a Visual Studio 17 installation beside
+            # it configures cleanly. Prefer the newest
+            # installation CMake's generator is known to
+            # drive (17 or older) when one is present, and
+            # fall back to the newest overall.
+            installations.sort(key=version_of, reverse=True)
+            chosen = next(
+                (entry for entry in installations
+                 if version_of(entry)[0] <= 17),
+                installations[0] if installations else None)
+            install = (chosen.get("installationPath", "")
+                       if chosen else "")
             if install:
                 arm = platform.machine().lower() in (
                     "arm64", "aarch64")
                 arch = "arm64" if arm else "x64"
-                # Name the CMake generator for this exact
-                # installation. CMake's default generator picks
-                # the newest Visual Studio on the machine, which
-                # may be an installation without the C++ tools
-                # (the windows-2025 runner carries one), and
-                # configure then fails with no compiler found
-                # even though a usable MSVC is installed.
-                major = vswhere_property(
-                    "installationVersion").split(".")[0]
                 generator = {
-                    "16": "Visual Studio 16 2019",
-                    "17": "Visual Studio 17 2022",
-                    "18": "Visual Studio 18 2026",
-                }.get(major)
+                    16: "Visual Studio 16 2019",
+                    17: "Visual Studio 17 2022",
+                    18: "Visual Studio 18 2026",
+                }.get(version_of(chosen)[0])
                 if generator is not None:
                     CMAKE_GENERATOR_ARGS[:] = [
                         "-G", generator, "-A",
                         "ARM64" if arm else "x64"]
+                print(f"msvc installation: {install} "
+                      f"generator: {CMAKE_GENERATOR_ARGS}",
+                      flush=True)
                 vcvars = Path(install) / "VC" / "Auxiliary" / \
                     "Build" / "vcvarsall.bat"
                 if vcvars.exists():
@@ -205,8 +226,9 @@ def compile_cpp(source_path, binary_path, optimize,
     if KIND == "msvc":
         args = COMPILER + ["/nologo", "/std:c++20", "/EHsc",
                            "/O2" if optimize else "/Od",
-                           f"/Fe:{binary_path}", str(source_path),
-                           *extra]
+                           f"/Fe:{binary_path}",
+                           f"/Fo:{Path(binary_path).parent}\\",
+                           str(source_path), *extra]
         if link_support:
             # The bundle is built against the static CRT.
             # Only the sibling archive and platform libraries
@@ -2159,8 +2181,19 @@ end
                   f"err={native.stderr.decode(errors='replace')[:1000]}")
 
 def run_jobs():
+    def timed(function, args, kwargs):
+        start = time.monotonic()
+        try:
+            function(*args, **kwargs)
+        finally:
+            elapsed = time.monotonic() - start
+            if elapsed > 20:
+                name = args[0] if args else function.__name__
+                print(f"slow case {name}: {elapsed:.0f}s",
+                      flush=True)
+
     with ThreadPoolExecutor(max_workers=JOBS) as pool:
-        futures = [pool.submit(function, *args, **kwargs)
+        futures = [pool.submit(timed, function, args, kwargs)
                    for function, args, kwargs in _jobs]
         for future in as_completed(futures):
             error = future.exception()

@@ -110,6 +110,22 @@ static void emit_target(BuildBuf *buf,
                    "target_compile_features(%s PRIVATE "
                    "cxx_std_20)",
                    target->name);
+    /* Whole-program optimization off per target, not only
+       at directory scope: the Visual Studio generator
+       otherwise leaves the property to the MSBuild Release
+       defaults, which enable it, and the relink re-codegens
+       this target. */
+    build_buf_line(buf, "if(MSVC)");
+    build_buf_line(buf,
+                   "  target_compile_options(%s PRIVATE "
+                   "/GL-)",
+                   target->name);
+    build_buf_line(buf,
+                   "  set_target_properties(%s PROPERTIES "
+                   "VS_GLOBAL_WholeProgramOptimization "
+                   "false)",
+                   target->name);
+    build_buf_line(buf, "endif()");
     if (target->include_directories.count > 0) {
         const char *scope =
             target->kind == FREYA_BUILD_TARGET_RUNTIME_LIBRARY
