@@ -97,9 +97,11 @@ static int write_file(const char *path, const char *text) {
     if (file == NULL) {
         return 0;
     }
-    fputs(text, file);
-    fclose(file);
-    return 1;
+    if (fputs(text, file) == EOF) {
+        fclose(file);
+        return 0;
+    }
+    return fclose(file) == 0;
 }
 
 /* Analyzes a deps.frey manifest in the sandbox. Returns
@@ -815,21 +817,47 @@ static int pkg_add(FILE *out, FILE *err, int argc,
     return pkg_install(out, err);
 }
 
+typedef int (*PkgSubcommand)(int argc, char **argv, FILE *out,
+                             FILE *err);
+
+static int pkg_init_command(int argc, char **argv, FILE *out,
+                            FILE *err) {
+    return pkg_init(out, err, argc >= 4 ? argv[3] : NULL);
+}
+
+static int pkg_add_command(int argc, char **argv, FILE *out,
+                           FILE *err) {
+    return pkg_add(out, err, argc, argv);
+}
+
+static int pkg_install_command(int argc, char **argv, FILE *out,
+                               FILE *err) {
+    (void)argc;
+    (void)argv;
+    return pkg_install(out, err);
+}
+
 int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err) {
+    static const struct {
+        const char *name;
+        PkgSubcommand run;
+    } subcommands[] = {
+        {"init", pkg_init_command},
+        {"add", pkg_add_command},
+        {"install", pkg_install_command},
+        {"vendor", pkg_install_command},
+        {"update", pkg_install_command},
+    };
+    size_t i;
     if (argc < 3) {
         fprintf(err, "usage: freya pkg <init|add|install|vendor>\n");
         return 2;
     }
-    if (strcmp(argv[2], "init") == 0) {
-        return pkg_init(out, err, argc >= 4 ? argv[3] : NULL);
-    }
-    if (strcmp(argv[2], "add") == 0) {
-        return pkg_add(out, err, argc, argv);
-    }
-    if (strcmp(argv[2], "install") == 0 ||
-        strcmp(argv[2], "vendor") == 0 ||
-        strcmp(argv[2], "update") == 0) {
-        return pkg_install(out, err);
+    for (i = 0; i < sizeof subcommands / sizeof subcommands[0];
+         i++) {
+        if (strcmp(argv[2], subcommands[i].name) == 0) {
+            return subcommands[i].run(argc, argv, out, err);
+        }
     }
     fprintf(err, "freya pkg: unknown subcommand '%s'\n", argv[2]);
     return 2;
