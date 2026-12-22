@@ -103,20 +103,80 @@ static int write_text_file(const char *path, const char *text) {
     return fclose(out) == 0;
 }
 
+/* A generated file's modification time, captured before a
+   rewrite so the new stamp never moves backwards. */
+typedef struct {
+    int present;
+    long long seconds;
+    long nanoseconds;
+} GeneratedStamp;
+
+static GeneratedStamp capture_generated_stamp(
+    const char *path) {
+    GeneratedStamp stamp;
+    stamp.present = 0;
+    stamp.seconds = 0;
+    stamp.nanoseconds = 0;
+#if defined(_WIN32)
+    {
+        HANDLE handle = CreateFileA(
+            path, FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE |
+                FILE_SHARE_DELETE,
+            NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        FILETIME written;
+        ULARGE_INTEGER value;
+        if (handle == INVALID_HANDLE_VALUE) return stamp;
+        if (GetFileTime(handle, NULL, NULL, &written)) {
+            value.LowPart = written.dwLowDateTime;
+            value.HighPart = written.dwHighDateTime;
+            /* FILETIME counts 100-nanosecond intervals
+               since 1601; convert to Unix seconds. */
+            stamp.seconds =
+                (long long)(value.QuadPart / 10000000ULL) -
+                11644473600LL;
+            stamp.nanoseconds =
+                (long)(value.QuadPart % 10000000ULL) * 100L;
+            stamp.present = 1;
+        }
+        CloseHandle(handle);
+    }
+#else
+    {
+        struct stat info;
+        if (stat(path, &info) == 0) {
+            /* Whole seconds: generated stamps are whole
+               seconds, and the sub-second stat fields are
+               not portable across POSIX platforms. */
+            stamp.seconds = (long long)info.st_mtime;
+            stamp.present = 1;
+        }
+    }
+#endif
+    return stamp;
+}
+
 /* Stamps a just-written generated file at the next whole
-   second. Build tools that compare timestamps at second
-   granularity (the macOS make) otherwise see a file
+   second, or at its previous stamp when that is later:
+   a changed file's timestamp never moves backwards, so it
+   cannot compare older than artifacts built from its
+   previous content after an earlier future stamp or a
+   clock step. Build tools that compare timestamps at
+   second granularity (the macOS make) otherwise see a file
    regenerated in the same second as the object and
    executable built from its previous content as unchanged.
-   The next whole second is newer than every artifact built
-   before this generation, so the recompile triggers; the
-   relink triggers because the generated link and archive
-   rules depend on the generated sources themselves (see
-   the CMake renderer), not only on the recompiled object,
+   The stamp is newer than every artifact built before this
+   generation, so the recompile triggers; the relink
+   triggers because the generated link and archive rules
+   depend on the generated sources themselves (see the
+   CMake renderer), not only on the recompiled object,
    which can finish in the previous executable's second.
    Unchanged files are never stamped: a no-op regeneration
    leaves every timestamp untouched. */
-static int stamp_generated_file(const char *path) {
+static int stamp_generated_file(const char *path,
+                                GeneratedStamp previous) {
+    long long seconds;
+    long nanoseconds = 0;
 #if defined(_WIN32)
     FILETIME now;
     ULARGE_INTEGER value;
@@ -125,9 +185,19 @@ static int stamp_generated_file(const char *path) {
     GetSystemTimeAsFileTime(&now);
     value.LowPart = now.dwLowDateTime;
     value.HighPart = now.dwHighDateTime;
-    /* FILETIME counts 100-nanosecond intervals. */
+    seconds = (long long)(value.QuadPart / 10000000ULL) -
+              11644473600LL + 1;
+    if (previous.present &&
+        (previous.seconds > seconds ||
+         (previous.seconds == seconds &&
+          previous.nanoseconds > 0))) {
+        seconds = previous.seconds;
+        nanoseconds = previous.nanoseconds;
+    }
     value.QuadPart =
-        (value.QuadPart / 10000000ULL + 1ULL) * 10000000ULL;
+        (unsigned long long)(seconds + 11644473600LL) *
+            10000000ULL +
+        (unsigned long long)(nanoseconds / 100);
     now.dwLowDateTime = value.LowPart;
     now.dwHighDateTime = value.HighPart;
     handle = CreateFileA(path, FILE_WRITE_ATTRIBUTES,
@@ -144,8 +214,16 @@ static int stamp_generated_file(const char *path) {
     if (clock_gettime(CLOCK_REALTIME, &times[0]) != 0) {
         return 0;
     }
-    times[1].tv_sec = times[0].tv_sec + 1;
-    times[1].tv_nsec = 0;
+    seconds = (long long)times[0].tv_sec + 1;
+    if (previous.present &&
+        (previous.seconds > seconds ||
+         (previous.seconds == seconds &&
+          previous.nanoseconds > 0))) {
+        seconds = previous.seconds;
+        nanoseconds = previous.nanoseconds;
+    }
+    times[1].tv_sec = (time_t)seconds;
+    times[1].tv_nsec = nanoseconds;
     return utimensat(AT_FDCWD, path, times, 0) == 0;
 #endif
 }
@@ -158,6 +236,7 @@ static int stamp_generated_file(const char *path) {
 static int write_text_file_if_changed(const char *path,
                                       const char *text) {
     size_t length = strlen(text);
+    GeneratedStamp previous = capture_generated_stamp(path);
     FILE *in = fopen(path, "rb");
     if (in != NULL) {
         char *existing = (char *)malloc(length + 1);
@@ -173,12 +252,13 @@ static int write_text_file_if_changed(const char *path,
         if (identical) return 1;
     }
     return write_text_file(path, text) &&
-           stamp_generated_file(path);
+           stamp_generated_file(path, previous);
 }
 
 /* The support archive, written only when its bytes differ,
    for the same incremental reason as the text files. */
 static int write_support_bundle_if_changed(const char *path) {
+    GeneratedStamp previous = capture_generated_stamp(path);
     size_t length = freya_cpp_support_bundle_length();
     unsigned char *bytes =
         (unsigned char *)malloc(length == 0 ? 1 : length);
@@ -204,7 +284,7 @@ static int write_support_bundle_if_changed(const char *path) {
     free(bytes);
     if (identical) return 1;
     return freya_cpp_support_bundle_write(path) &&
-           stamp_generated_file(path);
+           stamp_generated_file(path, previous);
 }
 
 static int make_directory(const char *path) {
@@ -332,6 +412,7 @@ static int build_single_file(const BuildOptions *options) {
     FreyaProgram program;
     FreyaDiagList diags;
     FreyaCppOutput generated;
+    GeneratedStamp previous_output;
     int status;
     if (output_path == NULL) {
         owned_output = default_cpp_output(path);
@@ -360,8 +441,10 @@ static int build_single_file(const BuildOptions *options) {
        file claiming a sibling that is not there. The output
        path itself must not be the archive path: the two
        writes would destroy each other. */
+    previous_output = capture_generated_stamp(output_path);
     if (generated.uses_support_bundle) {
         char *bundle_path = support_bundle_path(output_path);
+        GeneratedStamp previous_bundle;
         if (bundle_path == NULL) {
             fputs("freya: out of memory\n", stderr);
             free(generated.source);
@@ -380,8 +463,11 @@ static int build_single_file(const BuildOptions *options) {
             free(owned_output);
             return 2;
         }
+        previous_bundle =
+            capture_generated_stamp(bundle_path);
         if (!freya_cpp_support_bundle_write(bundle_path) ||
-            !stamp_generated_file(bundle_path)) {
+            !stamp_generated_file(bundle_path,
+                                  previous_bundle)) {
             fprintf(stderr, "freya: cannot write '%s'\n",
                     bundle_path);
             free(bundle_path);
@@ -393,7 +479,7 @@ static int build_single_file(const BuildOptions *options) {
         free(bundle_path);
     }
     if (!write_text_file(output_path, generated.source) ||
-        !stamp_generated_file(output_path)) {
+        !stamp_generated_file(output_path, previous_output)) {
         fprintf(stderr, "freya: cannot write '%s'\n",
                 output_path);
         free(generated.source);

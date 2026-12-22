@@ -64,7 +64,8 @@ recompiles that module's unit and relinks; a no-op
 regeneration leaves every timestamp untouched. A changed
 generated file is stamped at the next whole second, newer
 than every artifact built from its previous content, and
-the CMake link and archive rules depend on the generated
+its stamp never moves backwards from an earlier stamp. The
+CMake link and archive rules depend on the generated
 sources themselves, not only on the objects built from
 them: a fast recompile can finish in the same second the
 previous executable was linked in, and a build tool

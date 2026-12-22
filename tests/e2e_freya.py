@@ -1528,6 +1528,28 @@ with tempfile.TemporaryDirectory() as directory:
               and "/src/freya_runtime.cpp\")" in cmake_text,
               "generated CMakeLists.txt lacks the link "
               "dependency on the generated sources")
+        # A changed file's stamp never moves backwards: a
+        # unit stamped in the future (an earlier generation
+        # or a clock step) keeps that stamp when rewritten,
+        # so it cannot compare older than artifacts built
+        # from its previous content.
+        future = time.time() + 3600
+        os.utime(mathx_unit, (future, future))
+        (work / "mathx.frey").write_text(
+            "pub function square(x: int) -> int:\n"
+            "\treturn x * x + 2\n"
+            "end\n",
+            encoding="utf-8")
+        result = run(["build", "--target", "cpp", "main.frey",
+                      "--out-dir", "multi-cpp",
+                      "--name", "app"], cwd=work)
+        check("build changed unit stamp never moves back",
+              result.returncode == 0
+              and mathx_unit.stat().st_mtime >= future - 1
+              and textx_unit.stat().st_mtime_ns == textx_stamp,
+              f"rc={result.returncode} "
+              f"mtime={mathx_unit.stat().st_mtime} "
+              f"future={future} err={result.stderr!r}")
 
 if failures:
     print(f"e2e: {checks - len(failures)}/{checks} passed")
