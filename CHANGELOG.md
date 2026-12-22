@@ -28,7 +28,9 @@
   pipelined writes visible, superseded `didChange` writes
   coalesce into one analysis, and the background index
   scans on a thread pool, publishing each file as it lands
-  and reusing cached analysis for unchanged files.
+  and reusing cached analysis for unchanged files. A VS
+  Code extension in `editors/vscode/` provides syntax
+  highlighting, snippets, and the FreyaLSP client.
 
 ## 0.2.0
 
