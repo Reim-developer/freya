@@ -1002,6 +1002,9 @@ cc_library(
     name = "freya_cli",
     srcs = [
         "src/build_cli.c",
+        "src/build_cli_declared.c",
+        "src/build_cli_files.c",
+        "src/build_cli_internal.h",
         "src/cli.c",
         "src/cli_internal.h",
     ],
@@ -1036,6 +1039,9 @@ cc_binary(
         "@platforms//os:windows": ["src/main.c"],
         "//conditions:default": [
             "src/build_cli.c",
+            "src/build_cli_declared.c",
+            "src/build_cli_files.c",
+            "src/build_cli_internal.h",
             "src/cli.c",
             "src/cli_internal.h",
         ],
