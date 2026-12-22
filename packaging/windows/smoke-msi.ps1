@@ -105,8 +105,22 @@ function Invoke-Msiexec {
     }
     $argLine = ($quoted -join ' ') + " /l*v `"$log`""
     Write-Host "  msiexec $argLine"
+    # Never wait unbounded: a hung msiexec (for example an
+    # elevation prompt no one can answer on a CI runner)
+    # must fail the smoke test with its log, not hang the
+    # release job until the runner timeout.
     $process = Start-Process msiexec.exe -ArgumentList $argLine `
-        -Wait -PassThru
+        -PassThru
+    if (-not $process.WaitForExit(180000)) {
+        if (Test-Path $log) {
+            Write-Host "--- tail of $log ---"
+            Get-Content $log -Tail 60 | Write-Host
+            Write-Host "--- end of log tail ---"
+        }
+        $process.Kill()
+        throw ("msiexec timed out after 180 seconds " +
+               "(log: $log)")
+    }
     # 3010 is success with a reboot requested; /norestart is
     # always passed, so nothing reboots under the script.
     if ($process.ExitCode -notin @(0, 3010)) {
@@ -121,22 +135,49 @@ function Invoke-Msiexec {
     Write-Host "  msiexec exit code $($process.ExitCode)"
 }
 
+function Invoke-FreyaTimed {
+    param(
+        [string]$Exe,
+        [string[]]$Arguments,
+        [string]$Label
+    )
+    $outFile = Join-Path $script:LogDir `
+        ("freya-" + [Guid]::NewGuid().ToString('N') + '.out')
+    $errFile = "$outFile.err"
+    $process = Start-Process $Exe -ArgumentList $Arguments `
+        -RedirectStandardOutput $outFile `
+        -RedirectStandardError $errFile -PassThru -NoNewWindow
+    if (-not $process.WaitForExit(60000)) {
+        $process.Kill()
+        throw "$Label timed out after 60 seconds"
+    }
+    $output = ''
+    if (Test-Path $outFile) {
+        $output += Get-Content $outFile -Raw
+    }
+    if (Test-Path $errFile) {
+        $output += Get-Content $errFile -Raw
+    }
+    Assert-True ($process.ExitCode -eq 0) `
+        "$Label exit code 0 (output: $output)"
+    return $output
+}
+
 function Invoke-InstalledFreya {
     param([string]$Directory)
     $exe = Join-Path $Directory 'freya.exe'
     Assert-True (Test-Path $exe) "installed executable exists: $exe"
     $dll = Join-Path $Directory 'libfreya.dll'
     Assert-True (Test-Path $dll) "bundled libfreya.dll exists: $dll"
-    $versionOut = & $exe --version 2>&1
-    Assert-True ($LASTEXITCODE -eq 0) `
-        "freya --version exit code 0 (output: $versionOut)"
+    $versionOut = Invoke-FreyaTimed -Exe $exe `
+        -Arguments @('--version') -Label 'freya --version'
     if ($script:Version) {
         Assert-True ("$versionOut" -match [regex]::Escape($script:Version)) `
             "freya --version reports $($script:Version) (output: $versionOut)"
     }
-    $helloOut = & $exe run $script:HelloPath 2>&1
-    Assert-True ($LASTEXITCODE -eq 0) `
-        "freya run hello exit code 0 (output: $helloOut)"
+    $helloOut = Invoke-FreyaTimed -Exe $exe `
+        -Arguments @('run', $script:HelloPath) `
+        -Label 'freya run hello'
     Assert-True ("$helloOut" -match 'hello, freya') `
         "hello output is 'hello, freya' (output: $helloOut)"
 }
