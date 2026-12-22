@@ -1059,6 +1059,22 @@ py_test(
     main = "tests/docs_check.py",
 )
 
+# Static checks for the Windows MSI authoring: dual scope,
+# scope/folder/PATH dialogs, per-scope PATH components, and
+# the both-scope smoke script. The install behavior itself
+# is smoke-tested on Windows by packaging/windows/smoke-msi.ps1.
+py_test(
+    name = "windows_installer",
+    srcs = ["tests/windows_installer.py"],
+    args = ["."],
+    data = [
+        "packaging/windows/LICENSE.rtf",
+        "packaging/windows/freya.wxs",
+        "packaging/windows/smoke-msi.ps1",
+    ],
+    main = "tests/windows_installer.py",
+)
+
 # Benchmark programs must run and print their checksums. Speed
 # is never asserted: shared CI machines cannot measure it
 # honestly. See docs/advanced/benchmarks.md.
