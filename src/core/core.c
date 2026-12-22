@@ -429,8 +429,13 @@ static const char *diag_code_for(const char *buffer) {
         diag_has(buffer, "undefined")) {
         return "E0001";
     }
+    /* Parser expectations open with "expected " and are syntax
+       errors; checker type errors carry a context prefix or
+       the words "type mismatch", so they never match here. */
+    if (strncmp(buffer, "expected ", 9) == 0) {
+        return "E0004";
+    }
     if (diag_has(buffer, "type mismatch") ||
-        diag_has(buffer, "expected") ||
         diag_has(buffer, "must be") ||
         (diag_has(buffer, "requires") &&
          diag_has(buffer, "found"))) {
