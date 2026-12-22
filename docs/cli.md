@@ -247,8 +247,9 @@ Runs the program on the bytecode VM under a pdb-style command
 loop. The JIT is disabled while debugging, so every source line
 is observable; semantics are otherwise identical. Execution
 pauses at the first line of `main`. Commands are `break <line>`,
-`step` (into calls), `next` (over calls), `continue`, `locals`,
-`print <name>`, `print <slot>` (or `print $<slot>`), and `quit`,
+`step` (into calls), `next` (over calls), `continue`, `locals`
+(or `local`), `print <name>`, `print <slot>` (or
+`print $<slot>`), and `quit`,
 with the one-letter forms `b`, `s`, `n`, `c`, `l`, `p`, `q`.
 `locals` lists the named locals in scope at the paused line --
 parameters, captures, and bindings, with the innermost binding
