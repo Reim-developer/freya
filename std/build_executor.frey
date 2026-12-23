@@ -1201,7 +1201,7 @@ class Executor:
 		while i < len(text):
 			if i + len(prefix) <= len(text) and text[i..i + len(prefix)] == prefix:
 				var after: int = i + len(prefix)
-				if after == len(text) or "/\\:;,'\") \t]".contains(text[after..after + 1]):
+				if after == len(text) or "/\\:;,'\") \t=]".contains(text[after..after + 1]):
 					result += placeholder
 					i = after
 					continue
