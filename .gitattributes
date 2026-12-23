@@ -34,3 +34,8 @@ src/vm/vm_ffi_dispatch.inc linguist-generated=true linguist-language=C
 *.tar binary
 *.woff binary
 *.woff2 binary
+
+# Fuzz seeds for the HTTP and LSP framing parsers carry CRLF
+# on the wire; line-ending conversion would rewrite the seed.
+fuzz/corpus-http/** -text
+fuzz/corpus-lsp/** -text
