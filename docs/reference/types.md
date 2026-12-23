@@ -68,6 +68,43 @@ tuple type `(A, B)` has at least one element; a one-element tuple
 is `(A,)`. There is no zero-element tuple: `void` is that type.
 `void` is a real type, valid only as a function return type.
 
+## Type aliases
+
+A type alias is declared `type Name = Type`, optionally with
+`pub`, and names an existing type. It is expanded during
+checking and creates no new type: the alias and its target are
+interchangeable in every type position, including through a
+chain of aliases, and no conversion exists or is needed between
+them. The target may be any type, including an array, tuple,
+`Map`, `Set`, struct, class, enum, or `Function(A) -> B` type.
+An alias takes no type parameters, so `type Name<T> = T[]` is a
+syntax error; name a concrete instantiation instead. A recursive
+alias, direct or through other aliases or a container such as
+`type A = A[]`, is an error. An alias to a struct or class can
+be constructed with `new Alias(...)`, which constructs the
+aliased type. A `pub` alias is named from another module as
+`alias::Name` or brought into scope with `use`, like any other
+declaration.
+
+## Function types
+
+`Function(A, B) -> C` is the type of a function value taking an
+`A` and a `B` and returning a `C`. The parameter list may be
+empty, `Function() -> C`, and the return type may be `void`,
+`Function(A) -> void`. The return type may itself be a function
+type, `Function() -> Function(A) -> B`, and a function type may
+appear in any type position, including as a generic argument.
+An array suffix binds to the return type, so an array of
+functions is parenthesized: `(Function(A) -> B)[]`. A named
+function, an `anonymous function` value, and a concise lambda
+all have function types, and a value of one function type is
+assignable only to the same parameter and return types; there
+is no subtyping between function types. Function values have no
+equality and cannot be `Map` keys or `Set` elements. Capture
+rules for the value forms are stated in
+[Declarations](declarations.md#impl-blocks-and-methods) and
+[Concise mode](../guide/concise-mode.md).
+
 ## Numeric types
 
 Numeric types are `int` (signed 64-bit), `i32`, `u32`, `u64`,

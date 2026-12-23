@@ -162,6 +162,7 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "4\n42\n10\n20\n30\na\nb\n0\n1\n2\n"
                         "0\n1\n2\n3\n"),
                        ("closures.frey", "41\n42\n36\n42\n41\n120\n"),
+                       ("type_aliases.frey", "60\n42\n7\n"),
                        ("adapters.frey", "56\n6\n0\na\n1\nb\n20\n"),
                        ("core.frey",
                         "apple, fig, pear\n60\nFREYA\n43\ntrue\n42\n"),
