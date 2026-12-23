@@ -558,6 +558,8 @@ cc_library(
         "src/compiler/compiler_reflect.c",
         "src/compiler/compiler_stmt.c",
         "src/compiler/monomorphize.c",
+        "src/compiler/monomorphize_clone.c",
+        "src/compiler/monomorphize_rewrite.c",
     ],
     hdrs = [
         "include/freya/compiler.h",
@@ -566,6 +568,7 @@ cc_library(
         "src/codegen/internal.h",
         "src/compiler/internal.h",
         "src/compiler/monomorphize.h",
+        "src/compiler/monomorphize_internal.h",
         ":runtime_embed",
         ":support_bundle_embed",
     ],
