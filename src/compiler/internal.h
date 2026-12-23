@@ -55,6 +55,7 @@ typedef struct {
     int scope_depth;
     Loop *loops;
     int current_is_method;
+    int current_is_async;
     size_t loop_count;
     size_t loop_capacity;
     size_t defer_depth; /* cleanups registered in this function */

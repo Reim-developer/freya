@@ -135,6 +135,67 @@ end
 // false
 ```
 
+## Select
+
+`select` waits on several channel operations at once and runs
+exactly one arm: the first communication case that can
+proceed, an `after(milliseconds)` timeout, or `default` when
+no communication case is ready. A receive case binds
+`Option<T>`, a send case binds the `bool` result, and either
+binding may be omitted or written `_ =` to discard it. Case
+operands are evaluated once, in source order, before waiting.
+When several communication cases are ready, the choice
+rotates between executions instead of following source order,
+so a busy first case cannot starve the rest.
+
+```freya run
+function main() -> void:
+    var jobs: Channel<int> = new Channel<int>(1)
+    var results: Channel<int> = new Channel<int>(1)
+    print(jobs.send(20))
+    select:
+        case value = jobs.recv():
+            print(value.unwrap_or(-1))
+        end
+        case ok = results.send(1):
+            print(ok)
+        end
+        default:
+            print("idle")
+        end
+    end
+    select:
+        case value = jobs.recv():
+            print(value.unwrap_or(-1))
+        end
+        case after(10):
+            print("timeout")
+        end
+    end
+end
+// output:
+// true
+// 20
+// timeout
+```
+
+A receive case on a closed and drained channel leaves the
+wait set: it never delivers `None` and cannot spin. Queued
+messages on a closed channel still deliver `Some`. When
+every case is a closed and drained receive and no send,
+`after`, or `default` case remains, select fails with a
+runtime error instead of waiting forever. A send case on a
+closed channel is ready immediately and binds `false`; a
+send still waiting when its channel closes also binds
+`false`. Ready communication cases win over an expired
+`after`, and an expired `after` wins over `default`, so
+`after(0)` is a non-blocking timeout that beats `default`;
+a `default` next to a positive `after` fires first. Inside
+an async function select suspends the task without blocking
+the event loop; elsewhere it blocks the current thread like
+`recv`. `break` and `continue` in an arm apply to the
+enclosing loop.
+
 Printing from several threads interleaves at line granularity
 of each `print` call's output as the operating system schedules
 it; order between threads is not specified.

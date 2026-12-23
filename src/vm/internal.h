@@ -423,6 +423,23 @@ int freya_vm_channel_send_cancel(void *pending);
    spurious wakeups across VMs are harmless because each loop
    rechecks its own readiness before waiting again. */
 void freya_vm_reactor_signal(void);
+uint64_t freya_vm_reactor_generation(void);
+/* Parks until the reactor generation moves or wait_ms passes
+   (negative waits without a deadline). */
+void freya_vm_reactor_wait(uint64_t generation, int64_t wait_ms);
+/* Select statement runtime (vm_thread.c). Create takes
+   ownership of the descriptor argument values. */
+void *freya_vm_select_create(FreyaVm *vm, FreyaValue *args,
+                             size_t argc, FreyaSpan span);
+int freya_vm_select_try(FreyaVm *vm, void *select,
+                        FreyaValue *result_out,
+                        const char **error_out);
+int64_t freya_vm_select_deadline(void *select);
+void freya_vm_select_destroy(void *select);
+FreyaValue freya_vm_select_blocking(FreyaVm *vm, FreyaValue *args,
+                                    size_t argc, FreyaSpan span);
+void freya_vm_channel_async_recv_interest(FreyaValue channel,
+                                          int delta);
 /* Identity of the shared channel state behind a handle, for
    scheduler bookkeeping. Handles copied across threads wrap the
    same state, so identity is the state, not the handle array. */

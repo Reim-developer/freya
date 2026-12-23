@@ -255,7 +255,7 @@ end
 | `future.is_done()` | `bool` | Completed, failed, or cancelled. |
 | `task.is_done()` | `bool` | As `future.is_done()`. |
 | `task.cancel()` | `bool` | Requests cooperative cancellation; `false` when already done or already requested. |
-| `channel.send(value)` | `bool` | Deep-copies the value into the queue, blocking while a bounded queue is full; `false` when closed. |
+| `channel.send(value)` | `bool` | Deep-copies the value into the queue, blocking while a bounded queue is full or, on a rendezvous channel, until a receiver takes it; `false` when closed. |
 | `channel.recv()` | `Option<T>` | Blocks for the next message; `None` when closed and drained. |
 | `channel.try_recv()` | `Option<T>` | Never blocks; `None` when empty or closed and drained. |
 | `channel.close()` | `void` | Closes the channel and wakes every waiter; queued messages still drain. |

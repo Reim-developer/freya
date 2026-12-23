@@ -433,9 +433,9 @@ static FreyaValue hex_value(const unsigned char *bytes,
 
 void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                        size_t enum_index, FreyaSpan span) {
-    /* Sized for the widest std signature, https.request
-       with its twenty-one explicit policy arguments. */
-    FreyaValue args[21];
+    /* Sized for the widest call: a 63-case select carries
+       four descriptor values per case. */
+    FreyaValue args[252];
     size_t i;
     for (i = argc; i > 0; i--) {
         args[i - 1] = freya_vm_pop(vm);
@@ -709,6 +709,21 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_CHANNEL_UNBOUNDED:
         freya_vm_push(vm, freya_vm_channel_unbounded());
         break;
+    case FREYA_STD_SELECT:
+        freya_vm_push(vm, freya_vm_select_blocking(vm, args, argc,
+                                                   span));
+        break;
+    case FREYA_STD_SELECT_ASYNC: {
+        void *select = freya_vm_select_create(vm, args, argc, span);
+        if (select == NULL) {
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
+        freya_vm_push(vm, freya_vm_future_primitive(
+                              vm, 8, freya_value_ptr(select),
+                              enum_index));
+        break;
+    }
     case FREYA_STD_THREAD_SPAWN: {
         FreyaValue handle = freya_vm_thread_spawn(vm, args[0], span);
         freya_value_release(args[0]);

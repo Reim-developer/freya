@@ -236,7 +236,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
                     "core method id on a non-method-call");
     }
     if (expr->std_id < FREYA_STD_NONE ||
-        expr->std_id > FREYA_STD_CHANNEL_UNBOUNDED) {
+        expr->std_id > FREYA_STD_SELECT_ASYNC) {
         verify_fail(verify, expr->span,
                     "std primitive id is out of range");
     }
@@ -349,7 +349,7 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
         return;
     }
     if (stmt->kind < FREYA_STMT_VAR ||
-        stmt->kind > FREYA_STMT_USING) {
+        stmt->kind > FREYA_STMT_SELECT) {
         verify_fail(verify, stmt->span,
                     "statement kind is out of range");
     }
@@ -410,6 +410,30 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
         verify_arm(verify,
                    (const FreyaIrMatchArm *)freya_vec_get(&stmt->arms,
                                                           i));
+    }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        const FreyaIrSelectArm *arm =
+            (const FreyaIrSelectArm *)freya_vec_get(
+                &stmt->select_arms, i);
+        size_t j;
+        if (arm->kind < FREYA_SELECT_RECV ||
+            arm->kind > FREYA_SELECT_DEFAULT) {
+            verify_fail(verify, arm->span,
+                        "select case kind is out of range");
+        }
+        if (arm->binding != NULL && arm->binding_type == NULL) {
+            verify_fail(verify, arm->binding_span,
+                        "select binding has no type");
+        }
+        verify_type(verify, arm->binding_type);
+        verify_expr(verify, arm->channel);
+        verify_expr(verify, arm->value);
+        for (j = 0; j < arm->body.count; j++) {
+            verify_stmt(
+                verify,
+                *(FreyaIrStmt *const *)freya_vec_get(&arm->body,
+                                                     j));
+        }
     }
     verify_type_vec(verify, &stmt->type_args);
 }

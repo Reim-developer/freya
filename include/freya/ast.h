@@ -237,7 +237,12 @@ typedef enum {
     /* Channel<T>::unbounded(): distinct from a written
        capacity so no user capacity value can spell unbounded.
        Appended for the same bytecode-numbering reason. */
-    FREYA_STD_CHANNEL_UNBOUNDED
+    FREYA_STD_CHANNEL_UNBOUNDED,
+    /* Select statement primitives, synthesized by the compiler
+       from the statement form; never written as builtin calls.
+       Appended for the same bytecode-numbering reason. */
+    FREYA_STD_SELECT,
+    FREYA_STD_SELECT_ASYNC
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of
@@ -553,6 +558,7 @@ typedef enum {
     FREYA_STMT_YIELD,
     FREYA_STMT_DEFER, /* expr: synthesized cleanup lambda */
     FREYA_STMT_USING, /* name/declared/expr + body; target: close lambda */
+    FREYA_STMT_SELECT, /* select_arms */
     FREYA_STMT_MACRO_CALL /* name + macro_tokens; expanded to
                              zero or more statements */
 } FreyaStmtKind;
@@ -561,6 +567,30 @@ typedef struct {
     FreyaExpr *condition; /* NULL for the else branch */
     FreyaVec body;        /* FreyaStmt* */
 } FreyaBranch;
+
+/* One select case. RECV and SEND carry a channel expression;
+   SEND also carries the value expression, AFTER carries the
+   millisecond duration expression in value, and DEFAULT
+   carries neither. Binding is the optional result name (NULL
+   discards): Option<T> for RECV, bool for SEND. */
+typedef enum {
+    FREYA_SELECT_RECV,
+    FREYA_SELECT_SEND,
+    FREYA_SELECT_AFTER,
+    FREYA_SELECT_DEFAULT
+} FreyaSelectKind;
+
+typedef struct {
+    FreyaSelectKind kind;
+    FreyaSpan span;
+    const char *binding;
+    FreyaSpan binding_span;
+    FreyaType *binding_type; /* filled by the checker */
+    int binding_is_captured;
+    FreyaExpr *channel;
+    FreyaExpr *value;
+    FreyaVec body; /* FreyaStmt* */
+} FreyaSelectArm;
 
 struct FreyaStmt {
     FreyaStmtKind kind;
@@ -578,6 +608,7 @@ struct FreyaStmt {
     FreyaVec branches;    /* FreyaBranch for if */
     FreyaVec body;        /* FreyaStmt* for while/for */
     FreyaVec arms;        /* FreyaMatchArm for match */
+    FreyaVec select_arms; /* FreyaSelectArm for select */
     FreyaVec type_args;   /* iterator method type arguments */
     FreyaOp op;           /* compound assignment operator */
     int is_compound;

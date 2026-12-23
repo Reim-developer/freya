@@ -1347,7 +1347,7 @@ end
 for name in ["hello.frey", "word_count.frey"]:
     differential("example-" + name, EXAMPLES / name, optimize=True)
 for name in ["core.frey", "collections.frey", "traits.frey",
-             "classes.frey", "async.frey", "threads.frey",
+             "classes.frey", "async.frey", "threads.frey", "select.frey",
              "json.frey", "reflection.frey", "ffi.frey",
              "generators.frey", "concise.frey"]:
     differential("example-" + name, EXAMPLES / name)
@@ -1365,6 +1365,130 @@ TEST_OTHER_CA_PEM = '-----BEGIN CERTIFICATE-----\nMIIDBzCCAe+gAwIBAgIUQ0jC6I6L23
 TEST_SERVER_PEM = '-----BEGIN CERTIFICATE-----\nMIIDLTCCAhWgAwIBAgIUH7ZUG9rfvCbUcM+oZh4vtdBe8nswDQYJKoZIhvcNAQEL\nBQAwGDEWMBQGA1UEAwwNRnJleWEgVGVzdCBDQTAeFw0yNjEyMjAwNTUwMDFaFw0z\nNjEyMTcwNTUwMDFaMBQxEjAQBgNVBAMMCWxvY2FsaG9zdDCCASIwDQYJKoZIhvcN\nAQEBBQADggEPADCCAQoCggEBAPtZK0tkUIkCFtmbAGnqZQS98NsOFPvPReul/+m7\nVrBWoxwM4OXdFkexCCkD1SQJWk/opvLPbBiytuEAI9Jnp2fP0bn3S7KNKeYU5N0E\nDhewwq+Fuh4ULBQQbJKeATIIbVlAxMC3HRKgqMdED5EytJOd1r+o80D6OXH0gUsA\nyp3Fqtna11NL5/8rWX54bim3zfWsJ2RkRHrPihn6GE2muvTW9xXOJ5s4mKJSzAul\n2C14Vw6s0KcZ3gmEEG2UheCTYwi/QIivevdfAz7JlATruVeSsZ5pt8yz1npwexwA\nwlecdmKZbVHvfVLKe1bmRJC5E1t7u3gTO5T6/W93QchC2qMCAwEAAaNzMHEwGgYD\nVR0RBBMwEYIJbG9jYWxob3N0hwR/AAABMBMGA1UdJQQMMAoGCCsGAQUFBwMBMB0G\nA1UdDgQWBBS5iftCI6Oms61yZiJ0FSvpIqo88TAfBgNVHSMEGDAWgBSEkRlAytVb\nVQj//h8TjGHlz7683TANBgkqhkiG9w0BAQsFAAOCAQEAduKJsbYvrMY75t5ytaFS\nVKKlZunGp77U63C0KbEoSoVPrVYyW6jlpm1vCGZVLbHooBgBKyBrVIRnY5qj4vb3\nIypZCjudatbOaGEvTQPVBKE64c2bmTWNbuUSYyVsaC4BjiCr/rR/wsoobbchdl1L\n4QFbaQFbPoHtn5q6WX7KO+ESOCwov6JyZEwuZfDNUmwUBNn/aY8PPOtciVx14YLU\nj9uqUfKxkes0VT9+fV7tPfrMpKQ5V/Wr3azQBsxR+86Bbq+68V9r6LS3tbiTnZXv\nEW2qKp0NuQry5KUdymzAtQzZMHDK82ImRVtGJZgOXY0POsusYD9yCQITakoANiKa\nYQ==\n-----END CERTIFICATE-----\n'
 TEST_SERVER_KEY = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQD7WStLZFCJAhbZ\nmwBp6mUEvfDbDhT7z0Xrpf/pu1awVqMcDODl3RZHsQgpA9UkCVpP6Kbyz2wYsrbh\nACPSZ6dnz9G590uyjSnmFOTdBA4XsMKvhboeFCwUEGySngEyCG1ZQMTAtx0SoKjH\nRA+RMrSTnda/qPNA+jlx9IFLAMqdxarZ2tdTS+f/K1l+eG4pt831rCdkZER6z4oZ\n+hhNprr01vcVziebOJiiUswLpdgteFcOrNCnGd4JhBBtlIXgk2MIv0CIr3r3XwM+\nyZQE67lXkrGeabfMs9Z6cHscAMJXnHZimW1R731SyntW5kSQuRNbe7t4EzuU+v1v\nd0HIQtqjAgMBAAECggEAKAokY3YvfiPfD/spLbYxMXgwjjTIEvUJ5mgjRFCblqu2\ngBltGjEGA5Wn/yClK4Bx6pjdP4Dbb3PIvj8Pdc0dVeQ9PKqwXFkwe36Ilsy2kf+O\ng/eBlpkQDIIxSYnyFs5Q3Q78SNbiwrzlJhkpga/aJEnYk9+OIKO70vNoRVJy9H7f\nzwoZWGVuOa8lwYdVgXUEmW+7ZK1y1+6DDybl9PYNb+aiNRqcfrmVw6mEIjy8XnIB\nXQiQSo5KvSklNi4h9/8IArYoD9HiwEvg2LOXU/+UULPZIeZ3uYRdS3OlUH0MR7iY\n/BA//JoppZFkf1jWHUwVHXOTwSDvm4R5gvklPlgAwQKBgQD+tSwNjykYl46cTXzg\nA4BpY2gO2w2d6vP0tN+30Qzwgb/wvoCbAEeyq0yzAYid45lOwtOV/mfl6vhqkn6N\nlHekyn4qv4i6XM0L22Q1yxDxohtbOaGiKca+gyKJ/hYQPgO6xVpy1QsQRb61JISc\nQy3P2nsUsmgj1FKbZTmdrTp4ZwKBgQD8n6I5UyxCk9CKkDIdIwQLWkByRggx5+d5\n/RXvmFu+JCFeuK44nMDsT1E8QgA6mlcXnvoODV1KbOrteU/WA4BgoMabn1HYrdQM\nEeCPq6i/2u4rryOnyEtIns8yu2HZabW/npbDPtmt/Ucpotn4lOU+9FUrqLdu8DoD\nTdqSEhOWZQKBgBQ0rST6OWlhBIgzwXdH79TsdOHQ0Ni5PdcoziKX6+3cbSydADjL\noeRzoGcG9R6JYq0T2ZMplnZv2Hsj2fRDVeZ1xeKARUl7eSy6n82AqXxxvrfS75ac\nt85/Oqs1w+xP7x3O8Cjx66nDzqgyGG8JCUZW77KpoIdPHaqEMjjm+B97AoGBAKdW\nxwraAXOInpdqtQd/7mnmutH3ee41A6xW7XTso7jsDf7ErwNpMpJWaCVWQviOzCol\ncNZmG+n1BBmSRkQpxZw8Y9MqUfkKDHCCVxJUT0/nIeVl+mRl1RihufaNEWAHGhF4\nZ72loGQUZlM6QNDdMI3nI5PsCrY+Au+1XpdryfXRAoGALb3nHYGBFefMkklDi0gm\nTXCdgVG/+Zn+qCF4MLCzyUbtL9aLTrpbEKTAYnye83GCzrBl7RFDu6QJaZs3sJu1\nenakmGtDxMfi+HeD4A20MEYABf0WKDf84Utf7rbI+u/pz8sHPrZUHb7R43BaMrcv\nD/pFHUUQifCAueYIsrVz8vI=\n-----END PRIVATE KEY-----\n'
 
+
+differential("select-sync", """
+function main() -> void:
+\tvar a: Channel<int> = new Channel<int>(1)
+\tvar b: Channel<int> = new Channel<int>(1)
+\ta.send(10)
+\tselect:
+\t\tcase value = a.recv():
+\t\t\tprint(value.unwrap_or(-1))
+\t\tend
+\t\tdefault:
+\t\t\tprint("default")
+\t\tend
+\tend
+\tselect:
+\t\tcase value = b.recv():
+\t\t\tprint(value.unwrap_or(-2))
+\t\tend
+\t\tcase after(20):
+\t\t\tprint("timeout")
+\t\tend
+\tend
+\tb.close()
+\tselect:
+\t\tcase value = b.recv():
+\t\t\tprint(value.unwrap_or(-2))
+\t\tend
+\t\tdefault:
+\t\t\tprint("drained-default")
+\t\tend
+\tend
+\tselect:
+\t\tcase ok = b.send(1):
+\t\t\tprint(ok)
+\t\tend
+\tend
+end
+""")
+
+differential("select-rendezvous", """
+import "std/time" as time
+function main() -> void:
+\tvar ch: Channel<int> = new Channel<int>(0)
+\tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:
+\t\tmutable var got: int = -1
+\t\tselect:
+\t\t\tcase value = ch.recv():
+\t\t\t\tgot = value.unwrap_or(-1)
+\t\t\tend
+\t\t\tcase after(2000):
+\t\t\t\tgot = -2
+\t\t\tend
+\t\tend
+\t\treturn got
+\tend)
+\ttime::sleep_ms(50)
+\tselect:
+\t\tcase ok = ch.send(44):
+\t\t\tprint(ok)
+\t\tend
+\t\tcase after(2000):
+\t\t\tprint("timeout")
+\t\tend
+\tend
+\tprint(handle.join().unwrap_or(-1))
+end
+""")
+
+differential("select-async", """
+import "std/async" as async
+async function sender(ch: Channel<int>) -> Future<bool>:
+\tawait async::sleep(20)
+\treturn await async::send<int>(ch, 33)
+end
+async function run() -> Future<int>:
+\tvar ch: Channel<int> = new Channel<int>(0)
+\tvar task: Task<bool> = spawn(sender(ch))
+\tmutable var got: int = -1
+\tselect:
+\t\tcase value = ch.recv():
+\t\t\tgot = value.unwrap_or(-1)
+\t\tend
+\t\tcase after(2000):
+\t\t\tgot = -2
+\t\tend
+\tend
+\tvar sent: bool = await task
+\tif sent:
+\t\treturn got
+\tend
+\treturn -3
+end
+async function blocked(ch: Channel<int>) -> Future<int>:
+\tselect:
+\t\tcase ok = ch.send(99):
+\t\t\tif ok:
+\t\t\t\treturn 1
+\t\t\tend
+\t\t\treturn 0
+\t\tend
+\tend
+\treturn -1
+end
+async function cancel_run() -> Future<int>:
+\tvar ch: Channel<int> = new Channel<int>(0)
+\tvar task: Task<int> = spawn(blocked(ch))
+\tawait async::sleep(20)
+\ttask.cancel()
+\tawait async::sleep(20)
+\tselect:
+\t\tcase value = ch.recv():
+\t\t\treturn value.unwrap_or(-1)
+\t\tend
+\t\tdefault:
+\t\t\treturn 5
+\t\tend
+\tend
+\treturn -2
+end
+function main() -> void:
+\tprint(block_on(run()))
+\tprint(block_on(cancel_run()))
+end
+""")
 
 differential("simd-patterns", r'''
 function main() -> void:

@@ -6,6 +6,13 @@
     "description": "Anonymous function with explicit captures",
     "prefix": "anonymous"
   },
+  "Channel": {
+    "body": [
+      "var ${1:channel}: Channel<${2:int}> = new Channel<$2>(${3:0})"
+    ],
+    "description": "Channel with explicit capacity (0 is rendezvous)",
+    "prefix": "channel"
+  },
   "Enum": {
     "body": [
       "enum ${1:Name}:",
@@ -77,6 +84,20 @@
     ],
     "description": "Match statement",
     "prefix": "match"
+  },
+  "Select": {
+    "body": [
+      "select:",
+      "\tcase ${1:value} = ${2:channel}.recv():",
+      "\t\t$0",
+      "\tend",
+      "\tdefault:",
+      "\t\t",
+      "\tend",
+      "end"
+    ],
+    "description": "Select over channel cases",
+    "prefix": "select"
   },
   "Struct": {
     "body": [

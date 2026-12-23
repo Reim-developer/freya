@@ -812,6 +812,38 @@ static void test_format_concise_preserves_adjacency(void) {
 }
 
 
+static void test_format_select_arms(void) {
+	expect_format(
+		"function main() -> void:\n"
+		"var ch: Channel<int> = new Channel<int>(0)\n"
+		"var handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:\n"
+		"select:\n"
+		"case value=ch.recv():\n"
+		"return value.unwrap_or(-1)\n"
+		"end\n"
+		"default:\n"
+		"return 0\n"
+		"end\n"
+		"end\n"
+		"end)\n"
+		"print(handle.join().unwrap_or(-1))\n"
+		"end\n",
+		"function main() -> void:\n"
+		"\tvar ch: Channel<int> = new Channel<int>(0)\n"
+		"\tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:\n"
+		"\t\tselect:\n"
+		"\t\t\tcase value = ch.recv():\n"
+		"\t\t\t\treturn value.unwrap_or(-1)\n"
+		"\t\t\tend\n"
+		"\t\t\tdefault:\n"
+		"\t\t\t\treturn 0\n"
+		"\t\t\tend\n"
+		"\t\tend\n"
+		"\tend)\n"
+		"\tprint(handle.join().unwrap_or(-1))\n"
+		"end\n");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_format_indentation_and_spacing);
@@ -844,5 +876,6 @@ int main(void) {
     RUN_TEST(test_debug_for_variable_named_hidden_absent);
     RUN_TEST(test_debug_captured_local_named);
     RUN_TEST(test_format_concise_preserves_adjacency);
+    RUN_TEST(test_format_select_arms);
     return UNITY_END();
 }

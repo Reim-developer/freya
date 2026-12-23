@@ -431,6 +431,93 @@ static void test_async_rendezvous_channel(void) {
         "7\n");
 }
 
+static void test_async_select_suspends_and_timeout(void) {
+	/* Select inside an async function suspends the task
+	   until the sender task lands the rendezvous send;
+	   the after arm bounds a receive nobody sends to. */
+	expect_output(
+		"import \"std/async\" as async\n"
+		"async function sender(ch: Channel<int>) -> Future<bool>:\n"
+		"\tawait async::sleep(20)\n"
+		"\treturn await async::send<int>(ch, 33)\n"
+		"end\n"
+		"async function run() -> Future<int>:\n"
+		"\tvar ch: Channel<int> = new Channel<int>(0)\n"
+		"\tvar task: Task<bool> = spawn(sender(ch))\n"
+		"\tmutable var got: int = -1\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.recv():\n"
+		"\t\t\tgot = value.unwrap_or(-1)\n"
+		"\t\tend\n"
+		"\t\tcase after(2000):\n"
+		"\t\t\tgot = -2\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tvar sent: bool = await task\n"
+		"\tif sent:\n"
+		"\t\treturn got\n"
+		"\tend\n"
+		"\treturn -3\n"
+		"end\n"
+		"async function timeout_run() -> Future<int>:\n"
+		"\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
+		"\tmutable var got: int = 0\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.recv():\n"
+		"\t\t\tgot = value.unwrap_or(-1)\n"
+		"\t\tend\n"
+		"\t\tcase after(20):\n"
+		"\t\t\tgot = 44\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\treturn got\n"
+		"end\n"
+		"function main() -> void:\n"
+		"\tprint(block_on(run()))\n"
+		"\tprint(block_on(timeout_run()))\n"
+		"end\n",
+		"33\n44\n");
+}
+
+static void test_async_select_cancellation(void) {
+	/* Cancelling a task parked in a rendezvous select send
+	   unlinks the pending send: a later receive sees
+	   nothing and takes the default arm. */
+	expect_output(
+		"import \"std/async\" as async\n"
+		"async function blocked(ch: Channel<int>) -> Future<int>:\n"
+		"\tselect:\n"
+		"\t\tcase ok = ch.send(99):\n"
+		"\t\t\tif ok:\n"
+		"\t\t\t\treturn 1\n"
+		"\t\t\tend\n"
+		"\t\t\treturn 0\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\treturn -1\n"
+		"end\n"
+		"async function run() -> Future<int>:\n"
+		"\tvar ch: Channel<int> = new Channel<int>(0)\n"
+		"\tvar task: Task<int> = spawn(blocked(ch))\n"
+		"\tawait async::sleep(20)\n"
+		"\ttask.cancel()\n"
+		"\tawait async::sleep(20)\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.recv():\n"
+		"\t\t\treturn value.unwrap_or(-1)\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\treturn 5\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\treturn -2\n"
+		"end\n"
+		"function main() -> void:\n"
+		"\tprint(block_on(run()))\n"
+		"end\n",
+		"5\n");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_await_sleep_and_spawn);
@@ -449,5 +536,7 @@ int main(void) {
     RUN_TEST(test_async_write_then_read_file);
     RUN_TEST(test_channel_wake_from_thread);
     RUN_TEST(test_async_rendezvous_channel);
+    RUN_TEST(test_async_select_suspends_and_timeout);
+    RUN_TEST(test_async_select_cancellation);
     return UNITY_END();
 }

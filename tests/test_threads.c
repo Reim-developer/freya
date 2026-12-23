@@ -417,6 +417,255 @@ static void test_unbounded_and_explicit_capacity(void) {
         "channel capacity is negative");
 }
 
+static void test_select_recv_send_default_timeout(void) {
+	expect_output(
+		"function main() -> void:\n"
+		"\tvar a: Channel<int> = new Channel<int>(1)\n"
+		"\tvar b: Channel<int> = new Channel<int>(1)\n"
+		"\ta.send(10)\n"
+		"\tselect:\n"
+		"\t\tcase value = a.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-1))\n"
+		"\t\tend\n"
+		"\t\tcase value = b.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-2))\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase value = b.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-2))\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase ok = b.send(7):\n"
+		"\t\t\tprint(ok)\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"full\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tprint(b.recv().unwrap_or(-1))\n"
+		"\tselect:\n"
+		"\t\tcase value = b.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-2))\n"
+		"\t\tend\n"
+		"\t\tcase after(20):\n"
+		"\t\t\tprint(\"timeout\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase after(0):\n"
+		"\t\t\tprint(\"after-zero\")\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tmutable var total: int = 0\n"
+		"\tfor i: int in 0..4:\n"
+		"\t\ta.send(i)\n"
+		"\t\tselect:\n"
+		"\t\t\tcase value = a.recv():\n"
+		"\t\t\t\tif value.unwrap_or(-1) == 2:\n"
+		"\t\t\t\t\tcontinue\n"
+		"\t\t\t\tend\n"
+		"\t\t\t\ttotal += value.unwrap_or(0)\n"
+		"\t\t\tend\n"
+		"\t\t\tdefault:\n"
+		"\t\t\t\ttotal += 100\n"
+		"\t\t\tend\n"
+		"\t\tend\n"
+		"\t\ttotal += 1\n"
+		"\tend\n"
+		"\tprint(total)\n"
+		"end\n",
+		"10\ndefault\ntrue\n7\ntimeout\nafter-zero\n7\n");
+}
+
+static void test_select_closed_drained_excluded(void) {
+	/* A closed channel with a queued value still delivers
+	   Some; once drained the receive case leaves the wait
+	   set, so default and after fire instead of a None spin.
+	   A send case on the closed channel binds false. */
+	expect_output(
+		"function main() -> void:\n"
+		"\tvar ch: Channel<int> = new Channel<int>(2)\n"
+		"\tch.send(5)\n"
+		"\tch.close()\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-1))\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-1))\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"drained-default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-1))\n"
+		"\t\tend\n"
+		"\t\tcase after(20):\n"
+		"\t\t\tprint(\"drained-timeout\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase ok = ch.send(1):\n"
+		"\t\t\tprint(ok)\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"5\ndrained-default\ndrained-timeout\nfalse\n");
+	expect_error(
+		"function main() -> void:\n"
+		"\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
+		"\tch.close()\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.recv():\n"
+		"\t\t\tprint(value.unwrap_or(-1))\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"select has no live cases");
+}
+
+static void test_select_rendezvous_pair(void) {
+	/* Two selects rendezvous across threads; one select
+	   holding both a send and a receive case on the same
+	   rendezvous channel does not hand off to itself. */
+	expect_output(
+		"import \"std/time\" as time\n"
+		"function main() -> void:\n"
+		"\tvar ch: Channel<int> = new Channel<int>(0)\n"
+		"\tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:\n"
+		"\t\tmutable var got: int = -1\n"
+		"\t\tselect:\n"
+		"\t\t\tcase value = ch.recv():\n"
+		"\t\t\t\tgot = value.unwrap_or(-1)\n"
+		"\t\t\tend\n"
+		"\t\t\tcase after(2000):\n"
+		"\t\t\t\tgot = -2\n"
+		"\t\t\tend\n"
+		"\t\tend\n"
+		"\t\treturn got\n"
+		"\tend)\n"
+		"\ttime::sleep_ms(50)\n"
+		"\tselect:\n"
+		"\t\tcase ok = ch.send(44):\n"
+		"\t\t\tprint(ok)\n"
+		"\t\tend\n"
+		"\t\tcase after(2000):\n"
+		"\t\t\tprint(\"timeout\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tmatch handle.join():\n"
+		"\t\tOk(v):\n"
+		"\t\t\tprint(v)\n"
+		"\t\tend\n"
+		"\t\tErr(e):\n"
+		"\t\t\tprint(e)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"\tselect:\n"
+		"\t\tcase _ = ch.recv():\n"
+		"\t\t\tprint(\"self\")\n"
+		"\t\tend\n"
+		"\t\tcase ok = ch.send(1):\n"
+		"\t\t\tprint(ok)\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(\"self-default\")\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"true\n44\nself-default\n");
+}
+
+static void test_select_diagnostics(void) {
+	expect_error(
+		"function main() -> void:\n"
+		"\tselect:\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(1)\n"
+		"\t\tend\n"
+		"\t\tdefault:\n"
+		"\t\t\tprint(2)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"at most one default");
+	expect_error(
+		"function main() -> void:\n"
+		"\tselect:\n"
+		"\tend\n"
+		"end\n",
+		"needs at least one case");
+	expect_error(
+		"function main() -> void:\n"
+		"\tvar x: int = 1\n"
+		"\tselect:\n"
+		"\t\tcase value = x.recv():\n"
+		"\t\t\tprint(1)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"needs a Channel<T>");
+	expect_error(
+		"function main() -> void:\n"
+		"\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
+		"\tselect:\n"
+		"\t\tcase ok = ch.send(\"s\"):\n"
+		"\t\t\tprint(ok)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"select send type mismatch");
+	expect_error(
+		"function main() -> void:\n"
+		"\tselect:\n"
+		"\t\tcase after(\"x\"):\n"
+		"\t\t\tprint(1)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"after duration must be int");
+	expect_error(
+		"function main() -> void:\n"
+		"\tselect:\n"
+		"\t\tcase after(-1):\n"
+		"\t\t\tprint(1)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"select after duration is negative");
+	expect_error(
+		"function main() -> void:\n"
+		"\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
+		"\tselect:\n"
+		"\t\tcase value = ch.peek():\n"
+		"\t\t\tprint(1)\n"
+		"\t\tend\n"
+		"\tend\n"
+		"end\n",
+		"a select case waits on");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_spawn_join_value);
@@ -433,5 +682,9 @@ int main(void) {
     RUN_TEST(test_rendezvous_channel_blocks_sender);
     RUN_TEST(test_rendezvous_close_fails_pending_sender);
     RUN_TEST(test_unbounded_and_explicit_capacity);
+    RUN_TEST(test_select_recv_send_default_timeout);
+    RUN_TEST(test_select_closed_drained_excluded);
+    RUN_TEST(test_select_rendezvous_pair);
+    RUN_TEST(test_select_diagnostics);
     return UNITY_END();
 }

@@ -20,7 +20,7 @@ static const char *const EXPR_KIND_NAMES[] = {
 static const char *const STMT_KIND_NAMES[] = {
     "var", "assign", "expr", "if", "while", "for",
     "break", "continue", "return", "match", "yield", "defer",
-    "using", "macro_call",
+    "using", "select", "macro_call",
 };
 
 static void print_indent(FILE *out, int depth) {
@@ -141,6 +141,22 @@ static void print_stmt(FILE *out, const FreyaIrStmt *stmt, int depth) {
                        *(FreyaIrStmt *const *)freya_vec_get(
                            &arm->body, j),
                        depth + 1);
+        }
+    }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        const FreyaIrSelectArm *arm =
+            (const FreyaIrSelectArm *)freya_vec_get(
+                &stmt->select_arms, i);
+        size_t j;
+        print_indent(out, depth + 1);
+        fprintf(out, "case %d\n", (int)arm->kind);
+        print_expr(out, arm->channel, depth + 2);
+        print_expr(out, arm->value, depth + 2);
+        for (j = 0; j < arm->body.count; j++) {
+            print_stmt(out,
+                       *(FreyaIrStmt *const *)freya_vec_get(
+                           &arm->body, j),
+                       depth + 2);
         }
     }
 }

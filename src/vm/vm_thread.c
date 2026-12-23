@@ -119,6 +119,7 @@ typedef struct ChannelState {
     size_t recv_waiters; /* blocking receivers waiting now */
     size_t select_recv_interest; /* selects waiting to receive */
     size_t select_send_interest; /* selects waiting to send */
+    size_t async_recv_waiters;   /* async receivers waiting */
 } ChannelState;
 
 struct PendingSend {
@@ -1097,6 +1098,393 @@ int freya_vm_channel_is_closed(FreyaValue channel) {
     closed = state->closed;
     freya_mutex_unlock(&state->mutex);
     return closed;
+}
+
+
+/* Select statement runtime. The compiler passes four
+   descriptor values per case: kind (FreyaSelectKind), channel
+   handle or void, send value or after duration or void, and
+   the result Option enum index for a receive case. Creation
+   evaluates the descriptors into native state: channel handles
+   are retained, send values are serialized once, and after
+   durations become deadlines. Interest registration tells
+   counterpart selects and senders that this select is waiting,
+   which is what makes a rendezvous handoff between two selects
+   (or a select and an async receiver) commit instead of both
+   sides waiting. A closed and drained receive case is excluded
+   from the wait set: it never reports None inside a select, so
+   a select cannot spin on it. When every case is such a
+   receive, the select fails instead of blocking forever. */
+typedef struct {
+    int64_t kind;
+    FreyaValue channel; /* retained handle, or void */
+    Serial *node;       /* serialized send value, or NULL */
+    int64_t deadline;   /* after: absolute deadline ms */
+    size_t enum_index;
+} SelectCase;
+
+typedef struct {
+    SelectCase *cases;
+    size_t count;
+    void *pending;        /* committed send awaiting its taker */
+    size_t committed;     /* case index of the pending send */
+    int interest;         /* interest counts are registered */
+    size_t rotation;      /* first case tried, for fairness */
+} SelectState;
+
+static _Thread_local size_t select_rotation_counter;
+
+void freya_vm_channel_async_recv_interest(FreyaValue channel,
+                                          int delta) {
+    ChannelState *state = channel_of(channel);
+    freya_mutex_lock(&state->mutex);
+    if (delta > 0) {
+        state->async_recv_waiters++;
+    } else if (state->async_recv_waiters > 0) {
+        state->async_recv_waiters--;
+    }
+    freya_mutex_unlock(&state->mutex);
+    freya_vm_reactor_signal();
+}
+
+static void select_interest(SelectState *select, int delta) {
+    size_t i;
+    if (delta > 0 && select->interest) {
+        return;
+    }
+    if (delta < 0 && !select->interest) {
+        return;
+    }
+    select->interest = delta > 0;
+    for (i = 0; i < select->count; i++) {
+        SelectCase *one = &select->cases[i];
+        ChannelState *state;
+        if (one->channel.kind != FREYA_TYPE_CHANNEL) {
+            continue;
+        }
+        state = channel_of(one->channel);
+        freya_mutex_lock(&state->mutex);
+        if (one->kind == FREYA_SELECT_RECV) {
+            if (delta > 0) {
+                state->select_recv_interest++;
+            } else if (state->select_recv_interest > 0) {
+                state->select_recv_interest--;
+            }
+        } else if (one->kind == FREYA_SELECT_SEND) {
+            if (delta > 0) {
+                state->select_send_interest++;
+            } else if (state->select_send_interest > 0) {
+                state->select_send_interest--;
+            }
+        }
+        freya_mutex_unlock(&state->mutex);
+    }
+    freya_vm_reactor_signal();
+}
+
+void *freya_vm_select_create(FreyaVm *vm, FreyaValue *args,
+                             size_t argc, FreyaSpan span) {
+    SelectState *select;
+    size_t i;
+    int failed = 0;
+    select = (SelectState *)freya_xrealloc(NULL, sizeof *select);
+    memset(select, 0, sizeof *select);
+    select->count = argc / 4;
+    select->cases = (SelectCase *)freya_xrealloc(
+        NULL, (select->count == 0 ? 1 : select->count) *
+                  sizeof *select->cases);
+    memset(select->cases, 0,
+           (select->count == 0 ? 1 : select->count) *
+               sizeof *select->cases);
+    select->rotation =
+        select->count == 0
+            ? 0
+            : select_rotation_counter++ % select->count;
+    for (i = 0; i < select->count; i++) {
+        SelectCase *one = &select->cases[i];
+        FreyaValue kind = args[i * 4];
+        FreyaValue channel = args[i * 4 + 1];
+        FreyaValue value = args[i * 4 + 2];
+        FreyaValue enum_index = args[i * 4 + 3];
+        one->kind = kind.int_value;
+        one->channel = freya_value_void();
+        one->enum_index =
+            enum_index.int_value < 0
+                ? 0
+                : (size_t)enum_index.int_value;
+        if (channel.kind == FREYA_TYPE_CHANNEL) {
+            one->channel = freya_value_retain(channel);
+        }
+        if (!failed && one->kind == FREYA_SELECT_SEND) {
+            one->node = serialize_or_error(vm, value, span);
+            if (one->node == NULL) {
+                failed = 1;
+            }
+        }
+        if (!failed && one->kind == FREYA_SELECT_AFTER) {
+            int64_t now = freya_now_ms();
+            if (value.int_value < 0) {
+                freya_vm_runtime_error(
+                    vm, span,
+                    "select after duration is negative");
+                failed = 1;
+            } else if (value.int_value > INT64_MAX - now) {
+                one->deadline = INT64_MAX;
+            } else {
+                one->deadline = now + value.int_value;
+            }
+        }
+        freya_value_release(kind);
+        freya_value_release(channel);
+        freya_value_release(value);
+        freya_value_release(enum_index);
+    }
+    if (failed) {
+        freya_vm_select_destroy(select);
+        return NULL;
+    }
+    select_interest(select, 1);
+    return select;
+}
+
+void freya_vm_select_destroy(void *handle) {
+    SelectState *select = (SelectState *)handle;
+    size_t i;
+    if (select == NULL) {
+        return;
+    }
+    select_interest(select, -1);
+    if (select->pending != NULL) {
+        freya_vm_channel_send_cancel(select->pending);
+        select->pending = NULL;
+        /* The pending send owned the committed case value. */
+        select->cases[select->committed].node = NULL;
+    }
+    for (i = 0; i < select->count; i++) {
+        SelectCase *one = &select->cases[i];
+        if (one->node != NULL) {
+            serial_dispose(one->node);
+        }
+        freya_value_release(one->channel);
+    }
+    free(select->cases);
+    free(select);
+}
+
+int64_t freya_vm_select_deadline(void *handle) {
+    SelectState *select = (SelectState *)handle;
+    int64_t nearest = -1;
+    size_t i;
+    for (i = 0; i < select->count; i++) {
+        if (select->cases[i].kind == FREYA_SELECT_AFTER &&
+            (nearest < 0 || select->cases[i].deadline < nearest)) {
+            nearest = select->cases[i].deadline;
+        }
+    }
+    return nearest;
+}
+
+static FreyaValue select_result(size_t chosen, FreyaValue value) {
+    FreyaValue result = freya_value_tuple(2);
+    result.tuple_fields[0] = freya_value_int((int64_t)chosen);
+    result.tuple_fields[1] = value;
+    return result;
+}
+
+/* Own interest on one channel in one direction, so a select
+   never rendezvous with itself. */
+static size_t select_own_interest(SelectState *select,
+                                  ChannelState *state,
+                                  int64_t kind) {
+    size_t total = 0;
+    size_t i;
+    for (i = 0; i < select->count; i++) {
+        SelectCase *one = &select->cases[i];
+        if (one->kind == kind &&
+            one->channel.kind == FREYA_TYPE_CHANNEL &&
+            channel_of(one->channel) == state) {
+            total++;
+        }
+    }
+    return total;
+}
+
+/* Tries every case once. Returns 1 with the result tuple in
+   result_out, 0 when the select must keep waiting, and -1
+   with a static error message in error_out. */
+int freya_vm_select_try(FreyaVm *vm, void *handle,
+                        FreyaValue *result_out,
+                        const char **error_out) {
+    SelectState *select = (SelectState *)handle;
+    size_t k;
+    int has_live = 0;
+    int has_default = 0;
+    size_t default_index = 0;
+    int64_t now;
+    (void)vm;
+    *error_out = NULL;
+    if (select->pending != NULL) {
+        int sent = freya_vm_channel_send_poll(select->pending);
+        if (sent == 0) {
+            return 0;
+        }
+        select->pending = NULL;
+        select->cases[select->committed].node = NULL;
+        *result_out = select_result(select->committed,
+                                    freya_value_bool(sent == 1));
+        return 1;
+    }
+    for (k = 0; k < select->count; k++) {
+        size_t i = (select->rotation + k) % select->count;
+        SelectCase *one = &select->cases[i];
+        ChannelState *state;
+        if (one->kind == FREYA_SELECT_DEFAULT) {
+            has_default = 1;
+            default_index = i;
+            continue;
+        }
+        if (one->kind == FREYA_SELECT_AFTER) {
+            has_live = 1;
+            continue;
+        }
+        state = channel_of(one->channel);
+        if (one->kind == FREYA_SELECT_RECV) {
+            Serial *node;
+            int closed = 0;
+            freya_mutex_lock(&state->mutex);
+            node = channel_pop_locked(state, &closed);
+            freya_mutex_unlock(&state->mutex);
+            if (node != NULL) {
+                FreyaValue value = materialize_root(node);
+                FreyaValue option = freya_vm_option_value(
+                    vm, one->enum_index, 1, value);
+                serial_clear_native(node);
+                serial_free(node);
+                freya_vm_reactor_signal();
+                *result_out = select_result(i, option);
+                return 1;
+            }
+            if (!closed) {
+                has_live = 1;
+            }
+            /* Closed and drained: excluded from the wait set. */
+        } else if (one->kind == FREYA_SELECT_SEND) {
+            int outcome = 0; /* 0 wait, 1 landed, -1 closed,
+                                2 pending committed */
+            freya_mutex_lock(&state->mutex);
+            if (state->closed) {
+                outcome = -1;
+            } else if (channel_has_space(state) ||
+                       channel_rendezvous_ready(state)) {
+                channel_enqueue(state, one->node);
+                one->node = NULL;
+                outcome = 1;
+            } else if (state->capacity == 0 &&
+                       state->pending_head == NULL &&
+                       (state->async_recv_waiters > 0 ||
+                        state->select_recv_interest >
+                            select_own_interest(
+                                select, state,
+                                FREYA_SELECT_RECV))) {
+                /* A receiver is committed to waiting: hand off
+                   as a pending send and wait for the take. */
+                PendingSend *pending = (PendingSend *)
+                    freya_xrealloc(NULL, sizeof *pending);
+                memset(pending, 0, sizeof *pending);
+                pending->node = one->node;
+                pending->channel = state;
+                pending->heap = 1;
+                pending_push(state, pending);
+                select->pending = pending;
+                select->committed = i;
+                outcome = 2;
+            }
+            freya_mutex_unlock(&state->mutex);
+            if (outcome == 1) {
+                freya_vm_reactor_signal();
+                *result_out =
+                    select_result(i, freya_value_bool(1));
+                return 1;
+            }
+            if (outcome == -1) {
+                *result_out =
+                    select_result(i, freya_value_bool(0));
+                return 1;
+            }
+            if (outcome == 2) {
+                freya_vm_reactor_signal();
+                return freya_vm_select_try(vm, handle, result_out,
+                                           error_out);
+            }
+            has_live = 1;
+        }
+    }
+    now = freya_now_ms();
+    {
+        int found = 0;
+        size_t best = 0;
+        int64_t best_deadline = 0;
+        for (k = 0; k < select->count; k++) {
+            SelectCase *one = &select->cases[k];
+            if (one->kind == FREYA_SELECT_AFTER &&
+                one->deadline <= now &&
+                (!found || one->deadline < best_deadline)) {
+                found = 1;
+                best = k;
+                best_deadline = one->deadline;
+            }
+        }
+        if (found) {
+            *result_out =
+                select_result(best, freya_value_void());
+            return 1;
+        }
+    }
+    if (has_default) {
+        *result_out =
+            select_result(default_index, freya_value_void());
+        return 1;
+    }
+    if (!has_live) {
+        *error_out =
+            "select has no live cases: every receive channel "
+            "is closed and drained";
+        return -1;
+    }
+    return 0;
+}
+
+FreyaValue freya_vm_select_blocking(FreyaVm *vm, FreyaValue *args,
+                                    size_t argc, FreyaSpan span) {
+    SelectState *select =
+        (SelectState *)freya_vm_select_create(vm, args, argc, span);
+    FreyaValue result = freya_value_void();
+    if (select == NULL) {
+        return result;
+    }
+    for (;;) {
+        const char *error = NULL;
+        uint64_t generation = freya_vm_reactor_generation();
+        int tried =
+            freya_vm_select_try(vm, select, &result, &error);
+        int64_t deadline;
+        int64_t wait_ms = -1;
+        if (tried == 1) {
+            break;
+        }
+        if (tried < 0) {
+            freya_vm_runtime_error(vm, span, error);
+            break;
+        }
+        deadline = freya_vm_select_deadline(select);
+        if (deadline >= 0) {
+            int64_t now = freya_now_ms();
+            wait_ms = deadline > now ? deadline - now : 0;
+        }
+        freya_vm_reactor_wait(generation, wait_ms);
+    }
+    freya_vm_select_destroy(select);
+    return result;
 }
 
 /* Thread entry: materialize the closure in the worker heap and

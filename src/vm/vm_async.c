@@ -64,7 +64,7 @@
  *   [6] future being awaited, or void
  *   [7] primitive kind: 0 frame, 1 timer, 2 yield, 3 channel
  *       recv, 4 file read, 5 channel send, 6 file write,
- *       7 https get
+ *       7 https get, 8 select
  *   [8] primitive aux: deadline, channel, path, or [url, ca]
  *   [9] enum index for primitive results
  *   [10] cancel requested flag
@@ -114,7 +114,8 @@ enum {
     PRIM_FILE_READ = 4,
     PRIM_CHANNEL_SEND = 5,
     PRIM_FILE_WRITE = 6,
-    PRIM_HTTPS_GET = 7
+    PRIM_HTTPS_GET = 7,
+    PRIM_SELECT = 8
 };
 
 /* Reactor: one process-wide condition. Readiness sources
@@ -205,6 +206,14 @@ static void reactor_wait_ms(uint64_t generation,
     pthread_mutex_unlock(&reactor_lock);
 }
 #endif
+
+uint64_t freya_vm_reactor_generation(void) {
+    return reactor_generation_now();
+}
+
+void freya_vm_reactor_wait(uint64_t generation, int64_t wait_ms) {
+    reactor_wait_ms(generation, wait_ms);
+}
 
 static int64_t fut_state(FreyaValue future) {
     return future.array->items[FUT_STATE].int_value;
@@ -758,6 +767,25 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         future.array->items[FUT_AUX] = freya_value_void();
         return 1;
     }
+    case PRIM_SELECT: {
+        void *select =
+            freya_value_as_ptr(future.array->items[FUT_AUX]);
+        FreyaValue result = freya_value_void();
+        const char *error = NULL;
+        int tried =
+            freya_vm_select_try(vm, select, &result, &error);
+        if (tried == 0) {
+            return 0;
+        }
+        future.array->items[FUT_AUX] = freya_value_void();
+        freya_vm_select_destroy(select);
+        if (tried < 0) {
+            future_fail(vm, future, error, 0);
+        } else {
+            future_complete(vm, future, result);
+        }
+        return 1;
+    }
     default:
         return 0;
     }
@@ -1079,6 +1107,32 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
    block_on must requeue it for the next turn. block_on parks
    on the reactor between turns when nothing progressed, so
    readiness is signaled, never polled. */
+/* Cancels a primitive future's native wait: a select drops
+   its interest and any unlanded pending send, and an async
+   send unlinks its pending send, so a cancelled task's value
+   is never delivered later. */
+static void primitive_cancel(FreyaVm *vm, FreyaValue future) {
+    int64_t primitive =
+        future.array->items[FUT_PRIMITIVE].int_value;
+    FreyaValue aux = future.array->items[FUT_AUX];
+    if (primitive == PRIM_SELECT &&
+        aux.kind == FREYA_TYPE_PTR) {
+        future.array->items[FUT_AUX] = freya_value_void();
+        freya_vm_select_destroy(freya_value_as_ptr(aux));
+        future_fail(vm, future, "task cancelled", 1);
+    } else if (primitive == PRIM_CHANNEL_SEND &&
+               aux.kind == FREYA_TYPE_ARRAY) {
+        void *pending =
+            (void *)(uintptr_t)aux.array->items[2].int_value;
+        future.array->items[FUT_AUX] = freya_value_void();
+        if (pending != NULL) {
+            freya_vm_channel_send_cancel(pending);
+        }
+        freya_value_release(aux);
+        future_fail(vm, future, "task cancelled", 1);
+    }
+}
+
 static int poll_future(FreyaVm *vm, FreyaValue future,
                        FreyaSpan span) {
     if (freya_vm_future_is_done(future) ||
@@ -1086,6 +1140,16 @@ static int poll_future(FreyaVm *vm, FreyaValue future,
         return 0;
     }
     if (future.array->items[FUT_CANCEL].int_value != 0) {
+        FreyaValue waiting =
+            future.array->items[FUT_WAITING_ON];
+        if (waiting.kind == FREYA_TYPE_FUTURE ||
+            waiting.kind == FREYA_TYPE_TASK) {
+            primitive_cancel(vm, waiting);
+        }
+        primitive_cancel(vm, future);
+        if (freya_vm_future_is_done(future)) {
+            return 1;
+        }
         /* A started task cancelled while waiting still runs its
            deferred cleanups against its suspended stack, in
            local-declaration order. Cancellation is the original
@@ -1196,6 +1260,10 @@ static void channel_waiter_push(FreyaVm *vm, FreyaValue future,
     }
     future.array->items[FUT_QUEUED] = freya_value_int(1);
     (*items)[(*count)++] = future;
+    if (primitive == PRIM_CHANNEL_RECV) {
+        freya_vm_channel_async_recv_interest(
+            future.array->items[FUT_AUX], 1);
+    }
 }
 
 /* Rechecks one direction queue: polls the head while it
@@ -1213,6 +1281,11 @@ static int recheck_waiter_queue(FreyaVm *vm, FreyaValue *items,
         if (polled < 0) {
             next.array->items[FUT_QUEUED] = freya_value_int(1);
             break;
+        }
+        if (next.array->items[FUT_PRIMITIVE].int_value ==
+            PRIM_CHANNEL_RECV) {
+            freya_vm_channel_async_recv_interest(
+                next.array->items[FUT_AUX], -1);
         }
         (*head)++;
         freya_value_release(next);
@@ -1366,6 +1439,15 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                     int64_t deadline =
                         queued.array->items[FUT_AUX].int_value;
                     if (nearest < 0 || deadline < nearest) {
+                        nearest = deadline;
+                    }
+                    has_readiness = 1;
+                } else if (primitive == PRIM_SELECT) {
+                    int64_t deadline = freya_vm_select_deadline(
+                        freya_value_as_ptr(
+                            queued.array->items[FUT_AUX]));
+                    if (deadline >= 0 &&
+                        (nearest < 0 || deadline < nearest)) {
                         nearest = deadline;
                     }
                     has_readiness = 1;

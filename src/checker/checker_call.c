@@ -224,6 +224,7 @@ static FreyaExpr *concise_lambda(FreyaChecker *checker,
     freya_vec_init(&stmt->branches, sizeof(FreyaBranch));
     freya_vec_init(&stmt->body, sizeof(FreyaStmt *));
     freya_vec_init(&stmt->arms, sizeof(FreyaMatchArm));
+    freya_vec_init(&stmt->select_arms, sizeof(FreyaSelectArm));
     freya_vec_init(&stmt->type_args, sizeof(FreyaType *));
     freya_vec_init(&stmt->bindings, sizeof(FreyaBinding));
     FREYA_VEC_PUSH(checker->arena, &function->body, FreyaStmt *,
