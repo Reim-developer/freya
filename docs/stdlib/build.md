@@ -56,6 +56,17 @@ receives a `Builder`; it does not construct one.
 | --- | --- |
 | `set_backend(backend)` | Select the backend explicitly. |
 | `set_profile(profile)` | Select the graph profile. |
+| `set_toolchain(kind, cxx: "", ar: "")` | Name the native toolchain explicitly. |
+| `set_target_triple(triple)` | Cross-compilation target triple (GNU toolchain). |
+| `set_sysroot(path)` | Cross-compilation sysroot (GNU toolchain). |
+| `set_jobs(jobs)` | Parallel native action jobs. |
+| `set_cache_dir(dir)` | Shared content-addressed action cache directory, root-relative or absolute; empty keeps the cache under the output directory. |
+| `set_hermetic(hermetic)` | Declare hermetic native execution. |
+| `set_daemon(daemon)` | Declare daemon mode. |
+| `set_async_runtime(runtime)` | Select `"reactor"` or `"thread-pool"` async support. |
+| `crate(name, root:)` | Declare a crate root file. |
+| `pub_module(path, file:)` | Declare a public module in the tree. |
+| `module(path, file:)` | Declare a private module in the tree. |
 | `freya_binary(name, entry, deps: [], srcs: [])` | An executable from a Freya entry module with a `main` function. |
 | `freya_library(name, entry, deps: [], srcs: [])` | A static library rooted at the entry module's pub functions; no `main` is required or generated. |
 | `custom_action(name, argv, inputs: [], outputs: [], env: [], deps: [])` | An explicit argv, never a shell, with every input and output declared and the environment named as `NAME=value` entries. |

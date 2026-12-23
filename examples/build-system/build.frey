@@ -1,10 +1,14 @@
-// A declared build graph with a library and a binary. The
-// module tree is declared beside the targets: b.crate names
-// the core crate root, so src/main.frey imports it as
-// `import core as core`, never by a relative path.
-// Build it natively from this directory:
+// A declared build graph with a library and a binary,
+// built through the per-project build daemon with a
+// shared action cache. The module tree is declared beside
+// the targets: b.crate names the core crate root, so
+// src/main.frey imports it as `import core as core`, never
+// by a relative path. Build it natively from this
+// directory:
 //   freya build
 //   ./build/app
+//   freya daemon status
+//   freya daemon stop
 // Or render the same graph for another backend:
 //   freya build --backend cmake --out-dir build-cmake --build
 //   freya build --backend bazel --out-dir build-bazel
@@ -12,6 +16,8 @@ import "std/build" as build
 
 pub function targets(b: build::Builder) -> build::Graph:
 	b.set_backend(build::Backend::Native)
+	b.set_cache_dir(".freya-shared-cache")
+	b.set_daemon(true)
 	b.crate("core", root: "lib/core.frey")
 	var core: build::Target = b.freya_library("core", entry: "lib/core.frey")
 	var app: build::Target = b.freya_binary("app", entry: "src/main.frey", deps: [":core"])

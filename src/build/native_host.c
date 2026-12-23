@@ -11,6 +11,7 @@
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
+#include <io.h>
 #include <windows.h>
 #else
 #include <unistd.h>
@@ -101,6 +102,69 @@ static int write_whole_file(const char *path,
     return fclose(file) == 0;
 }
 
+/* Publishes data at path by writing a uniquely named
+   temporary beside it and renaming over the destination,
+   so a concurrent reader (a shared action cache is written
+   by many builds at once) sees the old bytes or the new
+   bytes, never a partial file. mode, when not -1, is the
+   permission bits the published file carries (a restored
+   executable keeps its mode). */
+static int write_whole_file_atomic(const char *path,
+                                   const unsigned char *data,
+                                   size_t length, long mode) {
+    static unsigned long counter = 0;
+    char *temporary;
+    FILE *file;
+    int ok;
+    long pid;
+#if defined(_WIN32)
+    pid = (long)GetCurrentProcessId();
+#else
+    pid = (long)getpid();
+#endif
+    temporary = (char *)malloc(strlen(path) + 64);
+    if (temporary == NULL) freya_declared_oom();
+    snprintf(temporary, strlen(path) + 64, "%s.tmp-%ld-%lu",
+             path, pid, ++counter);
+    if (!freya_build_make_parent_directories(path)) {
+        free(temporary);
+        return 0;
+    }
+    file = fopen(temporary, "wb");
+    if (file == NULL) {
+        free(temporary);
+        return 0;
+    }
+    ok = length == 0 ||
+         fwrite(data, 1, length, file) == length;
+    if (ok && fflush(file) != 0) ok = 0;
+#if defined(_WIN32)
+    if (ok && _commit(_fileno(file)) != 0) ok = 0;
+#else
+    if (ok && fsync(fileno(file)) != 0) ok = 0;
+#endif
+    if (fclose(file) != 0) ok = 0;
+#if !defined(_WIN32)
+    if (ok && mode >= 0) {
+        chmod(temporary, (mode_t)mode);
+    }
+#else
+    (void)mode;
+#endif
+    if (ok) {
+#if defined(_WIN32)
+        ok = MoveFileExA(temporary, path,
+                         MOVEFILE_REPLACE_EXISTING |
+                             MOVEFILE_WRITE_THROUGH) != 0;
+#else
+        ok = rename(temporary, path) == 0;
+#endif
+    }
+    if (!ok) remove(temporary);
+    free(temporary);
+    return ok;
+}
+
 const char *freya_native_arg_string(const FreyaValue *args, size_t at) {
     if (args[at].kind != FREYA_TYPE_STRING) return "";
     return args[at].string->data;
@@ -187,33 +251,18 @@ static int host_write_text_atomic(void *userdata,
                                   size_t argc,
                                   FreyaValue *result, char *error,
                                   size_t error_capacity) {
-    const char *path = freya_native_arg_string(args, 0);
-    char *temporary;
     int ok;
     (void)userdata;
     (void)argc;
     (void)error;
     (void)error_capacity;
-    /* The temporary name is the path with a suffix. */
-    temporary = (char *)malloc(strlen(path) + 5);
-    if (temporary == NULL) freya_declared_oom();
-    sprintf(temporary, "%s.tmp", path);
-    ok = write_whole_file(
-        temporary,
+    ok = write_whole_file_atomic(
+        freya_native_arg_string(args, 0),
         (const unsigned char *)freya_native_arg_string(args, 1),
         args[1].kind == FREYA_TYPE_STRING
             ? args[1].string->length
-            : 0);
-    if (ok) {
-#if defined(_WIN32)
-        ok = MoveFileExA(temporary, path,
-                         MOVEFILE_REPLACE_EXISTING) != 0;
-#else
-        ok = rename(temporary, path) == 0;
-#endif
-    }
-    if (!ok) remove(temporary);
-    free(temporary);
+            : 0,
+        -1);
     *result = freya_value_bool(ok);
     return 0;
 }
@@ -250,30 +299,30 @@ static int host_remove(void *userdata, const FreyaValue *args,
     return 0;
 }
 
+/* Copies one file atomically (see write_whole_file_atomic):
+   cache blobs and restored outputs are published whole or
+   not at all, and the destination carries the source
+   permission bits. */
 static int host_copy_file(void *userdata, const FreyaValue *args,
                           size_t argc, FreyaValue *result,
                           char *error, size_t error_capacity) {
     size_t length = 0;
     unsigned char *data;
     int ok = 0;
+    long mode = -1;
     (void)userdata;
     (void)argc;
     (void)error;
     (void)error_capacity;
     data = read_whole_file(freya_native_arg_string(args, 0), &length);
     if (data != NULL) {
-        ok = write_whole_file(freya_native_arg_string(args, 1), data, length);
-#if !defined(_WIN32)
-        if (ok) {
-            /* A restored executable keeps its mode: the
-               cache stores bytes, and the copy carries the
-               source permissions with them. */
-            struct stat info;
-            if (stat(freya_native_arg_string(args, 0), &info) == 0) {
-                chmod(freya_native_arg_string(args, 1), info.st_mode & 0777);
-            }
+        struct stat info;
+        if (stat(freya_native_arg_string(args, 0), &info) == 0) {
+            mode = (long)(info.st_mode & 0777);
         }
-#endif
+        ok = write_whole_file_atomic(
+            freya_native_arg_string(args, 1), data,
+                                     length, mode);
         free(data);
     }
     *result = freya_value_bool(ok);

@@ -43,6 +43,7 @@
  * environment. */
 
 #include "build_cli_internal.h"
+#include "build_daemon_internal.h"
 
 char *freya_build_cli_copy_cli_string(const char *text) {
     char *copy = (char *)malloc(strlen(text) + 1);
@@ -65,95 +66,13 @@ char *freya_build_cli_copy_cli_range(const char *text, size_t length) {
     return copy;
 }
 
-/* Lexical absolute path for relative-prefix computation:
-   joins the working directory and cancels "." and ".."
-   components without touching the filesystem. */
-static char *absolute_cli_path(const char *path) {
-    char cwd[4096];
-    char *joined;
-    char *copy;
-    char *parts[512];
-    size_t count = 0;
-    char *cursor;
-    char *result;
-    size_t length = 2;
-    size_t i;
-    int windows_drive = 0;
-    if (path[0] == '/' || path[0] == '\\' ||
-        (path[0] != '\0' && path[1] == ':')) {
-        joined = freya_build_cli_copy_cli_string(path);
-    } else {
-#if defined(_WIN32)
-        if (_getcwd(cwd, sizeof cwd) == NULL) {
-            return freya_build_cli_copy_cli_string(path);
-        }
-#else
-        if (getcwd(cwd, sizeof cwd) == NULL) {
-            return freya_build_cli_copy_cli_string(path);
-        }
-#endif
-        joined = freya_build_join_path(cwd, path);
-        if (joined == NULL) {
-            fputs("freya: out of memory\n", stderr);
-            exit(2);
-        }
-    }
-    copy = joined;
-    if (copy[0] != '\0' && copy[1] == ':') {
-        windows_drive = 1;
-        cursor = copy + 2;
-    } else {
-        cursor = copy;
-    }
-    while (*cursor != '\0' && count < 512) {
-        char *slash = cursor;
-        while (*slash != '\0' && *slash != '/' &&
-               *slash != '\\') {
-            slash++;
-        }
-        if (slash > cursor) {
-            size_t part_length = (size_t)(slash - cursor);
-            if (part_length == 1 && cursor[0] == '.') {
-                /* Drop. */
-            } else if (part_length == 2 && cursor[0] == '.' &&
-                       cursor[1] == '.') {
-                if (count > 0) count--;
-            } else {
-                parts[count++] =
-                    freya_build_cli_copy_cli_range(cursor, part_length);
-            }
-        }
-        cursor = *slash == '\0' ? slash : slash + 1;
-    }
-    for (i = 0; i < count; i++) length += strlen(parts[i]) + 1;
-    result = (char *)malloc(length + 3);
-    if (result == NULL) {
-        fputs("freya: out of memory\n", stderr);
-        exit(2);
-    }
-    result[0] = '\0';
-    if (windows_drive) {
-        result[0] = copy[0];
-        result[1] = ':';
-        result[2] = '\0';
-    }
-    for (i = 0; i < count; i++) {
-        strcat(result, "/");
-        strcat(result, parts[i]);
-        free(parts[i]);
-    }
-    if (result[0] == '\0') strcpy(result, "/");
-    free(joined);
-    return result;
-}
-
 /* Relative path from one directory to another, with a
    trailing slash, or "" when they coincide. NULL when no
    relative path exists (different Windows drives). */
 static char *relative_prefix(const char *from_dir,
                              const char *to_dir) {
-    char *from_abs = absolute_cli_path(from_dir);
-    char *to_abs = absolute_cli_path(to_dir);
+    char *from_abs = freya_build_cli_absolute_path(from_dir);
+    char *to_abs = freya_build_cli_absolute_path(to_dir);
     char *from_parts[512];
     char *to_parts[512];
     size_t from_count = 0;
@@ -308,24 +227,18 @@ static const char *declared_kind_name(FreyaDeclaredKind kind) {
     }
 }
 
-/* The build.frey form: analyze the declared graph in the
-   sandbox, prepare it, apply explicit CLI overrides, and
-   build with the selected backend. CMake and Bazel render
-   the merged graph and run only under --configure/--build;
-   native executes the action graph. */
-int freya_build_cli_build_declared(const FreyaBuildCliOptions *options) {
+/* Analyzes the build file, printing the diagnostic the
+   command has always printed. Returns 0 with the graph
+   owned by the caller, or the process status to return. */
+static int analyze_declared(const FreyaBuildCliOptions *options,
+                            FreyaArena *arena,
+                            FreyaDeclaredGraph *graph) {
     const char *build_file =
         options->file == NULL ? "build.frey" : options->file;
-    FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
-    FreyaDeclaredGraph graph;
-    FreyaCppProject project;
-    char *owned_out_dir = NULL;
-    const char *out_dir = options->out_dir;
     int status;
-    size_t i;
     freya_diag_init(&diags);
-    status = freya_analyze_build_file(arena, build_file, &graph,
+    status = freya_analyze_build_file(arena, build_file, graph,
                                       &diags);
     if (status == 2) {
         if (options->file == NULL) {
@@ -339,16 +252,178 @@ int freya_build_cli_build_declared(const FreyaBuildCliOptions *options) {
                     "freya build: cannot read '%s'\n",
                     build_file);
         }
-        freya_declared_graph_free(&graph);
-        freya_arena_free(arena);
+        freya_declared_graph_free(graph);
         return 2;
     }
     if (status != 0) {
         freya_diag_print(&diags, build_file, stderr);
-        freya_declared_graph_free(&graph);
-        freya_arena_free(arena);
+        freya_declared_graph_free(graph);
         return 1;
     }
+    return 0;
+}
+
+static int build_declared_with_graph(
+    const FreyaBuildCliOptions *options, FreyaArena *arena,
+    FreyaDeclaredGraph graph, int prepared);
+
+/* The local build: analyze, then build from the graph. */
+static int build_declared_local(
+    const FreyaBuildCliOptions *options) {
+    FreyaArena *arena = freya_arena_new();
+    FreyaDeclaredGraph graph;
+    int status = analyze_declared(options, arena, &graph);
+    if (status != 0) {
+        freya_arena_free(arena);
+        return status;
+    }
+    return build_declared_with_graph(options, arena, graph, 0);
+}
+
+/* The daemon-served build: reuse the cached prepared graph
+   while every input it was prepared from still hashes the
+   same, otherwise analyze and prepare again and cache the
+   result. A graph that no longer declares daemon mode (and
+   was not forced with --daemon) is answered with the
+   disabled status: the client builds locally and this
+   daemon shuts down. */
+static int build_declared_serving(
+    const FreyaBuildCliOptions *options) {
+    const char *build_file =
+        options->file == NULL ? "build.frey" : options->file;
+    FreyaDaemonPaths paths;
+    FreyaArena *arena = freya_arena_new();
+    FreyaDeclaredGraph graph;
+    FreyaDiagList diags;
+    int prepared = 0;
+    int status;
+    if (!freya_daemon_paths_for_build_file(build_file,
+                                           &paths)) {
+        freya_arena_free(arena);
+        fputs("freya: out of memory\n", stderr);
+        return 2;
+    }
+    if (freya_daemon_cache_lookup(paths.build_file, &graph)) {
+        prepared = 1;
+    } else {
+        status = analyze_declared(options, arena, &graph);
+        if (status != 0) {
+            freya_daemon_paths_free(&paths);
+            freya_arena_free(arena);
+            return status;
+        }
+        /* Normalize to absolute paths: the cached graph must
+           mean the same project whatever directory a later
+           client invokes from. */
+        free(graph.root);
+        free(graph.build_file);
+        graph.root =
+            freya_build_cli_copy_cli_string(paths.root);
+        graph.build_file = freya_build_cli_copy_cli_string(
+            paths.build_file);
+    }
+    if (!graph.daemon && options->daemon_mode != 1) {
+        freya_declared_graph_free(&graph);
+        freya_daemon_paths_free(&paths);
+        freya_arena_free(arena);
+        return FREYA_DAEMON_DISABLED_STATUS;
+    }
+    if (!prepared) {
+        freya_diag_init(&diags);
+        if (freya_declared_graph_prepare(arena, &graph,
+                                         &diags) != 0) {
+            freya_diag_print(&diags, build_file, stderr);
+            freya_declared_graph_free(&graph);
+            freya_daemon_paths_free(&paths);
+            freya_arena_free(arena);
+            return 1;
+        }
+        freya_daemon_cache_store(paths.build_file, &graph);
+        prepared = 1;
+    }
+    freya_daemon_paths_free(&paths);
+    return build_declared_with_graph(options, arena, graph,
+                                     prepared);
+}
+
+/* The build.frey form entry point: route through the
+   daemon when it is forced, when one is already running
+   for the project, or when build.frey declares it;
+   otherwise build locally from the one analysis that
+   decided. */
+int freya_build_cli_build_declared(
+    const FreyaBuildCliOptions *options) {
+    const char *build_file =
+        options->file == NULL ? "build.frey" : options->file;
+    FreyaDaemonPaths paths;
+    FreyaArena *arena;
+    FreyaDeclaredGraph graph;
+    int status;
+    FILE *state_file;
+    int daemon_present;
+    if (freya_daemon_serving()) {
+        return build_declared_serving(options);
+    }
+    if (options->daemon_mode == -1) {
+        return build_declared_local(options);
+    }
+    if (options->daemon_mode == 1) {
+        status = freya_daemon_route_build(options);
+        return status == FREYA_DAEMON_DISABLED_STATUS
+                   ? build_declared_local(options)
+                   : status;
+    }
+    if (!freya_daemon_paths_for_build_file(build_file,
+                                           &paths)) {
+        fputs("freya: out of memory\n", stderr);
+        return 2;
+    }
+    state_file = fopen(paths.state_path, "rb");
+    daemon_present = state_file != NULL ||
+                     freya_daemon_lock_is_held(&paths);
+    if (state_file != NULL) fclose(state_file);
+    freya_daemon_paths_free(&paths);
+    if (daemon_present) {
+        status = freya_daemon_route_build(options);
+        return status == FREYA_DAEMON_DISABLED_STATUS
+                   ? build_declared_local(options)
+                   : status;
+    }
+    arena = freya_arena_new();
+    status = analyze_declared(options, arena, &graph);
+    if (status != 0) {
+        freya_arena_free(arena);
+        return status;
+    }
+    if (graph.daemon) {
+        freya_declared_graph_free(&graph);
+        freya_arena_free(arena);
+        status = freya_daemon_route_build(options);
+        return status == FREYA_DAEMON_DISABLED_STATUS
+                   ? build_declared_local(options)
+                   : status;
+    }
+    return build_declared_with_graph(options, arena, graph, 0);
+}
+
+/* Builds from an analyzed graph, preparing it first when
+   the caller has not: apply explicit CLI overrides, then
+   build with the selected backend. CMake and Bazel render
+   the merged graph and run only under --configure/--build;
+   native executes the action graph. Takes ownership of the
+   graph and the arena. */
+static int build_declared_with_graph(
+    const FreyaBuildCliOptions *options, FreyaArena *arena,
+    FreyaDeclaredGraph graph, int prepared) {
+    const char *build_file =
+        options->file == NULL ? "build.frey" : options->file;
+    FreyaDiagList diags;
+    FreyaCppProject project;
+    char *owned_out_dir = NULL;
+    const char *out_dir = options->out_dir;
+    int status;
+    size_t i;
+    freya_diag_init(&diags);
     if (options->backend_set) graph.backend = options->backend;
     if (options->profile_set) {
         graph.profile = options->profile;
@@ -357,8 +432,9 @@ int freya_build_cli_build_declared(const FreyaBuildCliOptions *options) {
             graph.targets[i].profile_explicit = 1;
         }
     }
-    if (freya_declared_graph_prepare(arena, &graph, &diags) !=
-        0) {
+    if (!prepared &&
+        freya_declared_graph_prepare(arena, &graph, &diags) !=
+            0) {
         freya_diag_print(&diags, build_file, stderr);
         freya_declared_graph_free(&graph);
         freya_arena_free(arena);
@@ -450,6 +526,18 @@ int freya_build_cli_build_declared(const FreyaBuildCliOptions *options) {
         freya_arena_free(arena);
         return 2;
     }
+    if (graph.backend != FREYA_BUILD_BACKEND_NATIVE &&
+        options->cache_dir != NULL) {
+        fprintf(stderr,
+                "freya build: --cache-dir needs the "
+                "native backend; the %s backend manages "
+                "its own cache\n",
+                backend_name(graph.backend));
+        free(owned_out_dir);
+        freya_declared_graph_free(&graph);
+        freya_arena_free(arena);
+        return 2;
+    }
     if (options->explain &&
         graph.backend != FREYA_BUILD_BACKEND_NATIVE) {
         printf("backend %s, profile %s, out-dir %s\n",
@@ -486,6 +574,16 @@ int freya_build_cli_build_declared(const FreyaBuildCliOptions *options) {
     if (graph.backend == FREYA_BUILD_BACKEND_NATIVE) {
         {
             FreyaNativeBuildOptions native_options;
+            /* A --cache-dir on the command line is relative
+               to the working directory; set_cache_dir in
+               build.frey is relative to the project root.
+               Absolutize the CLI spelling here so the
+               manifest resolution cannot confuse the two. */
+            char *cli_cache_dir =
+                options->cache_dir == NULL
+                    ? NULL
+                    : freya_build_cli_absolute_path(
+                          options->cache_dir);
             memset(&native_options, 0, sizeof native_options);
             /* build.frey config is the project default;
                CLI options override it for one invocation. */
@@ -511,7 +609,9 @@ int freya_build_cli_build_declared(const FreyaBuildCliOptions *options) {
             native_options.sysroot =
                 options->sysroot != NULL ? options->sysroot
                                          : graph.sysroot;
-            native_options.cache_dir = graph.cache_dir;
+            native_options.cache_dir =
+                cli_cache_dir != NULL ? cli_cache_dir
+                                      : graph.cache_dir;
             native_options.hermetic =
                 options->hermetic != 0
                     ? options->hermetic > 0
@@ -537,6 +637,7 @@ int freya_build_cli_build_declared(const FreyaBuildCliOptions *options) {
             if (freya_diag_has_errors(&diags)) {
                 freya_diag_print(&diags, build_file, stderr);
             }
+            free(cli_cache_dir);
         }
         free(owned_out_dir);
         freya_declared_graph_free(&graph);
