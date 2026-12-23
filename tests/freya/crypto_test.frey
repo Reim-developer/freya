@@ -1,0 +1,18 @@
+// std/crypto tests. Run with:
+//   freya test tests/freya/crypto_test.frey
+// or the whole suite: freya test tests/freya
+import std::crypto from std as crypto
+import std::fs from std as fs
+
+test "crypto hashes and random bytes":
+	assert_eq(len(crypto::sha256("freya")), 64)
+	var digest_path: string = "freya-std-test-digest.txt"
+	assert_true(fs::write(digest_path, "abc").is_ok())
+	assert_eq(crypto::sha256_file(digest_path).unwrap_or("?"),
+		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+	assert_true(crypto::sha256_file("freya-std-test-missing.bin").is_err())
+	assert_true(fs::remove(digest_path).is_ok())
+	assert_eq(crypto::sha256("freya"), crypto::sha256("freya"))
+	assert_eq(len(crypto::hmac_sha256("key", "freya")), 64)
+	assert_eq(len(crypto::random_bytes(16)), 32)
+end

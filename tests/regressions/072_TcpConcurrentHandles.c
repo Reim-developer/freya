@@ -18,7 +18,7 @@
    handle for two different sockets; the client then wrote to
    the accepted socket and both threads read from it, parking
    forever while the reply sat unread in the client socket.
-   This is the std_test tcp loopback shape repeated: every
+   This is the tcp_test.frey loopback shape repeated: every
    round trip must hand out three distinct handles (listener,
    accepted, connected) and echo correctly. Before the fix the
    loop hung within a few hundred iterations; the distinct

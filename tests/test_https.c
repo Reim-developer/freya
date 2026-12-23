@@ -2713,7 +2713,7 @@ static void test_http_request_full_native(void) {
     /* Status, duplicate headers in wire order, and body as
        typed values from the native full forms, sync and
        async; a 404 is Ok. The typed HttpResponse surface
-       over the same values is covered in std_test.frey,
+       over the same values is covered in https_test.frey,
        because run_source does not load std imports. */
     RunningServer running;
     const char *responses[2];

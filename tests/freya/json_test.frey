@@ -1,0 +1,40 @@
+// std/json tests. Run with:
+//   freya test tests/freya/json_test.frey
+// or the whole suite: freya test tests/freya
+import std::json from std as json
+
+private function parsed_json() -> JsonValue:
+	return json::parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}").expect("json parses")
+end
+
+test "json string_field":
+	assert_eq(json::string_field(parsed_json(), "name").unwrap_or("?"), "freya")
+end
+
+test "json number_field":
+	assert_eq(json::number_field(parsed_json(), "n").unwrap_or(0.0), 42.0)
+end
+
+test "json missing field":
+	assert_true(json::get(parsed_json(), "nope").is_none())
+end
+
+test "json from_strings":
+	assert_eq(json::stringify(json::from_strings(["a", "b"])), "[\"a\",\"b\"]")
+end
+
+test "json from_pairs":
+	assert_eq(json::stringify(json::from_pairs(["k"], [JsonValue::Bool(true)])), "{{\"k\":true}")
+end
+
+test "json is_null":
+	assert_true(json::is_null(JsonValue::Null))
+end
+
+test "json typed stub parse":
+	assert_eq(json::stringify(json::parse("[1, 2]").expect("parses")), "[1,2]")
+end
+
+test "json typed stub error":
+	assert_true(json::parse("nope").is_err())
+end

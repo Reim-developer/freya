@@ -95,16 +95,22 @@ private function stdlib_io(mutable var h: harness::Harness) -> harness::Harness:
 	// executable, not the cwd.
 	var foreign: string = h.temp_dir("foreign")
 	var suite: string = path::join(path::dirname(h.subject), "tests/freya")
-	// Explicit files, not directory discovery: under Bazel
-	// the runfiles entries are symlinks discovery does not
-	// follow, and the point here is std resolution from a
-	// foreign cwd, not discovery (covered below).
-	var std_tests: process::Output =
-		h.run_full(["test", path::join(suite, "std_test.frey"),
-		path::join(suite, "env_process_test.frey"), path::join(suite, "fs_test.frey")],
+	// Explicit files, not directory discovery: the point
+	// here is std resolution from a foreign cwd, not
+	// discovery (covered below, and by the std_native gate
+	// running the whole directory).
+	var std_tests: process::Output = h.run_full(
+		["test",
+		path::join(suite, "async_test.frey"), path::join(suite, "collections_test.frey"), path::join(suite, "crypto_test.frey"),
+		path::join(suite, "env_process_test.frey"), path::join(suite, "ffi_test.frey"), path::join(suite, "fs_test.frey"),
+		path::join(suite, "https_test.frey"), path::join(suite, "iter_test.frey"), path::join(suite, "json_test.frey"),
+		path::join(suite, "math_test.frey"), path::join(suite, "option_test.frey"), path::join(suite, "path_test.frey"),
+		path::join(suite, "random_test.frey"), path::join(suite, "reflect_test.frey"), path::join(suite, "result_test.frey"),
+		path::join(suite, "strings_test.frey"), path::join(suite, "tcp_test.frey"), path::join(suite, "time_test.frey"),
+		path::join(suite, "tls_test.frey")],
 		["FREYA_TEST_BINARY={h.binary}"], "", false, foreign, 120000)
 	h.check("std tests from foreign cwd", std_tests.status == 0 and std_tests.stdout
-		.ends_with("116 passed, 0 failed, 0 skipped\n") and not std_tests.stdout.contains("FAILED"),
+		.ends_with("113 passed, 0 failed, 0 skipped\n") and not std_tests.stdout.contains("FAILED"),
 		"rc={std_tests.status} out={std_tests.stdout} err={std_tests.stderr}")
 	// A string is not an import path, and the diagnostic
 	// offers no migration spelling.

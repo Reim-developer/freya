@@ -1,0 +1,28 @@
+// std/tls tests. Run with:
+//   freya test tests/freya/tls_test.frey
+// or the whole suite: freya test tests/freya
+import std::tls from std as tls
+
+test "tls bind validation":
+	// No implicit certificate discovery: empty PEM text
+	// is refused, and garbage is refused before binding.
+	match tls::TlsListener::bind(49441, "", ""):
+		Ok(listener):
+			listener.close()
+			assert_true(false)
+		end
+		Err(message):
+			assert_true(message.contains("explicit certificate"))
+		end
+	end
+	match tls::TlsListener::bind(49441, "not a certificate", "not a key"):
+		Ok(listener):
+			listener.close()
+			assert_true(false)
+		end
+		Err(message):
+			assert_true(message.contains("did not parse"))
+		end
+	end
+	assert_true(tls::TlsListener::bind(70000, "", "").is_err())
+end
