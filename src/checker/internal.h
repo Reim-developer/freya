@@ -148,6 +148,15 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                                       FreyaExpr *expr,
                                       FreyaType *expected);
 int freya_checker_extern_type_ok(const FreyaType *type, int is_return);
+/* Function signature and body checking (checker_function.c),
+   driven per declaration by checker_program.c. */
+void freya_checker_validate_function_signature(
+    FreyaChecker *checker, FreyaFunction *function);
+void freya_checker_check_function_body(FreyaChecker *checker,
+                                       FreyaFunction *function);
+void freya_checker_validate_type_params(FreyaChecker *checker,
+                                        const FreyaVec *params,
+                                        const char *owner);
 /* Name of the first non-transferable kind inside a type
    ("Future", "Task", "Iterator", "Callback"), or NULL when
    the type may cross a thread boundary. JoinHandle and
