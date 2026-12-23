@@ -23,12 +23,18 @@
   headers and bodies. It is depended on explicitly, not
   through the standard library: a git dependency now
   names a `subdir:` inside the repository
-  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", tag: "hippo/v0.1.0", subdir: "libs/hippo")`),
+  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6", subdir: "libs/hippo")`,
+  rev-pinned until the `hippo/v0.1.0` tag is published),
   only that directory is vendored, and `freya.lock`
-  records the pin as `git:<url>@<tag>#subdir=<dir>`. A
+  records the pin as `git:<url>@<rev>#subdir=<dir>`. A
   subdir that could escape the clone is an analysis
   error; `freya pkg add` records `--tag`, `--rev`, and
-  `--subdir` for git dependencies. See the Hippo guide.
+  `--subdir` for git dependencies, and a failed add now
+  restores `deps.frey` instead of leaving a dependency
+  that cannot install. `freya new` scaffolds a
+  `.gitignore` for the generated directories
+  (`.freya-git/`, `.freya-daemon/`, `build/`). See the
+  Hippo guide.
 
 - Visibility is explicit: every declaration, field, method,
   property, and constructor is declared `public` or `private`,

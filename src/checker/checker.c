@@ -478,6 +478,12 @@ FreyaType *freya_checker_substitute_type(FreyaChecker *checker, const FreyaType 
                                   const FreyaVec *args) {
     FreyaType *result;
     size_t i;
+    if (type == NULL) {
+        /* An omitted annotation that a diagnostic already
+           named; substitution preserves the absence instead
+           of dereferencing it. */
+        return NULL;
+    }
     if (type->kind == FREYA_TYPE_PARAM ||
         (type->kind == FREYA_TYPE_STRUCT && type->module_alias == NULL &&
          type->type_args.count == 0)) {

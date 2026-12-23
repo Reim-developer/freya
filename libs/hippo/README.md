@@ -6,16 +6,26 @@ and middleware over HTTP/1.1, written in Freya on
 repository, not part of the standard library.
 
 Depend on it explicitly from `deps.frey`, naming the
-subdirectory and the prefixed tag:
+subdirectory and the exact revision. Hippo versions with
+prefixed `hippo/v<version>` tags; until the first such tag
+is published, pin the revision that carries 0.1.0:
 
 ```text
 var hippo: deps::Dependency = d.git("hippo",
     "https://github.com/Reim-developer/freya.git",
-    tag: "hippo/v0.1.0", subdir: "libs/hippo")
+    rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6",
+    subdir: "libs/hippo")
 ```
 
 `freya pkg install` vendors only this directory into
-`vendor/hippo` and locks the pin in `freya.lock`. Then:
+`vendor/hippo` and locks the pin in `freya.lock`. Declare
+the crate over the vendored package in `build.frey`:
+
+```text
+b.crate("hippo", root: "vendor/hippo/mod.frey")
+```
+
+Then import it by crate name:
 
 ```text
 import hippo as hippo
@@ -36,8 +46,10 @@ end
 The full guide is
 [docs/guide/hippo.md](../../docs/guide/hippo.md). The
 runnable example is [examples/hello](examples/hello)
-(`freya pkg install`, `freya build`, `./build/hello`
-from that directory), and the native tests are
+(`freya pkg install`, `freya build --backend native`,
+`./build/hello` from that directory; plain `freya build`
+only renders the default CMake project into `build/` and
+produces no binary), and the native tests are
 [tests/hippo_test.frey](tests/hippo_test.frey)
 (`freya test libs/hippo/tests/hippo_test.frey` from the
 repository root).

@@ -265,8 +265,10 @@ static int resolve_into(FILE *err, const char *root,
                 if (!freya_pkg_run_quiet_argv(checkout_argv)) {
                     fprintf(err,
                             "freya pkg: error[E1105]: git checkout %s "
-                            "failed for %s\n",
-                            dep->rev, dep->name);
+                            "failed for %s; check that the tag or "
+                            "rev '%s' exists on the remote %s\n",
+                            dep->rev, dep->name, dep->rev,
+                            dep->git);
                     return 0;
                 }
             }
