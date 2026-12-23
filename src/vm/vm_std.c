@@ -31,6 +31,7 @@
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -430,6 +431,137 @@ static FreyaValue hex_value(const unsigned char *bytes,
     return value;
 }
 
+
+/* Recursive remove: a missing path is success, matching
+   Rust fs::remove_dir_all callers that clean up first. */
+static int fs_remove_all_path(const char *path) {
+    struct stat info;
+    if (stat(path, &info) != 0) {
+        return 1;
+    }
+    if ((info.st_mode & S_IFMT) != S_IFDIR) {
+        return remove(path) == 0;
+    }
+#if defined(_WIN32)
+    {
+        char pattern[4096];
+        WIN32_FIND_DATAA found;
+        HANDLE handle;
+        snprintf(pattern, sizeof pattern, "%s/*", path);
+        handle = FindFirstFileA(pattern, &found);
+        if (handle != INVALID_HANDLE_VALUE) {
+            do {
+                char child[4096];
+                if (strcmp(found.cFileName, ".") == 0 ||
+                    strcmp(found.cFileName, "..") == 0) {
+                    continue;
+                }
+                snprintf(child, sizeof child, "%s/%s", path,
+                         found.cFileName);
+                if (!fs_remove_all_path(child)) {
+                    FindClose(handle);
+                    return 0;
+                }
+            } while (FindNextFileA(handle, &found));
+            FindClose(handle);
+        }
+        return _rmdir(path) == 0;
+    }
+#else
+    {
+        DIR *dir = opendir(path);
+        struct dirent *entry;
+        if (dir == NULL) return 0;
+        while ((entry = readdir(dir)) != NULL) {
+            char child[4096];
+            if (strcmp(entry->d_name, ".") == 0 ||
+                strcmp(entry->d_name, "..") == 0) {
+                continue;
+            }
+            snprintf(child, sizeof child, "%s/%s", path,
+                     entry->d_name);
+            if (!fs_remove_all_path(child)) {
+                closedir(dir);
+                return 0;
+            }
+        }
+        closedir(dir);
+        return rmdir(path) == 0;
+    }
+#endif
+}
+
+static int fs_mkdir_all_path(const char *path) {
+    char buffer[4096];
+    size_t length = strlen(path);
+    size_t i;
+    struct stat info;
+    if (length == 0 || length >= sizeof buffer) return 0;
+    memcpy(buffer, path, length + 1);
+    for (i = 1; i <= length; i++) {
+        if (buffer[i] == '/' || buffer[i] == '\\' ||
+            buffer[i] == '\0') {
+            char saved = buffer[i];
+            buffer[i] = '\0';
+            if (buffer[0] != '\0' &&
+                !(length >= 2 && buffer[1] == ':' && i == 2)) {
+                if (stat(buffer, &info) != 0) {
+#if defined(_WIN32)
+                    if (_mkdir(buffer) != 0) return 0;
+#else
+                    if (mkdir(buffer, 0777) != 0) return 0;
+#endif
+                } else if ((info.st_mode & S_IFMT) != S_IFDIR) {
+                    return 0;
+                }
+            }
+            buffer[i] = saved;
+        }
+    }
+    return 1;
+}
+
+static int fs_modified_ms_path(const char *path, int64_t *out) {
+    struct stat info;
+    if (stat(path, &info) != 0) return 0;
+#if defined(_WIN32)
+    *out = (int64_t)info.st_mtime * 1000;
+#elif defined(__APPLE__) || defined(__FreeBSD__)
+    *out = (int64_t)info.st_mtimespec.tv_sec * 1000 +
+           info.st_mtimespec.tv_nsec / 1000000;
+#else
+    *out = (int64_t)info.st_mtim.tv_sec * 1000 +
+           info.st_mtim.tv_nsec / 1000000;
+#endif
+    return 1;
+}
+
+static int fs_set_modified_ms_path(const char *path, int64_t ms) {
+#if defined(_WIN32)
+    HANDLE handle = CreateFileA(
+        path, FILE_WRITE_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    FILETIME written;
+    ULARGE_INTEGER ticks;
+    int ok;
+    if (handle == INVALID_HANDLE_VALUE) return 0;
+    /* Unix epoch to FILETIME epoch: 11644473600 seconds. */
+    ticks.QuadPart =
+        (ULONGLONG)(ms + 11644473600000LL) * 10000ULL;
+    written.dwLowDateTime = ticks.LowPart;
+    written.dwHighDateTime = ticks.HighPart;
+    ok = SetFileTime(handle, NULL, NULL, &written) != 0;
+    CloseHandle(handle);
+    return ok;
+#else
+    struct timespec times[2];
+    times[0].tv_sec = (time_t)(ms / 1000);
+    times[0].tv_nsec = (long)(ms % 1000) * 1000000L;
+    times[1] = times[0];
+    return utimensat(AT_FDCWD, path, times, 0) == 0;
+#endif
+}
 
 void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                        size_t enum_index, FreyaSpan span) {
@@ -929,6 +1061,154 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                                           "cannot read directory")));
         free(path);
         freya_value_release(args[0]);
+        break;
+    }
+    case FREYA_STD_FS_READ_BYTES:
+    case FREYA_STD_FS_WRITE_BYTES:
+    case FREYA_STD_FS_REMOVE_ALL:
+    case FREYA_STD_FS_RENAME:
+    case FREYA_STD_FS_IS_DIR:
+    case FREYA_STD_FS_MKDIR_ALL:
+    case FREYA_STD_FS_MODIFIED_MS:
+    case FREYA_STD_FS_SET_MODIFIED_MS: {
+        char *path;
+        if (!freya_vm_has_capability(vm, FREYA_CAP_FILE, span,
+                                     "std filesystem")) {
+            size_t k;
+            for (k = 0; k < argc; k++) {
+                freya_value_release(args[k]);
+            }
+            freya_vm_push(vm, freya_value_void());
+            break;
+        }
+        path = path_copy(&args[0]);
+        if (id == FREYA_STD_FS_IS_DIR) {
+            struct stat info;
+            freya_vm_push(vm, freya_value_bool(
+                                  path != NULL &&
+                                  stat(path, &info) == 0 &&
+                                  (info.st_mode & S_IFMT) ==
+                                      S_IFDIR));
+        } else if (id == FREYA_STD_FS_READ_BYTES) {
+            FILE *file = path == NULL ? NULL : fopen(path, "rb");
+            if (file == NULL) {
+                freya_vm_push(vm, std_error(vm, enum_index,
+                                            "filesystem operation failed"));
+            } else {
+                FreyaValue array = freya_value_array(0);
+                size_t count = 0;
+                size_t capacity = 0;
+                unsigned char buffer[65536];
+                size_t got;
+                int failed = 0;
+                while ((got = fread(buffer, 1, sizeof buffer,
+                                    file)) > 0) {
+                    size_t k;
+                    if (count + got > FREYA_STD_FILE_LIMIT) {
+                        failed = 1;
+                        break;
+                    }
+                    if (count + got > capacity) {
+                        size_t grown_capacity =
+                            capacity == 0 ? 8192 : capacity;
+                        FreyaValue grown;
+                        while (grown_capacity < count + got) {
+                            grown_capacity *= 2;
+                        }
+                        grown = freya_value_array(grown_capacity);
+                        memcpy(grown.array->items,
+                               array.array->items,
+                               count * sizeof *grown.array->items);
+                        memset(array.array->items, 0,
+                               count * sizeof *array.array->items);
+                        freya_value_release(array);
+                        array = grown;
+                        capacity = grown_capacity;
+                    }
+                    for (k = 0; k < got; k++) {
+                        array.array->items[count++] =
+                            freya_value_int(buffer[k]);
+                    }
+                }
+                if (ferror(file)) failed = 1;
+                fclose(file);
+                array.array->length = count;
+                freya_vm_push(
+                    vm, failed ? (freya_value_release(array),
+                                  std_error(vm, enum_index,
+                                            "filesystem operation failed"))
+                               : freya_vm_result_value(vm, enum_index,
+                                                       1, array));
+            }
+        } else if (id == FREYA_STD_FS_WRITE_BYTES) {
+            FILE *file = path == NULL ? NULL : fopen(path, "wb");
+            int ok = file != NULL;
+            size_t k;
+            if (ok) {
+                for (k = 0; k < args[1].array->length; k++) {
+                    int64_t byte =
+                        args[1].array->items[k].int_value;
+                    if (byte < 0 || byte > 255 ||
+                        fputc((int)byte, file) == EOF) {
+                        ok = 0;
+                        break;
+                    }
+                }
+                if (fclose(file) != 0) ok = 0;
+            }
+            freya_vm_push(
+                vm, ok ? freya_vm_result_value(
+                             vm, enum_index, 1,
+                             freya_value_int(
+                                 (int64_t)args[1].array->length))
+                       : std_error(vm, enum_index,
+                                   "filesystem operation failed"));
+        } else if (id == FREYA_STD_FS_RENAME) {
+            char *target = path_copy(&args[1]);
+            int ok = path != NULL && target != NULL &&
+                     rename(path, target) == 0;
+            free(target);
+            freya_vm_push(
+                vm, ok ? freya_vm_result_value(vm, enum_index, 1,
+                                               freya_value_int(0))
+                       : std_error(vm, enum_index,
+                                   "filesystem operation failed"));
+        } else if (id == FREYA_STD_FS_MODIFIED_MS) {
+            int64_t ms = 0;
+            int ok = path != NULL &&
+                     fs_modified_ms_path(path, &ms);
+            freya_vm_push(
+                vm, ok ? freya_vm_result_value(vm, enum_index, 1,
+                                               freya_value_int(ms))
+                       : std_error(vm, enum_index,
+                                   "filesystem operation failed"));
+        } else if (id == FREYA_STD_FS_SET_MODIFIED_MS) {
+            int ok = path != NULL &&
+                     fs_set_modified_ms_path(path,
+                                             args[1].int_value);
+            freya_vm_push(
+                vm, ok ? freya_vm_result_value(vm, enum_index, 1,
+                                               freya_value_int(0))
+                       : std_error(vm, enum_index,
+                                   "filesystem operation failed"));
+        } else {
+            int ok = path != NULL &&
+                     (id == FREYA_STD_FS_REMOVE_ALL
+                          ? fs_remove_all_path(path)
+                          : fs_mkdir_all_path(path));
+            freya_vm_push(
+                vm, ok ? freya_vm_result_value(vm, enum_index, 1,
+                                               freya_value_int(0))
+                       : std_error(vm, enum_index,
+                                   "filesystem operation failed"));
+        }
+        free(path);
+        {
+            size_t k;
+            for (k = 0; k < argc; k++) {
+                freya_value_release(args[k]);
+            }
+        }
         break;
     }
     case FREYA_STD_ENV_SET: {

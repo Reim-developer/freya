@@ -262,7 +262,19 @@ typedef enum {
     FREYA_STD_PROCESS_SPAWN,
     FREYA_STD_PROCESS_WAIT,
     FREYA_STD_PROCESS_KILL,
-    FREYA_STD_PROCESS_ID
+    FREYA_STD_PROCESS_ID,
+    /* Filesystem completion for harness-grade programs:
+       byte IO, recursive remove, rename, directory test,
+       mkdir -p, and modification times. Appended for the
+       same bytecode-numbering reason. */
+    FREYA_STD_FS_READ_BYTES,
+    FREYA_STD_FS_WRITE_BYTES,
+    FREYA_STD_FS_REMOVE_ALL,
+    FREYA_STD_FS_RENAME,
+    FREYA_STD_FS_IS_DIR,
+    FREYA_STD_FS_MKDIR_ALL,
+    FREYA_STD_FS_MODIFIED_MS,
+    FREYA_STD_FS_SET_MODIFIED_MS
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of

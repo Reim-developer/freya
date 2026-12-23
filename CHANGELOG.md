@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `std/fs` completes the harness-grade surface: `read_bytes`
+  and `write_bytes` move exact bytes with no UTF-8
+  validation, `remove_all` removes a tree (a missing path is
+  `Ok`), `rename`, `is_dir`, `mkdir_all`, and
+  `modified_ms`/`set_modified_ms` for modification times.
+
 - `std/process` grows an explicit Command API modeled on
   Rust's `std::process::Command`: `process::command(program)`
   with `arg`/`args`, `stdin_data`, `env`/`env_remove`/

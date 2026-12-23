@@ -188,6 +188,150 @@ inline IoResult<Array<std::string>> fs_read_dir(
     return out;
 }
 
+inline IoResult<Array<int64_t>> fs_read_bytes(
+    const std::string& path) {
+    IoResult<Array<int64_t>> out;
+    std::FILE* file = std::fopen(path.c_str(), "rb");
+    if (file == nullptr) {
+        out.error = "filesystem operation failed";
+        return out;
+    }
+    Array<int64_t> bytes;
+    unsigned char buffer[65536];
+    size_t got;
+    bool failed = false;
+    while ((got = std::fread(buffer, 1, sizeof buffer, file)) > 0) {
+        if (bytes.items->size() + got > 64ull * 1024 * 1024) {
+            failed = true;
+            break;
+        }
+        for (size_t i = 0; i < got; i++) {
+            bytes.items->push_back(buffer[i]);
+        }
+    }
+    if (std::ferror(file)) failed = true;
+    std::fclose(file);
+    if (failed) {
+        out.error = "filesystem operation failed";
+        return out;
+    }
+    out.ok = true;
+    out.value = std::move(bytes);
+    return out;
+}
+
+inline IoResult<int64_t> fs_write_bytes(
+    const std::string& path, const Array<int64_t>& bytes) {
+    IoResult<int64_t> out;
+    std::FILE* file = std::fopen(path.c_str(), "wb");
+    if (file == nullptr) {
+        out.error = "filesystem operation failed";
+        return out;
+    }
+    bool ok = true;
+    for (int64_t byte : *bytes.items) {
+        if (byte < 0 || byte > 255 ||
+            std::fputc(static_cast<int>(byte), file) == EOF) {
+            ok = false;
+            break;
+        }
+    }
+    if (std::fclose(file) != 0) ok = false;
+    if (!ok) {
+        out.error = "filesystem operation failed";
+        return out;
+    }
+    out.ok = true;
+    out.value = static_cast<int64_t>(bytes.items->size());
+    return out;
+}
+
+inline IoResult<int64_t> fs_remove_all(const std::string& path) {
+    IoResult<int64_t> out;
+    std::error_code ec;
+    std::filesystem::remove_all(std::filesystem::path(path), ec);
+    if (ec) {
+        out.error = "filesystem operation failed";
+        return out;
+    }
+    out.ok = true;
+    out.value = 0;
+    return out;
+}
+
+inline IoResult<int64_t> fs_rename(const std::string& from,
+                                   const std::string& to) {
+    IoResult<int64_t> out;
+    std::error_code ec;
+    std::filesystem::rename(std::filesystem::path(from),
+                            std::filesystem::path(to), ec);
+    if (ec) {
+        out.error = "filesystem operation failed";
+        return out;
+    }
+    out.ok = true;
+    out.value = 0;
+    return out;
+}
+
+inline bool fs_is_dir(const std::string& path) {
+    std::error_code ec;
+    return std::filesystem::is_directory(
+        std::filesystem::path(path), ec);
+}
+
+inline IoResult<int64_t> fs_mkdir_all(const std::string& path) {
+    IoResult<int64_t> out;
+    std::error_code ec;
+    std::filesystem::create_directories(
+        std::filesystem::path(path), ec);
+    if (ec || !fs_is_dir(path)) {
+        out.error = "filesystem operation failed";
+        return out;
+    }
+    out.ok = true;
+    out.value = 0;
+    return out;
+}
+
+inline IoResult<int64_t> fs_modified_ms(const std::string& path) {
+    IoResult<int64_t> out;
+    std::error_code ec;
+    auto written = std::filesystem::last_write_time(
+        std::filesystem::path(path), ec);
+    if (ec) {
+        out.error = "filesystem operation failed";
+        return out;
+    }
+    auto system = std::chrono::time_point_cast<
+        std::chrono::milliseconds>(
+        written - decltype(written)::clock::now() +
+        std::chrono::system_clock::now());
+    out.ok = true;
+    out.value = static_cast<int64_t>(
+        system.time_since_epoch().count());
+    return out;
+}
+
+inline IoResult<int64_t> fs_set_modified_ms(const std::string& path,
+                                            int64_t ms) {
+    IoResult<int64_t> out;
+    std::error_code ec;
+    auto target = std::filesystem::file_time_type::clock::now() +
+                  (std::chrono::system_clock::time_point(
+                       std::chrono::milliseconds(ms)) -
+                   std::chrono::system_clock::now());
+    std::filesystem::last_write_time(
+        std::filesystem::path(path), target, ec);
+    if (ec) {
+        out.error = "filesystem operation failed";
+        return out;
+    }
+    out.ok = true;
+    out.value = 0;
+    return out;
+}
+
 inline std::optional<std::string> read_line(Span span) {
     SafeRegion safe;
     std::string line;

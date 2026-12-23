@@ -71,3 +71,48 @@ end
 public async function write_async(path: string, content: string) -> Future<Result<int, string>>:
 	return await builtin::async_write_file(path, content)
 end
+
+// Whole file as byte values 0..255, exact bytes with no UTF-8
+// validation. Files over 64 MiB are Err.
+public function read_bytes(path: string) -> Result<int[], string>:
+	return builtin::fs_read_bytes(path)
+end
+
+// Creates or truncates and writes byte values 0..255; a value
+// outside that range is Err. Ok is bytes written.
+public function write_bytes(path: string, bytes: int[]) -> Result<int, string>:
+	return builtin::fs_write_bytes(path, bytes)
+end
+
+// Removes a file or a directory tree. A missing path is Ok.
+public function remove_all(path: string) -> Result<int, string>:
+	return builtin::fs_remove_all(path)
+end
+
+// Renames a file or directory. Replacing an existing file is
+// platform rename semantics.
+public function rename(from: string, to: string) -> Result<int, string>:
+	return builtin::fs_rename(from, to)
+end
+
+// Whether the path exists and is a directory.
+public function is_dir(path: string) -> bool:
+	return builtin::fs_is_dir(path)
+end
+
+// Creates a directory and every missing parent. An existing
+// directory is Ok.
+public function mkdir_all(path: string) -> Result<int, string>:
+	return builtin::fs_mkdir_all(path)
+end
+
+// Modification time in milliseconds since the Unix epoch.
+public function modified_ms(path: string) -> Result<int, string>:
+	return builtin::fs_modified_ms(path)
+end
+
+// Sets the modification time, in milliseconds since the Unix
+// epoch.
+public function set_modified_ms(path: string, milliseconds: int) -> Result<int, string>:
+	return builtin::fs_set_modified_ms(path, milliseconds)
+end

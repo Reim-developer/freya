@@ -19,7 +19,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-EXPECTED = "106 passed, 0 failed, 0 skipped\n"
+EXPECTED = "107 passed, 0 failed, 0 skipped\n"
 
 
 def main():
@@ -50,7 +50,7 @@ def main():
               f"must report {EXPECTED.strip()!r} so a dropped "
               "test cannot pass silently", file=sys.stderr)
         return 1
-    if result.stdout.count(" ... ok\n") != 106:
+    if result.stdout.count(" ... ok\n") != 107:
         print("std_native: per-test ok lines do not add up "
               "to the pinned total", file=sys.stderr)
         return 1

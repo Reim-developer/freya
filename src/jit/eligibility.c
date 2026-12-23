@@ -113,6 +113,9 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
         return argc == 7;
     case FREYA_STD_REFLECT_GET_FIELD:
     case FREYA_STD_PROCESS_WAIT:
+    case FREYA_STD_FS_WRITE_BYTES:
+    case FREYA_STD_FS_RENAME:
+    case FREYA_STD_FS_SET_MODIFIED_MS:
         return argc == 2;
     case FREYA_STD_WRITE_FILE:
     case FREYA_STD_WRITE_TEXT_FILE:
@@ -185,6 +188,11 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_PROCESS_KILL:
     case FREYA_STD_PROCESS_ID:
     case FREYA_STD_TCP_LOCAL_PORT:
+    case FREYA_STD_FS_READ_BYTES:
+    case FREYA_STD_FS_REMOVE_ALL:
+    case FREYA_STD_FS_IS_DIR:
+    case FREYA_STD_FS_MKDIR_ALL:
+    case FREYA_STD_FS_MODIFIED_MS:
         return argc == 1;
     case FREYA_STD_NONE:
         return 0;

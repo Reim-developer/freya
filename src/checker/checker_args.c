@@ -419,6 +419,25 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_INT, 0, 0}, 0, "process", "process::Child::kill"},
     {"process_id", FREYA_STD_PROCESS_ID, 1,
      {FREYA_TYPE_INT, 0, 0}, 0, "process", "process::Child::id"},
+    {"fs_read_bytes", FREYA_STD_FS_READ_BYTES, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::read_bytes"},
+    {"fs_write_bytes", FREYA_STD_FS_WRITE_BYTES, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_ARRAY, 0}, 0, "fs",
+     "fs::write_bytes"},
+    {"fs_remove_all", FREYA_STD_FS_REMOVE_ALL, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::remove_all"},
+    {"fs_rename", FREYA_STD_FS_RENAME, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs",
+     "fs::rename"},
+    {"fs_is_dir", FREYA_STD_FS_IS_DIR, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::is_dir"},
+    {"fs_mkdir_all", FREYA_STD_FS_MKDIR_ALL, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::mkdir_all"},
+    {"fs_modified_ms", FREYA_STD_FS_MODIFIED_MS, 1,
+     {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::modified_ms"},
+    {"fs_set_modified_ms", FREYA_STD_FS_SET_MODIFIED_MS, 2,
+     {FREYA_TYPE_STRING, FREYA_TYPE_INT, 0}, 0, "fs",
+     "fs::set_modified_ms"},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -638,7 +657,9 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             (signature->any_mask & (1u << i)) == 0) {
             param = freya_checker_make_type(
                 checker, signature->params[i], expr->span);
-            if (signature->id == FREYA_STD_STRING_FROM_BYTES) {
+            if (signature->id == FREYA_STD_STRING_FROM_BYTES ||
+                (signature->id == FREYA_STD_FS_WRITE_BYTES &&
+                 i == 1)) {
                 param->elem = freya_checker_make_type(
                     checker, FREYA_TYPE_INT, expr->span);
             }
@@ -750,6 +771,34 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_PROCESS_ID:
         return freya_checker_make_type(checker, FREYA_TYPE_INT,
+                                       expr->span);
+    case FREYA_STD_FS_READ_BYTES: {
+        FreyaType *type =
+            freya_checker_make_type(checker, FREYA_TYPE_ENUM,
+                                    expr->span);
+        FreyaType *array =
+            freya_checker_make_type(checker, FREYA_TYPE_ARRAY,
+                                    expr->span);
+        type->struct_name = "Result";
+        array->elem = freya_checker_make_type(
+            checker, FREYA_TYPE_INT, expr->span);
+        FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                       array);
+        FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                       freya_checker_make_type(
+                           checker, FREYA_TYPE_STRING, expr->span));
+        return type;
+    }
+    case FREYA_STD_FS_WRITE_BYTES:
+    case FREYA_STD_FS_REMOVE_ALL:
+    case FREYA_STD_FS_RENAME:
+    case FREYA_STD_FS_MKDIR_ALL:
+    case FREYA_STD_FS_MODIFIED_MS:
+    case FREYA_STD_FS_SET_MODIFIED_MS:
+        return std_enum_type(checker, "Result", FREYA_TYPE_INT,
+                             FREYA_TYPE_STRING, expr->span);
+    case FREYA_STD_FS_IS_DIR:
+        return freya_checker_make_type(checker, FREYA_TYPE_BOOL,
                                        expr->span);
     case FREYA_STD_ENV_SET:
     case FREYA_STD_TCP_CLOSE:
