@@ -34,7 +34,8 @@ pub function targets(b: build::Builder) -> build::Graph:
     b.crate("core", root: "lib/core.frey")
     var core: build::Target = b.freya_library("core", entry: "lib/core.frey")
     var app: build::Target = b.freya_binary("app", entry: "src/main.frey", deps: [":core"])
-    return b.graph([core, app])
+    var tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey", deps: [":core"])
+    return b.graph([core, app, tests])
 end
 ```
 
@@ -53,6 +54,16 @@ http`), resolved through the declared tree rather than
 relative to the importing file. Every node names its file
 directly; there is no `lib.frey` convention. See
 [Modules](../reference/modules.md#crates-and-the-module-tree).
+
+Test targets are declared with `b.freya_test(name, entry: ...)`,
+one per test module. `freya test` with no path in the project
+runs exactly the declared test entries; a `*_test.frey` file in
+the project that no target declares is a diagnostic, never a
+silent skip. A test target builds no artifact: `freya build`
+checks its entry with its test blocks and builds the remaining
+targets, selecting a test target to build is a diagnostic
+naming `freya test`, and only another test target may depend on
+one. See [Native testing](../advanced/testing.md).
 
 `freya build` reads `./build.frey`; `--file <path>` names
 another build file, and the project root is the directory
@@ -429,8 +440,8 @@ it.
 ## Scope
 
 This version builds Freya projects only: `freya_binary`,
-`freya_library`, and `custom_action` targets in one
-package per build file. General C and C++ targets,
+`freya_library`, `freya_test`, and `custom_action` targets
+in one package per build file. General C and C++ targets,
 generated Freya sources imported by an entry module,
 remote execution workers are a later decision, not a
 silent gap: they are absent from the surface above.

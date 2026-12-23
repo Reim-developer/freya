@@ -23,7 +23,8 @@ end
 ```
 
 ```sh
-freya test                  # discover under the current directory
+freya test                  # declared targets in a project,
+                            # else discover under this directory
 freya test tests/           # discover under a directory
 freya test math_test.frey   # one explicit file, any name
 freya test --filter doubles # substring of path::name
@@ -38,8 +39,54 @@ A directory argument is searched recursively for files whose name
 ends in `_test.frey`. Hidden directories are skipped and symlinked
 directories are not followed. An explicit `.frey` file argument is
 tested whatever its name, so tests colocated with ordinary code in
-`math.frey` run with `freya test math.frey`. With no path
-arguments the current directory is searched.
+`math.frey` run with `freya test math.frey`.
+
+## Declared test targets
+
+In a project, tests are declared like every other target.
+`build.frey` names each test module with `b.freya_test`:
+
+```text
+import "std/build" as build
+
+pub function targets(b: build::Builder) -> build::Graph:
+    var app: build::Target = b.freya_binary("app",
+        entry: "src/main.frey")
+    var tests: build::Target = b.freya_test("app-tests",
+        entry: "tests/app_test.frey", deps: [":app"])
+    return b.graph([app, tests])
+end
+```
+
+`freya test` with no path arguments in a directory holding a
+`build.frey` runs exactly the declared `freya_test` entries, in
+sorted path order, with the same per-test reporting, `--filter`,
+`--list`, and `--nocapture` as discovery. The declaration is the
+suite: a `*_test.frey` file in the project that no test target
+declares is a diagnostic naming the file and the declaration to
+add, and nothing runs, so the suite is never a silent subset.
+The project scan skips hidden directories and the root `build/`
+output and `vendor/` dependencies, which are not project source.
+A declared entry that does not exist is a diagnostic naming the
+target and counts as a file error while the rest of the suite
+still runs. A project whose `build.frey` declares no test target
+says so and names the declaration to add, instead of discovering
+whatever the filesystem holds. Explicit file and directory
+arguments keep discovering, in a project or not, so one module
+runs with `freya test tests/app_test.frey` and a scratch suite
+needs no project at all. With no path arguments and no
+`build.frey`, the current directory is searched.
+
+A test target builds no artifact. `freya build` checks its entry
+with its test blocks during analysis, so a broken test fails the
+build instead of rotting, and then builds the binary, library,
+and custom targets as declared. Selecting a test target to build
+(`freya build app-tests`) is a diagnostic naming `freya test`,
+and a binary or library may not depend on a test target, because
+there is no artifact to depend on; a test target may depend on
+the library it tests. `freya new` scaffolds the shape: a
+`tests/<name>_test.frey` module and its `freya_test` declaration,
+so `freya test` runs in a new project from the first minute.
 
 Files run in sorted path order and tests in declaration order
 within their file: the order is deterministic and never depends on
@@ -175,16 +222,54 @@ test math_test.frey::later ... skipped
 The summary counts passed, failed, and skipped tests, plus
 filtered-out tests and file errors when either is nonzero. Exit
 status is 0 only when every selected test passes. It is 1 on any
-test failure, any file error, or an empty selection (no tests
-found, or a filter matching nothing), so a misconfigured suite
-cannot pass silently. It is 2 on a usage or discovery error:
+test failure, any file error, an empty selection (no tests
+found, or a filter matching nothing), an undeclared test file
+in a project, or a project declaring no test target, so a
+misconfigured suite cannot pass silently. It is 2 on a usage or discovery error:
 unknown option, missing path, or a path that is neither a `.frey`
 file nor a directory.
 
-The standard library's own tests are the worked example:
-`freya test tests/freya/std_test.frey` runs them, and
-`examples/testing.frey` in the repository shows tests
-colocated with a program.
+The standard library's own tests are the worked example. The
+suite is one native test file per std module under
+`tests/freya/`, declared as `freya_test` targets in
+`tests/freya/build.frey`: `freya test tests/freya` runs all of
+them by discovery, `freya test` inside `tests/freya` runs the
+declared targets, and one module runs alone with
+`freya test tests/freya/math_test.frey` or
+`freya test --filter math_test tests/freya`. The CI gate pins
+the suite total, so moving a test between files cannot drop
+one silently. `examples/testing.frey` in the repository shows
+tests colocated with a program.
+
+| std module | Native test file | Tests |
+| --- | --- | --- |
+| `std/collections` | `collections_test.frey` | 13 |
+| `std/strings` | `strings_test.frey` | 16 |
+| `std/path` | `path_test.frey` | 13 |
+| `std/iter` | `iter_test.frey` | 11 |
+| `std/math` | `math_test.frey` | 10 |
+| `std/json` | `json_test.frey` | 8 |
+| `std/option` | `option_test.frey` | 5 |
+| `std/result` | `result_test.frey` | 4 |
+| `std/random` | `random_test.frey` | 4 |
+| `std/reflect` | `reflect_test.frey` | 4 |
+| `std/time` | `time_test.frey` | 3 |
+| `std/fs` | `fs_test.frey` | 2 |
+| `std/https` | `https_test.frey` | 2 |
+| `std/async` | `async_test.frey` | 1 |
+| `std/crypto` | `crypto_test.frey` | 1 |
+| `std/env`, `std/process` | `env_process_test.frey` | 1 |
+| `std/ffi` | `ffi_test.frey` | 1 |
+| `std/tcp` | `tcp_test.frey` | 1 |
+
+The remaining std modules have no native test file, each for a
+stated reason: `std/build` and `std/deps` are declaration
+surfaces exercised by the build and package end-to-end tests
+(and by this suite's own `build.frey`), `std/build_executor` is
+the native executor those builds run, `std/io` reads stdin and
+is covered by end-to-end tests that feed it lines, and
+`std/testing` is the legacy harness the native runner replaces,
+covered by the runner's own tests.
 
 ---
 

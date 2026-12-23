@@ -69,6 +69,7 @@ receives a `Builder`; it does not construct one.
 | `module(path, file:)` | Declare a private module in the tree. |
 | `freya_binary(name, entry, deps: [], srcs: [])` | An executable from a Freya entry module with a `main` function. |
 | `freya_library(name, entry, deps: [], srcs: [])` | A static library rooted at the entry module's pub functions; no `main` is required or generated. |
+| `freya_test(name, entry, deps: [], srcs: [])` | A native test target: `freya test` in the project runs the entry module's test blocks; `freya build` checks the entry and builds no artifact for it. |
 | `custom_action(name, argv, inputs: [], outputs: [], env: [], deps: [])` | An explicit argv, never a shell, with every input and output declared and the environment named as `NAME=value` entries. |
 | `graph(targets)` | Assemble the graph from declared targets. |
 
