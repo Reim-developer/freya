@@ -1253,6 +1253,7 @@ UNITY_TESTS = [
     "test_operators",
     "test_parser",
     "test_patterns",
+    "test_property",
     "test_propagation",
     "test_stdlib",
     "test_testing",
