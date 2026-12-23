@@ -11,7 +11,8 @@
 //           "https://example.com/helper.git", tag: "v1.0.0")
 //       var hippo: deps::Dependency = d.git("hippo",
 //           "https://github.com/Reim-developer/freya.git",
-//           tag: "hippo/v0.1.0", subdir: "libs/hippo")
+//           rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6",
+//           subdir: "libs/hippo")
 //       var json: deps::Dependency = d.registry("json", "^1.2.0")
 //       return d.manifest([greeter, helper, hippo, json])
 //   end
@@ -101,7 +102,7 @@ public class Deps:
 	// the package directory inside the repository, for a
 	// package that lives in a subdirectory of a larger
 	// repository (Hippo is libs/hippo in the Freya
-	// repository, tagged hippo/v<version>); it is a
+	// repository); it is a
 	// relative path with no absolute prefix, "..", ".",
 	// or ".git" segment, and only that directory is
 	// vendored and locked. "" is the repository root.

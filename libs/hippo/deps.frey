@@ -1,13 +1,11 @@
 // Hippo's package declaration. Hippo has no dependencies
-// beyond the standard library; consumers will depend on
-// it as a git dependency naming this directory
-// explicitly, once the hippo/v0.1.0 tag is published (it
-// does not exist yet, so the git form does not install
-// today; depend on it by path inside the repository):
+// beyond the standard library; consumers depend on it as
+// a git dependency naming this directory explicitly:
 //
 //   var hippo: deps::Dependency = d.git("hippo",
 //       "https://github.com/Reim-developer/freya.git",
-//       tag: "hippo/v0.1.0", subdir: "libs/hippo")
+//       rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6",
+//       subdir: "libs/hippo")
 import "std/deps" as deps
 
 public function manifest(d: deps::Deps) -> deps::Manifest:

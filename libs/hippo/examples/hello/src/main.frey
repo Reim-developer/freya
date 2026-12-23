@@ -2,7 +2,7 @@
 // captured-parameter JSON route, and a POST echo.
 // Run from this directory:
 //   freya pkg install
-//   freya build
+//   freya build --backend native
 //   ./build/hello
 // then: curl localhost:8080/ , curl localhost:8080/users/42 ,
 //       curl -X POST -d '{"hi":true}' localhost:8080/echo

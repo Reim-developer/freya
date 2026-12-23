@@ -1857,7 +1857,16 @@ with tempfile.TemporaryDirectory() as directory:
           .read_text(encoding="utf-8")
           and not (scaffold / "freya.toml").exists()
           and (scaffold / "build.frey").exists()
-          and (scaffold / "src" / "main.frey").exists(),
+          and (scaffold / "src" / "main.frey").exists()
+          and ".freya-git/"
+          in (scaffold / ".gitignore").read_text(
+              encoding="utf-8")
+          and "build/"
+          in (scaffold / ".gitignore").read_text(
+              encoding="utf-8")
+          and "vendor/"
+          not in (scaffold / ".gitignore").read_text(
+              encoding="utf-8"),
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
     result = run_long(["new"], cwd=scaffold, env=BUILD_ENV)
@@ -2037,12 +2046,14 @@ with tempfile.TemporaryDirectory() as directory:
         'import "std/build" as build\n\n'
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
+        '\tb.crate("hippo", '
+        'root: "vendor/hippo/mod.frey")\n'
         '\tvar app: build::Target = b.freya_binary('
         '"consumer", entry: "src/main.frey")\n'
         "\treturn b.graph([app])\nend\n",
         encoding="utf-8")
     (consumer / "src" / "main.frey").write_text(
-        'import "hippo" as hippo\n\n'
+        "import hippo as hippo\n\n"
         "private function main() -> void:\n"
         "\tprint(hippo::greet())\nend\n", encoding="utf-8")
     result = run_long(
@@ -2122,7 +2133,8 @@ with tempfile.TemporaryDirectory() as directory:
           result.returncode == 0
           and (work / "fresh" / "deps.frey").exists()
           and (work / "fresh" / "build.frey").exists()
-          and (work / "fresh" / "src" / "main.frey").exists(),
+          and (work / "fresh" / "src" / "main.frey").exists()
+          and (work / "fresh" / ".gitignore").exists(),
           f"rc={result.returncode} err={result.stderr!r}")
     result = run_long(["new", "fresh"], cwd=work,
                       env=BUILD_ENV)

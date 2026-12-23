@@ -16,8 +16,10 @@ without one.
 `freya new [name]` creates the standard project shape
 in `./<name>/`, or in the current directory without a
 name: `deps.frey` declaring the package, a
-`build.frey` declaring one `freya_binary` target, and
-its `src/main.frey` entry module. Migrating an older
+`build.frey` declaring one `freya_binary` target, its
+`src/main.frey` entry module, and a `.gitignore` covering
+the generated directories (`.freya-git/`, `.freya-daemon/`,
+and `build/`) when none exists. Migrating an older
 package is the same shape by hand: add `build.frey`
 declaring the targets the package already builds, with
 each entry module named explicitly, and declare the
@@ -45,6 +47,19 @@ freya build --explain  # what would run, and why
 ./build/app
 ```
 
+That sequence runs the binary because the graph above
+declares the native backend, which executes the action
+graph and places artifacts directly in `build/`. The
+default backend is CMake, and plain `freya build` with it
+only renders the generated CMake project into `build/` --
+no binary exists until `freya build --build` also
+configures and builds it, which places the binary under
+`build/build/` (with a configuration subdirectory on
+multi-config generators such as Visual Studio). Select
+the native backend in the graph as above, or for one
+invocation with `freya build --backend native`, when the
+binary itself is the goal.
+
 The module tree is declared in the same graph: `b.crate`
 names a crate root file, `b.public_module` a module importable
 from outside its crate, and `b.module` a private module.
@@ -56,10 +71,19 @@ directly; there is no `lib.frey` convention. See
 
 `freya build` reads `./build.frey`; `--file <path>` names
 another build file, and the project root is the directory
-holding it. Artifacts land in `build/` under the root, or
-in `--out-dir <dir>`. A binary artifact is `build/<name>`
-(`<name>.exe` on Windows); a library artifact is
-`build/lib<name>.a` (`<name>.lib` with the MSVC toolchain).
+holding it. Generated files and artifacts land in
+`build/` under the root, or in `--out-dir <dir>`. Where
+the final artifact sits depends on the backend: the
+native backend writes a binary to `build/<name>`
+(`<name>.exe` on Windows) and a library to
+`build/lib<name>.a` (`<name>.lib` with the MSVC
+toolchain); the CMake backend renders its project into
+`build/` and, under `--build`, builds into `build/build/`,
+so the binary is `build/build/<name>` (plus a
+configuration subdirectory on multi-config generators);
+the Bazel backend renders a workspace into `build/` and
+Bazel places its artifacts under that workspace's
+`bazel-out/` tree.
 `--backend cmake|bazel|native` and `--profile
 debug|release` override the graph selection for one
 invocation; a target profile declared with `with_profile`

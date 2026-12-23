@@ -4,7 +4,7 @@
 // discovered from a default location. Run from this
 // directory:
 //   freya pkg install
-//   freya build
+//   freya build --backend native
 //   CERT_PATH=cert.pem KEY_PATH=key.pem ./build/https
 // then: curl --cacert ca.pem https://127.0.0.1:8443/
 // Plain HTTP to the same port fails its handshake and is

@@ -88,6 +88,16 @@ static void remove_dir(const char *path) {
 #endif
 }
 
+static int write_text(const char *path, const char *text) {
+    FILE *file = fopen(path, "wb");
+    if (file == NULL) return 0;
+    if (fputs(text, file) == EOF) {
+        fclose(file);
+        return 0;
+    }
+    return fclose(file) == 0;
+}
+
 static void remove_project(const char *root) {
     char path[512];
     snprintf(path, sizeof path, "%s/src/main.frey", root);
@@ -97,6 +107,8 @@ static void remove_project(const char *root) {
     snprintf(path, sizeof path, "%s/deps.frey", root);
     remove_file(path);
     snprintf(path, sizeof path, "%s/build.frey", root);
+    remove_file(path);
+    snprintf(path, sizeof path, "%s/.gitignore", root);
     remove_file(path);
 }
 
@@ -161,6 +173,17 @@ void test_regression_092_new_optional_name(void) {
         file_contains("deps.frey", "d.package(\"app\""));
     TEST_ASSERT_TRUE(path_exists("build.frey"));
     TEST_ASSERT_TRUE(path_exists("src/main.frey"));
+    /* The scaffold ignores the generated directories a
+       consumer otherwise commits by accident: git clones,
+       daemon state, and build artifacts. vendor/ stays
+       committable, so it is not listed. */
+    TEST_ASSERT_TRUE(
+        file_contains(".gitignore", ".freya-git/"));
+    TEST_ASSERT_TRUE(
+        file_contains(".gitignore", ".freya-daemon/"));
+    TEST_ASSERT_TRUE(file_contains(".gitignore", "build/"));
+    TEST_ASSERT_FALSE(
+        file_contains(".gitignore", "vendor/"));
     TEST_ASSERT_EQUAL_INT(
         1, freya_new_command(2, new_bare, out, err));
 
@@ -176,6 +199,31 @@ void test_regression_092_new_optional_name(void) {
         1, freya_new_command(3, new_named, out, err));
     TEST_ASSERT_EQUAL_INT(
         1, freya_new_command(3, new_existing_file, out, err));
+
+    TEST_ASSERT_TRUE(
+        file_contains("demo/.gitignore", ".freya-git/"));
+
+    /* A .gitignore the directory already carries is the
+       developer's: bare scaffolding leaves it untouched. */
+    {
+        char kept[512];
+        snprintf(kept, sizeof kept, "%s-kept", dir);
+#if defined(_WIN32)
+        TEST_ASSERT_EQUAL_INT(0, _mkdir(kept));
+#else
+        TEST_ASSERT_EQUAL_INT(0, mkdir(kept, 0777));
+#endif
+        TEST_ASSERT_TRUE(change_dir(kept));
+        TEST_ASSERT_TRUE(write_text(".gitignore", "custom\n"));
+        TEST_ASSERT_EQUAL_INT(
+            0, freya_new_command(2, new_bare, out, err));
+        TEST_ASSERT_TRUE(file_contains(".gitignore", "custom"));
+        TEST_ASSERT_FALSE(
+            file_contains(".gitignore", ".freya-git/"));
+        remove_project(".");
+        TEST_ASSERT_TRUE(change_dir(".."));
+        remove_dir(kept);
+    }
 
     remove_project("demo");
     remove_dir("demo");

@@ -1,7 +1,8 @@
 // Hippo's declared build graph: the hippo crate rooted
-// at mod.frey, which is also the file a vendored copy
-// exposes to `import "hippo"`. Build the library check
-// from this directory with: freya build
+// at mod.frey, which is also the file a consumer declares
+// its vendored crate over and imports as `import hippo`.
+// Build the library check from this directory with:
+// freya build --backend native
 import "std/build" as build
 
 public function targets(b: build::Builder) -> build::Graph:

@@ -3,7 +3,7 @@
 // writes, so src/main.frey imports it by crate name.
 // Run from this directory:
 //   freya pkg install
-//   freya build
+//   freya build --backend native
 //   ./build/hello
 import "std/build" as build
 
