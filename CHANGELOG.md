@@ -325,7 +325,7 @@
 ## 0.2.0
 
 - `build.frey` is now a standard requirement for a Freya
-  project: `freya pkg init` creates `freya.toml`,
+  project: `freya new [name]` creates `deps.frey`,
   `build.frey`, and `src/main.frey` together, `freya build`
   with no build file fails naming the missing file, and
   `freya pkg add`/`install` refuse a package directory
@@ -349,7 +349,7 @@
   no shell. `freya build --target cpp --backend native`
   builds one entry through the same executor, and
   `--kind library` generates a static library rooted at
-  the entry module's pub functions.
+  the entry module's public functions.
 
 - TCP streams and listeners may be created, used, and closed
   concurrently from several threads: accepting on one thread
@@ -364,7 +364,7 @@
   safe host boundary the way `unsafe extern` names the unsafe
   one. `freya build --target cpp` generates the wrapper and
   registration slot from the declaration alone, including a
-  `pub` declaration imported from another module, and a host
+  `public` declaration imported from another module, and a host
   translation unit registers the callback by the declared
   name with `freya_cpp_register_host` before `main`. Under
   `freya run`, and in an embedding that registered no such
