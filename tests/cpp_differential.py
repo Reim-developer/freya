@@ -1159,6 +1159,66 @@ function main() -> void:
 	end
 end
 """),
+    ("annotations", """
+import "std/reflect" as reflect
+import "std/json" as json
+
+pub annotation Route(target = [type, method, field], retention = runtime, repeatable = true):
+	path: string
+	priority: int = 7
+end
+
+pub annotation Internal(target = type, retention = source, repeatable = false):
+end
+
+@must_use
+@inline
+function greet(name: string) -> string:
+	return "hello, " + name
+end
+
+@noinline
+function health() -> int:
+	return 200
+end
+
+@annotations[Route(path = "/api"), Internal]
+class Server:
+	@Route(path = "/port")
+	pub port: int
+	pub init(port: int):
+		self.port = port
+	end
+	@Route(path = "/health", priority = 1)
+	@Route(path = "/ready")
+	pub function status(self: Self) -> int:
+		return health()
+	end
+end
+
+function main() -> void:
+	print(greet("freya"))
+	var server: Server = new Server(8080)
+	print(server.status())
+	match reflect::type_info("Server"):
+		Some(info):
+			print(len(info.annotations))
+			print(info.annotations[0].name)
+			print(json::stringify(info.annotations[0].arguments.get("path").unwrap_or(JsonValue::Null)))
+			print(json::stringify(info.annotations[0].arguments.get("priority").unwrap_or(JsonValue::Null)))
+			print(len(info.fields[0].annotations))
+			for m: reflect::MethodInfo in info.methods:
+				if m.name == "status":
+					print(len(m.annotations))
+				end
+			end
+		end
+		None:
+			print("missing")
+		end
+	end
+end
+"""),
     ("exit-code", """
 import "std/env" as env
 
@@ -1348,7 +1408,8 @@ for name in ["hello.frey", "word_count.frey"]:
     differential("example-" + name, EXAMPLES / name, optimize=True)
 for name in ["core.frey", "collections.frey", "traits.frey",
              "classes.frey", "async.frey", "threads.frey",
-             "json.frey", "reflection.frey", "ffi.frey",
+             "json.frey", "reflection.frey", "annotations.frey",
+             "ffi.frey",
              "generators.frey", "concise.frey"]:
     differential("example-" + name, EXAMPLES / name)
 
