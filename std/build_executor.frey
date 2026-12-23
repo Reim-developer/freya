@@ -43,10 +43,19 @@
 // action whose key and outputs still match does not run;
 // an upstream action that reruns and produces identical
 // bytes leaves every downstream key unchanged, which is
-// the early cutoff. The action cache stores outputs by
-// key with their hashes; a restore verifies every hash
-// before trusting a byte, so a corrupted or stale cache
-// entry is a cache miss, never a stale success.
+// the early cutoff. The action cache is content-addressed:
+// output bytes live once under their SHA-256 in blobs/, and
+// one entry per action key records the output hashes and
+// the depfile inputs. Action keys normalize the project
+// root, output directory, cache directory, and freya
+// executable to placeholders, so the same action in another
+// checkout or output directory has the same key and a
+// shared cache directory (set_cache_dir) hits across
+// projects. Blobs and entries are published by atomic
+// rename, the entry last, so concurrent writers never expose
+// a partial entry; a restore verifies every hash before
+// trusting a byte, so a corrupted or stale cache entry is a
+// cache miss, never a stale success, and the rerun heals it.
 
 pub host function build_host_hash_file(path: string) -> string
 pub host function build_host_hash_text(text: string) -> string
@@ -303,6 +312,9 @@ class Executor:
 	remote_warned: bool
 	remote_restored: int
 	remote_stored: int
+	freya_hash: string
+	cxx_hash: string
+	ar_hash: string
 	targets: TargetInfo[]
 	target_index: Map<string, int>
 	actions: Action[]
@@ -335,6 +347,9 @@ class Executor:
 		self.remote_warned = false
 		self.remote_restored = 0
 		self.remote_stored = 0
+		self.freya_hash = "-"
+		self.cxx_hash = "-"
+		self.ar_hash = "-"
 		self.targets = []
 		self.target_index = Map<string, int> {}
 		self.actions = []
@@ -571,6 +586,16 @@ class Executor:
 					self.hermetic = fields[13] == "hermetic"
 					self.remote_url = fields[14]
 					self.remote_auth_env = fields[15]
+				end
+				if len(fields) > 17:
+					self.cxx_hash = fields[16]
+					self.ar_hash = fields[17]
+				end
+				if self.freya_exe.contains("/") or self.freya_exe.contains("\\"):
+					var exe_hash: string = build_host_hash_file(self.freya_exe)
+					if len(exe_hash) > 0:
+						self.freya_hash = exe_hash
+					end
 				end
 			elif record == "target":
 				mutable var target: TargetInfo = empty_target()
@@ -1139,56 +1164,106 @@ class Executor:
 		end
 		return build_host_hash_file(path)
 	end
-	// The key spelling of a path or token: the project
-	// root and output directory become placeholders, so
-	// the same action in another checkout has the same
-	// key and a shared or remote cache can hit. Content
-	// hashes still pin every input byte.
-	pub function normalize_for_key(self: Self, text: string) -> string:
-		mutable var result: string = ""
-		mutable var i: int = 0
-		while i < len(text):
-			mutable var replaced: bool = false
-			for pair: string[] in [[self.out_dir, "@out@"], [self.root, "@root@"]]:
-				mutable var prefix: string = pair[0]
-				if len(prefix) > 1 and i + len(prefix) <= len(text) and text[i..i +
-					len(prefix)] == prefix and (i + len(prefix) == len(text) or text[i +
-					len(prefix)..i + len(prefix) + 1] == "/" or text[i + len(prefix)..i +
-					len(prefix) + 1] == "\\" or text[i + len(prefix)..i + len(prefix) + 1] ==
-					"="):
-					result += pair[1]
-					i += len(prefix)
-					replaced = true
-					break
-				end
-			end
-			if not replaced:
-				result += text[i..i + 1]
-				i += 1
+	pub function normalize_text(self: Self, text: string) -> string:
+		mutable var result: string = text
+		// Longest, most specific prefixes first: the output
+		// and cache directories may sit under the root, and
+		// the freya executable may sit under either. Both
+		// separator spellings are normalized, because argv
+		// tokens are built with the spelling the host gave.
+		mutable var prefixes: string[] = [self.out_dir]
+		mutable var placeholders: string[] = ["@out@"]
+		if self.shared_cache != "-":
+			prefixes.push(self.shared_cache)
+			placeholders.push("@cache@")
+		end
+		prefixes.push(self.freya_exe)
+		placeholders.push("@freya@")
+		prefixes.push(self.root)
+		placeholders.push("@root@")
+		for i: int in 0..len(prefixes):
+			var prefix: string = prefixes[i]
+			if len(prefix) > 1:
+				result = self.replace_bounded(result, prefix, placeholders[i])
+				result = self.replace_bounded(result, prefix.replace("/", "\\"),
+					placeholders[i])
 			end
 		end
 		return result
 	end
+	// Replaces prefix only where it ends at a path boundary,
+	// so a sibling directory sharing the prefix spelling
+	// (/work/app2 beside /work/app) is never rewritten.
+	pub function replace_bounded(self: Self, text: string, prefix: string,
+		placeholder: string) -> string:
+		mutable var result: string = ""
+		mutable var i: int = 0
+		while i < len(text):
+			if i + len(prefix) <= len(text) and text[i..i + len(prefix)] == prefix:
+				var after: int = i + len(prefix)
+				if after == len(text) or "/\\:;,'\") \t=]".contains(text[after..after + 1]):
+					result += placeholder
+					i = after
+					continue
+				end
+			end
+			result += text[i..i + 1]
+			i += 1
+		end
+		return result
+	end
+	pub function denormalize_path(self: Self, path: string) -> string:
+		if path == "@out@":
+			return self.out_dir
+		end
+		if path.starts_with("@out@/"):
+			return join_path(self.out_dir, path[6..])
+		end
+		if path == "@root@":
+			return self.root
+		end
+		if path.starts_with("@root@/"):
+			return join_path(self.root, path[7..])
+		end
+		if self.shared_cache != "-" and path == "@cache@":
+			return self.shared_cache
+		end
+		if self.shared_cache != "-" and path.starts_with("@cache@/"):
+			return join_path(self.shared_cache, path[8..])
+		end
+		if path == "@freya@":
+			return self.freya_exe
+		end
+		return path
+	end
 	pub function action_key(self: Self, action: Action, extra_inputs: string[]) -> string:
-		mutable var text: string = action.kind + "\n" + action.id + "\n" + action.env_mode + "\n" +
-			(self.hermetic ? "hermetic" : "open") + "\n"
+		mutable var text: string = "freya-action-v2\n" + action.kind + "\n" + action.id + "\n" +
+			action.env_mode + "\n"
+		text += (self.hermetic ? "hermetic" : "open") + "\n"
+		text += "platform\t" + self.platform + "\t" + self.toolchain + "\t" + self.triple +
+			"\t" + self.normalize_text(self.sysroot) + "\n"
+		text += "tools\t" + self.freya_hash + "\t" + self.cxx_hash + "\t" + self.ar_hash +
+			"\n"
 		for token: string in action.argv:
-			text += "argv\t" + self.normalize_for_key(token) + "\n"
+			text += "argv\t" + self.normalize_text(token) + "\n"
 		end
 		for entry: string in action.env:
-			text += "env\t" + self.normalize_for_key(entry) + "\n"
+			text += "env\t" + self.normalize_text(entry) + "\n"
 		end
 		mutable var inputs: string[] = action.inputs
 		for input: string in extra_inputs:
 			inputs = push_unique(inputs, input)
 		end
-		inputs.sort()
+		mutable var labels: string[] = []
 		for input: string in inputs:
-			text += "input\t" + self.normalize_for_key(input) + "\t" + self.file_hash(input) +
-				"\n"
+			labels.push(self.normalize_text(input) + "\t" + self.file_hash(input))
+		end
+		labels.sort()
+		for label: string in labels:
+			text += "input\t" + label + "\n"
 		end
 		for output: string in action.outputs:
-			text += "output\t" + self.normalize_for_key(output) + "\n"
+			text += "output\t" + self.normalize_text(output) + "\n"
 		end
 		return build_host_hash_text(text)
 	end
@@ -1210,25 +1285,40 @@ class Executor:
 		end
 		return true
 	end
-	pub function cache_dir(self: Self, key: string) -> string:
+	pub function cache_root(self: Self) -> string:
 		if self.shared_cache != "-":
-			return join_path(self.shared_cache, key)
+			return self.shared_cache
 		end
-		return join_path(join_path(self.out_dir, ".freya-cache"), key)
+		return join_path(self.out_dir, ".freya-cache")
+	end
+	pub function is_hash(self: Self, text: string) -> bool:
+		if len(text) != 64:
+			return false
+		end
+		for c: char in text.chars():
+			if not ((c >= '0' and c <= '9') or (c >= 'a' and c <= 'f')):
+				return false
+			end
+		end
+		return true
 	end
 	pub function try_cache_restore(mutable var self: Self, action: Action, base_key: string,
 		dry_run: bool) -> bool:
-		var dir: string = self.cache_dir(base_key)
-		mutable var meta: string = build_host_read_text(join_path(dir, "meta"))
+		if not self.is_hash(base_key):
+			return false
+		end
+		var root: string = self.cache_root()
+		var meta: string = build_host_read_text(join_path(join_path(root, "entries"),
+			base_key + ".meta"))
 		if len(meta) == 0:
 			return false
 		end
 		var fields: string[] = split_fields(meta.split("\n")[0])
-		if len(fields) < 3 or fields[0] != "cache":
+		if len(fields) < 3 or fields[0] != "cache2":
 			return false
 		end
 		var dep_count: int = fields[1].parse_int().unwrap_or(-1)
-		if dep_count < 0:
+		if dep_count < 0 or dep_count > 100000:
 			return false
 		end
 		mutable var dep_inputs: string[] = []
@@ -1237,9 +1327,9 @@ class Executor:
 			if at + 1 >= len(fields):
 				return false
 			end
-			var dep: string = fields[at]
+			var dep: string = self.denormalize_path(fields[at])
 			var hash: string = fields[at + 1]
-			if build_host_hash_file(dep) != hash:
+			if not self.is_hash(hash) or build_host_hash_file(dep) != hash:
 				return false
 			end
 			dep_inputs.push(dep)
@@ -1250,16 +1340,20 @@ class Executor:
 		end
 		var hash_count: int = fields[at].parse_int().unwrap_or(-1)
 		at += 1
-		if hash_count != len(action.outputs) or at + hash_count > len(fields):
+		if hash_count != len(action.outputs) or at + hash_count != len(fields):
 			return false
 		end
 		mutable var hashes: string[] = []
 		for i: int in 0..hash_count:
-			var cached: string = join_path(dir, "{i}")
-			if build_host_hash_file(cached) != fields[at + i]:
+			var hash: string = fields[at + i]
+			if not self.is_hash(hash):
 				return false
 			end
-			hashes.push(fields[at + i])
+			var blob: string = join_path(join_path(root, "blobs"), hash)
+			if build_host_hash_file(blob) != hash:
+				return false
+			end
+			hashes.push(hash)
 		end
 		if dry_run:
 			var simulated: Map<string, string> = self.simulated_hashes
@@ -1270,7 +1364,11 @@ class Executor:
 		end
 		for i: int in 0..len(action.outputs):
 			if build_host_hash_file(action.outputs[i]) != hashes[i]:
-				if not build_host_copy_file(join_path(dir, "{i}"), action.outputs[i]):
+				var blob: string = join_path(join_path(root, "blobs"), hashes[i])
+				if not build_host_copy_file(blob, action.outputs[i]):
+					return false
+				end
+				if build_host_hash_file(action.outputs[i]) != hashes[i]:
 					return false
 				end
 			end
@@ -1284,9 +1382,10 @@ class Executor:
 		return true
 	end
 	pub function cache_meta(self: Self, dep_inputs: string[], hashes: string[]) -> string:
-		mutable var meta: string = "cache\t" + "{len(dep_inputs)}"
+		mutable var meta: string = "cache2\t" + "{len(dep_inputs)}"
 		for dep: string in dep_inputs:
-			meta += "\t" + encode_field(dep) + "\t" + build_host_hash_file(dep)
+			meta += "\t" + encode_field(self.normalize_text(dep)) + "\t" +
+				build_host_hash_file(dep)
 		end
 		meta += "\t" + "{len(hashes)}"
 		for hash: string in hashes:
@@ -1296,17 +1395,34 @@ class Executor:
 	end
 	pub function store_cache(self: Self, action: Action, base_key: string, dep_inputs: string[],
 		hashes: string[]) -> void:
-		var dir: string = self.cache_dir(base_key)
-		if not build_host_mkdir(dir):
+		if not self.is_hash(base_key) or len(hashes) != len(action.outputs):
 			return
 		end
-		for i: int in 0..len(action.outputs):
-			if not build_host_copy_file(action.outputs[i], join_path(dir, "{i}")):
+		for hash: string in hashes:
+			if not self.is_hash(hash):
 				return
 			end
 		end
-		var written: bool = build_host_write_text_atomic(join_path(dir, "meta"),
-			self.cache_meta(dep_inputs, hashes) + "\n")
+		var root: string = self.cache_root()
+		var blobs: string = join_path(root, "blobs")
+		var entries: string = join_path(root, "entries")
+		if not build_host_mkdir(blobs) or not build_host_mkdir(entries):
+			return
+		end
+		// Blobs first, entry last: the entry is the commit
+		// point, and every publish is an atomic rename, so a
+		// concurrent reader sees the old entry, the new
+		// entry, or a hash mismatch it treats as a miss.
+		for i: int in 0..len(action.outputs):
+			var blob: string = join_path(blobs, hashes[i])
+			if build_host_hash_file(blob) != hashes[i]:
+				if not build_host_copy_file(action.outputs[i], blob):
+					return
+				end
+			end
+		end
+		var written: bool = build_host_write_text_atomic(join_path(entries,
+			base_key + ".meta"), self.cache_meta(dep_inputs, hashes) + "\n")
 		assert(written or not written)
 	end
 	pub function remote_configured(self: Self) -> bool:
@@ -1371,13 +1487,13 @@ class Executor:
 		end
 		mutable var meta: string = lines[2][5..]
 		var fields: string[] = split_fields(meta)
-		if len(fields) < 3 or fields[0] != "cache":
+		if len(fields) < 3 or fields[0] != "cache2":
 			build_host_error("freya build: warning: remote cache entry for " + action.id +
 				" failed verification (malformed meta); treating it as a miss")
 			return false
 		end
 		var dep_count: int = fields[1].parse_int().unwrap_or(-1)
-		if dep_count < 0:
+		if dep_count < 0 or dep_count > 100000:
 			return false
 		end
 		mutable var at: int = 2
@@ -1385,7 +1501,8 @@ class Executor:
 			if at + 1 >= len(fields):
 				return false
 			end
-			if build_host_hash_file(fields[at]) != fields[at + 1]:
+			if not self.is_hash(fields[at + 1]) or build_host_hash_file(
+				self.denormalize_path(fields[at])) != fields[at + 1]:
 				return false
 			end
 			at += 2
@@ -1395,14 +1512,16 @@ class Executor:
 		end
 		var hash_count: int = fields[at].parse_int().unwrap_or(-1)
 		at += 1
-		if hash_count != len(action.outputs) or at + hash_count > len(fields) or len(lines) !=
+		if hash_count != len(action.outputs) or at + hash_count != len(fields) or len(lines) !=
 			4 + hash_count:
 			build_host_error("freya build: warning: remote cache entry for " + action.id +
 				" failed verification (output count mismatch); treating it as a miss")
 			return false
 		end
-		var dir: string = self.cache_dir(base_key)
-		if not build_host_mkdir(dir):
+		var root: string = self.cache_root()
+		var blobs: string = join_path(root, "blobs")
+		var entries: string = join_path(root, "entries")
+		if not build_host_mkdir(blobs) or not build_host_mkdir(entries):
 			return false
 		end
 		for i: int in 0..hash_count:
@@ -1420,7 +1539,7 @@ class Executor:
 				return false
 			end
 			var encoded: string = len(parts) > 4 ? parts[4] : ""
-			var temporary: string = join_path(dir, "{i}.remote-tmp")
+			var temporary: string = join_path(blobs, "{i}.remote-tmp")
 			if not build_host_write_base64(temporary, encoded) or build_host_hash_file(temporary) !=
 				fields[at + i]:
 				var removed: bool = build_host_remove(temporary)
@@ -1433,7 +1552,7 @@ class Executor:
 				var moded: bool = build_host_set_file_mode(temporary, mode)
 				assert(moded or not moded)
 			end
-			if not build_host_copy_file(temporary, join_path(dir, "{i}")):
+			if not build_host_copy_file(temporary, join_path(blobs, fields[at + i])):
 				var removed: bool = build_host_remove(temporary)
 				assert(removed or not removed)
 				return false
@@ -1441,7 +1560,8 @@ class Executor:
 			var removed: bool = build_host_remove(temporary)
 			assert(removed or not removed)
 		end
-		if not build_host_write_text_atomic(join_path(dir, "meta"), meta + "\n"):
+		if not build_host_write_text_atomic(join_path(entries, base_key + ".meta"),
+			meta + "\n"):
 			return false
 		end
 		if self.try_cache_restore(action, base_key, false):
@@ -1504,6 +1624,9 @@ class Executor:
 		end
 		var key: string = self.action_key(action, entry.dep_inputs)
 		if key != entry.key:
+			if self.try_cache_restore(action, self.action_key(action, []), self.explain):
+				return "restored"
+			end
 			return "run:inputs or command changed"
 		end
 		if not self.outputs_match(action, entry.output_hashes):

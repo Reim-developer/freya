@@ -83,7 +83,7 @@ b.set_cache_dir(".freya-shared-cache")
 b.set_hermetic(true)
 b.set_remote_cache("https://cache.example.com",
     auth_env: "FREYA_CACHE_TOKEN")
-b.set_daemon(false)
+b.set_daemon(true)
 b.set_async_runtime("reactor")
 ```
 
@@ -95,12 +95,11 @@ shares the verified action cache across output
 directories and checkouts; hermetic execution (declared
 inputs and environment only, explicit argv, no shell) is
 the native executor's default mode, declared explicitly
-or opted out of with `set_hermetic(false)`; and
-`set_remote_cache` opts in to a shared HTTP action cache.
-Daemon
-mode is declared configuration: requesting it is a
-diagnostic until the daemon ships, never a silent
-fallback. The graph and target classes are
+or opted out of with `set_hermetic(false)`;
+`set_remote_cache` opts in to a shared HTTP action
+cache; and daemon mode routes builds through a
+persistent per-project build daemon, described below.
+The graph and target classes are
 backend-neutral: async runtime support is selected in
 the same config (`reactor` for the platform
 epoll/kqueue/IOCP scheduler, `thread-pool` for the
@@ -189,16 +188,30 @@ upstream action that reruns with byte-identical outputs
 leaves every downstream key unchanged, so downstream
 actions stay fresh: the early cutoff.
 
-Outputs are also stored in an action cache under
-`<out-dir>/.freya-cache` (or the declared shared cache
-directory), keyed by the action key with their hashes
-recorded. A deleted output with unchanged inputs is
-restored from the cache after every hash is verified; a
-corrupted cache entry is a cache miss and the action
-reruns, so stale bytes are never trusted. The action key
-spells the project root and output directory as
-placeholders, so the same action in another checkout has
-the same key.
+Outputs are also stored in a content-addressed action
+cache under `<out-dir>/.freya-cache`, or in the shared
+cache directory `set_cache_dir` declares (root-relative,
+or absolute; `--cache-dir <dir>` overrides it for one
+invocation, relative to the working directory). Output
+bytes are stored once under their SHA-256; one entry per
+action key records the output hashes and the depfile
+inputs. Action keys normalize the project root, the
+output directory, the cache directory, and the `freya`
+executable to placeholders and include the hashes of the
+`freya`, compiler, and archiver programs, so the same
+action in another checkout, project, or output directory
+has the same key and a shared cache restores it without
+executing. Blobs and entries are published by atomic
+rename, the entry last, so concurrent builds sharing one
+cache never expose a partial entry. A deleted output with
+unchanged inputs is restored from the cache after every
+hash is verified; a corrupted cache entry or blob is a
+cache miss and the action reruns and heals the entry, so
+stale bytes are never trusted. The shared cache is the
+native executor's cache: a graph declaring one still
+renders for CMake and Bazel, which manage their own
+caches, while a `--cache-dir` override for a non-native
+backend is a diagnostic.
 
 ## Hermetic execution
 
@@ -311,8 +324,10 @@ key can serve as the cache; it needs no Freya-specific
 logic beyond `GET` and `PUT` on the entry path.
 
 Actions run in parallel up to `-j <jobs>` (default 4),
-each with an explicit argv and no shell, in the project
-root, with output captured to `<out-dir>/logs/`. The
+each with an explicit argv and no shell, in the hermetic
+sandbox above (or the project root when hermetic
+execution is opted out of), with output captured to
+`<out-dir>/logs/`. The
 first failure terminates the rest of its batch, removes
 the failed action's partial outputs, and prints the log.
 `compile_commands.json` in the output directory records
@@ -361,15 +376,64 @@ runs is an input like any other and must be declared.
 On CMake the environment is set through `cmake -E env`.
 Two actions declaring one output is an analysis error.
 
+## Build daemon
+
+`b.set_daemon(true)` declares daemon mode: `freya build`
+routes the build through a persistent build daemon for
+the project, starting it when needed. `--daemon` forces
+daemon mode for one invocation and `--no-daemon` bypasses
+it; `--daemon-idle-seconds <seconds>` sets how long a
+daemon started by that invocation waits without a build
+before exiting (600 seconds by default). The daemon
+serves every backend: it caches the analyzed and prepared
+graph across invocations and serves it only while every
+file analysis and preparation read - the build file,
+`deps.frey`, `freya.lock`, declared modules, entry
+modules and their transitive imports, declared sources
+and custom inputs, and vendored dependencies - still
+hashes to the fingerprint taken when the graph was
+prepared. Editing any of them re-analyzes on the next
+build, so a daemon build is never a stale build. Each
+request carries the client's working directory, command
+line, and environment, and the build's output and exit
+status return to the client unchanged. Builds for one
+project run one at a time, in arrival order.
+
+The daemon listens on loopback TCP with an ephemeral port
+and a random token. Its state lives in
+`.freya-daemon/` under the project root: the state file
+(port, process id, token, and the `freya` executable that
+started it) is owner-readable only where the platform
+supports file modes, and a client must present the token,
+so another local process cannot issue builds through the
+daemon. A daemon started by a different `freya` binary or
+version is stopped and replaced. Stale state left by a
+daemon that died without cleaning up is detected (the
+daemon lock is free and nothing answers) and replaced on
+the next build; a daemon that holds the lock but does
+not answer is a diagnostic naming the state directory,
+never a silent local fallback.
+
+`freya daemon status` reports whether a daemon serves
+the project (exit status 0 when one is running, 1 when
+none is), and `freya daemon stop` ends it cleanly,
+waiting for a running build to finish first; both take
+`--file <build.frey>` to name a project elsewhere. The
+daemon also exits on its own after the idle period, and
+when a build finds that `build.frey` no longer declares
+daemon mode: that build then runs locally and the daemon
+shuts down. Deleting `.freya-daemon/` while no daemon is
+running is always safe; the next daemon build recreates
+it.
+
 ## Scope
 
 This version builds Freya projects only: `freya_binary`,
 `freya_library`, and `custom_action` targets in one
 package per build file. General C and C++ targets,
 generated Freya sources imported by an entry module,
-remote execution workers, and a daemon with incremental
-analysis are later decisions, not silent gaps: each is
-either diagnosed or absent from the surface above.
+remote execution workers are a later decision, not a
+silent gap: they are absent from the surface above.
 
 ---
 
