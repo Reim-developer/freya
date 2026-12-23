@@ -553,6 +553,7 @@ cc_library(
         "src/codegen/cpp_types.c",
         "src/compiler/compiler.c",
         "src/compiler/compiler_expr.c",
+        "src/compiler/compiler_pattern.c",
         "src/compiler/compiler_reflect.c",
         "src/compiler/compiler_stmt.c",
         "src/compiler/monomorphize.c",
