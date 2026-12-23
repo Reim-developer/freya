@@ -55,8 +55,11 @@ static void gen_function_body(Codegen *gen, int index) {
        rebuilds. */
     gen->temp_counter = 0;
     gen->local_counter = 0;
-    cpp_line(gen, "%s fn_%d(", cpp_type(gen, function->return_type),
-             index);
+    cpp_line(gen, "%s%s fn_%d(",
+             function->inline_hint > 0 ? "inline "
+             : function->inline_hint < 0 ? "FRT_NOINLINE "
+                                          : "",
+             cpp_type(gen, function->return_type), index);
     /* Parameters and captures, named. */
     {
         CppBuf params;

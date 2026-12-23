@@ -476,6 +476,16 @@ const FreyaAnnotationArg *freya_annotation_arg(
     return NULL;
 }
 
+int freya_annotation_inline_hint(const FreyaVec *annotations) {
+    if (freya_annotation_find(annotations, "inline") != NULL) {
+        return 1;
+    }
+    if (freya_annotation_find(annotations, "noinline") != NULL) {
+        return -1;
+    }
+    return 0;
+}
+
 const char *freya_annotation_string_arg(
     const FreyaAnnotation *annotation, const char *name,
     size_t positional) {

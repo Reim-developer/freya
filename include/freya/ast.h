@@ -670,6 +670,8 @@ const FreyaAnnotation *freya_annotation_find(const FreyaVec *annotations,
 const FreyaAnnotationArg *freya_annotation_arg(
     const FreyaAnnotation *annotation, const char *name);
 /* String argument value (named, else positional index), or NULL. */
+/* 1 for @inline, -1 for @noinline, 0 for neither. */
+int freya_annotation_inline_hint(const FreyaVec *annotations);
 const char *freya_annotation_string_arg(
     const FreyaAnnotation *annotation, const char *name,
     size_t positional);

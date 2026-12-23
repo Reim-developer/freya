@@ -424,7 +424,20 @@ static const char *diag_code_for(const char *buffer) {
         diag_has(buffer, "stack overflow")) {
         return "E0011";
     }
-    if (diag_has(buffer, "annotation")) {
+    if (diag_has(buffer, "annotation '") ||
+        diag_has(buffer, "annotation '@") ||
+        diag_has(buffer, "annotation block") ||
+        diag_has(buffer, "annotation argument") ||
+        diag_has(buffer, "annotation target") ||
+        diag_has(buffer, "annotation retention") ||
+        diag_has(buffer, "annotation option") ||
+        diag_has(buffer, "annotation parameter") ||
+        diag_has(buffer, "annotation default") ||
+        diag_has(buffer, "annotations[") ||
+        diag_has(buffer, "'@must_use'") ||
+        diag_has(buffer, "'@inline'") ||
+        diag_has(buffer, "'@deprecated") ||
+        diag_has(buffer, "deprecation level")) {
         return "E0013";
     }
     if (diag_has(buffer, "unknown") ||

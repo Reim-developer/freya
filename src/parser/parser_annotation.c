@@ -265,6 +265,7 @@ static const FreyaToken *parse_target_token(Parser *parser) {
     case FREYA_TOK_ENUM:
     case FREYA_TOK_TRAIT:
     case FREYA_TOK_CONST:
+    case FREYA_TOK_TYPE:
         return advance(parser);
     default:
         return freya_parser_expect(parser, FREYA_TOK_IDENT,
@@ -282,6 +283,7 @@ static const char *target_token_name(const FreyaToken *token) {
     case FREYA_TOK_ENUM: return "enum";
     case FREYA_TOK_TRAIT: return "trait";
     case FREYA_TOK_CONST: return "const";
+    case FREYA_TOK_TYPE: return "type";
     default: return "?";
     }
 }

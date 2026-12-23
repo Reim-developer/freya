@@ -400,6 +400,7 @@ static void compile_function(Compiler *compiler,
                 function->return_type->kind == FREYA_TYPE_FUTURE
             ? function->return_type->elem->kind
             : function->return_type->kind;
+    out->inline_hint = function->inline_hint;
     out->is_generator = function->is_generator;
     out->is_async = function->is_async;
     out->is_extern = function->is_extern;
