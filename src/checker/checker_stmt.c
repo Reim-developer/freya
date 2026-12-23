@@ -219,12 +219,11 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 }
                 if (decl != NULL && field != NULL) {
                     FreyaExpr *root = stmt->target;
-                    if (decl->is_class &&
-                        !freya_checker_member_accessible(
-                            checker, decl->name, field->is_pub)) {
+                    if (!freya_checker_field_accessible(
+                            checker, decl, field->is_pub)) {
                         freya_checker_diag_private_member(
                             checker, stmt->target->span, "field",
-                            decl->name, field->name);
+                            decl->name, field->name, decl->is_class);
                     }
                     while (root->kind == FREYA_EXPR_FIELD ||
                            root->kind == FREYA_EXPR_INDEX) {

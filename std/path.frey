@@ -3,7 +3,7 @@
 // "/". These functions never touch the filesystem.
 // Import with: import "std/path" as path
 
-function last_separator(text: string) -> int:
+private function last_separator(text: string) -> int:
 	mutable var found: int = -1
 	var chars: char[] = text.chars()
 	for i: int in 0..len(chars):
@@ -16,7 +16,7 @@ end
 
 // Final component: basename("a/b/c.txt") is "c.txt". A trailing
 // separator is ignored; the root has an empty basename.
-pub function basename(path: string) -> string:
+public function basename(path: string) -> string:
 	mutable var text: string = path
 	while len(text) > 1 and (text.ends_with("/") or text.ends_with("\\")):
 		text = text[0..len(text) - 1]
@@ -30,7 +30,7 @@ end
 
 // Everything before the final component: dirname("a/b") is "a",
 // dirname("b") is ".", dirname("/b") is "/".
-pub function dirname(path: string) -> string:
+public function dirname(path: string) -> string:
 	mutable var text: string = path
 	while len(text) > 1 and (text.ends_with("/") or text.ends_with("\\")):
 		text = text[0..len(text) - 1]
@@ -47,7 +47,7 @@ end
 
 // Extension without the dot, or "" when there is none. A leading
 // dot in the basename does not start an extension.
-pub function extension(path: string) -> string:
+public function extension(path: string) -> string:
 	var base: string = basename(path)
 	mutable var found: int = -1
 	var chars: char[] = base.chars()
@@ -63,7 +63,7 @@ pub function extension(path: string) -> string:
 end
 
 // Basename without its extension.
-pub function stem(path: string) -> string:
+public function stem(path: string) -> string:
 	var base: string = basename(path)
 	var ext: string = extension(path)
 	if len(ext) == 0:
@@ -72,7 +72,7 @@ pub function stem(path: string) -> string:
 	return base[0..len(base) - len(ext) - 1]
 end
 
-pub function is_absolute(path: string) -> bool:
+public function is_absolute(path: string) -> bool:
 	if path.starts_with("/") or path.starts_with("\\"):
 		return true
 	end
@@ -86,7 +86,7 @@ pub function is_absolute(path: string) -> bool:
 end
 
 // Joins with "/". An absolute right side replaces the left.
-pub function join(left: string, right: string) -> string:
+public function join(left: string, right: string) -> string:
 	if len(right) == 0:
 		return left
 	end
@@ -102,7 +102,7 @@ end
 // Lexical normalization: "." components drop, ".." cancels a
 // preceding normal component and is kept only when it would
 // escape a relative path::The result uses "/".
-pub function normalize(path: string) -> string:
+public function normalize(path: string) -> string:
 	var absolute: bool = is_absolute(path)
 	mutable var parts: string[] = []
 	for part: string in path.replace("\\", "/").split("/"):

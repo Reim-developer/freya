@@ -9,7 +9,7 @@
 void test_regression_055_http_version_embedded_nul(void) {
     RunResult result = run_source(
         "import \"std/https\" as https\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmatch https::request(\"GET\", \"http://127.0.0.1/\", [],\n"
         "\t\thttp_version: \"auto\\0\"):\n"
         "\t\tOk(body):\n"

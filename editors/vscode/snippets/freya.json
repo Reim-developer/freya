@@ -13,9 +13,19 @@
     "description": "Channel with explicit capacity (0 is rendezvous)",
     "prefix": "channel"
   },
+  "Class": {
+    "body": [
+      "private class ${1:Name}:",
+      "\tprivate ${2:field}: ${3:int}",
+      "\tpublic constructor($2: $3)",
+      "\tend"
+    ],
+    "description": "Class with explicit visibility and constructor",
+    "prefix": "class"
+  },
   "Enum": {
     "body": [
-      "enum ${1:Name}:",
+      "private enum ${1:Name}:",
       "\t${2:Variant}(${3:int})",
       "end"
     ],
@@ -33,7 +43,7 @@
   },
   "Function": {
     "body": [
-      "function ${1:name}(${2}) -> ${3:void}:",
+      "private function ${1:name}(${2}) -> ${3:void}:",
       "\t$0",
       "end"
     ],
@@ -59,7 +69,7 @@
   "Impl": {
     "body": [
       "impl ${1:Type}:",
-      "\tfunction ${2:method}(self: $1) -> ${3:void}:",
+      "\tpublic function ${2:method}(self: $1) -> ${3:void}:",
       "\t\t$0",
       "\tend",
       "end"
@@ -76,7 +86,7 @@
   },
   "Main": {
     "body": [
-      "function main() -> void:",
+      "private function main() -> void:",
       "\t$0",
       "end"
     ],
@@ -108,8 +118,8 @@
   },
   "Struct": {
     "body": [
-      "struct ${1:Name}:",
-      "\t${2:field}: ${3:int}",
+      "private struct ${1:Name}:",
+      "\tpublic ${2:field}: ${3:int}",
       "end"
     ],
     "description": "Struct declaration",

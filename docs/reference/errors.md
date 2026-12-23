@@ -60,6 +60,7 @@ with the same codes as the virtual machine.
 | `E0206` | too many syntax errors |
 | `E0207` | module access spelling |
 | `E0208` | invalid format specification |
+| `E0209` | explicit visibility required |
 | `E0301` | unknown variable |
 | `E0302` | unknown function |
 | `E0303` | unknown type |
@@ -143,7 +144,7 @@ parse or type error in an imported module, are reported with that
 file's path and location.
 
 ```freya compile-error
-function main() -> void:
+private function main() -> void:
     print("before")
     var count: int = "three"
     print(count)
@@ -192,7 +193,7 @@ machine. The conditions are:
   deeper than 128.
 
 ```freya runtime-error
-function main() -> void:
+private function main() -> void:
     var biggest: int = 9223372036854775807
     print(biggest + 1)
 end

@@ -2,18 +2,18 @@
 // arrays, strings, ranges, and a user-defined iterator.
 // Run with: freya run examples/iterators.frey
 
-enum Shape:
+private enum Shape:
 	Circle(float)
 	Point
 end
 
-struct Counter:
-	current: int
-	limit: int
+private struct Counter:
+	public current: int
+	public limit: int
 end
 
 impl Iterator<int> for Counter:
-	function next(mutable var self: Counter) -> Option<int>:
+	public function next(mutable var self: Counter) -> Option<int>:
 		if self.current >= self.limit:
 			return None
 		end
@@ -23,7 +23,7 @@ impl Iterator<int> for Counter:
 	end
 end
 
-function main() -> void:
+private function main() -> void:
 	var shape: Shape = Shape::Circle(2.0)
 	print(match shape { Circle(radius) => radius * radius, Point => 0.0 })
 	var maybe: Option<int> = Some(41)

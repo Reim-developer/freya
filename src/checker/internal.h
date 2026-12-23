@@ -44,6 +44,11 @@ typedef struct {
        separate inherent impls do not gain private access. */
     const char *current_class_name;
     int current_is_constructor;
+    /* Defining module path of the function being checked, or
+       NULL in a single-module program: private struct fields
+       and private inherent methods are accessible only from
+       the module that declares them. */
+    const char *current_file;
 } FreyaChecker;
 
 FreyaType *freya_checker_make_type(FreyaChecker *checker, FreyaTypeKind kind,
@@ -294,10 +299,19 @@ void freya_checker_method_signature(FreyaChecker *checker,
                                     const FreyaMethodMatch *match,
                                     FreyaVec *params_out,
                                     const char **name_out);
-/* Member visibility: public members are always accessible;
-   private class members only from the same class body. */
+/* Member visibility: public members are always accessible.
+   A private class member is accessible only from the same
+   class body; a private struct field or inherent method only
+   from the module that declares it. */
 int freya_checker_member_accessible(const FreyaChecker *checker,
                                     const char *decl_name, int is_pub);
+int freya_checker_field_accessible(const FreyaChecker *checker,
+                                   const FreyaStructDecl *decl,
+                                   int is_pub);
+int freya_checker_method_accessible(const FreyaChecker *checker,
+                                    const FreyaImplDecl *impl,
+                                    const FreyaFunction *method,
+                                    const char *receiver_name);
 /* Annotations (checker_annotations.c): whole-program
    validation, deprecated use-site warnings (W2002), and
    discarded @must_use results (W2003). */
@@ -314,6 +328,7 @@ void freya_checker_diag_private_member(FreyaChecker *checker,
                                        FreyaSpan span,
                                        const char *kind,
                                        const char *decl_name,
-                                       const char *member_name);
+                                       const char *member_name,
+                                       int is_class);
 
 #endif

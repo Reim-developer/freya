@@ -198,6 +198,8 @@ static int is_declaration_start(FreyaTokenKind kind) {
     case FREYA_TOK_CONST:
     case FREYA_TOK_TYPE:
     case FREYA_TOK_PUB:
+    case FREYA_TOK_PUBLIC:
+    case FREYA_TOK_PRIVATE:
         return 1;
     default:
         return 0;

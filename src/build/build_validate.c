@@ -495,11 +495,11 @@ int freya_declared_validate_modules(FreyaArena *arena,
         const char *module_file;
         size_t j;
         if (tab1 == NULL || tab2 == NULL ||
-            (strncmp(entry, "pub\t", 4) != 0 &&
+            (strncmp(entry, "public\t", 7) != 0 &&
              strncmp(entry, "mod\t", 4) != 0)) {
             freya_declared_diag(arena, diags, file, FREYA_DIAG_BUILD_CONFIG,
                  "module tree entry '%s' is malformed; declare "
-                 "modules with b.crate, b.pub_module, and "
+                 "modules with b.crate, b.public_module, and "
                  "b.module",
                  entry);
             ok = 0;

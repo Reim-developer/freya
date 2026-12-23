@@ -7,7 +7,7 @@
    type when known, a caret label, and a concrete help line. */
 void test_regression_090_missing_annotation_diagnostics(void) {
     RunResult result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar x = 1\n"
         "\tprint(x)\n"
         "end\n");
@@ -24,10 +24,10 @@ void test_regression_090_missing_annotation_diagnostics(void) {
         result.diagnostics, "= help: write 'var x: int = value'"));
 
     result = run_source(
-        "function f(x) -> int:\n"
+        "private function f(x) -> int:\n"
         "\treturn x\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f(1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -38,10 +38,10 @@ void test_regression_090_missing_annotation_diagnostics(void) {
                                 "= help: write 'x: type'"));
 
     result = run_source(
-        "function f(x: int):\n"
+        "private function f(x: int):\n"
         "\treturn x\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(f(1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -51,7 +51,7 @@ void test_regression_090_missing_annotation_diagnostics(void) {
         result.diagnostics, "expected an explicit '-> type'"));
 
     result = run_source(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tfor i in 0..3:\n"
         "\t\tprint(i)\n"
         "\tend\n"
@@ -64,8 +64,8 @@ void test_regression_090_missing_annotation_diagnostics(void) {
         result.diagnostics, "= help: write 'for i: int in iterable:'"));
 
     result = run_source(
-        "const LIMIT = 3\n"
-        "function main() -> void:\n"
+        "private const LIMIT = 3\n"
+        "private function main() -> void:\n"
         "\tprint(LIMIT)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

@@ -16,7 +16,7 @@ import "std/time" as time
 ```freya run
 import "std/time" as time
 
-function main() -> void:
+private function main() -> void:
     print(time::format_duration_ms(3723000))
     print(time::format_duration_ms(125000))
     print(time::format_duration_ms(7000))

@@ -26,7 +26,7 @@ The builtin math functions `abs`, `min`, `max`, `sqrt`, `floor`,
 ```freya run
 import "std/math" as math
 
-function main() -> void:
+private function main() -> void:
     print(math::clamp<int>(42, 0, 10))
     print(math::sign(-7))
     print(math::gcd(48, 36))

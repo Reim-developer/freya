@@ -1,13 +1,13 @@
-// Multi-file example: use mid::* binds every public
+// Multi-file example: private use mid::* binds every public
 // declaration mid exports under its own name. Private
 // declarations of lib are never bound.
 // Run with: freya run examples/glob_import/main.frey
 
 import "mid" as mid
 
-use mid::*
+private use mid::*
 
-function main() -> void:
+private function main() -> void:
 	print(add(1, 2))
 	print(ANSWER)
 end

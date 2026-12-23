@@ -176,33 +176,33 @@ static void test_diamond_imports_share_one_module(void) {
     begin_case();
     make_dir("sub");
     write_file("math.frey",
-               "pub struct Box<T>:\n"
-               "\tvalue: T\n"
+               "public struct Box<T>:\n"
+               "\tpublic value: T\n"
                "end\n"
-               "pub function identity<T>(value: T) -> T:\n"
+               "public function identity<T>(value: T) -> T:\n"
                "\treturn value\n"
                "end\n"
-               "function secret() -> int:\n"
+               "private function secret() -> int:\n"
                "\treturn 99\n"
                "end\n"
-               "pub function add(a: int, b: int) -> int:\n"
+               "public function add(a: int, b: int) -> int:\n"
                "\treturn a + b + secret() - 99\n"
                "end\n");
     write_file("sub/left.frey",
                "import \"../math.frey\" as math\n"
-               "pub function left() -> int:\n"
+               "public function left() -> int:\n"
                "\treturn math::add(1, 2)\n"
                "end\n");
     write_file("sub/right.frey",
                "import \"../math.frey\" as m\n"
-               "pub function right() -> int:\n"
+               "public function right() -> int:\n"
                "\treturn m::identity<int>(40)\n"
                "end\n");
     write_file("main.frey",
                "import \"math.frey\" as math\n"
                "import \"sub/left.frey\" as left\n"
                "import \"sub/right.frey\" as right\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tvar b: math::Box<int> = math::Box<int> { value: "
                "left::left() + right::right() }\n"
                "\tprint(math::identity<int>(b.value))\n"
@@ -220,15 +220,15 @@ static void test_private_declarations_are_hidden(void) {
     ModuleResult result;
     begin_case();
     write_file("math.frey",
-               "function secret() -> int:\n"
+               "private function secret() -> int:\n"
                "\treturn 99\n"
                "end\n"
-               "struct Hidden:\n"
-               "\tvalue: int\n"
+               "private struct Hidden:\n"
+               "\tpublic value: int\n"
                "end\n");
     write_file("main.frey",
                "import \"math.frey\" as math\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(math::secret())\n"
                "end\n");
     result = run_entry("main.frey");
@@ -237,7 +237,7 @@ static void test_private_declarations_are_hidden(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "is private"));
     write_file("main.frey",
                "import \"math.frey\" as math\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tvar h: math::Hidden = math::Hidden { value: 1 }\n"
                "\tprint(h.value)\n"
                "end\n");
@@ -250,12 +250,12 @@ static void test_unqualified_imported_names_do_not_leak(void) {
     ModuleResult result;
     begin_case();
     write_file("math.frey",
-               "pub function add(a: int, b: int) -> int:\n"
+               "public function add(a: int, b: int) -> int:\n"
                "\treturn a + b\n"
                "end\n");
     write_file("main.frey",
                "import \"math.frey\" as math\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(add(1, 2))\n"
                "end\n");
     result = run_entry("main.frey");
@@ -269,15 +269,15 @@ static void test_import_cycle_is_diagnosed(void) {
     begin_case();
     write_file("a.frey",
                "import \"b.frey\" as b\n"
-               "pub function a() -> int:\n"
+               "public function a() -> int:\n"
                "\treturn b::b()\n"
                "end\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(a())\n"
                "end\n");
     write_file("b.frey",
                "import \"a.frey\" as a\n"
-               "pub function b() -> int:\n"
+               "public function b() -> int:\n"
                "\treturn a::a()\n"
                "end\n");
     result = run_entry("a.frey");
@@ -293,7 +293,7 @@ static void test_missing_import_is_diagnosed(void) {
     begin_case();
     write_file("main.frey",
                "import \"nope.frey\" as nope\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(nope::f())\n"
                "end\n");
     result = run_entry("main.frey");
@@ -307,13 +307,13 @@ static void test_type_error_in_imported_module_blocks_execution(void) {
     ModuleResult result;
     begin_case();
     write_file("bad.frey",
-               "pub function f() -> int:\n"
+               "public function f() -> int:\n"
                "\tvar x: int = \"nope\"\n"
                "\treturn x\n"
                "end\n");
     write_file("main.frey",
                "import \"bad.frey\" as bad\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(\"before\")\n"
                "\tprint(bad::f())\n"
                "end\n");
@@ -329,12 +329,12 @@ static void test_imported_main_is_not_an_entry_point(void) {
     ModuleResult result;
     begin_case();
     write_file("other.frey",
-               "pub function main() -> void:\n"
+               "public function main() -> void:\n"
                "\tprint(\"other\")\n"
                "end\n");
     write_file("main.frey",
                "import \"other.frey\" as other\n"
-               "function helper() -> int:\n"
+               "private function helper() -> int:\n"
                "\treturn 1\n"
                "end\n");
     result = run_entry("main.frey");
@@ -346,13 +346,13 @@ static void test_duplicate_alias_and_bad_path(void) {
     ModuleResult result;
     begin_case();
     write_file("math.frey",
-               "pub function add(a: int, b: int) -> int:\n"
+               "public function add(a: int, b: int) -> int:\n"
                "\treturn a + b\n"
                "end\n");
     write_file("main.frey",
                "import \"math.frey\" as math\n"
                "import \"math.frey\" as math\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(math::add(1, 2))\n"
                "end\n");
     result = run_entry("main.frey");
@@ -362,7 +362,7 @@ static void test_duplicate_alias_and_bad_path(void) {
        module, not a file. */
     write_file("main.frey",
                "import \"math\" as math\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(math::add(1, 2))\n"
                "end\n");
     result = run_entry("main.frey");
@@ -370,7 +370,7 @@ static void test_duplicate_alias_and_bad_path(void) {
     TEST_ASSERT_EQUAL_STRING("3\n", result.output);
     write_file("main.frey",
                "import \"math.txt\" as math\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -380,22 +380,22 @@ static void test_duplicate_alias_and_bad_path(void) {
 
 static void write_lib(void) {
     write_file("lib.frey",
-               "pub const ANSWER: int = 42\n"
-               "pub function add(a: int, b: int) -> int:\n"
+               "public const ANSWER: int = 42\n"
+               "public function add(a: int, b: int) -> int:\n"
                "\treturn a + b\n"
                "end\n"
-               "function secret() -> int:\n"
+               "private function secret() -> int:\n"
                "\treturn 1\n"
                "end\n"
-               "pub struct Point:\n"
-               "\tx: int\n"
-               "\ty: int\n"
+               "public struct Point:\n"
+               "\tpublic x: int\n"
+               "\tpublic y: int\n"
                "end\n"
-               "pub enum Shape:\n"
+               "public enum Shape:\n"
                "\tCircle(float)\n"
                "\tDot\n"
                "end\n"
-               "pub type Meters = float\n");
+               "public type Meters = float\n");
 }
 
 static void test_use_and_pub_use_chain(void) {
@@ -404,20 +404,20 @@ static void test_use_and_pub_use_chain(void) {
     write_lib();
     write_file("mid.frey",
                "import \"lib.frey\" as lib\n"
-               "pub use lib::add\n"
-               "pub use lib::ANSWER\n"
-               "pub use lib::Point\n"
-               "pub use lib::Shape\n"
-               "pub use lib::Meters\n"
-               "use lib::add as plus\n"
-               "pub function via_plus(a: int, b: int) -> int:\n"
+               "public use lib::add\n"
+               "public use lib::ANSWER\n"
+               "public use lib::Point\n"
+               "public use lib::Shape\n"
+               "public use lib::Meters\n"
+               "private use lib::add as plus\n"
+               "public function via_plus(a: int, b: int) -> int:\n"
                "\treturn plus(a, b)\n"
                "end\n");
     write_file("main.frey",
                "import \"mid.frey\" as mid\n"
-               "use mid::add as sum\n"
-               "use mid::Point\n"
-               "function main() -> void:\n"
+               "private use mid::add as sum\n"
+               "private use mid::Point\n"
+               "private function main() -> void:\n"
                "\tprint(mid::add(1, 2))\n"
                "\tprint(sum(3, 4))\n"
                "\tprint(mid::ANSWER)\n"
@@ -448,14 +448,14 @@ static void test_pub_use_private_rejected(void) {
     write_lib();
     write_file("main.frey",
                "import \"lib.frey\" as lib\n"
-               "pub use lib::secret\n"
-               "function main() -> void:\n"
+               "public use lib::secret\n"
+               "private function main() -> void:\n"
                "\tprint(1)\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
-                                "private in module 'lib'; pub use "
+                                "private in module 'lib'; public use "
                                 "cannot re-export it"));
 }
 
@@ -465,8 +465,8 @@ static void test_use_unknown_and_collision(void) {
     write_lib();
     write_file("main.frey",
                "import \"lib.frey\" as lib\n"
-               "use lib::nope\n"
-               "function main() -> void:\n"
+               "private use lib::nope\n"
+               "private function main() -> void:\n"
                "\tprint(1)\n"
                "end\n");
     result = run_entry("main.frey");
@@ -475,19 +475,19 @@ static void test_use_unknown_and_collision(void) {
         strstr(result.diagnostics, "has no declaration 'nope'"));
     write_file("main.frey",
                "import \"lib.frey\" as lib\n"
-               "use lib::add\n"
-               "function add(a: int, b: int) -> int:\n"
+               "private use lib::add\n"
+               "private function add(a: int, b: int) -> int:\n"
                "\treturn a - b\n"
                "end\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(add(1, 2))\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "collides"));
     write_file("main.frey",
-               "use lib::add\n"
-               "function main() -> void:\n"
+               "private use lib::add\n"
+               "private function main() -> void:\n"
                "\tprint(add(1, 2))\n"
                "end\n");
     result = run_entry("main.frey");
@@ -502,13 +502,13 @@ static void test_plain_use_does_not_reexport(void) {
     write_lib();
     write_file("mid.frey",
                "import \"lib.frey\" as lib\n"
-               "use lib::add\n"
-               "pub function call(a: int, b: int) -> int:\n"
+               "private use lib::add\n"
+               "public function call(a: int, b: int) -> int:\n"
                "\treturn add(a, b)\n"
                "end\n");
     write_file("main.frey",
                "import \"mid.frey\" as mid\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(mid::add(1, 2))\n"
                "end\n");
     result = run_entry("main.frey");
@@ -522,19 +522,19 @@ static void test_glob_use_spread_import(void) {
     ModuleResult result;
     begin_case();
     write_lib();
-    /* pub use lib::* re-exports every public declaration;
-       use mid::* binds them all under their own names.
+    /* public use lib::* re-exports every public declaration;
+       private use mid::* binds them all under their own names.
        The private secret is never bound. */
     write_file("mid.frey",
                "import \"lib.frey\" as lib\n"
-               "pub use lib::*\n"
-               "pub function via(a: int, b: int) -> int:\n"
+               "public use lib::*\n"
+               "public function via(a: int, b: int) -> int:\n"
                "\treturn add(a, b)\n"
                "end\n");
     write_file("main.frey",
                "import \"mid.frey\" as mid\n"
-               "use mid::*\n"
-               "function main() -> void:\n"
+               "private use mid::*\n"
+               "private function main() -> void:\n"
                "\tprint(add(1, 2))\n"
                "\tprint(ANSWER)\n"
                "\tvar p: Point = Point { x: 3, y: 4 }\n"
@@ -560,8 +560,8 @@ static void test_glob_use_spread_import(void) {
     /* A private declaration is not spread-bound. */
     write_file("main.frey",
                "import \"lib.frey\" as lib\n"
-               "use lib::*\n"
-               "function main() -> void:\n"
+               "private use lib::*\n"
+               "private function main() -> void:\n"
                "\tprint(secret())\n"
                "end\n");
     result = run_entry("main.frey");
@@ -572,11 +572,11 @@ static void test_glob_use_spread_import(void) {
        is the ordinary use collision. */
     write_file("main.frey",
                "import \"lib.frey\" as lib\n"
-               "use lib::*\n"
-               "function add(a: int, b: int) -> int:\n"
+               "private use lib::*\n"
+               "private function add(a: int, b: int) -> int:\n"
                "\treturn a - b\n"
                "end\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(add(1, 2))\n"
                "end\n");
     result = run_entry("main.frey");
@@ -584,8 +584,8 @@ static void test_glob_use_spread_import(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "collides"));
     /* An unknown alias and a renamed spread are diagnosed. */
     write_file("main.frey",
-               "use lib::*\n"
-               "function main() -> void:\n"
+               "private use lib::*\n"
+               "private function main() -> void:\n"
                "\tprint(1)\n"
                "end\n");
     result = run_entry("main.frey");
@@ -594,8 +594,8 @@ static void test_glob_use_spread_import(void) {
         strstr(result.diagnostics, "unknown module alias"));
     write_file("main.frey",
                "import \"lib.frey\" as lib\n"
-               "use lib::* as everything\n"
-               "function main() -> void:\n"
+               "private use lib::* as everything\n"
+               "private function main() -> void:\n"
                "\tprint(1)\n"
                "end\n");
     result = run_entry("main.frey");
@@ -611,17 +611,17 @@ static void test_module_resolution_forms(void) {
        reaches both files, and every written form of the
        name denotes the same module. */
     write_file("helper.frey",
-               "pub function answer() -> int:\n"
+               "public function answer() -> int:\n"
                "\treturn 40\n"
                "end\n");
     write_file("helper.typed.frey",
-               "pub function typed_answer() -> int:\n"
+               "public function typed_answer() -> int:\n"
                "\treturn 2\n"
                "end\n");
     write_file("main.frey",
                "import \"helper\" as helper\n"
                "import \"helper.frey\" as again\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(helper::answer() + helper::typed_answer() +\n"
                "\t      again::answer())\n"
                "end\n");
@@ -632,7 +632,7 @@ static void test_module_resolution_forms(void) {
 
     /* A name defined in both merged files is ambiguous. */
     write_file("helper.typed.frey",
-               "pub function answer() -> int:\n"
+               "public function answer() -> int:\n"
                "\treturn 9\n"
                "end\n");
     result = run_entry("main.frey");
@@ -646,18 +646,18 @@ static void test_module_resolution_forms(void) {
     make_dir("vendor");
     make_dir("vendor/greeter");
     write_file("vendor/greeter/mod.frey",
-               "pub function bonus() -> int:\n"
+               "public function bonus() -> int:\n"
                "\treturn 1\n"
                "end\n");
     make_dir("local");
     write_file("local/mod.frey",
-               "pub function one() -> int:\n"
+               "public function one() -> int:\n"
                "\treturn 1\n"
                "end\n");
     write_file("main.frey",
                "import \"greeter\" as greeter\n"
                "import \"local\" as local\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(greeter::bonus() + local::one())\n"
                "end\n");
     result = run_entry("main.frey");
@@ -668,7 +668,7 @@ static void test_module_resolution_forms(void) {
     /* File and directory forms of one name are ambiguous,
        and a missing module names the forms searched. */
     write_file("local.frey",
-               "pub function two() -> int:\n"
+               "public function two() -> int:\n"
                "\treturn 2\n"
                "end\n");
     result = run_entry("main.frey");
@@ -676,7 +676,7 @@ static void test_module_resolution_forms(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "ambiguous"));
     write_file("main.frey",
                "import \"nope\" as nope\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -690,10 +690,10 @@ static void test_alias_and_macro_name_collisions(void) {
     write_lib();
     write_file("main.frey",
                "import \"lib.frey\" as Point\n"
-               "struct Point:\n"
-               "\tx: int\n"
+               "private struct Point:\n"
+               "\tpublic x: int\n"
                "end\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(1)\n"
                "end\n");
     result = run_entry("main.frey");
@@ -702,11 +702,11 @@ static void test_alias_and_macro_name_collisions(void) {
         result.diagnostics,
         "module alias 'Point' collides with a declaration"));
     write_file("main.frey",
-               "const ANSWER: int = 42\n"
-               "macro_rules! ANSWER:\n"
+               "private const ANSWER: int = 42\n"
+               "private macro_rules! ANSWER:\n"
                "\t() => { 1 }\n"
                "end\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(ANSWER)\n"
                "end\n");
     result = run_entry("main.frey");
@@ -729,12 +729,12 @@ static void write_crate_project(void) {
     make_dir("src/deep");
     write_file("build.frey",
                "import \"std/build\" as build\n"
-               "pub function targets(b: build::Builder) -> "
+               "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-               "\tb.pub_module(\"core::net\", file: "
+               "\tb.public_module(\"core::net\", file: "
                "\"lib/core/net.frey\")\n"
-               "\tb.pub_module(\"core::net::http\", file: "
+               "\tb.public_module(\"core::net::http\", file: "
                "\"lib/core/net/http.frey\")\n"
                "\tb.module(\"core::helper\", file: "
                "\"lib/core/helper.frey\")\n"
@@ -744,22 +744,22 @@ static void write_crate_project(void) {
                "end\n");
     write_file("lib/core.frey",
                "import core::helper as helper\n"
-               "pub const ANSWER: int = 42\n"
-               "pub function bonus() -> int:\n"
+               "public const ANSWER: int = 42\n"
+               "public function bonus() -> int:\n"
                "\treturn helper::bonus()\n"
                "end\n");
     write_file("lib/core/helper.frey",
-               "pub function bonus() -> int:\n"
+               "public function bonus() -> int:\n"
                "\treturn 1\n"
                "end\n");
     write_file("lib/core/net.frey",
-               "pub const NET: int = 7\n");
+               "public const NET: int = 7\n");
     write_file("lib/core/net/http.frey",
-               "pub function status() -> int:\n"
+               "public function status() -> int:\n"
                "\treturn 200\n"
                "end\n");
     write_file("lib/core/net/http.typed.frey",
-               "pub function typed_status() -> int:\n"
+               "public function typed_status() -> int:\n"
                "\treturn 1\n"
                "end\n");
 }
@@ -771,7 +771,7 @@ static void test_crate_imports_resolve_through_build_tree(void) {
     write_file("src/deep/main.frey",
                "import core as core\n"
                "import core::net::http as http\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(core::ANSWER + core::bonus() +\n"
                "\t      http::status() + http::typed_status() - 1)\n"
                "end\n");
@@ -784,13 +784,13 @@ static void test_crate_imports_resolve_through_build_tree(void) {
        module: its generic instantiation is shared, not
        duplicated. */
     write_file("lib/core.frey",
-               "pub function identity<T>(value: T) -> T:\n"
+               "public function identity<T>(value: T) -> T:\n"
                "\treturn value\n"
                "end\n");
     write_file("src/deep/main.frey",
                "import core as core\n"
                "import core as again\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(core::identity<int>(40) +\n"
                "\t      again::identity<int>(2))\n"
                "end\n");
@@ -807,7 +807,7 @@ static void test_crate_imports_resolve_through_build_tree(void) {
        import to write. */
     write_file("src/deep/main.frey",
                "import \"../../lib/core\" as relative\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(relative::identity<int>(2))\n"
                "end\n");
     result = run_entry("src/deep/main.frey");
@@ -826,7 +826,7 @@ static void test_crate_import_diagnostics(void) {
        crates and the declaration to add. */
     write_file("src/deep/main.frey",
                "import nope as nope\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "end\n");
     result = run_entry("src/deep/main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -838,12 +838,12 @@ static void test_crate_import_diagnostics(void) {
     /* A submodule no declaration names is not in the tree,
        whether or not a file exists for it. */
     write_file("lib/core/net/extra.frey",
-               "pub function extra() -> int:\n"
+               "public function extra() -> int:\n"
                "\treturn 9\n"
                "end\n");
     write_file("src/deep/main.frey",
                "import core::net::extra as extra\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "end\n");
     result = run_entry("src/deep/main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -857,7 +857,7 @@ static void test_crate_import_diagnostics(void) {
        may not. */
     write_file("src/deep/main.frey",
                "import core::helper as helper\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "end\n");
     result = run_entry("src/deep/main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -869,12 +869,12 @@ static void test_crate_import_diagnostics(void) {
        are ambiguous. */
     make_dir("lib/core/net/http");
     write_file("lib/core/net/http/mod.frey",
-               "pub function status() -> int:\n"
+               "public function status() -> int:\n"
                "\treturn 201\n"
                "end\n");
     write_file("src/deep/main.frey",
                "import core::net::http as http\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "end\n");
     result = run_entry("src/deep/main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -887,7 +887,7 @@ static void test_crate_import_diagnostics(void) {
        relative to the importing file. */
     write_file("src/deep/main.frey",
                "import \"core/net/http\" as http\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "end\n");
     result = run_entry("src/deep/main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -900,7 +900,7 @@ static void test_crate_import_diagnostics(void) {
     make_dir("src/deep/core");
     make_dir("src/deep/core/net");
     write_file("src/deep/core/net/http.frey",
-               "pub function status() -> int:\n"
+               "public function status() -> int:\n"
                "\treturn 500\n"
                "end\n");
     result = run_entry("src/deep/main.frey");
@@ -913,7 +913,7 @@ static void test_crate_import_diagnostics(void) {
     begin_case();
     write_file("main.frey",
                "import core as core\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "end\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -926,7 +926,7 @@ static void write_build_tree(const char *declarations) {
     char buffer[2048];
     snprintf(buffer, sizeof buffer,
              "import \"std/build\" as build\n"
-             "pub function targets(b: build::Builder) -> "
+             "public function targets(b: build::Builder) -> "
              "build::Graph:\n"
              "%s"
              "\tvar app: build::Target = b.freya_binary("
@@ -943,7 +943,7 @@ static void test_build_tree_validation(void) {
     write_crate_project();
     write_file("src/deep/main.frey",
                "import core as core\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(core::ANSWER)\n"
                "end\n");
 
@@ -978,7 +978,7 @@ static void test_build_tree_validation(void) {
     /* Every parent in the tree is declared explicitly. */
     write_build_tree(
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-        "\tb.pub_module(\"core::net::http\", file: "
+        "\tb.public_module(\"core::net::http\", file: "
         "\"lib/core/net/http.frey\")\n");
     result = run_entry("src/deep/main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -1009,9 +1009,9 @@ static void test_nested_build_tree_and_crate_cycle(void) {
     make_dir("vendor/greeter/src");
     write_build_tree(
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-        "\tb.pub_module(\"core::net\", file: "
+        "\tb.public_module(\"core::net\", file: "
         "\"lib/core/net.frey\")\n"
-        "\tb.pub_module(\"core::net::http\", file: "
+        "\tb.public_module(\"core::net::http\", file: "
         "\"lib/core/net/http.frey\")\n"
         "\tb.module(\"core::helper\", file: "
         "\"lib/core/helper.frey\")\n"
@@ -1021,7 +1021,7 @@ static void test_nested_build_tree_and_crate_cycle(void) {
         "\"vendor/greeter/src/helper.frey\")\n");
     write_file("vendor/greeter/build.frey",
                "import \"std/build\" as build\n"
-               "pub function targets(b: build::Builder) -> "
+               "public function targets(b: build::Builder) -> "
                "build::Graph:\n"
                "\tb.crate(\"greeter\", root: \"src/greeter.frey\")\n"
                "\tb.module(\"greeter::helper\", file: "
@@ -1031,18 +1031,18 @@ static void test_nested_build_tree_and_crate_cycle(void) {
                "\treturn b.graph([lib])\n"
                "end\n");
     write_file("vendor/greeter/src/helper.frey",
-               "pub function bonus() -> int:\n"
+               "public function bonus() -> int:\n"
                "\treturn 1\n"
                "end\n");
     write_file("vendor/greeter/src/greeter.frey",
                "import greeter::helper as helper\n"
-               "pub function greet() -> int:\n"
+               "public function greet() -> int:\n"
                "\treturn 40 + helper::bonus()\n"
                "end\n");
     write_file("src/deep/main.frey",
                "import greeter as greeter\n"
                "import core as core\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(greeter::greet() + core::ANSWER - 41)\n"
                "end\n");
     result = run_entry("src/deep/main.frey");
@@ -1059,13 +1059,13 @@ static void test_nested_build_tree_and_crate_cycle(void) {
         "\tb.crate(\"b\", root: \"lib/b.frey\")\n");
     write_file("lib/a.frey",
                "import b as b\n"
-               "pub const A: int = 1\n");
+               "public const A: int = 1\n");
     write_file("lib/b.frey",
                "import a as a\n"
-               "pub const B: int = 2\n");
+               "public const B: int = 2\n");
     write_file("src/deep/main.frey",
                "import a as a\n"
-               "function main() -> void:\n"
+               "private function main() -> void:\n"
                "\tprint(a::A)\n"
                "end\n");
     result = run_entry("src/deep/main.frey");

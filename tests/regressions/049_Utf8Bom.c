@@ -10,7 +10,7 @@
 void test_regression_049_utf8_bom(void) {
     RunResult result = run_source(
         "\xEF\xBB\xBF"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(42)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

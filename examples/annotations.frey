@@ -8,39 +8,39 @@ import "std/json" as json
 
 import "std/reflect" as reflect
 
-pub annotation Route(target = [type, method], retention = runtime, repeatable = true):
+public annotation Route(target = [type, method], retention = runtime, repeatable = true):
 	path: string
 	priority: int = 0
 end
 
-pub annotation Internal(target = type, retention = source, repeatable = false):
+public annotation Internal(target = type, retention = source, repeatable = false):
 end
 
 @must_use(reason = "the greeting is the point")
 @inline
-function greet(name: string) -> string:
+private function greet(name: string) -> string:
 	return "hello, " + name
 end
 
 @noinline
-function health() -> int:
+private function health() -> int:
 	return 200
 end
 
 @annotations[Route(path = "/api"), Internal]
-class Server:
-	pub port: int
-	pub init(port: int):
+private class Server:
+	public port: int
+	public constructor(port: int):
 		self.port = port
 	end
 	@Route(path = "/health", priority = 1)
 	@Route(path = "/ready")
-	pub function status(self: Self) -> int:
+	public function status(self: Self) -> int:
 		return health()
 	end
 end
 
-function main() -> void:
+private function main() -> void:
 	print(greet("freya"))
 	var server: Server = new Server(8080)
 	print(server.status())

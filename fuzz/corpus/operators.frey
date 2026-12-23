@@ -2,7 +2,7 @@
 // membership, slicing, and range values.
 // Run with: freya run examples/operators.frey
 
-function main() -> void:
+private function main() -> void:
 	print(6 & 3)
 	print(1 << 10)
 	print(-16 >> 2)

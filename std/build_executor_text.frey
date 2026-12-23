@@ -18,7 +18,7 @@ escape_of "0D" = "\r"
 escape_of "25" = "%"
 escape_of _ = ""
 
-pub function decode_field(field: string) -> string:
+public function decode_field(field: string) -> string:
 	mutable var result: string = ""
 	mutable var i: int = 0
 	while i < len(field):
@@ -35,12 +35,12 @@ pub function decode_field(field: string) -> string:
 	return result
 end
 
-pub encode_field field = field.replace("%", "%25").replace("\t", "%09").replace("\n", "%0A")
+public encode_field field = field.replace("%", "%25").replace("\t", "%09").replace("\n", "%0A")
 	.replace("\r", "%0D")
 
-pub split_fields line = line.split("\t").map(decode_field).collect()
+public split_fields line = line.split("\t").map(decode_field).collect()
 
-pub join_path left right
+public join_path left right
 | len(right) == 0 = left
 | right.starts_with("/") or right.starts_with("\\") = right
 | len(left) == 0 = right
@@ -48,23 +48,23 @@ pub join_path left right
 | true = left + "/" + right
 
 // The index of the last path separator, or -1.
-function last_separator(text: string) -> int:
+private function last_separator(text: string) -> int:
 	var chars: char[] = text.chars()
 	return (0..len(chars))
 		.fold(-1, anonymous function [capture chars] (found: int, i: int) -> int =>
 		match chars[i] { '/' => i, '\\' => i, _ => found })
 end
 
-pub function dirname_of(path: string) -> string:
+public function dirname_of(path: string) -> string:
 	return match last_separator(path) { -1 => ".", 0 => "/", at => path[0..at] }
 end
 
-pub function basename_of(path: string) -> string:
+public function basename_of(path: string) -> string:
 	var at: int = last_separator(path)
 	return at < 0 ? path : path[at + 1..]
 end
 
-pub function stem_of(path: string) -> string:
+public function stem_of(path: string) -> string:
 	var base: string = basename_of(path)
 	var chars: char[] = base.chars()
 	var at: int = (1..len(chars))
@@ -77,13 +77,13 @@ name_char c
 | (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') = true
 | true = "-_.".contains("{c}")
 
-pub sanitize text = text.chars().map(\c -> name_char(c) ? "{c}" : "_").collect().join("")
+public sanitize text = text.chars().map(\c -> name_char(c) ? "{c}" : "_").collect().join("")
 
-pub function contains_string(values: string[], value: string) -> bool:
+public function contains_string(values: string[], value: string) -> bool:
 	return values.contains(value)
 end
 
-pub function push_unique(values: string[], value: string) -> string[]:
+public function push_unique(values: string[], value: string) -> string[]:
 	mutable var result: string[] = values
 	if not result.contains(value):
 		result.push(value)
@@ -91,7 +91,7 @@ pub function push_unique(values: string[], value: string) -> string[]:
 	return result
 end
 
-pub function extend_strings(values: string[], extra: string[]) -> string[]:
+public function extend_strings(values: string[], extra: string[]) -> string[]:
 	mutable var result: string[] = values
 	for item: string in extra:
 		result.push(item)
@@ -106,16 +106,16 @@ escape_json '\r' = "\\r"
 escape_json '\t' = "\\t"
 escape_json c = "{c}"
 
-pub json_escape text = text.chars().map(escape_json).collect().join("")
+public json_escape text = text.chars().map(escape_json).collect().join("")
 
-pub function json_string(text: string) -> string:
+public function json_string(text: string) -> string:
 	return "\"" + json_escape(text) + "\""
 end
 
 // The wanted fields starting at from, stopping at the end
 // of the record: a truncated state or cache record yields
 // the fields it has, never an out-of-range read.
-pub function field_slice(fields: string[], from: int, wanted: int) -> string[]:
+public function field_slice(fields: string[], from: int, wanted: int) -> string[]:
 	mutable var result: string[] = []
 	for i: int in 0..wanted:
 		if from + i < len(fields):
@@ -125,6 +125,6 @@ pub function field_slice(fields: string[], from: int, wanted: int) -> string[]:
 	return result
 end
 
-pub function parse_count(fields: string[], at: int, fallback: int) -> int:
+public function parse_count(fields: string[], at: int, fallback: int) -> int:
 	return at < len(fields) ? fields[at].parse_int().unwrap_or(fallback) : fallback
 end

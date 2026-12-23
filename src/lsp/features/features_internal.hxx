@@ -46,8 +46,9 @@ inline const std::vector<std::string> &keywords() {
         "const", "continue", "defer", "elif", "else", "end",
         "enum", "extern", "false", "for", "function",
         "generator", "host", "if", "impl", "import", "in",
-        "macro", "match", "mutable", "new", "not", "or",
-        "property", "pub", "return", "self", "static", "struct",
+        "constructor", "macro", "match", "mutable", "new", "not",
+        "or", "private", "property", "public", "return", "self",
+        "static", "struct",
         "trait",
         "true", "type", "unsafe", "use", "using", "var",
         "while", "yield",
@@ -203,7 +204,7 @@ struct FeatureResolver {
         return index.loadPath(path);
     }
 
-    /* Top-level declaration in one file, following pub use
+    /* Top-level declaration in one file, following public use
        re-exports. Depth-bounded against use cycles. */
     std::vector<Symbol> topLevelIn(
         const std::shared_ptr<const ParsedAst> &snapshot,

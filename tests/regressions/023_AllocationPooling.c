@@ -35,21 +35,21 @@ void test_regression_023_allocation_pooling(void) {
     /* Churn every pooled shape in one loop, then reuse the same
        pools in a second run of the same program shape. */
     expect_pooled(
-        "enum Shape:\n"
+        "private enum Shape:\n"
         "\tCircle(int)\n"
         "\tSquare(int)\n"
         "end\n"
-        "struct Point:\n"
-        "\tx: int\n"
-        "\ty: int\n"
-        "\tname: string\n"
+        "private struct Point:\n"
+        "\tpublic x: int\n"
+        "\tpublic y: int\n"
+        "\tpublic name: string\n"
         "end\n"
-        "generator function gen(n: int) -> Iterator<int>:\n"
+        "private generator function gen(n: int) -> Iterator<int>:\n"
         "\tfor i: int in 0..n:\n"
         "\t\tyield i % 7\n"
         "\tend\n"
         "end\n"
-        "function helper() -> int:\n"
+        "private function helper() -> int:\n"
         "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..20000:\n"
         "\t\tvar s: Shape = i % 2 == 0 ? Shape::Circle(i % 5) : Shape::Square(i % 3)\n"
@@ -70,7 +70,7 @@ void test_regression_023_allocation_pooling(void) {
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(helper())\n"
         "end\n",
         "709955\n");
@@ -81,7 +81,7 @@ void test_regression_023_allocation_pooling(void) {
        objects are then dropped and smaller ones allocated again,
        so stale capacity or contents would show. */
     expect_pooled(
-        "function helper() -> int:\n"
+        "private function helper() -> int:\n"
         "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..2000:\n"
         "\t\tmutable var s: string = \"x\"\n"
@@ -102,7 +102,7 @@ void test_regression_023_allocation_pooling(void) {
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(helper())\n"
         "end\n",
         "1998000\n");
@@ -110,26 +110,26 @@ void test_regression_023_allocation_pooling(void) {
     /* Objects above the largest pool class take the malloc path
        and still return the live count to baseline. */
     expect_pooled(
-        "struct Wide:\n"
-        "\ta: int\n"
-        "\tb: int\n"
-        "\tc: int\n"
-        "\td: int\n"
-        "\te: int\n"
-        "\tf: int\n"
-        "\tg: int\n"
-        "\th: int\n"
-        "\ti: int\n"
-        "\tj: int\n"
-        "\tk: int\n"
-        "\tl: int\n"
-        "\tm: int\n"
-        "\tn: int\n"
-        "\to: int\n"
-        "\tp: int\n"
-        "\tq: int\n"
+        "private struct Wide:\n"
+        "\tpublic a: int\n"
+        "\tpublic b: int\n"
+        "\tpublic c: int\n"
+        "\tpublic d: int\n"
+        "\tpublic e: int\n"
+        "\tpublic f: int\n"
+        "\tpublic g: int\n"
+        "\tpublic h: int\n"
+        "\tpublic i: int\n"
+        "\tpublic j: int\n"
+        "\tpublic k: int\n"
+        "\tpublic l: int\n"
+        "\tpublic m: int\n"
+        "\tpublic n: int\n"
+        "\tpublic o: int\n"
+        "\tpublic p: int\n"
+        "\tpublic q: int\n"
         "end\n"
-        "function helper() -> int:\n"
+        "private function helper() -> int:\n"
         "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..5000:\n"
         "\t\tvar w: Wide = Wide { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, j: 10, k: 11, l: 12, m: 13, n: 14, o: 15, p: 16, q: i % 7 }\n"
@@ -145,7 +145,7 @@ void test_regression_023_allocation_pooling(void) {
         "\tend\n"
         "\treturn total\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(helper())\n"
         "end\n",
         "2514995\n");
@@ -156,11 +156,11 @@ void test_regression_023_allocation_pooling(void) {
        live count returns to baseline. */
     {
         const char *source =
-            "struct Node:\n"
-            "\titems: Node[]\n"
-            "\tvalue: int\n"
+            "private struct Node:\n"
+            "\tpublic items: Node[]\n"
+            "\tpublic value: int\n"
             "end\n"
-            "function helper() -> int:\n"
+            "private function helper() -> int:\n"
             "\tmutable var keep: Node[] = [Node { items: [], value: 7 }]\n"
             "\tkeep[0].items = keep\n"
             "\tmutable var total: int = 0\n"
@@ -171,7 +171,7 @@ void test_regression_023_allocation_pooling(void) {
             "\tend\n"
             "\treturn total + keep[0].items[0].value\n"
             "end\n"
-            "function main() -> void:\n"
+            "private function main() -> void:\n"
             "\tprint(helper())\n"
             "end\n";
         size_t baseline = freya_runtime_live_objects();

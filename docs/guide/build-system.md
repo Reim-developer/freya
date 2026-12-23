@@ -29,7 +29,7 @@ and the native executor written in Freya.
 ```text
 import "std/build" as build
 
-pub function targets(b: build::Builder) -> build::Graph:
+public function targets(b: build::Builder) -> build::Graph:
     b.set_backend(build::Backend::Native)
     b.crate("core", root: "lib/core.frey")
     var core: build::Target = b.freya_library("core", entry: "lib/core.frey")
@@ -46,7 +46,7 @@ freya build --explain  # what would run, and why
 ```
 
 The module tree is declared in the same graph: `b.crate`
-names a crate root file, `b.pub_module` a module importable
+names a crate root file, `b.public_module` a module importable
 from outside its crate, and `b.module` a private module.
 Targets import crates by name (`import core::net::http as
 http`), resolved through the declared tree rather than

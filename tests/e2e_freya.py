@@ -213,11 +213,11 @@ for name, expected in [("hello.frey", "hello, freya\n"),
 
 # Type error blocks execution entirely.
 result = program(
-    "function main() -> void:\n"
+    "private function main() -> void:\n"
     "\tprint(\"before\")\n"
     "\tvar x: int = \"nope\"\n"
     "end\n")
-check("type error blocks execution",
+check("private type error blocks execution",
       result.returncode == 1 and result.stdout == ""
       and "expected int, found string" in result.stderr,
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
@@ -230,12 +230,12 @@ check("type error blocks execution",
 with tempfile.TemporaryDirectory() as directory:
     work = Path(directory)
     (work / "lib.frey").write_text(
-        "pub host function host_add(x: int, y: int) -> int\n",
+        "public host function host_add(x: int, y: int) -> int\n",
         encoding="utf-8")
     (work / "main.frey").write_text(
         "import \"lib\" as lib\n"
         "\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(lib::host_add(20, 22))\n"
         "end\n", encoding="utf-8")
     result = run(["check", str(work / "main.frey")])
@@ -269,13 +269,13 @@ with tempfile.TemporaryDirectory() as directory:
     # The same registration name declared in two modules is a
     # checker error: registration names are global.
     (work / "other.frey").write_text(
-        "pub host function host_add(x: int, y: int) -> int\n",
+        "public host function host_add(x: int, y: int) -> int\n",
         encoding="utf-8")
     (work / "dup.frey").write_text(
         "import \"lib\" as lib\n"
         "import \"other\" as other\n"
         "\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(lib::host_add(1, 2) + other::host_add(3, 4))\n"
         "end\n", encoding="utf-8")
     result = run(["check", str(work / "dup.frey")])
@@ -287,9 +287,9 @@ with tempfile.TemporaryDirectory() as directory:
     # The formatter keeps the declaration on one line with
     # canonical spacing.
     (work / "fmt.frey").write_text(
-        "pub host function host_add( x:int,y:int )->int\n"
+        "public host function host_add( x:int,y:int )->int\n"
         "\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(host_add(20,22))\n"
         "end\n", encoding="utf-8")
     result = run(["fmt", str(work / "fmt.frey")])
@@ -297,7 +297,7 @@ with tempfile.TemporaryDirectory() as directory:
     check("host declaration formats",
           result.returncode == 0
           and formatted.startswith(
-              "pub host function host_add(x: int, y: int) "
+              "public host function host_add(x: int, y: int) "
               "-> int\n"),
           f"rc={result.returncode} formatted={formatted!r}")
 
@@ -308,7 +308,7 @@ with tempfile.TemporaryDirectory() as directory:
 for label, eol in [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")]:
     source = eol.join([
         "// heading",
-        "function main() -> void:",
+        "private function main() -> void:",
         "\tprint(1)",
         "\tprint(2)",
         "end",
@@ -325,7 +325,7 @@ for label, eol in [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")]:
           f"rc={done.returncode} out={done.stdout!r} "
           f"err={done.stderr!r}")
     bad = eol.join([
-        "function main() -> void:",
+        "private function main() -> void:",
         "    print(unknown_name)",
         "end",
         "",
@@ -340,26 +340,26 @@ for label, eol in [("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")]:
           f"rc={done.returncode} err={done.stderr!r}")
 
 # Runtime errors carry a location and exit nonzero.
-result = program("function main() -> void:\n\tprint(1 / 0)\nend\n")
+result = program("private function main() -> void:\n\tprint(1 / 0)\nend\n")
 check("division by zero",
       result.returncode == 1 and ":2:" in result.stderr
       and "division by zero" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
 
 result = program(
-    "function f(n: int) -> int:\n\treturn f(n + 1)\nend\n"
-    "function main() -> void:\n\tprint(f(0))\nend\n")
+    "private function f(n: int) -> int:\n\treturn f(n + 1)\nend\n"
+    "private function main() -> void:\n\tprint(f(0))\nend\n")
 check("recursion limit",
       result.returncode == 1 and "recursion limit" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
 
 # Long allocation churn stays bounded under reference counting.
 result = program(
-    "struct Bag:\n"
-    "\tname: string\n"
-    "\titems: string[]\n"
+    "private struct Bag:\n"
+    "\tpublic name: string\n"
+    "\tpublic items: string[]\n"
     "end\n"
-    "function main() -> void:\n"
+    "private function main() -> void:\n"
     "\tmutable var bag: Bag = Bag { name: \"\", items: [] }\n"
     "\tfor i: int in 0..1000000:\n"
     "\t\tvar s: string = \"fre\" + \"ya\"\n"
@@ -376,11 +376,11 @@ check("allocation churn",
 # stays bounded, and peak RSS is flat between 100k and 1M iterations.
 def cycle_churn(iterations):
     source = (
-        "struct Node:\n"
-        "\titems: Node[]\n"
-        "\tvalue: int\n"
+        "private struct Node:\n"
+        "\tpublic items: Node[]\n"
+        "\tpublic value: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var total: int = 0\n"
         f"\tfor i: int in 0..{iterations}:\n"
         "\t\tmutable var nodes: Node[] = [Node { items: [], value: i }]\n"
@@ -435,9 +435,9 @@ def module_program(files, entry="main.frey", command="run"):
 
 # Private declarations are not reachable through a module qualifier.
 result = module_program({
-    "math.frey": "function secret() -> int:\n\treturn 99\nend\n",
+    "math.frey": "private function secret() -> int:\n\treturn 99\nend\n",
     "main.frey": "import \"math.frey\" as math\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(math::secret())\nend\n",
 })
 check("private access rejected", result.returncode == 1
@@ -447,17 +447,17 @@ check("private access rejected", result.returncode == 1
 # Public enums and iterators cross module boundaries; private enums
 # do not.
 result = module_program({
-    "shapes.frey": "pub enum Shape:\n\tCircle(float)\n\tPoint\nend\n"
-                   "pub struct Counter:\n\tcurrent: int\n\tlimit: int\nend\n"
+    "shapes.frey": "public enum Shape:\n\tCircle(float)\n\tPoint\nend\n"
+                   "public struct Counter:\n\tpublic current: int\n\tpublic limit: int\nend\n"
                    "impl Iterator<int> for Counter:\n"
-                   "\tfunction next(mutable var self: Counter) -> Option<int>:\n"
+                   "\tpublic function next(mutable var self: Counter) -> Option<int>:\n"
                    "\t\tif self.current >= self.limit:\n"
                    "\t\t\treturn None\n\t\tend\n"
                    "\t\tvar value: int = self.current\n"
                    "\t\tself.current += 1\n"
                    "\t\treturn Some(value)\n\tend\nend\n",
     "main.frey": "import \"shapes.frey\" as shapes\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tvar shape: shapes::Shape = shapes::Shape::Circle(3.0)\n"
                  "\tprint(match shape { shapes::Shape::Circle(r) => r, "
                  "shapes::Shape::Point => 0.0 })\n"
@@ -469,22 +469,22 @@ check("module enum and iterator", result.returncode == 0
       and result.stdout == "3\n0\n1\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
-# Traits cross module boundaries: a pub trait implemented in the
+# Traits cross module boundaries: a public trait implemented in the
 # importing module, and a bound naming a module trait.
 result = module_program({
-    "show.frey": "pub trait Show:\n"
-                 "\tfunction show(self: Self) -> string\n"
-                 "\tfunction label(self: Self) -> string:\n"
+    "show.frey": "public trait Show:\n"
+                 "\tpublic function show(self: Self) -> string\n"
+                 "\tpublic function label(self: Self) -> string:\n"
                  "\t\treturn \"[\" + self.show() + \"]\"\n"
                  "\tend\nend\n",
     "main.frey": "import \"show.frey\" as show\n"
-                 "struct Vec:\n\tx: int\nend\n"
+                 "private struct Vec:\n\tpublic x: int\nend\n"
                  "impl show::Show for Vec:\n"
-                 "\tfunction show(self: Vec) -> string:\n"
+                 "\tpublic function show(self: Vec) -> string:\n"
                  "\t\treturn \"vec\"\n\tend\nend\n"
-                 "function describe<T: show::Show>(value: T) -> string:\n"
+                 "private function describe<T: show::Show>(value: T) -> string:\n"
                  "\treturn value.label()\nend\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(describe<Vec>(Vec { x: 1 }))\nend\n",
 })
 check("module trait", result.returncode == 0
@@ -495,36 +495,36 @@ check("module trait", result.returncode == 0
 # default method calls a supertrait method, and a missing supertrait
 # impl or a supertrait cycle is diagnosed.
 result = program(
-    "trait Show:\n\tfunction show(self: Self) -> string\nend\n"
-    "trait Named: Show:\n\tfunction name(self: Self) -> string\n"
-    "\tfunction describe(self: Self) -> string:\n"
+    "private trait Show:\n\tpublic function show(self: Self) -> string\nend\n"
+    "private trait Named: Show:\n\tpublic function name(self: Self) -> string\n"
+    "\tpublic function describe(self: Self) -> string:\n"
     "\t\treturn self.name() + \"=\" + self.show()\n\tend\nend\n"
-    "struct Tag:\n\ttext: string\nend\n"
-    "impl Show for Tag:\n\tfunction show(self: Tag) -> string:\n"
+    "private struct Tag:\n\tpublic text: string\nend\n"
+    "impl Show for Tag:\n\tpublic function show(self: Tag) -> string:\n"
     "\t\treturn self.text\n\tend\nend\n"
-    "impl Named for Tag:\n\tfunction name(self: Tag) -> string:\n"
+    "impl Named for Tag:\n\tpublic function name(self: Tag) -> string:\n"
     "\t\treturn \"tag\"\n\tend\nend\n"
-    "function render<T: Named>(value: T) -> string:\n"
+    "private function render<T: Named>(value: T) -> string:\n"
     "\treturn value.describe() + \" \" + value.show()\nend\n"
-    "function main() -> void:\n"
+    "private function main() -> void:\n"
     "\tprint(render<Tag>(Tag { text: \"x\" }))\nend\n")
 check("supertrait bound and default", result.returncode == 0
       and result.stdout == "tag=x x\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 result = program(
-    "trait Show:\n\tfunction show(self: Self) -> string\nend\n"
-    "trait Named: Show:\n\tfunction name(self: Self) -> string\nend\n"
-    "struct Tag:\n\ttext: string\nend\n"
-    "impl Named for Tag:\n\tfunction name(self: Tag) -> string:\n"
+    "private trait Show:\n\tpublic function show(self: Self) -> string\nend\n"
+    "private trait Named: Show:\n\tpublic function name(self: Self) -> string\nend\n"
+    "private struct Tag:\n\tpublic text: string\nend\n"
+    "impl Named for Tag:\n\tpublic function name(self: Tag) -> string:\n"
     "\t\treturn \"tag\"\n\tend\nend\n"
-    "function main() -> void:\n\tprint(\"hi\")\nend\n", "check")
+    "private function main() -> void:\n\tprint(\"hi\")\nend\n", "check")
 check("missing supertrait impl diagnosed", result.returncode == 1
       and "requires Tag to implement supertrait Show" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
 result = program(
-    "trait A: B:\n\tfunction a(self: Self) -> int\nend\n"
-    "trait B: A:\n\tfunction b(self: Self) -> int\nend\n"
-    "function main() -> void:\n\tprint(\"hi\")\nend\n", "check")
+    "private trait A: B:\n\tpublic function a(self: Self) -> int\nend\n"
+    "private trait B: A:\n\tpublic function b(self: Self) -> int\nend\n"
+    "private function main() -> void:\n\tprint(\"hi\")\nend\n", "check")
 check("supertrait cycle diagnosed", result.returncode == 1
       and "is its own supertrait" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
@@ -535,22 +535,22 @@ check("supertrait cycle diagnosed", result.returncode == 1
 # field-access diagnostics. The differential loop below also runs
 # the dyn program under JIT and --no-jit.
 DYN_SOURCE = (
-    "trait Show:\n\tfunction show(self: Self) -> string\nend\n"
-    "trait Named: Show:\n\tfunction name(self: Self) -> string\nend\n"
-    "struct Tag:\n\ttext: string\nend\n"
-    "impl Show for Tag:\n\tfunction show(self: Tag) -> string:\n"
+    "private trait Show:\n\tpublic function show(self: Self) -> string\nend\n"
+    "private trait Named: Show:\n\tpublic function name(self: Self) -> string\nend\n"
+    "private struct Tag:\n\tpublic text: string\nend\n"
+    "impl Show for Tag:\n\tpublic function show(self: Tag) -> string:\n"
     "\t\treturn self.text\n\tend\nend\n"
-    "impl Named for Tag:\n\tfunction name(self: Tag) -> string:\n"
+    "impl Named for Tag:\n\tpublic function name(self: Tag) -> string:\n"
     "\t\treturn \"tag\"\n\tend\nend\n"
-    "struct Countdown:\n\tn: int\nend\n"
+    "private struct Countdown:\n\tpublic n: int\nend\n"
     "impl Iterator<int> for Countdown:\n"
-    "\tfunction next(mutable var self: Countdown) -> Option<int>:\n"
+    "\tpublic function next(mutable var self: Countdown) -> Option<int>:\n"
     "\t\tif self.n <= 0:\n\t\t\treturn None\n\t\tend\n"
     "\t\tvar v: int = self.n\n\t\tself.n -= 1\n"
     "\t\treturn Some(v)\n\tend\nend\n"
-    "generator function gen() -> Iterator<int>:\n"
+    "private generator function gen() -> Iterator<int>:\n"
     "\tyield 10\n\tyield 20\nend\n"
-    "function main() -> void:\n"
+    "private function main() -> void:\n"
     "\tvar items: dyn Show[] = [Tag { text: \"a\" }]\n"
     "\tprint(items[0].show())\n"
     "\tvar named: dyn Named = Tag { text: \"b\" }\n"
@@ -565,16 +565,16 @@ check("dyn coercion upcast and iterator", result.returncode == 0
       and result.stdout == "a\nb\n2\n1\n2\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 result = program(
-    "trait Show:\n\tfunction show(self: Self) -> string\nend\n"
-    "struct Tag:\n\ttext: string\nend\n"
-    "function main() -> void:\n"
+    "private trait Show:\n\tpublic function show(self: Self) -> string\nend\n"
+    "private struct Tag:\n\tpublic text: string\nend\n"
+    "private function main() -> void:\n"
     "\tvar x: dyn Show = Tag { text: \"a\" }\n"
     "\tprint(x.show())\nend\n", "check")
 check("dyn missing impl diagnosed", result.returncode == 1
       and "does not implement trait Show" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
 result = program(
-    "function main() -> void:\n\tvar x: dyn Eq = 3\n"
+    "private function main() -> void:\n\tvar x: dyn Eq = 3\n"
     "\tprint(\"hi\")\nend\n", "check")
 check("dyn non-object-safe diagnosed", result.returncode == 1
       and "dyn Eq is not allowed" in result.stderr
@@ -586,20 +586,20 @@ check("dyn non-object-safe diagnosed", result.returncode == 1
 # hostile private/static/property diagnostics. The differential
 # loop below also runs the class program under JIT and --no-jit.
 CLASS_SOURCE = (
-    "class Counter:\n\tn: int\n\tpub name: string\n"
-    "\tpub init(name: string):\n\t\tself.n = 10\n\tend\n"
-    "\tpub function get(self: Self) -> int:\n"
+    "private class Counter:\n\tprivate n: int\n\tpublic name: string\n"
+    "\tpublic constructor(name: string):\n\t\tself.n = 10\n\tend\n"
+    "\tpublic function get(self: Self) -> int:\n"
     "\t\treturn self.n\n\tend\n"
-    "\tpub property doubled: int:\n\t\treturn self.n * 2\n\tend\n"
-    "\tpub property doubled set(value: int):\n"
+    "\tpublic property doubled: int:\n\t\treturn self.n * 2\n\tend\n"
+    "\tpublic property doubled set(value: int):\n"
     "\t\tself.n = value / 2\n\tend\n"
-    "\tpub static function starting_at(n: int) -> Self:\n"
+    "\tpublic static function starting_at(n: int) -> Self:\n"
     "\t\tmutable var c: Counter = new Counter(\"seed\")\n"
     "\t\tc.doubled = n * 2\n\t\treturn c\n\tend\nend\n"
-    "class Box<T>:\n\tvalue: T\n\tpub init(value: T)\n"
-    "\tpub function get(self: Self) -> T:\n"
+    "private class Box<T>:\n\tprivate value: T\n\tpublic constructor(value: T)\n"
+    "\tpublic function get(self: Self) -> T:\n"
     "\t\treturn self.value\n\tend\nend\n"
-    "function main() -> void:\n"
+    "private function main() -> void:\n"
     "\tmutable var c: Counter = new Counter(\"main\")\n"
     "\tprint(c.get())\n\tc.doubled = 50\n\tprint(c.get())\n"
     "\tprint(Counter::starting_at(3).get())\n"
@@ -607,55 +607,55 @@ CLASS_SOURCE = (
     "\tmutable var copy: Counter = c\n\tcopy.doubled = 2\n"
     "\tprint(c.get())\n\tprint(copy.get())\nend\n")
 result = program(CLASS_SOURCE)
-check("class constructor property static generic copy",
+check("private class constructor property static generic copy",
       result.returncode == 0
       and result.stdout == "10\n25\n3\n7\n25\n1\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 for label, source, needle in [
-        ("class private field diagnosed",
-         "class P:\n\tx: int\n\tpub init(x: int)\nend\n"
-         "function main() -> void:\n\tvar p: P = new P(1)\n"
+        ("private class private field diagnosed",
+         "private class P:\n\tprivate x: int\n\tpublic constructor(x: int)\nend\n"
+         "private function main() -> void:\n\tvar p: P = new P(1)\n"
          "\tprint(p.x)\nend\n",
          "field 'x' of class 'P' is private"),
-        ("class private method diagnosed",
-         "class P:\n\tpub x: int\n\tpub init(x: int)\n"
-         "\tfunction hidden(self: Self) -> int:\n"
+        ("private class private method diagnosed",
+         "private class P:\n\tpublic x: int\n\tpublic constructor(x: int)\n"
+         "\tprivate function hidden(self: Self) -> int:\n"
          "\t\treturn 1\n\tend\nend\n"
-         "function main() -> void:\n\tvar p: P = new P(1)\n"
+         "private function main() -> void:\n\tvar p: P = new P(1)\n"
          "\tprint(p.hidden())\nend\n",
          "method 'hidden' of class 'P' is private"),
-        ("class struct literal with private fields diagnosed",
-         "class P:\n\tx: int\n\tpub init(x: int)\nend\n"
-         "function main() -> void:\n\tvar p: P = P { x: 1 }\n"
+        ("private class struct literal with private fields diagnosed",
+         "private class P:\n\tprivate x: int\n\tpublic constructor(x: int)\nend\n"
+         "private function main() -> void:\n\tvar p: P = P { x: 1 }\n"
          "\tprint(1)\nend\n",
          "cannot be built with a struct literal"),
-        ("class static on instance diagnosed",
-         "class P:\n\tpub x: int\n\tpub init(x: int)\n"
-         "\tpub static function zero() -> Self:\n"
+        ("private class static on instance diagnosed",
+         "private class P:\n\tpublic x: int\n\tpublic constructor(x: int)\n"
+         "\tpublic static function zero() -> Self:\n"
          "\t\treturn new P(0)\n\tend\nend\n"
-         "function main() -> void:\n\tvar p: P = new P(1)\n"
+         "private function main() -> void:\n\tvar p: P = new P(1)\n"
          "\tprint(p.zero())\nend\n",
          "is static; call it as"),
-        ("class read-only property diagnosed",
-         "class P:\n\tx: int\n\tpub init(x: int)\n"
-         "\tpub property doubled: int:\n"
+        ("private class read-only property diagnosed",
+         "private class P:\n\tprivate x: int\n\tpublic constructor(x: int)\n"
+         "\tpublic property doubled: int:\n"
          "\t\treturn self.x * 2\n\tend\nend\n"
-         "function main() -> void:\n\tmutable var p: P = new P(1)\n"
+         "private function main() -> void:\n\tmutable var p: P = new P(1)\n"
          "\tp.doubled = 4\nend\n",
          "is read-only"),
-        ("class compound property assignment diagnosed",
-         "class P:\n\tx: int\n\tpub init(x: int)\n"
-         "\tpub property doubled: int:\n"
+        ("private class compound property assignment diagnosed",
+         "private class P:\n\tprivate x: int\n\tpublic constructor(x: int)\n"
+         "\tpublic property doubled: int:\n"
          "\t\treturn self.x * 2\n\tend\n"
-         "\tpub property doubled set(value: int):\n"
+         "\tpublic property doubled set(value: int):\n"
          "\t\tself.x = value\n\tend\nend\n"
-         "function main() -> void:\n\tmutable var p: P = new P(1)\n"
+         "private function main() -> void:\n\tmutable var p: P = new P(1)\n"
          "\tp.doubled += 4\nend\n",
          "compound assignment to property"),
-        ("class constructor zero-less field diagnosed",
-         "trait Show:\n\tfunction show(self: Self) -> string\nend\n"
-         "class P:\n\ts: dyn Show\n\tpub init()\nend\n"
-         "function main() -> void:\n\tprint(1)\nend\n",
+        ("private class constructor zero-less field diagnosed",
+         "private trait Show:\n\tpublic function show(self: Self) -> string\nend\n"
+         "private class P:\n\tprivate s: dyn Show\n\tpublic constructor()\nend\n"
+         "private function main() -> void:\n\tprint(1)\nend\n",
          "has no zero value")]:
     result = program(source, "check")
     check(label, result.returncode == 1 and needle in result.stderr,
@@ -669,28 +669,28 @@ for label, source, needle in [
 REFLECT_SOURCE = (
     'import "std/json" as json\n'
     'import "std/reflect" as reflect\n'
-    'trait Bump:\n'
-    '\tfunction bump(mutable var self: Self, by: int) -> int\n'
+    'private trait Bump:\n'
+    '\tpublic function bump(mutable var self: Self, by: int) -> int\n'
     'end\n'
-    'class Counter:\n'
-    '\tpub n: int\n'
-    '\tsecret: int\n'
-    '\tpub init(n: int, secret: int)\n'
+    'private class Counter:\n'
+    '\tpublic n: int\n'
+    '\tprivate secret: int\n'
+    '\tpublic constructor(n: int, secret: int)\n'
     'end\n'
     'impl Bump for Counter:\n'
-    '\tfunction bump(mutable var self: Counter, by: int) -> int:\n'
+    '\tpublic function bump(mutable var self: Counter, by: int) -> int:\n'
     '\t\tself.n += by\n'
     '\t\treturn self.n\n'
     '\tend\n'
     'end\n'
-    'struct Box<T>:\n'
-    '\tvalue: T\n'
+    'private struct Box<T>:\n'
+    '\tpublic value: T\n'
     'end\n'
-    'struct Node:\n'
-    '\tvalue: int\n'
-    '\tnext: Option<Node[]>\n'
+    'private struct Node:\n'
+    '\tpublic value: int\n'
+    '\tpublic next: Option<Node[]>\n'
     'end\n'
-    'function main() -> void:\n'
+    'private function main() -> void:\n'
     '\tprint(reflect::type_info("Nope").is_none())\n'
     '\tmatch reflect::type_info("Box"):\n'
     '\t\tSome(info):\n'
@@ -806,10 +806,10 @@ check("reflection registry dyn private hostile",
 # Import cycles name the cycle path.
 result = module_program({
     "a.frey": "import \"b.frey\" as b\n"
-              "pub function a() -> int:\n\treturn b::b()\nend\n"
-              "function main() -> void:\n\tprint(a())\nend\n",
+              "public function a() -> int:\n\treturn b::b()\nend\n"
+              "private function main() -> void:\n\tprint(a())\nend\n",
     "b.frey": "import \"a.frey\" as a\n"
-              "pub function b() -> int:\n\treturn a::a()\nend\n",
+              "public function b() -> int:\n\treturn a::a()\nend\n",
 }, entry="a.frey")
 check("import cycle diagnosed", result.returncode == 1
       and "import cycle:" in result.stderr
@@ -819,10 +819,10 @@ check("import cycle diagnosed", result.returncode == 1
 # A type error in an imported module blocks execution entirely and is
 # reported in that module's file.
 result = module_program({
-    "bad.frey": "pub function f() -> int:\n"
+    "bad.frey": "public function f() -> int:\n"
                 "\tvar x: int = \"nope\"\n\treturn x\nend\n",
     "main.frey": "import \"bad.frey\" as bad\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tprint(\"before\")\n\tprint(bad::f())\nend\n",
 })
 check("imported type error blocks execution", result.returncode == 1
@@ -832,9 +832,9 @@ check("imported type error blocks execution", result.returncode == 1
 # Cycles through a generic container are collected: churn stays bounded.
 def generic_cycle_churn(iterations):
     source = (
-        "struct Box<T>:\n\tvalue: T\nend\n"
-        "struct Node:\n\titems: Box<Node>[]\n\tvalue: int\nend\n"
-        "function main() -> void:\n"
+        "private struct Box<T>:\n\tpublic value: T\nend\n"
+        "private struct Node:\n\tpublic items: Box<Node>[]\n\tpublic value: int\nend\n"
+        "private function main() -> void:\n"
         "\tmutable var total: int = 0\n"
         f"\tfor i: int in 0..{iterations}:\n"
         "\t\tmutable var nodes: Node[] = [Node { items: [], value: i }]\n"
@@ -885,46 +885,46 @@ differential("reflection", REFLECT_SOURCE)
 # Hot dyn dispatch: the loop body crosses the JIT threshold, so the
 # general path compiles MAKE_DYN and CALL_DYN through helpers.
 differential("dyn hot loop",
-             "trait Bump:\n\tfunction bump(mutable var self: Self) -> int\nend\n"
-             "struct Counter:\n\tn: int\nend\n"
+             "private trait Bump:\n\tpublic function bump(mutable var self: Self) -> int\nend\n"
+             "private struct Counter:\n\tpublic n: int\nend\n"
              "impl Bump for Counter:\n"
-             "\tfunction bump(mutable var self: Counter) -> int:\n"
+             "\tpublic function bump(mutable var self: Counter) -> int:\n"
              "\t\tself.n += 1\n\t\treturn self.n\n\tend\nend\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tmutable var total: int = 0\n"
              "\tfor i: int in 0..5000:\n"
              "\t\tmutable var c: dyn Bump = Counter { n: i }\n"
              "\t\ttotal += c.bump()\n\tend\n"
              "\tprint(total)\nend\n")
 differential("overflow",
-             "function boom(n: int) -> int:\n\treturn n + 1\nend\n"
-             "function main() -> void:\n"
+             "private function boom(n: int) -> int:\n\treturn n + 1\nend\n"
+             "private function main() -> void:\n"
              "\tmutable var total: int = 0\n"
              "\tfor i: int in 0..200:\n"
              "\t\ttotal = total + boom(i)\n\tend\n"
              "\tprint(boom(9223372036854775807))\nend\n")
 differential("div zero",
-             "function div(a: int, b: int) -> int:\n"
+             "private function div(a: int, b: int) -> int:\n"
              "\treturn a / b\nend\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tmutable var total: int = 0\n"
              "\tfor i: int in 1..200:\n"
              "\t\ttotal = total + div(i, 2)\n\tend\n"
              "\tprint(div(1, 0))\nend\n")
 differential("recursion limit",
-             "function f(n: int) -> int:\n\treturn f(n + 1)\nend\n"
-             "function main() -> void:\n\tprint(f(0))\nend\n")
+             "private function f(n: int) -> int:\n\treturn f(n + 1)\nend\n"
+             "private function main() -> void:\n\tprint(f(0))\nend\n")
 differential("closures and adapters",
-             "function hot(n: int) -> int:\n"
+             "private function hot(n: int) -> int:\n"
              "\tmutable var total: int = 0\n"
              "\tfor i: int in 0..n:\n\t\ttotal += i\n\tend\n"
              "\treturn total\nend\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tvar add: Function(int) -> int = "
              "anonymous function (x: int) -> int => x + hot(10)\n"
              "\tprint((0..200).map(add).sum())\nend\n")
 differential("explicit captures",
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tmutable var count: int = 0\n"
              "\tvar total: int = 40\n"
              "\tvar bump: Function(int) -> int = anonymous function "
@@ -935,12 +935,12 @@ differential("explicit captures",
              "\tprint((0..200).map(bump).sum())\n"
              "\tprint(count)\nend\n")
 result = module_program({
-    "lib.frey": "pub const LIMIT: int = 40\n"
-                "pub type IntFn = Function(int) -> int\n"
-                "pub function double(n: int) -> int:\n"
+    "lib.frey": "public const LIMIT: int = 40\n"
+                "public type IntFn = Function(int) -> int\n"
+                "public function double(n: int) -> int:\n"
                 "\treturn n * 2\nend\n",
     "main.frey": "import \"lib.frey\" as lib\n"
-                 "function main() -> void:\n"
+                 "private function main() -> void:\n"
                  "\tvar f: lib::IntFn = lib::double\n"
                  "\tprint(f(1) + lib::LIMIT)\nend\n",
 })
@@ -951,13 +951,13 @@ result = run(["run", "--no-jit", str(EXAMPLES / "hello.frey")])
 check("no-jit hello", result.returncode == 0
       and result.stdout == "hello, freya\n", repr(result.stdout))
 
-# Re-export example: pub use chain through a middle module.
+# Re-export example: public use chain through a middle module.
 result = run(["run", str(EXAMPLES / "reexport" / "main.frey")])
 check("example reexport", result.returncode == 0
       and result.stdout == "3\n7\n42\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
-# Spread import example: pub use lib::* and use mid::* bind
+# Spread import example: public use lib::* and use mid::* bind
 # every public declaration under its own name.
 result = run(["run", str(EXAMPLES / "glob_import" / "main.frey")])
 check("example glob_import", result.returncode == 0
@@ -985,7 +985,7 @@ with tempfile.TemporaryDirectory() as directory:
     source = (
         "import \"std/fs\" as fs\n"
         "import \"std/io\" as io\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(len(args()))\n"
         "\tprint(args()[0])\n"
         "\tmatch env(\"FREYA_E2E_ENV\"):\n"
@@ -1045,7 +1045,7 @@ with tempfile.TemporaryDirectory() as directory:
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
 result = program(
-    "function main() -> void:\n"
+    "private function main() -> void:\n"
     "\tprint(\"before\")\n"
     "\texit(5)\n"
     "end\n")
@@ -1064,7 +1064,7 @@ with tempfile.TemporaryDirectory() as directory:
     content = "a\\r\\nb\\nc\\rd"
     source = (
         "import \"std/fs\" as fs\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         f"\tprint(fs::write({freya_string_literal(exact_path)}, \"{content}\").unwrap_or(-1))\n"
         f"\tprint(fs::read({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"{content}\")\n"
         f"\tprint(fs::read_text({freya_string_literal(exact_path)}).unwrap_or(\"?\") == \"a\\nb\\nc\\nd\")\n"
@@ -1090,7 +1090,7 @@ with tempfile.TemporaryDirectory() as directory:
 # even when the string itself contains CRLF.
 with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                  delete=False) as handle:
-    handle.write("function main() -> void:\n"
+    handle.write("private function main() -> void:\n"
                  "\tprint(\"a\\r\\nb\")\n"
                  "end\n")
     path = handle.name
@@ -1105,7 +1105,7 @@ with tempfile.NamedTemporaryFile("w", suffix=".frey", encoding="utf-8",
                                  delete=False) as handle:
     handle.write(
         "import \"std/io\" as io\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
         "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
         "\tprint(io::read_line().unwrap_or(\"<eof>\"))\n"
@@ -1130,21 +1130,21 @@ check("read_line empty lines",
 # scalar and JIT-eligible; try, tuples, interpolation, variadic,
 # and std calls fall back whole-function. Both modes must agree.
 differential("default and named hot",
-             "function add(a: int, b: int = 10) -> int:\n"
+             "private function add(a: int, b: int = 10) -> int:\n"
              "\treturn a + b\nend\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tmutable var total: int = 0\n"
              "\tfor i: int in 0..200:\n"
              "\t\ttotal += add(i) + add(b: 1, a: i)\n"
              "\tend\n"
              "\tprint(total)\nend\n")
 differential("try propagation",
-             "function half(n: int) -> Option<int>:\n"
+             "private function half(n: int) -> Option<int>:\n"
              "\treturn n % 2 == 0 ? Some(n / 2) : None\nend\n"
-             "function quarter(n: int) -> Option<int>:\n"
+             "private function quarter(n: int) -> Option<int>:\n"
              "\tvar h: int = half(n)?\n"
              "\treturn half(h)\nend\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tfor i: int in 0..200:\n"
              "\t\tmatch quarter(i * 4):\n"
              "\t\t\tSome(v):\n"
@@ -1157,27 +1157,27 @@ differential("try propagation",
              "\tend\n"
              "end\n")
 differential("tuples interpolation variadic",
-             "function sum(values: int...) -> int:\n"
+             "private function sum(values: int...) -> int:\n"
              "\tmutable var total: int = 0\n"
              "\tfor v: int in values:\n"
              "\t\ttotal += v\n"
              "\tend\n"
              "\treturn total\nend\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tfor i: int in 0..200:\n"
              "\t\tvar pair: (int, int) = (i, sum(i, 1, 2))\n"
              "\t\tprint(\"{pair.0}:{pair.1}\")\n"
              "\tend\n"
              "end\n")
 differential("std exit through hot caller",
-             "function boom(n: int) -> int:\n"
+             "private function boom(n: int) -> int:\n"
              "\tif n > 150:\n"
              "\t\texit(7)\n"
              "\tend\n"
              "\treturn n\nend\n"
-             "function hot(n: int) -> int:\n"
+             "private function hot(n: int) -> int:\n"
              "\treturn boom(n) + 1\nend\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tmutable var total: int = 0\n"
              "\tfor i: int in 0..200:\n"
              "\t\ttotal += hot(i)\n"
@@ -1186,7 +1186,7 @@ differential("std exit through hot caller",
 
 
 # main returning int sets the exit status.
-result = program("function main() -> int:\n\treturn 7\nend\n")
+result = program("private function main() -> int:\n\treturn 7\nend\n")
 check("main int exit", result.returncode == 7, f"rc={result.returncode}")
 
 # Disassembly is deterministic and names the compiled functions.
@@ -1217,13 +1217,13 @@ with tempfile.TemporaryDirectory() as directory:
           f"err={result.stderr!r}")
 result = program(
     "import \"std/../examples/hello.frey\" as escape\n"
-    "function main() -> void:\n\tprint(1)\nend\n")
+    "private function main() -> void:\n\tprint(1)\nend\n")
 check("std import escape rejected", result.returncode == 1
       and "must stay inside the std directory" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
 result = program(
     "import \"std/no_such_module.frey\" as missing\n"
-    "function main() -> void:\n\tprint(1)\nend\n")
+    "private function main() -> void:\n\tprint(1)\nend\n")
 check("std import missing diagnosed", result.returncode == 1
       and "cannot find standard library module" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
@@ -1234,7 +1234,7 @@ with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
     (root / "sub").mkdir()
     (root / "math_test.frey").write_text(
-        "function double(n: int) -> int:\n"
+        "private function double(n: int) -> int:\n"
         "\treturn n * 2\n"
         "end\n"
         "setup:\n"
@@ -1332,10 +1332,10 @@ check("freya test filter without value", result.returncode == 2,
 # Imported modules' tests are not run, main is not run, and a
 # broken test does not affect freya run.
 result = module_program({
-    "lib.frey": "pub function answer() -> int:\n\treturn 42\nend\n"
+    "lib.frey": "public function answer() -> int:\n\treturn 42\nend\n"
                 "test \"lib test\":\n\tassert_eq(1, 2)\nend\n",
     "main_test.frey": "import \"lib.frey\" as lib\n"
-                      "function main() -> void:\n"
+                      "private function main() -> void:\n"
                       "\tprint(\"main\")\nend\n"
                       "test \"uses lib\":\n"
                       "\tassert_eq(lib::answer(), 42)\nend\n",
@@ -1348,7 +1348,7 @@ check("freya test entry file only",
       f"rc={result.returncode} out={result.stdout!r} "
       f"err={result.stderr!r}")
 result = program(
-    "function main() -> void:\n\tprint(\"main\")\nend\n"
+    "private function main() -> void:\n\tprint(\"main\")\nend\n"
     "test \"broken\":\n\tvar x: int = \"nope\"\nend\n")
 check("broken test does not affect run",
       result.returncode == 0 and result.stdout == "main\n",
@@ -1392,7 +1392,7 @@ with tempfile.NamedTemporaryFile("wb", suffix=".bin", delete=False) as handle:
     bad_data = handle.name
 result = program(
     "import \"std/fs\" as fs\n"
-    "function main() -> void:\n"
+    "private function main() -> void:\n"
     f"\tprint(fs::read({freya_string_literal(bad_data)}).is_err())\n"
     "end\n")
 check("fs::read invalid utf-8", result.returncode == 0
@@ -1401,7 +1401,7 @@ check("fs::read invalid utf-8", result.returncode == 0
 
 # Hostile source through the real binary.
 with tempfile.NamedTemporaryFile("wb", suffix=".frey", delete=False) as handle:
-    handle.write(b"function main() -> void:\n\tprint(1)\nend\n\x00\xff")
+    handle.write(b"private function main() -> void:\n\tprint(1)\nend\n\x00\xff")
     hostile = handle.name
 result = run(["run", hostile])
 check("hostile bytes", result.returncode == 1 and result.stdout == "",
@@ -1415,7 +1415,7 @@ check("hostile bytes", result.returncode == 1 and result.stdout == "",
 with tempfile.TemporaryDirectory() as directory:
     work = Path(directory)
     (work / "hello.frey").write_text(
-        "function main() -> void:\n\tprint(1)\nend\n",
+        "private function main() -> void:\n\tprint(1)\nend\n",
         encoding="utf-8")
     result = run(["build", "--target", "cpp", "hello.frey"],
                  cwd=work)
@@ -1506,17 +1506,17 @@ with tempfile.TemporaryDirectory() as directory:
         'import "mathx" as mathx\n'
         'import "textx" as textx\n'
         "\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(textx::label(mathx::square(9)))\n"
         "end\n",
         encoding="utf-8")
     (work / "mathx.frey").write_text(
-        "pub function square(x: int) -> int:\n"
+        "public function square(x: int) -> int:\n"
         "\treturn x * x\n"
         "end\n",
         encoding="utf-8")
     (work / "textx.frey").write_text(
-        "pub function label(value: int) -> string:\n"
+        "public function label(value: int) -> string:\n"
         '\treturn "value={value}"\n'
         "end\n",
         encoding="utf-8")
@@ -1540,7 +1540,7 @@ with tempfile.TemporaryDirectory() as directory:
         textx_text = textx_unit.read_text(encoding="utf-8")
         textx_stamp = textx_unit.stat().st_mtime_ns
         (work / "mathx.frey").write_text(
-            "pub function square(x: int) -> int:\n"
+            "public function square(x: int) -> int:\n"
             "\treturn x * x + 1\n"
             "end\n",
             encoding="utf-8")
@@ -1577,7 +1577,7 @@ with tempfile.TemporaryDirectory() as directory:
         future = time.time() + 3600
         os.utime(mathx_unit, (future, future))
         (work / "mathx.frey").write_text(
-            "pub function square(x: int) -> int:\n"
+            "public function square(x: int) -> int:\n"
             "\treturn x * x + 2\n"
             "end\n",
             encoding="utf-8")
@@ -1670,16 +1670,16 @@ with tempfile.TemporaryDirectory() as directory:
     (project / "src").mkdir(parents=True)
     (project / "lib").mkdir()
     (project / "lib" / "core.frey").write_text(
-        "pub function answer() -> int:\n\treturn 42\nend\n",
+        "public function answer() -> int:\n\treturn 42\nend\n",
         encoding="utf-8")
     (project / "src" / "main.frey").write_text(
         'import core as core\n'
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(core::answer())\nend\n",
         encoding="utf-8")
     (project / "build.frey").write_text(
         'import "std/build" as build\n'
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
         '\tb.crate("core", root: "lib/core.frey")\n'
@@ -1721,7 +1721,7 @@ with tempfile.TemporaryDirectory() as directory:
           and "0 executed" in result.stdout,
           f"rc={result.returncode} out={result.stdout!r}")
     (project / "lib" / "core.frey").write_text(
-        "pub function answer() -> int:\n\treturn 43\nend\n",
+        "public function answer() -> int:\n\treturn 43\nend\n",
         encoding="utf-8")
     result = run_long(["build"], cwd=project, env=BUILD_ENV)
     check("build.frey one-module rebuild",
@@ -1764,7 +1764,7 @@ with tempfile.TemporaryDirectory() as directory:
     hostile_cases = [
         ("env read",
          'import "std/build" as build\n'
-         "pub function targets(b: build::Builder) -> "
+         "public function targets(b: build::Builder) -> "
          "build::Graph:\n"
          '\tvar home: string = env("HOME").unwrap_or("")\n'
          '\tvar app: build::Target = b.freya_binary(home, '
@@ -1774,7 +1774,7 @@ with tempfile.TemporaryDirectory() as directory:
         ("fs import",
          'import "std/build" as build\n'
          'import "std/fs" as fs\n'
-         "pub function targets(b: build::Builder) -> "
+         "public function targets(b: build::Builder) -> "
          "build::Graph:\n"
          '\tvar app: build::Target = b.freya_binary("app", '
          'entry: "src/main.frey")\n'
@@ -1782,7 +1782,7 @@ with tempfile.TemporaryDirectory() as directory:
          "not allowed in a build file"),
         ("glob entry",
          'import "std/build" as build\n'
-         "pub function targets(b: build::Builder) -> "
+         "public function targets(b: build::Builder) -> "
          "build::Graph:\n"
          '\tvar app: build::Target = b.freya_binary("app", '
          'entry: "src/*.frey")\n'
@@ -1790,7 +1790,7 @@ with tempfile.TemporaryDirectory() as directory:
          "glob"),
         ("escaping entry",
          'import "std/build" as build\n'
-         "pub function targets(b: build::Builder) -> "
+         "public function targets(b: build::Builder) -> "
          "build::Graph:\n"
          '\tvar app: build::Target = b.freya_binary("app", '
          'entry: "../outside.frey")\n'
@@ -1798,7 +1798,7 @@ with tempfile.TemporaryDirectory() as directory:
          "escapes the project root"),
         ("duplicate target",
          'import "std/build" as build\n'
-         "pub function targets(b: build::Builder) -> "
+         "public function targets(b: build::Builder) -> "
          "build::Graph:\n"
          '\tvar a: build::Target = b.freya_binary("app", '
          'entry: "src/main.frey")\n'
@@ -1808,7 +1808,7 @@ with tempfile.TemporaryDirectory() as directory:
          "duplicate build target"),
         ("dependency cycle",
          'import "std/build" as build\n'
-         "pub function targets(b: build::Builder) -> "
+         "public function targets(b: build::Builder) -> "
          "build::Graph:\n"
          '\tvar a: build::Target = b.freya_library("a", '
          'entry: "lib/core.frey", deps: [":c"])\n'
@@ -1904,13 +1904,13 @@ with tempfile.TemporaryDirectory() as directory:
     greeter.mkdir()
     (greeter / "deps.frey").write_text(
         'import "std/deps" as deps\n\n'
-        "pub function manifest(d: deps::Deps) -> "
+        "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         '\td.package("greeter", version: "0.2.0")\n'
         "\treturn d.manifest([])\nend\n",
         encoding="utf-8")
     (greeter / "mod.frey").write_text(
-        "pub function greet() -> string:\n"
+        "public function greet() -> string:\n"
         '\treturn "hi"\nend\n', encoding="utf-8")
     result = run_long(
         ["pkg", "add", "greeter", "--path", "../greeter"],
@@ -1929,7 +1929,7 @@ with tempfile.TemporaryDirectory() as directory:
           f"err={result.stderr!r}")
     (scaffold / "src" / "main.frey").write_text(
         'import "greeter" as g\n\n'
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(g::greet())\nend\n", encoding="utf-8")
     result = run_long(["build", "--backend", "native"],
                       cwd=scaffold, env=BUILD_ENV)
@@ -1963,21 +1963,21 @@ with tempfile.TemporaryDirectory() as directory:
     (hostile / "deps.frey").write_text(
         'import "std/deps" as deps\n'
         'import "std/fs" as fs\n'
-        "pub function manifest(d: deps::Deps) -> "
+        "public function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
         '\td.package("hostile", version: "0.1.0")\n'
         "\treturn d.manifest([])\nend\n",
         encoding="utf-8")
     (hostile / "build.frey").write_text(
         'import "std/build" as build\n'
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         '\tvar app: build::Target = b.freya_binary('
         '"hostile", entry: "main.frey")\n'
         "\treturn b.graph([app])\nend\n",
         encoding="utf-8")
     (hostile / "main.frey").write_text(
-        "function main() -> void:\n\tprint(1)\nend\n",
+        "private function main() -> void:\n\tprint(1)\nend\n",
         encoding="utf-8")
     result = run_long(["pkg", "install"], cwd=hostile,
                       env=BUILD_ENV)
@@ -2032,11 +2032,11 @@ with tempfile.TemporaryDirectory() as directory:
     config_project = work / "config-project"
     (config_project / "src").mkdir(parents=True)
     (config_project / "src" / "main.frey").write_text(
-        "function main() -> void:\n\tprint(7)\nend\n",
+        "private function main() -> void:\n\tprint(7)\nend\n",
         encoding="utf-8")
     (config_project / "build.frey").write_text(
         'import "std/build" as build\n'
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
         "\tb.set_jobs(2)\n"
@@ -2063,11 +2063,11 @@ with tempfile.TemporaryDirectory() as directory:
         checkout = work / label
         (checkout / "src").mkdir(parents=True)
         (checkout / "src" / "main.frey").write_text(
-            "function main() -> void:\n\tprint(11)\nend\n",
+            "private function main() -> void:\n\tprint(11)\nend\n",
             encoding="utf-8")
         (checkout / "build.frey").write_text(
             'import "std/build" as build\n'
-            "pub function targets(b: build::Builder) -> "
+            "public function targets(b: build::Builder) -> "
             "build::Graph:\n"
             "\tb.set_backend(build::Backend::Native)\n"
             '\tb.set_cache_dir("../shared-action-cache")\n'
@@ -2180,12 +2180,12 @@ with tempfile.TemporaryDirectory() as directory:
         project = work / name
         (project / "src").mkdir(parents=True)
         (project / "src" / "main.frey").write_text(
-            "function main() -> void:\n"
+            "private function main() -> void:\n"
             f"\tprint({value})\nend\n",
             encoding="utf-8")
         (project / "build.frey").write_text(
             'import "std/build" as build\n'
-            "pub function targets(b: build::Builder) -> "
+            "public function targets(b: build::Builder) -> "
             "build::Graph:\n"
             "\tb.set_backend(build::Backend::Native)\n"
             f"\tb.set_daemon({daemon_declared})\n"
@@ -2230,7 +2230,7 @@ with tempfile.TemporaryDirectory() as directory:
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
     (daemon_proj / "src" / "main.frey").write_text(
-        "function main() -> void:\n\tprint(8)\nend\n",
+        "private function main() -> void:\n\tprint(8)\nend\n",
         encoding="utf-8")
     result = run_long(["build"], cwd=daemon_proj,
                       env=BUILD_ENV)
@@ -2241,7 +2241,7 @@ with tempfile.TemporaryDirectory() as directory:
           f"err={result.stderr!r}")
     (daemon_proj / "build.frey").write_text(
         'import "std/build" as build\n'
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
         "\tb.set_daemon(false)\n"
@@ -2266,7 +2266,7 @@ with tempfile.TemporaryDirectory() as directory:
     # daemon build replaces it and succeeds.
     (daemon_proj / "build.frey").write_text(
         'import "std/build" as build\n'
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
         "\tb.set_daemon(true)\n"
@@ -2371,7 +2371,7 @@ with tempfile.TemporaryDirectory() as directory:
           f"rc={result.returncode} err={result.stderr!r}")
     (config_project / "build.frey").write_text(
         'import "std/build" as build\n'
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::JavaScript)\n"
         '\tvar app: build::Target = b.freya_binary("app", '
@@ -2415,7 +2415,7 @@ with tempfile.TemporaryDirectory() as directory:
         sys.executable if os.name == "nt" else "python3")
     hermetic_build = (
         'import "std/build" as build\n'
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
         "\tvar gen: build::Target = b.custom_action(\"gen\", "
@@ -2519,11 +2519,11 @@ with tempfile.TemporaryDirectory() as directory:
     remote_project = work / "remote-project"
     (remote_project / "src").mkdir(parents=True)
     (remote_project / "src" / "main.frey").write_text(
-        "function main() -> void:\n\tprint(7)\nend\n",
+        "private function main() -> void:\n\tprint(7)\nend\n",
         encoding="utf-8")
     (remote_project / "build.frey").write_text(
         'import "std/build" as build\n'
-        "pub function targets(b: build::Builder) -> "
+        "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
         '\tvar app: build::Target = b.freya_binary("app", '

@@ -25,7 +25,7 @@ body:
         anything makes the bug disappear.
       render: freya
       placeholder: |
-        function main() -> void:
+        private function main() -> void:
             print("hello")
         end
     validations:

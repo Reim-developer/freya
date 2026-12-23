@@ -344,11 +344,11 @@ static int build_and_run(const char *extra_define) {
 
 void test_regression_061_cpp_codegen_host_functions(void) {
     const char *source =
-        "struct Point:\n"
-        "\tx: int\n"
-        "\ty: int\n"
+        "private struct Point:\n"
+        "\tpublic x: int\n"
+        "\tpublic y: int\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(host_add(20, 22))\n"
         "\tprint(host_greet(\"freya\"))\n"
         "\tvar p: Point = host_shift(Point { x: 1, y: 2 })\n"
@@ -422,11 +422,11 @@ void test_regression_061_cpp_codegen_host_functions(void) {
         FREYA_EMBED_OK,
         freya_embed_generate_cpp(
             vm, "host.frey",
-            "struct Point:\n"
-            "\tx: int\n"
-            "\ty: int\n"
+            "private struct Point:\n"
+            "\tpublic x: int\n"
+            "\tpublic y: int\n"
             "end\n"
-            "function main() -> void:\n"
+            "private function main() -> void:\n"
             "\tprint(host_fail())\n"
             "end\n",
             &generated));
@@ -445,11 +445,11 @@ void test_regression_061_cpp_codegen_host_functions(void) {
         FREYA_EMBED_ERROR,
         freya_embed_generate_cpp(
             vm, "host.frey",
-            "struct Point:\n"
-            "\tx: int\n"
-            "\ty: int\n"
+            "private struct Point:\n"
+            "\tpublic x: int\n"
+            "\tpublic y: int\n"
             "end\n"
-            "function main() -> void:\n"
+            "private function main() -> void:\n"
             "\tprint(host_unused(Channel<int>::unbounded()))\n"
             "end\n",
             &generated));

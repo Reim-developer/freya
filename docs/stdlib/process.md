@@ -15,7 +15,7 @@ import "std/process" as process
 ```freya check
 import "std/process" as process
 
-function main() -> void:
+private function main() -> void:
     match process::run_shell("echo freya"):
         Ok(status):
             print(status)

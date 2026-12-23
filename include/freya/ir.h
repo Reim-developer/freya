@@ -335,7 +335,7 @@ typedef struct {
     FreyaSpan span;
     FreyaIrType *type;
     int is_pub; /* struct fields are public; class fields are
-                   private unless declared pub */
+                   private unless declared public */
 } FreyaIrStructField;
 
 typedef struct FreyaIrStructDecl {

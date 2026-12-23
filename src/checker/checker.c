@@ -352,22 +352,68 @@ int freya_checker_member_accessible(const FreyaChecker *checker,
            strcmp(checker->current_class_name, decl_name) == 0;
 }
 
+static int same_module(const char *a, const char *b) {
+    if (a == NULL || b == NULL) {
+        return a == b;
+    }
+    return strcmp(a, b) == 0;
+}
+
+int freya_checker_field_accessible(const FreyaChecker *checker,
+                                   const FreyaStructDecl *decl,
+                                   int is_pub) {
+    if (is_pub) {
+        return 1;
+    }
+    if (decl->is_class) {
+        return freya_checker_member_accessible(checker, decl->name,
+                                               is_pub);
+    }
+    return same_module(decl->file, checker->current_file);
+}
+
+int freya_checker_method_accessible(const FreyaChecker *checker,
+                                    const FreyaImplDecl *impl,
+                                    const FreyaFunction *method,
+                                    const char *receiver_name) {
+    if (method->is_pub) {
+        return 1;
+    }
+    if (method->is_class_member) {
+        return freya_checker_member_accessible(checker, receiver_name,
+                                               method->is_pub);
+    }
+    return same_module(impl->file != NULL ? impl->file : method->file,
+                       checker->current_file);
+}
+
 void freya_checker_diag_private_member(FreyaChecker *checker,
                                        FreyaSpan span, const char *kind,
                                        const char *decl_name,
-                                       const char *member_name) {
+                                       const char *member_name,
+                                       int is_class) {
     const char *short_decl = decl_name == NULL ? "?" : decl_name;
     const char *dot = strrchr(short_decl, '.');
     if (dot != NULL) {
         short_decl = dot + 1;
     }
-    freya_checker_diag_ex(
-        checker, span, FREYA_DIAG_PRIVACY_PRIVATE, "private member",
-        "declare the member 'pub' or access it from inside the "
-        "class body",
-        "%s '%s' of class '%s' is private; declare it pub or "
-        "access it from inside the class body",
-        kind, member_name, short_decl);
+    if (is_class) {
+        freya_checker_diag_ex(
+            checker, span, FREYA_DIAG_PRIVACY_PRIVATE, "private member",
+            "declare the member 'public' or access it from inside "
+            "the class body",
+            "%s '%s' of class '%s' is private; declare it public "
+            "or access it from inside the class body",
+            kind, member_name, short_decl);
+    } else {
+        freya_checker_diag_ex(
+            checker, span, FREYA_DIAG_PRIVACY_PRIVATE, "private member",
+            "declare the member 'public' or access it from inside "
+            "the declaring module",
+            "%s '%s' of struct '%s' is private; declare it public "
+            "or access it from inside the declaring module",
+            kind, member_name, short_decl);
+    }
 }
 
 int freya_checker_is_builtin_name(const char *name) {

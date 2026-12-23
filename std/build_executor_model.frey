@@ -19,109 +19,109 @@ enable: concise;
 
 import "std/build_executor_text" as text
 
-use text::*
+private use text::*
 
-pub host function build_host_hash_file(path: string) -> string
-pub host function build_host_hash_text(text: string) -> string
-pub host function build_host_read_text(path: string) -> string
-pub host function build_host_write_text(path: string, content: string) -> bool
-pub host function build_host_write_text_atomic(path: string, content: string) -> bool
-pub host function build_host_exists(path: string) -> bool
-pub host function build_host_remove(path: string) -> bool
-pub host function build_host_copy_file(source: string, destination: string) -> bool
-pub host function build_host_mkdir(path: string) -> bool
-pub host function build_host_error(text: string) -> void
-pub host function build_host_run_batch(spec: string) -> string
-pub host function build_host_hermetic_env() -> string
-pub host function build_host_remote_get(url: string, auth_env: string, key: string) -> string
-pub host function build_host_remote_put(url: string, auth_env: string, key: string,
+public host function build_host_hash_file(path: string) -> string
+public host function build_host_hash_text(text: string) -> string
+public host function build_host_read_text(path: string) -> string
+public host function build_host_write_text(path: string, content: string) -> bool
+public host function build_host_write_text_atomic(path: string, content: string) -> bool
+public host function build_host_exists(path: string) -> bool
+public host function build_host_remove(path: string) -> bool
+public host function build_host_copy_file(source: string, destination: string) -> bool
+public host function build_host_mkdir(path: string) -> bool
+public host function build_host_error(text: string) -> void
+public host function build_host_run_batch(spec: string) -> string
+public host function build_host_hermetic_env() -> string
+public host function build_host_remote_get(url: string, auth_env: string, key: string) -> string
+public host function build_host_remote_put(url: string, auth_env: string, key: string,
 	body: string) -> string
-pub host function build_host_read_base64(path: string) -> string
-pub host function build_host_write_base64(path: string, encoded: string) -> bool
-pub host function build_host_file_mode(path: string) -> int
-pub host function build_host_set_file_mode(path: string, mode: int) -> bool
+public host function build_host_read_base64(path: string) -> string
+public host function build_host_write_base64(path: string, encoded: string) -> bool
+public host function build_host_file_mode(path: string) -> int
+public host function build_host_set_file_mode(path: string, mode: int) -> bool
 
-pub struct TargetInfo:
-	name: string
-	kind: string
-	profile: string
-	entry: string
-	deps: string[]
-	support: string
-	link_libs: string[]
-	windows_libs: string[]
-	objects: string[]
-	compile_actions: int[]
-	codegen_action: int
-	final_action: int
+public struct TargetInfo:
+	public name: string
+	public kind: string
+	public profile: string
+	public entry: string
+	public deps: string[]
+	public support: string
+	public link_libs: string[]
+	public windows_libs: string[]
+	public objects: string[]
+	public compile_actions: int[]
+	public codegen_action: int
+	public final_action: int
 end
 
-pub struct Action:
-	id: string
-	kind: string
-	target: string
-	argv: string[]
-	env: string[]
-	env_mode: string
-	inputs: string[]
-	outputs: string[]
-	dep_names: string[]
-	deps: int[]
-	source: string
-	depfile: string
-	done: bool
-	will_run: bool
-	may_run: bool
-	reason: string
+public struct Action:
+	public id: string
+	public kind: string
+	public target: string
+	public argv: string[]
+	public env: string[]
+	public env_mode: string
+	public inputs: string[]
+	public outputs: string[]
+	public dep_names: string[]
+	public deps: int[]
+	public source: string
+	public depfile: string
+	public done: bool
+	public will_run: bool
+	public may_run: bool
+	public reason: string
 end
 
-pub struct StateEntry:
-	key: string
-	dep_inputs: string[]
-	output_hashes: string[]
+public struct StateEntry:
+	public key: string
+	public dep_inputs: string[]
+	public output_hashes: string[]
 end
 
-pub struct Config:
-	root: string
-	out_dir: string
-	freya_exe: string
-	platform: string
-	toolchain: string
-	cxx: string
-	ar: string
-	triple: string
-	sysroot: string
-	shared_cache: string
-	hermetic: bool
+public struct Config:
+	public root: string
+	public out_dir: string
+	public freya_exe: string
+	public platform: string
+	public toolchain: string
+	public cxx: string
+	public ar: string
+	public triple: string
+	public sysroot: string
+	public shared_cache: string
+	public hermetic: bool
 end
 
-pub function empty_action() -> Action:
+public function empty_action() -> Action:
 	return Action { id: "", kind: "", target: "", argv: [], env: [], env_mode: "inherit",
 		inputs: [], outputs: [], dep_names: [], deps: [], source: "", depfile: "", done: false,
 		will_run: false, may_run: false, reason: "" }
 end
 
-pub function empty_target() -> TargetInfo:
+public function empty_target() -> TargetInfo:
 	return TargetInfo { name: "", kind: "", profile: "", entry: "", deps: [], support: "-",
 		link_libs: [], windows_libs: [], objects: [], compile_actions: [], codegen_action: -1,
 		final_action: -1 }
 end
 
-pub function empty_state() -> StateEntry:
+public function empty_state() -> StateEntry:
 	return StateEntry { key: "", dep_inputs: [], output_hashes: [] }
 end
 
-pub function cxx_program(config: Config) -> string:
+public function cxx_program(config: Config) -> string:
 	return match (config.cxx, config.toolchain) { ("-", "msvc") => "cl", ("-", _) => "c++",
 		(program, _) => program }
 end
 
-pub function ar_program(config: Config) -> string:
+public function ar_program(config: Config) -> string:
 	return match (config.ar, config.toolchain) { ("-", "msvc") => "lib", ("-", _) => "ar",
 		(program, _) => program }
 end
 
-pub function artifact_path(config: Config, target: TargetInfo) -> string:
+public function artifact_path(config: Config, target: TargetInfo) -> string:
 	return match (target.kind, config.toolchain) { ("library", "msvc") =>
 		join_path(config.out_dir, target.name + ".lib"), ("library", _) =>
 		join_path(config.out_dir, "lib" + target.name + ".a"), _ if config.platform == "windows" or
@@ -131,12 +131,12 @@ pub function artifact_path(config: Config, target: TargetInfo) -> string:
 end
 
 // One argv fragment, present only when its condition holds.
-function when_strings(condition: bool, values: string[]) -> string[]:
+private function when_strings(condition: bool, values: string[]) -> string[]:
 	return condition ? values : []
 end
 
 // Fragments in order, as one argv.
-function flatten(fragments: string[][]) -> string[]:
+private function flatten(fragments: string[][]) -> string[]:
 	mutable var argv: string[] = []
 	for fragment: string[] in fragments:
 		argv = extend_strings(argv, fragment)
@@ -144,25 +144,25 @@ function flatten(fragments: string[][]) -> string[]:
 	return argv
 end
 
-function prefixed(prefix: string, values: string[]) -> string[]:
+private function prefixed(prefix: string, values: string[]) -> string[]:
 	return values
 		.map(anonymous function [capture prefix] (value: string) -> string => prefix + value)
 		.collect()
 end
 
-function include_flags(config: Config, prefix: string, includes: string[]) -> string[]:
+private function include_flags(config: Config, prefix: string, includes: string[]) -> string[]:
 	return includes
 		.map(anonymous function [capture config, prefix] (include: string) -> string => prefix +
 		join_path(config.out_dir, include)).collect()
 end
 
-function compile_profile_flags(toolchain: string, profile: string, object_path: string) -> string[]:
+private function compile_profile_flags(toolchain: string, profile: string, object_path: string) -> string[]:
 	return match (toolchain, profile) { ("msvc", "debug") =>
 		["/Od", "/Zi", "/MTd", "/Fd" + object_path + ".pdb"], ("msvc", _) =>
 		["/O2", "/DNDEBUG", "/MT"], (_, "debug") => ["-O0", "-g"], _ => ["-O2", "-DNDEBUG"] }
 end
 
-pub function compile_argv(config: Config, target: TargetInfo, source: string, object_path: string,
+public function compile_argv(config: Config, target: TargetInfo, source: string, object_path: string,
 	depfile: string, includes: string[], defines: string[]) -> string[]:
 	var toolchain: string = config.toolchain
 	var profile_flags: string[] = compile_profile_flags(toolchain, target.profile, object_path)
@@ -182,20 +182,20 @@ end
 
 // Link libraries whose flag is not -l<name>, as a dispatch
 // table; every other library takes the -l form.
-function link_flag(library: string) -> string:
+private function link_flag(library: string) -> string:
 	var table: Map<string, string> = Map<string, string> { "threads": "-pthread", "dl": "-ldl" }
 	return table.get(library).unwrap_or("-l" + library)
 end
 
-function support_fragment(config: Config, target: TargetInfo) -> string[]:
+private function support_fragment(config: Config, target: TargetInfo) -> string[]:
 	return when_strings(target.support != "-", [join_path(config.out_dir, target.support)])
 end
 
-function link_profile_flags(profile: string) -> string[]:
+private function link_profile_flags(profile: string) -> string[]:
 	return match profile { "debug" => ["/Od", "/Zi", "/MTd"], _ => ["/O2", "/DNDEBUG", "/MT"] }
 end
 
-pub function final_argv(config: Config, target: TargetInfo, artifact: string) -> string[]:
+public function final_argv(config: Config, target: TargetInfo, artifact: string) -> string[]:
 	return match (target.kind, config.toolchain) { ("library", "msvc") =>
 		flatten([[ar_program(config), "/nologo"], when_strings(config.hermetic, ["/Brepro"]),
 		["/OUT:" + artifact], target.objects]), ("library", _) =>
@@ -216,7 +216,7 @@ end
 // Replaces prefix only where it ends at a path boundary,
 // so a sibling directory sharing the prefix spelling
 // (/work/app2 beside /work/app) is never rewritten.
-function replace_bounded(text: string, prefix: string, placeholder: string) -> string:
+private function replace_bounded(text: string, prefix: string, placeholder: string) -> string:
 	mutable var result: string = ""
 	mutable var i: int = 0
 	while i < len(text):
@@ -234,7 +234,7 @@ function replace_bounded(text: string, prefix: string, placeholder: string) -> s
 	return result
 end
 
-pub function normalize_text(config: Config, text: string) -> string:
+public function normalize_text(config: Config, text: string) -> string:
 	// Longest, most specific prefixes first: the output
 	// and cache directories may sit under the root, and
 	// the freya executable may sit under either. Both
@@ -252,7 +252,7 @@ pub function normalize_text(config: Config, text: string) -> string:
 		.1) : result)
 end
 
-pub function denormalize_path(config: Config, path: string) -> string:
+public function denormalize_path(config: Config, path: string) -> string:
 	return match path { "@out@" => config.out_dir, _ if path.starts_with("@out@/") =>
 		join_path(config.out_dir, path[6..]), "@root@" => config.root, _ if path
 		.starts_with("@root@/") => join_path(config.root, path[7..]), "@cache@" if config
@@ -261,12 +261,12 @@ pub function denormalize_path(config: Config, path: string) -> string:
 		.freya_exe, _ => path }
 end
 
-pub function cache_root(config: Config) -> string:
+public function cache_root(config: Config) -> string:
 	return config.shared_cache != "-" ? config
 		.shared_cache : join_path(config.out_dir, ".freya-cache")
 end
 
-pub function is_hash(text: string) -> bool:
+public function is_hash(text: string) -> bool:
 	return len(text) == 64 and text.chars()
 		.all(\c -> (c >= '0' and c <= '9') or (c >= 'a' and c <= 'f'))
 end

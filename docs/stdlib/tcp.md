@@ -28,7 +28,7 @@ import "std/tcp" as tcp
 ```freya check
 import "std/tcp" as tcp
 
-function fetch() -> Result<string, string>:
+private function fetch() -> Result<string, string>:
     var stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080)?
     var sent: int = stream.write("ping")?
     print(sent)
@@ -37,7 +37,7 @@ function fetch() -> Result<string, string>:
     return Ok(reply)
 end
 
-function main() -> void:
+private function main() -> void:
     print(fetch().is_ok())
 end
 ```

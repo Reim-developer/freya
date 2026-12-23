@@ -465,6 +465,7 @@ int freya_format_is_block_colon(const FreyaToken *tokens, size_t count,
         first == FREYA_TOK_IMPL ||
         freya_format_ident_is(&tokens[head], "class") ||
         freya_format_ident_is(&tokens[head], "property") ||
+        freya_format_ident_is(&tokens[head], "constructor") ||
         freya_format_ident_is(&tokens[head], "init") ||
         freya_format_ident_is(&tokens[head], "test") ||
         freya_format_ident_is(&tokens[head], "setup") ||

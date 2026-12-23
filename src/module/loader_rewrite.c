@@ -169,10 +169,10 @@ const Module *freya_loader_find_import_in(Loader *loader, const Module *module,
     return NULL;
 }
 
-/* Declaration resolution through use/pub use chains. Internal
+/* Declaration resolution through use/public use chains. Internal
    resolution (external = 0) sees the module's own declarations and
-   every use binding. External resolution sees own pub declarations
-   and pub use re-exports only. The result names the defining
+   every use binding. External resolution sees own public declarations
+   and public use re-exports only. The result names the defining
    module and the declaration's name there; is_pub is 0 when the
    declaration exists but is not visible externally. Import cycles
    are rejected during loading, so chains terminate; the depth
@@ -230,10 +230,10 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader, const Module *module,
     return result;
 }
 
-/* Spread import expansion: use alias::* (and pub use
+/* Spread import expansion: use alias::* (and public use
    alias::*) becomes one ordinary use binding per public
    declaration of the target module, including names the
-   target re-exports with pub use, so every later rule -
+   target re-exports with public use, so every later rule -
    collisions, privacy, re-export chains, rewriting - is
    the existing single-name machinery with no second
    resolution path. Private declarations are not bound.
@@ -997,7 +997,7 @@ typedef struct {
 
 /* Custom annotation name resolution. @Name resolves in the
    module (own declaration or use binding); @alias::Name
-   resolves through an import alias and must be pub. Builtin
+   resolves through an import alias and must be public. Builtin
    names (deprecated, must_use, inline, noinline, and the
    reserved pure/thread_safe/stable/experimental) and unknown
    names keep resolved_name NULL: the checker owns those

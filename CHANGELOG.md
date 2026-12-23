@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Visibility is explicit: every declaration, field, method,
+  property, and constructor is declared `public` or `private`,
+  with no default. The removed `pub` spelling and the class
+  `init(...)` constructor spelling are diagnosed with the
+  migration; a constructor is declared
+  `public constructor(...)` or `private constructor(...)` and
+  called with `new Type(...)`. Private struct fields and
+  inherent impl methods are scoped to their declaring module,
+  private class members to the class body, and trait methods
+  are always public. `b.pub_module` is now `b.public_module`,
+  and reflection metadata reports `is_public`.
+
 - The Freya mascot is now the project icon everywhere:
   a goofy pink hippopotamus with buck teeth, replacing
   the generic letterform. The hippo with the word
@@ -205,7 +217,7 @@
   `import std::strings as strings` names the builtin `std`
   crate. The tree is declared in `build.frey` beside the
   targets: `b.crate` names a crate root file,
-  `b.pub_module` a module importable from outside its
+  `b.public_module` a module importable from outside its
   crate, and `b.module` a private module. Every node names
   its file directly; there is no `lib.frey` convention, a
   file no declaration names is not part of any crate, and

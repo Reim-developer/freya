@@ -1,4 +1,4 @@
-function main() -> void:
+private function main() -> void:
     var xs: int[] = [1, 2]
     print(xs[5])
 end

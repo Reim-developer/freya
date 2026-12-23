@@ -26,7 +26,7 @@ void test_regression_039_proxy_digest_challenge(void) {
     TEST_ASSERT_TRUE(regression_server_start(&proxy, 2, responses));
     snprintf(source, sizeof source,
              "import \"std/https\" as https\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tprint(https::request(\"GET\", "
              "\"http://example.invalid/path\", [], \"\", 10, false, "
              "\"\", \"http://127.0.0.1:%d\", \"alice\", \"secret\", "

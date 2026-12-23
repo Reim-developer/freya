@@ -112,42 +112,42 @@ class Client:
 
 
 LIB = """// Adds two numbers.
-pub function add(left: int, right: int) -> int:
+public function add(left: int, right: int) -> int:
 \treturn left + right
 end
 
-pub struct Point:
-\tx: int
-\ty: int
+public struct Point:
+\tpublic x: int
+\tpublic y: int
 end
 
 impl Point:
-\tfunction norm2(self: Point) -> int:
+\tpublic function norm2(self: Point) -> int:
 \t\treturn self.x * self.x + self.y * self.y
 \tend
 end
 
-pub enum Shape:
+public enum Shape:
 \tCircle(float)
 \tSquare(float)
 end
 
-pub const ANSWER: int = 42
+public const ANSWER: int = 42
 """
 
 MAIN = """import "lib" as lib
 
 // greet is mentioned in a comment and a string below.
-function greet(name: string) -> string:
+private function greet(name: string) -> string:
 \treturn "hi " + name
 end
 
-function shadow(value: int) -> int:
+private function shadow(value: int) -> int:
 \tvar value: int = value + 1
 \treturn value
 end
 
-function main() -> void:
+private function main() -> void:
 \tvar total: int = lib::add(20, 22)
 \tvar point: lib::Point = lib::Point { x: 3, y: 4 }
 \tvar shape: lib::Shape = lib::Shape::Circle(1.5)
@@ -159,11 +159,11 @@ end
 
 OTHER = """import "lib" as lib
 
-function helper() -> int:
+private function helper() -> int:
 \treturn lib::add(1, 2)
 end
 
-function main() -> void:
+private function main() -> void:
 \tprint(helper())
 end
 """
@@ -233,12 +233,12 @@ def run_suite(argv, root):
     hover = client.request("textDocument/hover", {
         "textDocument": {"uri": main_uri},
         "position": at(MAIN, "greet(", 0)})["result"]
-    assert "function greet(name: string) -> string" in \
+    assert "private function greet(name: string) -> string" in \
         hover["contents"]["value"], hover
     hover = client.request("textDocument/hover", {
         "textDocument": {"uri": main_uri},
         "position": at(MAIN, "lib::add", 0, 6)})["result"]
-    assert "function add(left: int, right: int) -> int" in \
+    assert "public function add(left: int, right: int) -> int" in \
         hover["contents"]["value"], hover
     assert "Adds two numbers." in hover["contents"]["value"], hover
     definition = client.request("textDocument/definition", {
@@ -375,12 +375,12 @@ def run_suite(argv, root):
     assert bad["error"]["code"] == -32602, bad
     bad = client.request("textDocument/prepareRename", {
         "textDocument": {"uri": main_uri},
-        "position": at(MAIN, "function greet")})
+        "position": at(MAIN, "private function greet")})
     assert "error" in bad, bad
 
     # Diagnostics, did-you-mean code action, incremental fix.
     broken_uri = uri_of(os.path.join(root, "broken.frey"))
-    broken = ("function main() -> void:\n"
+    broken = ("private function main() -> void:\n"
               "\tvar total: int = 1\n"
               "\tprint(totla)\n"
               "end\n")
@@ -422,28 +422,28 @@ def run_suite(argv, root):
     # declaration and on builtin/custom names, completion
     # after '@' and inside @annotations[...].
     annot_uri = uri_of(os.path.join(root, "annot.frey"))
-    annot = ("pub annotation Route(target = function, "
+    annot = ("public annotation Route(target = function, "
              "retention = runtime, repeatable = false):\n"
              "\tpath: string\n"
              "end\n"
              "\n"
              "@deprecated::warning(since = \"0.2.0\", "
              "reason = \"use fresh\")\n"
-             "function stale() -> int:\n"
+             "private function stale() -> int:\n"
              "\treturn 1\n"
              "end\n"
              "\n"
              "@must_use\n"
-             "function fresh() -> int:\n"
+             "private function fresh() -> int:\n"
              "\treturn 2\n"
              "end\n"
              "\n"
              "@annotations[Route(path = \"/health\")]\n"
-             "function health() -> int:\n"
+             "private function health() -> int:\n"
              "\treturn 200\n"
              "end\n"
              "\n"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tprint(stale())\n"
              "\tfresh()\n"
              "\tprint(health())\n"
@@ -455,7 +455,7 @@ def run_suite(argv, root):
     assert codes == ["W2002", "W2003"], diagnostics
     hover = client.request("textDocument/hover", {
         "textDocument": {"uri": annot_uri},
-        "position": at(annot, "function stale", 0, 10)})["result"]
+        "position": at(annot, "private function stale", 0, 18)})["result"]
     assert "@deprecated::warning" in hover["contents"]["value"], hover
     hover = client.request("textDocument/hover", {
         "textDocument": {"uri": annot_uri},
@@ -464,7 +464,7 @@ def run_suite(argv, root):
     hover = client.request("textDocument/hover", {
         "textDocument": {"uri": annot_uri},
         "position": at(annot, "Route(path", 0, 2)})["result"]
-    assert "annotation Route" in hover["contents"]["value"], hover
+    assert "public annotation Route" in hover["contents"]["value"], hover
     items = client.request("textDocument/completion", {
         "textDocument": {"uri": annot_uri},
         "position": at(annot, "@must_use", 0, 1)})["result"]["items"]
@@ -481,7 +481,7 @@ def run_suite(argv, root):
     # what it captured, and a declared capture name is a
     # reference rename must rewrite with its binding.
     captures_uri = uri_of(os.path.join(root, "captures.frey"))
-    captures = ("function main() -> void:\n"
+    captures = ("private function main() -> void:\n"
                 "\tvar total: int = 40\n"
                 "\tmutable var count: int = 1\n"
                 "\tvar auto: Function(int) -> int = anonymous function "
@@ -511,7 +511,7 @@ def run_suite(argv, root):
 
     # Formatting.
     ugly_uri = uri_of(os.path.join(root, "ugly.frey"))
-    ugly = "function main() -> void:\nprint(1)\nend\n"
+    ugly = "private function main() -> void:\nprint(1)\nend\n"
     client.open(ugly_uri, ugly)
     edits = client.request("textDocument/formatting", {
         "textDocument": {"uri": ugly_uri},
@@ -542,13 +542,13 @@ def run_suite(argv, root):
               note["params"]["uri"] == main_uri]
     assert leaked == [], leaked
 
-    lib_now = change(lib_uri, 3, lib_now, "function add(",
-                     "function add2(")
+    lib_now = change(lib_uri, 3, lib_now, "public function add(",
+                     "public function add2(")
     assert client.diagnostics(lib_uri) == []
     importer = client.diagnostics(main_uri)
     assert importer and importer[0]["severity"] == 1, importer
-    lib_now = change(lib_uri, 4, lib_now, "function add2(",
-                     "function add(")
+    lib_now = change(lib_uri, 4, lib_now, "public function add2(",
+                     "public function add(")
     assert client.diagnostics(lib_uri) == []
     assert client.diagnostics(main_uri) == []
 
@@ -615,7 +615,7 @@ def run_suite(argv, root):
     # with one diagnostic, until an import links it in.
     orphan_path = os.path.join(root, "orphan.frey")
     orphan_uri = uri_of(orphan_path)
-    orphan = ("pub function stranded() -> int:\n"
+    orphan = ("public function stranded() -> int:\n"
               "\treturn 7\n"
               "end\n")
     with open(orphan_path, "w") as handle:
@@ -674,17 +674,17 @@ def run_suite(argv, root):
     with open(os.path.join(project, "build.frey"), "w") as handle:
         handle.write(
             'import "std/build" as build\n\n'
-            "pub function targets(b: build::Builder) "
+            "public function targets(b: build::Builder) "
             "-> build::Graph:\n"
             '\tvar app: build::Target = b.freya_binary('
             '"app", entry: "src/main.frey")\n'
             "\treturn b.graph([app])\n"
             "end\n")
     entry = ('import "lib" as lib\n\n'
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tprint(lib::answer())\n"
              "end\n")
-    project_lib = ("pub function answer() -> int:\n"
+    project_lib = ("public function answer() -> int:\n"
                    "\treturn 42\n"
                    "end\n")
     for name, text in [("main.frey", entry),

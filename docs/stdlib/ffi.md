@@ -31,7 +31,7 @@ written with its own `unsafe`.
 ```freya run
 import "std/ffi" as ffi
 
-function main() -> void:
+private function main() -> void:
     print(ffi::is_null(ffi::null()))
     var p: ptr = unsafe ffi::alloc(16)
     unsafe ffi::write_int(p, 42)

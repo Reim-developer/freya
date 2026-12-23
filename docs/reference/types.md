@@ -71,7 +71,7 @@ is `(A,)`. There is no zero-element tuple: `void` is that type.
 ## Type aliases
 
 A type alias is declared `type Name = Type`, optionally with
-`pub`, and names an existing type. It is expanded during
+`public` or `private`, and names an existing type. It is expanded during
 checking and creates no new type: the alias and its target are
 interchangeable in every type position, including through a
 chain of aliases, and no conversion exists or is needed between
@@ -82,8 +82,8 @@ syntax error; name a concrete instantiation instead. A recursive
 alias, direct or through other aliases or a container such as
 `type A = A[]`, is an error. An alias to a struct or class can
 be constructed with `new Alias(...)`, which constructs the
-aliased type. A `pub` alias is named from another module as
-`alias::Name` or brought into scope with `use`, like any other
+aliased type. A `public` alias is named from another module as
+`alias::Name` or brought into scope with `private use`, like any other
 declaration.
 
 ## Function types
@@ -114,7 +114,7 @@ sized types: `1 + 2.5`, `1i32 + 1`, and `1f32 + 1.0` are type
 errors.
 
 ```freya compile-error
-function main() -> void:
+private function main() -> void:
     print(1 + 2.5)
 end
 // error: no implicit conversion
@@ -158,7 +158,7 @@ byte bounds-checked, `s.chars()` is the `char[]` of codepoints, and
 ```freya run
 import "std/strings" as strings
 
-function main() -> void:
+private function main() -> void:
     var greeting: string = "hello"
     print(len(greeting))
     print(greeting.byte_len())

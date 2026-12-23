@@ -6,17 +6,17 @@
    instead of the method-call expression that recorded it. */
 void test_regression_010_user_iterator_adapter(void) {
     RunResult result = run_source(
-        "struct Naturals:\n"
-        "\tcurrent: int\n"
+        "private struct Naturals:\n"
+        "\tpublic current: int\n"
         "end\n"
         "impl Iterator<int> for Naturals:\n"
-        "\tfunction next(mutable var self: Naturals) -> Option<int>:\n"
+        "\tpublic function next(mutable var self: Naturals) -> Option<int>:\n"
         "\t\tvar value: int = self.current\n"
         "\t\tself.current += 1\n"
         "\t\treturn Some(value)\n"
         "\tend\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var naturals: Naturals = Naturals { current: 10 }\n"
         "\tprint(naturals.take(3).sum())\n"
         "end\n");

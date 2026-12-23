@@ -39,12 +39,12 @@ static const char *overlay_read(void *context, const char *path,
     (void)context;
     if (strcmp(path, overlay_lib_path) == 0) {
         /* The buffer renamed the export; disk still has add. */
-        text = "pub function add2(left: int, right: int) -> int:\n"
+        text = "public function add2(left: int, right: int) -> int:\n"
                "\treturn left + right\n"
                "end\n";
     } else if (strcmp(path, overlay_ghost_path) == 0) {
         /* A module that exists only as an unsaved buffer. */
-        text = "pub function answer() -> int:\n"
+        text = "public function answer() -> int:\n"
                "\treturn 42\n"
                "end\n";
     }
@@ -88,13 +88,13 @@ void test_regression_080_loader_source_overlay(void) {
     const char *uses_add =
         "import \"lib\" as lib\n"
         "\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(lib::add(1, 2))\n"
         "end\n";
     const char *uses_ghost =
         "import \"ghost\" as ghost\n"
         "\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(ghost::answer())\n"
         "end\n";
 #if defined(_WIN32)
@@ -113,7 +113,7 @@ void test_regression_080_loader_source_overlay(void) {
     snprintf(path, sizeof path, "%s/lib.frey", work_dir);
     file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("pub function add(left: int, right: int) -> int:\n"
+    fputs("public function add(left: int, right: int) -> int:\n"
           "\treturn left + right\n"
           "end\n",
           file);

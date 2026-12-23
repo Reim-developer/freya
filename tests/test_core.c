@@ -29,11 +29,11 @@ static void expect_no_leak(const char *source, const char *expected) {
 }
 
 static const char *NATURALS =
-    "struct Naturals:\n"
-    "\tcurrent: int\n"
+    "private struct Naturals:\n"
+    "\tpublic current: int\n"
     "end\n"
     "impl Iterator<int> for Naturals:\n"
-    "\tfunction next(mutable var self: Naturals) -> Option<int>:\n"
+    "\tpublic function next(mutable var self: Naturals) -> Option<int>:\n"
     "\t\tvar value: int = self.current\n"
     "\t\tself.current += 1\n"
     "\t\treturn Some(value)\n"
@@ -42,7 +42,7 @@ static const char *NATURALS =
 
 static void test_adapter_chains(void) {
     expect_no_leak(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar values: int[] = [1, 2, 3, 4, 5, 6]\n"
         "\tprint(values.map(anonymous function (x: int) -> int => x * x)\n"
         "\t\t.filter(anonymous function (x: int) -> bool => x % 2 == 0)\n"
@@ -76,7 +76,7 @@ static void test_adapter_laziness_and_infinite(void) {
     char source[4096];
     snprintf(source, sizeof source,
              "%s"
-             "function main() -> void:\n"
+             "private function main() -> void:\n"
              "\tmutable var calls: int = 0\n"
              "\tvar mapped: Iterator<int> = [1, 2, 3].map(\n"
              "\t\tanonymous function [capture calls] (x: int) -> int:\n"
@@ -98,7 +98,7 @@ static void test_adapter_laziness_and_infinite(void) {
 
 static void test_option_result_methods(void) {
     expect_no_leak(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(Some(2).map(anonymous function (x: int) -> int => x * 5).unwrap_or(0))\n"
         "\tvar none: Option<int> = None\n"
         "\tprint(none.is_none())\n"
@@ -114,7 +114,7 @@ static void test_option_result_methods(void) {
         "\tprint(match err { Ok(v) => v, Err(message) => len(message) })\n"
         "end\n",
         "10\ntrue\n7\n4\ntrue\n5\ntrue\n-1\n3\n");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tvar none: Option<int> = None\n"
                  "\tprint(none.expect(\"missing value\"))\n"
                  "end\n",
@@ -123,7 +123,7 @@ static void test_option_result_methods(void) {
 
 static void test_array_methods(void) {
     expect_no_leak(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tmutable var values: int[] = [3, 1, 2]\n"
         "\tvalues.push(4)\n"
         "\tprint(values.pop().unwrap_or(-1))\n"
@@ -148,7 +148,7 @@ static void test_array_methods(void) {
         "\tprint(pairs[2].second)\n"
         "end\n",
         "4\n9\n9\ntrue\ntrue\n1\n3\ntrue\na-b-c\na\nc\n");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tvar values: int[] = [1]\n"
                  "\tvalues.push(2)\n"
                  "end\n",
@@ -157,7 +157,7 @@ static void test_array_methods(void) {
 
 static void test_string_methods_and_parse(void) {
     expect_no_leak(
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tprint(\"a,b,,c\".split(\",\").count())\n"
         "\tprint(\"\".split(\",\").count())\n"
         "\tprint(\"abc\".split(\"\").count())\n"
@@ -183,10 +183,10 @@ static void test_string_methods_and_parse(void) {
 
 static void test_builtins_alias_const(void) {
     expect_output(
-        "const LIMIT: int = -10\n"
-        "type IntFn = Function(int) -> int\n"
-        "type Scores = int[]\n"
-        "function main() -> void:\n"
+        "private const LIMIT: int = -10\n"
+        "private type IntFn = Function(int) -> int\n"
+        "private type Scores = int[]\n"
+        "private function main() -> void:\n"
         "\tvar f: IntFn = anonymous function (x: int) -> int => x - LIMIT\n"
         "\tvar scores: Scores = [1, 2]\n"
         "\tprint(f(32))\n"
@@ -203,22 +203,22 @@ static void test_builtins_alias_const(void) {
         "\tassert(true, \"ok\")\n"
         "end\n",
         "42\n3\n7\n2.5\n3\n3.5\n4\n1\n2\n8\n");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tassert(false, \"boom\")\n"
                  "end\n",
                  "boom");
-    expect_error("function main() -> void:\n"
+    expect_error("private function main() -> void:\n"
                  "\tprint(sqrt(-1.0))\n"
                  "end\n",
                  "sqrt of a negative");
-    expect_error("type A = B\n"
-                 "type B = A\n"
-                 "function main() -> void:\n"
+    expect_error("private type A = B\n"
+                 "private type B = A\n"
+                 "private function main() -> void:\n"
                  "\tvar x: A = 1\n"
                  "end\n",
                  "recursive");
-    expect_error("const X: int = 1 + 2\n"
-                 "function main() -> void:\n"
+    expect_error("private const X: int = 1 + 2\n"
+                 "private function main() -> void:\n"
                  "end\n",
                  "literal");
 }

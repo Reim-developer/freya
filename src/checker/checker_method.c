@@ -161,12 +161,11 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                             &decl->fields, field_index);
                     FreyaType *field_type;
                     if (strcmp(field->name, expr->text) != 0) continue;
-                    if (decl->is_class &&
-                        !freya_checker_member_accessible(
-                            checker, decl->name, field->is_pub)) {
+                    if (!freya_checker_field_accessible(
+                            checker, decl, field->is_pub)) {
                         freya_checker_diag_private_member(
                             checker, expr->span, "field", decl->name,
-                            field->name);
+                            field->name, decl->is_class);
                     }
                     field_type = field->type;
                     if (decl->type_params.count > 0 &&
@@ -247,17 +246,17 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
             "value.%s",
             expr->text, expr->text);
     }
-    if (match.method->is_class_member &&
-        !freya_checker_member_accessible(checker,
-                                         receiver->struct_name,
-                                         match.method->is_pub)) {
+    if (!freya_checker_method_accessible(checker, match.impl,
+                                         match.method,
+                                         receiver->struct_name)) {
         freya_checker_diag_private_member(
             checker, expr->span,
             match.method->is_property ? "property" : "method",
             receiver->struct_name,
             match.method->is_property_setter
                 ? match.method->name + 5
-                : match.method->name);
+                : match.method->name,
+            match.method->is_class_member);
     }
     freya_checker_method_signature(checker, &match, &params, &internal_name);
     expr->resolved_name = internal_name;

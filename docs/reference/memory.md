@@ -37,7 +37,7 @@ Mutation rules differ by type, and the difference is explicit:
   reference to the same array or string).
 
 ```freya run
-function main() -> void:
+private function main() -> void:
     mutable var xs: int[] = [1, 2]
     var alias: int[] = xs
     xs[0] = 10
@@ -80,12 +80,12 @@ for collection. There are no weak references; none are needed for
 correctness.
 
 ```freya run
-struct Node:
-    items: Node[]
-    value: int
+private struct Node:
+    public items: Node[]
+    public value: int
 end
 
-function main() -> void:
+private function main() -> void:
     mutable var total: int = 0
     for i: int in 0..1000:
         mutable var nodes: Node[] = [Node { items: [], value: i }]

@@ -8,10 +8,10 @@
    at any greater depth. */
 void test_regression_025_macro_nested_repetition(void) {
     RunResult result = run_source(
-        "macro_rules! grid:\n"
+        "private macro_rules! grid:\n"
         "\t($([$($e:expr),*]),*) => { [$([$($e),*]),*] }\n"
         "end\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         "\tvar rows: int[][] = grid!([1, 2], [3, 4, 5])\n"
         "\tprint(len(rows))\n"
         "\tprint(rows[0][1] + rows[1][2])\n"

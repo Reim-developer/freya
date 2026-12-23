@@ -5,7 +5,7 @@ Freya has native tests: `test` blocks in `.frey` files, run with
 for a test file.
 
 ```freya test
-function double(n: int) -> int:
+private function double(n: int) -> int:
 	return n * 2
 end
 

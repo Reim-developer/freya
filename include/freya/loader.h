@@ -18,7 +18,7 @@ extern "C" {
    docs/stdlib/index.md). A string import resolving to a
    declared tree node is diagnosed with the crate-qualified
    import to write. Declarations are private by
-   default; only pub declarations are visible through a module
+   default; only public declarations are visible through a module
    qualifier. Each file is loaded once, however many import paths
    reach it. Import cycles are an error.
    Returns 0 on success, 1 on a program error (diagnostics appended),

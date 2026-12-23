@@ -21,7 +21,7 @@ import "std/path" as path
 ```freya run
 import "std/path" as path
 
-function main() -> void:
+private function main() -> void:
     print(path::basename("a/b/c.txt"))
     print(path::dirname("a/b/c.txt"))
     print(path::dirname("b"))

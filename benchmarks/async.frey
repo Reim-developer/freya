@@ -3,7 +3,7 @@
 // summed result as a checksum.
 import "std/async" as async
 
-async function worker(channel: Channel<int>, value: int) -> Future<void>:
+private async function worker(channel: Channel<int>, value: int) -> Future<void>:
 	await async::yield_now()
 	var sent: bool = await async::send<int>(channel, value)
 	if not sent:
@@ -11,7 +11,7 @@ async function worker(channel: Channel<int>, value: int) -> Future<void>:
 	end
 end
 
-async function run() -> Future<int>:
+private async function run() -> Future<int>:
 	var channel: Channel<int> = new Channel<int>(64)
 	mutable var i: int = 0
 	while i < 2000:
@@ -35,6 +35,6 @@ async function run() -> Future<int>:
 	return total
 end
 
-function main() -> void:
+private function main() -> void:
 	print(block_on(run()))
 end

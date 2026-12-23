@@ -12,54 +12,54 @@
 // One runtime-retention custom annotation. Arguments are
 // materialized: declared defaults fill omitted arguments.
 // Source-retention and builtin annotations never appear.
-pub struct AnnotationInfo:
-	name: string
-	arguments: Map<string, JsonValue>
+public struct AnnotationInfo:
+	public name: string
+	public arguments: Map<string, JsonValue>
 end
 
-pub struct FieldInfo:
-	name: string
-	type_name: string
-	is_pub: bool
-	annotations: AnnotationInfo[]
+public struct FieldInfo:
+	public name: string
+	public type_name: string
+	public is_public: bool
+	public annotations: AnnotationInfo[]
 end
 
-pub struct MethodInfo:
-	name: string
-	signature: string
-	declaring_trait: Option<string>
-	param_type_names: string[]
-	return_type_name: string
-	is_pub: bool
-	is_static: bool
-	is_property: bool
-	is_property_setter: bool
-	is_constructor: bool
-	mutable_self: bool
-	has_default: bool
-	annotations: AnnotationInfo[]
+public struct MethodInfo:
+	public name: string
+	public signature: string
+	public declaring_trait: Option<string>
+	public param_type_names: string[]
+	public return_type_name: string
+	public is_public: bool
+	public is_static: bool
+	public is_property: bool
+	public is_property_setter: bool
+	public is_constructor: bool
+	public mutable_self: bool
+	public has_default: bool
+	public annotations: AnnotationInfo[]
 end
 
-pub struct VariantInfo:
-	name: string
-	payload_type_name: Option<string>
-	annotations: AnnotationInfo[]
+public struct VariantInfo:
+	public name: string
+	public payload_type_name: Option<string>
+	public annotations: AnnotationInfo[]
 end
 
-pub struct TypeInfo:
-	name: string
-	kind: string
-	is_pub: bool
-	type_params: string[]
-	fields: FieldInfo[]
-	methods: MethodInfo[]
-	variants: VariantInfo[]
-	supertraits: string[]
-	implemented_traits: string[]
-	annotations: AnnotationInfo[]
+public struct TypeInfo:
+	public name: string
+	public kind: string
+	public is_public: bool
+	public type_params: string[]
+	public fields: FieldInfo[]
+	public methods: MethodInfo[]
+	public variants: VariantInfo[]
+	public supertraits: string[]
+	public implemented_traits: string[]
+	public annotations: AnnotationInfo[]
 end
 
-function as_object(value: JsonValue) -> Map<string, JsonValue>:
+private function as_object(value: JsonValue) -> Map<string, JsonValue>:
 	match value:
 		JsonValue::Object(fields):
 			return fields
@@ -70,7 +70,7 @@ function as_object(value: JsonValue) -> Map<string, JsonValue>:
 	end
 end
 
-function as_array(value: JsonValue) -> JsonValue[]:
+private function as_array(value: JsonValue) -> JsonValue[]:
 	match value:
 		JsonValue::Array(items):
 			return items
@@ -81,7 +81,7 @@ function as_array(value: JsonValue) -> JsonValue[]:
 	end
 end
 
-function as_string(value: JsonValue) -> string:
+private function as_string(value: JsonValue) -> string:
 	match value:
 		JsonValue::String(text):
 			return text
@@ -92,7 +92,7 @@ function as_string(value: JsonValue) -> string:
 	end
 end
 
-function as_bool(value: JsonValue) -> bool:
+private function as_bool(value: JsonValue) -> bool:
 	match value:
 		JsonValue::Bool(flag):
 			return flag
@@ -103,7 +103,7 @@ function as_bool(value: JsonValue) -> bool:
 	end
 end
 
-function as_option_string(value: JsonValue) -> Option<string>:
+private function as_option_string(value: JsonValue) -> Option<string>:
 	match value:
 		JsonValue::String(text):
 			return Some(text)
@@ -114,11 +114,11 @@ function as_option_string(value: JsonValue) -> Option<string>:
 	end
 end
 
-function member(fields: Map<string, JsonValue>, name: string) -> JsonValue:
+private function member(fields: Map<string, JsonValue>, name: string) -> JsonValue:
 	return fields.get(name).unwrap_or(JsonValue::Null)
 end
 
-function string_list(value: JsonValue) -> string[]:
+private function string_list(value: JsonValue) -> string[]:
 	mutable var result: string[] = []
 	for item: JsonValue in as_array(value):
 		result.push(as_string(item))
@@ -126,7 +126,7 @@ function string_list(value: JsonValue) -> string[]:
 	return result
 end
 
-function annotation_list(value: JsonValue) -> AnnotationInfo[]:
+private function annotation_list(value: JsonValue) -> AnnotationInfo[]:
 	mutable var result: AnnotationInfo[] = []
 	for item: JsonValue in as_array(value):
 		var entry: Map<string, JsonValue> = as_object(item)
@@ -139,7 +139,7 @@ end
 // Runtime-retention annotations named `name` on a type, in
 // declaration order. The name is the registry name ("Route"
 // or "mod.Route"); a unique unqualified suffix also matches.
-pub function annotations(info: TypeInfo, name: string) -> AnnotationInfo[]:
+public function annotations(info: TypeInfo, name: string) -> AnnotationInfo[]:
 	mutable var result: AnnotationInfo[] = []
 	for entry: AnnotationInfo in info.annotations:
 		if entry.name == name or entry.name.ends_with("." + name):
@@ -150,7 +150,7 @@ pub function annotations(info: TypeInfo, name: string) -> AnnotationInfo[]:
 end
 
 // Every registry name, in deterministic declaration order.
-pub function type_names() -> string[]:
+public function type_names() -> string[]:
 	return builtin::reflect_type_names()
 end
 
@@ -158,7 +158,7 @@ end
 // ("Point", "mod.Box", "Box<int>") or by a unique unqualified
 // name. Unknown or ambiguous names return None.
 @must_use
-pub function type_info(name: string) -> Option<TypeInfo>:
+public function type_info(name: string) -> Option<TypeInfo>:
 	var raw: JsonValue = builtin::reflect_type_info(name)
 	match raw:
 		JsonValue::Null:
@@ -171,7 +171,7 @@ pub function type_info(name: string) -> Option<TypeInfo>:
 				var entry: Map<string, JsonValue> = as_object(item)
 				field_infos.push(FieldInfo { name: as_string(member(entry, "name")),
 					type_name: as_string(member(entry, "type_name")),
-					is_pub: as_bool(member(entry, "is_pub")),
+					is_public: as_bool(member(entry, "is_public")),
 					annotations: annotation_list(member(entry, "annotations")) })
 			end
 			mutable var method_infos: MethodInfo[] = []
@@ -182,7 +182,7 @@ pub function type_info(name: string) -> Option<TypeInfo>:
 					declaring_trait: as_option_string(member(entry, "declaring_trait")),
 					param_type_names: string_list(member(entry, "param_type_names")),
 					return_type_name: as_string(member(entry, "return_type_name")),
-					is_pub: as_bool(member(entry, "is_pub")),
+					is_public: as_bool(member(entry, "is_public")),
 					is_static: as_bool(member(entry, "is_static")),
 					is_property: as_bool(member(entry, "is_property")),
 					is_property_setter: as_bool(member(entry, "is_property_setter")),
@@ -199,7 +199,7 @@ pub function type_info(name: string) -> Option<TypeInfo>:
 					annotations: annotation_list(member(entry, "annotations")) })
 			end
 			return Some(TypeInfo { name: as_string(member(fields, "name")),
-				kind: as_string(member(fields, "kind")), is_pub: as_bool(member(fields, "is_pub")),
+				kind: as_string(member(fields, "kind")), is_public: as_bool(member(fields, "is_public")),
 				type_params: string_list(member(fields, "type_params")), fields: field_infos,
 				methods: method_infos, variants: variant_infos,
 				supertraits: string_list(member(fields, "supertraits")),
@@ -211,7 +211,7 @@ end
 
 // Field of a type by name, or None. Private class fields are
 // listed; reading their values is denied by get_field.
-pub function field(info: TypeInfo, name: string) -> Option<FieldInfo>:
+public function field(info: TypeInfo, name: string) -> Option<FieldInfo>:
 	for entry: FieldInfo in info.fields:
 		if entry.name == name:
 			return Some(entry)
@@ -221,7 +221,7 @@ pub function field(info: TypeInfo, name: string) -> Option<FieldInfo>:
 end
 
 // Variant of an enum type by name, or None.
-pub function variant(info: TypeInfo, name: string) -> Option<VariantInfo>:
+public function variant(info: TypeInfo, name: string) -> Option<VariantInfo>:
 	for entry: VariantInfo in info.variants:
 		if entry.name == name:
 			return Some(entry)
@@ -233,7 +233,7 @@ end
 // Method of a type by name, walking supertraits for trait types.
 // For a struct or class, trait implementation methods are part of
 // its own method list, with declaring_trait set.
-pub function method(info: TypeInfo, name: string) -> Option<MethodInfo>:
+public function method(info: TypeInfo, name: string) -> Option<MethodInfo>:
 	for entry: MethodInfo in info.methods:
 		if entry.name == name:
 			return Some(entry)
@@ -259,7 +259,7 @@ end
 
 // Declared type name of a value. A dyn value reports its concrete
 // type; a generic instantiation reports "Box<int>".
-pub function type_name<T>(value: T) -> string:
+public function type_name<T>(value: T) -> string:
 	return builtin::reflect_type_name(value)
 end
 
@@ -267,7 +267,7 @@ end
 // Private class fields, unknown fields, dyn values, and
 // non-struct values are Err values, never crashes.
 @must_use
-pub function get_field<T>(value: T, name: string) -> Result<JsonValue, string>:
+public function get_field<T>(value: T, name: string) -> Result<JsonValue, string>:
 	return builtin::reflect_get_field(value, name)
 end
 
@@ -276,7 +276,7 @@ end
 // back into the dyn value. Unknown methods and argument shape
 // mismatches are Err values.
 @must_use
-pub function call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>:
+public function call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>:
 	return builtin::reflect_call_dyn(value, name, args)
 end
 
@@ -287,7 +287,7 @@ end
 // Map<string, V> becomes an object. Function, iterator, and
 // cyclic values are Err values.
 @must_use
-pub function to_json<T>(value: T) -> Result<JsonValue, string>:
+public function to_json<T>(value: T) -> Result<JsonValue, string>:
 	return builtin::reflect_to_json(value)
 end
 
@@ -296,6 +296,6 @@ end
 // and neither can dyn, function, or iterator types; shape
 // mismatches are Err values naming the expected form.
 @must_use
-pub function from_json<T>(value: JsonValue) -> Result<T, string>:
+public function from_json<T>(value: JsonValue) -> Result<T, string>:
 	return builtin::reflect_from_json<T>(value)
 end
