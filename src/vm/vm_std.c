@@ -1048,6 +1048,15 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         free(bytes);
         break;
     }
+    case FREYA_STD_PROCESS_COMMAND:
+    case FREYA_STD_PROCESS_SPAWN:
+    case FREYA_STD_PROCESS_WAIT:
+    case FREYA_STD_PROCESS_KILL:
+    case FREYA_STD_PROCESS_ID:
+        freya_vm_push(vm, freya_vm_process_call(vm, id, argc,
+                                                enum_index, args,
+                                                span));
+        break;
     case FREYA_STD_TCP_CONNECT:
     case FREYA_STD_TCP_LISTEN:
     case FREYA_STD_TCP_ACCEPT:

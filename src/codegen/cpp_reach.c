@@ -11,8 +11,9 @@ void cpp_mark_function(Codegen *gen, int index);
 
 /* Primitives whose generated code calls the support engine
    in the bundled archive: crypto hashes, TCP and TLS
-   server sockets, and HTTP/HTTPS requests. Reaching one
-   embeds the net runtime template, reports the archive need, and adds the explicit
+   server sockets, HTTP/HTTPS requests, and child
+   processes. Reaching one embeds the net runtime template,
+   reports the archive need, and adds the explicit
    sibling-archive compile command to the generated header;
    crypto.random_bytes stays in the embedded runtime and
    needs no archive. */
@@ -42,6 +43,12 @@ static int std_needs_net_support(FreyaStdFn id) {
     case FREYA_STD_ASYNC_HTTP_REQUEST:
     case FREYA_STD_HTTP_REQUEST_FULL:
     case FREYA_STD_ASYNC_HTTP_REQUEST_FULL:
+    case FREYA_STD_PROCESS_COMMAND:
+    case FREYA_STD_PROCESS_SPAWN:
+    case FREYA_STD_PROCESS_WAIT:
+    case FREYA_STD_PROCESS_KILL:
+    case FREYA_STD_PROCESS_ID:
+    case FREYA_STD_TCP_LOCAL_PORT:
         return 1;
     default:
         return 0;

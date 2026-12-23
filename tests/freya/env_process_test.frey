@@ -1,11 +1,158 @@
 // std/env and std/process tests. Run with:
 //   freya test tests/freya/env_process_test.frey
 // or the whole suite: freya test tests/freya
+// The Command tests spawn the freya binary itself, named by
+// FREYA_TEST_BINARY (the std_native driver sets it); without
+// it they pass without spawning, so a bare `freya test` of
+// this file still works from any directory.
 import "std/env" as env
+import "std/fs" as fs
 import "std/process" as process
 
 test "env set and process run_shell":
 	env::set("FREYA_STD_TEST_MODE", "on")
 	assert_eq(env("FREYA_STD_TEST_MODE").unwrap_or("off"), "on")
 	assert_true(process::run_shell("true").is_ok())
+end
+
+private function test_binary() -> string:
+	return env("FREYA_TEST_BINARY").unwrap_or("")
+end
+
+private function write_child() -> string:
+	var path: string = "freya-process-test-child.frey"
+	var source: string =
+		"import \"std/io\" as io\nprivate function main() -> int:\n\tprint(args()[0])\n\tprint(env(\"FREYA_CHILD_ENV\").unwrap_or(\"none\"))\n\tprint(io::read_line().unwrap_or(\"eof\"))\n\treturn 3\nend\n"
+	assert_true(fs::write(path, source).is_ok())
+	return path
+end
+
+test "command captures argv env stdin and status":
+	var binary: string = test_binary()
+	if binary == "":
+		return
+	end
+	var child: string = write_child()
+	mutable var cmd: process::Command = process::command(binary)
+	cmd.args(["run", child, "a b"])
+	cmd.env("FREYA_CHILD_ENV", "yes")
+	cmd.stdin_data("hello stdin\n")
+	cmd.timeout_ms(30000)
+	match cmd.output():
+		Ok(out):
+			assert_eq(out.status, 3)
+			assert_eq(out.stdout, "a b\nyes\nhello stdin\n")
+			assert_eq(out.stderr, "")
+			assert_false(out.timed_out)
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+	assert_true(fs::remove(child).is_ok())
+end
+
+test "command env clear and remove":
+	var binary: string = test_binary()
+	if binary == "":
+		return
+	end
+	var child: string = write_child()
+	env::set("FREYA_CHILD_ENV", "inherited")
+	mutable var removed: process::Command = process::command(binary)
+	removed.args(["run", child, "x"])
+	removed.env_remove("FREYA_CHILD_ENV")
+	removed.stdin_data("\n")
+	match removed.output():
+		Ok(out):
+			assert_eq(out.stdout, "x\nnone\n\n")
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+	mutable var cleared: process::Command = process::command(binary)
+	cleared.args(["run", child, "y"])
+	cleared.env_clear()
+	cleared.env("FREYA_CHILD_ENV", "only")
+	cleared.stdin_data("\n")
+	match cleared.output():
+		Ok(out):
+			assert_eq(out.stdout, "y\nonly\n\n")
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+	assert_true(fs::remove(child).is_ok())
+end
+
+test "command timeout kills and spawn wait collects once":
+	var binary: string = test_binary()
+	if binary == "":
+		return
+	end
+	var child: string = "freya-process-test-slow.frey"
+	assert_true(fs::write(child,
+		"import \"std/time\" as time\nprivate function main() -> void:\n\ttime::sleep_ms(30000)\nend\n")
+		.is_ok())
+	mutable var slow: process::Command = process::command(binary)
+	slow.args(["run", child])
+	slow.timeout_ms(300)
+	match slow.output():
+		Ok(out):
+			assert_true(out.timed_out)
+			assert_eq(out.status, -1)
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+	mutable var spawned: process::Command = process::command(binary)
+	spawned.args(["--version"])
+	match spawned.spawn():
+		Ok(running):
+			assert_true(running.id() > 0)
+			match running.wait_timeout(30000):
+				Ok(out):
+					assert_eq(out.status, 0)
+					assert_true(out.stdout.starts_with("freya "))
+				end
+				Err(message):
+					assert_eq(message, "")
+				end
+			end
+			assert_true(running.wait().is_err())
+			assert_eq(running.id(), 0)
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+	mutable var killed: process::Command = process::command(binary)
+	killed.args(["run", child])
+	match killed.spawn():
+		Ok(running):
+			assert_true(running.kill().is_ok())
+			match running.wait_timeout(30000):
+				Ok(out):
+					assert_true(out.status != 0)
+				end
+				Err(message):
+					assert_eq(message, "")
+				end
+			end
+		end
+		Err(message):
+			assert_eq(message, "")
+		end
+	end
+	assert_true(fs::remove(child).is_ok())
+end
+
+test "command spawn failure and negative timeout are errors":
+	assert_true(process::command("freya-no-such-program-xyz").output().is_err())
+	mutable var cmd: process::Command = process::command("freya-no-such-program-xyz")
+	cmd.timeout_ms(-1)
+	assert_true(cmd.output().is_err())
 end

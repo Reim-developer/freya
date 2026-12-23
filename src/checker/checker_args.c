@@ -398,6 +398,27 @@ static const StdSignature STD_SIGNATURES[] = {
       FREYA_TYPE_STRING, FREYA_TYPE_STRING, FREYA_TYPE_STRING,
       FREYA_TYPE_BOOL, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL},
      0, "https", "https::request_full_async"},
+    /* Child-process Command: argv, stdin data and its piped
+       flag, env overrides, env removals, env_clear, cwd, then
+       timeout_ms and capture for the synchronous form. The
+       typed surface is std/process. */
+    {"process_command", FREYA_STD_PROCESS_COMMAND, 9,
+     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
+      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING, FREYA_TYPE_INT, FREYA_TYPE_BOOL},
+     0, "process", "process::command"},
+    {"process_spawn", FREYA_STD_PROCESS_SPAWN, 7,
+     {FREYA_TYPE_ARRAY, FREYA_TYPE_STRING, FREYA_TYPE_BOOL,
+      FREYA_TYPE_ARRAY, FREYA_TYPE_ARRAY, FREYA_TYPE_BOOL,
+      FREYA_TYPE_STRING},
+     0, "process", "process::command"},
+    {"process_wait", FREYA_STD_PROCESS_WAIT, 2,
+     {FREYA_TYPE_INT, FREYA_TYPE_INT, 0}, 0, "process",
+     "process::Child::wait"},
+    {"process_kill", FREYA_STD_PROCESS_KILL, 1,
+     {FREYA_TYPE_INT, 0, 0}, 0, "process", "process::Child::kill"},
+    {"process_id", FREYA_STD_PROCESS_ID, 1,
+     {FREYA_TYPE_INT, 0, 0}, 0, "process", "process::Child::id"},
 };
 
 static FreyaType *std_enum_type(FreyaChecker *checker, const char *name,
@@ -447,6 +468,33 @@ static FreyaType *std_http_full_type(FreyaChecker *checker,
     FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
                    freya_checker_make_type(checker,
                                            FREYA_TYPE_STRING, span));
+    FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                   tuple);
+    FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
+                   freya_checker_make_type(checker,
+                                           FREYA_TYPE_STRING, span));
+    return type;
+}
+
+/* Result<(int, int, string, string, bool), string>: one
+   finished child as typed values (status, signal, stdout,
+   stderr, timed_out). */
+static FreyaType *std_process_output_type(FreyaChecker *checker,
+                                          FreyaSpan span) {
+    FreyaType *type =
+        freya_checker_make_type(checker, FREYA_TYPE_ENUM, span);
+    FreyaType *tuple =
+        freya_checker_make_type(checker, FREYA_TYPE_TUPLE, span);
+    FreyaTypeKind fields[5] = {FREYA_TYPE_INT, FREYA_TYPE_INT,
+                               FREYA_TYPE_STRING, FREYA_TYPE_STRING,
+                               FREYA_TYPE_BOOL};
+    size_t i;
+    type->struct_name = "Result";
+    for (i = 0; i < 5; i++) {
+        FREYA_VEC_PUSH(checker->arena, &tuple->params, FreyaType *,
+                       freya_checker_make_type(checker, fields[i],
+                                               span));
+    }
     FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
                    tuple);
     FREYA_VEC_PUSH(checker->arena, &type->type_args, FreyaType *,
@@ -594,6 +642,12 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 param->elem = freya_checker_make_type(
                     checker, FREYA_TYPE_INT, expr->span);
             }
+            if ((signature->id == FREYA_STD_PROCESS_COMMAND ||
+                 signature->id == FREYA_STD_PROCESS_SPAWN) &&
+                (i == 0 || i == 3 || i == 4)) {
+                param->elem = freya_checker_make_type(
+                    checker, FREYA_TYPE_STRING, expr->span);
+            }
             if ((signature->id == FREYA_STD_HTTP_REQUEST ||
                  signature->id == FREYA_STD_ASYNC_HTTP_REQUEST ||
                  signature->id == FREYA_STD_HTTP_REQUEST_FULL ||
@@ -686,6 +740,17 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                              FREYA_TYPE_STRING, expr->span);
     case FREYA_STD_HTTP_REQUEST_FULL:
         return std_http_full_type(checker, expr->span);
+    case FREYA_STD_PROCESS_COMMAND:
+    case FREYA_STD_PROCESS_WAIT:
+        return std_process_output_type(checker, expr->span);
+    case FREYA_STD_PROCESS_SPAWN:
+    case FREYA_STD_PROCESS_KILL:
+    case FREYA_STD_TCP_LOCAL_PORT:
+        return std_enum_type(checker, "Result", FREYA_TYPE_INT,
+                             FREYA_TYPE_STRING, expr->span);
+    case FREYA_STD_PROCESS_ID:
+        return freya_checker_make_type(checker, FREYA_TYPE_INT,
+                                       expr->span);
     case FREYA_STD_ENV_SET:
     case FREYA_STD_TCP_CLOSE:
     case FREYA_STD_TLS_CLOSE:

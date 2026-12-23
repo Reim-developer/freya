@@ -255,7 +255,14 @@ typedef enum {
        listener bound with port 0 was assigned. Appended for
        the same bytecode-numbering reason. */
     FREYA_STD_TCP_LOCAL_PORT,
-    FREYA_STD_TLS_LOCAL_PORT
+    FREYA_STD_TLS_LOCAL_PORT,
+    /* Child-process Command (std/process). Appended for the
+       same bytecode-numbering reason. */
+    FREYA_STD_PROCESS_COMMAND,
+    FREYA_STD_PROCESS_SPAWN,
+    FREYA_STD_PROCESS_WAIT,
+    FREYA_STD_PROCESS_KILL,
+    FREYA_STD_PROCESS_ID
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of

@@ -8,17 +8,70 @@ explicit import.
 import "std/process" as process
 ```
 
+## Command
+
+`command(program)` starts an explicit argv specification,
+modeled on Rust's `std::process::Command`: the program and
+its arguments are separate values, never a shell string, so
+nothing is quoted or expanded implicitly. The program is
+resolved against the effective `PATH` at spawn time; a
+program containing a path separator is used as given.
+
+| Method | Semantics |
+| --- | --- |
+| `arg(argument)`, `args(arguments)` | Append arguments. |
+| `stdin_data(text)` | Pipe `text` to the child's stdin and close it. Without it, stdin is the null device. |
+| `env(name, value)` | Set one variable for the child, overriding any inherited value. |
+| `env_remove(name)` | Remove one variable from the child's environment. |
+| `env_clear()` | Start from an empty environment instead of inheriting. Explicit `env` entries still apply. |
+| `current_dir(dir)` | Run the child in `dir` instead of the current directory. |
+| `timeout_ms(milliseconds)` | Bound the whole run; on expiry the child is killed and the `Output` reports `timed_out`. Zero, the default, is no deadline. A negative value is an `Err` at run time. |
+| `output()` | Spawn, capture stdout and stderr, feed any `stdin_data`, and wait. Returns `Result<Output, string>`. |
+| `status()` | Spawn with stdout and stderr inherited and wait. The `Output` carries only status, signal, and `timed_out`. |
+| `spawn()` | Spawn with captured stdout and stderr and return the running `Child`. `timeout_ms` does not apply; bound the wait instead. |
+
+The environment is inherited unless `env_clear` opts out;
+`env` and `env_remove` adjust it by name, and an overridden
+`PATH` governs program resolution. Captured output must be
+valid UTF-8 and at most 64 MiB per stream; past either, the
+run is an `Err`. Failure to spawn (program not found, bad
+working directory) is an `Err`; a child that exits nonzero
+is `Ok` with its status. A `Command` may be run more than
+once; each run spawns a fresh child.
+
+`Output` is a struct with `status` (the exit code, or -1
+when `signal` names the terminating signal on POSIX or the
+wait timed out), `signal`, `stdout`, `stderr`, and
+`timed_out`.
+
+## Child
+
+| Method | Semantics |
+| --- | --- |
+| `id()` | The operating-system process id, or 0 once waited on. |
+| `kill()` | Kill the child. The exit is still collected with `wait`. |
+| `wait()` | Wait without a deadline and collect the captured output. |
+| `wait_timeout(milliseconds)` | Wait at most `milliseconds` (0 is no deadline); on expiry the child is killed and the `Output` reports `timed_out`. |
+
+Waiting twice is an `Err`, never a crash.
+
+## Shell
+
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `run_shell(command)` | `Result<int, string>` | Runs a shell command and waits for it; `Ok` is the system status. The command is one shell string, with everything that implies: quote untrusted input yourself, or do not put it in the string at all. |
+| `run_shell(command)` | `Result<int, string>` | Runs a shell command and waits for it; `Ok` is the system status. The command is one shell string, with everything that implies: quote untrusted input yourself, or do not put it in the string at all. Prefer `Command`, whose argv needs no quoting. |
 
 ```freya check
 import "std/process" as process
 
 private function main() -> void:
-    match process::run_shell("echo freya"):
-        Ok(status):
-            print(status)
+    mutable var cmd: process::Command = process::command("git")
+    cmd.args(["status", "--porcelain"])
+    cmd.timeout_ms(10000)
+    match cmd.output():
+        Ok(out):
+            print(out.status)
+            print(out.stdout)
         end
         Err(message):
             print(message)

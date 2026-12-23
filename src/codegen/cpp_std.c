@@ -358,6 +358,26 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
         temp = cpp_temp(gen, "dir_outcome");
         cpp_expr_stmtf(gen, "auto %s = frt::fs_read_dir(%s)", temp, args);
         return cpp_result_from_io(gen, expr->type, temp);
+    case FREYA_STD_PROCESS_COMMAND:
+    case FREYA_STD_PROCESS_SPAWN:
+    case FREYA_STD_PROCESS_WAIT:
+    case FREYA_STD_PROCESS_KILL: {
+        const char *fn =
+            expr->std_id == FREYA_STD_PROCESS_COMMAND
+                ? "frt::process_command"
+            : expr->std_id == FREYA_STD_PROCESS_SPAWN
+                ? "frt::process_spawn"
+            : expr->std_id == FREYA_STD_PROCESS_WAIT
+                ? "frt::process_wait"
+                : "frt::process_kill";
+        args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
+        temp = cpp_temp(gen, "process_outcome");
+        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
+        return cpp_result_from_io(gen, expr->type, temp);
+    }
+    case FREYA_STD_PROCESS_ID:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::process_id(%s)", args);
     case FREYA_STD_PROCESS_RUN:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         temp = cpp_temp(gen, "process_outcome");

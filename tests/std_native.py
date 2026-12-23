@@ -13,17 +13,21 @@ splitting or moving tests must not silently drop one, so a
 changed total fails here until it is changed on purpose.
 """
 
+import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-EXPECTED = "102 passed, 0 failed, 0 skipped\n"
+EXPECTED = "106 passed, 0 failed, 0 skipped\n"
 
 
 def main():
     freya = str(Path(sys.argv[1]).resolve())
     suite = str(Path(sys.argv[2]).resolve())
+    env = dict(os.environ)
+    # The std/process Command tests spawn the binary itself.
+    env["FREYA_TEST_BINARY"] = freya
     with tempfile.TemporaryDirectory() as directory:
         result = subprocess.run(
             [freya, "test", suite],
@@ -33,6 +37,7 @@ def main():
             errors="replace",
             timeout=120,
             cwd=directory,
+            env=env,
         )
     sys.stdout.write(result.stdout)
     sys.stderr.write(result.stderr)
@@ -45,7 +50,7 @@ def main():
               f"must report {EXPECTED.strip()!r} so a dropped "
               "test cannot pass silently", file=sys.stderr)
         return 1
-    if result.stdout.count(" ... ok\n") != 102:
+    if result.stdout.count(" ... ok\n") != 106:
         print("std_native: per-test ok lines do not add up "
               "to the pinned total", file=sys.stderr)
         return 1

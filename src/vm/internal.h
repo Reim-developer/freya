@@ -304,6 +304,10 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
 /* Controlled reflection primitives; see vm_reflect.c. Args are
    owned, result owned. enum_index is the Result enum index, except
    reflect_from_json where it is the descriptor index. */
+/* std/process Command dispatch (vm_process.c): consumes args. */
+FreyaValue freya_vm_process_call(FreyaVm *vm, FreyaStdFn id,
+                                 size_t argc, size_t enum_index,
+                                 FreyaValue *args, FreyaSpan span);
 FreyaValue freya_vm_reflect_call(FreyaVm *vm, FreyaStdFn id,
                                 FreyaValue *args, size_t argc,
                                 size_t enum_index, FreyaSpan span);

@@ -345,7 +345,7 @@ int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
              entry_path);
     if (gen.uses_net_support) {
         cpp_comment(&gen, "This program uses std/crypto, std/tcp, "
-                       "or std/https.");
+                       "std/https, or std/process Command.");
         cpp_comment(&gen, "The support archive "
                        "libfreya_cpp_support_bundle.a");
         cpp_comment(&gen, "belongs beside this file: freya build "

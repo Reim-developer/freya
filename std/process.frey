@@ -2,12 +2,214 @@
 // args builtins; running another program is an explicit
 // import.
 // Import with: import "std/process" as process
+//
+// Command is the explicit argv form, modeled on Rust's
+// std::process::Command: the program and its arguments are
+// separate values, never a shell string, so nothing is quoted
+// or expanded implicitly. The environment is inherited unless
+// env_clear opts out; env and env_remove adjust it by name.
+// stdin is the null device unless stdin_data pipes bytes in.
+// output captures stdout and stderr; status inherits them.
+// Captured output must be valid UTF-8 and at most 64 MiB per
+// stream. A timeout kills the child and reports timed_out in
+// the Output instead of failing.
 
 // Runs a shell command and waits for it; Ok is the system
-// status. The command is one shell string, with everything that
-// implies: quote untrusted input yourself, or do not put it in
-// the string at all.
+// status. The command is one shell string, with everything
+// that implies: quote untrusted input yourself, or do not put
+// it in the string at all. Prefer Command, whose argv needs
+// no quoting.
 @must_use
 public function run_shell(command: string) -> Result<int, string>:
 	return builtin::process_run(command)
+end
+
+// One finished child: status is the exit code, or -1 when
+// signal names the terminating signal (POSIX) or the wait
+// timed out. stdout and stderr are empty when the streams
+// were inherited instead of captured.
+public struct Output:
+	public status: int
+	public signal: int
+	public stdout: string
+	public stderr: string
+	public timed_out: bool
+end
+
+private function output_from(raw: (int, int, string, string, bool)) -> Output:
+	return Output { status: raw.0, signal: raw.1, stdout: raw.2, stderr: raw.3, timed_out: raw.4 }
+end
+
+// A child process specification, built by mutation and run
+// with output, status, or spawn. A Command may be run more
+// than once; each run spawns a fresh child.
+public class Command:
+	private program: string
+	private arguments: string[]
+	private stdin_text: string
+	private stdin_piped: bool
+	private env_pairs: string[]
+	private env_removals: string[]
+	private env_cleared: bool
+	private working_dir: string
+	private timeout: int
+	public constructor(program: string):
+		self.program = program
+		self.arguments = []
+		self.stdin_text = ""
+		self.stdin_piped = false
+		self.env_pairs = []
+		self.env_removals = []
+		self.env_cleared = false
+		self.working_dir = ""
+		self.timeout = 0
+	end
+	// Appends one argument.
+	public function arg(mutable var self: Self, argument: string) -> void:
+		mutable var arguments: string[] = self.arguments
+		arguments.push(argument)
+		self.arguments = arguments
+	end
+	// Appends several arguments.
+	public function args(mutable var self: Self, arguments: string[]) -> void:
+		mutable var collected: string[] = self.arguments
+		for argument: string in arguments:
+			collected.push(argument)
+		end
+		self.arguments = collected
+	end
+	// Pipes text to the child's stdin and closes it. Without
+	// this, stdin is the null device.
+	public function stdin_data(mutable var self: Self, text: string) -> void:
+		self.stdin_text = text
+		self.stdin_piped = true
+	end
+	// Sets one environment variable for the child, overriding
+	// any inherited value of the same name.
+	public function env(mutable var self: Self, name: string, value: string) -> void:
+		mutable var pairs: string[] = self.env_pairs
+		pairs.push("{name}={value}")
+		self.env_pairs = pairs
+	end
+	// Removes one variable from the child's environment.
+	public function env_remove(mutable var self: Self, name: string) -> void:
+		mutable var removals: string[] = self.env_removals
+		removals.push(name)
+		self.env_removals = removals
+	end
+	// Starts from an empty environment instead of inheriting.
+	// Explicit env entries still apply.
+	public function env_clear(mutable var self: Self) -> void:
+		self.env_cleared = true
+	end
+	// Runs the child in dir instead of the current directory.
+	public function current_dir(mutable var self: Self, dir: string) -> void:
+		self.working_dir = dir
+	end
+	// Bounds the whole run; on expiry the child is killed and
+	// the Output reports timed_out. Zero, the default, is no
+	// deadline. A negative value is an Err at run time.
+	public function timeout_ms(mutable var self: Self, milliseconds: int) -> void:
+		self.timeout = milliseconds
+	end
+	private function argv(self: Self) -> string[]:
+		mutable var argv: string[] = [self.program]
+		for argument: string in self.arguments:
+			argv.push(argument)
+		end
+		return argv
+	end
+	// Spawns the child, captures stdout and stderr, feeds any
+	// stdin_data, and waits. Failure to spawn is Err; a child
+	// that exits nonzero is Ok with its status.
+	public function output(self: Self) -> Result<Output, string>:
+		if self.timeout < 0:
+			return Err("process::command timeout_ms must not be negative")
+		end
+		match builtin::process_command(self.argv(), self.stdin_text, self.stdin_piped, self
+			.env_pairs, self.env_removals, self.env_cleared, self.working_dir, self.timeout, true):
+			Ok(raw):
+				return Ok(output_from(raw))
+			end
+			Err(message):
+				return Err(message)
+			end
+		end
+	end
+	// Spawns the child with stdout and stderr inherited and
+	// waits; the Output carries only status, signal, and
+	// timed_out.
+	public function status(self: Self) -> Result<Output, string>:
+		if self.timeout < 0:
+			return Err("process::command timeout_ms must not be negative")
+		end
+		match builtin::process_command(self.argv(), self.stdin_text, self.stdin_piped, self
+			.env_pairs, self.env_removals, self.env_cleared, self.working_dir, self.timeout, false):
+			Ok(raw):
+				return Ok(output_from(raw))
+			end
+			Err(message):
+				return Err(message)
+			end
+		end
+	end
+	// Spawns the child with captured stdout and stderr and
+	// returns it running; wait or wait_timeout collects it
+	// exactly once. timeout_ms does not apply to a spawned
+	// child: bound the wait instead.
+	public function spawn(self: Self) -> Result<Child, string>:
+		match builtin::process_spawn(self.argv(), self.stdin_text, self.stdin_piped, self.env_pairs,
+			self.env_removals, self.env_cleared, self.working_dir):
+			Ok(handle):
+				return Ok(new Child(handle))
+			end
+			Err(message):
+				return Err(message)
+			end
+		end
+	end
+end
+
+// A running child from Command::spawn. Values copy like other
+// class values, so a copy names the same child; waiting twice
+// is an Err, never a crash.
+public class Child:
+	private handle: int
+	// The handle is opaque: obtain children from spawn.
+	public constructor(handle: int)
+	// The operating-system process id, or 0 once waited on.
+	public function id(self: Self) -> int:
+		return builtin::process_id(self.handle)
+	end
+	// Kills the child. The exit is still collected with wait.
+	public function kill(self: Self) -> Result<int, string>:
+		return builtin::process_kill(self.handle)
+	end
+	// Waits without a deadline and collects the captured
+	// output.
+	public function wait(self: Self) -> Result<Output, string>:
+		return self.wait_timeout(0)
+	end
+	// Waits at most milliseconds (0 is no deadline); on expiry
+	// the child is killed and the Output reports timed_out.
+	public function wait_timeout(self: Self, milliseconds: int) -> Result<Output, string>:
+		if milliseconds < 0:
+			return Err("process::command timeout_ms must not be negative")
+		end
+		match builtin::process_wait(self.handle, milliseconds):
+			Ok(raw):
+				return Ok(output_from(raw))
+			end
+			Err(message):
+				return Err(message)
+			end
+		end
+	end
+end
+
+// Starts a Command for program, resolved against the
+// effective PATH at spawn time. A program containing a path
+// separator is used as given.
+public function command(program: string) -> Command:
+	return new Command(program)
 end

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- `std/process` grows an explicit Command API modeled on
+  Rust's `std::process::Command`: `process::command(program)`
+  with `arg`/`args`, `stdin_data`, `env`/`env_remove`/
+  `env_clear`, `current_dir`, and `timeout_ms`, run with
+  `output()` (captured stdout/stderr), `status()` (inherited
+  streams), or `spawn()` returning a `Child` with `id`,
+  `kill`, `wait`, and `wait_timeout`. Argv is never a shell
+  string; the environment is inherited unless cleared, an
+  overridden `PATH` governs program resolution, stdin is the
+  null device unless piped, captured output must be valid
+  UTF-8 and at most 64 MiB per stream, and a timeout kills
+  the child and reports `timed_out` in the `Output` instead
+  of failing. The VM and generated C++ programs share one
+  spawn/capture engine. `tcp::TcpListener::local_port()`
+  reports the system-chosen port after `bind(0)`.
+
 - Declared test targets: `b.freya_test(name, entry: ...)` in
   `build.frey` declares a native test module, and `freya test`
   with no path in a project runs exactly the declared entries
