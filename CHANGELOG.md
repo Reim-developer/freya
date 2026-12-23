@@ -73,7 +73,7 @@
   is depended on explicitly, not through the standard
   library: a git dependency now
   names a `subdir:` inside the repository
-  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6", subdir: "libs/hippo")`,
+  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1", subdir: "libs/hippo")`,
   rev-pinned until the `hippo/v0.1.0` tag is published),
   only that directory is vendored, and `freya.lock`
   records the pin as `git:<url>@<rev>#subdir=<dir>`. A

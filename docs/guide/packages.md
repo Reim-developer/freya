@@ -22,7 +22,7 @@ public function manifest(d: deps::Deps) -> deps::Manifest:
         "https://example.com/helper.git", tag: "v1.0.0")
     var hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
-        rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6",
+        rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1",
         subdir: "libs/hippo")
     var json: deps::Dependency = d.registry("json", "^1.2.0")
     return d.manifest([greeter, helper, hippo, json])
