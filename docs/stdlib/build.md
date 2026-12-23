@@ -13,6 +13,7 @@ public enum Backend:
     CMake
     Bazel
     Native
+    JavaScript
 end
 ```
 
@@ -20,7 +21,9 @@ The build system that consumes the graph. CMake renders
 `CMakeLists.txt`, Bazel renders `BUILD.bazel`, and Native
 executes the action graph with the Freya executor. The
 default is CMake; selection is always explicit, in the
-graph or with `--backend`.
+graph or with `--backend`. `JavaScript` reserves the
+JavaScript transpile backend and is diagnosed until it
+ships.
 
 ## Profile
 
@@ -62,6 +65,8 @@ receives a `Builder`; it does not construct one.
 | `set_jobs(jobs)` | Parallel native action jobs. |
 | `set_cache_dir(dir)` | Shared content-addressed action cache directory, root-relative or absolute; empty keeps the cache under the output directory. |
 | `set_hermetic(hermetic)` | Declare hermetic native execution. |
+| `set_remote_cache(url, auth_env: "")` | Opt in to the shared HTTP action cache; `auth_env` names the bearer-token variable. |
+| `set_remote_worker(address, auth_env: "")` | Opt in to remote execution on the worker at `host:port`; `auth_env` names the shared-token variable. |
 | `set_daemon(daemon)` | Declare daemon mode. |
 | `set_async_runtime(runtime)` | Select `"reactor"` or `"thread-pool"` async support. |
 | `crate(name, root:)` | Declare a crate root file. |

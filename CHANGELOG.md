@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Remote execution workers for the native backend,
+  explicit opt-in only: `b.set_remote_worker(
+  "worker.example.com:4711", auth_env:
+  "FREYA_WORKER_TOKEN")` in `build.frey`, or
+  `--remote-worker` for one invocation
+  (`--no-remote-worker` disables a declaration), and
+  `freya build-worker --listen <host:port>
+  [--auth-env <name>]` where the work should run.
+  Hermetic actions dispatch with their declared inputs
+  by content hash, run in a staging sandbox on the
+  worker, and return only their declared outputs,
+  verified by hash before any byte is trusted; the
+  program hash is checked across the wire. Any worker
+  failure is a diagnostic naming the worker and a
+  local execution, never a silent wrong result. There
+  is no discovery and no transport encryption in this
+  version: loopback or a trusted network, with the
+  shared token on shared networks. See the build
+  system guide.
+
 - Hippo, the Freya web framework, ships as the
   `libs/hippo` package: a router with `:param` and
   trailing-`*` segments, handlers as
