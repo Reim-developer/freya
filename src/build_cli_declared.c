@@ -413,6 +413,22 @@ int freya_build_cli_build_declared(const FreyaBuildCliOptions *options) {
         freya_arena_free(arena);
         return 2;
     }
+    if (graph.backend != FREYA_BUILD_BACKEND_NATIVE &&
+        (options->remote_cache_url != NULL ||
+         options->remote_cache_auth_env != NULL ||
+         options->hermetic != 0 ||
+         graph.remote_cache_url != NULL)) {
+        fprintf(stderr,
+                "freya build: hermetic execution and the "
+                "remote cache belong to the native "
+                "backend; the %s backend does not execute "
+                "the action graph\n",
+                backend_name(graph.backend));
+        free(owned_out_dir);
+        freya_declared_graph_free(&graph);
+        freya_arena_free(arena);
+        return 2;
+    }
     if (graph.backend == FREYA_BUILD_BACKEND_BAZEL &&
         options->configure) {
         fputs("freya build: bazel has no configure step; "
@@ -496,6 +512,24 @@ int freya_build_cli_build_declared(const FreyaBuildCliOptions *options) {
                 options->sysroot != NULL ? options->sysroot
                                          : graph.sysroot;
             native_options.cache_dir = graph.cache_dir;
+            native_options.hermetic =
+                options->hermetic != 0
+                    ? options->hermetic > 0
+                    : graph.hermetic;
+            /* A CLI remote cache replaces the declared
+               pair whole, credential included: an auth
+               variable declared for one cache is never
+               sent to another. */
+            native_options.remote_cache_url =
+                options->remote_cache_url != NULL
+                    ? options->remote_cache_url
+                    : graph.remote_cache_url;
+            native_options.remote_cache_auth_env =
+                options->remote_cache_url != NULL
+                    ? options->remote_cache_auth_env
+                    : (options->remote_cache_auth_env != NULL
+                           ? options->remote_cache_auth_env
+                           : graph.remote_cache_auth_env);
             native_options.freya_executable =
                 options->freya_executable;
             status = freya_build_native(arena, &graph, out_dir,

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Hermetic execution is enforced on the native backend,
+  not only declared: each action runs in a staging
+  sandbox holding exactly its declared inputs, with a
+  scrubbed deterministic environment, strict
+  declared-dependency verification of argv, environment,
+  and compile depfiles, and Landlock confinement on
+  Linux where the kernel offers it. `set_hermetic(false)`
+  or `--no-hermetic` opts out explicitly. The remote
+  cache is explicit opt-in (`set_remote_cache` or
+  `--remote-cache`): an HTTP content-addressed cache
+  keyed by action hash, with bearer auth from a named
+  environment variable, total hash verification before
+  any restore, and fail-open diagnostics on any remote
+  failure. It is a cache, not remote execution.
 - Anonymous functions and explicit captures: the literal is
   `anonymous function [capture total] (x: int) -> int => x + total`
   (block form with `:` and `end`; `async` and `generator`

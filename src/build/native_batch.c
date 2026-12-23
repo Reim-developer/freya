@@ -29,19 +29,14 @@
    decides what runs and in what order; this file only runs
    the batch it is handed, with exactly the environment the
    batch declares or the inherited environment plus its
-   declared overrides. */
+   declared overrides. A hermetic item additionally runs
+   inside its staging sandbox (native_sandbox.c): declared
+   inputs staged, argv and environment rewritten, declared
+   outputs collected, everything else discarded. */
 
 /* ---- Batch process primitive ---- */
 
-typedef struct {
-    char *id;
-    char *cwd;
-    char *log_path;
-    int declared_env;
-    FreyaBuildStringList env;
-    FreyaBuildStringList argv;
-    int status;
-} BatchItem;
+typedef FreyaBatchItem BatchItem;
 
 static char *unescape_field(const char *field) {
     FreyaNativeText result;
@@ -64,7 +59,10 @@ static char *unescape_field(const char *field) {
 
 /* Spec lines, tab-separated with the manifest escaping:
    id, cwd, log path, env mode ("inherit" or "declared"),
-   env count, env entries, argv tokens. */
+   env count, env entries, sandbox mode ("hermetic" or
+   "open"), project root, output directory, input count,
+   declared inputs, output count, declared outputs, argv
+   count, argv tokens. */
 static BatchItem *parse_batch(const char *spec, size_t *count_out) {
     BatchItem *items = NULL;
     size_t count = 0;
@@ -119,9 +117,51 @@ static BatchItem *parse_batch(const char *spec, size_t *count_out) {
                 freya_declared_list_add_or_oom(
                     &item->env, fields.items[5 + f]);
             }
-            for (f = 5 + env_count; f < fields.count; f++) {
-                freya_declared_list_add_or_oom(
-                    &item->argv, fields.items[f]);
+            f = 5 + env_count;
+            if (f + 3 < fields.count) {
+                size_t input_count;
+                size_t output_count;
+                size_t argv_count;
+                size_t m;
+                item->hermetic =
+                    strcmp(fields.items[f], "hermetic") == 0;
+                item->root =
+                    freya_native_copy_string(fields.items[f + 1]);
+                item->out_dir =
+                    freya_native_copy_string(fields.items[f + 2]);
+                input_count = (size_t)strtol(
+                    fields.items[f + 3], NULL, 10);
+                f += 4;
+                for (m = 0; m < input_count &&
+                            f < fields.count;
+                     m++, f++) {
+                    freya_declared_list_add_or_oom(
+                        &item->inputs, fields.items[f]);
+                }
+                output_count = f < fields.count
+                                   ? (size_t)strtol(
+                                         fields.items[f],
+                                         NULL, 10)
+                                   : 0;
+                f++;
+                for (m = 0; m < output_count &&
+                            f < fields.count;
+                     m++, f++) {
+                    freya_declared_list_add_or_oom(
+                        &item->outputs, fields.items[f]);
+                }
+                argv_count = f < fields.count
+                                 ? (size_t)strtol(
+                                       fields.items[f],
+                                       NULL, 10)
+                                 : 0;
+                f++;
+                for (m = 0; m < argv_count &&
+                            f < fields.count;
+                     m++, f++) {
+                    freya_declared_list_add_or_oom(
+                        &item->argv, fields.items[f]);
+                }
             }
         }
         freya_declared_list_free(&fields);
@@ -138,8 +178,13 @@ static void free_batch(BatchItem *items, size_t count) {
         free(items[i].id);
         free(items[i].cwd);
         free(items[i].log_path);
+        free(items[i].root);
+        free(items[i].out_dir);
         freya_declared_list_free(&items[i].env);
         freya_declared_list_free(&items[i].argv);
+        freya_declared_list_free(&items[i].inputs);
+        freya_declared_list_free(&items[i].outputs);
+        freya_sandbox_item_clear(&items[i]);
     }
     free(items);
 }
@@ -155,6 +200,19 @@ static void run_batch_posix(BatchItem *items, size_t count) {
     for (i = 0; i < count; i++) {
         int log_fd;
         pid_t pid;
+        const char *cwd = items[i].cwd;
+        FreyaBuildStringList *argv_list = &items[i].argv;
+        FreyaBuildStringList *env_list = &items[i].env;
+        if (items[i].hermetic &&
+            !freya_sandbox_prepare(&items[i])) {
+            items[i].status = 126;
+            continue;
+        }
+        if (items[i].hermetic) {
+            cwd = items[i].effective_cwd;
+            argv_list = &items[i].effective_argv;
+            env_list = &items[i].effective_env;
+        }
         freya_build_make_parent_directories(items[i].log_path);
         log_fd = open(items[i].log_path,
                       O_WRONLY | O_CREAT | O_TRUNC, 0666);
@@ -171,27 +229,30 @@ static void run_batch_posix(BatchItem *items, size_t count) {
         if (pid == 0) {
             int null_fd = open("/dev/null", O_RDONLY);
             char **argv = (char **)calloc(
-                items[i].argv.count + 1, sizeof *argv);
+                argv_list->count + 1, sizeof *argv);
             size_t m;
-            if (chdir(items[i].cwd) != 0) _exit(126);
+            if (chdir(cwd) != 0) _exit(126);
+            if (items[i].hermetic) {
+                freya_sandbox_confine(&items[i]);
+            }
             if (null_fd >= 0) {
                 dup2(null_fd, STDIN_FILENO);
             }
             dup2(log_fd, STDOUT_FILENO);
             dup2(log_fd, STDERR_FILENO);
-            for (m = 0; m < items[i].argv.count; m++) {
-                argv[m] = items[i].argv.items[m];
+            for (m = 0; m < argv_list->count; m++) {
+                argv[m] = argv_list->items[m];
             }
-            argv[items[i].argv.count] = NULL;
+            argv[argv_list->count] = NULL;
             if (items[i].declared_env) {
                 /* Exactly the declared environment, plus
                    nothing the host happens to carry. */
                 char **envp = (char **)calloc(
-                    items[i].env.count + 1, sizeof *envp);
-                for (m = 0; m < items[i].env.count; m++) {
-                    envp[m] = items[i].env.items[m];
+                    env_list->count + 1, sizeof *envp);
+                for (m = 0; m < env_list->count; m++) {
+                    envp[m] = env_list->items[m];
                 }
-                envp[items[i].env.count] = NULL;
+                envp[env_list->count] = NULL;
                 execve(argv[0], argv, envp);
                 /* A bare program name still resolves
                    through the host PATH for the search;
@@ -217,8 +278,8 @@ static void run_batch_posix(BatchItem *items, size_t count) {
                 }
             } else {
                 size_t m;
-                for (m = 0; m < items[i].env.count; m++) {
-                    char *entry = items[i].env.items[m];
+                for (m = 0; m < env_list->count; m++) {
+                    char *entry = env_list->items[m];
                     char *equals = strchr(entry, '=');
                     if (equals != NULL) {
                         *equals = '\0';
@@ -262,6 +323,16 @@ static void run_batch_posix(BatchItem *items, size_t count) {
                 }
                 break;
             }
+        }
+    }
+    for (i = 0; i < count; i++) {
+        if (!items[i].hermetic) continue;
+        if (items[i].status == 0) {
+            if (!freya_sandbox_collect(&items[i])) {
+                items[i].status = 1;
+            }
+        } else {
+            freya_sandbox_discard(&items[i]);
         }
     }
     free(pids);
@@ -324,6 +395,19 @@ static void run_batch_windows(BatchItem *items, size_t count) {
         FreyaNativeText command;
         char *environment = NULL;
         size_t m;
+        const char *cwd = items[i].cwd;
+        FreyaBuildStringList *argv_list = &items[i].argv;
+        FreyaBuildStringList *env_list = &items[i].env;
+        if (items[i].hermetic &&
+            !freya_sandbox_prepare(&items[i])) {
+            items[i].status = 126;
+            continue;
+        }
+        if (items[i].hermetic) {
+            cwd = items[i].effective_cwd;
+            argv_list = &items[i].effective_argv;
+            env_list = &items[i].effective_env;
+        }
         freya_build_make_parent_directories(items[i].log_path);
         memset(&security, 0, sizeof security);
         security.nLength = sizeof security;
@@ -337,9 +421,9 @@ static void run_batch_windows(BatchItem *items, size_t count) {
             continue;
         }
         memset(&command, 0, sizeof command);
-        for (m = 0; m < items[i].argv.count; m++) {
+        for (m = 0; m < argv_list->count; m++) {
             char *quoted =
-                quote_windows_arg(items[i].argv.items[m]);
+                quote_windows_arg(argv_list->items[m]);
             if (m > 0) freya_native_text_puts(&command, " ");
             freya_native_text_puts(&command, quoted);
             free(quoted);
@@ -347,13 +431,13 @@ static void run_batch_windows(BatchItem *items, size_t count) {
         if (items[i].declared_env) {
             FreyaNativeText block;
             memset(&block, 0, sizeof block);
-            for (m = 0; m < items[i].env.count; m++) {
-                freya_native_text_putn(&block, items[i].env.items[m],
-                          strlen(items[i].env.items[m]) + 1);
+            for (m = 0; m < env_list->count; m++) {
+                freya_native_text_putn(&block, env_list->items[m],
+                          strlen(env_list->items[m]) + 1);
             }
             freya_native_text_putn(&block, "", 1);
             environment = block.data;
-        } else if (items[i].env.count > 0) {
+        } else if (env_list->count > 0) {
             /* Inherit plus overrides: rebuild the block. */
             char *parent = GetEnvironmentStringsA();
             FreyaNativeText block;
@@ -365,10 +449,10 @@ static void run_batch_windows(BatchItem *items, size_t count) {
                     const char *equals = strchr(at, '=');
                     int overridden = 0;
                     if (equals != NULL && equals != at) {
-                        for (m = 0; m < items[i].env.count;
+                        for (m = 0; m < env_list->count;
                              m++) {
                             const char *entry =
-                                items[i].env.items[m];
+                                env_list->items[m];
                             const char *entry_equals =
                                 strchr(entry, '=');
                             if (entry_equals != NULL &&
@@ -388,9 +472,9 @@ static void run_batch_windows(BatchItem *items, size_t count) {
                 }
                 FreeEnvironmentStringsA(parent);
             }
-            for (m = 0; m < items[i].env.count; m++) {
-                freya_native_text_putn(&block, items[i].env.items[m],
-                          strlen(items[i].env.items[m]) + 1);
+            for (m = 0; m < env_list->count; m++) {
+                freya_native_text_putn(&block, env_list->items[m],
+                          strlen(env_list->items[m]) + 1);
             }
             freya_native_text_putn(&block, "", 1);
             environment = block.data;
@@ -404,7 +488,7 @@ static void run_batch_windows(BatchItem *items, size_t count) {
         memset(&process, 0, sizeof process);
         if (!CreateProcessA(
                 NULL, command.data, NULL, NULL, TRUE, 0,
-                environment, items[i].cwd, &startup,
+                environment, cwd, &startup,
                 &process)) {
             items[i].status = 127;
             CloseHandle(log_handle);
@@ -455,6 +539,16 @@ static void run_batch_windows(BatchItem *items, size_t count) {
             }
         } else {
             break;
+        }
+    }
+    for (i = 0; i < count; i++) {
+        if (!items[i].hermetic) continue;
+        if (items[i].status == 0) {
+            if (!freya_sandbox_collect(&items[i])) {
+                items[i].status = 1;
+            }
+        } else {
+            freya_sandbox_discard(&items[i]);
         }
     }
     free(processes);

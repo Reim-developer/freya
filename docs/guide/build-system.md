@@ -81,6 +81,8 @@ b.set_sysroot("/opt/sysroot")
 b.set_jobs(8)
 b.set_cache_dir(".freya-shared-cache")
 b.set_hermetic(true)
+b.set_remote_cache("https://cache.example.com",
+    auth_env: "FREYA_CACHE_TOKEN")
 b.set_daemon(false)
 b.set_async_runtime("reactor")
 ```
@@ -92,7 +94,10 @@ name the native compiler explicitly; `set_cache_dir`
 shares the verified action cache across output
 directories and checkouts; hermetic execution (declared
 inputs and environment only, explicit argv, no shell) is
-the native executor's mode, declared explicitly. Daemon
+the native executor's default mode, declared explicitly
+or opted out of with `set_hermetic(false)`; and
+`set_remote_cache` opts in to a shared HTTP action cache.
+Daemon
 mode is declared configuration: requesting it is a
 diagnostic until the daemon ships, never a silent
 fallback. The graph and target classes are
@@ -185,11 +190,125 @@ leaves every downstream key unchanged, so downstream
 actions stay fresh: the early cutoff.
 
 Outputs are also stored in an action cache under
-`<out-dir>/.freya-cache`, keyed by the action key with
-their hashes recorded. A deleted output with unchanged
-inputs is restored from the cache after every hash is
-verified; a corrupted cache entry is a cache miss and the
-action reruns, so stale bytes are never trusted.
+`<out-dir>/.freya-cache` (or the declared shared cache
+directory), keyed by the action key with their hashes
+recorded. A deleted output with unchanged inputs is
+restored from the cache after every hash is verified; a
+corrupted cache entry is a cache miss and the action
+reruns, so stale bytes are never trusted. The action key
+spells the project root and output directory as
+placeholders, so the same action in another checkout has
+the same key.
+
+## Hermetic execution
+
+Hermetic execution is the native executor's default;
+`b.set_hermetic(false)` in `build.frey`, or
+`--no-hermetic` for one invocation, opts out explicitly.
+A hermetic action does not run in the project root. It
+runs in a staging sandbox under
+`<out-dir>/.freya-sandbox/`, holding copies of exactly
+its declared inputs: inputs under the project root
+mirror under `root/`, inputs under the output directory
+mirror under `out/`, and the working directory is the
+staged root. Argv and environment paths naming the real
+root or output directory are rewritten into the sandbox,
+and only the declared outputs are copied back; anything
+else the action writes is discarded with the sandbox.
+Reading an undeclared project file by relative path
+fails because the file is not there.
+
+Strict declared dependencies are also verified before
+any action runs: argv and the declared environment may
+name only declared inputs and outputs inside the
+project, and a relative token naming an existing project
+file must be declared. A compile whose depfile records
+an undeclared project or generated header fails after
+the compile, its outputs are removed, and nothing is
+cached. The diagnostic names the action and the
+undeclared path.
+
+The environment is scrubbed. Every action receives the
+deterministic entries `LC_ALL=C`, `TZ=UTC`,
+`SOURCE_DATE_EPOCH=0`, and `ZERO_AR_DATE=1`, a named
+toolchain allowlist copied from the host (`PATH`,
+`FREYA_STD`, `SDKROOT`, `DEVELOPER_DIR`, and on Windows
+`INCLUDE`, `LIB`, `LIBPATH`, `SystemRoot`, `windir`,
+`ComSpec`, and `PATHEXT`), sandbox `HOME` and `TMPDIR`,
+and the action's declared `env` entries, which win by
+name. Allowlist values enter the action key, so a
+different toolchain environment is a different action.
+GNU compiles also take `-ffile-prefix-map` for the root
+and output directory and `-Wdate-time`; Linux links take
+`-Wl,--build-id=none`; MSVC compiles, links, and
+archives take `/Brepro`.
+
+Declared inputs outside the root and output directory
+(standard library modules, a sysroot, the toolchain)
+stay at their real paths: they are declared, and the
+toolchain is explicit configuration. On Linux the child
+is additionally confined with Landlock where the kernel
+offers it: the sandbox is writable, the system and
+toolchain trees and declared external input directories
+are readable, the project root itself is not reachable,
+and TCP bind and connect are denied where the ABI
+supports network rules. On other platforms, and on
+Linux kernels without Landlock, the staging sandbox and
+strict-deps verification still apply, but an action
+naming an absolute undeclared path outside the project
+is not stopped by the operating system.
+
+## Remote cache
+
+The remote cache is explicit opt-in, declared in
+`build.frey` or for one invocation:
+
+```sh
+freya build --remote-cache https://cache.example.com \
+    --remote-cache-auth-env FREYA_CACHE_TOKEN
+```
+
+For a base URL `<base>`, the entry for action key
+`<key>` lives at `<base>/freya-cache/v1/<key>`. The
+executor fetches it with `GET` (404 is a miss) before
+running an action whose local cache missed, and stores
+it with `PUT` after a successful run. The body is a
+text bundle: a version line, the action key, the same
+meta line as a local cache entry, one line per output
+carrying its SHA-256, file mode, and base64 bytes, and a trailer
+`sha256` line sealing the whole bundle.
+
+Verification is total before any byte is trusted: the
+trailer hash, the action key, every output hash against
+the entry meta, and the depfile input hashes against
+the current tree. A poisoned or corrupted entry is a
+diagnostic and a cache miss, never a restore. Verified
+outputs land in the local cache first, so the restore
+itself is the local verified path. Any transport or
+HTTP failure (an unreachable cache, a non-404 error
+status, a missing auth variable) is a warning, once per
+build, and the build continues with the local cache and
+local execution: the remote cache fails open, never
+silently, and never into a wrong hit. `--explain` does
+not contact the remote cache.
+
+Authentication is opt-in by name: `auth_env` declares
+the environment variable holding the bearer token, and
+only then is its value read and sent as an
+`Authorization: Bearer` header. The value never enters
+the graph, an action key, a log, or a diagnostic. A URL
+carrying userinfo credentials is rejected, redirects
+are not followed, and no proxy is taken from the
+environment. A CLI `--remote-cache` replaces the
+declared pair whole, credential included, so a token
+declared for one cache is never sent to another.
+
+This is a cache, not remote execution: there is no
+worker protocol in this version, and actions always
+execute locally or restore from a verified entry. Any
+HTTP server that stores and returns the bundle bytes by
+key can serve as the cache; it needs no Freya-specific
+logic beyond `GET` and `PUT` on the entry path.
 
 Actions run in parallel up to `-j <jobs>` (default 4),
 each with an explicit argv and no shell, in the project
@@ -236,9 +355,11 @@ root-relative. An input another custom action produces
 orders the actions, and a Freya target may declare a
 produced file in `srcs`. On the native backend the
 process environment is exactly the declared `env`
-entries; on CMake the environment is set through
-`cmake -E env`. Two actions declaring one output is an
-analysis error.
+entries plus, in hermetic mode, the deterministic base
+and toolchain allowlist above; a tool script the action
+runs is an input like any other and must be declared.
+On CMake the environment is set through `cmake -E env`.
+Two actions declaring one output is an analysis error.
 
 ## Scope
 
@@ -246,10 +367,9 @@ This version builds Freya projects only: `freya_binary`,
 `freya_library`, and `custom_action` targets in one
 package per build file. General C and C++ targets,
 generated Freya sources imported by an entry module,
-hermetic execution sandboxes, shared or remote caches,
-and a daemon with incremental analysis are later
-decisions, not silent gaps: each is either diagnosed or
-absent from the surface above.
+remote execution workers, and a daemon with incremental
+analysis are later decisions, not silent gaps: each is
+either diagnosed or absent from the surface above.
 
 ---
 

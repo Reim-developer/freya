@@ -94,6 +94,16 @@ typedef struct {
     int jobs;
     char *cache_dir;
     int hermetic;
+    /* Remote action cache, explicit opt-in only: the base
+       URL of an HTTP content-addressed cache (NULL when
+       no remote cache is declared) and the name of the
+       environment variable holding the bearer token to
+       send (NULL when the cache needs no credential). The
+       token value itself is never declared in the graph,
+       never enters an action key, and is read from the
+       named variable at fetch/store time only. */
+    char *remote_cache_url;
+    char *remote_cache_auth_env;
     int daemon;
     char *async_runtime;
     FreyaDeclaredTarget *targets;
@@ -182,8 +192,30 @@ typedef struct {
     const char *target_triple;
     const char *sysroot;
     const char *cache_dir;
+    /* Hermetic execution: every action runs in a staging
+       sandbox holding only its declared inputs, with a
+       scrubbed deterministic environment; see the build
+       system guide. The declared graph default is on. */
+    int hermetic;
+    /* Remote action cache base URL and bearer-token
+       environment variable name; NULL disables each. */
+    const char *remote_cache_url;
+    const char *remote_cache_auth_env;
     const char *freya_executable;
 } FreyaNativeBuildOptions;
+
+/* Validates a remote cache declaration: an http or https
+   base URL with a host, no userinfo, no whitespace or
+   control bytes, and, when an auth environment variable
+   is named, a valid variable name and a URL to send it
+   to. Returns 1 when valid; on failure returns 0 and
+   writes a diagnostic naming the defect into error.
+   Shared by build.frey analysis and the CLI so both
+   surfaces reject the same declarations. */
+int freya_remote_cache_validate(const char *url,
+                                const char *auth_env,
+                                char *error,
+                                size_t error_capacity);
 
 /* Executes a prepared declared graph with the native
    executor. The executor logic is written in Freya
