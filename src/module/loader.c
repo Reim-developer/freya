@@ -491,21 +491,25 @@ int freya_loader_load_module(Loader *loader, const char *path,
                 continue;
             }
             import_is_stdlib = 1;
-            found = freya_loader_resolve_std_path(loader, base + 4, &files);
-            if (found == 0) {
-                loader->diags->current_file = path;
-                freya_diag_add(loader->arena, loader->diags,
-                               import->span,
-                               "cannot find standard library module "
-                               "'%s' (searched $FREYA_STD, the "
-                               "executable directory, and ./std for "
-                               "%s.frey, %s.typed.frey, and "
-                               "%s/mod.frey)",
-                               import->path, base + 4, base + 4,
-                               base + 4);
-                loader->diags->current_file = NULL;
-                loader->failed = 1;
-                continue;
+            {
+                const char *searched = NULL;
+                found = freya_loader_resolve_std_path(
+                    loader, base + 4, &files, &searched);
+                if (found == 0) {
+                    loader->diags->current_file = path;
+                    freya_diag_add(
+                        loader->arena, loader->diags,
+                        import->span,
+                        "cannot find standard library module "
+                        "'%s' (searched %s for %s.frey, "
+                        "%s.typed.frey, and %s/mod.frey%s)",
+                        import->path, searched, base + 4,
+                        base + 4, base + 4,
+                        freya_loader_std_env_note());
+                    loader->diags->current_file = NULL;
+                    loader->failed = 1;
+                    continue;
+                }
             }
         } else {
             /* A string import whose first component names a

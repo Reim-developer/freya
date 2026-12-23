@@ -7,8 +7,11 @@
    characters. One server serves its connections in order on
    its own thread; the test joins it before reading captured. */
 
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -21,6 +24,7 @@ typedef SOCKET RegressionSocket;
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <pthread.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
 typedef int RegressionSocket;
@@ -34,12 +38,64 @@ typedef struct {
     const char *const *responses;
     char captured[16384];
     size_t captured_length;
+    /* Written by the server thread; the bounded join polls
+       done and reports the counts on a missing client. */
+    volatile int done;
+    volatile int accepted;
+    volatile int accept_timed_out;
 #if defined(_WIN32)
     HANDLE thread;
 #else
     pthread_t thread;
 #endif
 } RegressionServer;
+
+/* Every wait is bounded, as in tests/test_https.c: a
+   client that never connects or goes silent fails the
+   named regression at the bound instead of hanging the
+   aggregated suite until the Bazel timeout. */
+#define REGRESSION_ACCEPT_TIMEOUT_MS 30000
+#define REGRESSION_IO_TIMEOUT_MS 15000
+#define REGRESSION_JOIN_TIMEOUT_MS 60000
+
+static int64_t regression_now_ms(void) {
+#if defined(_WIN32)
+    return (int64_t)GetTickCount64();
+#else
+    /* timespec_get is C11, so no POSIX feature macro is
+       needed in whichever regression includes this header;
+       wall-clock steps only shift a test bound. */
+    struct timespec now;
+    timespec_get(&now, TIME_UTC);
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+#endif
+}
+
+static void regression_set_timeouts(RegressionSocket sock,
+                                    int timeout_ms) {
+    if (timeout_ms < 1) {
+        timeout_ms = 1;
+    }
+#if defined(_WIN32)
+    {
+        DWORD value = (DWORD)timeout_ms;
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO,
+                   (const char *)&value, sizeof value);
+        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO,
+                   (const char *)&value, sizeof value);
+    }
+#else
+    {
+        struct timeval value;
+        value.tv_sec = timeout_ms / 1000;
+        value.tv_usec = (timeout_ms % 1000) * 1000;
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &value,
+                   sizeof value);
+        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &value,
+                   sizeof value);
+    }
+#endif
+}
 
 static void regression_close(RegressionSocket sock) {
 #if defined(_WIN32)
@@ -82,9 +138,17 @@ static size_t regression_read_request(RegressionSocket client,
     size_t used = 0;
     size_t body_wanted = 0;
     char *head_end = NULL;
+    int64_t deadline =
+        regression_now_ms() + REGRESSION_IO_TIMEOUT_MS;
     while (used + 1 < capacity) {
-        int got = (int)recv(client, request + used,
-                            (int)(capacity - used - 1), 0);
+        int got;
+        int64_t left = deadline - regression_now_ms();
+        if (left <= 0) {
+            break;
+        }
+        regression_set_timeouts(client, (int)left);
+        got = (int)recv(client, request + used,
+                        (int)(capacity - used - 1), 0);
         if (got <= 0) {
             break;
         }
@@ -118,14 +182,37 @@ static void *regression_server_main(void *argument)
     RegressionServer *server = (RegressionServer *)argument;
     int i;
     for (i = 0; i < server->connections; i++) {
-        RegressionSocket client =
-            accept(server->listener, NULL, NULL);
+        RegressionSocket client;
         char request[8192];
         size_t used;
         const char *response;
+        {
+            fd_set readable;
+            struct timeval timeout;
+            int ready;
+            FD_ZERO(&readable);
+            FD_SET(server->listener, &readable);
+            timeout.tv_sec = REGRESSION_ACCEPT_TIMEOUT_MS / 1000;
+            timeout.tv_usec = 0;
+#if defined(_WIN32)
+            ready = select(0, &readable, NULL, NULL, &timeout);
+#else
+            ready = select(server->listener + 1, &readable,
+                           NULL, NULL, &timeout);
+#endif
+            if (ready <= 0) {
+                server->accept_timed_out = 1;
+                break;
+            }
+        }
+        client = accept(server->listener, NULL, NULL);
         if (client == REGRESSION_INVALID_SOCKET) {
+            server->accept_timed_out = 1;
             break;
         }
+        server->accepted = i + 1;
+        regression_set_timeouts(client,
+                                REGRESSION_IO_TIMEOUT_MS);
         used = regression_read_request(client, request,
                                        sizeof request);
         regression_capture(server, request, used);
@@ -135,6 +222,7 @@ static void *regression_server_main(void *argument)
         regression_close(client);
     }
     regression_close(server->listener);
+    server->done = 1;
 #if defined(_WIN32)
     return 0;
 #else
@@ -185,12 +273,47 @@ static int regression_server_start(RegressionServer *server,
 }
 
 static void regression_server_join(RegressionServer *server) {
+    int64_t deadline =
+        regression_now_ms() + REGRESSION_JOIN_TIMEOUT_MS;
+    while (!server->done) {
+        if (regression_now_ms() >= deadline) {
+            fprintf(stderr,
+                    "regression server on port %d did not "
+                    "finish within %d ms (accepted %d of %d "
+                    "connections)\n",
+                    server->port, REGRESSION_JOIN_TIMEOUT_MS,
+                    server->accepted, server->connections);
+            fflush(stderr);
+            _Exit(1);
+        }
+#if defined(_WIN32)
+        Sleep(5);
+#else
+        {
+            struct timeval delay;
+            delay.tv_sec = 0;
+            delay.tv_usec = 5000;
+            select(0, NULL, NULL, NULL, &delay);
+        }
+#endif
+    }
 #if defined(_WIN32)
     WaitForSingleObject(server->thread, INFINITE);
     CloseHandle(server->thread);
 #else
     pthread_join(server->thread, NULL);
 #endif
+    if (server->accept_timed_out) {
+        fprintf(stderr,
+                "regression server on port %d accepted %d "
+                "of %d connections within %d ms; the client "
+                "never connected\n",
+                server->port, server->accepted,
+                server->connections,
+                REGRESSION_ACCEPT_TIMEOUT_MS);
+        fflush(stderr);
+        _Exit(1);
+    }
 }
 
 #endif

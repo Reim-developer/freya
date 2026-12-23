@@ -9,6 +9,9 @@
 #elif defined(__linux__)
 #include <limits.h>
 #include <unistd.h>
+#elif defined(__FreeBSD__)
+#include <sys/sysctl.h>
+#include <sys/types.h>
 #endif
 
 /* Import path resolution: relative and vendored modules,
@@ -135,8 +138,29 @@ const char *freya_loader_normalize_path(Loader *loader, const char *path) {
     const char *cursor = path;
     size_t i;
     size_t total;
+    /* A leading separator is a root ("/", or "\" on Windows);
+       two are a UNC root ("\\server\share\..." on Windows,
+       whose server and share components ".." must not pop). */
+    size_t prefix = is_separator(path[0]) ? 1 : 0;
+    size_t floor;
+    int absolute;
     char *buffer;
     char *at;
+    if (prefix == 1 && is_separator(path[1])) {
+        prefix = 2;
+    }
+    floor = prefix == 2 ? 2 : 0;
+    absolute = prefix > 0;
+#if defined(_WIN32)
+    /* A drive root ("C:/...") is absolute too, and ".."
+       must not pop the drive component. It emits no leading
+       slash: the drive is the first component. */
+    if (prefix == 0 && path[0] != '\0' && path[1] == ':' &&
+        is_separator(path[2])) {
+        absolute = 1;
+        floor = 1;
+    }
+#endif
     freya_vec_init(&parts, sizeof(const char *));
     while (*cursor != '\0') {
         const char *slash = find_separator(cursor);
@@ -145,15 +169,17 @@ const char *freya_loader_normalize_path(Loader *loader, const char *path) {
         if (length == 0 || (length == 1 && cursor[0] == '.')) {
             /* skip */
         } else if (length == 2 && cursor[0] == '.' && cursor[1] == '.') {
-            if (parts.count > 0 &&
+            if (parts.count > floor &&
                 strcmp(*(const char **)freya_vec_get(&parts,
                                                      parts.count - 1),
                        "..") != 0) {
                 parts.count--;
-            } else {
+            } else if (!absolute) {
                 const char *part = "..";
                 FREYA_VEC_PUSH(loader->arena, &parts, const char *, part);
             }
+            /* An absolute path clamps at its root: "/../x"
+               is "/x", never "/../x". */
         } else {
             const char *part =
                 freya_arena_strndup(loader->arena, cursor, length);
@@ -168,7 +194,7 @@ const char *freya_loader_normalize_path(Loader *loader, const char *path) {
        joined by slashes, or "." when nothing remains. Part
        lengths come from the input path, so the total cannot
        exceed its length plus two; the sum is checked anyway. */
-    total = path[0] == '/' ? 1 : 0;
+    total = prefix;
     for (i = 0; i < parts.count; i++) {
         const char *part = *(const char **)freya_vec_get(&parts, i);
         size_t length = strlen(part) + (i > 0 ? 1 : 0);
@@ -182,7 +208,7 @@ const char *freya_loader_normalize_path(Loader *loader, const char *path) {
     }
     buffer = (char *)freya_arena_alloc(loader->arena, total + 1);
     at = buffer;
-    if (path[0] == '/') {
+    for (i = 0; i < prefix; i++) {
         *at++ = '/';
     }
     for (i = 0; i < parts.count; i++) {
@@ -217,17 +243,15 @@ const char *freya_loader_resolve_import_path(Loader *loader,
 
 
 /* Standard library modules written in Freya live in a std/
-   directory and are imported as "std/<name>". Resolution
-   order: $FREYA_STD, the Bazel runfiles tree ($RUNFILES_DIR under
-   `bazel run`, $TEST_SRCDIR/$TEST_WORKSPACE under `bazel test`,
-   where the std/ files are declared data of the binary),
-   <exe-dir>/std, <exe-dir>/../std (a binary one level below a
-   source checkout), <exe-dir>/../share/freya/std (the installed
-   layout, binary in bin/), <exe-dir>/freya.runfiles/_main/std
-   (the binary in bazel-bin/, invoked directly), then ./std
-   relative to the working directory. The first candidate that
-   exists wins; when none exists the import is an error naming
-   the searched form, never a silent relative-file fallback. */
+   directory and are imported as "std/<name>". The search
+   order is documented at freya_loader_resolve_std_path
+   below: $FREYA_STD, the Bazel runfiles tree, the executable
+   directory and its ancestors (std/ and share/freya/std/ at
+   each level, covering both the MSI install folder and the
+   bin/ archive layout), the runfiles manifest, then ./std.
+   The first candidate that exists wins; when none exists
+   the import is an error naming every root searched, never
+   a silent relative-file fallback. */
 static int file_exists(const char *path) {
     FILE *file = fopen(path, "rb");
     if (file == NULL) {
@@ -388,6 +412,17 @@ static const char *executable_dir(Loader *loader) {
         return NULL;
     }
     buffer[length] = '\0';
+#elif defined(__FreeBSD__)
+    /* No /proc/self/exe: the kernel reports the running
+       executable through sysctl, as the build daemon
+       already does. */
+    size_t size = sizeof buffer;
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+    if (sysctl(mib, 4, buffer, &size, NULL, 0) != 0 ||
+        size == 0 || size > sizeof buffer) {
+        return NULL;
+    }
+    buffer[sizeof buffer - 1] = '\0';
 #else
     (void)buffer;
     return NULL;
@@ -508,23 +543,121 @@ static int resolve_std_from_manifest(Loader *loader,
     return 0;
 }
 
+const char *freya_loader_std_env_note(void) {
+    const char *env_dir = getenv("FREYA_STD");
+    if (env_dir == NULL) {
+        return "; FREYA_STD is not set";
+    }
+    if (env_dir[0] == '\0') {
+        return "; FREYA_STD is empty and was treated as unset";
+    }
+    return "";
+}
+
+/* One probed std root, recorded for the not-found diagnostic
+   so it names the exact paths searched, in order. */
+static int probe_std_root(Loader *loader, FreyaVec *searched,
+                          const char *root, const char *rest,
+                          ModuleFiles *files) {
+    const char *normalized =
+        freya_loader_normalize_path(loader, root);
+    FREYA_VEC_PUSH(loader->arena, searched, const char *,
+                   normalized);
+    return freya_loader_probe_module(
+        loader, freya_loader_join_path(loader, normalized, rest),
+        files);
+}
+
+static const char *join_searched(Loader *loader, FreyaVec *searched) {
+    size_t total = 1;
+    size_t i;
+    char *buffer;
+    char *at;
+    for (i = 0; i < searched->count; i++) {
+        const char *root =
+            *(const char **)freya_vec_get(searched, i);
+        size_t length = strlen(root) + (i > 0 ? 2 : 0);
+        if (length > SIZE_MAX - total) {
+            freya_oom();
+        }
+        total += length;
+    }
+    buffer = (char *)freya_arena_alloc(loader->arena, total);
+    at = buffer;
+    for (i = 0; i < searched->count; i++) {
+        const char *root =
+            *(const char **)freya_vec_get(searched, i);
+        size_t length = strlen(root);
+        if (i > 0) {
+            *at++ = ',';
+            *at++ = ' ';
+        }
+        memcpy(at, root, length);
+        at += length;
+    }
+    *at = '\0';
+    return buffer;
+}
+
+/* Parent of a normalized directory, or NULL at its root.
+   "C:/Freya" has no parent here: the drive root's own std
+   layouts are probed as the ancestor "C:" would name them
+   relative to the drive's working directory, never the
+   install root. */
+static const char *parent_dir(Loader *loader, const char *dir) {
+    const char *slash = strrchr(dir, '/');
+    if (slash == NULL || slash == dir) {
+        return NULL;
+    }
+#if defined(_WIN32)
+    if (slash == dir + 2 && dir[1] == ':') {
+        return NULL;
+    }
+#endif
+    return freya_arena_strndup(loader->arena, dir,
+                               (size_t)(slash - dir));
+}
+
 /* Resolves a std module base (the part after "std/", extension
    already stripped) against the std roots in order. The first
    root holding any form of the module wins whole: the Freya
    file and its typed companion always come from one root,
-   never merged across roots. Returns freya_loader_probe_module's codes. */
+   never merged across roots. Returns freya_loader_probe_module's
+   codes; *searched_out (when non-NULL) receives the probed
+   roots in order, for the not-found diagnostic.
+
+   Root order:
+   1. $FREYA_STD, when set and non-empty. An empty value is
+      treated as unset: shells and CI matrices routinely
+      export FREYA_STD= to mean "no override", and an empty
+      root would probe the working directory instead.
+   2. The Bazel runfiles tree ($RUNFILES_DIR under `bazel
+      run`, $TEST_SRCDIR under `bazel test`).
+   3. The executable directory and its ancestors (three
+      levels up), each probed for std/ then
+      share/freya/std/. The layouts this covers:
+        <root>/freya.exe + <root>/share/freya/std
+          (the Windows MSI: the exe and libfreya.dll sit in
+          the install folder itself, not in a bin/ below it)
+        <root>/bin/freya + <root>/share/freya/std
+          (the distribution archive and the Linux, macOS,
+          and Homebrew installs)
+        <checkout>/std with the binary below the checkout
+          (a source build), and deeper bin/<arch>/ nesting.
+      The executable is the thin launcher on Windows, so
+      GetModuleFileName(NULL) names freya.exe, never
+      libfreya.dll: discovery is relative to the exe the
+      user ran, wherever the DLL beside it loaded from.
+   4. <exe-dir>/freya.runfiles/{_main,freya}/std (bazel-bin/
+      invoked directly), then the runfiles manifest.
+   5. ./std relative to the working directory. */
 int freya_loader_resolve_std_path(Loader *loader, const char *rest,
-                            ModuleFiles *files) {
+                                  ModuleFiles *files,
+                                  const char **searched_out) {
     const char *env_dir = getenv("FREYA_STD");
     const char *exe_dir;
-    int found;
-    static const char *const exe_suffixes[] = {
-        "std",
-        "../std",
-        "../share/freya/std",
-        "freya.runfiles/_main/std",
-        "freya.runfiles/freya/std",
-    };
+    FreyaVec searched;
+    int found = 0;
     /* Bazel runfiles: `bazel run` sets RUNFILES_DIR to the
        binary's runfiles tree and `bazel test` sets TEST_SRCDIR
        and TEST_WORKSPACE; the std/ files sit under the main
@@ -538,15 +671,24 @@ int freya_loader_resolve_std_path(Loader *loader, const char *rest,
         "_main/std",
         "freya/std",
     };
+    static const char *const ancestor_suffixes[] = {
+        "std",
+        "share/freya/std",
+    };
+    static const char *const runfiles_suffixes[] = {
+        "freya.runfiles/_main/std",
+        "freya.runfiles/freya/std",
+    };
     size_t i;
     size_t j;
     files->primary = NULL;
     files->companion = NULL;
+    freya_vec_init(&searched, sizeof(const char *));
     if (env_dir != NULL && env_dir[0] != '\0') {
-        found = freya_loader_probe_module(loader, freya_loader_join_path(loader, env_dir, rest),
-                             files);
+        found = probe_std_root(loader, &searched, env_dir, rest,
+                               files);
         if (found != 0) {
-            return found;
+            goto done;
         }
     }
     for (i = 0; i < sizeof runfiles_env / sizeof runfiles_env[0];
@@ -558,57 +700,97 @@ int freya_loader_resolve_std_path(Loader *loader, const char *rest,
         for (j = 0;
              j < sizeof runfiles_roots / sizeof runfiles_roots[0];
              j++) {
-            const char *base = freya_loader_join_path(loader, runfiles_dir,
-                                         runfiles_roots[j]);
-            found = freya_loader_probe_module(loader,
-                                 freya_loader_join_path(loader, base, rest), files);
+            found = probe_std_root(
+                loader, &searched,
+                freya_loader_join_path(loader, runfiles_dir,
+                                       runfiles_roots[j]),
+                rest, files);
             if (found != 0) {
-                return found;
+                goto done;
             }
         }
     }
     exe_dir = executable_dir(loader);
     if (exe_dir != NULL) {
-        for (i = 0; i < sizeof exe_suffixes / sizeof exe_suffixes[0];
+        const char *ancestor =
+            freya_loader_normalize_path(loader, exe_dir);
+        for (i = 0; i < 4 && ancestor != NULL; i++) {
+            for (j = 0; j < sizeof ancestor_suffixes /
+                                sizeof ancestor_suffixes[0];
+                 j++) {
+                found = probe_std_root(
+                    loader, &searched,
+                    freya_loader_join_path(
+                        loader, ancestor, ancestor_suffixes[j]),
+                    rest, files);
+                if (found != 0) {
+                    goto done;
+                }
+            }
+            ancestor = parent_dir(loader, ancestor);
+        }
+        for (i = 0; i < sizeof runfiles_suffixes /
+                            sizeof runfiles_suffixes[0];
              i++) {
-            const char *base = freya_loader_join_path(loader, exe_dir,
-                                         exe_suffixes[i]);
-            found = freya_loader_probe_module(loader,
-                                 freya_loader_join_path(loader, base, rest), files);
+            found = probe_std_root(
+                loader, &searched,
+                freya_loader_join_path(loader, exe_dir,
+                                       runfiles_suffixes[i]),
+                rest, files);
             if (found != 0) {
-                return found;
+                goto done;
             }
         }
     }
     {
         const char *manifest = getenv("RUNFILES_MANIFEST_FILE");
         if (manifest != NULL && manifest[0] != '\0') {
-            found = resolve_std_from_manifest(loader, manifest, rest,
-                                              files);
+            const char *note = freya_loader_arena_join(
+                loader, "runfiles manifest ",
+                strlen("runfiles manifest "), '\0', manifest,
+                strlen(manifest));
+            FREYA_VEC_PUSH(loader->arena, &searched, const char *,
+                           note);
+            found = resolve_std_from_manifest(loader, manifest,
+                                              rest, files);
             if (found != 0) {
-                return found;
+                goto done;
             }
         }
-        for (i = 0; i < sizeof runfiles_env / sizeof runfiles_env[0];
+        for (i = 0; i < sizeof runfiles_env /
+                            sizeof runfiles_env[0];
              i++) {
             const char *runfiles_dir = getenv(runfiles_env[i]);
-            if (runfiles_dir == NULL || runfiles_dir[0] == '\0') {
+            const char *manifest_path;
+            const char *note;
+            if (runfiles_dir == NULL ||
+                runfiles_dir[0] == '\0') {
                 continue;
             }
             /* TEST_SRCDIR is <bin>/<test>.runfiles and its
                manifest is the sibling <test>.runfiles_manifest. */
+            manifest_path = freya_loader_arena_join(
+                loader, runfiles_dir, strlen(runfiles_dir), '\0',
+                "_manifest", strlen("_manifest"));
+            note = freya_loader_arena_join(
+                loader, "runfiles manifest ",
+                strlen("runfiles manifest "), '\0', manifest_path,
+                strlen(manifest_path));
+            FREYA_VEC_PUSH(loader->arena, &searched, const char *,
+                           note);
             found = resolve_std_from_manifest(
-                loader,
-                freya_loader_arena_join(loader, runfiles_dir,
-                           strlen(runfiles_dir), '\0', "_manifest",
-                           strlen("_manifest")),
-                rest, files);
+                loader, manifest_path, rest, files);
             if (found != 0) {
-                return found;
+                goto done;
             }
         }
     }
-    return freya_loader_probe_module(loader, freya_loader_join_path(loader, "std", rest), files);
+    found = probe_std_root(loader, &searched, "std", rest, files);
+done:
+    if (searched_out != NULL) {
+        *searched_out = join_searched(loader, &searched);
+    }
+    return found;
 }
 
 int freya_loader_is_absolute_import(const char *path) {
