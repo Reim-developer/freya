@@ -480,6 +480,9 @@ FreyaType *freya_checker_substitute_type(FreyaChecker *checker, const FreyaType 
 void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int allow_void,
                           const char *context) {
     size_t i;
+    if (type == NULL) {
+        return;
+    }
     if ((type->kind == FREYA_TYPE_STRUCT ||
          type->kind == FREYA_TYPE_ENUM ||
          type->kind == FREYA_TYPE_DYN ||
