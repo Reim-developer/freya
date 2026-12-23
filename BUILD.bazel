@@ -1426,6 +1426,23 @@ cc_test(
     deps = FREYA_LIBRARIES + [":freya_lsp_impl"],
 )
 
+# In-process CLI session over freya_cli_main: the same entry
+# point the Windows launcher loads from libfreya.dll. The
+# end-to-end suite drives the shipped binary as a subprocess,
+# which coverage and the sanitizers cannot see; this drives
+# the CLI, build, daemon, and pkg command layers directly so
+# they are exercised by a unit test.
+cc_test(
+    name = "test_cli",
+    srcs = ["tests/test_cli.c"],
+    copts = COPTS,
+    data = [":std_files"],
+    defines = DEFINES,
+    linkopts = STACK_LINKOPTS,
+    linkstatic = True,
+    deps = FREYA_LIBRARIES + [":freya_cli", "@unity"],
+)
+
 # Forced-JIT differential over the example corpus.
 cc_test(
     name = "test_jit_examples",
