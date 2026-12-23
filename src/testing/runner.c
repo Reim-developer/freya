@@ -15,6 +15,7 @@
 #endif
 
 #include "core/alloc.h"
+#include "freya/build_file.h"
 #include "freya/checker.h"
 #include "freya/compiler.h"
 #include "freya/core.h"
@@ -26,7 +27,15 @@
    per-test execution with captured stdout. Test semantics live in
    the checker/compiler/VM; this file owns only the command-line
    surface: which files, which tests, what is printed, and the
-   exit status. */
+   exit status.
+
+   Which files: explicit paths name files or directories to
+   discover in. With no paths inside a project (a build.frey
+   in the working directory) the declared freya_test targets
+   are the suite, exactly as declared; a *_test.frey file in
+   the project that no target declares is a diagnostic, not
+   a silent skip. With no paths and no build.frey, the
+   current directory is discovered as before. */
 
 typedef struct {
     char **items;
@@ -77,10 +86,13 @@ static char *join_path(const char *directory, const char *name) {
 
 /* Recursive *_test.frey discovery. Hidden directories are skipped
    and symlinked directories are not followed, so a search cannot
-   wander into .git or loop through a link cycle. Returns 0 on a
-   directory that cannot be read. */
+   wander into .git or loop through a link cycle. With
+   project_scan, the project root's build/ output and vendor/
+   dependencies are skipped too: neither is project source, so
+   a test file there is not an undeclared project test.
+   Returns 0 on a directory that cannot be read. */
 static int discover_in_directory(PathList *list, const char *directory,
-                                 size_t depth) {
+                                 size_t depth, int project_scan) {
     int ok = 1;
     if (depth > FREYA_TEST_MAX_DEPTH) {
         return 1;
@@ -105,9 +117,13 @@ static int discover_in_directory(PathList *list, const char *directory,
                  FILE_ATTRIBUTE_DIRECTORY) != 0) {
                 if (found.cFileName[0] != '.' &&
                     (found.dwFileAttributes &
-                     FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
+                     FILE_ATTRIBUTE_REPARSE_POINT) == 0 &&
+                    !(project_scan && depth == 0 &&
+                      (strcmp(found.cFileName, "build") == 0 ||
+                       strcmp(found.cFileName, "vendor") == 0))) {
                     if (!discover_in_directory(list, path,
-                                               depth + 1)) {
+                                               depth + 1,
+                                               project_scan)) {
                         ok = 0;
                     }
                 }
@@ -140,9 +156,13 @@ static int discover_in_directory(PathList *list, const char *directory,
                 continue;
             }
             if (S_ISDIR(info.st_mode)) {
-                if (entry->d_name[0] != '.') {
+                if (entry->d_name[0] != '.' &&
+                    !(project_scan && depth == 0 &&
+                      (strcmp(entry->d_name, "build") == 0 ||
+                       strcmp(entry->d_name, "vendor") == 0))) {
                     if (!discover_in_directory(list, path,
-                                               depth + 1)) {
+                                               depth + 1,
+                                               project_scan)) {
                         ok = 0;
                     }
                 }
@@ -317,6 +337,111 @@ static void run_file(const char *path, const FreyaTestOptions *options,
     freya_arena_free(arena);
 }
 
+/* The declared suite of the project in the working
+   directory: every freya_test target's entry (the
+   caller sorts them into the usual path order). A declared entry that does not exist
+   is a diagnostic and counts as a file error while the
+   rest of the suite still runs. A *_test.frey file in the
+   project that no test target declares, and a project
+   declaring no test target at all, are diagnostics that
+   run nothing: in a project the suite is what build.frey
+   declares, never whatever the filesystem happens to
+   hold. Returns 0 with files filled, or the exit status. */
+static int declared_project_files(PathList *files,
+                                  size_t *file_errors) {
+    FreyaArena *arena = freya_arena_new();
+    FreyaDeclaredGraph graph;
+    FreyaDiagList diags;
+    PathList found;
+    size_t i;
+    size_t declared = 0;
+    size_t undeclared = 0;
+    int status;
+    memset(&found, 0, sizeof found);
+    freya_diag_init(&diags);
+    status = freya_analyze_build_file(arena, "build.frey",
+                                      &graph, &diags);
+    if (status != 0) {
+        freya_diag_print(&diags, "build.frey", stderr);
+        freya_declared_graph_free(&graph);
+        freya_arena_free(arena);
+        return 1;
+    }
+    if (!discover_in_directory(&found, ".", 0, 1)) {
+        fprintf(stderr,
+                "freya test: cannot read directory '.'\n");
+        freya_declared_graph_free(&graph);
+        freya_arena_free(arena);
+        return 2;
+    }
+    if (found.count > 1) {
+        qsort(found.items, found.count, sizeof *found.items,
+              compare_paths);
+    }
+    for (i = 0; i < found.count; i++) {
+        const char *relative = found.items[i];
+        size_t t;
+        int is_declared = 0;
+        if (strncmp(relative, "./", 2) == 0) relative += 2;
+        for (t = 0; t < graph.target_count; t++) {
+            const FreyaDeclaredTarget *target =
+                &graph.targets[t];
+            if (target->kind == FREYA_DECLARED_TEST &&
+                target->entry != NULL &&
+                strcmp(target->entry, relative) == 0) {
+                is_declared = 1;
+            }
+        }
+        if (!is_declared) {
+            fprintf(stderr,
+                    "freya test: '%s' is not declared in "
+                    "build.frey; declare it with "
+                    "b.freya_test(\"...\", entry: \"%s\") "
+                    "or remove it, so the project suite is "
+                    "never a silent subset\n",
+                    relative, relative);
+            undeclared++;
+        }
+        free(found.items[i]);
+    }
+    free(found.items);
+    if (undeclared > 0) {
+        freya_declared_graph_free(&graph);
+        freya_arena_free(arena);
+        return 1;
+    }
+    for (i = 0; i < graph.target_count; i++) {
+        const FreyaDeclaredTarget *target = &graph.targets[i];
+        int exists = 0;
+        if (target->kind != FREYA_DECLARED_TEST) continue;
+        declared++;
+        path_is_directory(target->entry, &exists);
+        if (!exists) {
+            fprintf(stderr,
+                    "freya test: test target '%s' entry "
+                    "'%s' does not exist; declare the file "
+                    "it names or fix the entry in "
+                    "build.frey\n",
+                    target->name, target->entry);
+            (*file_errors)++;
+            continue;
+        }
+        path_list_push(files, xstrdup(target->entry));
+    }
+    freya_declared_graph_free(&graph);
+    freya_arena_free(arena);
+    if (declared == 0) {
+        fprintf(stderr,
+                "freya test: build.frey declares no test "
+                "targets; declare one with "
+                "b.freya_test(\"...\", entry: "
+                "\"tests/..._test.frey\"), or pass a "
+                "file or directory to test explicitly\n");
+        return 1;
+    }
+    return 0;
+}
+
 int freya_test_command(const char *const *paths, size_t path_count,
                        FreyaTestOptions options) {
     PathList files;
@@ -325,9 +450,25 @@ int freya_test_command(const char *const *paths, size_t path_count,
     memset(&files, 0, sizeof files);
     memset(&totals, 0, sizeof totals);
     if (path_count == 0) {
-        static const char *const current[] = {"."};
-        paths = current;
-        path_count = 1;
+        int exists = 0;
+        int is_directory =
+            path_is_directory("build.frey", &exists);
+        if (exists && !is_directory) {
+            int status = declared_project_files(
+                &files, &totals.file_errors);
+            if (status != 0) {
+                for (i = 0; i < files.count; i++) {
+                    free(files.items[i]);
+                }
+                free(files.items);
+                return status;
+            }
+            path_count = 0;
+        } else {
+            static const char *const current[] = {"."};
+            paths = current;
+            path_count = 1;
+        }
     }
     for (i = 0; i < path_count; i++) {
         int exists = 0;
@@ -339,7 +480,8 @@ int freya_test_command(const char *const *paths, size_t path_count,
             return 2;
         }
         if (is_directory) {
-            if (!discover_in_directory(&files, paths[i], 0)) {
+            if (!discover_in_directory(&files, paths[i], 0,
+                                       0)) {
                 fprintf(stderr,
                         "freya test: cannot read directory '%s'\n",
                         paths[i]);

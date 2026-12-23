@@ -322,13 +322,17 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                            strcmp(kind, "library") == 0) {
                     target->kind = FREYA_DECLARED_LIBRARY;
                 } else if (kind != NULL &&
+                           strcmp(kind, "test") == 0) {
+                    target->kind = FREYA_DECLARED_TEST;
+                } else if (kind != NULL &&
                            strcmp(kind, "custom") == 0) {
                     target->kind = FREYA_DECLARED_CUSTOM;
                 } else {
                     freya_declared_diag(arena, diags, path,
                          "target '%s' kind '%s' is unknown; "
                          "declare it with freya_binary, "
-                         "freya_library, or custom_action",
+                         "freya_library, freya_test, or "
+                         "custom_action",
                          target->name,
                          kind == NULL ? "" : kind);
                     ok = 0;
@@ -418,6 +422,19 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                      "build target '%s' depends on unknown "
                      "target '%s'; declare it in the same "
                      "build file",
+                     graph_out->targets[i].name, dep);
+                ok = 0;
+            } else if (graph_out->targets[i].kind !=
+                           FREYA_DECLARED_TEST &&
+                       freya_declared_graph_find(graph_out,
+                                                 dep)
+                               ->kind ==
+                           FREYA_DECLARED_TEST) {
+                freya_declared_diag(arena, diags, path,
+                     "build target '%s' depends on test "
+                     "target '%s'; a test target builds no "
+                     "artifact to depend on, so only another "
+                     "test target may name it in deps",
                      graph_out->targets[i].name, dep);
                 ok = 0;
             }

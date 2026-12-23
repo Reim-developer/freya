@@ -39,6 +39,11 @@ extern "C" {
 typedef enum {
     FREYA_DECLARED_BINARY,
     FREYA_DECLARED_LIBRARY,
+    /* A native test target: an entry module whose test
+       blocks freya test runs. freya build checks the entry
+       in test mode and builds no artifact for it, like
+       cargo build skipping test targets. */
+    FREYA_DECLARED_TEST,
     FREYA_DECLARED_CUSTOM
 } FreyaDeclaredKind;
 
@@ -50,7 +55,7 @@ typedef struct {
     /* Names of other declared targets (labels normalized
        to the target name during analysis). */
     FreyaBuildStringList deps;
-    /* Extra declared input files (binary/library). */
+    /* Extra declared input files (binary/library/test). */
     FreyaBuildStringList srcs;
     /* Custom actions only: explicit argv (never a shell),
        "NAME=value" environment entries, declared inputs,
@@ -138,8 +143,9 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                              FreyaDiagList *diags);
 
 /* Prepares a validated graph for execution: loads every
-   binary/library entry program (a binary must declare
-   main, a library must not need one), records its
+   binary/library/test entry program (a binary must declare
+   main, a library must not need one, a test entry is
+   checked with its test blocks), records its
    transitive module files, checks declared inputs exist,
    enforces strict dependencies (importing another
    target's entry or declared srcs without naming it in

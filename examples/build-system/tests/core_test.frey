@@ -1,0 +1,7 @@
+// Native tests for the core crate, declared in ../build.frey
+// as a freya_test target. Run them with: freya test
+import core as core
+
+test "answer":
+	assert_eq(core::answer(), 42)
+end

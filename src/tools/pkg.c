@@ -47,8 +47,10 @@
 /* The standard project shape freya new scaffolds, in the
    current directory (root ".") or in ./<name>:
    deps.frey declaring the package with no dependencies,
-   build.frey declaring one freya_binary target, and its
-   src/main.frey entry module. */
+   build.frey declaring one freya_binary target and one
+   freya_test target, its src/main.frey entry module, and
+   the declared tests/<package>_test.frey test module, so
+   freya test in the project runs from the first minute. */
 static int scaffold_project(FILE *out, FILE *err,
                             const char *root,
                             const char *package) {
@@ -57,6 +59,8 @@ static int scaffold_project(FILE *out, FILE *err,
     char build_file[1200];
     char src_dir[1200];
     char main_file[1200];
+    char tests_dir[1200];
+    char test_file[1200];
     size_t i;
     if (package[0] == '\0') {
         fprintf(err, "freya: package name must not be "
@@ -82,11 +86,16 @@ static int scaffold_project(FILE *out, FILE *err,
     snprintf(src_dir, sizeof src_dir, "%s/src", root);
     snprintf(main_file, sizeof main_file, "%s/src/main.frey",
              root);
+    snprintf(tests_dir, sizeof tests_dir, "%s/tests", root);
+    snprintf(test_file, sizeof test_file, "%s/tests/%s_test.frey",
+             root, package);
     if (freya_pkg_file_exists(deps_file) || freya_pkg_file_exists(build_file) ||
-        freya_pkg_file_exists(main_file)) {
-        fprintf(err, "freya: deps.frey, build.frey, or "
-                     "src/main.frey already exists in '%s'\n",
-                root);
+        freya_pkg_file_exists(main_file) ||
+        freya_pkg_file_exists(test_file)) {
+        fprintf(err, "freya: deps.frey, build.frey, "
+                     "src/main.frey, or tests/%s_test.frey "
+                     "already exists in '%s'\n",
+                package, root);
         return 1;
     }
     if (strcmp(root, ".") != 0 && !freya_pkg_make_dir(root)) {
@@ -111,8 +120,10 @@ static int scaffold_project(FILE *out, FILE *err,
              "build::Graph:\n"
              "\tvar app: build::Target = b.freya_binary(\"%s\", "
              "entry: \"src/main.frey\")\n"
-             "\treturn b.graph([app])\nend\n",
-             package);
+             "\tvar tests: build::Target = b.freya_test("
+             "\"%s-tests\", entry: \"tests/%s_test.frey\")\n"
+             "\treturn b.graph([app, tests])\nend\n",
+             package, package, package);
     if (!freya_pkg_write_file(build_file, text)) {
         fprintf(err, "freya: cannot write %s\n", build_file);
         return 1;
@@ -124,9 +135,20 @@ static int scaffold_project(FILE *out, FILE *err,
         fprintf(err, "freya: cannot write %s\n", main_file);
         return 1;
     }
-    fprintf(out, "created %s/deps.frey, %s/build.frey, and "
-                 "%s/src/main.frey\n",
-            root, root, root);
+    if (!freya_pkg_make_dir(tests_dir) ||
+        !freya_pkg_write_file(test_file,
+                    "// Native tests for this project, declared "
+                    "in build.frey\n"
+                    "// as a freya_test target. Run them with: "
+                    "freya test\n\n"
+                    "test \"arithmetic\":\n"
+                    "\tassert_eq(1 + 1, 2)\nend\n")) {
+        fprintf(err, "freya: cannot write %s\n", test_file);
+        return 1;
+    }
+    fprintf(out, "created %s/deps.frey, %s/build.frey, "
+                 "%s/src/main.frey, and %s/tests/%s_test.frey\n",
+            root, root, root, root, package);
     return 0;
 }
 

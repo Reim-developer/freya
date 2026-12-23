@@ -152,6 +152,14 @@ int freya_generate_declared_project(
     for (i = 0; i < graph->target_count; i++) {
         const FreyaDeclaredTarget *declared =
             &graph->targets[i];
+        if (declared->kind == FREYA_DECLARED_TEST) {
+            /* Test targets produce no artifact: freya build
+               checked the entry during preparation, and
+               freya test runs its test blocks. Rendering
+               one as a binary would invent a main the
+               entry does not declare. */
+            continue;
+        }
         if (declared->kind == FREYA_DECLARED_CUSTOM) {
             FreyaBuildTarget *target =
                 freya_build_graph_add_target(
@@ -226,6 +234,8 @@ int freya_generate_declared_project(
                 memset(&check_options, 0, sizeof check_options);
                 check_options.require_main =
                     declared->kind == FREYA_DECLARED_BINARY;
+                check_options.include_tests = 0;
+                check_options.entry_tests_only = 0;
                 freya_check_with_options(entry_arena, &program,
                                          &entry_diags,
                                          check_options);

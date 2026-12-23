@@ -14,7 +14,9 @@
 //       var core = b.freya_library("core", entry: "lib/core.frey")
 //       var app = b.freya_binary("app", entry: "src/main.frey",
 //           deps: [":core"])
-//       return b.graph([core, app])
+//       var tests = b.freya_test("core-tests",
+//           entry: "tests/core_test.frey", deps: [":core"])
+//       return b.graph([core, app, tests])
 //   end
 //
 // The graph is data, not a program: analysis runs in a
@@ -259,6 +261,18 @@ pub class Builder:
 	pub function freya_library(self: Self, name: string, entry: string, deps: string[] = [], srcs: string[] = []) -> Target:
 		return self.declare(Target {
 			name: name, kind: "library", entry: entry,
+			deps: deps, srcs: srcs, argv: [], env: [],
+			inputs: [], outputs: [], profile: "" })
+	end
+	// Declares a native test target: an entry module whose
+	// test blocks `freya test` runs in this project. The
+	// entry needs no main. `freya build` checks the entry
+	// with its test blocks and builds no artifact for it;
+	// running the tests is `freya test` alone, so a test
+	// target is never a dependency of a binary or library.
+	pub function freya_test(self: Self, name: string, entry: string, deps: string[] = [], srcs: string[] = []) -> Target:
+		return self.declare(Target {
+			name: name, kind: "test", entry: entry,
 			deps: deps, srcs: srcs, argv: [], env: [],
 			inputs: [], outputs: [], profile: "" })
 	end

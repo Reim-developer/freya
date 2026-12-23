@@ -1352,6 +1352,119 @@ check("example testing test", result.returncode == 0
       and result.stdout.endswith("4 passed, 0 failed, 1 skipped\n"),
       f"rc={result.returncode} out={result.stdout!r}")
 
+# Declared test targets: in a project, freya test with no
+# path runs exactly the build.frey freya_test entries.
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    (root / "tests").mkdir()
+    (root / "src").mkdir()
+    (root / "src" / "main.frey").write_text(
+        "function main() -> void:\n\tprint(1)\nend\n",
+        encoding="utf-8")
+    (root / "tests" / "math_test.frey").write_text(
+        "test \"adds\":\n\tassert_eq(1 + 1, 2)\nend\n",
+        encoding="utf-8")
+    (root / "build.frey").write_text(
+        'import "std/build" as build\n'
+        "pub function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        '\tvar app: build::Target = b.freya_binary("app", '
+        'entry: "src/main.frey")\n'
+        '\tvar tests: build::Target = b.freya_test('
+        '"app-tests", entry: "tests/math_test.frey")\n'
+        "\treturn b.graph([app, tests])\nend\n",
+        encoding="utf-8")
+    result = run(["test"], cwd=directory)
+    check("freya test declared project targets",
+          result.returncode == 0
+          and "tests/math_test.frey::adds ... ok"
+          in result.stdout
+          and result.stdout.endswith(
+              "1 passed, 0 failed, 0 skipped\n"),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = run(["test", "--filter", "adds"], cwd=directory)
+    check("freya test declared project filter",
+          result.returncode == 0
+          and "1 passed, 0 failed, 0 skipped" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r}")
+    # An undeclared test file is a diagnostic, never a
+    # silent skip, and nothing runs.
+    (root / "tests" / "extra_test.frey").write_text(
+        "test \"extra\":\n\tassert_true(true)\nend\n",
+        encoding="utf-8")
+    result = run(["test"], cwd=directory)
+    check("freya test undeclared file diagnosed",
+          result.returncode == 1
+          and "tests/extra_test.frey' is not declared"
+          in result.stderr
+          and "adds" not in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    (root / "tests" / "extra_test.frey").unlink()
+    # A declared entry that does not exist is a diagnostic
+    # naming the target and counts as a file error.
+    (root / "tests" / "math_test.frey").unlink()
+    result = run(["test"], cwd=directory)
+    check("freya test missing declared entry diagnosed",
+          result.returncode == 1
+          and "test target 'app-tests' entry "
+              "'tests/math_test.frey' does not exist"
+          in result.stderr
+          and "1 file error(s)" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    # Explicit paths still discover, project or not.
+    (root / "tests" / "math_test.frey").write_text(
+        "test \"adds\":\n\tassert_eq(1 + 1, 2)\nend\n",
+        encoding="utf-8")
+    result = run(["test", "tests"], cwd=directory)
+    check("freya test explicit directory in project",
+          result.returncode == 0
+          and "1 passed, 0 failed, 0 skipped" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r}")
+    # Selecting a test target to build names the remedy.
+    result = run(["build", "app-tests"], cwd=directory)
+    check("freya build test target diagnosed",
+          result.returncode == 2
+          and "'app-tests' is a test target" in result.stderr
+          and "freya test" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    # A binary depending on a test target is an analysis
+    # error: a test target builds no artifact.
+    (root / "build.frey").write_text(
+        'import "std/build" as build\n'
+        "pub function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        '\tvar tests: build::Target = b.freya_test('
+        '"app-tests", entry: "tests/math_test.frey")\n'
+        '\tvar app: build::Target = b.freya_binary("app", '
+        'entry: "src/main.frey", deps: [":app-tests"])\n'
+        "\treturn b.graph([app, tests])\nend\n",
+        encoding="utf-8")
+    result = run(["test"], cwd=directory)
+    check("binary depending on test target diagnosed",
+          result.returncode == 1
+          and "depends on test target 'app-tests'"
+          in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    # A project declaring no test target says so instead of
+    # discovering whatever the filesystem holds.
+    (root / "build.frey").write_text(
+        'import "std/build" as build\n'
+        "pub function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        '\tvar app: build::Target = b.freya_binary("app", '
+        'entry: "src/main.frey")\n'
+        "\treturn b.graph([app])\nend\n",
+        encoding="utf-8")
+    (root / "tests" / "math_test.frey").unlink()
+    result = run(["test"], cwd=directory)
+    check("freya test project without test targets",
+          result.returncode == 1
+          and "declares no test targets" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+
 # CLI contract.
 result = run(["--version"])
 # The expected version comes from MODULE.bazel through the
@@ -1845,7 +1958,10 @@ with tempfile.TemporaryDirectory() as directory:
           .read_text(encoding="utf-8")
           and not (scaffold / "freya.toml").exists()
           and (scaffold / "build.frey").exists()
-          and (scaffold / "src" / "main.frey").exists(),
+          and (scaffold / "src" / "main.frey").exists()
+          and (scaffold / "tests" / "app_test.frey").exists()
+          and "freya_test" in (scaffold / "build.frey")
+          .read_text(encoding="utf-8"),
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
     result = run_long(["new"], cwd=scaffold, env=BUILD_ENV)
@@ -1867,6 +1983,14 @@ with tempfile.TemporaryDirectory() as directory:
               ran.returncode == 0
               and ran.stdout == "hello, freya\n",
               f"rc={ran.returncode} out={ran.stdout!r}")
+    result = run_long(["test"], cwd=scaffold, env=BUILD_ENV)
+    check("freya new bare project tests run",
+          result.returncode == 0
+          and "tests/app_test.frey::arithmetic ... ok"
+          in result.stdout
+          and "1 passed, 0 failed, 0 skipped" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
     legacy = work / "legacy"
     legacy.mkdir()
     (legacy / "freya.toml").write_text(
@@ -1979,7 +2103,9 @@ with tempfile.TemporaryDirectory() as directory:
           result.returncode == 0
           and (work / "fresh" / "deps.frey").exists()
           and (work / "fresh" / "build.frey").exists()
-          and (work / "fresh" / "src" / "main.frey").exists(),
+          and (work / "fresh" / "src" / "main.frey").exists()
+          and (work / "fresh" / "tests" / "fresh_test.frey")
+          .exists(),
           f"rc={result.returncode} err={result.stderr!r}")
     result = run_long(["new", "fresh"], cwd=work,
                       env=BUILD_ENV)
