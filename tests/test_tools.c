@@ -844,6 +844,238 @@ static void test_format_select_arms(void) {
 		"end\n");
 }
 
+
+/* Debugger command edges: unknown and malformed commands
+   are answered in the session, step pauses on the next
+   line, next steps over a call, and quit/EOF stop the
+   program before it prints. */
+static int run_debug_status(const char *source,
+                            const char *commands, char *buffer,
+                            size_t capacity, char *err_buffer,
+                            size_t err_capacity) {
+    const char *path = "test_debug_edge_fixture.frey";
+    FILE *fixture = fopen(path, "wb");
+    FILE *in = tmpfile();
+    FILE *out = tmpfile();
+    FILE *err = tmpfile();
+    size_t got;
+    int status;
+    TEST_ASSERT_NOT_NULL(fixture);
+    fputs(source, fixture);
+    fclose(fixture);
+    TEST_ASSERT_NOT_NULL(in);
+    TEST_ASSERT_NOT_NULL(out);
+    TEST_ASSERT_NOT_NULL(err);
+    fputs(commands, in);
+    rewind(in);
+    status = freya_debug_command(path, in, out, err);
+    fflush(out);
+    rewind(out);
+    got = fread(buffer, 1, capacity - 1, out);
+    buffer[got] = '\0';
+    fflush(err);
+    rewind(err);
+    got = fread(err_buffer, 1, err_capacity - 1, err);
+    err_buffer[got] = '\0';
+    fclose(in);
+    fclose(out);
+    fclose(err);
+    remove(path);
+    return status;
+}
+
+static void test_debug_command_edges(void) {
+    char buffer[8192];
+    char err[4096];
+    const char *source =
+        "private function add(a: int, b: int) -> int:\n"
+        "\treturn a + b\n"
+        "end\n"
+        "private function main() -> void:\n"
+        "\tmutable var total: int = add(20, 22)\n"
+        "\tprint(total)\n"
+        "end\n";
+    int status = run_debug_status(
+        source,
+        "frobnicate\n"
+        "break\n"
+        "break nope\n"
+        "break -3\n"
+        "break 0\n"
+        "print\n"
+        "print $99\n"
+        "print $-1\n"
+        "print absent\n"
+        "\n"
+        "   \n"
+        "continue\n",
+        buffer, sizeof buffer, err, sizeof err);
+    TEST_ASSERT_EQUAL_INT(0, status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(buffer, "unknown command 'frobnicate'"));
+    TEST_ASSERT_EQUAL_UINT(
+        4, count_occurrences(buffer, "usage: break <line>"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(buffer, "usage: print <name> or print $<slot>"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "no local slot $99"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "no local slot $-1"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(buffer, "no local named 'absent'"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "42\n"));
+    /* Step enters the call; next steps over it. The pause
+       lines are the assertion. */
+    status = run_debug_status(source,
+                              "step\n"
+                              "locals\n"
+                              "continue\n",
+                              buffer, sizeof buffer, err,
+                              sizeof err);
+    TEST_ASSERT_EQUAL_INT(0, status);
+    TEST_ASSERT_NOT_NULL(strstr(buffer, ":5 in main"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, ":2 in add"));
+    TEST_ASSERT_NOT_NULL(
+        strstr(buffer, "  a = 20\n  b = 22\n"));
+    status = run_debug_status(source,
+                              "next\n"
+                              "print total\n"
+                              "continue\n",
+                              buffer, sizeof buffer, err,
+                              sizeof err);
+    TEST_ASSERT_EQUAL_INT(0, status);
+    TEST_ASSERT_NULL(strstr(buffer, "in add"));
+    /* Next pauses again on the caller line after the call
+       returns, before the assignment lands. */
+    TEST_ASSERT_EQUAL_UINT(
+        2, count_occurrences(buffer, ":5 in main"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "total = void"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "42\n"));
+    /* Quit and EOF both stop before the program prints. */
+    status = run_debug_status(source, "quit\n", buffer,
+                              sizeof buffer, err, sizeof err);
+    TEST_ASSERT_NULL(strstr(buffer, "42\n"));
+    status = run_debug_status(source, "", buffer,
+                              sizeof buffer, err, sizeof err);
+    TEST_ASSERT_NULL(strstr(buffer, "42\n"));
+    /* A missing file and a broken program are statuses,
+       not sessions. */
+    {
+        FILE *in = tmpfile();
+        FILE *out = tmpfile();
+        FILE *err_file = tmpfile();
+        char err_text[4096];
+        size_t got;
+        TEST_ASSERT_EQUAL_INT(
+            2, freya_debug_command("test_debug_absent.frey",
+                                   in, out, err_file));
+        fflush(err_file);
+        rewind(err_file);
+        got = fread(err_text, 1, sizeof err_text - 1,
+                    err_file);
+        err_text[got] = '\0';
+        TEST_ASSERT_NOT_NULL(
+            strstr(err_text, "error[E1102]: cannot read"));
+        fclose(in);
+        fclose(out);
+        fclose(err_file);
+    }
+    status = run_debug_status(
+        "private function main() -> void:\n"
+        "\tvar x: int = \"nope\"\n"
+        "end\n",
+        "continue\n", buffer, sizeof buffer, err, sizeof err);
+    TEST_ASSERT_EQUAL_INT(1, status);
+    TEST_ASSERT_NOT_NULL(strstr(err, "error["));
+}
+
+/* Formatting edges: empty and comment-only source, CRLF
+   line endings, and a table of shapes whose formatting
+   must be a fixed point (expect_format checks that) and
+   must not change what the program prints. */
+static void test_format_edges(void) {
+    expect_format("", "\n");
+    expect_format("// only a comment\n", "// only a comment\n");
+    expect_format("private function main() -> void:\r\n"
+                  "\tprint(1)\r\n"
+                  "end\r\n",
+                  "private function main() -> void:\n"
+                  "\tprint(1)\n"
+                  "end\n");
+    expect_format(
+        "private enum Shape:\n"
+        "Circle(float)\n"
+        "Point\n"
+        "end\n"
+        "private function main() -> void:\n"
+        "var s: Shape = Circle(2.0)\n"
+        "match s:\n"
+        "Circle(r):\n"
+        "print(r)\n"
+        "end\n"
+        "Point:\n"
+        "print(0)\n"
+        "end\n"
+        "end\n"
+        "end\n",
+        "private enum Shape:\n"
+        "\tCircle(float)\n"
+        "\tPoint\n"
+        "end\n"
+        "private function main() -> void:\n"
+        "\tvar s: Shape = Circle(2.0)\n"
+        "\tmatch s:\n"
+        "\t\tCircle(r):\n"
+        "\t\t\tprint(r)\n"
+        "\t\tend\n"
+        "\t\tPoint:\n"
+        "\t\t\tprint(0)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n");
+    /* Unlexable source returns NULL with diagnostics. */
+    {
+        FreyaArena *arena = freya_arena_new();
+        FreyaDiagList diags;
+        char *formatted;
+        freya_diag_init(&diags);
+        formatted = freya_format_source(
+            arena, "print(\"unterminated)\n", 22, &diags);
+        TEST_ASSERT_NULL(formatted);
+        TEST_ASSERT_TRUE(freya_diag_has_errors(&diags));
+        freya_arena_free(arena);
+    }
+}
+
+/* REPL edges: blank and comment-only input, an
+   unterminated block at EOF, and expressions of every
+   printable kind in one session. */
+static void test_repl_edges(void) {
+    expect_repl("\n"
+                "// a comment\n"
+                "1 + 2\n"
+                "\"text\"\n"
+                "true\n"
+                "1.5\n"
+                "len([1, 2, 3])\n"
+                "Some(4).unwrap_or(0)\n",
+                "3\ntext\ntrue\n1.5\n3\n4\n",
+                NULL);
+    /* An unterminated block at EOF is an error, and the
+       session still ends cleanly. */
+    {
+        char out[4096];
+        char err[4096];
+        run_repl_capture("if true:\n\tprint(1)\n", out,
+                         sizeof out, err, sizeof err);
+        TEST_ASSERT_NOT_NULL(strstr(err, "error"));
+    }
+    /* A runtime error in a bare expression does not end
+       the session or poison later inputs. */
+    expect_repl("var xs: int[] = [1]\n"
+                "xs[9]\n"
+                "xs[0] + 41\n",
+                "42\n", "error");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_format_indentation_and_spacing);
@@ -877,5 +1109,8 @@ int main(void) {
     RUN_TEST(test_debug_captured_local_named);
     RUN_TEST(test_format_concise_preserves_adjacency);
     RUN_TEST(test_format_select_arms);
+    RUN_TEST(test_debug_command_edges);
+    RUN_TEST(test_format_edges);
+    RUN_TEST(test_repl_edges);
     return UNITY_END();
 }

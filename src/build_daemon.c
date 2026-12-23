@@ -62,14 +62,22 @@ static char *current_directory(void) {
 /* Sends one request and reads the response. Build requests
    carry the client's working directory, argv, and
    environment, so the daemon builds exactly what the
-   client would have built locally. Returns 1 with the
-   response fields: status word, exit code, stdout, stderr,
-   pid. */
+   client would have built locally. With stream_output, the
+   daemon's "output" messages are written to this process's
+   stdout or stderr, as named by each chunk, and flushed as
+   they arrive while the build runs; the final response
+   then carries only the status word, exit code, any output
+   produced before streaming could start, and pid. A chunk
+   this process cannot write sets *output_error (when
+   given) and draining continues, so the daemon never
+   blocks on a client whose own output is closed. Returns
+   1 with the final response fields. */
 static int send_request(const FreyaDaemonState *state,
                         const char *command, const char *cwd,
                         int argc, char *const argv[],
                         int include_environment,
-                        int timeout_ms,
+                        int timeout_ms, int stream_output,
+                        int *output_error,
                         FreyaDaemonMessage *response) {
     FreyaDaemonMessage request;
     FreyaDaemonSocket socket_handle;
@@ -119,8 +127,37 @@ static int send_request(const FreyaDaemonState *state,
                                  timeout_ms);
     ok = freya_daemon_message_send(socket_handle, &request);
     freya_daemon_message_free(&request);
-    if (ok) {
-        ok = freya_daemon_message_recv(socket_handle, response);
+    while (ok) {
+        ok = freya_daemon_message_recv(socket_handle,
+                                       response);
+        if (!ok || !stream_output || response->count < 2 ||
+            strcmp(response->fields[0],
+                   "freya-daemon-v1") != 0 ||
+            strcmp(response->fields[1], "output") != 0) {
+            break;
+        }
+        if (response->count < 4 ||
+            (strcmp(response->fields[2], "stdout") != 0 &&
+             strcmp(response->fields[2], "stderr") != 0)) {
+            ok = 0;
+            break;
+        }
+        {
+            FILE *stream =
+                strcmp(response->fields[2], "stderr") == 0
+                    ? stderr
+                    : stdout;
+            if (response->lengths[3] > 0 &&
+                (fwrite(response->fields[3], 1,
+                        response->lengths[3], stream) !=
+                     response->lengths[3] ||
+                 fflush(stream) != 0)) {
+                if (output_error != NULL) {
+                    *output_error = 1;
+                }
+            }
+        }
+        freya_daemon_message_free(response);
     }
     freya_daemon_socket_close(socket_handle);
     if (!ok || response->count < 6 ||
@@ -136,7 +173,7 @@ static int ping_daemon(const FreyaDaemonState *state,
     FreyaDaemonMessage response;
     int ok;
     if (!send_request(state, "ping", NULL, 0, NULL, 0, 2000,
-                      &response)) {
+                      0, NULL, &response)) {
         return 0;
     }
     ok = strcmp(response.fields[1], "ok") == 0;
@@ -437,7 +474,7 @@ static int ensure_daemon(const FreyaDaemonPaths *paths,
                 if (ping_daemon(&state, NULL)) {
                     FreyaDaemonMessage response;
                     send_request(&state, "stop", NULL, 0, NULL,
-                                 0, 0, &response);
+                                 0, 0, 0, NULL, &response);
                     freya_daemon_message_free(&response);
                     if (!wait_lock_free(paths, 10000)) {
                         fprintf(stderr,
@@ -530,52 +567,81 @@ int freya_daemon_route_build(
         return 2;
     }
     cwd = current_directory();
-    if (!send_request(&state, "build", cwd, options->argc,
-                      options->argv, 1, 0, &response)) {
-        /* The daemon may have exited between the ping and
-           the request (idle shutdown). One retry through a
-           fresh daemon is safe only when the request was
-           never dispatched; a dropped response is not
-           retried, because the build may have run. The
-           send path cannot distinguish the two here, so
-           report instead of guessing. */
-        fprintf(stderr,
-                "freya build: error[E1105]: the build daemon for '%s' "
-                "stopped responding; the build may not "
-                "have run\n",
-                paths.root);
-        free(cwd);
-        freya_daemon_state_free(&state);
-        free(executable);
-        freya_daemon_paths_free(&paths);
-        return 2;
-    }
-    if (response.lengths[3] > 0) {
-        fwrite(response.fields[3], 1, response.lengths[3],
-               stdout);
+    {
+        int output_error = 0;
+        int sent = send_request(&state, "build", cwd,
+                                options->argc,
+                                options->argv, 1, 0, 1,
+                                &output_error, &response);
+        if (!sent) {
+            /* The daemon may have exited between the ping
+               and the request (idle shutdown). One retry
+               through a fresh daemon is safe only when the
+               request was never dispatched; a dropped
+               response is not retried, because the build
+               may have run. The send path cannot
+               distinguish the two here, so report instead
+               of guessing. Any output already streamed
+               stays streamed. */
+            fprintf(stderr,
+                    "freya build: error[E1105]: the build daemon "
+                    "for '%s' stopped responding; the "
+                    "build may not have run\n",
+                    paths.root);
+            free(cwd);
+            freya_daemon_state_free(&state);
+            free(executable);
+            freya_daemon_paths_free(&paths);
+            return 2;
+        }
+        /* Output produced before streaming could start
+           (for example a working directory the daemon
+           cannot enter) rides in the final response. */
+        if (response.lengths[3] > 0 &&
+            fwrite(response.fields[3], 1,
+                   response.lengths[3], stdout) !=
+                response.lengths[3]) {
+            output_error = 1;
+        }
         fflush(stdout);
-    }
-    if (response.lengths[4] > 0) {
-        fwrite(response.fields[4], 1, response.lengths[4],
-               stderr);
+        if (response.lengths[4] > 0 &&
+            fwrite(response.fields[4], 1,
+                   response.lengths[4], stderr) !=
+                response.lengths[4]) {
+            output_error = 1;
+        }
         fflush(stderr);
-    }
-    if (strcmp(response.fields[1], "disabled") == 0) {
-        /* The daemon shuts down after draining its queue;
-           wait for its lock so the local build that follows
-           (and any status check after it) never races a
-           daemon that is still exiting. */
-        wait_lock_free(&paths, 10000);
-        status = FREYA_DAEMON_DISABLED_STATUS;
-    } else if (strcmp(response.fields[1], "ok") == 0) {
-        status = atoi(response.fields[2]);
-        if (status < 0 || status > 125) status = 2;
-    } else {
-        fprintf(stderr,
-                "freya build: error[E1105]: the build daemon for '%s' "
-                "reported an error\n",
-                paths.root);
-        status = 2;
+        if (strcmp(response.fields[1], "disabled") == 0) {
+            /* The daemon shuts down after draining its
+               queue; wait for its lock so the local build
+               that follows (and any status check after it)
+               never races a daemon that is still
+               exiting. */
+            wait_lock_free(&paths, 10000);
+            status = FREYA_DAEMON_DISABLED_STATUS;
+        } else if (strcmp(response.fields[1], "ok") == 0) {
+            status = atoi(response.fields[2]);
+            if (status < 0 || status > 125) status = 2;
+        } else {
+            fprintf(stderr,
+                    "freya build: error[E1105]: the build daemon "
+                    "for '%s' reported an error\n",
+                    paths.root);
+            status = 2;
+        }
+        if (output_error) {
+            /* The build ran and its output streamed, but
+               this process could not write all of it. Say
+               so instead of reporting a clean build whose
+               diagnostics were lost; a disabled response
+               still reruns locally. */
+            fprintf(stderr,
+                    "freya build: error[E1105]: could not write "
+                    "all build output from the build "
+                    "daemon for '%s'\n",
+                    paths.root);
+            if (status == 0) status = 2;
+        }
     }
     freya_daemon_message_free(&response);
     free(cwd);
@@ -622,7 +688,8 @@ static int daemon_status_or_stop(const char *build_file,
     {
         FreyaDaemonMessage response;
         int replied = send_request(&state, "stop", NULL, 0,
-                                   NULL, 0, 0, &response);
+                                   NULL, 0, 0, 0, NULL,
+                                   &response);
         freya_daemon_message_free(&response);
         if (!replied || !wait_lock_free(&paths, 10000)) {
             fprintf(stderr,

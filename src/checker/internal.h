@@ -53,6 +53,28 @@ typedef struct {
 
 FreyaType *freya_checker_make_type(FreyaChecker *checker, FreyaTypeKind kind,
                                    FreyaSpan span);
+/* Short spelling for the checker translation units that build
+   result types throughout (checker_core.c, checker_lambda.c,
+   checker_core_method.c). */
+static inline FreyaType *make_kind(FreyaChecker *checker,
+                                   FreyaTypeKind kind,
+                                   FreyaSpan span) {
+    return freya_checker_make_type(checker, kind, span);
+}
+/* Type construction helpers (checker_core.c). */
+FreyaType *freya_checker_array_of(FreyaChecker *checker,
+                                  FreyaType *elem, FreyaSpan span);
+FreyaType *freya_checker_iterator_of(FreyaChecker *checker,
+                                     FreyaType *elem,
+                                     FreyaSpan span);
+FreyaType *freya_checker_generic_of(FreyaChecker *checker,
+                                    FreyaTypeKind kind,
+                                    const char *name, FreyaType *a,
+                                    FreyaType *b, FreyaSpan span);
+FreyaType *freya_checker_option_of(FreyaChecker *checker,
+                                   FreyaType *elem, FreyaSpan span);
+FreyaType *freya_checker_pair_of(FreyaChecker *checker, FreyaType *a,
+                                 FreyaType *b, FreyaSpan span);
 FreyaType *freya_checker_error_type(FreyaChecker *checker, FreyaSpan span);
 const char *freya_checker_suggest_name(FreyaChecker *checker,
                                        const char *name);
@@ -126,6 +148,15 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                                       FreyaExpr *expr,
                                       FreyaType *expected);
 int freya_checker_extern_type_ok(const FreyaType *type, int is_return);
+/* Function signature and body checking (checker_function.c),
+   driven per declaration by checker_program.c. */
+void freya_checker_validate_function_signature(
+    FreyaChecker *checker, FreyaFunction *function);
+void freya_checker_check_function_body(FreyaChecker *checker,
+                                       FreyaFunction *function);
+void freya_checker_validate_type_params(FreyaChecker *checker,
+                                        const FreyaVec *params,
+                                        const char *owner);
 /* Name of the first non-transferable kind inside a type
    ("Future", "Task", "Iterator", "Callback"), or NULL when
    the type may cross a thread boundary. JoinHandle and
@@ -157,6 +188,20 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
                                             FreyaType *left,
                                             FreyaType *right,
                                             FreyaSpan span);
+/* Binary operator expression, with operator-trait dispatch
+   (checker_binary.c). */
+FreyaType *freya_checker_check_binary(FreyaChecker *checker,
+                                      FreyaExpr *expr);
+/* Construction (checker_construct.c): enum variant and
+   new Type(args) construction, and whether an omitted
+   constructor field of this type takes a defined zero. */
+FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker,
+                                            FreyaExpr *expr,
+                                            FreyaType *expected);
+int freya_checker_type_has_zero(FreyaChecker *checker,
+                                const FreyaType *type,
+                                const char *const *seen,
+                                size_t seen_count);
 FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
                                           FreyaType *scrutinee,
                                           FreyaVec *arms,

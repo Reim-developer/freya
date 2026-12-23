@@ -341,9 +341,14 @@ cc_library(
         "src/checker/checker.c",
         "src/checker/checker_annotations.c",
         "src/checker/checker_args.c",
+        "src/checker/checker_binary.c",
         "src/checker/checker_call.c",
+        "src/checker/checker_construct.c",
         "src/checker/checker_core.c",
+        "src/checker/checker_core_method.c",
         "src/checker/checker_expr.c",
+        "src/checker/checker_function.c",
+        "src/checker/checker_lambda.c",
         "src/checker/checker_method.c",
         "src/checker/checker_patterns.c",
         "src/checker/checker_program.c",
@@ -549,9 +554,12 @@ cc_library(
         "src/codegen/cpp_types.c",
         "src/compiler/compiler.c",
         "src/compiler/compiler_expr.c",
+        "src/compiler/compiler_pattern.c",
         "src/compiler/compiler_reflect.c",
         "src/compiler/compiler_stmt.c",
         "src/compiler/monomorphize.c",
+        "src/compiler/monomorphize_clone.c",
+        "src/compiler/monomorphize_rewrite.c",
     ],
     hdrs = [
         "include/freya/compiler.h",
@@ -560,6 +568,7 @@ cc_library(
         "src/codegen/internal.h",
         "src/compiler/internal.h",
         "src/compiler/monomorphize.h",
+        "src/compiler/monomorphize_internal.h",
         ":runtime_embed",
         ":support_bundle_embed",
     ],
@@ -1416,6 +1425,23 @@ cc_test(
     linkopts = STACK_LINKOPTS,
     linkstatic = True,
     deps = FREYA_LIBRARIES + [":freya_lsp_impl"],
+)
+
+# In-process CLI session over freya_cli_main: the same entry
+# point the Windows launcher loads from libfreya.dll. The
+# end-to-end suite drives the shipped binary as a subprocess,
+# which coverage and the sanitizers cannot see; this drives
+# the CLI, build, daemon, and pkg command layers directly so
+# they are exercised by a unit test.
+cc_test(
+    name = "test_cli",
+    srcs = ["tests/test_cli.c"],
+    copts = COPTS,
+    data = [":std_files"],
+    defines = DEFINES,
+    linkopts = STACK_LINKOPTS,
+    linkstatic = True,
+    deps = FREYA_LIBRARIES + [":freya_cli", "@unity"],
 )
 
 # Forced-JIT differential over the example corpus.
