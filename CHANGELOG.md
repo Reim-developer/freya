@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- `std/tls` is the TLS server mirror of `std/tcp` and of
+  the `std/https` client, over the same mbedTLS engine in
+  the VM and in generated C++: `tls::TlsListener::bind`
+  takes an explicit certificate chain and private key in
+  PEM form (no implicit discovery, no plaintext fallback),
+  validates parse, validity window, and key pairing
+  before binding, and floors at TLS 1.2 with ALPN
+  `http/1.1`, no client certificate, and no session
+  resumption. The handshake completes on a stream's first
+  read or write, so a hostile peer - plain HTTP to a TLS
+  port - fails that connection with a diagnostic naming
+  the handshake and never stalls the accept loop. See
+  `docs/stdlib/tls.md`.
+
 - Hippo, the Freya web framework, ships as the
   `libs/hippo` package: a router with `:param` and
   trailing-`*` segments, handlers as

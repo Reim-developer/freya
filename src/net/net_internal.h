@@ -22,7 +22,9 @@
  *   http_ntlm_codec.c
  *                  its wire codec
  *   http_socks.c   SOCKS5 handshake
- *   http_tls.c     TLS over mbedTLS, verification required
+ *   http_tls.c     TLS client over mbedTLS, verification
+ *                  required
+ *   tls_server.c   TLS server over mbedTLS (std/tls)
  *   http2.c        HTTP/2 over nghttp2
  *   http_cookie.c  cookie jar, explicit opt-in
  *   http_encoding.c gzip/deflate/brotli decoding
@@ -42,6 +44,33 @@ typedef int FreyaSocket;
    (net.c, shared with net_resolve.c). */
 int freya_net_wait_connected(FreyaSocket sock, int64_t wait_ms);
 
+#endif
+
+/* The handle-table lock, shared by net.c and tls_server.c.
+   Initialize a static with FREYA_NET_LOCK_INIT; the lock is
+   never held across a blocking socket call, except the TLS
+   handshake lock in tls_server.c, which serializes handshakes
+   on one server config (its DRBG is not thread-safe) and
+   nothing else. */
+#if defined(_WIN32)
+typedef SRWLOCK FreyaNetLock;
+#define FREYA_NET_LOCK_INIT SRWLOCK_INIT
+static inline void freya_net_lock(FreyaNetLock *lock) {
+    AcquireSRWLockExclusive(lock);
+}
+static inline void freya_net_unlock(FreyaNetLock *lock) {
+    ReleaseSRWLockExclusive(lock);
+}
+#else
+#include <pthread.h>
+typedef pthread_mutex_t FreyaNetLock;
+#define FREYA_NET_LOCK_INIT PTHREAD_MUTEX_INITIALIZER
+static inline void freya_net_lock(FreyaNetLock *lock) {
+    pthread_mutex_lock(lock);
+}
+static inline void freya_net_unlock(FreyaNetLock *lock) {
+    pthread_mutex_unlock(lock);
+}
 #endif
 
 /* Initializes Winsock where needed and ignores SIGPIPE where
@@ -106,6 +135,17 @@ void freya_net_set_timeouts(FreyaSocket sock, int64_t timeout_ms);
 int freya_net_last_timed_out(void);
 
 void freya_net_close(FreyaSocket sock);
+
+/* Binds and listens on port on all interfaces (port 0 asks
+   the system for a free port), shared by the TCP and TLS
+   listener handle APIs so both have identical bind
+   semantics. Returns the listening socket or
+   FREYA_INVALID_SOCKET with a static message in *error_out
+   naming the caller's surface ("tcp_listen failed" or
+   "tls_listen failed") through failure_message. */
+FreyaSocket freya_net_listen_socket(int64_t port,
+                                    const char *failure_message,
+                                    const char **error_out);
 
 /* Resolves host to its first address for a SOCKS5 proxy
    with local DNS: 4 bytes in addr with *is_ipv6 clear, or

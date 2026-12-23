@@ -133,7 +133,8 @@ single-file form, unchanged.
 ## The support archive
 
 A program that reaches the `std/crypto` hash functions,
-`std/tcp` sockets, or `std/https` requests additionally
+`std/tcp` sockets, `std/tls` server sockets, or
+`std/https` requests additionally
 links the bundled support archive. In the project form the
 graph carries it as an imported target and `freya build`
 writes the archive into the project root -
@@ -260,8 +261,8 @@ corpus and the differential test suite:
   `std/ffi` pointer operations;
 - host functions declared in source or registered through
   the embedding API, in the generated form described below;
-- `std/crypto` hashes and random bytes, `std/tcp` sockets, and
-  `std/https` requests, synchronous and asynchronous, including
+- `std/crypto` hashes and random bytes, `std/tcp` sockets,
+  `std/tls` server sockets, and `std/https` requests, synchronous and asynchronous, including
   sessions, cookie jars, proxies, and mTLS, through the bundled
   support archive described above.
 

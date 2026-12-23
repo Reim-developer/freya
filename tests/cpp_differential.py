@@ -7,7 +7,7 @@ that `freya build --target cpp --single-file` emits. A project
 section additionally builds the default multi-file CMake
 project form and checks incremental rebuilds. Stdout, stderr, and exit
 status must match exactly. Programs that reach std/crypto,
-std/tcp, or std/https link the bundled support archive that
+std/tcp, std/tls, or std/https link the bundled support archive that
 freya build writes beside the generated file, exactly as the
 generated header states; the compile command names only that
 sibling archive and platform libraries, never a Freya
@@ -1816,6 +1816,75 @@ private function main() -> void:
 	print(block_on(async_round_trip()) == "a\nb\n")
 end
 ''')
+
+# std/tls listener: the program binds with the test fixture
+# certificate, the client verifies it against the test CA
+# and speaks one ping/pong over the handshake. Plain HTTP
+# validation errors print first, identically on both
+# surfaces.
+_tls_reservation = socket.socket()
+_tls_reservation.bind(("127.0.0.1", 0))
+TLS_LISTEN_PORT = _tls_reservation.getsockname()[1]
+_tls_ca = tempfile.NamedTemporaryFile(
+    "w", suffix=".pem", delete=False)
+_tls_ca.write(TEST_CA_PEM)
+_tls_ca.close()
+
+
+def tls_client_once():
+    global _tls_reservation
+    if _tls_reservation is not None:
+        _tls_reservation.close()
+        _tls_reservation = None
+    context = ssl.create_default_context(cafile=_tls_ca.name)
+    # The fixture CA has no key-usage extension, which
+    # strict X.509 verification (Python 3.13 default)
+    # rejects; chain and hostname checks stay on.
+    if hasattr(ssl, "VERIFY_X509_STRICT"):
+        context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+
+    def client():
+        for _ in range(200):
+            try:
+                with socket.create_connection(
+                        ("127.0.0.1", TLS_LISTEN_PORT),
+                        timeout=5) as raw:
+                    with context.wrap_socket(
+                            raw,
+                            server_hostname="127.0.0.1") as conn:
+                        conn.sendall(b"ping")
+                        reply = conn.recv(64)
+                        assert reply == b"pong", reply
+                return
+            except OSError:
+                threading.Event().wait(0.05)
+        raise AssertionError("tls listener never accepted")
+
+    threading.Thread(target=client, daemon=True).start()
+
+
+differential("tls-listener", """
+import "std/tls" as tls
+
+private function main() -> void:
+\tvar port: int = args()[0].parse_int().expect("port")
+\tprint(tls::TlsListener::bind(port, "", "").is_err())
+\tprint(tls::TlsListener::bind(port, "garbage", "garbage").is_err())
+\tmutable var listener: tls::TlsListener =
+\t\ttls::TlsListener::bind(port, "%s", "%s").expect("value")
+\tmutable var stream: tls::TlsStream = listener.accept().expect("value")
+\tprint(stream.read(64).expect("value"))
+\tprint(stream.write("pong").expect("value"))
+\tstream.close()
+\tlistener.close()
+\tlistener.close()
+\tprint(listener.accept().is_err())
+end
+""" % (TEST_SERVER_PEM.replace("\n", "\\n"),
+       TEST_SERVER_KEY.replace("\n", "\\n")),
+    args=(str(TLS_LISTEN_PORT),), link_support=True,
+    before_run=tls_client_once)
+
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"

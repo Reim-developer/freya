@@ -103,6 +103,18 @@ int freya_tcp_write(int64_t handle, const char* data,
                     size_t length, int64_t* sent_out,
                     const char** error_out);
 void freya_tcp_close(int64_t handle);
+int freya_tls_listen(int64_t port, const char* cert_pem,
+                     const char* key_pem, int64_t* handle_out,
+                     const char** error_out);
+int freya_tls_accept(int64_t listener, int64_t* handle_out,
+                     const char** error_out);
+int freya_tls_read(int64_t handle, int64_t want,
+                   char** data_out, size_t* length_out,
+                   const char** error_out);
+int freya_tls_write(int64_t handle, const char* data,
+                    size_t length, int64_t* sent_out,
+                    const char** error_out);
+void freya_tls_close(int64_t handle);
 void freya_crypto_sha256_hex(const unsigned char* data,
                              size_t length, char out_hex[65]);
 int freya_crypto_hmac_sha256_hex(const unsigned char* key,
@@ -240,6 +252,105 @@ inline IoResult<int64_t> tcp_write(int64_t handle,
 
 inline Unit tcp_close(int64_t handle) {
     freya_tcp_close(handle);
+    return Unit{};
+}
+
+// ----------------------------------------------------------------
+// std/tls: the TLS server mirror of std/tcp over the same
+// support engine. The certificate chain and key are
+// explicit PEM text, validated before the socket binds;
+// accept returns on TCP connect and the handshake completes
+// on the first read or write, whose Err names a failed
+// handshake. Error text is copied out before any other TLS
+// call, as the support API requires.
+// ----------------------------------------------------------------
+
+inline IoResult<int64_t> tls_listen(int64_t port,
+                                    const std::string& cert_pem,
+                                    const std::string& key_pem) {
+    IoResult<int64_t> out;
+    // An embedded NUL makes the PEM invalid text, exactly as
+    // the VM dispatch rejects it before listening.
+    const char* cert_c =
+        cert_pem.find('\0') == std::string::npos
+            ? cert_pem.c_str()
+            : nullptr;
+    const char* key_c =
+        key_pem.find('\0') == std::string::npos ? key_pem.c_str()
+                                                 : nullptr;
+    const char* error = nullptr;
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tls_listen(port, cert_c, key_c, &out.value,
+                                &error) != 0;
+    }
+    if (done) {
+        out.ok = true;
+    } else {
+        out.error = error;
+    }
+    return out;
+}
+
+inline IoResult<int64_t> tls_accept(int64_t listener) {
+    IoResult<int64_t> out;
+    const char* error = nullptr;
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tls_accept(listener, &out.value, &error) != 0;
+    }
+    if (done) {
+        out.ok = true;
+    } else {
+        out.error = error;
+    }
+    return out;
+}
+
+inline IoResult<std::string> tls_read(int64_t handle,
+                                      int64_t want) {
+    IoResult<std::string> out;
+    char* data = nullptr;
+    size_t length = 0;
+    const char* error = nullptr;
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tls_read(handle, want, &data, &length,
+                              &error) != 0;
+    }
+    if (done) {
+        out.ok = true;
+        out.value.assign(data, length);
+        std::free(data);
+    } else {
+        out.error = error;
+    }
+    return out;
+}
+
+inline IoResult<int64_t> tls_write(int64_t handle,
+                                   const std::string& text) {
+    IoResult<int64_t> out;
+    const char* error = nullptr;
+    bool done;
+    {
+        SafeRegion safe;
+        done = freya_tls_write(handle, text.data(), text.size(),
+                               &out.value, &error) != 0;
+    }
+    if (done) {
+        out.ok = true;
+    } else {
+        out.error = error;
+    }
+    return out;
+}
+
+inline Unit tls_close(int64_t handle) {
+    freya_tls_close(handle);
     return Unit{};
 }
 
