@@ -384,8 +384,6 @@ typedef struct {
 #if defined(_WIN32)
     CRITICAL_SECTION mutex;
     CONDITION_VARIABLE cond;
-    HANDLE saved_stdout_handle;
-    HANDLE saved_stderr_handle;
 #else
     pthread_mutex_t mutex;
     pthread_cond_t cond;
@@ -635,22 +633,23 @@ static int stream_reader_start(StreamReader *reader) {
 static void capture_restore(StreamCapture *capture) {
     fflush(stdout);
     fflush(stderr);
-#if defined(_WIN32)
-    SetStdHandle(STD_OUTPUT_HANDLE,
-                 capture->saved_stdout_handle);
-    SetStdHandle(STD_ERROR_HANDLE,
-                 capture->saved_stderr_handle);
-#endif
     stream_dup2(capture->saved_stdout_fd, 1);
     stream_dup2(capture->saved_stderr_fd, 2);
+#if defined(_WIN32)
+    /* Point the standard handles at the restored CRT
+       descriptors. Saving GetStdHandle before the capture
+       and restoring that value would install a dangling
+       handle: it names the same handle descriptor 1 owned,
+       which dup2 onto descriptor 1 closed. */
+    SetStdHandle(STD_OUTPUT_HANDLE,
+                 (HANDLE)_get_osfhandle(1));
+    SetStdHandle(STD_ERROR_HANDLE,
+                 (HANDLE)_get_osfhandle(2));
+#endif
     stream_close_fd(capture->saved_stdout_fd);
     stream_close_fd(capture->saved_stderr_fd);
     capture->saved_stdout_fd = -1;
     capture->saved_stderr_fd = -1;
-    /* Back to the daemon log's buffering: stdout fully
-       buffered, stderr unbuffered. */
-    setvbuf(stdout, NULL, _IOFBF, 0);
-    setvbuf(stderr, NULL, _IONBF, 0);
 }
 
 /* Redirects stdout and stderr into pipes drained by
@@ -671,10 +670,6 @@ static StreamCapture *capture_begin(
     capture->pid = (long)GetCurrentProcessId();
     InitializeCriticalSection(&capture->mutex);
     InitializeConditionVariable(&capture->cond);
-    capture->saved_stdout_handle =
-        GetStdHandle(STD_OUTPUT_HANDLE);
-    capture->saved_stderr_handle =
-        GetStdHandle(STD_ERROR_HANDLE);
 #else
     capture->pid = (long)getpid();
     pthread_mutex_init(&capture->mutex, NULL);
@@ -726,14 +721,6 @@ static StreamCapture *capture_begin(
 #endif
     stream_close_fd(stdout_pipe[1]);
     stream_close_fd(stderr_pipe[1]);
-    /* Unbuffered while serving a build: progress and
-       diagnostics the daemon itself prints (the executor's
-       per-action lines, build errors) reach the pipe as
-       they are written instead of waiting for a stdio
-       buffer to fill. External tools keep whatever
-       buffering they choose for a pipe. */
-    setvbuf(stdout, NULL, _IONBF, 0);
-    setvbuf(stderr, NULL, _IONBF, 0);
     for (i = 0; i < 2; i++) {
         StreamReader *reader =
             (StreamReader *)malloc(sizeof *reader);
@@ -1022,6 +1009,18 @@ int freya_daemon_serve(const char *root, int idle_seconds,
     char *executable;
     memset(&daemon, 0, sizeof daemon);
     memset(&state, 0, sizeof state);
+    /* Unbuffered stdout for the daemon's lifetime, set
+       before any stdout I/O in this process: progress and
+       diagnostics a build prints (the executor's
+       per-action lines, build errors) must reach the
+       stream pipe as they are written instead of waiting
+       for a stdio buffer to fill, and switching buffering
+       modes per build would call setvbuf after I/O on the
+       stream, which is undefined behavior. Stderr is
+       unbuffered by default. External tools the build
+       runs keep whatever buffering they choose for a
+       pipe. */
+    setvbuf(stdout, NULL, _IONBF, 0);
     build_file = freya_build_join_path(root, "build.frey");
     if (build_file == NULL ||
         !freya_daemon_paths_for_build_file(build_file,
