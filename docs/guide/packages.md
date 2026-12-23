@@ -22,7 +22,8 @@ public function manifest(d: deps::Deps) -> deps::Manifest:
         "https://example.com/helper.git", tag: "v1.0.0")
     var hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
-        tag: "hippo/v0.1.0", subdir: "libs/hippo")
+        rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6",
+        subdir: "libs/hippo")
     var json: deps::Dependency = d.registry("json", "^1.2.0")
     return d.manifest([greeter, helper, hippo, json])
 end
@@ -35,11 +36,13 @@ out; naming neither tracks the default branch, and
 naming both is rejected. A package that lives in a
 subdirectory of a larger repository names it with
 `subdir:` -- Hippo, the web framework in `libs/hippo` of
-the Freya repository, is the example above, tagged
-`hippo/v<version>` so the package versions independently
-of the repository. Only the named subdirectory is
+the Freya repository, is the example above. It versions
+independently of the repository with prefixed
+`hippo/v<version>` tags; until the first such tag is
+published, the example pins the exact revision carrying
+0.1.0 with `rev:`. Only the named subdirectory is
 vendored, the lockfile records it
-(`git:<url>@<tag>#subdir=libs/hippo`), and a `subdir`
+(`git:<url>@<rev>#subdir=libs/hippo`), and a `subdir`
 that could escape the clone -- absolute, or carrying a
 `..`, `.`, or `.git` segment, a backslash, or an empty
 segment -- is an analysis error, as is a subdirectory

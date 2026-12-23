@@ -2046,12 +2046,14 @@ with tempfile.TemporaryDirectory() as directory:
         'import "std/build" as build\n\n'
         "public function targets(b: build::Builder) -> "
         "build::Graph:\n"
+        '\tb.crate("hippo", '
+        'root: "vendor/hippo/mod.frey")\n'
         '\tvar app: build::Target = b.freya_binary('
         '"consumer", entry: "src/main.frey")\n'
         "\treturn b.graph([app])\nend\n",
         encoding="utf-8")
     (consumer / "src" / "main.frey").write_text(
-        'import "hippo" as hippo\n\n'
+        "import hippo as hippo\n\n"
         "private function main() -> void:\n"
         "\tprint(hippo::greet())\nend\n", encoding="utf-8")
     result = run_long(
