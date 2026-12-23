@@ -271,6 +271,14 @@ static void walk_stmt(Codegen *gen, FreyaIrStmt *stmt) {
         walk_expr(gen, arm->value);
         walk_block(gen, &arm->body);
     }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaIrSelectArm *arm = (FreyaIrSelectArm *)freya_vec_get(
+            &stmt->select_arms, i);
+        walk_type(gen, arm->binding_type);
+        walk_expr(gen, arm->channel);
+        walk_expr(gen, arm->value);
+        walk_block(gen, &arm->body);
+    }
 }
 
 static void walk_block(Codegen *gen, FreyaVec *body) {

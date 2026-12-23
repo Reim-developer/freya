@@ -325,6 +325,14 @@ static void walk_stmts(Loader *loader, CrateGraph *graph,
             walk_expr(loader, graph, arm->value);
             walk_stmts(loader, graph, &arm->body);
         }
+        for (j = 0; j < stmt->select_arms.count; j++) {
+            const FreyaSelectArm *arm =
+                (const FreyaSelectArm *)freya_vec_get(
+                    &stmt->select_arms, j);
+            walk_expr(loader, graph, arm->channel);
+            walk_expr(loader, graph, arm->value);
+            walk_stmts(loader, graph, &arm->body);
+        }
     }
 }
 

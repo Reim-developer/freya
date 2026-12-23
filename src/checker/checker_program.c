@@ -124,7 +124,7 @@ static int extern_struct_ok(FreyaChecker *checker,
                             const FreyaType *type) {
     const FreyaStructDecl *decl;
     size_t size;
-    if (type->kind != FREYA_TYPE_STRUCT ||
+    if (type == NULL || type->kind != FREYA_TYPE_STRUCT ||
         type->type_args.count > 0) {
         return 0;
     }
@@ -139,6 +139,9 @@ static int extern_struct_ok(FreyaChecker *checker,
 
 int freya_checker_extern_type_ok(const FreyaType *type, int is_return) {
     size_t i;
+    if (type == NULL) {
+        return 0;
+    }
     switch (type->kind) {
     case FREYA_TYPE_INT:
     case FREYA_TYPE_I32:
@@ -291,8 +294,9 @@ static void validate_function_signature(FreyaChecker *checker,
                 const FreyaParam *param =
                     (const FreyaParam *)freya_vec_get(
                         &function->params, e);
-                if (param->type->kind == FREYA_TYPE_FLOAT ||
-                    param->type->kind == FREYA_TYPE_F32) {
+                if (param->type != NULL &&
+                    (param->type->kind == FREYA_TYPE_FLOAT ||
+                     param->type->kind == FREYA_TYPE_F32)) {
                     float_params++;
                 } else {
                     int_params++;

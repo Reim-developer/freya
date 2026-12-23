@@ -36,6 +36,7 @@ FreyaStmt *freya_parser_new_stmt(Parser *parser, FreyaStmtKind kind,
     freya_vec_init(&stmt->branches, sizeof(FreyaBranch));
     freya_vec_init(&stmt->body, sizeof(FreyaStmt *));
     freya_vec_init(&stmt->arms, sizeof(FreyaMatchArm));
+    freya_vec_init(&stmt->select_arms, sizeof(FreyaSelectArm));
     freya_vec_init(&stmt->type_args, sizeof(FreyaType *));
     freya_vec_init(&stmt->bindings, sizeof(FreyaBinding));
     return stmt;

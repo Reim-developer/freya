@@ -207,6 +207,18 @@ typedef struct {
     FreyaVec body;        /* FreyaIrStmt* */
 } FreyaIrBranch;
 
+typedef struct {
+    FreyaSelectKind kind;
+    FreyaSpan span;
+    const char *binding;
+    FreyaSpan binding_span;
+    FreyaIrType *binding_type;
+    int binding_is_captured;
+    FreyaIrExpr *channel;
+    FreyaIrExpr *value;
+    FreyaVec body; /* FreyaIrStmt* */
+} FreyaIrSelectArm;
+
 struct FreyaIrStmt {
     FreyaStmtKind kind;
     FreyaSpan span;
@@ -219,6 +231,7 @@ struct FreyaIrStmt {
     FreyaVec branches;    /* FreyaIrBranch for if */
     FreyaVec body;        /* FreyaIrStmt* for while/for */
     FreyaVec arms;        /* FreyaIrMatchArm for match */
+    FreyaVec select_arms; /* FreyaIrSelectArm for select */
     FreyaVec type_args;   /* iterator method type arguments */
     FreyaOp op;           /* compound assignment operator */
     int is_compound;

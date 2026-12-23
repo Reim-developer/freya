@@ -435,6 +435,119 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         }
         return 0;
     }
+    case FREYA_STMT_SELECT: {
+        size_t defaults = 0;
+        int all_return = stmt->select_arms.count > 0;
+        if (stmt->select_arms.count == 0) {
+            freya_checker_diag_ex(
+                checker, stmt->span, "select has no cases",
+                "write at least one 'case value = "
+                "channel.recv():' arm",
+                "a select statement needs at least one case");
+        }
+        if (stmt->select_arms.count > 63) {
+            freya_checker_diag(
+                checker, stmt->span,
+                "a select statement supports at most 63 cases, "
+                "found %zu",
+                stmt->select_arms.count);
+        }
+        for (i = 0; i < stmt->select_arms.count; i++) {
+            FreyaSelectArm *arm = (FreyaSelectArm *)freya_vec_get(
+                &stmt->select_arms, i);
+            size_t mark;
+            int body_returns;
+            arm->binding_type = NULL;
+            if (arm->kind == FREYA_SELECT_DEFAULT) {
+                defaults++;
+                if (defaults > 1) {
+                    freya_checker_diag_ex(
+                        checker, arm->span, "duplicate default",
+                        "keep one 'default:' arm",
+                        "a select statement has at most one "
+                        "default arm");
+                }
+            } else if (arm->kind == FREYA_SELECT_AFTER) {
+                FreyaType *duration = freya_checker_check_expr(
+                    checker, arm->value, NULL);
+                if (duration->kind != FREYA_TYPE_INT &&
+                    duration->kind != FREYA_TYPE_ERROR) {
+                    freya_checker_diag(
+                        checker, arm->value->span,
+                        "after duration must be int milliseconds");
+                }
+            } else {
+                FreyaType *channel = freya_checker_check_expr(
+                    checker, arm->channel, NULL);
+                if (channel->kind != FREYA_TYPE_CHANNEL &&
+                    channel->kind != FREYA_TYPE_ERROR) {
+                    freya_checker_diag_ex(
+                        checker, arm->channel->span,
+                        "not a channel",
+                        "select cases wait on a Channel<T> "
+                        "value",
+                        "a select case needs a Channel<T>, "
+                        "found a non-channel value");
+                } else if (channel->kind == FREYA_TYPE_CHANNEL) {
+                    FreyaType *inner = channel->elem;
+                    if (arm->kind == FREYA_SELECT_RECV) {
+                        FreyaType *option =
+                            freya_checker_make_type(
+                                checker, FREYA_TYPE_ENUM,
+                                arm->span);
+                        option->struct_name = "Option";
+                        FREYA_VEC_PUSH(checker->arena,
+                                       &option->type_args,
+                                       FreyaType *, inner);
+                        arm->binding_type = option;
+                    } else {
+                        const char *blocked =
+                            freya_checker_nontransferable_kind(
+                                inner);
+                        if (blocked != NULL) {
+                            freya_checker_diag(
+                                checker, arm->span,
+                                "a %s value cannot be sent "
+                                "between threads; it names "
+                                "suspended execution in one "
+                                "heap - send data, a closure, "
+                                "a channel, or a join handle "
+                                "instead",
+                                blocked);
+                        }
+                        if (arm->value != NULL) {
+                            FreyaType *actual =
+                                freya_checker_check_expr(
+                                    checker, arm->value, inner);
+                            freya_checker_expect_type(
+                                checker, arm->value->span,
+                                inner, actual,
+                                "select send type mismatch");
+                        }
+                        arm->binding_type =
+                            freya_checker_make_type(
+                                checker, FREYA_TYPE_BOOL,
+                                arm->span);
+                    }
+                }
+            }
+            mark = freya_checker_scope_enter(checker);
+            if (arm->binding != NULL &&
+                arm->binding_type != NULL) {
+                freya_checker_declare_symbol_flag(
+                    checker, arm->binding, arm->binding_type, 0,
+                    arm->binding_span,
+                    &arm->binding_is_captured);
+            }
+            body_returns =
+                freya_checker_check_block(checker, &arm->body);
+            freya_checker_scope_leave(checker, mark);
+            if (!body_returns) {
+                all_return = 0;
+            }
+        }
+        return all_return;
+    }
     case FREYA_STMT_MATCH: {
         FreyaType *scrutinee = freya_checker_check_expr(checker, stmt->expr, NULL);
         int all_return = 0;

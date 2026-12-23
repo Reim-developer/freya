@@ -827,6 +827,16 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
         rewrite_block(rewrite, &arm->body);
         rewrite->locals.count = mark;
     }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaSelectArm *arm =
+            (FreyaSelectArm *)freya_vec_get(&stmt->select_arms, i);
+        size_t mark = rewrite->locals.count;
+        freya_loader_rewrite_expr(rewrite, arm->channel);
+        freya_loader_rewrite_expr(rewrite, arm->value);
+        rewrite_push_local(rewrite, arm->binding);
+        rewrite_block(rewrite, &arm->body);
+        rewrite->locals.count = mark;
+    }
     for (i = 0; i < stmt->branches.count; i++) {
         FreyaBranch *branch = (FreyaBranch *)freya_vec_get(&stmt->branches, i);
         freya_loader_rewrite_expr(rewrite, branch->condition);

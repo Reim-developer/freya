@@ -126,6 +126,148 @@ static void pop_loop(Compiler *compiler) {
     free(loop->continue_jumps);
 }
 
+
+/* Select: evaluate every case operand once, in source order,
+   into the descriptor arguments of the select primitive (kind,
+   channel, value or duration, result enum index per case).
+   The primitive returns a tuple of the chosen case index and
+   its result value; dispatch compares the index and binds the
+   result in the chosen arm only. Inside an async function the
+   async primitive suspends the task instead of blocking the
+   thread. */
+static void compile_select(Compiler *compiler, FreyaIrStmt *stmt) {
+    size_t mark = compiler->local_count;
+    size_t result_slot;
+    size_t *end_jumps;
+    size_t end_count = 0;
+    size_t i;
+    freya_compiler_scope_enter(compiler);
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaIrSelectArm *arm = (FreyaIrSelectArm *)freya_vec_get(
+            &stmt->select_arms, i);
+        size_t enum_index = 0xFFFFu;
+        freya_compiler_emit_constant(
+            compiler, freya_value_int((int64_t)arm->kind),
+            arm->span);
+        if (arm->channel != NULL) {
+            freya_compiler_compile_expr(compiler, arm->channel);
+        } else {
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID,
+                                   arm->span);
+        }
+        if (arm->value != NULL) {
+            freya_compiler_compile_expr(compiler, arm->value);
+        } else {
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID,
+                                   arm->span);
+        }
+        if (arm->kind == FREYA_SELECT_RECV &&
+            arm->binding_type != NULL &&
+            arm->binding_type->struct_name != NULL) {
+            int found = freya_compiler_find_enum_index(
+                compiler, arm->binding_type->struct_name);
+            if (found >= 0) {
+                enum_index = (size_t)found;
+            }
+        }
+        freya_compiler_emit_constant(
+            compiler, freya_value_int((int64_t)enum_index),
+            arm->span);
+    }
+    freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_STD,
+                           stmt->span);
+    freya_compiler_emit_byte(
+        compiler,
+        (uint8_t)(compiler->current_is_async
+                      ? FREYA_STD_SELECT_ASYNC
+                      : FREYA_STD_SELECT),
+        stmt->span);
+    freya_compiler_emit_byte(
+        compiler, (uint8_t)(stmt->select_arms.count * 4),
+        stmt->span);
+    freya_compiler_emit_u16(compiler, 0xFFFFu, stmt->span);
+    if (compiler->current_is_async) {
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_AWAIT,
+                               stmt->span);
+    }
+    result_slot = freya_compiler_declare_local(compiler, NULL);
+    freya_compiler_emit_store_local(compiler, result_slot,
+                                    stmt->span);
+    end_jumps = (size_t *)freya_xrealloc(
+        NULL, (stmt->select_arms.count == 0
+                   ? 1
+                   : stmt->select_arms.count) *
+                  sizeof *end_jumps);
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaIrSelectArm *arm = (FreyaIrSelectArm *)freya_vec_get(
+            &stmt->select_arms, i);
+        size_t arm_mark;
+        size_t fail_jump;
+        freya_compiler_emit_load_local(compiler, result_slot,
+                                       arm->span);
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD,
+                               arm->span);
+        freya_compiler_emit_u16(compiler, 0, arm->span);
+        freya_compiler_emit_constant(
+            compiler, freya_value_int((int64_t)i), arm->span);
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INT,
+                               arm->span);
+        fail_jump = freya_compiler_emit_jump(
+            compiler, FREYA_OPCODE_JUMP_IF_FALSE, arm->span);
+        arm_mark = compiler->local_count;
+        freya_compiler_scope_enter(compiler);
+        if (arm->binding != NULL) {
+            size_t slot = freya_compiler_declare_local(
+                compiler, arm->binding);
+            freya_compiler_emit_load_local(compiler, result_slot,
+                                           arm->span);
+            freya_compiler_emit_op(compiler,
+                                   FREYA_OPCODE_FIELD_LOAD,
+                                   arm->span);
+            freya_compiler_emit_u16(compiler, 1, arm->span);
+            /* A captured immutable binding is copied into the
+               closure environment at capture time; the cell
+               form is only for mutable captures, and select
+               bindings are immutable, so no cell is needed. */
+            freya_compiler_emit_store_local(compiler, slot,
+                                            arm->span);
+        }
+        freya_compiler_compile_block(compiler, &arm->body);
+        {
+            size_t arm_end_ip = compiler->chunk->count;
+            size_t j;
+            for (j = arm_mark; j < compiler->local_count; j++) {
+                freya_compiler_close_debug_local(
+                    compiler, &compiler->locals[j], arm_end_ip);
+            }
+        }
+        freya_compiler_emit_releases_from(compiler, arm_mark,
+                                          arm->span);
+        if (i + 1 < stmt->select_arms.count) {
+            end_jumps[end_count++] = freya_compiler_emit_jump(
+                compiler, FREYA_OPCODE_JUMP, arm->span);
+        }
+        freya_compiler_patch_jump(compiler, fail_jump);
+        {
+            size_t j;
+            for (j = arm_mark; j < compiler->local_count; j++) {
+                compiler->locals[j].active = 0;
+            }
+            compiler->local_count = arm_mark;
+            compiler->scope_depth--;
+            compiler->next_slot =
+                arm_mark == 0
+                    ? 0
+                    : compiler->locals[arm_mark - 1].slot + 1;
+        }
+    }
+    for (i = 0; i < end_count; i++) {
+        freya_compiler_patch_jump(compiler, end_jumps[i]);
+    }
+    free(end_jumps);
+    freya_compiler_scope_leave(compiler, mark, stmt->span);
+}
+
 static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
     size_t i;
     switch (stmt->kind) {
@@ -644,6 +786,9 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
     }
     case FREYA_STMT_MATCH:
         freya_compiler_compile_match(compiler, stmt->expr, &stmt->arms, 0, stmt->span);
+        break;
+    case FREYA_STMT_SELECT:
+        compile_select(compiler, stmt);
         break;
     case FREYA_STMT_BREAK: {
         Loop *loop = &compiler->loops[compiler->loop_count - 1];

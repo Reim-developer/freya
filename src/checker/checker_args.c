@@ -241,7 +241,8 @@ typedef struct {
        to import and the call to write, with the conventional
        alias. Both NULL for the closed list of language builtins
        that stay plain builtins (exit, args, env, block_on,
-       spawn, channel, thread_spawn). */
+       spawn, thread_spawn) and for the channel primitive behind
+       new Channel<T>(capacity) / Channel<T>::unbounded(). */
     const char *public_module;
     const char *public_call;
 } StdSignature;
@@ -286,6 +287,7 @@ static const StdSignature STD_SIGNATURES[] = {
     {"spawn", FREYA_STD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
     {"block_on", FREYA_STD_BLOCK_ON, 1, {0, 0, 0}, 1, NULL, NULL},
     {"channel", FREYA_STD_CHANNEL, 1, {FREYA_TYPE_INT, 0, 0}, 0, NULL, NULL},
+    {"channel_unbounded", FREYA_STD_CHANNEL_UNBOUNDED, 0, {0, 0, 0}, 0, NULL, NULL},
     {"thread_spawn", FREYA_STD_THREAD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
     {"async_recv", FREYA_STD_ASYNC_RECV, 1, {0, 0, 0}, 1, "async", "async::recv<T>"},
     {"async_read_file", FREYA_STD_ASYNC_READ_FILE, 1,
@@ -455,7 +457,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     if (expr->type_args.count > 0 &&
         !(signature != NULL &&
           (signature->id == FREYA_STD_REFLECT_FROM_JSON ||
-           signature->id == FREYA_STD_CHANNEL))) {
+           signature->id == FREYA_STD_CHANNEL ||
+           signature->id == FREYA_STD_CHANNEL_UNBOUNDED))) {
         freya_checker_diag(checker, expr->span,
                            "builtin function '%s' is not generic", name);
     }
@@ -524,6 +527,18 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                                        expr->span);
     }
     expr->std_id = signature->id;
+    if ((signature->id == FREYA_STD_CHANNEL ||
+         signature->id == FREYA_STD_CHANNEL_UNBOUNDED) &&
+        expr->text == NULL) {
+        freya_checker_diag_ex(
+            checker, expr->span, "removed channel construction",
+            "write 'new Channel<T>(capacity)' (capacity 0 is a "
+            "rendezvous channel) or 'Channel<T>::unbounded()'",
+            "the 'channel<T>(capacity)' construction was "
+            "removed; capacity is explicit in "
+            "'new Channel<T>(capacity)' and unbounded is "
+            "'Channel<T>::unbounded()'");
+    }
     if (signature->public_module != NULL &&
         !checker->in_stdlib_module) {
         char help[256];
@@ -797,15 +812,16 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         }
         return arg->elem;
     }
-    case FREYA_STD_CHANNEL: {
+    case FREYA_STD_CHANNEL:
+    case FREYA_STD_CHANNEL_UNBOUNDED: {
         FreyaType *type = freya_checker_make_type(
             checker, FREYA_TYPE_CHANNEL, expr->span);
         if (expr->type_args.count != 1) {
             freya_checker_diag(
                 checker, expr->span,
-                "channel expects exactly one type argument, "
-                "as in channel<int>(16); capacity 0 is "
-                "unbounded");
+                "channel construction expects exactly one "
+                "element type argument, as in "
+                "new Channel<int>(16)");
             type->elem =
                 freya_checker_error_type(checker, expr->span);
         } else {
@@ -1091,7 +1107,7 @@ int freya_checker_is_plain_builtin(const char *name) {
     }
     static const char *const PLAIN_BUILTINS[] = {
         "exit", "args", "env", "block_on",
-        "spawn", "channel", "thread_spawn",
+        "spawn", "thread_spawn",
     };
     size_t i;
     for (i = 0; i < sizeof PLAIN_BUILTINS / sizeof PLAIN_BUILTINS[0];

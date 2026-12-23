@@ -191,6 +191,7 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                        ("ffi.frey", "42\n5\n1234\n"),
                        ("macros.frey", "10\n42\n42\n42\n"),
                        ("threads.frey", "150\n"),
+                       ("select.frey", "42\n42\n"),
                        ("word_count.frey",
                         "the: 4\nfox: 2\ndog: 2\nquick: 1\n"
                         "brown: 1\njumps: 1\nover: 1\nlazy: 1\n"

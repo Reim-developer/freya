@@ -444,10 +444,21 @@ int freya_format_is_block_colon(const FreyaToken *tokens, size_t count,
         first == FREYA_TOK_FOR || first == FREYA_TOK_MATCH) {
         return 1;
     }
+    if (freya_format_ident_is(&tokens[head], "select") &&
+        head + 1 < count &&
+        tokens[head + 1].kind == FREYA_TOK_COLON) {
+        return 1; /* a select header */
+    }
     if (stack->count > 0 &&
         stack->items[stack->count - 1] == BLOCK_MATCH &&
         first != FREYA_TOK_END) {
         return 1; /* a match arm header */
+    }
+    if (stack->count > 0 &&
+        stack->items[stack->count - 1] == BLOCK_SELECT &&
+        (freya_format_ident_is(&tokens[head], "case") ||
+         freya_format_ident_is(&tokens[head], "default"))) {
+        return 1; /* a select arm header */
     }
     if (first == FREYA_TOK_FUNCTION || first == FREYA_TOK_STRUCT ||
         first == FREYA_TOK_ENUM || first == FREYA_TOK_TRAIT ||

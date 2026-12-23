@@ -76,7 +76,7 @@ static void expect_warning(const char *source, const char *needle) {
                                  diagnostics);
 }
 
-void test_regression_096_annotations(void) {
+void test_regression_098_annotations(void) {
     /* Deprecated use warns W0001 with since/reason/replacement
        and still runs; self-recursion does not warn. */
     expect_warning(
