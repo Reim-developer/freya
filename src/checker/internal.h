@@ -157,6 +157,20 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
                                             FreyaType *left,
                                             FreyaType *right,
                                             FreyaSpan span);
+/* Binary operator expression, with operator-trait dispatch
+   (checker_binary.c). */
+FreyaType *freya_checker_check_binary(FreyaChecker *checker,
+                                      FreyaExpr *expr);
+/* Construction (checker_construct.c): enum variant and
+   new Type(args) construction, and whether an omitted
+   constructor field of this type takes a defined zero. */
+FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker,
+                                            FreyaExpr *expr,
+                                            FreyaType *expected);
+int freya_checker_type_has_zero(FreyaChecker *checker,
+                                const FreyaType *type,
+                                const char *const *seen,
+                                size_t seen_count);
 FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
                                           FreyaType *scrutinee,
                                           FreyaVec *arms,
