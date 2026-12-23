@@ -4,7 +4,7 @@
 The artwork is the pink hippopotamus in assets/ (see
 assets/README.md). This test pins the derived sizes and
 every surface that references them, so a missing render, a
-regressed placeholder, or an opaque border fails on every
+regressed placeholder, or a white corner fails on every
 platform: text-free PNGs for small surfaces, the word
 lockup for large ones, the Windows .ico and installer
 bitmaps, the macOS .icns and package presentation, the
@@ -32,7 +32,7 @@ def check(condition, message):
 
 
 def png_pixels(path):
-    """Decode an 8-bit RGBA PNG to (width, height, rows)."""
+    """Decode an 8-bit RGB PNG to (width, height, rows)."""
     data = path.read_bytes()
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError(f"{path} is not a PNG")
@@ -45,15 +45,15 @@ def png_pixels(path):
         if kind == b"IHDR":
             width, height, depth, color = struct.unpack(
                 ">IIBB", chunk[:10])
-            if depth != 8 or color != 6:
+            if depth != 8 or color != 2:
                 raise ValueError(
-                    f"{path}: expected 8-bit RGBA, got depth "
+                    f"{path}: expected 8-bit RGB, got depth "
                     f"{depth} color type {color}")
         elif kind == b"IDAT":
             idat += chunk
         pos += 12 + length
     raw = zlib.decompress(idat)
-    stride = width * 4
+    stride = width * 3
     rows = []
     prev = bytearray(stride)
     offset = 0
@@ -62,9 +62,9 @@ def png_pixels(path):
         line = bytearray(raw[offset + 1:offset + 1 + stride])
         offset += 1 + stride
         for i in range(stride):
-            left = line[i - 4] if i >= 4 else 0
+            left = line[i - 3] if i >= 3 else 0
             up = prev[i]
-            up_left = prev[i - 4] if i >= 4 else 0
+            up_left = prev[i - 3] if i >= 3 else 0
             if kind == 1:
                 line[i] = (line[i] + left) & 0xFF
             elif kind == 2:
@@ -98,17 +98,19 @@ def check_png(relative, size):
     width, height, rows = png_pixels(path)
     check((width, height) == (size, size),
           f"{relative} is {size}x{size} (got {width}x{height})")
-    corners = [rows[0][3], rows[0][-1], rows[-1][3], rows[-1][-1]]
-    check(all(alpha == 0 for alpha in corners),
-          f"{relative} corners are transparent (no border)")
-    table = bytes(1 if value > 200 else 0 for value in range(256))
-    opaque = sum(sum(row[3::4].translate(table)) for row in rows)
-    check(opaque > size * size // 4,
-          f"{relative} artwork fills the frame ({opaque} px)")
+    corners = [rows[0][:3], rows[0][-3:], rows[-1][:3], rows[-1][-3:]]
+    teal = (0, 114, 156)
+    check(all(all(abs(pixel[channel] - teal[channel]) <= 16
+                  for channel in range(3)) for pixel in corners),
+          f"{relative} corners are teal (no white corners)")
+    pink = sum(1 for row in rows
+               for i in range(0, len(row), 3) if row[i] > 200)
+    check(pink > size * size // 8,
+          f"{relative} hippo fills the frame ({pink} pink px)")
 
 
 def main():
-    check((ROOT / "assets/freya-source.webp").is_file(),
+    check((ROOT / "assets/freya-source.png").is_file(),
           "source artwork present")
     check((ROOT / "assets/derive.py").is_file(),
           "derivation script present")

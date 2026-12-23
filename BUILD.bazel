@@ -1429,7 +1429,7 @@ py_test(
         "assets/freya-48.png",
         "assets/freya-512.png",
         "assets/freya-64.png",
-        "assets/freya-source.webp",
+        "assets/freya-source.png",
         "assets/freya-text-1024.png",
         "assets/freya-text-256.png",
         "assets/freya-text-512.png",
