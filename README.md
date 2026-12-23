@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/freya-text-512.png" alt="Freya: a pink hippopotamus" width="220">
+</p>
+
 # The Freya Programming Language
 
 Freya is a statically typed programming language implemented in

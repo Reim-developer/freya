@@ -1411,6 +1411,48 @@ py_test(
     main = "tests/windows_installer.py",
 )
 
+# Static checks for the mascot icon assets and every
+# surface referencing them: derived PNG/ICO/ICNS sizes,
+# installer bitmaps and presentation, extension and file
+# icons, documentation logo and favicon.
+py_test(
+    name = "icon_assets",
+    srcs = ["tests/icon_assets.py"],
+    args = ["."],
+    data = [
+        "README.md",
+        "assets/derive.py",
+        "assets/freya-128.png",
+        "assets/freya-16.png",
+        "assets/freya-256.png",
+        "assets/freya-32.png",
+        "assets/freya-48.png",
+        "assets/freya-512.png",
+        "assets/freya-64.png",
+        "assets/freya-source.png",
+        "assets/freya-text-1024.png",
+        "assets/freya-text-256.png",
+        "assets/freya-text-512.png",
+        "assets/freya.icns",
+        "assets/freya.ico",
+        "docs/README.md",
+        "docs/images/freya.png",
+        "editors/vscode/images/freya-file.png",
+        "editors/vscode/images/icon.png",
+        "editors/vscode/package.json",
+        "packaging/linux/build-packages.sh",
+        "packaging/macos/build-pkg.sh",
+        "packaging/macos/resources/background.png",
+        "packaging/macos/resources/welcome.html",
+        "packaging/windows/banner.bmp",
+        "packaging/windows/dialog.bmp",
+        "packaging/windows/freya.wxs",
+        "theme/favicon.png",
+        "theme/favicon.svg",
+    ],
+    main = "tests/icon_assets.py",
+)
+
 # Static checks for the release and nightly asset wiring:
 # the MSI builds with its pinned UI extension and is
 # smoke-tested in both install scopes, and installer asset
