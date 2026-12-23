@@ -357,9 +357,24 @@ std::string Index::resolveImport(const std::string &fromPath,
         roots.push_back("std");
         std::string exeDir = executableDir();
         if (!exeDir.empty()) {
-            roots.push_back(joinPath(exeDir, "../share/freya/std"));
-            roots.push_back(joinPath(exeDir, "std"));
-            roots.push_back(joinPath(exeDir, "../std"));
+            /* The executable directory and its ancestors,
+               each probed for std/ then share/freya/std/:
+               the MSI layout (exe in the install folder,
+               share/freya/std beside it), the archive layout
+               (bin/ below share/), and a source checkout.
+               Mirrors freya_loader_resolve_std_path. */
+            std::string ancestor = exeDir;
+            for (int level = 0; level < 4 && !ancestor.empty();
+                 level++) {
+                roots.push_back(joinPath(ancestor, "std"));
+                roots.push_back(
+                    joinPath(ancestor, "share/freya/std"));
+                std::string parent = parentPath(ancestor);
+                if (parent == ancestor) {
+                    break;
+                }
+                ancestor = parent;
+            }
             /* Bazel runfiles layout: <bin>.runfiles/_main/std
                beside the binary's runfiles tree. */
             roots.push_back(joinPath(exeDir, "freya.runfiles/_main/std"));

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Standard library discovery now matches every shipped
+  layout: the executable directory and its ancestors are
+  each probed for `std/` and `share/freya/std/`, so the
+  Windows MSI install (executable in the install folder,
+  `share/freya/std` beside it) finds `std/build` and every
+  other std module with no `FREYA_STD` override, as the
+  archive `bin/` layout already did. An empty `FREYA_STD`
+  is treated as unset, and a missing std module diagnostic
+  names every root searched and the `FREYA_STD` state.
+
 - Hermetic execution is enforced on the native backend,
   not only declared: each action runs in a staging
   sandbox holding exactly its declared inputs, with a
