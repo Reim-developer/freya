@@ -641,9 +641,9 @@ cc_library(
 )
 
 # Support library for generated C++ programs: the cryptography,
-# TCP, HTTP/HTTPS, and child-process engine behind std/crypto,
-# std/tcp, std/https, and std/process, shared with the VM so both surfaces behave
-# identically. Generated programs that reach those primitives
+# TCP, TLS, HTTP/HTTPS, and child-process engines behind
+# std/crypto, std/tcp, std/tls, std/https, and std/process,
+# shared with the VM so both surfaces behave identically. Generated programs that reach those primitives
 # link this library; mbedTLS, nghttp2, zlib, and brotli come
 # with it as Bzlmod dependencies, never hand-rolled.
 cc_library(
@@ -668,12 +668,15 @@ cc_library(
         "src/net/net_resolve.c",
         "src/net/tls_server.c",
         "src/process/command.c",
+        "src/process/command_posix.c",
+        "src/process/command_windows.c",
     ],
     hdrs = [
         "include/freya/cpp_support.h",
         "src/net/http_internal.h",
         "src/net/http_ntlm_internal.h",
         "src/net/net_internal.h",
+        "src/process/command_internal.h",
     ],
     copts = COPTS,
     # nghttp2 is linked statically; without this its header
@@ -1492,8 +1495,9 @@ py_test(
 # launcher owns only what must stay host-side (peak-RSS
 # flatness, invalid-UTF-8 byte checks, daemon output
 # streaming, the fake hostile remote worker, and the
-# Windows vcvars capture). Each shard pins its check count; the five pins
-# plus the launcher host checks are the suite total.
+# Windows vcvars capture). Each shard pins its check
+# count; the five pins plus the launcher host checks are
+# the suite total.
 [py_test(
     name = "e2e_%s" % shard,
     srcs = ["tests/e2e/launcher.py"],
