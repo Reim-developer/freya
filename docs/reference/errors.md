@@ -26,7 +26,9 @@ missing type annotation, `E0009` constructor errors, `E0010`
 module and import errors, `E0011` runtime errors, `E0012`
 capture errors (an undeclared, unused, duplicate, or global
 capture, and a `mutable var` capture passed directly to
-`thread_spawn`), and `E0000`
+`thread_spawn`), `E0013` annotation errors (unknown,
+misapplied, reserved, or malformed annotations; see
+[Annotations](annotations.md)), and `E0000`
 for other errors. Every diagnostic carries a caret span with a
 label, and a `= help:` line whenever a concrete fix is known:
 expected/found types for mismatches, a suggested annotation for
@@ -66,6 +68,13 @@ name the type and the bound, and import cycles name the cycle.
 Generic instantiation is bounded (512 distinct instantiations,
 type nesting depth 32) so recursive expansion is a compile-time
 error, never a hang.
+
+Warnings use the same rendering with a `warning[CODE]`
+header and do not prevent building or running: `W0001` for a
+use of a `@deprecated::warning` declaration and `W0002` for a
+discarded `@must_use` result. The command line prints each
+warning once; the language server publishes warnings at
+severity 2.
 
 ## Runtime errors
 

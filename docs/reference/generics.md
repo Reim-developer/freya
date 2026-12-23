@@ -117,4 +117,4 @@ a hand-written struct.
 
 ---
 
-Previous: [Declarations](declarations.md) | Next: [Traits](traits.md)
+Previous: [Annotations](annotations.md) | Next: [Traits](traits.md)
