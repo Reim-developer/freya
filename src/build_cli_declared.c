@@ -332,7 +332,7 @@ int freya_build_cli_build_declared(const FreyaBuildCliOptions *options) {
             fprintf(stderr,
                     "freya build: build.frey is required; add "
                     "one declaring the project targets (freya "
-                    "pkg init creates it in a new directory), "
+                    "new scaffolds the standard project), "
                     "or name another build file with --file\n");
         } else {
             fprintf(stderr,

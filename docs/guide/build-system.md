@@ -13,8 +13,9 @@ programs need no project: `freya run hello.frey` and
 `freya build --target cpp hello.frey` keep working
 without one.
 
-`freya pkg init [name]` creates the standard project
-shape: `deps.frey` declaring the package, a
+`freya new [name]` creates the standard project shape
+in `./<name>/`, or in the current directory without a
+name: `deps.frey` declaring the package, a
 `build.frey` declaring one `freya_binary` target, and
 its `src/main.frey` entry module. Migrating an older
 package is the same shape by hand: add `build.frey`

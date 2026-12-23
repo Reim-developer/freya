@@ -34,8 +34,8 @@ its version constraint; an unpinned dependency is
 written `"*"`, never implied.
 
 `freya new <name>` creates the standard project in
-`./<name>/`; `freya pkg init [name]` creates it in the
-current directory: the `deps.frey` manifest, a
+`./<name>/`; bare `freya new` creates it in the current
+directory as package `app`: the `deps.frey` manifest, a
 `build.frey` declaring one `freya_binary` target named
 after the package, and `src/main.frey`.
 `freya pkg add <name> [--path <dir> | --git <url> | <constraint>]`

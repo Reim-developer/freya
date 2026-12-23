@@ -1809,33 +1809,50 @@ with tempfile.TemporaryDirectory() as directory:
           and "unsupported backend" in result.stderr,
           f"rc={result.returncode} err={result.stderr!r}")
 
-    # build.frey is a standard requirement: pkg init creates
-    # the whole standard project shape and it builds; a
-    # package directory without build.frey is refused by
-    # build and by pkg install with the migration path.
+    # build.frey is a standard requirement: bare freya new
+    # creates the whole standard project shape in the
+    # current directory and it builds; the removed
+    # freya pkg init is diagnosed with the migration and
+    # scaffolds nothing; a package directory without
+    # build.frey is refused by build and by pkg install
+    # with the migration path.
     scaffold = work / "scaffold"
     scaffold.mkdir()
-    result = run_long(["pkg", "init", "demo"], cwd=scaffold,
+    result = run_long(["pkg", "init"], cwd=scaffold,
                       env=BUILD_ENV)
-    check("pkg init standard project",
+    check("pkg init removed with migration",
+          result.returncode == 2
+          and "freya new" in result.stderr
+          and not (scaffold / "deps.frey").exists()
+          and not (scaffold / "build.frey").exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run_long(["new"], cwd=scaffold, env=BUILD_ENV)
+    check("freya new bare standard project",
           result.returncode == 0
           and (scaffold / "deps.frey").exists()
+          and 'd.package("app"' in (scaffold / "deps.frey")
+          .read_text(encoding="utf-8")
           and not (scaffold / "freya.toml").exists()
           and (scaffold / "build.frey").exists()
           and (scaffold / "src" / "main.frey").exists(),
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
+    result = run_long(["new"], cwd=scaffold, env=BUILD_ENV)
+    check("freya new bare refuses existing project",
+          result.returncode == 1
+          and "already exists" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
     result = run_long(["build", "--backend", "native"],
                       cwd=scaffold, env=BUILD_ENV)
     demo = scaffold / "build" / (
-        "demo.exe" if os.name == "nt" else "demo")
-    check("pkg init project builds",
+        "app.exe" if os.name == "nt" else "app")
+    check("freya new bare project builds",
           result.returncode == 0 and demo.exists(),
           f"rc={result.returncode} err={result.stderr!r}")
     if demo.exists():
         ran = run_process([str(demo)], text=True,
                           encoding="utf-8", errors="replace")
-        check("pkg init project runs",
+        check("freya new bare project runs",
               ran.returncode == 0
               and ran.stdout == "hello, freya\n",
               f"rc={ran.returncode} out={ran.stdout!r}")
@@ -1958,6 +1975,19 @@ with tempfile.TemporaryDirectory() as directory:
     check("freya new refuses existing directory",
           result.returncode == 1
           and "already exists" in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run_long(["new", "a", "b"], cwd=work,
+                      env=BUILD_ENV)
+    check("freya new refuses extra arguments",
+          result.returncode == 2
+          and "usage: freya new [name]" in result.stderr
+          and not (work / "a").exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run_long(["new", "--help"], cwd=work,
+                      env=BUILD_ENV)
+    check("freya new refuses option name",
+          result.returncode == 2
+          and not (work / "--help").exists(),
           f"rc={result.returncode} err={result.stderr!r}")
     result = run_long(["build", "--backend", "native"],
                       cwd=work / "fresh", env=BUILD_ENV)

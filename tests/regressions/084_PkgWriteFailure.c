@@ -22,7 +22,7 @@
 
 /* Regression: the package manager's write helper ignored
    fputs and fclose failures and reported success whenever
-   fopen succeeded, so freya pkg init on a full filesystem
+   fopen succeeded, so freya new on a full filesystem
    printed "created ..." over files that were never
    written, and freya pkg install claimed a lockfile that
    did not exist. A write that fails at flush time is a
@@ -35,7 +35,7 @@ void test_regression_084_pkg_write_failure(void) {
     return;
 #else
     char dir[] = "freya-pkg-write-test-XXXXXX";
-    char *argv[] = {"freya", "pkg", "init", "app", NULL};
+    char *argv[] = {"freya", "new", NULL};
     FILE *out = tmpfile();
     FILE *err = tmpfile();
     int status;
@@ -48,7 +48,7 @@ void test_regression_084_pkg_write_failure(void) {
        open and fails every write with ENOSPC. It is not a
        regular file, so scaffolding proceeds to the write. */
     TEST_ASSERT_EQUAL_INT(0, symlink("/dev/full", "deps.frey"));
-    status = freya_pkg_command(4, argv, out, err);
+    status = freya_new_command(2, argv, out, err);
     TEST_ASSERT_EQUAL_INT(1, status);
     /* The failure stops scaffolding: no build.frey follows
        a deps.frey that was never written. */
