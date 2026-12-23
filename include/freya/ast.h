@@ -147,7 +147,7 @@ typedef enum {
 /* Native primitives, called as builtin::name(...) only from
    standard library modules. User programs see the closed list
    of language builtins (exit, args, env, block_on, spawn,
-   channel, thread_spawn) under std.*; every other primitive is
+   thread_spawn) under std.*; every other primitive is
    reachable only through its public std/<module> wrapper. The
    checker resolves the name to one of these; NONE means not a
    std call. */
@@ -177,7 +177,7 @@ typedef enum {
     FREYA_STD_REFLECT_TO_JSON,
     FREYA_STD_REFLECT_FROM_JSON,
     /* Async runtime, threads, channels, and the FFI pointer
-       primitives. Generic ones (spawn, block_on, channel,
+       primitives. Generic ones (spawn, block_on,
        thread_spawn, async_recv) take their element type from the
        argument or an explicit type argument; see checker_args.c. */
     FREYA_STD_ASYNC_SLEEP,
@@ -233,7 +233,11 @@ typedef enum {
     /* Full-result request: Ok((status, headers, body)).
        Appended for the same bytecode-numbering reason. */
     FREYA_STD_HTTP_REQUEST_FULL,
-    FREYA_STD_ASYNC_HTTP_REQUEST_FULL
+    FREYA_STD_ASYNC_HTTP_REQUEST_FULL,
+    /* Channel<T>::unbounded(): distinct from a written
+       capacity so no user capacity value can spell unbounded.
+       Appended for the same bytecode-numbering reason. */
+    FREYA_STD_CHANNEL_UNBOUNDED
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of

@@ -10,7 +10,7 @@ detaches the thread. A thread calling `exit(code)` joins as
 
 ```freya run
 function main() -> void:
-    var ch: Channel<int> = channel<int>(0)
+    var ch: Channel<int> = Channel<int>::unbounded()
     var handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:
         mutable var total: int = 0
         for i: int in 0..5:
@@ -90,20 +90,36 @@ work must move.
 
 ## Channels
 
-`channel<T>(capacity)` creates a channel; capacity 0 is
-unbounded, a positive capacity bounds the queue and `send`
-blocks while it is full (backpressure). `send` returns `false`
-when the channel is closed. `recv` blocks and returns
-`Option<T>`: `None` once the channel is closed and drained.
-`try_recv` never blocks. `close` wakes every waiter; queued
-messages still drain before `recv` reports `None`.
-`is_closed` reports the flag. In async code,
-`await async::recv(channel)` waits without blocking the
-event loop.
+Capacity is explicit at construction, with Go semantics.
+`new Channel<T>(capacity)` requires the capacity: 0 is a
+rendezvous channel, where `send` completes only when a
+receiver takes the value, and a positive capacity bounds the
+queue, with `send` blocking while it is full (backpressure).
+An unbounded queue is written `Channel<T>::unbounded()`, or
+`Channel::unbounded()` where the element type comes from the
+binding annotation. There is no default capacity and no
+magic number for unbounded. A negative capacity is a runtime
+error. `send` returns `false` when the channel is closed,
+including a rendezvous or bounded send still waiting when
+`close` happens. `recv` blocks and returns `Option<T>`:
+`None` once the channel is closed and drained. `try_recv`
+never blocks. `close` wakes every waiter; queued messages
+still drain before `recv` reports `None`. `is_closed`
+reports the flag. In async code, `await async::recv(channel)`
+and `await async::send(channel, value)` wait without blocking
+the event loop, including on a rendezvous channel.
+
+A `using` binding scopes the close, not the workers:
+`using jobs: Channel<int> = new Channel<int>(0):` closes the
+channel when the block exits, on every exit path, and
+receivers drain what is queued before reporting `None`.
+Joining worker threads spawned inside the block is still the
+program's explicit `join()`; structured concurrency with an
+automatic join is a separate facility, not part of `using`.
 
 ```freya run
 function main() -> void:
-    var ch: Channel<int> = channel<int>(2)
+    var ch: Channel<int> = new Channel<int>(2)
     print(ch.try_recv().is_some())
     print(ch.send(7))
     print(ch.recv().unwrap_or(-1))

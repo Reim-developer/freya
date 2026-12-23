@@ -783,8 +783,15 @@ struct GeneratorPromise {
 // ----------------------------------------------------------------
 // Channels and threads. Messages and results are deep-copied by
 // generated code before they cross; the channel handle itself is
-// shared. Capacity 0 is unbounded; a positive capacity blocks
-// senders while full.
+// shared. Capacity is explicit: -1 is the unbounded channel
+// (Channel<T>::unbounded()), 0 is a rendezvous channel
+// (new Channel<T>(0): a send completes only when a receiver
+// takes the value), and a positive capacity bounds the queue
+// and blocks senders while full. A blocking rendezvous sender
+// waits as a pending send, in FIFO order; receivers take
+// queued values first, then the oldest pending or async send.
+// Closing fails pending and async sends (they report false)
+// while queued values still drain.
 // ----------------------------------------------------------------
 
 template <typename T>
@@ -798,15 +805,30 @@ struct Channel {
         Scheduler* owner;
         T value;
     };
+    struct Pending {
+        T value;
+        bool taken = false;
+        bool failed = false;
+        explicit Pending(T v) : value(std::move(v)) {}
+    };
     struct Impl {
         std::mutex mutex;
         std::condition_variable not_empty;
         std::condition_variable not_full;
         std::deque<T> queue;
-        int64_t capacity = 0;
+        int64_t capacity = -1;
         bool closed = false;
         std::deque<RecvWaiter> recv_waiters;
         std::deque<SendWaiter> send_waiters;
+        std::deque<std::shared_ptr<Pending>> pending;
+        int blocking_recv_waiters = 0;
+        int select_recv_interest = 0;
+        int select_send_interest = 0;
+        bool has_space() const {
+            return capacity < 0 ||
+                   (capacity > 0 &&
+                    static_cast<int64_t>(queue.size()) < capacity);
+        }
         void trace_cycle(CycleVisitor& visitor) {
             std::lock_guard<std::mutex> lock(mutex);
             for (const T& value : queue) {
@@ -819,54 +841,84 @@ struct Channel {
                 visitor.visit(waiter.state);
                 trace_value(waiter.value, visitor);
             }
+            for (const auto& send : pending) {
+                trace_value(send->value, visitor);
+            }
         }
     };
     Shared<Impl> impl = make_shared_node<Impl>();
     Channel() = default;
 
-    // Hands queued values to async receivers and promotes async
-    // senders into freed space. Called with impl->mutex held;
-    // completions post to the owning schedulers.
+    // Completes an async sender whose value a receiver took
+    // directly. Called with impl->mutex held; the completion
+    // posts to the owning scheduler.
+    static void complete_sender(SendWaiter waiter, bool sent) {
+        Scheduler* owner = waiter.owner;
+        auto state = waiter.state;
+        post_external(owner, [state, owner, sent]() {
+            owner->external_waiters--;
+            if (!state->done()) {
+                state->value = sent;
+                complete_state(
+                    state, FutureStateBase::Status::Ready);
+            }
+        });
+    }
+
+    // Hands values to async receivers (queued first, then the
+    // oldest pending or async send: the rendezvous handoff)
+    // and promotes async senders into freed space. Called
+    // with impl->mutex held; completions post to the owning
+    // schedulers.
     void pump() {
         for (;;) {
             bool progressed = false;
-            while (!impl->queue.empty() &&
-                   !impl->recv_waiters.empty()) {
+            while (!impl->recv_waiters.empty() &&
+                   (!impl->queue.empty() ||
+                    !impl->pending.empty() ||
+                    !impl->send_waiters.empty())) {
                 RecvWaiter waiter =
                     std::move(impl->recv_waiters.front());
                 impl->recv_waiters.pop_front();
                 if (waiter.state->done()) continue;
-                T value = std::move(impl->queue.front());
-                impl->queue.pop_front();
+                std::optional<T> value;
+                if (!impl->queue.empty()) {
+                    value = std::move(impl->queue.front());
+                    impl->queue.pop_front();
+                } else if (!impl->pending.empty()) {
+                    auto send = impl->pending.front();
+                    impl->pending.pop_front();
+                    value = std::move(send->value);
+                    send->taken = true;
+                } else {
+                    SendWaiter sender =
+                        std::move(impl->send_waiters.front());
+                    impl->send_waiters.pop_front();
+                    if (sender.state->done()) continue;
+                    value = std::move(sender.value);
+                    complete_sender(std::move(sender), true);
+                }
                 Scheduler* owner = waiter.owner;
                 auto state = waiter.state;
                 post_external(owner, [state, owner,
                                       value = std::move(value)]() mutable {
                     owner->external_waiters--;
-                    state->value = std::optional<T>(std::move(value));
-                    complete_state(
-                        state, FutureStateBase::Status::Ready);
+                    if (!state->done()) {
+                        state->value = std::move(value);
+                        complete_state(
+                            state, FutureStateBase::Status::Ready);
+                    }
                 });
                 progressed = true;
             }
             while (!impl->send_waiters.empty() &&
-                   (impl->capacity == 0 ||
-                    static_cast<int64_t>(impl->queue.size()) <
-                        impl->capacity) &&
-                   !impl->closed) {
+                   impl->has_space() && !impl->closed) {
                 SendWaiter waiter =
                     std::move(impl->send_waiters.front());
                 impl->send_waiters.pop_front();
                 if (waiter.state->done()) continue;
                 impl->queue.push_back(std::move(waiter.value));
-                Scheduler* owner = waiter.owner;
-                auto state = waiter.state;
-                post_external(owner, [state, owner]() {
-                    owner->external_waiters--;
-                    state->value = true;
-                    complete_state(
-                        state, FutureStateBase::Status::Ready);
-                });
+                complete_sender(std::move(waiter), true);
                 progressed = true;
             }
             if (!progressed) break;
@@ -879,47 +931,90 @@ struct Channel {
         std::unique_lock<std::mutex> lock(impl->mutex);
         for (;;) {
             if (impl->closed) return false;
-            bool space = impl->capacity == 0 ||
-                         static_cast<int64_t>(impl->queue.size()) <
-                             impl->capacity;
-            if (space || !impl->recv_waiters.empty()) {
+            bool rendezvous_ready =
+                impl->capacity == 0 &&
+                !impl->recv_waiters.empty() &&
+                impl->pending.empty();
+            if (impl->has_space() || rendezvous_ready) {
                 impl->queue.push_back(std::move(value));
                 pump();
                 return true;
+            }
+            if (impl->capacity == 0) {
+                auto send = std::make_shared<Pending>(
+                    std::move(value));
+                impl->pending.push_back(send);
+                impl->not_empty.notify_all();
+                SafeRegion safe;
+                impl->not_full.wait(lock, [&send]() {
+                    return send->taken || send->failed;
+                });
+                return send->taken;
             }
             SafeRegion safe;
             impl->not_full.wait(lock);
         }
     }
 
+    // Takes the oldest available value, if any: queued first,
+    // then the oldest pending or async send. Mutex held.
+    std::optional<T> take_available() {
+        if (!impl->queue.empty()) {
+            T value = std::move(impl->queue.front());
+            impl->queue.pop_front();
+            pump();
+            return value;
+        }
+        if (!impl->pending.empty()) {
+            auto send = impl->pending.front();
+            impl->pending.pop_front();
+            T value = std::move(send->value);
+            send->taken = true;
+            impl->not_full.notify_all();
+            return value;
+        }
+        while (!impl->send_waiters.empty()) {
+            SendWaiter sender =
+                std::move(impl->send_waiters.front());
+            impl->send_waiters.pop_front();
+            if (sender.state->done()) continue;
+            T value = std::move(sender.value);
+            complete_sender(std::move(sender), true);
+            return value;
+        }
+        return std::nullopt;
+    }
+
     std::optional<T> recv() {
         std::unique_lock<std::mutex> lock(impl->mutex);
         for (;;) {
-            if (!impl->queue.empty()) {
-                T value = std::move(impl->queue.front());
-                impl->queue.pop_front();
-                pump();
+            if (auto value = take_available()) {
                 return value;
             }
             if (impl->closed) return std::nullopt;
-            SafeRegion safe;
-            impl->not_empty.wait(lock);
+            impl->blocking_recv_waiters++;
+            impl->not_empty.notify_all();
+            {
+                SafeRegion safe;
+                impl->not_empty.wait(lock);
+            }
+            impl->blocking_recv_waiters--;
         }
     }
 
     std::optional<T> try_recv() {
         std::lock_guard<std::mutex> lock(impl->mutex);
-        if (impl->queue.empty()) return std::nullopt;
-        T value = std::move(impl->queue.front());
-        impl->queue.pop_front();
-        pump();
-        return value;
+        return take_available();
     }
 
     void close() {
         std::lock_guard<std::mutex> lock(impl->mutex);
         if (impl->closed) return;
         impl->closed = true;
+        for (auto& send : impl->pending) {
+            send->failed = true;
+        }
+        impl->pending.clear();
         pump();
         while (!impl->recv_waiters.empty()) {
             RecvWaiter waiter = std::move(impl->recv_waiters.front());
@@ -938,16 +1033,7 @@ struct Channel {
         while (!impl->send_waiters.empty()) {
             SendWaiter waiter = std::move(impl->send_waiters.front());
             impl->send_waiters.pop_front();
-            Scheduler* owner = waiter.owner;
-            auto state = waiter.state;
-            post_external(owner, [state, owner]() {
-                owner->external_waiters--;
-                if (!state->done()) {
-                    state->value = false;
-                    complete_state(
-                        state, FutureStateBase::Status::Ready);
-                }
-            });
+            complete_sender(std::move(waiter), false);
         }
         impl->not_empty.notify_all();
         impl->not_full.notify_all();
@@ -967,7 +1053,8 @@ struct Channel {
         impl->recv_waiters.push_back(
             RecvWaiter{state, state->owner});
         state->owner->external_waiters++;
-        if (impl->closed && impl->queue.empty()) {
+        if (impl->closed && impl->queue.empty() &&
+            impl->pending.empty() && impl->send_waiters.empty()) {
             // Drain through close semantics immediately.
             impl->recv_waiters.pop_back();
             state->owner->external_waiters--;
@@ -1000,10 +1087,17 @@ struct Channel {
 template <typename T>
 Channel<T> make_channel(int64_t capacity, Span span) {
     if (capacity < 0) {
-        fail(span, "std.channel capacity is negative");
+        fail(span, "channel capacity is negative");
     }
     Channel<T> channel;
     channel.impl->capacity = capacity;
+    return channel;
+}
+
+template <typename T>
+Channel<T> make_channel_unbounded() {
+    Channel<T> channel;
+    channel.impl->capacity = -1;
     return channel;
 }
 

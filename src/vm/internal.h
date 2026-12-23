@@ -396,6 +396,7 @@ FreyaValue freya_vm_callback_method(FreyaVm *vm, int method,
 /* Threads and channels (vm_thread.c). */
 FreyaValue freya_vm_channel_new(FreyaVm *vm, int64_t capacity,
                                 FreyaSpan span);
+FreyaValue freya_vm_channel_unbounded(void);
 int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
                           FreyaValue value, FreyaSpan span);
 FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
@@ -403,10 +404,20 @@ FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
                                  FreyaSpan span);
 int freya_vm_channel_try_recv_value(FreyaVm *vm, FreyaValue channel,
                                     FreyaValue *out, int *closed);
-/* Non-blocking send for async_send: 1 sent, 0 full (value not
-   consumed), -1 closed. Serializes like channel_send. */
+/* Non-blocking send: 1 sent, 0 would block, -1 closed.
+   Serializes like channel_send. */
 int freya_vm_channel_try_send(FreyaVm *vm, FreyaValue channel,
                               FreyaValue value, FreyaSpan span);
+/* Async/select send as a pending send: begin lands at once
+   (1), waits as a pending handle (0), or fails on a closed
+   channel (-1). Poll reports taken (1), waiting (0), or
+   closed first (-1); cancel unlinks a send that has not
+   landed so no receiver sees its value. */
+int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
+                                FreyaValue value, FreyaSpan span,
+                                void **pending_out);
+int freya_vm_channel_send_poll(void *pending);
+int freya_vm_channel_send_cancel(void *pending);
 /* Reactor signaling: channel and file readiness wake every
    event loop parked in block_on. One process-wide condition;
    spurious wakeups across VMs are harmless because each loop

@@ -528,14 +528,31 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         return 0;
     }
     case PRIM_CHANNEL_SEND: {
-        /* Aux is [channel, value]; the value stays in the aux
-           until the send lands, so a full channel retries with
-           the same value instead of dropping it. */
+        /* Aux is [channel, value, pending]. The first poll
+           begins the send: it lands at once, fails on a closed
+           channel, or waits as a native pending send (a full
+           bounded channel, or a rendezvous channel with no
+           receiver yet) that later polls resolve. The value is
+           serialized once at begin, so waiting never re-copies
+           or drops it. */
         FreyaValue aux = future.array->items[FUT_AUX];
-        int sent = freya_vm_channel_try_send(
-            vm, aux.array->items[0], aux.array->items[1], span);
-        if (sent == 0 && !vm->failed) {
-            return 0;
+        void *pending =
+            (void *)(uintptr_t)aux.array->items[2].int_value;
+        int sent;
+        if (pending == NULL) {
+            sent = freya_vm_channel_send_begin(
+                vm, aux.array->items[0], aux.array->items[1], span,
+                &pending);
+            if (sent == 0) {
+                aux.array->items[2] =
+                    freya_value_int((int64_t)(uintptr_t)pending);
+                return 0;
+            }
+        } else {
+            sent = freya_vm_channel_send_poll(pending);
+            if (sent == 0) {
+                return 0;
+            }
         }
         future_complete(vm, future,
                         freya_value_bool(sent == 1));

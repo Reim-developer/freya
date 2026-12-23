@@ -706,6 +706,9 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                               vm, args[0].int_value, span));
         freya_value_release(args[0]);
         break;
+    case FREYA_STD_CHANNEL_UNBOUNDED:
+        freya_vm_push(vm, freya_vm_channel_unbounded());
+        break;
     case FREYA_STD_THREAD_SPAWN: {
         FreyaValue handle = freya_vm_thread_spawn(vm, args[0], span);
         freya_value_release(args[0]);
@@ -727,11 +730,13 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                                                     enum_index));
         break;
     case FREYA_STD_ASYNC_SEND: {
-        /* Aux is [channel, value], retained until the send
-           lands or the channel closes. */
-        FreyaValue aux = freya_value_array(2);
+        /* Aux is [channel, value, pending], retained until the
+           send lands or the channel closes; pending is the
+           native pending-send handle once begun, else 0. */
+        FreyaValue aux = freya_value_array(3);
         aux.array->items[0] = args[0];
         aux.array->items[1] = args[1];
+        aux.array->items[2] = freya_value_int(0);
         freya_vm_push(vm, freya_vm_future_primitive(vm, 5, aux,
                                                     enum_index));
         break;

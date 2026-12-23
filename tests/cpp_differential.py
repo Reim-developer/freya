@@ -886,7 +886,7 @@ end
 """),
     ("threads-channels", """
 function main() -> void:
-	var channel: Channel<int> = channel<int>(2)
+	var channel: Channel<int> = new Channel<int>(2)
 	var handle: JoinHandle<int> = thread_spawn(anonymous function [capture channel] () -> int:
 		channel.send(40)
 		channel.send(2)
@@ -923,7 +923,7 @@ function main() -> void:
 		return count
 	end
 	print(inc())
-	var ch: Channel<fn() -> int> = channel<fn() -> int>(0)
+	var ch: Channel<fn() -> int> = Channel::unbounded()
 	print(ch.send(inc))
 	print(count)
 	match ch.recv():
@@ -954,7 +954,7 @@ function main() -> void:
 		return fact(n - 1)
 	end
 	print(fact(3))
-	var ch: Channel<Box> = channel<Box>(0)
+	var ch: Channel<Box> = Channel<Box>::unbounded()
 	var stored: fn() -> int = anonymous function [capture count] () -> int:
 		count = count + 100
 		return count
@@ -980,7 +980,7 @@ function main() -> void:
 	print(handle.join().unwrap_or(-1))
 	print(count)
 	print(worker())
-	var ch2: Channel<fn(int) -> int> = channel<fn(int) -> int>(0)
+	var ch2: Channel<fn(int) -> int> = Channel::unbounded()
 	print(ch2.send(fact))
 	match ch2.recv():
 		Some(f):
@@ -1336,7 +1336,7 @@ unsupported("host-tree-type", """
 host function host_wait(ch: Channel<int>) -> int
 
 function main() -> void:
-\tvar ch: Channel<int> = channel<int>(1)
+\tvar ch: Channel<int> = new Channel<int>(1)
 \tprint(host_wait(ch))
 end
 """, "host function type 'Channel<int>'")

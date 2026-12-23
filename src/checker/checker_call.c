@@ -503,6 +503,25 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         strcmp(expr->module_alias, "builtin") == 0) {
         return freya_checker_check_std_call(checker, expr, expected);
     }
+    if (expr->module_alias == NULL && name != NULL &&
+        strcmp(name, "channel") == 0 &&
+        freya_checker_find_symbol(checker, name) == NULL &&
+        freya_checker_find_function(checker, name) == NULL) {
+        freya_checker_diag_ex(
+            checker, expr->span, "removed channel construction",
+            "write 'new Channel<T>(capacity)' (capacity 0 is a "
+            "rendezvous channel) or 'Channel<T>::unbounded()'",
+            "the 'channel<T>(capacity)' construction was "
+            "removed; capacity is explicit in "
+            "'new Channel<T>(capacity)' and unbounded is "
+            "'Channel<T>::unbounded()'");
+        for (i = 0; i < expr->args.count; i++) {
+            freya_checker_check_expr(
+                checker, *(FreyaExpr **)freya_vec_get(&expr->args, i),
+                NULL);
+        }
+        return freya_checker_error_type(checker, expr->span);
+    }
     if (expr->module_alias == NULL &&
         freya_checker_is_plain_builtin(name) &&
         freya_checker_lookup_symbol(checker, name,

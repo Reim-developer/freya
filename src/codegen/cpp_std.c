@@ -216,6 +216,9 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
         return cpp_format(gen, "frt::make_channel<%s>(%s, %s)",
                           cpp_type(gen, expr->type->elem), args,
                           span);
+    case FREYA_STD_CHANNEL_UNBOUNDED:
+        return cpp_format(gen, "frt::make_channel_unbounded<%s>()",
+                          cpp_type(gen, expr->type->elem));
     case FREYA_STD_THREAD_SPAWN: {
         /* The closure deep-copies into the worker in one
            DeepCopy context, whether it was created at the

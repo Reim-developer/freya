@@ -190,7 +190,7 @@ static void test_channel_async_recv(void) {
         "\tch.close()\n"
         "end\n"
         "async function run() -> Future<void>:\n"
-        "\tvar ch: Channel<int> = channel<int>(0)\n"
+        "\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
         "\tvar task: Task<void> = spawn(produce(ch))\n"
         "\tmatch await async::recv<int>(ch):\n"
         "\t\tSome(v):\n"
@@ -309,7 +309,7 @@ static void test_async_send_backpressure(void) {
     expect_output(
         "import \"std/async\" as async\n"
         "async function run() -> Future<void>:\n"
-        "\tvar channel: Channel<int> = channel<int>(1)\n"
+        "\tvar channel: Channel<int> = new Channel<int>(1)\n"
         "\tprint(await async::send<int>(channel, 7))\n"
         "\tvar sender: Task<bool> = spawn(async::send<int>(channel, 8))\n"
         "\tmatch await async::recv<int>(channel):\n"
@@ -337,7 +337,7 @@ static void test_async_send_backpressure(void) {
     expect_error(
         "import \"std/async\" as async\n"
         "async function run() -> Future<void>:\n"
-        "\tvar channel: Channel<int> = channel<int>(1)\n"
+        "\tvar channel: Channel<int> = new Channel<int>(1)\n"
         "\tprint(await async::send<int>(channel, \"nope\"))\n"
         "end\n"
         "function main() -> void:\n"
@@ -391,7 +391,7 @@ static void test_channel_wake_from_thread(void) {
         "\tend\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar channel: Channel<int> = channel<int>(0)\n"
+        "\tvar channel: Channel<int> = Channel<int>::unbounded()\n"
         "\tvar producer: JoinHandle<bool> = thread_spawn(anonymous function [capture channel] () -> bool:\n"
         "\t\ttime::sleep_ms(50)\n"
         "\t\treturn channel.send(99)\n"
@@ -407,6 +407,28 @@ static void test_channel_wake_from_thread(void) {
         "\tend\n"
         "end\n",
         "99\ntrue\n");
+}
+
+
+static void test_async_rendezvous_channel(void) {
+    /* Async send on a rendezvous channel parks until an async
+       receiver takes the value; neither blocks the loop. */
+    expect_output(
+        "import \"std/async\" as async\n"
+        "async function run() -> Future<int>:\n"
+        "\tvar ch: Channel<int> = new Channel<int>(0)\n"
+        "\tvar sender: Task<bool> = spawn(async::send<int>(ch, 7))\n"
+        "\tvar value: Option<int> = await async::recv<int>(ch)\n"
+        "\tvar sent: bool = await sender\n"
+        "\tif sent:\n"
+        "\t\treturn value.unwrap_or(0)\n"
+        "\tend\n"
+        "\treturn -1\n"
+        "end\n"
+        "function main() -> void:\n"
+        "\tprint(block_on(run()))\n"
+        "end\n",
+        "7\n");
 }
 
 int main(void) {
@@ -426,5 +448,6 @@ int main(void) {
     RUN_TEST(test_async_send_backpressure);
     RUN_TEST(test_async_write_then_read_file);
     RUN_TEST(test_channel_wake_from_thread);
+    RUN_TEST(test_async_rendezvous_channel);
     return UNITY_END();
 }

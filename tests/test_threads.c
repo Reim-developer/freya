@@ -68,7 +68,7 @@ static void test_thread_error_is_value(void) {
 static void test_channel_across_threads(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tvar ch: Channel<int> = channel<int>(0)\n"
+        "\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
         "\tvar handle: JoinHandle<int> = thread_spawn("
         "anonymous function [capture ch] () -> int:\n"
         "\t\tmutable var total: int = 0\n"
@@ -104,7 +104,7 @@ static void test_bounded_channel_backpressure(void) {
        lands, in order, and close drains to None. */
     expect_output(
         "function main() -> void:\n"
-        "\tvar ch: Channel<int> = channel<int>(2)\n"
+        "\tvar ch: Channel<int> = new Channel<int>(2)\n"
         "\tvar handle: JoinHandle<int> = thread_spawn("
         "anonymous function [capture ch] () -> int:\n"
         "\t\tmutable var total: int = 0\n"
@@ -142,7 +142,7 @@ static void test_bounded_channel_backpressure(void) {
 static void test_many_producers(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tvar ch: Channel<int> = channel<int>(16)\n"
+        "\tvar ch: Channel<int> = new Channel<int>(16)\n"
         "\tmutable var handles: JoinHandle<void>[] = []\n"
         "\tfor p: int in 0..8:\n"
         "\t\tvar base: int = p * 1000\n"
@@ -179,7 +179,7 @@ static void test_deep_copy_isolation(void) {
        received array cannot touch the sender's. */
     expect_output(
         "function main() -> void:\n"
-        "\tvar ch: Channel<int[]> = channel<int[]>(0)\n"
+        "\tvar ch: Channel<int[]> = Channel<int[]>::unbounded()\n"
         "\tvar mine: int[] = [1, 2, 3]\n"
         "\tvar handle: JoinHandle<int> = thread_spawn("
         "anonymous function [capture ch] () -> int:\n"
@@ -215,7 +215,7 @@ static void test_future_cannot_cross(void) {
         "end\n"
         "function main() -> void:\n"
         "\tvar ch: Channel<Future<int>> = "
-        "channel<Future<int>>(0)\n"
+        "Channel<Future<int>>::unbounded()\n"
         "\tprint(ch.send(f()))\n"
         "end\n",
         "cannot");
@@ -224,7 +224,7 @@ static void test_future_cannot_cross(void) {
 static void test_try_recv_and_close(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tvar ch: Channel<int> = channel<int>(0)\n"
+        "\tvar ch: Channel<int> = Channel<int>::unbounded()\n"
         "\tprint(ch.try_recv().is_some())\n"
         "\tch.send(7)\n"
         "\tprint(ch.try_recv().is_some())\n"
@@ -243,7 +243,7 @@ static void test_join_handle_crosses_by_reference(void) {
         "\tvar worker: JoinHandle<int> = thread_spawn(anonymous function () -> int:\n"
         "\t\treturn 42\n"
         "\tend)\n"
-        "\tvar channel: Channel<JoinHandle<int>> = channel<JoinHandle<int>>(1)\n"
+        "\tvar channel: Channel<JoinHandle<int>> = new Channel<JoinHandle<int>>(1)\n"
         "\tprint(channel.send(worker))\n"
         "\tvar joiner: JoinHandle<int> = thread_spawn(anonymous function [capture channel] () -> int:\n"
         "\t\tmatch channel.recv():\n"
@@ -277,7 +277,7 @@ static void test_join_handle_crosses_by_reference(void) {
 static void test_flat_scalar_array_crossing(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tvar channel: Channel<float[]> = channel<float[]>(1)\n"
+        "\tvar channel: Channel<float[]> = new Channel<float[]>(1)\n"
         "\tmutable var xs: float[] = []\n"
         "\tmutable var i: int = 0\n"
         "\twhile i < 1000:\n"
@@ -304,7 +304,7 @@ static void test_nontransferable_rejected_statically(void) {
         "\treturn 1\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar ch: Channel<Future<int>> = channel<Future<int>>(0)\n"
+        "\tvar ch: Channel<Future<int>> = Channel<Future<int>>::unbounded()\n"
         "\tprint(ch.send(f()))\n"
         "end\n",
         "cannot carry Future values");
@@ -317,6 +317,104 @@ static void test_nontransferable_rejected_statically(void) {
         "\tprint(handle.is_done())\n"
         "end\n",
         "cannot return a Future");
+}
+
+
+static void test_rendezvous_channel_blocks_sender(void) {
+    /* Capacity 0 is rendezvous: the send does not complete
+       until a receiver takes the value. The done channel is
+       empty after a sleep, then the handoff completes both. */
+    expect_output(
+        "import \"std/time\" as time\n"
+        "function main() -> void:\n"
+        "\tvar ch: Channel<int> = new Channel<int>(0)\n"
+        "\tvar done: Channel<int> = Channel<int>::unbounded()\n"
+        "\tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch, done] () -> int:\n"
+        "\t\tvar ok: bool = ch.send(9)\n"
+        "\t\tdone.send(1)\n"
+        "\t\tif ok:\n"
+        "\t\t\treturn 1\n"
+        "\t\tend\n"
+        "\t\treturn 0\n"
+        "\tend)\n"
+        "\ttime::sleep_ms(100)\n"
+        "\tprint(done.try_recv().is_some())\n"
+        "\tprint(ch.recv().unwrap_or(0))\n"
+        "\tprint(done.recv().unwrap_or(0))\n"
+        "\tmatch handle.join():\n"
+        "\t\tOk(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tErr(e):\n"
+        "\t\t\tprint(e)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "false\n9\n1\n1\n");
+}
+
+static void test_rendezvous_close_fails_pending_sender(void) {
+    expect_output(
+        "import \"std/time\" as time\n"
+        "function main() -> void:\n"
+        "\tvar ch: Channel<int> = new Channel<int>(0)\n"
+        "\tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:\n"
+        "\t\tif ch.send(5):\n"
+        "\t\t\treturn 1\n"
+        "\t\tend\n"
+        "\t\treturn 0\n"
+        "\tend)\n"
+        "\ttime::sleep_ms(100)\n"
+        "\tch.close()\n"
+        "\tmatch handle.join():\n"
+        "\t\tOk(v):\n"
+        "\t\t\tprint(v)\n"
+        "\t\tend\n"
+        "\t\tErr(e):\n"
+        "\t\t\tprint(e)\n"
+        "\t\tend\n"
+        "\tend\n"
+        "\tprint(ch.recv().is_some())\n"
+        "end\n",
+        "0\nfalse\n");
+}
+
+static void test_unbounded_and_explicit_capacity(void) {
+    expect_output(
+        "function main() -> void:\n"
+        "\tvar un: Channel<int> = Channel::unbounded()\n"
+        "\tfor i: int in 0..100:\n"
+        "\t\tun.send(i)\n"
+        "\tend\n"
+        "\tmutable var total: int = 0\n"
+        "\tfor i: int in 0..100:\n"
+        "\t\ttotal += un.recv().unwrap_or(0)\n"
+        "\tend\n"
+        "\tprint(total)\n"
+        "\tusing jobs: Channel<int> = new Channel<int>(1):\n"
+        "\t\tjobs.send(3)\n"
+        "\t\tprint(jobs.recv().unwrap_or(0))\n"
+        "\tend\n"
+        "end\n",
+        "4950\n3\n");
+    expect_error(
+        "function main() -> void:\n"
+        "\tvar ch: Channel<int> = channel<int>(0)\n"
+        "\tprint(1)\n"
+        "end\n",
+        "removed channel construction");
+    expect_error(
+        "function main() -> void:\n"
+        "\tvar ch: Channel<int> = new Channel<int>()\n"
+        "\tprint(1)\n"
+        "end\n",
+        "channel capacity is explicit");
+    expect_error(
+        "function main() -> void:\n"
+        "\tvar ch: Channel<int> = new Channel<int>(-1)\n"
+        "\tprint(1)\n"
+        "end\n",
+        "channel capacity is negative");
 }
 
 int main(void) {
@@ -332,5 +430,8 @@ int main(void) {
     RUN_TEST(test_join_handle_crosses_by_reference);
     RUN_TEST(test_flat_scalar_array_crossing);
     RUN_TEST(test_nontransferable_rejected_statically);
+    RUN_TEST(test_rendezvous_channel_blocks_sender);
+    RUN_TEST(test_rendezvous_close_fails_pending_sender);
+    RUN_TEST(test_unbounded_and_explicit_capacity);
     return UNITY_END();
 }
