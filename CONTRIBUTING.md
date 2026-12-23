@@ -38,6 +38,69 @@ pull request. The suite includes unit tests, end-to-end tests that
 drive the real binary, standard library tests, documentation
 example checks, and C++ code generation differential tests.
 
+Without `--config=fuzz`, each fuzz target is a standalone
+corpus driver with the same entry point libFuzzer calls, so
+the checked-in corpora replay on any compiler:
+`bazel-bin/fuzz_frontend fuzz/corpus/*.frey`. There is one
+target per untrusted-input surface, each with its own corpus
+directory: `fuzz_frontend` (lexer, parser, checker,
+compiler), `fuzz_vm` (loader plus sandboxed execution under
+an instruction budget, a memory cap, and no capabilities),
+`fuzz_sandbox` (`build.frey` and `deps.frey` declarative
+analysis), `fuzz_http` (response framing, URL, and proxy
+parsing), and `fuzz_lsp` (Content-Length framing and
+JSON-RPC parameters). `//:fuzz_replay` runs every corpus
+through its harness in the ordinary suite, so the sanitizer
+configurations cover every surface deterministically; the
+scheduled libFuzzer workflow is the exploratory half. A
+crash found by either becomes a numbered regression with
+the seed checked into the corpus.
+
+The test suite is layered by what each layer can catch:
+
+- Unit tests (`tests/test_*.c`, Unity) over the public
+  internal headers, including `test_hostile.c`: hostile
+  inputs across the lexer, parser, checker, VM, and std
+  boundaries, asserting exit status and output, never
+  diagnostic wording.
+- Property-based and statistical tests
+  (`tests/test_property.c`): seeded generation of programs
+  and inputs checked against an independent oracle, with
+  greedy shrinking of a failing case, in the QuickCheck
+  tradition. Seeds are fixed constants, so a failure
+  replays byte for byte; statistical assertions (uniformity
+  of `std/random`, shuffle fairness) state their
+  significance level and use fixed seeds, so they cannot
+  flake.
+- Numbered regressions (`tests/regressions/`), one per bug,
+  teeth-verified: failing without the fix, passing with it.
+- End-to-end and differential suites driving the real
+  binary, and `//:archive_smoke`, which extracts the
+  distribution archive and runs the installed binary in
+  both shipped layouts (archive `bin/` and MSI install
+  root, each beside `share/freya/std`) with `FREYA_STD`
+  unset and empty, including `freya new` and `freya build`
+  on a scaffolded project. The Windows MSI smoke script
+  (`packaging/windows/smoke-msi.ps1`) runs the same checks
+  against a real install in both scopes.
+
+Coverage is gcov through Bazel:
+
+```sh
+bazel coverage --config=coverage --repo_env=CC=gcc //...
+python3 tools/coverage_gate.py \
+    bazel-out/_coverage/_coverage_report.dat
+```
+
+The gate reports line coverage of `src/` and `include/`
+only; tests, examples, fuzz and benchmark sources, and
+generated code are excluded explicitly in the script, so
+the percentage cannot be inflated by covering tests with
+tests. The floor in the script ratchets toward the 80-85%
+band: it starts at the measured baseline, moves up in the
+commit that earns the coverage, and a tracefile with no
+implementation records fails instead of passing empty.
+
 Every bug fix carries a regression test in `tests/regressions/`,
 named `NNN_Description.c` with the next free number, that fails
 without the fix and passes with it. Every new feature ships a small

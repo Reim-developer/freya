@@ -23,6 +23,18 @@
    platform and is far beyond hand-written nesting. */
 #define FREYA_MAX_EXPR_DEPTH 64
 
+/* Left-associative chains (a + a + ...) and postfix chains
+   (xs[0][0]..., p.x.x...) parse iteratively but build a
+   left-deep AST, and every later walk (checker, compiler,
+   codegen, formatter, LSP analysis) recurses down that spine:
+   a 5000-term chain segfaulted the checker. The chain bound
+   keeps the spine inside every walk's stack budget while
+   staying far beyond hand-written expressions. Block nesting
+   (if/for/while/match bodies) recurses in the parser itself
+   and in the same later walks, so it carries the same bound. */
+#define FREYA_MAX_EXPR_CHAIN 512
+#define FREYA_MAX_BLOCK_DEPTH 512
+
 typedef struct {
     FreyaArena *arena;
     const FreyaToken *tokens;
@@ -41,6 +53,7 @@ typedef struct {
     int cap_reported;
     size_t error_count;
     int depth;
+    int block_depth;
     int pending_gt; /* second '>' of a '>>' split in type arguments */
     int no_struct_literal; /* match scrutinee: { opens the arms */
     int no_range; /* slice bounds: .. separates the bounds */

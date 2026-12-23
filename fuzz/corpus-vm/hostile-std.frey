@@ -1,0 +1,4 @@
+import "std/fs" as fs
+function main() -> void:
+	print(fs::exists("/etc/passwd"))
+end

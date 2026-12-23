@@ -1,0 +1,7 @@
+import "std/fs" as fs
+import "std/build" as build
+pub function targets(b: build::Builder) -> build::Graph:
+	var present: bool = fs::exists("/etc/passwd")
+	var app: build::Target = b.freya_binary("app", entry: "src/main.frey")
+	return b.graph([app])
+end

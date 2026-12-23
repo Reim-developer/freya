@@ -1,5 +1,9 @@
 # Freya for Visual Studio Code
 
+<p align="center">
+  <img src="images/icon.png" alt="Freya: a pink hippopotamus" width="128">
+</p>
+
 Syntax highlighting, snippets, and the FreyaLSP language
 server for `.frey` files: diagnostics from the real Freya
 checker, hover, go to definition, references, semantic

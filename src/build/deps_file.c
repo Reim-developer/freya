@@ -100,6 +100,25 @@ static FreyaDependency *manifest_add_dependency(
     return dependency;
 }
 
+
+/* A git URL or rev is passed to git as one argv element,
+   never through a shell, but it is still validated here:
+   a leading '-' would be parsed by git as an option
+   (--upload-pack=... is command execution), and whitespace
+   or control characters have no place in a URL or a ref
+   name. A manifest cloned from a stranger must not spell
+   an option, however the resolver later invokes git. */
+static int valid_git_argument(const char *text) {
+    const unsigned char *p = (const unsigned char *)text;
+    if (text == NULL || text[0] == '\0' || text[0] == '-') {
+        return 0;
+    }
+    for (; *p != '\0'; p++) {
+        if (*p <= ' ' || *p == 0x7f) return 0;
+    }
+    return 1;
+}
+
 /* Validates one extracted dependency: a valid name, a
    known kind, and exactly the fields that kind uses --
    a field the kind does not use is an implicit second
@@ -152,6 +171,23 @@ static int validate_dependency(FreyaArena *arena,
             freya_declared_diag(
                 arena, diags, path,
                 "git dependency '%s' declares no url",
+                dep->name);
+            ok = 0;
+        } else if (!valid_git_argument(dep->git)) {
+            freya_declared_diag(
+                arena, diags, path,
+                "git dependency '%s' url is not a valid git "
+                "url; it must not start with '-' or contain "
+                "whitespace or control characters",
+                dep->name);
+            ok = 0;
+        }
+        if (dep->rev != NULL && !valid_git_argument(dep->rev)) {
+            freya_declared_diag(
+                arena, diags, path,
+                "git dependency '%s' rev is not a valid git "
+                "revision; it must not start with '-' or "
+                "contain whitespace or control characters",
                 dep->name);
             ok = 0;
         }

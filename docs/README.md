@@ -1,5 +1,9 @@
 # Freya documentation
 
+<p align="center">
+  <img src="images/freya.png" alt="Freya: a pink hippopotamus" width="200">
+</p>
+
 Freya is a statically typed programming language implemented in C.
 Programs are type-checked as a whole before anything runs, compile
 to bytecode for a stack-based virtual machine, and compile further

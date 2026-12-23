@@ -22,6 +22,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     parser.cap_reported = 0;
     parser.error_count = 0;
     parser.depth = 0;
+    parser.block_depth = 0;
     parser.pending_gt = 0;
     parser.no_struct_literal = 0;
     parser.no_range = 0;

@@ -4,15 +4,19 @@
 #include "tools/pkg_internal.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 
 #if defined(_WIN32)
 #include <direct.h>
+#include <io.h>
+#include <process.h>
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -127,8 +131,56 @@ int freya_pkg_require_deps_file(FILE *err) {
     return 0;
 }
 
-int freya_pkg_run_quiet(const char *command) {
-    return system(command) == 0;
+int freya_pkg_run_quiet_argv(char *const argv[]) {
+    /* Explicit argv, no shell: a git URL or rev from a
+       manifest is one argument however hostile its spelling,
+       so command substitution, quote breakouts, and option
+       injection through a leading dash have no shell to
+       interpret them. Output is discarded; the caller
+       reports the failure in its own words. */
+    fflush(stdout);
+    fflush(stderr);
+#if defined(_WIN32)
+    {
+        int saved_out = _dup(_fileno(stdout));
+        int saved_err = _dup(_fileno(stderr));
+        int null_fd = _open("NUL", _O_WRONLY);
+        intptr_t status;
+        if (saved_out < 0 || saved_err < 0 || null_fd < 0) {
+            return 0;
+        }
+        _dup2(null_fd, _fileno(stdout));
+        _dup2(null_fd, _fileno(stderr));
+        status = _spawnvp(_P_WAIT, argv[0],
+                          (const char *const *)argv);
+        _dup2(saved_out, _fileno(stdout));
+        _dup2(saved_err, _fileno(stderr));
+        _close(saved_out);
+        _close(saved_err);
+        _close(null_fd);
+        return status == 0;
+    }
+#else
+    {
+        pid_t pid = fork();
+        int status;
+        if (pid < 0) return 0;
+        if (pid == 0) {
+            int null_fd = open("/dev/null", O_WRONLY);
+            if (null_fd >= 0) {
+                dup2(null_fd, STDOUT_FILENO);
+                dup2(null_fd, STDERR_FILENO);
+                close(null_fd);
+            }
+            execvp(argv[0], argv);
+            _exit(127);
+        }
+        while (waitpid(pid, &status, 0) < 0) {
+            if (errno != EINTR) return 0;
+        }
+        return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    }
+#endif
 }
 
 /* Directory-tree copy and removal are native walks, never a
