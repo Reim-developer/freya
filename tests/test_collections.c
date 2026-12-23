@@ -210,9 +210,9 @@ static void test_adapters_over_collections(void) {
         "\tvar m: Map<string, int> = Map<string, int> "
         "{ \"a\": 1, \"b\": 2 }\n"
         "\tprint(m.count())\n"
-        "\tprint(m.map(fn(e: (string, int)) -> int => e.1).sum())\n"
+        "\tprint(m.map(anonymous function (e: (string, int)) -> int => e.1).sum())\n"
         "\tvar s: Set<int> = Set<int> { 1, 2, 3 }\n"
-        "\tprint(s.filter(fn(x: int) -> bool => x > 1).sum())\n"
+        "\tprint(s.filter(anonymous function (x: int) -> bool => x > 1).sum())\n"
         "end\n",
         "2\n3\n5\n");
 }

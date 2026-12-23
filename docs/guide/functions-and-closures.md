@@ -80,12 +80,14 @@ end
 // 41
 ```
 
-## Function values and lambdas
+## Function values and anonymous functions
 
-A function type is written `fn(int) -> int`. A named function is a
-value of its function type, and a lambda is written with `fn`.
-The short form is `fn(x: int) -> int => x + 1`; the block form ends
-with `end`.
+A function type is written `fn(int) -> int`. `fn` names only
+the type; an anonymous function value is written with
+`anonymous function`. The expression form uses `=>`; the
+block form ends with `end`. Both are expressions and may
+appear anywhere a value may: inline, as an argument, as a
+return value, in an array, a struct field, or a match arm.
 
 ```freya run
 function double(n: int) -> int:
@@ -99,30 +101,57 @@ end
 function main() -> void:
     var f: fn(int) -> int = double
     print(apply(f, 21))
-    print(apply(fn(x: int) -> int => x * x, 6))
+    print(apply(anonymous function (x: int) -> int => x * x, 6))
+    print((anonymous function (x: int) -> int => x + 1)(41))
 end
 // output:
 // 42
 // 36
+// 42
 ```
 
 A function used as a value takes every argument explicitly:
 defaults are not applied through a function value, and a variadic
-function value takes the collected array. Lambda parameters
-therefore have no defaults and are never variadic.
+function value takes the collected array. Anonymous function
+parameters therefore have no defaults and are never variadic,
+and an anonymous function cannot declare type parameters: its
+type `fn(T) -> U` is always concrete. For a generic function
+value, declare a named generic function and use it with
+explicit type arguments, as in `identity<int>`.
+
+The `async` and `generator` prefixes work the same way:
+`async anonymous function (x: int) -> Future<int> => x + 1`
+and `generator anonymous function () -> Iterator<int>: ... end`.
+A generator must use the block form, because `yield` is a
+statement; an async anonymous function may use either form.
 
 ## Capture rules
 
-Closures capture immutable bindings by value, at creation. A
-`mutable var`
-binding is captured through a shared cell: assignment inside the
-closure is visible outside and in every other closure capturing
-the same `mutable var`, and assignment outside is visible inside.
+An anonymous function captures only the outer bindings its
+capture list names. The list comes before the parameters:
+`anonymous function [capture total] (x: int) -> int => x + total`.
+With no list, the body may use its parameters, globals,
+functions, and constants, but no local binding from the
+enclosing scope. Using an undeclared binding, naming a
+capture the body never uses, capturing a global, or capturing
+the same binding twice is a compile error (E0012) whose help
+names the exact list to write.
+
+What a capture means depends on the binding, not on the list.
+A `var` binding is captured by value at creation. The
+binding itself cannot be reassigned, and the closure holds
+its own copy of the value, although a captured array or map
+is the same heap value, so mutating its elements is visible
+through both. A `mutable var` binding
+is captured through a shared cell: assignment inside the
+closure is visible outside and in every other closure
+capturing the same `mutable var`, and assignment outside is
+visible inside.
 
 ```freya run
 function make_counter(start: int) -> fn() -> int:
     mutable var count: int = start
-    return fn() -> int:
+    return anonymous function [capture count] () -> int:
         count += 1
         return count
     end
@@ -133,24 +162,29 @@ function main() -> void:
     print(counter())
     print(counter())
     mutable var base: int = 10
-    var read: fn() -> int = fn() -> int => base
+    var read: fn() -> int = anonymous function [capture base] () -> int => base
     base = 20
     print(read())
+    var total: int = 100
+    var add_total: fn(int) -> int =
+        anonymous function [capture total] (x: int) -> int => x + total
+    print(add_total(1))
 end
 // output:
 // 41
 // 42
 // 20
+// 101
 ```
 
 The counter keeps its state between calls because `count` lives in
 the shared cell, not in a stack slot. A recursive closure is
 written through a `mutable var`, whose cell exists before the closure is
-created:
+created, and names itself in its own capture list:
 
 ```freya run
 function main() -> void:
-    mutable var fact: fn(int) -> int = fn(n: int) -> int =>
+    mutable var fact: fn(int) -> int = anonymous function [capture fact] (n: int) -> int =>
         n <= 1 ? 1 : n * fact(n - 1)
     print(fact(5))
 end
@@ -158,11 +192,55 @@ end
 // 120
 ```
 
+Nested anonymous functions declare their captures at every
+level: an inner function capturing `total` requires the outer
+function to capture `total` as well, because the value passes
+through the outer environment. Inside a method, `self` is an
+ordinary binding and is captured explicitly with
+`[capture self]`; there is no implicit receiver capture.
+
+When the list would be long, `[auto capture]` is the explicit
+opt-in to capture every free variable the body actually uses.
+It never captures globals, functions, or constants, and the
+language server shows an inlay hint naming what it captured,
+so the list stays visible while reading.
+
+```freya run
+function main() -> void:
+    var total: int = 40
+    mutable var count: int = 1
+    var add: fn(int) -> int =
+        anonymous function [auto capture] (x: int) -> int => x + total + count
+    count = 2
+    print(add(0))
+end
+// output:
+// 42
+```
+
+Using an outer binding without declaring it is an error, not
+a silent capture:
+
+```freya compile-error
+function main() -> void:
+    var total: int = 40
+    var add: fn(int) -> int =
+        anonymous function (x: int) -> int => x + total
+    print(add(2))
+end
+// error: captures 'total' without declaring it in the capture list
+```
+
 Closures escape freely: they can be stored in arrays, struct
 fields, and enum payloads, passed, and returned. Their environments
 are heap values under the same reference counting and cycle
 collection as arrays, so a closure capturing an array that contains
 the closure forms a collectable cycle.
+
+The concise lambda `\x -> x + total` is exempt from capture
+lists; that exemption is part of what concise mode opts into.
+An `anonymous function` written inside a concise file still
+declares its captures. See [Concise mode](concise-mode.md).
 
 ---
 

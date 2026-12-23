@@ -43,7 +43,8 @@ static FreyaType *check_target(FreyaChecker *checker, FreyaExpr *target) {
              "the left side of an assignment must start from a variable");
     }
     if (root->kind == FREYA_EXPR_NAME) {
-        symbol = freya_checker_lookup_symbol(checker, root->text);
+        symbol = freya_checker_lookup_symbol(checker, root->text,
+                                        root->span);
         if (symbol != NULL && !symbol->mutable) {
             freya_checker_diag_immutable(
                 checker, target->span, root->text,
@@ -236,7 +237,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     } else {
                         const FreyaCheckerSymbol *symbol =
                             freya_checker_lookup_symbol(checker,
-                                                        root->text);
+                                                        root->text,
+                                                        root->span);
                         if (symbol != NULL && !symbol->mutable) {
                             freya_checker_diag_immutable(
                                 checker, stmt->target->span,
@@ -580,7 +582,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             if (stmt->expr->kind == FREYA_EXPR_NAME) {
                 const FreyaCheckerSymbol *symbol =
                     freya_checker_lookup_symbol(checker,
-                                                stmt->expr->text);
+                                                stmt->expr->text,
+                                                stmt->expr->span);
                 if (symbol != NULL && !symbol->mutable) {
                     freya_checker_diag_immutable(
                         checker, stmt->expr->span, stmt->expr->text,
@@ -644,7 +647,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 if (stmt->expr->kind == FREYA_EXPR_NAME) {
                     const FreyaCheckerSymbol *symbol =
                         freya_checker_lookup_symbol(checker,
-                                                    stmt->expr->text);
+                                                    stmt->expr->text,
+                                                    stmt->expr->span);
                     if (symbol != NULL && !symbol->mutable) {
                         freya_checker_diag_immutable(
                             checker, stmt->expr->span,
@@ -712,9 +716,9 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         if (checker->yield_type == NULL) {
             freya_checker_diag(
                 checker, stmt->span,
-                "yield outside a generator function or generator "
-                "lambda; declare it with 'generator function' (or "
-                "'generator fn') returning Iterator<T>");
+                "yield outside a generator function or generator anonymous "
+                "function; declare it with 'generator function' (or "
+                "'generator anonymous function') returning Iterator<T>");
             freya_checker_check_expr(checker, stmt->expr, NULL);
         } else {
             FreyaType *actual = freya_checker_check_expr(

@@ -139,6 +139,14 @@ struct FileSymbols {
         ByteRange range;
     };
     std::vector<Use> uses;
+    /* Inlay hints naming what an [auto capture] anonymous
+       function actually captures, at the end of its capture
+       list. */
+    struct CaptureHint {
+        std::size_t offset = 0;
+        std::string label;
+    };
+    std::vector<CaptureHint> captureHints;
 };
 
 int lspSymbolKind(SymbolKind kind);

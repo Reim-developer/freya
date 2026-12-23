@@ -857,6 +857,49 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                     blocked);
             }
         }
+        if (expr->args.count == 1) {
+            /* A literal closure capturing a mutable var holds
+               a shared cell, and a shared cell cannot cross
+               to the worker heap: deep-copying it would
+               silently detach the sharing. Indirect closures
+               are deep-copied as documented; the literal is
+               diagnosed where the capture is visible. */
+            FreyaExpr *closure =
+                *(FreyaExpr **)freya_vec_get(&expr->args, 0);
+            if (closure->kind == FREYA_EXPR_LAMBDA) {
+                size_t capture_index;
+                for (capture_index = 0;
+                     capture_index < closure->captures.count;
+                     capture_index++) {
+                    FreyaCapture *capture =
+                        (FreyaCapture *)freya_vec_get(
+                            &closure->captures, capture_index);
+                    if (capture->is_mutable) {
+                        char type_buffer[160];
+                        char help[384];
+                        snprintf(
+                            help, sizeof help,
+                            "capture a snapshot instead: 'var "
+                            "%s_snapshot: %s = %s' before the "
+                            "spawn, then '[capture "
+                            "%s_snapshot]', or send updates "
+                            "over a channel",
+                            capture->name,
+                            freya_type_name(capture->type,
+                                            type_buffer,
+                                            sizeof type_buffer),
+                            capture->name, capture->name);
+                        freya_checker_diag_ex(
+                            checker, closure->span,
+                            "mutable capture across threads", help,
+                            "thread_spawn capture of mutable "
+                            "'%s' shares one cell, which cannot "
+                            "cross to the worker heap",
+                            capture->name);
+                    }
+                }
+            }
+        }
         type = freya_checker_make_type(checker, FREYA_TYPE_JOIN_HANDLE,
                                       expr->span);
         type->elem = arg->return_type;

@@ -199,7 +199,7 @@ static void test_iterator_trait_bound(void) {
         "\treturn sum\n"
         "end\n"
         "function doubled<I: Iterator<int>>(mutable var it: I) -> int:\n"
-        "\treturn it.map(fn(n: int) -> int => n * 2).sum()\n"
+        "\treturn it.map(anonymous function (n: int) -> int => n * 2).sum()\n"
         "end\n"
         "function main() -> void:\n"
         "\tmutable var a: Counter = Counter { current: 0, limit: 4 }\n"

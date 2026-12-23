@@ -122,7 +122,7 @@ function main() -> void:
     for i: int in 0..5:
         unsafe ffi::write_int(unsafe ffi::ptr_add(p, i * 8), values[i])
     end
-    unsafe c_qsort(p, u64(5), u64(8), fn(a: ptr, b: ptr) -> int:
+    unsafe c_qsort(p, u64(5), u64(8), anonymous function (a: ptr, b: ptr) -> int:
         var x: int = unsafe ffi::read_int(a)
         var y: int = unsafe ffi::read_int(b)
         if x < y:
@@ -163,7 +163,7 @@ import "std/ffi" as ffi
 unsafe extern function c_qsort(base: ptr, count: u64, size: u64, compare: fn(ptr, ptr) -> int) -> void from "c" symbol "qsort"
 
 function main() -> void:
-    var cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(fn(a: ptr, b: ptr) -> int:
+    var cmp: Callback<fn(ptr, ptr) -> int> = unsafe ffi::callback<fn(ptr, ptr) -> int>(anonymous function (a: ptr, b: ptr) -> int:
         var x: int = unsafe ffi::read_int(a)
         var y: int = unsafe ffi::read_int(b)
         if x < y:

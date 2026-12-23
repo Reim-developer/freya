@@ -233,11 +233,16 @@ end
 
 Identifiers a macro introduces are hygienic: a `var`,
 `mutable var`,
-`for` variable, lambda parameter, or pattern binding written
-in a transcriber, template body, or quote is renamed per
-expansion, so it cannot capture or be captured by call-site
-names. Captured fragments and unquoted nodes keep their
-call-site meaning. Item names are not hygienic - a generated
+`for` variable, anonymous function parameter, or pattern
+binding written in a transcriber, template body, or quote is
+renamed per expansion, so it cannot capture or be captured
+by call-site names. Captured fragments and unquoted nodes
+keep their call-site meaning. An anonymous function written
+in a transcriber declares its captures as usual; when a
+spliced fragment may name call-site bindings, write
+`[auto capture]` so the expansion captures what the fragment
+uses. A value template's body already runs under
+`[auto capture]`, so its fragments keep their meaning. Item names are not hygienic - a generated
 function keeps its written name, which is what makes item
 macros useful - so use `ast_gensym` when a generated name
 must be private.

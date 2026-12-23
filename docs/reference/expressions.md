@@ -44,18 +44,19 @@ primary     = int-literal | float-literal | string-literal
             | "Set" type-args "{" [ expr { "," expr } ] "}"
             | "match" expr "{" match-arm { "," match-arm } "}"
             | "[" [ expr { "," expr } ] "]"
-            | lambda
+            | anonymous-function
             | ident "!" macro-delimited
             | ident "." ident "!" macro-delimited
             | "(" expr ")"
             | "(" expr "," [ expr { "," expr } [ "," ] ] ")" ;
 match-arm   = pattern [ "if" expr ] "=>" expr ;
-lambda      = "fn" "(" [ params ] ")" "->" type
-              ( "=>" expr | ":" block "end" )
-            | "generator" "fn" "(" [ params ] ")" "->" type
-              ":" block "end"
-            | "async" "fn" "(" [ params ] ")" "->" type
-              ":" block "end" ;
+anonymous-function
+            = [ "async" | "generator" ] "anonymous" "function"
+              [ capture-list ] "(" [ params ] ")" "->" type
+              ( "=>" expr | ":" block "end" ) ;
+capture-list
+            = "[" "capture" [ ident { "," ident } [ "," ] ] "]"
+            | "[" "auto" "capture" "]" ;
 macro-delimited = "(" tokens ")" | "[" tokens "]"
             | "{" tokens "}" ;
 field-inits = ident ":" expr { "," ident ":" expr } ;
@@ -251,7 +252,8 @@ Postfix `expr?` unwraps `Option<T>` to `T` or `Result<T, E>` to
 `T`. On `None` or `Err(error)` the enclosing function returns
 immediately with `None` or `Err(error)`; the error value is carried
 through unchanged and there is no implicit error conversion. The
-enclosing function or lambda must return `Option<U>` for an
+enclosing function or anonymous function must return
+`Option<U>` for an
 `Option` operand, or `Result<U, E>` with the same error type `E`
 for a `Result` operand. Any other combination, and `?` on a
 non-`Option`/`Result` value, is a type error. `?` may appear
@@ -263,7 +265,8 @@ appear in a generator.
 ## Await, unsafe, and macro invocation
 
 `await expr` is a unary operator, valid only inside an async
-function or lambda; its operand is a `Future<T>` or `Task<T>`
+function or anonymous function; its operand is a
+`Future<T>` or `Task<T>`
 and its type is `T`. `unsafe expr` marks the FFI boundary: an
 extern call, an unsafe function call, or an `ffi` pointer
 operation is a type error outside it, and the expression itself has the operand's type.

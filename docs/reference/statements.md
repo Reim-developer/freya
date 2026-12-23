@@ -187,7 +187,8 @@ non-void function must return a value of the declared type on every
 path. A path ending in `exit(...)` counts as returning.
 
 `yield expr` is a statement, not an expression, and is valid only
-directly in a generator body: a nested ordinary lambda cannot yield
+directly in a generator body: a nested ordinary anonymous
+function cannot yield
 for its enclosing generator, and methods cannot be generators. See
 [Iterators and generators](../guide/iterators-and-generators.md#generators).
 
@@ -232,7 +233,9 @@ async task cancellation. A generator's cleanups run when the
 generator finishes or fails, or when a suspended generator is
 dropped, not when it yields; a suspended future's cleanups run
 when it is dropped or cancelled. The cleanup expression captures
-variables like a lambda, so it observes the value at exit time.
+variables implicitly, like a concise lambda, so it observes
+the value at exit time; `defer` and `using` cleanups take no
+capture list.
 If a cleanup itself fails or calls `exit`, the remaining
 cleanups still run; the first failure or exit propagates, and a
 cleanup failure or exit during unwinding never replaces the

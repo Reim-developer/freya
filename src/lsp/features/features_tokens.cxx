@@ -281,6 +281,10 @@ JsonBuilder::Value Features::inlayHints(
         json.push(result, hint);
     };
     if (options_.inlayTypeHints) {
+        for (const FileSymbols::CaptureHint &hint :
+             snapshot->file().captureHints) {
+            addHint(hint.offset, " " + hint.label, 1, false, false);
+        }
         for (const Symbol &symbol : snapshot->file().symbols) {
             if (symbol.kind == SymbolKind::Variable &&
                 symbol.typeIsInferred && !symbol.typeName.empty()) {

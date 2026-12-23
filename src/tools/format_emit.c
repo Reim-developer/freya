@@ -354,19 +354,41 @@ static int tentative_generic_depth(const FreyaToken *tokens,
     return depth;
 }
 
-/* Whether the statement's last token is a lambda block colon:
-   fn ( params ) -> Type : with no assignment, fat arrow, or
-   argument comma between the arrow and the colon. */
+/* Whether the statement's last token is an anonymous
+   function block colon: anonymous function [capture x]
+   ( params ) -> Type : with no assignment, fat arrow, or
+   argument comma between the arrow and the colon. The
+   removed fn spelling is recognized too, so formatting a
+   file that still uses it keeps its block shape. */
 static int is_lambda_colon(const FreyaToken *tokens, size_t count) {
     size_t i;
     for (i = 0; i < count; i++) {
         size_t j;
         int bracket = 0;
-        if (tokens[i].kind != FREYA_TOK_FN || i + 1 >= count ||
-            tokens[i + 1].kind != FREYA_TOK_LPAREN) {
+        if (tokens[i].kind == FREYA_TOK_FN && i + 1 < count &&
+            tokens[i + 1].kind == FREYA_TOK_LPAREN) {
+            j = i + 1;
+        } else if (freya_format_ident_is(&tokens[i], "anonymous") &&
+                   i + 2 < count &&
+                   tokens[i + 1].kind == FREYA_TOK_FUNCTION) {
+            j = i + 2;
+            if (tokens[j].kind == FREYA_TOK_LBRACKET) {
+                do {
+                    if (freya_format_is_open_bracket(tokens[j].kind)) {
+                        bracket++;
+                    } else if (freya_format_is_close_bracket(
+                                   tokens[j].kind)) {
+                        bracket--;
+                    }
+                    j++;
+                } while (j < count && bracket > 0);
+            }
+            if (j >= count || tokens[j].kind != FREYA_TOK_LPAREN) {
+                continue;
+            }
+        } else {
             continue;
         }
-        j = i + 1;
         do {
             if (freya_format_is_open_bracket(tokens[j].kind)) {
                 bracket++;

@@ -9,7 +9,7 @@ function main() -> void:
 	var scores: Scores = [10, 20, 30]
 	print(scores.sum())
 	print("  freya  ".trim().upper())
-	print("42".parse_int().map(fn(n: int) -> int => n + 1).unwrap_or(0))
+	print("42".parse_int().map(anonymous function (n: int) -> int => n + 1).unwrap_or(0))
 	print("nope".parse_int().is_err())
 	print(min(LIMIT, max(7, 42)))
 	assert(scores.count() == 3, "three scores")

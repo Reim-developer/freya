@@ -794,8 +794,39 @@ const FreyaCheckerSymbol *freya_checker_find_symbol(const FreyaChecker *checker,
     return NULL;
 }
 
+/* A source anonymous function captures only what its
+   [capture ...] list names. The capture is still recorded so
+   checking continues with the intended meaning and the
+   diagnostic fires once per binding and function. */
+static void diag_undeclared_capture(FreyaChecker *checker,
+                                    FreyaExpr *lambda,
+                                    const FreyaCheckerSymbol *symbol,
+                                    FreyaSpan span, int enclosing) {
+    char help[384];
+    snprintf(help, sizeof help,
+             "add '%s' to the capture list, as in 'anonymous "
+             "function [capture %s] (...)', or write '[auto "
+             "capture]' to capture every free variable the body "
+             "uses%s",
+             symbol->name, symbol->name,
+             symbol->mutable
+                 ? "; a 'mutable var' capture shares one cell, "
+                   "so assignment inside is visible outside"
+                 : "; a 'var' capture copies the value at "
+                   "creation");
+    freya_checker_diag_ex(
+        checker, enclosing ? lambda->span : span,
+        "capture not declared", help,
+        "%s captures '%s' without declaring it in the "
+        "capture list",
+        enclosing ? "an enclosing anonymous function"
+                  : "the anonymous function",
+        symbol->name);
+}
+
 const FreyaCheckerSymbol *freya_checker_lookup_symbol(FreyaChecker *checker,
-                                                      const char *name) {
+                                                      const char *name,
+                                                      FreyaSpan span) {
     const FreyaCheckerSymbol *symbol = freya_checker_find_symbol(checker, name);
     size_t depth;
     if (symbol == NULL) return NULL;
@@ -816,6 +847,28 @@ const FreyaCheckerSymbol *freya_checker_lookup_symbol(FreyaChecker *checker,
             capture.type = symbol->type;
             capture.is_mutable = symbol->mutable;
             FREYA_VEC_PUSH(checker->arena, &lambda->captures, FreyaCapture, capture);
+            if (lambda->lambda != NULL &&
+                lambda->lambda->capture_mode ==
+                    FREYA_CAPTURE_EXPLICIT) {
+                int declared = 0;
+                for (i = 0;
+                     i < lambda->lambda->declared_captures.count;
+                     i++) {
+                    if (strcmp(((FreyaCaptureDecl *)freya_vec_get(
+                                    &lambda->lambda
+                                         ->declared_captures,
+                                    i))
+                                   ->name,
+                               name) == 0) {
+                        declared = 1;
+                    }
+                }
+                if (!declared) {
+                    diag_undeclared_capture(
+                        checker, lambda, symbol, span,
+                        depth + 1 < checker->lambdas.count);
+                }
+            }
         }
     }
     return symbol;

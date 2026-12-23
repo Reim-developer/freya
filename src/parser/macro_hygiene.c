@@ -316,6 +316,22 @@ static void rename_expr(Hygiene *hygiene, FreyaExpr *expr) {
     }
     if (expr->lambda != NULL) {
         size_t pushed = 0;
+        /* A capture-list name is a use of the outer binding,
+           so it renames with that binding before parameter
+           shadows apply. */
+        for (i = 0; i < expr->lambda->declared_captures.count;
+             i++) {
+            FreyaCaptureDecl *decl =
+                (FreyaCaptureDecl *)freya_vec_get(
+                    &expr->lambda->declared_captures, i);
+            if (decl->span.macro_origin == hygiene->origin) {
+                const char *renamed =
+                    hygiene_renamed(hygiene, decl->name);
+                if (renamed != NULL) {
+                    decl->name = renamed;
+                }
+            }
+        }
         for (i = 0; i < expr->lambda->params.count; i++) {
             FreyaParam *param = (FreyaParam *)freya_vec_get(
                 &expr->lambda->params, i);

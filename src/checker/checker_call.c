@@ -505,15 +505,18 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
     }
     if (expr->module_alias == NULL &&
         freya_checker_is_plain_builtin(name) &&
-        freya_checker_lookup_symbol(checker, name) == NULL &&
+        freya_checker_lookup_symbol(checker, name,
+                                    expr->left->span) == NULL &&
         freya_checker_find_function(checker, name) == NULL) {
         expr->module_alias = "builtin";
         return freya_checker_check_std_call(checker, expr, expected);
     }
     if (expr->left->kind != FREYA_EXPR_NAME ||
         (expr->module_alias == NULL &&
-         freya_checker_lookup_symbol(checker, name) != NULL &&
-         freya_checker_lookup_symbol(checker, name)->type->kind ==
+         freya_checker_lookup_symbol(checker, name,
+                                     expr->left->span) != NULL &&
+         freya_checker_lookup_symbol(checker, name,
+                                     expr->left->span)->type->kind ==
              FREYA_TYPE_FUNCTION)) {
         FreyaType *callee = freya_checker_check_expr(checker, expr->left, NULL);
         if (callee->kind != FREYA_TYPE_FUNCTION) {

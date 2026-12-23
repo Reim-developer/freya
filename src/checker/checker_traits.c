@@ -1167,7 +1167,8 @@ FreyaType *freya_checker_check_trait_method_call(
             } else {
                 const FreyaCheckerSymbol *symbol =
                     freya_checker_lookup_symbol(checker,
-                                                expr->left->text);
+                                                expr->left->text,
+                                                expr->left->span);
                 if (symbol != NULL && !symbol->mutable) {
                     freya_checker_diag_immutable(
                         checker, expr->span, expr->left->text,

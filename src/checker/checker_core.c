@@ -468,6 +468,97 @@ static FreyaType *infer_lambda_param(FreyaChecker *checker,
     return NULL;
 }
 
+/* Validates a source [capture ...] list against the enclosing
+   scope, before the parameters enter it: every name must be a
+   local binding (self included), declared once, and distinct
+   from the parameters. Unused captures are diagnosed after
+   the body, in freya_checker_check_lambda. */
+static void validate_declared_captures(FreyaChecker *checker,
+                                       FreyaFunction *function) {
+    size_t i;
+    if (function->capture_mode != FREYA_CAPTURE_EXPLICIT) {
+        return;
+    }
+    for (i = 0; i < function->declared_captures.count; i++) {
+        FreyaCaptureDecl *decl = (FreyaCaptureDecl *)freya_vec_get(
+            &function->declared_captures, i);
+        size_t j;
+        for (j = 0; j < i; j++) {
+            if (strcmp(decl->name,
+                       ((FreyaCaptureDecl *)freya_vec_get(
+                            &function->declared_captures, j))
+                           ->name) == 0) {
+                freya_checker_diag_ex(
+                    checker, decl->span, "duplicate capture",
+                    "name each captured binding once in the "
+                    "capture list",
+                    "capture '%s' is declared twice in the "
+                    "capture list",
+                    decl->name);
+            }
+        }
+        for (j = 0; j < function->params.count; j++) {
+            if (strcmp(decl->name,
+                       ((FreyaParam *)freya_vec_get(
+                            &function->params, j))
+                           ->name) == 0) {
+                freya_checker_diag_ex(
+                    checker, decl->span,
+                    "capture conflicts with parameter",
+                    "rename the parameter or drop the capture; "
+                    "the parameter shadows the outer binding",
+                    "capture '%s' conflicts with the parameter "
+                    "of the same name",
+                    decl->name);
+            }
+        }
+        if (freya_checker_find_symbol(checker, decl->name) == NULL) {
+            if (strcmp(decl->name, "self") == 0) {
+                freya_checker_diag_ex(
+                    checker, decl->span, "capture of 'self'",
+                    "write '[capture self]' only inside a "
+                    "method, where 'self' is a binding",
+                    "capture 'self' has no binding here; 'self' "
+                    "is captured explicitly inside a method");
+            } else if (freya_checker_find_function(checker,
+                                                   decl->name) !=
+                           NULL ||
+                       freya_checker_find_const(checker,
+                                                decl->name) !=
+                           NULL ||
+                       freya_checker_is_builtin_name(decl->name)) {
+                freya_checker_diag_ex(
+                    checker, decl->span, "capture of a global",
+                    "remove it from the capture list; only "
+                    "local bindings are captured, and functions "
+                    "and constants are used directly",
+                    "capture '%s' does not name a local "
+                    "binding; only local bindings are captured",
+                    decl->name);
+            } else {
+                const char *suggestion =
+                    freya_checker_suggest_name(checker, decl->name);
+                char help[256];
+                if (suggestion != NULL) {
+                    snprintf(help, sizeof help,
+                             "did you mean '[capture %s]'?",
+                             suggestion);
+                } else {
+                    snprintf(help, sizeof help,
+                             "capture a binding declared in the "
+                             "enclosing scope, as in '[capture "
+                             "total]'");
+                }
+                freya_checker_diag_ex(
+                    checker, decl->span, "unknown capture", help,
+                    "capture '%s' does not name a binding in "
+                    "the enclosing scope",
+                    decl->name);
+            }
+        }
+    }
+}
+
 FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                                       FreyaExpr *expr,
                                       FreyaType *expected) {
@@ -522,11 +613,12 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
             } else {
                 freya_checker_diag_ex(
                     checker, param->span, "missing type annotation",
-                    "annotate it, as in 'fn(name: int) -> int:', "
-                    "or use the lambda where the expected type is "
+                    "annotate it, as in 'anonymous function "
+                    "(name: int) -> int:', "
+                    "or use it where the expected type is "
                     "known",
                     "cannot infer the type of parameter '%s'; "
-                    "annotate it or use the lambda where the "
+                    "annotate it or use it where the "
                     "expected type is known",
                     param->name);
             }
@@ -567,9 +659,11 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
     if (function->return_annotation_missing) {
         freya_checker_diag_ex(
             checker, expr->span, "missing type annotation",
-            "write 'fn(...) -> type:'; return annotations are "
+            "write 'anonymous function (...) -> type:'; "
+            "return annotations are "
             "required outside concise mode",
-            "missing return type annotation for lambda: expected "
+            "missing return type annotation for anonymous "
+            "function: expected "
             "an explicit '-> type' annotation, found none");
     }
     if (function->is_generator &&
@@ -577,7 +671,8 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         char name_buffer[160];
         freya_checker_diag(
             checker, expr->span,
-            "a generator lambda must return Iterator<T>, found %s",
+            "a generator anonymous function must return "
+            "Iterator<T>, found %s",
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));
     }
@@ -586,10 +681,12 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         char name_buffer[160];
         freya_checker_diag(
             checker, expr->span,
-            "an async lambda must return Future<T>, found %s",
+            "an async anonymous function must return "
+            "Future<T>, found %s",
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));
     }
+    validate_declared_captures(checker, function);
     FREYA_VEC_PUSH(checker->arena, &checker->lambdas, FreyaExpr *, expr);
     mark = freya_checker_scope_enter(checker);
     for (i = 0; i < function->params.count; i++) {
@@ -652,9 +749,45 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                 ? function->return_type->elem
                 : function->return_type;
         freya_checker_diag(checker, expr->span,
-                           "lambda may finish without returning %s",
+                           "anonymous function may finish "
+                           "without returning %s",
                            freya_type_name(effective, name_buffer,
                                            sizeof name_buffer));
+    }
+    if (function->capture_mode == FREYA_CAPTURE_EXPLICIT) {
+        for (i = 0; i < function->declared_captures.count; i++) {
+            FreyaCaptureDecl *decl =
+                (FreyaCaptureDecl *)freya_vec_get(
+                    &function->declared_captures, i);
+            size_t j;
+            int used = 0;
+            for (j = 0; j < expr->captures.count; j++) {
+                if (strcmp(((FreyaCapture *)freya_vec_get(
+                                &expr->captures, j))
+                               ->name,
+                           decl->name) == 0) {
+                    used = 1;
+                }
+            }
+            for (j = 0; j < function->params.count; j++) {
+                if (strcmp(((FreyaParam *)freya_vec_get(
+                                &function->params, j))
+                               ->name,
+                           decl->name) == 0) {
+                    used = 1; /* already diagnosed as a conflict */
+                }
+            }
+            if (!used &&
+                freya_checker_find_symbol(checker, decl->name) !=
+                    NULL) {
+                freya_checker_diag_ex(
+                    checker, decl->span, "unused capture",
+                    "remove it from the capture list; the list "
+                    "names exactly the bindings the body uses",
+                    "capture '%s' is never used in the body",
+                    decl->name);
+            }
+        }
     }
     function->captures = expr->captures;
     return freya_checker_function_type(checker, function, NULL);
@@ -844,7 +977,8 @@ static int mutable_receiver(FreyaChecker *checker, FreyaExpr *expr) {
                            expr->text);
         return 0;
     }
-    symbol = freya_checker_lookup_symbol(checker, expr->left->text);
+    symbol = freya_checker_lookup_symbol(checker, expr->left->text,
+                                         expr->left->span);
     if (symbol != NULL && !symbol->mutable) {
         freya_checker_diag_immutable(
             checker, expr->span, expr->left->text,

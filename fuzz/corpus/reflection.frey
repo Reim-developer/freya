@@ -47,8 +47,8 @@ function main() -> void:
 		Some(info):
 			print(info.kind)
 			print(len(info.fields))
-			print(reflect::field(info, "secret").map(fn(f: reflect::FieldInfo) -> bool => f.is_pub).unwrap_or(true))
-			print(reflect::method(info, "tag").map(fn(m: reflect::MethodInfo) -> string => m.declaring_trait.unwrap_or("?")).unwrap_or("?"))
+			print(reflect::field(info, "secret").map(anonymous function (f: reflect::FieldInfo) -> bool => f.is_pub).unwrap_or(true))
+			print(reflect::method(info, "tag").map(anonymous function (m: reflect::MethodInfo) -> string => m.declaring_trait.unwrap_or("?")).unwrap_or("?"))
 		end
 		None:
 			print("missing")

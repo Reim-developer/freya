@@ -723,7 +723,7 @@ static void test_heap_enums_option_result_propagation(void) {
         "\tprint(quarter(20).unwrap_or(-1))\n"
         "\tprint(quarter(6).unwrap_or(-1))\n"
         "\tvar maybe: Option<string> = Some(\"x\")\n"
-        "\tprint(maybe.map(fn(s: string) -> string => s + s)"
+        "\tprint(maybe.map(anonymous function (s: string) -> string => s + s)"
         ".unwrap_or(\"?\"))\n"
         "end\n");
 }
@@ -755,7 +755,7 @@ static void test_heap_closures_cells(void) {
     expect_heap_differential(
         "function make_counter(start: int) -> fn() -> int:\n"
         "\tmutable var count: int = start\n"
-        "\treturn fn() -> int:\n"
+        "\treturn anonymous function [capture count] () -> int:\n"
         "\t\tcount += 1\n"
         "\t\treturn count\n"
         "\tend\n"
@@ -769,9 +769,9 @@ static void test_heap_closures_cells(void) {
         "\tprint(counter())\n"
         "\tprint(counter())\n"
         "\tmutable var suffix: string = \"!\"\n"
-        "\tprint(apply(fn(s: string) -> string => s + suffix, \"hi\"))\n"
+        "\tprint(apply(anonymous function [capture suffix] (s: string) -> string => s + suffix, \"hi\"))\n"
         "\tsuffix = \"?\"\n"
-        "\tprint(apply(fn(s: string) -> string => s + suffix, \"hi\"))\n"
+        "\tprint(apply(anonymous function [capture suffix] (s: string) -> string => s + suffix, \"hi\"))\n"
         "end\n");
 }
 
@@ -802,9 +802,9 @@ static void test_heap_methods_writeback(void) {
 static void test_heap_adapters_core_methods(void) {
     expect_heap_differential(
         "function pipeline(values: int[]) -> int:\n"
-        "\treturn values.map(fn(x: int) -> int => x * x)\n"
-        "\t\t.filter(fn(x: int) -> bool => x % 2 == 0)\n"
-        "\t\t.fold(0, fn(acc: int, x: int) -> int => acc + x)\n"
+        "\treturn values.map(anonymous function (x: int) -> int => x * x)\n"
+        "\t\t.filter(anonymous function (x: int) -> bool => x % 2 == 0)\n"
+        "\t\t.fold(0, anonymous function (acc: int, x: int) -> int => acc + x)\n"
         "end\n"
         "function main() -> void:\n"
         "\tprint(pipeline([1, 2, 3, 4, 5, 6]))\n"
@@ -988,7 +988,7 @@ static void test_jit_gc_closure_array_cycle(void) {
     expect_jit_gc_no_leak(
         "function make() -> fn() -> int:\n"
         "\tmutable var holder: (fn() -> int)[] = []\n"
-        "\tvar f: fn() -> int = fn() -> int => len(holder)\n"
+        "\tvar f: fn() -> int = anonymous function [capture holder] () -> int => len(holder)\n"
         "\tholder.push(f)\n"
         "\treturn f\n"
         "end\n"

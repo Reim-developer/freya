@@ -79,10 +79,10 @@ void test_regression_068_ffi_callback_string_return(void) {
              "from \"%s/libcb.so\" symbol \"greet\"\n"
              "function main() -> void:\n"
              "\tprint(unsafe apply_cb("
-             "fn(s: string, x: float) -> float => "
+             "anonymous function (s: string, x: float) -> float => "
              "float(len(s)) + x, \"hello\", 1.5))\n"
              "\tprint(unsafe greet("
-             "fn(n: int) -> string => \"n={n}\", 42))\n"
+             "anonymous function (n: int) -> string => \"n={n}\", 42))\n"
              "end\n",
              dir, dir);
 

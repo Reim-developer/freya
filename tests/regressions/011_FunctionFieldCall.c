@@ -11,7 +11,7 @@ void test_regression_011_function_field_call(void) {
         "end\n"
         "function main() -> void:\n"
         "\tvar fns: (fn(int) -> int)[] = "
-        "[fn(x: int) -> int => x + 1]\n"
+        "[anonymous function (x: int) -> int => x + 1]\n"
         "\tvar holder: Holder = Holder { callback: fns[0] }\n"
         "\tprint(holder.callback(41))\n"
         "end\n");

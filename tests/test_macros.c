@@ -67,7 +67,7 @@ static void test_hygiene(void) {
        temp, and the argument still sees the call site's. */
     expect_output(
         "macro_rules! with_temp:\n"
-        "\t($e:expr) => { (fn() -> int:\n"
+        "\t($e:expr) => { (anonymous function [auto capture] () -> int:\n"
         "\t\tvar temp: int = $e\n"
         "\t\treturn temp * 2\n"
         "\tend)() }\n"
@@ -89,7 +89,7 @@ static void test_statement_macro_and_fragments(void) {
         "\t}\n"
         "end\n"
         "macro_rules! typed:\n"
-        "\t($t:ty, $v:literal) => { (fn(x: $t) -> $t:\n"
+        "\t($t:ty, $v:literal) => { (anonymous function (x: $t) -> $t:\n"
         "\t\treturn x\n"
         "\tend)($v) }\n"
         "end\n"
@@ -366,7 +366,7 @@ static void test_template_typed_parameter_types(void) {
         "Map<string, int> { \"a\": 3 }\n"
         "\tprint(id_map!(m))\n"
         "\tvar it: Iterator<int> = "
-        "[1, 2, 3].map(fn(x: int) -> int => x)\n"
+        "[1, 2, 3].map(anonymous function (x: int) -> int => x)\n"
         "\tprint(sum_iter!(it))\n"
         "end\n",
         "7\ntrue\nhi\n1.5\n42\n9\n5\n42\n3\n6\n");

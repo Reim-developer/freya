@@ -56,10 +56,10 @@ terminal operation (`collect`, `count`, `sum`, `any`, `all`,
 function main() -> void:
     var values: int[] = [1, 2, 3, 4, 5, 6]
     print(values
-        .map(fn(x: int) -> int => x * x)
-        .filter(fn(x: int) -> bool => x % 2 == 0)
+        .map(anonymous function (x: int) -> int => x * x)
+        .filter(anonymous function (x: int) -> bool => x % 2 == 0)
         .sum())
-    print((0..100).take(4).fold(0, fn(acc: int, x: int) -> int => acc + x))
+    print((0..100).take(4).fold(0, anonymous function (acc: int, x: int) -> int => acc + x))
     for pair: Pair<int, string> in ["a", "b"].enumerate():
         print(pair.first)
         print(pair.second)
@@ -86,7 +86,8 @@ ever pulled.
 ## Generators
 
 A generator is declared explicitly with `generator function` (or a
-`generator fn` block lambda) and suspends at `yield` statements.
+`generator anonymous function [capture name] (...) -> Iterator<T>:`
+block) and suspends at `yield` statements.
 Calling one runs no body code; it returns a lazy `Iterator<T>` that
 composes with `for` and every adapter.
 

@@ -20,8 +20,8 @@ value.
 ```freya run
 function main() -> void:
     var parsed: Result<int, string> = "42".parse_int()
-    print(parsed.map(fn(n: int) -> int => n + 1).unwrap_or(0))
-    print(parsed.and_then(fn(n: int) -> Result<int, string> =>
+    print(parsed.map(anonymous function (n: int) -> int => n + 1).unwrap_or(0))
+    print(parsed.and_then(anonymous function (n: int) -> Result<int, string> =>
         n > 0 ? Ok(n) : Err("not positive")).is_ok())
     var maybe: Option<int> = Some(41)
     print(maybe.expect("present") + 1)
@@ -69,7 +69,7 @@ function main() -> void:
     print(words.remove(10).is_none())
     print(words.contains("fig"))
     mutable var numbers: int[] = [3, 1, 2]
-    print(numbers.sort(fn(a: int, b: int) -> int => b - a)[0])
+    print(numbers.sort(anonymous function (a: int, b: int) -> int => b - a)[0])
     print(numbers.reverse()[0])
 end
 // output:
@@ -217,11 +217,11 @@ adapter does not write back to the original variable, unlike direct
 
 ```freya run
 function main() -> void:
-    print([1, 2, 3, 4].filter(fn(x: int) -> bool => x % 2 == 0).collect()[1])
+    print([1, 2, 3, 4].filter(anonymous function (x: int) -> bool => x % 2 == 0).collect()[1])
     print((0..10).skip(8).count())
-    print([5, 6, 7].find(fn(x: int) -> bool => x > 5).unwrap_or(0))
-    print([1, 2, 3].any(fn(x: int) -> bool => x == 2))
-    print([1, 2, 3].all(fn(x: int) -> bool => x > 0))
+    print([5, 6, 7].find(anonymous function (x: int) -> bool => x > 5).unwrap_or(0))
+    print([1, 2, 3].any(anonymous function (x: int) -> bool => x == 2))
+    print([1, 2, 3].all(anonymous function (x: int) -> bool => x > 0))
 end
 // output:
 // 4

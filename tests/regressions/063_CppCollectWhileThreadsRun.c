@@ -33,7 +33,7 @@ void test_regression_063_cpp_collect_while_threads_run(void) {
         "function main() -> void:\n"
         "\tvar ready: Channel<int> = channel<int>(0)\n"
         "\tvar release: Channel<int> = channel<int>(0)\n"
-        "\tvar handle: JoinHandle<int> = thread_spawn(fn() -> int:\n"
+        "\tvar handle: JoinHandle<int> = thread_spawn(anonymous function [capture ready, release] () -> int:\n"
         "\t\tmake_cycle()\n"
         "\t\tready.send(1)\n"
         "\t\tmatch release.recv():\n"

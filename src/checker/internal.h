@@ -105,7 +105,8 @@ void freya_checker_expect_extern_arg(FreyaChecker *checker,
 const FreyaCheckerSymbol *freya_checker_find_symbol(const FreyaChecker *checker,
                                         const char *name);
 const FreyaCheckerSymbol *freya_checker_lookup_symbol(FreyaChecker *checker,
-                                        const char *name);
+                                        const char *name,
+                                        FreyaSpan span);
 FreyaType *freya_checker_clone_type(FreyaChecker *checker, const FreyaType *type);
 FreyaType *freya_checker_function_type(FreyaChecker *checker,
                                       const FreyaFunction *function,

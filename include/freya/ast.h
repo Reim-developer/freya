@@ -341,6 +341,26 @@ typedef struct {
     int is_mutable;
 } FreyaCapture;
 
+/* How an anonymous function declares the outer bindings it
+   captures. IMPLICIT is the default for lambdas the parser or
+   checker synthesizes (concise lambdas, operator sections,
+   defer and using cleanups): they capture what they use.
+   EXPLICIT is a source anonymous function: every captured
+   binding must be named in its [capture ...] list (an absent
+   list captures nothing). AUTO is [auto capture]: the explicit
+   opt-in to capture every free variable the body uses. */
+typedef enum {
+    FREYA_CAPTURE_IMPLICIT = 0,
+    FREYA_CAPTURE_EXPLICIT,
+    FREYA_CAPTURE_AUTO
+} FreyaCaptureMode;
+
+/* One name in a source [capture ...] list. */
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+} FreyaCaptureDecl;
+
 typedef enum {
     FREYA_PATTERN_WILDCARD,
     FREYA_PATTERN_BINDING, /* binds the matched value */
@@ -606,6 +626,9 @@ struct FreyaFunction {
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec params; /* FreyaParam */
     FreyaVec captures; /* FreyaCapture for lambdas */
+    FreyaCaptureMode capture_mode; /* anonymous functions */
+    FreyaVec declared_captures; /* FreyaCaptureDecl, source list */
+    FreyaSpan capture_list_span; /* the [capture ...] list, if any */
     FreyaType *return_type;
     int return_inferred; /* concise definition: return_type is
                             a placeholder until the checker

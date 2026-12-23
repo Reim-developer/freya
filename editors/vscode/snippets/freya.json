@@ -1,4 +1,11 @@
 {
+  "Anonymous function": {
+    "body": [
+      "anonymous function [capture ${1:name}] (${2:x}: ${3:int}) -> ${4:int} => $0"
+    ],
+    "description": "Anonymous function with explicit captures",
+    "prefix": "anonymous"
+  },
   "Enum": {
     "body": [
       "enum ${1:Name}:",

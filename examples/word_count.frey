@@ -10,8 +10,8 @@ function main() -> void:
 		counts.insert(word, counts.get(word).unwrap_or(0) + 1)
 	end
 	mutable var words: string[] = counts.keys()
-	words.sort(fn(a: string, b: string) -> int =>
-		counts.get(b).unwrap_or(0) - counts.get(a).unwrap_or(0))
+	words.sort(anonymous function [capture counts] (a: string, b: string) -> int => counts.get(b)
+		.unwrap_or(0) - counts.get(a).unwrap_or(0))
 	for word: string in words:
 		print("{word}: {counts.get(word).unwrap_or(0)}")
 	end

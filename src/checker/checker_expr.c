@@ -939,7 +939,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         break;
     case FREYA_EXPR_NAME: {
         const FreyaCheckerSymbol *symbol =
-            freya_checker_lookup_symbol(checker, expr->text);
+            freya_checker_lookup_symbol(checker, expr->text, expr->span);
         if (symbol != NULL) {
             result = symbol->type;
         } else if (freya_checker_find_const(checker, expr->text) != NULL) {
@@ -984,8 +984,8 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         if (!checker->in_async) {
             freya_checker_diag(
                 checker, expr->span,
-                "await outside an async function or async lambda; "
-                "declare it with 'async function' (or 'async fn') "
+                "await outside an async function or async anonymous function; "
+                "declare it with 'async function' (or 'async anonymous function') "
                 "returning Future<T>, or drive the future with "
                 "block_on");
         }
@@ -1748,7 +1748,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
     case FREYA_EXPR_METHOD_CALL: {
         if (expr->left != NULL && expr->left->kind == FREYA_EXPR_NAME &&
             strcmp(expr->left->text, "std") == 0 &&
-            freya_checker_lookup_symbol(checker, "std") == NULL) {
+            freya_checker_lookup_symbol(checker, "std", expr->span) == NULL) {
             size_t arg_index;
             freya_checker_diag_removed_std(checker, expr->span,
                                            expr->text);

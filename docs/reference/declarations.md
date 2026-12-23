@@ -84,13 +84,16 @@ Parameters with defaults must come after every required parameter.
 The last parameter may be variadic: `values: int...` collects the
 trailing positional arguments into an `int[]` local. It may follow
 defaulted parameters, cannot itself have a default, and cannot be
-passed by name. `self` cannot have a default or be variadic. Lambda
-parameters cannot have defaults or be variadic.
+passed by name. `self` cannot have a default or be variadic.
+Anonymous function parameters cannot have defaults or be
+variadic, and an anonymous function declares no type
+parameters.
 
 An async function is declared `async function`, must return
 `Future<T>`, and produces a `T` from `return`; calling one
-creates a future and runs no body code. Async lambdas are
-`async fn(params) -> Future<T>: block end`, and methods in
+creates a future and runs no body code. An async anonymous
+function is `async anonymous function [capture name] (params) -> Future<T>`
+with an expression body after `=>` or a block body, and methods in
 impl, class, and trait declarations may be async, capturing
 `self` by value at the call. See
 [Async and await](../guide/async.md).
@@ -132,7 +135,7 @@ A generator function is declared `generator function` (optionally
 like any function). It must return `Iterator<T>` and the `yield`
 operand must have type `T`. Calling one runs no body code. A
 generator used as a value has the ordinary function type
-`fn(params) -> Iterator<T>`.
+`anonymous function (params) -> Iterator<T>`.
 
 ## Structs, enums, aliases, and constants
 
@@ -196,15 +199,27 @@ function value, which is called with method-call syntax:
 for a receiver, the call is ambiguous and is a type error; an
 inherent method of that name resolves the ambiguity by winning.
 
-Closures capture immutable bindings by value at creation (for heap
-values, a retained reference to the same array or string). A
-`mutable var` binding is captured through a shared cell: assignment
-inside the closure is visible in the enclosing scope and in every
-other closure capturing the same `mutable var`, and assignment
-outside is visible inside. Nested lambdas capture through
-intermediate lambdas. A recursive closure is written through a
-`mutable var`, whose cell exists
-before the closure is created.
+An anonymous function captures only the bindings its capture
+list names: `[capture total, count]` before the parameters, or
+`[auto capture]` for every free variable the body uses. With
+no list it captures nothing. Using an outer binding without
+declaring it, declaring a capture the body never uses,
+capturing a global, function, or constant, and capturing one
+binding twice are errors (E0012). `self` is captured
+explicitly with `[capture self]`, like any other binding.
+The concise lambda is exempt from capture lists.
+
+A captured `var` binding is copied by value at creation (for
+heap values, a retained reference to the same array or
+string). A captured `mutable var` binding is captured
+through a shared cell: assignment inside the closure is
+visible in the enclosing scope and in every other closure
+capturing the same `mutable var`, and assignment outside is
+visible inside. A nested anonymous function declares its
+captures at every level it passes through. A recursive
+closure is written through a `mutable var`, whose cell exists
+before the closure is created, and names itself in its
+capture list.
 
 ## Patterns
 

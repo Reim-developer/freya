@@ -23,7 +23,10 @@ mismatch, `E0003` argument error, `E0004` syntax error,
 removed-spelling errors (`let`, `Type::new(...)`, assignment to
 an immutable `var`), `E0007` private-member access, `E0008`
 missing type annotation, `E0009` constructor errors, `E0010`
-module and import errors, `E0011` runtime errors, and `E0000`
+module and import errors, `E0011` runtime errors, `E0012`
+capture errors (an undeclared, unused, duplicate, or global
+capture, and a `mutable var` capture passed directly to
+`thread_spawn`), and `E0000`
 for other errors. Every diagnostic carries a caret span with a
 label, and a `= help:` line whenever a concrete fix is known:
 expected/found types for mismatches, a suggested annotation for

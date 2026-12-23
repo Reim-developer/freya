@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Anonymous functions and explicit captures: the literal is
+  `anonymous function [capture total] (x: int) -> int => x + total`
+  (block form with `:` and `end`; `async` and `generator`
+  prefixes included), and `fn(T) -> U` remains the function
+  type only. The capture list names every outer binding the
+  body uses; `[auto capture]` opts in to every free variable
+  the body uses, with an LSP inlay hint naming them. A
+  captured `var` is copied by value and a captured
+  `mutable var` shares one cell. Undeclared, unused,
+  duplicate, and global captures are E0012 diagnostics with
+  the exact list to write, `self` is captured explicitly, and
+  a literal closure capturing a `mutable var` passed directly
+  to `thread_spawn` is diagnosed instead of silently
+  detaching the shared cell. The removed `fn(...)` literal
+  spelling is diagnosed with the migration. Concise lambdas
+  remain exempt from capture lists.
 - `freya pkg init` is removed; its scaffolding merges
   into `freya new`, whose name is now optional: bare
   `freya new` scaffolds the standard project in the

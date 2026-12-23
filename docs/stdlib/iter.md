@@ -24,7 +24,7 @@ terminate through `take`.
 | `cycle<T>(xs: T[]) -> Iterator<T>` | Cycles through a non-empty array forever; an empty array yields nothing. |
 
 An array becomes an `Iterator<T>` through an adapter, for example
-`[1, 2, 3].map(fn(x: int) -> int => x)`, and a range likewise.
+`[1, 2, 3].map(anonymous function (x: int) -> int => x)`, and a range likewise.
 
 ## Array helpers
 
@@ -40,14 +40,14 @@ import "std/iter" as iter
 
 function main() -> void:
     print(iter::take_while<int>(
-        (0..100).map(fn(x: int) -> int => x),
-        fn(x: int) -> bool => x < 4).sum())
+        (0..100).map(anonymous function (x: int) -> int => x),
+        anonymous function (x: int) -> bool => x < 4).sum())
     print(iter::drop_while<int>(
-        [1, 2, 3, 1].map(fn(x: int) -> int => x),
-        fn(x: int) -> bool => x < 3).sum())
+        [1, 2, 3, 1].map(anonymous function (x: int) -> int => x),
+        anonymous function (x: int) -> bool => x < 3).sum())
     print(iter::scan<int, int>(
-        [1, 2, 3].map(fn(x: int) -> int => x), 0,
-        fn(acc: int, x: int) -> int => acc + x).collect()[2])
+        [1, 2, 3].map(anonymous function (x: int) -> int => x), 0,
+        anonymous function (acc: int, x: int) -> int => acc + x).collect()[2])
     print(iter::range_step(0, 10, 3).sum())
     print(iter::range_step(10, 0, -3).sum())
     print(iter::repeat<int>(7).take(3).sum())
@@ -56,7 +56,7 @@ function main() -> void:
     print(len(iter::windows<int>([1, 2, 3, 4], 3)))
     print(iter::unique<int>([1, 1, 2, 1, 3]).sum())
     var parts: (int[], int[]) =
-        iter::partition<int>([1, 2, 3, 4], fn(x: int) -> bool => x % 2 == 0)
+        iter::partition<int>([1, 2, 3, 4], anonymous function (x: int) -> bool => x % 2 == 0)
     print(parts.0.sum())
     print(parts.1.sum())
 end
