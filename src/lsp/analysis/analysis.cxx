@@ -344,12 +344,14 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             entry.moduleAlias,
             builder.findName(use->span.offset, entry.moduleAlias),
             ReferenceRole::Qualified, "", 0);
-        builder.addReference(
-            entry.name,
-            builder.findName(use->span.offset +
-                                 entry.moduleAlias.size(),
-                             entry.name),
-            ReferenceRole::Qualified, entry.moduleAlias, 0);
+        if (!use->is_glob) {
+            builder.addReference(
+                entry.name,
+                builder.findName(use->span.offset +
+                                     entry.moduleAlias.size(),
+                                 entry.name),
+                ReferenceRole::Qualified, entry.moduleAlias, 0);
+        }
     }
 
     /* Pass one: declaration signatures, so bodies resolve

@@ -9,12 +9,23 @@
 // content-hash freshness, early cutoff, the action cache,
 // depfile inputs, parallel scheduling, explain, and
 // compile_commands.json. The C host supplies only the
-// declared host functions below: hashing, file movement,
-// and one batch of explicit argv processes with captured
-// logs and fail-fast termination. No shell is involved at
-// any point, and no environment variable is read here:
-// toolchain programs, profile, jobs, and cross settings
-// arrive in the manifest from explicit CLI options.
+// host functions declared in std/build_executor_model:
+// hashing, file movement, and one batch of explicit argv
+// processes with captured logs and fail-fast termination.
+// No shell is involved at any point, and no environment
+// variable is read here: toolchain programs, profile,
+// jobs, and cross settings arrive in the manifest from
+// explicit CLI options.
+//
+// The executor is three concise-mode modules spread-
+// imported into one namespace: std/build_executor_text
+// (pure text and path helpers), std/build_executor_model
+// (the host surface, the data model, and the pure argv
+// builders), and this module (the stateful Executor).
+// Pattern matching, dispatch tables, and pipelines carry
+// the decisions an if/else chain would otherwise spell
+// out; the manifest, state, cache, and remote formats and
+// every action key are unchanged.
 //
 // Bootstrap: this module runs on the VM inside the freya
 // binary, loaded from the std distribution beside
@@ -57,240 +68,30 @@
 // trusting a byte, so a corrupted or stale cache entry is a
 // cache miss, never a stale success, and the rerun heals it.
 
-public host function build_host_hash_file(path: string) -> string
-public host function build_host_hash_text(text: string) -> string
-public host function build_host_read_text(path: string) -> string
-public host function build_host_write_text(path: string, content: string) -> bool
-public host function build_host_write_text_atomic(path: string, content: string) -> bool
-public host function build_host_exists(path: string) -> bool
-public host function build_host_remove(path: string) -> bool
-public host function build_host_copy_file(source: string, destination: string) -> bool
-public host function build_host_mkdir(path: string) -> bool
-public host function build_host_error(text: string) -> void
-public host function build_host_run_batch(spec: string) -> string
-public host function build_host_hermetic_env() -> string
-public host function build_host_remote_get(url: string, auth_env: string, key: string) -> string
-public host function build_host_remote_put(url: string, auth_env: string, key: string, body: string) -> string
-public host function build_host_read_base64(path: string) -> string
-public host function build_host_write_base64(path: string, encoded: string) -> bool
-public host function build_host_file_mode(path: string) -> int
-public host function build_host_set_file_mode(path: string, mode: int) -> bool
+enable: concise;
 
-private struct TargetInfo:
-	public name: string
-	public kind: string
-	public profile: string
-	public entry: string
-	public deps: string[]
-	public support: string
-	public link_libs: string[]
-	public windows_libs: string[]
-	public objects: string[]
-	public compile_actions: int[]
-	public codegen_action: int
-	public final_action: int
+import "std/build_executor_text" as text
+import "std/build_executor_model" as model
+
+private use text::*
+private use model::*
+
+// The name half of a NAME=value environment entry.
+env_name entry = entry.split("=")[0]
+
+// The first index of needle in content, or -1.
+private function find_substring(content: string, needle: string) -> int:
+	if len(needle) == 0 or len(needle) > len(content):
+		return -1
+	end
+	return (0..len(content) - len(needle) + 1).find(\at -> content[at..at + len(needle)] == needle)
+		.unwrap_or(-1)
 end
 
-private struct Action:
-	public id: string
-	public kind: string
-	public target: string
-	public argv: string[]
-	public env: string[]
-	public env_mode: string
-	public inputs: string[]
-	public outputs: string[]
-	public dep_names: string[]
-	public deps: int[]
-	public source: string
-	public depfile: string
-	public done: bool
-	public will_run: bool
-	public may_run: bool
-	public reason: string
-end
-
-private struct StateEntry:
-	public key: string
-	public dep_inputs: string[]
-	public output_hashes: string[]
-end
-
-private function empty_action() -> Action:
-	return Action { id: "", kind: "", target: "", argv: [], env: [], env_mode: "inherit",
-		inputs: [], outputs: [], dep_names: [], deps: [], source: "", depfile: "", done: false,
-		will_run: false, may_run: false, reason: "" }
-end
-
-private function empty_target() -> TargetInfo:
-	return TargetInfo { name: "", kind: "", profile: "", entry: "", deps: [], support: "-",
-		link_libs: [], windows_libs: [], objects: [], compile_actions: [], codegen_action: -1,
-		final_action: -1 }
-end
-
-private function empty_state() -> StateEntry:
-	return StateEntry { key: "", dep_inputs: [], output_hashes: [] }
-end
-
-private function decode_field(field: string) -> string:
-	mutable var result: string = ""
-	mutable var i: int = 0
-	while i < len(field):
-		if field[i..i + 1] == "%" and i + 2 < len(field):
-			var code: string = field[i + 1..i + 3]
-			if code == "09":
-				result += "\t"
-				i += 3
-				continue
-			end
-			if code == "0A":
-				result += "\n"
-				i += 3
-				continue
-			end
-			if code == "0D":
-				result += "\r"
-				i += 3
-				continue
-			end
-			if code == "25":
-				result += "%"
-				i += 3
-				continue
-			end
-		end
-		result += field[i..i + 1]
-		i += 1
-	end
-	return result
-end
-
-private function encode_field(field: string) -> string:
-	return field.replace("%", "%25").replace("\t", "%09").replace("\n", "%0A").replace("\r", "%0D")
-end
-
-private function split_fields(line: string) -> string[]:
-	mutable var fields: string[] = []
-	for part: string in line.split("\t"):
-		fields.push(decode_field(part))
-	end
-	return fields
-end
-
-private function join_path(left: string, right: string) -> string:
-	if len(right) == 0:
-		return left
-	end
-	if right.starts_with("/") or right.starts_with("\\"):
-		return right
-	end
-	if len(left) == 0:
-		return right
-	end
-	if left.ends_with("/") or left.ends_with("\\"):
-		return left + right
-	end
-	return left + "/" + right
-end
-
-private function dirname_of(path: string) -> string:
-	mutable var found: int = -1
-	var chars: char[] = path.chars()
-	for i: int in 0..len(chars):
-		if chars[i] == '/' or chars[i] == '\\':
-			found = i
-		end
-	end
-	if found < 0:
-		return "."
-	end
-	if found == 0:
-		return "/"
-	end
-	return path[0..found]
-end
-
-private function basename_of(path: string) -> string:
-	mutable var found: int = -1
-	var chars: char[] = path.chars()
-	for i: int in 0..len(chars):
-		if chars[i] == '/' or chars[i] == '\\':
-			found = i
-		end
-	end
-	if found < 0:
-		return path
-	end
-	return path[found + 1..]
-end
-
-private function stem_of(path: string) -> string:
-	mutable var base: string = basename_of(path)
-	mutable var found: int = -1
-	var chars: char[] = base.chars()
-	for i: int in 1..len(chars):
-		if chars[i] == '.':
-			found = i
-		end
-	end
-	if found < 0:
-		return base
-	end
-	return base[0..found]
-end
-
-private function sanitize(text: string) -> string:
-	mutable var result: string = ""
-	for c: char in text.chars():
-		if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c ==
-			'-' or c == '_' or c == '.':
-			result += "{c}"
-		else:
-			result += "_"
-		end
-	end
-	return result
-end
-
-private function contains_string(values: string[], value: string) -> bool:
-	for item: string in values:
-		if item == value:
-			return true
-		end
-	end
-	return false
-end
-
-private function push_unique(values: string[], value: string) -> string[]:
-	mutable var result: string[] = values
-	if not contains_string(result, value):
-		result.push(value)
-	end
-	return result
-end
-
-private function json_escape(text: string) -> string:
-	mutable var result: string = ""
-	for c: char in text.chars():
-		if c == '"':
-			result += "\\\""
-		elif c == '\\':
-			result += "\\\\"
-		elif c == '\n':
-			result += "\\n"
-		elif c == '\r':
-			result += "\\r"
-		elif c == '\t':
-			result += "\\t"
-		else:
-			result += "{c}"
-		end
-	end
-	return result
-end
-
-private function json_string(text: string) -> string:
-	return "\"" + json_escape(text) + "\""
+// Removes a file whose absence is not an error.
+private function remove_quietly(path: string) -> void:
+	var removed: bool = build_host_remove(path)
+	assert(removed or not removed)
 end
 
 private class Executor:
@@ -364,6 +165,15 @@ private class Executor:
 		self.last_marks = []
 		self.last_order = []
 	end
+	// The manifest facts the pure builders consume, as one
+	// value. A snapshot per call: parsing mutates the
+	// fields, and every builder sees one consistent set.
+	public function config(self: Self) -> Config:
+		return Config { root: self.root, out_dir: self.out_dir, freya_exe: self.freya_exe,
+			platform: self.platform, toolchain: self.toolchain, cxx: self.cxx, ar: self.ar,
+			triple: self.triple, sysroot: self.sysroot, shared_cache: self.shared_cache,
+			hermetic: self.hermetic }
+	end
 	public function add_action(mutable var self: Self, action: Action) -> int:
 		mutable var actions: Action[] = self.actions
 		actions.push(action)
@@ -385,181 +195,9 @@ private class Executor:
 	public function target_at(self: Self, name: string) -> int:
 		return self.target_index.get(name).unwrap_or(-1)
 	end
-	public function cxx_program(self: Self) -> string:
-		if self.cxx != "-":
-			return self.cxx
-		end
-		return self.toolchain == "msvc" ? "cl" : "c++"
-	end
-	public function ar_program(self: Self) -> string:
-		if self.ar != "-":
-			return self.ar
-		end
-		return self.toolchain == "msvc" ? "lib" : "ar"
-	end
-	public function artifact_path(self: Self, target: TargetInfo) -> string:
-		if target.kind == "library":
-			if self.toolchain == "msvc":
-				return join_path(self.out_dir, target.name + ".lib")
-			end
-			return join_path(self.out_dir, "lib" + target.name + ".a")
-		end
-		if self.platform == "windows" or self.triple.contains("windows") or self.triple
-			.contains("mingw"):
-			return join_path(self.out_dir, target.name + ".exe")
-		end
-		return join_path(self.out_dir, target.name)
-	end
-	public function compile_argv(self: Self, target: TargetInfo, source: string, object_path: string,
-		depfile: string, includes: string[], defines: string[]) -> string[]:
-		mutable var argv: string[] = [self.cxx_program()]
-		if self.toolchain == "msvc":
-			argv.push("/nologo")
-			if self.hermetic:
-				argv.push("/Brepro")
-			end
-			argv.push("/std:c++20")
-			argv.push("/EHsc")
-			if target.profile == "debug":
-				argv.push("/Od")
-				argv.push("/Zi")
-				argv.push("/MTd")
-				argv.push("/Fd" + object_path + ".pdb")
-			else:
-				argv.push("/O2")
-				argv.push("/DNDEBUG")
-				argv.push("/MT")
-			end
-			for include: string in includes:
-				argv.push("/I" + join_path(self.out_dir, include))
-			end
-			for define: string in defines:
-				argv.push("/D" + define)
-			end
-			argv.push("/c")
-			argv.push(source)
-			argv.push("/Fo" + object_path)
-			return argv
-		end
-		argv.push("-std=c++20")
-		if self.hermetic:
-			argv.push("-ffile-prefix-map=" + self.root + "=.")
-			argv.push("-ffile-prefix-map=" + self.out_dir + "=.")
-			argv.push("-Wdate-time")
-		end
-		if target.profile == "debug":
-			argv.push("-O0")
-			argv.push("-g")
-		else:
-			argv.push("-O2")
-			argv.push("-DNDEBUG")
-		end
-		if self.triple != "-":
-			argv.push("--target=" + self.triple)
-		end
-		if self.sysroot != "-":
-			argv.push("--sysroot=" + self.sysroot)
-		end
-		for include: string in includes:
-			argv.push("-I" + join_path(self.out_dir, include))
-		end
-		for define: string in defines:
-			argv.push("-D" + define)
-		end
-		argv.push("-MMD")
-		argv.push("-MF")
-		argv.push(depfile)
-		argv.push("-c")
-		argv.push(source)
-		argv.push("-o")
-		argv.push(object_path)
-		return argv
-	end
-	public function final_argv(self: Self, target: TargetInfo, artifact: string) -> string[]:
-		mutable var argv: string[] = []
-		if target.kind == "library":
-			if self.toolchain == "msvc":
-				argv.push(self.ar_program())
-				argv.push("/nologo")
-				if self.hermetic:
-					argv.push("/Brepro")
-				end
-				argv.push("/OUT:" + artifact)
-			else:
-				argv.push(self.ar_program())
-				argv.push("rcs")
-				argv.push(artifact)
-			end
-			for object_path: string in target.objects:
-				argv.push(object_path)
-			end
-			return argv
-		end
-		if self.toolchain == "msvc":
-			argv.push(self.cxx_program())
-			argv.push("/nologo")
-			if self.hermetic:
-				argv.push("/Brepro")
-			end
-			if target.profile == "debug":
-				argv.push("/Od")
-				argv.push("/Zi")
-				argv.push("/MTd")
-			else:
-				argv.push("/O2")
-				argv.push("/DNDEBUG")
-				argv.push("/MT")
-			end
-			for object_path: string in target.objects:
-				argv.push(object_path)
-			end
-			if target.support != "-":
-				argv.push(join_path(self.out_dir, target.support))
-			end
-			argv.push("/Fe" + artifact)
-			argv.push("/link")
-			if target.profile == "debug":
-				argv.push("/DEBUG")
-			end
-			for library: string in target.windows_libs:
-				argv.push(library + ".lib")
-			end
-			return argv
-		end
-		argv.push(self.cxx_program())
-		if self.triple != "-":
-			argv.push("--target=" + self.triple)
-		end
-		if self.sysroot != "-":
-			argv.push("--sysroot=" + self.sysroot)
-		end
-		for object_path: string in target.objects:
-			argv.push(object_path)
-		end
-		if target.support != "-":
-			argv.push(join_path(self.out_dir, target.support))
-		end
-		if self.hermetic and self.platform == "linux":
-			argv.push("-Wl,--build-id=none")
-		end
-		argv.push("-o")
-		argv.push(artifact)
-		for library: string in target.link_libs:
-			if library == "threads":
-				argv.push("-pthread")
-			elif library == "dl":
-				argv.push("-ldl")
-			else:
-				argv.push("-l" + library)
-			end
-		end
-		if self.platform == "windows":
-			for library: string in target.windows_libs:
-				argv.push("-l" + library)
-			end
-		end
-		return argv
-	end
+	// One manifest record per handler, dispatched by
+	// pattern matching on the record name. A handler
+	// returns false only after reporting the error.
 	public function parse_manifest(mutable var self: Self, manifest: string) -> bool:
 		for line: string in manifest.split("\n"):
 			if len(line) == 0:
@@ -567,254 +205,16 @@ private class Executor:
 			end
 			var fields: string[] = split_fields(line)
 			var record: string = fields[0]
-			if record == "meta":
-				self.root = fields[1]
-				self.out_dir = fields[2]
-				self.freya_exe = fields[3]
-				self.platform = fields[4]
-				self.jobs = fields[5].parse_int().unwrap_or(1)
-				self.explain = fields[6] == "1"
-				self.toolchain = fields[7]
-				self.cxx = fields[8]
-				self.ar = fields[9]
-				self.triple = fields[10]
-				self.sysroot = fields[11]
-				if len(fields) > 12:
-					self.shared_cache = fields[12]
-				end
-				if len(fields) > 15:
-					self.hermetic = fields[13] == "hermetic"
-					self.remote_url = fields[14]
-					self.remote_auth_env = fields[15]
-				end
-				if len(fields) > 17:
-					self.cxx_hash = fields[16]
-					self.ar_hash = fields[17]
-				end
-				if self.freya_exe.contains("/") or self.freya_exe.contains("\\"):
-					var exe_hash: string = build_host_hash_file(self.freya_exe)
-					if len(exe_hash) > 0:
-						self.freya_hash = exe_hash
-					end
-				end
-			elif record == "target":
-				mutable var target: TargetInfo = empty_target()
-				target.name = fields[1]
-				target.kind = fields[2]
-				target.profile = fields[3]
-				target.entry = fields[4]
-				mutable var targets: TargetInfo[] = self.targets
-				targets.push(target)
-				self.targets = targets
-				var index: Map<string, int> = self.target_index
-				index.insert(target.name, len(targets) - 1)
-				mutable var action: Action = empty_action()
-				action.target = target.name
-				if target.kind == "custom":
-					action.id = "custom:" + target.name
-					action.kind = "custom"
-					action.env_mode = "declared"
-					mutable var at: int = self.add_action(action)
-					mutable var stored: TargetInfo = self.targets[len(self.targets) - 1]
-					stored.final_action = at
-					self.update_target(len(self.targets) - 1, stored)
-				else:
-					action.id = "codegen:" + target.name
-					action.kind = "codegen"
-					action.argv =
-						[self.freya_exe, "build", "--target", "cpp", target.entry, "--backend",
-						"native", "--generate-only", "--out-dir",
-						join_path(join_path(self.out_dir, "gen"), target.name), "--name", target
-						.name, "--profile", target.profile, "--kind", target.kind]
-					mutable var at: int = self.add_action(action)
-					mutable var stored: TargetInfo = self.targets[len(self.targets) - 1]
-					stored.codegen_action = at
-					self.update_target(len(self.targets) - 1, stored)
-				end
-			elif record == "custom_output":
-				var target_at: int = self.target_at(fields[1])
-				if target_at < 0:
-					build_host_error("freya build: manifest names unknown target " + fields[1])
-					return false
-				end
-				var action_at: int = self.targets[target_at].final_action
-				mutable var action: Action = self.actions[action_at]
-				mutable var outputs: string[] = action.outputs
-				outputs.push(join_path(self.root, fields[2]))
-				action.outputs = outputs
-				self.update_action(action_at, action)
-				var producers: Map<string, int> = self.custom_outputs
-				producers.insert(join_path(self.root, fields[2]), action_at)
-			elif record == "dep":
-				var target_at: int = self.target_at(fields[1])
-				var dep_at: int = self.target_at(fields[2])
-				if target_at < 0 or dep_at < 0:
-					build_host_error("freya build: manifest dependency names an unknown target")
-					return false
-				end
-				mutable var target: TargetInfo = self.targets[target_at]
-				mutable var deps: string[] = target.deps
-				deps.push(fields[2])
-				target.deps = deps
-				self.update_target(target_at, target)
-				if target.kind == "custom":
-					mutable var action: Action = self.actions[target.final_action]
-					mutable var names: string[] = action.dep_names
-					names.push(fields[2])
-					action.dep_names = names
-					self.update_action(target.final_action, action)
-				elif self.targets[dep_at].kind == "custom":
-					mutable var action: Action = self.actions[target.codegen_action]
-					mutable var names: string[] = action.dep_names
-					names.push(fields[2])
-					action.dep_names = names
-					self.update_action(target.codegen_action, action)
-				end
-			elif record == "input":
-				var target_at: int = self.target_at(fields[1])
-				mutable var action: Action = self.actions[self.targets[target_at].codegen_action]
-				mutable var inputs: string[] = action.inputs
-				inputs.push(fields[2])
-				action.inputs = inputs
-				var producer: int = self.custom_outputs.get(fields[2]).unwrap_or(-1)
-				if producer >= 0:
-					mutable var names: string[] = action.dep_names
-					names.push(self.actions[producer].target)
-					action.dep_names = names
-				end
-				self.update_action(self.targets[target_at].codegen_action, action)
-			elif record == "codegen_output":
-				var target_at: int = self.target_at(fields[1])
-				mutable var action: Action = self.actions[self.targets[target_at].codegen_action]
-				mutable var outputs: string[] = action.outputs
-				outputs.push(join_path(self.out_dir, fields[2]))
-				action.outputs = outputs
-				self.update_action(self.targets[target_at].codegen_action, action)
-			elif record == "custom_argv" or record == "custom_env" or record == "custom_input":
-				var target_at: int = self.target_at(fields[1])
-				mutable var action: Action = self.actions[self.targets[target_at].final_action]
-				if record == "custom_argv":
-					mutable var argv: string[] = action.argv
-					argv.push(fields[2])
-					action.argv = argv
-				elif record == "custom_env":
-					mutable var env: string[] = action.env
-					env.push(fields[2])
-					action.env = env
-				else:
-					mutable var inputs: string[] = action.inputs
-					inputs.push(fields[2])
-					action.inputs = inputs
-				end
-				self.update_action(self.targets[target_at].final_action, action)
-			elif record == "compile":
-				var target_at: int = self.target_at(fields[1])
-				mutable var target: TargetInfo = self.targets[target_at]
-				var source_rel: string = fields[2]
-				var include_count: int = fields[3].parse_int().unwrap_or(0)
-				mutable var includes: string[] = []
-				for i: int in 0..include_count:
-					includes.push(fields[4 + i])
-				end
-				var define_at: int = 4 + include_count
-				var define_count: int = fields[define_at].parse_int().unwrap_or(0)
-				mutable var defines: string[] = []
-				for i: int in 0..define_count:
-					defines.push(fields[define_at + 1 + i])
-				end
-				var source: string = join_path(self.out_dir, source_rel)
-				var object_name: string = stem_of(source_rel) + "-" +
-					build_host_hash_text(source_rel)[0..8]
-				var object_ext: string = self.toolchain == "msvc" ? ".obj" : ".o"
-				var object_path: string =
-					join_path(join_path(join_path(self.out_dir, "obj"), target.name), object_name +
-					object_ext)
-				var depfile: string = object_path + ".d"
-				mutable var action: Action = empty_action()
-				action.id = "compile:" + target.name + ":" + source_rel
-				action.kind = "compile"
-				action.target = target.name
-				action.source = source
-				action.depfile = self.toolchain == "msvc" ? "" : depfile
-				action.argv = self
-					.compile_argv(target, source, object_path, depfile, includes, defines)
-				mutable var compile_inputs: string[] =
-					[source, join_path(dirname_of(source), "freya_runtime.hpp"),
-					join_path(dirname_of(source), "freya_program.hpp")]
-				for generated: string in self.actions[target.codegen_action].outputs:
-					if generated.ends_with(".hpp") or generated.ends_with(".h"):
-						compile_inputs = push_unique(compile_inputs, generated)
-					end
-				end
-				action.inputs = compile_inputs
-				action.outputs = [object_path]
-				if self.toolchain != "msvc":
-					mutable var outputs: string[] = action.outputs
-					outputs.push(depfile)
-					action.outputs = outputs
-				end
-				mutable var deps: int[] = action.deps
-				deps.push(target.codegen_action)
-				action.deps = deps
-				var action_at: int = self.add_action(action)
-				mutable var objects: string[] = target.objects
-				objects.push(object_path)
-				target.objects = objects
-				mutable var compile_actions: int[] = target.compile_actions
-				compile_actions.push(action_at)
-				target.compile_actions = compile_actions
-				self.update_target(target_at, target)
-				mutable var entry: string = "{{"
-				entry += "\"directory\": " + json_string(self.root) + ", "
-				entry += "\"file\": " + json_string(source) + ", "
-				entry += "\"output\": " + json_string(object_path) + ", "
-				entry += "\"arguments\": ["
-				for i: int in 0..len(action.argv):
-					if i > 0:
-						entry += ", "
-					end
-					entry += json_string(action.argv[i])
-				end
-				entry += "]}"
-				mutable var entries: string[] = self.compile_entries
-				entries.push(entry)
-				self.compile_entries = entries
-			elif record == "final":
-				var target_at: int = self.target_at(fields[1])
-				mutable var target: TargetInfo = self.targets[target_at]
-				target.support = fields[2]
-				var link_count: int = fields[3].parse_int().unwrap_or(0)
-				mutable var link_libs: string[] = []
-				for i: int in 0..link_count:
-					link_libs.push(fields[4 + i])
-				end
-				target.link_libs = link_libs
-				var windows_at: int = 4 + link_count
-				var windows_count: int = fields[windows_at].parse_int().unwrap_or(0)
-				mutable var windows_libs: string[] = []
-				for i: int in 0..windows_count:
-					windows_libs.push(fields[windows_at + 1 + i])
-				end
-				target.windows_libs = windows_libs
-				var artifact: string = self.artifact_path(target)
-				mutable var action: Action = empty_action()
-				action.id = (target.kind == "library" ? "archive:" : "link:") + target.name
-				action.kind = target.kind == "library" ? "archive" : "link"
-				action.target = target.name
-				action.argv = self.final_argv(target, artifact)
-				mutable var inputs: string[] = target.objects
-				if target.support != "-":
-					inputs.push(join_path(self.out_dir, target.support))
-				end
-				action.inputs = inputs
-				action.outputs = [artifact]
-				action.deps = target.compile_actions
-				action.dep_names = target.deps
-				var action_at: int = self.add_action(action)
-				target.final_action = action_at
-				self.update_target(target_at, target)
-			else:
-				build_host_error("freya build: unknown manifest record " + record)
+			var accepted: bool =
+				match record { "meta" => self.record_meta(fields), "target" => self
+				.record_target(fields), "custom_output" => self.record_custom_output(fields),
+				"dep" => self.record_dep(fields), "input" => self.record_input(fields),
+				"codegen_output" => self.record_codegen_output(fields), "custom_argv" => self
+				.record_custom_field(fields), "custom_env" => self.record_custom_field(fields),
+				"custom_input" => self.record_custom_field(fields), "compile" => self
+				.record_compile(fields), "final" => self.record_final(fields), _ => self
+				.record_unknown(record) }
+			if not accepted:
 				return false
 			end
 		end
@@ -827,77 +227,264 @@ private class Executor:
 		end
 		return true
 	end
-	public function env_name(self: Self, entry: string) -> string:
-		mutable var i: int = 0
-		while i < len(entry):
-			if entry[i..i + 1] == "=":
-				return entry[0..i]
-			end
-			i += 1
+	public function record_unknown(self: Self, record: string) -> bool:
+		build_host_error("freya build: unknown manifest record " + record)
+		return false
+	end
+	public function record_meta(mutable var self: Self, fields: string[]) -> bool:
+		self.root = fields[1]
+		self.out_dir = fields[2]
+		self.freya_exe = fields[3]
+		self.platform = fields[4]
+		self.jobs = fields[5].parse_int().unwrap_or(1)
+		self.explain = fields[6] == "1"
+		self.toolchain = fields[7]
+		self.cxx = fields[8]
+		self.ar = fields[9]
+		self.triple = fields[10]
+		self.sysroot = fields[11]
+		if len(fields) > 12:
+			self.shared_cache = fields[12]
 		end
-		return entry
+		if len(fields) > 15:
+			self.hermetic = fields[13] == "hermetic"
+			self.remote_url = fields[14]
+			self.remote_auth_env = fields[15]
+		end
+		if len(fields) > 17:
+			self.cxx_hash = fields[16]
+			self.ar_hash = fields[17]
+		end
+		if self.freya_exe.contains("/") or self.freya_exe.contains("\\"):
+			var exe_hash: string = build_host_hash_file(self.freya_exe)
+			if len(exe_hash) > 0:
+				self.freya_hash = exe_hash
+			end
+		end
+		return true
+	end
+	// A target's first action: the custom action itself,
+	// or the code generation action every other kind runs.
+	public function initial_action(self: Self, target: TargetInfo) -> Action:
+		mutable var action: Action = empty_action()
+		action.target = target.name
+		match target.kind:
+			"custom":
+				action.id = "custom:" + target.name
+				action.kind = "custom"
+				action.env_mode = "declared"
+			end
+			_:
+				action.id = "codegen:" + target.name
+				action.kind = "codegen"
+				action.argv =
+					[self.freya_exe, "build", "--target", "cpp", target.entry, "--backend",
+					"native", "--generate-only", "--out-dir",
+					join_path(join_path(self.out_dir, "gen"), target.name), "--name", target.name,
+					"--profile", target.profile, "--kind", target.kind]
+			end
+		end
+		return action
+	end
+	public function record_target(mutable var self: Self, fields: string[]) -> bool:
+		mutable var target: TargetInfo = empty_target()
+		target.name = fields[1]
+		target.kind = fields[2]
+		target.profile = fields[3]
+		target.entry = fields[4]
+		mutable var targets: TargetInfo[] = self.targets
+		targets.push(target)
+		self.targets = targets
+		var index: Map<string, int> = self.target_index
+		index.insert(target.name, len(targets) - 1)
+		var at: int = self.add_action(self.initial_action(target))
+		mutable var stored: TargetInfo = self.targets[len(self.targets) - 1]
+		match target.kind:
+			"custom":
+				stored.final_action = at
+			end
+			_:
+				stored.codegen_action = at
+			end
+		end
+		self.update_target(len(self.targets) - 1, stored)
+		return true
+	end
+	public function record_custom_output(mutable var self: Self, fields: string[]) -> bool:
+		var target_at: int = self.target_at(fields[1])
+		if target_at < 0:
+			build_host_error("freya build: manifest names unknown target " + fields[1])
+			return false
+		end
+		var action_at: int = self.targets[target_at].final_action
+		mutable var action: Action = self.actions[action_at]
+		action.outputs = extend_strings(action.outputs, [join_path(self.root, fields[2])])
+		self.update_action(action_at, action)
+		var producers: Map<string, int> = self.custom_outputs
+		producers.insert(join_path(self.root, fields[2]), action_at)
+		return true
+	end
+	public function push_dep_name(mutable var self: Self, action_at: int, name: string) -> void:
+		mutable var action: Action = self.actions[action_at]
+		action.dep_names = extend_strings(action.dep_names, [name])
+		self.update_action(action_at, action)
+	end
+	public function record_dep(mutable var self: Self, fields: string[]) -> bool:
+		var target_at: int = self.target_at(fields[1])
+		var dep_at: int = self.target_at(fields[2])
+		if target_at < 0 or dep_at < 0:
+			build_host_error("freya build: manifest dependency names an unknown target")
+			return false
+		end
+		mutable var target: TargetInfo = self.targets[target_at]
+		target.deps = extend_strings(target.deps, [fields[2]])
+		self.update_target(target_at, target)
+		match (target.kind, self.targets[dep_at].kind):
+			("custom", _):
+				self.push_dep_name(target.final_action, fields[2])
+			end
+			(_, "custom"):
+				self.push_dep_name(target.codegen_action, fields[2])
+			end
+			_:
+			end
+		end
+		return true
+	end
+	public function record_input(mutable var self: Self, fields: string[]) -> bool:
+		var target_at: int = self.target_at(fields[1])
+		var action_at: int = self.targets[target_at].codegen_action
+		mutable var action: Action = self.actions[action_at]
+		action.inputs = extend_strings(action.inputs, [fields[2]])
+		var producer: int = self.custom_outputs.get(fields[2]).unwrap_or(-1)
+		if producer >= 0:
+			action.dep_names = extend_strings(action.dep_names, [self.actions[producer].target])
+		end
+		self.update_action(action_at, action)
+		return true
+	end
+	public function record_codegen_output(mutable var self: Self, fields: string[]) -> bool:
+		var target_at: int = self.target_at(fields[1])
+		var action_at: int = self.targets[target_at].codegen_action
+		mutable var action: Action = self.actions[action_at]
+		action.outputs = extend_strings(action.outputs, [join_path(self.out_dir, fields[2])])
+		self.update_action(action_at, action)
+		return true
+	end
+	public function record_custom_field(mutable var self: Self, fields: string[]) -> bool:
+		var target_at: int = self.target_at(fields[1])
+		var action_at: int = self.targets[target_at].final_action
+		mutable var action: Action = self.actions[action_at]
+		var record: string = fields[0]
+		match record:
+			"custom_argv":
+				action.argv = extend_strings(action.argv, [fields[2]])
+			end
+			"custom_env":
+				action.env = extend_strings(action.env, [fields[2]])
+			end
+			_:
+				action.inputs = extend_strings(action.inputs, [fields[2]])
+			end
+		end
+		self.update_action(action_at, action)
+		return true
+	end
+	public function record_compile(mutable var self: Self, fields: string[]) -> bool:
+		var target_at: int = self.target_at(fields[1])
+		mutable var target: TargetInfo = self.targets[target_at]
+		var source_rel: string = fields[2]
+		var include_wanted: int = fields[3].parse_int().unwrap_or(0)
+		var includes: string[] = field_slice(fields, 4, include_wanted)
+		var define_at: int = 4 + include_wanted
+		var define_wanted: int = parse_count(fields, define_at, 0)
+		var defines: string[] = field_slice(fields, define_at + 1, define_wanted)
+		var source: string = join_path(self.out_dir, source_rel)
+		var object_name: string = stem_of(source_rel) + "-" + build_host_hash_text(source_rel)[0..8]
+		var object_ext: string = self.toolchain == "msvc" ? ".obj" : ".o"
+		var object_path: string =
+			join_path(join_path(join_path(self.out_dir, "obj"), target.name), object_name +
+			object_ext)
+		var depfile: string = object_path + ".d"
+		mutable var action: Action = empty_action()
+		action.id = "compile:" + target.name + ":" + source_rel
+		action.kind = "compile"
+		action.target = target.name
+		action.source = source
+		action.depfile = self.toolchain == "msvc" ? "" : depfile
+		action.argv =
+			compile_argv(self.config(), target, source, object_path, depfile, includes, defines)
+		var generated_headers: string[] = self.actions[target.codegen_action].outputs
+			.filter(\generated -> generated.ends_with(".hpp") or generated.ends_with(".h"))
+			.collect()
+		action.inputs = generated_headers
+			.fold([source, join_path(dirname_of(source), "freya_runtime.hpp"),
+			join_path(dirname_of(source), "freya_program.hpp")],
+			anonymous function (inputs: string[], generated: string) -> string[] =>
+			push_unique(inputs, generated))
+		action.outputs = self.toolchain == "msvc" ?[object_path] : [object_path, depfile]
+		action.deps = [target.codegen_action]
+		var action_at: int = self.add_action(action)
+		target.objects = extend_strings(target.objects, [object_path])
+		mutable var compile_actions: int[] = target.compile_actions
+		compile_actions.push(action_at)
+		target.compile_actions = compile_actions
+		self.update_target(target_at, target)
+		var entry: string = "{{" + "\"directory\": " + json_string(self.root) + ", " +
+			"\"file\": " + json_string(source) + ", " + "\"output\": " + json_string(object_path) +
+			", " + "\"arguments\": [" + action.argv.map(json_string).collect().join(", ") + "]}"
+		self.compile_entries = extend_strings(self.compile_entries, [entry])
+		return true
+	end
+	public function record_final(mutable var self: Self, fields: string[]) -> bool:
+		var target_at: int = self.target_at(fields[1])
+		mutable var target: TargetInfo = self.targets[target_at]
+		target.support = fields[2]
+		var link_wanted: int = fields[3].parse_int().unwrap_or(0)
+		target.link_libs = field_slice(fields, 4, link_wanted)
+		var windows_at: int = 4 + link_wanted
+		target.windows_libs =
+			field_slice(fields, windows_at + 1, parse_count(fields, windows_at, 0))
+		var artifact: string = artifact_path(self.config(), target)
+		mutable var action: Action = empty_action()
+		action.id = (target.kind == "library" ? "archive:" : "link:") + target.name
+		action.kind = target.kind == "library" ? "archive" : "link"
+		action.target = target.name
+		action.argv = final_argv(self.config(), target, artifact)
+		action.inputs = target.support !=
+			"-" ? extend_strings(target.objects,
+			[join_path(self.out_dir, target.support)]) : target.objects
+		action.outputs = [artifact]
+		action.deps = target.compile_actions
+		action.dep_names = target.deps
+		target.final_action = self.add_action(action)
+		self.update_target(target_at, target)
+		return true
 	end
 	// Hermetic environment: the deterministic base and
 	// named toolchain allowlist from the host, with the
 	// action's declared entries winning by name. Every
 	// action is declared-environment; nothing inherits.
 	public function apply_hermetic_env(mutable var self: Self) -> void:
-		mutable var base: string[] = []
-		for line: string in build_host_hermetic_env().split("\n"):
-			if len(line) > 0:
-				base.push(line)
-			end
-		end
+		var base: string[] = build_host_hermetic_env().split("\n").filter(\line -> len(line) > 0)
+			.collect()
 		for at: int in 0..len(self.actions):
 			mutable var action: Action = self.actions[at]
-			mutable var merged: string[] = []
-			for entry: string in base:
-				mutable var overridden: bool = false
-				for declared: string in action.env:
-					if self.env_name(declared) == self.env_name(entry):
-						overridden = true
-					end
-				end
-				if not overridden:
-					merged.push(entry)
-				end
-			end
-			for declared: string in action.env:
-				merged.push(declared)
-			end
-			action.env = merged
+			var declared_names: string[] = action.env.map(env_name).collect()
+			action.env =
+				extend_strings(base.filter(\entry -> not declared_names.contains(env_name(entry)))
+				.collect(), action.env)
 			action.env_mode = "declared"
 			self.update_action(at, action)
 		end
-	end
-	public function find_substring(self: Self, text: string, needle: string) -> int:
-		if len(needle) == 0 or len(needle) > len(text):
-			return -1
-		end
-		mutable var i: int = 0
-		while i + len(needle) <= len(text):
-			if text[i..i + len(needle)] == needle:
-				return i
-			end
-			i += 1
-		end
-		return -1
 	end
 	// A path is declared when it is an input or output, a
 	// directory holding one, or a sidecar of one (the
 	// .pdb beside an object, the depfile beside it).
 	public function path_declared(self: Self, action: Action, candidate: string) -> bool:
-		mutable var declared: string[] = action.inputs
-		for output: string in action.outputs:
-			declared.push(output)
-		end
-		for path: string in declared:
-			if candidate == path or candidate.starts_with(path + "/") or candidate
-				.starts_with(path + ".") or path.starts_with(candidate + "/"):
-				return true
-			end
-		end
-		return false
+		return extend_strings(action.inputs, action.outputs)
+			.any(\path -> candidate == path or candidate.starts_with(path + "/") or candidate
+			.starts_with(path + ".") or path.starts_with(candidate + "/"))
 	end
 	public function verify_hermetic_token(self: Self, action: Action, token: string,
 		is_program: bool) -> bool:
@@ -905,13 +492,11 @@ private class Executor:
 			return true
 		end
 		for prefix: string in [self.out_dir, self.root]:
-			mutable var at: int = self.find_substring(token, prefix)
+			var at: int = find_substring(token, prefix)
 			if at >= 0:
 				var candidate: string = token[at..]
-				if candidate == prefix or candidate.starts_with(prefix + "="):
-					return true
-				end
-				if self.path_declared(action, candidate):
+				if candidate == prefix or candidate.starts_with(prefix + "=") or self
+					.path_declared(action, candidate):
 					return true
 				end
 				build_host_error("freya build: hermetic action " + action.id +
@@ -924,12 +509,10 @@ private class Executor:
 			return true
 		end
 		if token.starts_with("/") and self.platform != "windows":
-			for system: string in ["/usr/", "/lib/", "/lib64/", "/bin/", "/sbin/", "/etc/", "/dev/"]:
-				if token.starts_with(system):
-					return true
-				end
-			end
-			if self.path_declared(action, token):
+			var system_prefixes: string[] =
+				["/usr/", "/lib/", "/lib64/", "/bin/", "/sbin/", "/etc/", "/dev/"]
+			if system_prefixes.any(\system -> token.starts_with(system)) or self
+				.path_declared(action, token):
 				return true
 			end
 			build_host_error("freya build: hermetic action " + action.id +
@@ -958,8 +541,12 @@ private class Executor:
 	// must be declared. The staging sandbox then makes
 	// undeclared relative reads fail at run time, and the
 	// depfile check catches undeclared headers after a
-	// compile.
+	// compile. Toolchain location variables are exempt:
+	// they name the toolchain, not the project.
 	public function verify_hermetic(self: Self) -> bool:
+		var toolchain_env: Set<string> =
+			Set<string> { "PATH", "FREYA_STD", "INCLUDE", "LIB", "LIBPATH", "SDKROOT",
+			"DEVELOPER_DIR" }
 		for action: Action in self.actions:
 			for i: int in 0..len(action.argv):
 				if not self.verify_hermetic_token(action, action.argv[i], i == 0):
@@ -967,10 +554,7 @@ private class Executor:
 				end
 			end
 			for entry: string in action.env:
-				var name: string = self.env_name(entry)
-				if name == "PATH" or name == "FREYA_STD" or name == "INCLUDE" or name ==
-					"LIB" or name == "LIBPATH" or name == "SDKROOT" or name ==
-					"DEVELOPER_DIR":
+				if toolchain_env.contains(env_name(entry)):
 					continue
 				end
 				if not self.verify_hermetic_token(action, entry, false):
@@ -979,6 +563,13 @@ private class Executor:
 			end
 		end
 		return true
+	end
+	public function push_dep(self: Self, deps: int[], at: int, dep_action: int) -> int[]:
+		mutable var result: int[] = deps
+		if dep_action != at and not result.contains(dep_action):
+			result.push(dep_action)
+		end
+		return result
 	end
 	public function resolve_dependencies(mutable var self: Self) -> bool:
 		for at: int in 0..len(self.actions):
@@ -996,29 +587,13 @@ private class Executor:
 					build_host_error("freya build: target " + name + " has no final action")
 					return false
 				end
-				mutable var seen: bool = false
-				for existing: int in deps:
-					if existing == dep_action:
-						seen = true
-					end
-				end
-				if not seen and dep_action != at:
-					deps.push(dep_action)
-				end
+				deps = self.push_dep(deps, at, dep_action)
 			end
 			if action.kind == "custom":
 				for input: string in action.inputs:
 					var producer: int = self.custom_outputs.get(input).unwrap_or(-1)
-					if producer >= 0 and producer != at:
-						mutable var seen: bool = false
-						for existing: int in deps:
-							if existing == producer:
-								seen = true
-							end
-						end
-						if not seen:
-							deps.push(producer)
-						end
+					if producer >= 0:
+						deps = self.push_dep(deps, at, producer)
 					end
 				end
 			end
@@ -1043,8 +618,8 @@ private class Executor:
 				for i: int in 0..len(action.outputs):
 					replaced = replaced.replace("@output{i}@", action.outputs[i])
 				end
-				if replaced.contains("@input") or replaced.contains("@output") or replaced
-					.contains("@root") or replaced.contains("@out") or replaced.contains("@target"):
+				var placeholders: string[] = ["@input", "@output", "@root", "@out", "@target"]
+				if placeholders.any(\mark -> replaced.contains(mark)):
 					build_host_error("freya build: custom action " + action.target +
 						" argv token " + token + " names an unknown or out-of-range placeholder")
 					return false
@@ -1058,10 +633,7 @@ private class Executor:
 	end
 	public function topo_order(mutable var self: Self) -> int[]:
 		mutable var order: int[] = []
-		mutable var marks: int[] = []
-		for i: int in 0..len(self.actions):
-			marks.push(0)
-		end
+		mutable var marks: int[] = (0..len(self.actions)).map(\i -> 0).collect()
 		for i: int in 0..len(self.actions):
 			if not self.visit_action(i, marks, order):
 				return []
@@ -1074,16 +646,21 @@ private class Executor:
 	public function visit_action(mutable var self: Self, at: int, marks: int[], order: int[]) -> bool:
 		mutable var current_marks: int[] = marks
 		mutable var current_order: int[] = order
-		if current_marks[at] == 2:
-			self.last_marks = current_marks
-			self.last_order = current_order
-			return true
-		end
-		if current_marks[at] == 1:
-			build_host_error("freya build: action graph cycle at " + self.actions[at].id)
-			self.last_marks = current_marks
-			self.last_order = current_order
-			return false
+		var mark: int = current_marks[at]
+		match mark:
+			2:
+				self.last_marks = current_marks
+				self.last_order = current_order
+				return true
+			end
+			1:
+				build_host_error("freya build: action graph cycle at " + self.actions[at].id)
+				self.last_marks = current_marks
+				self.last_order = current_order
+				return false
+			end
+			_:
+			end
 		end
 		current_marks[at] = 1
 		for dep: int in self.actions[at].deps:
@@ -1103,8 +680,8 @@ private class Executor:
 		return join_path(self.out_dir, ".freya-state")
 	end
 	public function load_state(mutable var self: Self) -> void:
-		var text: string = build_host_read_text(self.state_path())
-		for line: string in text.split("\n"):
+		var content: string = build_host_read_text(self.state_path())
+		for line: string in content.split("\n"):
 			if len(line) == 0:
 				continue
 			end
@@ -1114,202 +691,77 @@ private class Executor:
 			end
 			mutable var entry: StateEntry = empty_state()
 			entry.key = fields[2]
-			var dep_count: int = fields[3].parse_int().unwrap_or(0)
-			mutable var dep_inputs: string[] = []
-			for i: int in 0..dep_count:
-				if 4 + i < len(fields):
-					dep_inputs.push(fields[4 + i])
-				end
-			end
-			entry.dep_inputs = dep_inputs
-			var hash_at: int = 4 + dep_count
+			var dep_wanted: int = fields[3].parse_int().unwrap_or(0)
+			entry.dep_inputs = field_slice(fields, 4, dep_wanted)
+			var hash_at: int = 4 + dep_wanted
 			if hash_at < len(fields):
-				var hash_count: int = fields[hash_at].parse_int().unwrap_or(0)
-				mutable var hashes: string[] = []
-				for i: int in 0..hash_count:
-					if hash_at + 1 + i < len(fields):
-						hashes.push(fields[hash_at + 1 + i])
-					end
-				end
-				entry.output_hashes = hashes
+				entry.output_hashes =
+					field_slice(fields, hash_at + 1, parse_count(fields, hash_at, 0))
 			end
 			var states: Map<string, StateEntry> = self.states
 			states.insert(fields[1], entry)
 		end
 	end
 	public function save_state(self: Self) -> bool:
-		mutable var text: string = ""
+		mutable var content: string = ""
 		for action: Action in self.actions:
 			var entry: StateEntry = self.states.get(action.id).unwrap_or(empty_state())
 			if len(entry.key) == 0:
 				continue
 			end
-			text += encode_field("state") + "\t" + encode_field(action.id) + "\t" +
-				encode_field(entry.key) + "\t" + "{len(entry.dep_inputs)}"
-			for dep: string in entry.dep_inputs:
-				text += "\t" + encode_field(dep)
-			end
-			text += "\t" + "{len(entry.output_hashes)}"
-			for hash: string in entry.output_hashes:
-				text += "\t" + encode_field(hash)
-			end
-			text += "\n"
+			var parts: string[] =
+				extend_strings(extend_strings(["state", action.id, entry.key,
+				"{len(entry.dep_inputs)}"], entry.dep_inputs),
+				extend_strings(["{len(entry.output_hashes)}"], entry.output_hashes))
+			content += parts.map(encode_field).collect().join("\t") + "\n"
 		end
-		return build_host_write_text_atomic(self.state_path(), text)
+		return build_host_write_text_atomic(self.state_path(), content)
 	end
 	public function file_hash(self: Self, path: string) -> string:
 		var simulated: string = self.simulated_hashes.get(path).unwrap_or("")
-		if len(simulated) > 0:
-			return simulated
-		end
-		return build_host_hash_file(path)
-	end
-	public function normalize_text(self: Self, text: string) -> string:
-		mutable var result: string = text
-		// Longest, most specific prefixes first: the output
-		// and cache directories may sit under the root, and
-		// the freya executable may sit under either. Both
-		// separator spellings are normalized, because argv
-		// tokens are built with the spelling the host gave.
-		mutable var prefixes: string[] = [self.out_dir]
-		mutable var placeholders: string[] = ["@out@"]
-		if self.shared_cache != "-":
-			prefixes.push(self.shared_cache)
-			placeholders.push("@cache@")
-		end
-		prefixes.push(self.freya_exe)
-		placeholders.push("@freya@")
-		prefixes.push(self.root)
-		placeholders.push("@root@")
-		for i: int in 0..len(prefixes):
-			var prefix: string = prefixes[i]
-			if len(prefix) > 1:
-				result = self.replace_bounded(result, prefix, placeholders[i])
-				result = self.replace_bounded(result, prefix.replace("/", "\\"),
-					placeholders[i])
-			end
-		end
-		return result
-	end
-	// Replaces prefix only where it ends at a path boundary,
-	// so a sibling directory sharing the prefix spelling
-	// (/work/app2 beside /work/app) is never rewritten.
-	public function replace_bounded(self: Self, text: string, prefix: string,
-		placeholder: string) -> string:
-		mutable var result: string = ""
-		mutable var i: int = 0
-		while i < len(text):
-			if i + len(prefix) <= len(text) and text[i..i + len(prefix)] == prefix:
-				var after: int = i + len(prefix)
-				if after == len(text) or "/\\:;,'\") \t=]".contains(text[after..after + 1]):
-					result += placeholder
-					i = after
-					continue
-				end
-			end
-			result += text[i..i + 1]
-			i += 1
-		end
-		return result
-	end
-	public function denormalize_path(self: Self, path: string) -> string:
-		if path == "@out@":
-			return self.out_dir
-		end
-		if path.starts_with("@out@/"):
-			return join_path(self.out_dir, path[6..])
-		end
-		if path == "@root@":
-			return self.root
-		end
-		if path.starts_with("@root@/"):
-			return join_path(self.root, path[7..])
-		end
-		if self.shared_cache != "-" and path == "@cache@":
-			return self.shared_cache
-		end
-		if self.shared_cache != "-" and path.starts_with("@cache@/"):
-			return join_path(self.shared_cache, path[8..])
-		end
-		if path == "@freya@":
-			return self.freya_exe
-		end
-		return path
+		return len(simulated) > 0 ? simulated : build_host_hash_file(path)
 	end
 	public function action_key(self: Self, action: Action, extra_inputs: string[]) -> string:
-		mutable var text: string = "freya-action-v2\n" + action.kind + "\n" + action.id + "\n" +
-			action.env_mode + "\n"
-		text += (self.hermetic ? "hermetic" : "open") + "\n"
-		text += "platform\t" + self.platform + "\t" + self.toolchain + "\t" + self.triple +
-			"\t" + self.normalize_text(self.sysroot) + "\n"
-		text += "tools\t" + self.freya_hash + "\t" + self.cxx_hash + "\t" + self.ar_hash +
-			"\n"
-		for token: string in action.argv:
-			text += "argv\t" + self.normalize_text(token) + "\n"
-		end
-		for entry: string in action.env:
-			text += "env\t" + self.normalize_text(entry) + "\n"
-		end
-		mutable var inputs: string[] = action.inputs
-		for input: string in extra_inputs:
-			inputs = push_unique(inputs, input)
-		end
-		mutable var labels: string[] = []
-		for input: string in inputs:
-			labels.push(self.normalize_text(input) + "\t" + self.file_hash(input))
-		end
+		var config: Config = self.config()
+		mutable var lines: string[] =
+			["freya-action-v2", action.kind, action.id, action.env_mode, self
+			.hermetic ? "hermetic" : "open", "platform\t" + self.platform + "\t" + self.toolchain +
+			"\t" + self.triple + "\t" + normalize_text(config, self.sysroot), "tools\t" + self
+			.freya_hash + "\t" + self.cxx_hash + "\t" + self.ar_hash]
+		lines =
+			extend_strings(lines, action.argv
+			.map(\token -> "argv\t" + normalize_text(config, token)).collect())
+		lines =
+			extend_strings(lines, action.env.map(\entry -> "env\t" + normalize_text(config, entry))
+			.collect())
+		var inputs: string[] =
+			extra_inputs.fold(action.inputs,
+			anonymous function (all: string[], input: string) -> string[] =>
+			push_unique(all, input))
+		mutable var labels: string[] = inputs
+			.map(\input -> normalize_text(config, input) + "\t" + self.file_hash(input)).collect()
 		labels.sort()
-		for label: string in labels:
-			text += "input\t" + label + "\n"
-		end
-		for output: string in action.outputs:
-			text += "output\t" + self.normalize_text(output) + "\n"
-		end
-		return build_host_hash_text(text)
+		lines = extend_strings(lines, labels.map(\label -> "input\t" + label).collect())
+		lines =
+			extend_strings(lines, action.outputs
+			.map(\output -> "output\t" + normalize_text(config, output)).collect())
+		return build_host_hash_text(lines.join("\n") + "\n")
 	end
 	public function output_hashes(self: Self, action: Action) -> string[]:
-		mutable var hashes: string[] = []
-		for output: string in action.outputs:
-			hashes.push(self.file_hash(output))
-		end
-		return hashes
+		return action.outputs.map(\output -> self.file_hash(output)).collect()
 	end
 	public function outputs_match(self: Self, action: Action, hashes: string[]) -> bool:
-		if len(hashes) != len(action.outputs):
-			return false
-		end
-		for i: int in 0..len(action.outputs):
-			if len(hashes[i]) == 0 or self.file_hash(action.outputs[i]) != hashes[i]:
-				return false
-			end
-		end
-		return true
-	end
-	public function cache_root(self: Self) -> string:
-		if self.shared_cache != "-":
-			return self.shared_cache
-		end
-		return join_path(self.out_dir, ".freya-cache")
-	end
-	public function is_hash(self: Self, text: string) -> bool:
-		if len(text) != 64:
-			return false
-		end
-		for c: char in text.chars():
-			if not ((c >= '0' and c <= '9') or (c >= 'a' and c <= 'f')):
-				return false
-			end
-		end
-		return true
+		return len(hashes) == len(action.outputs) and (0..len(action.outputs))
+			.all(\i -> len(hashes[i]) > 0 and self.file_hash(action.outputs[i]) == hashes[i])
 	end
 	public function try_cache_restore(mutable var self: Self, action: Action, base_key: string,
 		dry_run: bool) -> bool:
-		if not self.is_hash(base_key):
+		if not is_hash(base_key):
 			return false
 		end
-		var root: string = self.cache_root()
-		var meta: string = build_host_read_text(join_path(join_path(root, "entries"),
-			base_key + ".meta"))
+		var root: string = cache_root(self.config())
+		var meta: string =
+			build_host_read_text(join_path(join_path(root, "entries"), base_key + ".meta"))
 		if len(meta) == 0:
 			return false
 		end
@@ -1317,19 +769,19 @@ private class Executor:
 		if len(fields) < 3 or fields[0] != "cache2":
 			return false
 		end
-		var dep_count: int = fields[1].parse_int().unwrap_or(-1)
-		if dep_count < 0 or dep_count > 100000:
+		var dep_wanted: int = fields[1].parse_int().unwrap_or(-1)
+		if dep_wanted < 0 or dep_wanted > 100000:
 			return false
 		end
 		mutable var dep_inputs: string[] = []
 		mutable var at: int = 2
-		for i: int in 0..dep_count:
+		for i: int in 0..dep_wanted:
 			if at + 1 >= len(fields):
 				return false
 			end
-			var dep: string = self.denormalize_path(fields[at])
+			var dep: string = denormalize_path(self.config(), fields[at])
 			var hash: string = fields[at + 1]
-			if not self.is_hash(hash) or build_host_hash_file(dep) != hash:
+			if not is_hash(hash) or build_host_hash_file(dep) != hash:
 				return false
 			end
 			dep_inputs.push(dep)
@@ -1338,19 +790,16 @@ private class Executor:
 		if at >= len(fields):
 			return false
 		end
-		var hash_count: int = fields[at].parse_int().unwrap_or(-1)
+		var hash_wanted: int = fields[at].parse_int().unwrap_or(-1)
 		at += 1
-		if hash_count != len(action.outputs) or at + hash_count != len(fields):
+		if hash_wanted != len(action.outputs) or at + hash_wanted != len(fields):
 			return false
 		end
 		mutable var hashes: string[] = []
-		for i: int in 0..hash_count:
+		for i: int in 0..hash_wanted:
 			var hash: string = fields[at + i]
-			if not self.is_hash(hash):
-				return false
-			end
 			var blob: string = join_path(join_path(root, "blobs"), hash)
-			if build_host_hash_file(blob) != hash:
+			if not is_hash(hash) or build_host_hash_file(blob) != hash:
 				return false
 			end
 			hashes.push(hash)
@@ -1365,10 +814,8 @@ private class Executor:
 		for i: int in 0..len(action.outputs):
 			if build_host_hash_file(action.outputs[i]) != hashes[i]:
 				var blob: string = join_path(join_path(root, "blobs"), hashes[i])
-				if not build_host_copy_file(blob, action.outputs[i]):
-					return false
-				end
-				if build_host_hash_file(action.outputs[i]) != hashes[i]:
+				if not build_host_copy_file(blob, action.outputs[i]) or
+					build_host_hash_file(action.outputs[i]) != hashes[i]:
 					return false
 				end
 			end
@@ -1382,28 +829,21 @@ private class Executor:
 		return true
 	end
 	public function cache_meta(self: Self, dep_inputs: string[], hashes: string[]) -> string:
-		mutable var meta: string = "cache2\t" + "{len(dep_inputs)}"
+		var config: Config = self.config()
+		mutable var parts: string[] = ["cache2", "{len(dep_inputs)}"]
 		for dep: string in dep_inputs:
-			meta += "\t" + encode_field(self.normalize_text(dep)) + "\t" +
-				build_host_hash_file(dep)
+			parts.push(encode_field(normalize_text(config, dep)))
+			parts.push(build_host_hash_file(dep))
 		end
-		meta += "\t" + "{len(hashes)}"
-		for hash: string in hashes:
-			meta += "\t" + hash
-		end
-		return meta
+		parts.push("{len(hashes)}")
+		return extend_strings(parts, hashes).join("\t")
 	end
 	public function store_cache(self: Self, action: Action, base_key: string, dep_inputs: string[],
 		hashes: string[]) -> void:
-		if not self.is_hash(base_key) or len(hashes) != len(action.outputs):
+		if not is_hash(base_key) or len(hashes) != len(action.outputs) or not hashes.all(is_hash):
 			return
 		end
-		for hash: string in hashes:
-			if not self.is_hash(hash):
-				return
-			end
-		end
-		var root: string = self.cache_root()
+		var root: string = cache_root(self.config())
 		var blobs: string = join_path(root, "blobs")
 		var entries: string = join_path(root, "entries")
 		if not build_host_mkdir(blobs) or not build_host_mkdir(entries):
@@ -1415,14 +855,14 @@ private class Executor:
 		// entry, or a hash mismatch it treats as a miss.
 		for i: int in 0..len(action.outputs):
 			var blob: string = join_path(blobs, hashes[i])
-			if build_host_hash_file(blob) != hashes[i]:
-				if not build_host_copy_file(action.outputs[i], blob):
-					return
-				end
+			if build_host_hash_file(blob) != hashes[i] and
+				not build_host_copy_file(action.outputs[i], blob):
+				return
 			end
 		end
-		var written: bool = build_host_write_text_atomic(join_path(entries,
-			base_key + ".meta"), self.cache_meta(dep_inputs, hashes) + "\n")
+		var written: bool =
+			build_host_write_text_atomic(join_path(entries, base_key + ".meta"),
+			self.cache_meta(dep_inputs, hashes) + "\n")
 		assert(written or not written)
 	end
 	public function remote_configured(self: Self) -> bool:
@@ -1441,6 +881,13 @@ private class Executor:
 				"; continuing with the local cache and local execution")
 		end
 	end
+	// One remote verification failure: a diagnostic naming
+	// the action, and a miss. Never a restore.
+	public function remote_miss(self: Self, action: Action, reason: string) -> bool:
+		build_host_error("freya build: warning: remote cache entry for " + action.id +
+			" failed verification (" + reason + "); treating it as a miss")
+		return false
+	end
 	// Fetches and verifies one remote entry. Verification
 	// is total before any byte is trusted: the bundle
 	// trailer hash, the action key, every output hash
@@ -1449,60 +896,50 @@ private class Executor:
 	// diagnostic and a miss, never a restore. Verified
 	// outputs land in the local cache first, so the
 	// restore itself is the local verified path.
-	public function try_remote_restore(mutable var self: Self, action: Action, base_key: string) -> bool:
+	public function try_remote_restore(mutable var self: Self, action: Action,
+		base_key: string) -> bool:
 		var answer: string = build_host_remote_get(self.remote_url, self.remote_auth(), base_key)
-		if answer == "miss":
-			return false
-		end
-		if answer.starts_with("error\t"):
-			self.warn_remote(answer[6..])
-			return false
-		end
-		if not answer.starts_with("hit\n"):
-			self.warn_remote("remote cache returned a malformed outcome")
-			return false
-		end
-		var body: string = answer[4..]
-		mutable var lines: string[] = []
-		for line: string in body.split("\n"):
-			if len(line) > 0:
-				lines.push(line)
+		match answer:
+			"miss":
+				return false
+			end
+			_ if answer.starts_with("error\t"):
+				self.warn_remote(answer[6..])
+				return false
+			end
+			_ if not answer.starts_with("hit\n"):
+				self.warn_remote("remote cache returned a malformed outcome")
+				return false
+			end
+			_:
 			end
 		end
-		if len(lines) < 4 or lines[0] != "freya-remote-cache 1" or lines[1] != "key " +
-			base_key or not lines[2].starts_with("meta ") or not lines[len(lines) - 1]
-			.starts_with("sha256 "):
-			build_host_error("freya build: warning: remote cache entry for " + action.id +
-				" failed verification (malformed bundle or wrong action key); treating it as a miss")
-			return false
+		return self.restore_remote_bundle(action, base_key, answer[4..])
+	end
+	public function restore_remote_bundle(mutable var self: Self, action: Action, base_key: string,
+		body: string) -> bool:
+		var lines: string[] = body.split("\n").filter(\line -> len(line) > 0).collect()
+		if len(lines) < 4 or lines[0] != "freya-remote-cache 1" or lines[1] != "key " + base_key or
+			not lines[2].starts_with("meta ") or not lines[len(lines) - 1].starts_with("sha256 "):
+			return self.remote_miss(action, "malformed bundle or wrong action key")
 		end
-		mutable var prefix: string = ""
-		for i: int in 0..len(lines) - 1:
-			prefix += lines[i] + "\n"
-		end
+		var prefix: string = lines[0..len(lines) - 1].join("\n") + "\n"
 		if build_host_hash_text(prefix) != lines[len(lines) - 1][7..]:
-			build_host_error("freya build: warning: remote cache entry for " + action.id +
-				" failed verification (bundle hash mismatch); treating it as a miss")
-			return false
+			return self.remote_miss(action, "bundle hash mismatch")
 		end
-		mutable var meta: string = lines[2][5..]
+		var meta: string = lines[2][5..]
 		var fields: string[] = split_fields(meta)
 		if len(fields) < 3 or fields[0] != "cache2":
-			build_host_error("freya build: warning: remote cache entry for " + action.id +
-				" failed verification (malformed meta); treating it as a miss")
-			return false
+			return self.remote_miss(action, "malformed meta")
 		end
-		var dep_count: int = fields[1].parse_int().unwrap_or(-1)
-		if dep_count < 0 or dep_count > 100000:
+		var dep_wanted: int = fields[1].parse_int().unwrap_or(-1)
+		if dep_wanted < 0 or dep_wanted > 100000:
 			return false
 		end
 		mutable var at: int = 2
-		for i: int in 0..dep_count:
-			if at + 1 >= len(fields):
-				return false
-			end
-			if not self.is_hash(fields[at + 1]) or build_host_hash_file(
-				self.denormalize_path(fields[at])) != fields[at + 1]:
+		for i: int in 0..dep_wanted:
+			if at + 1 >= len(fields) or not is_hash(fields[at + 1]) or
+				build_host_hash_file(denormalize_path(self.config(), fields[at])) != fields[at + 1]:
 				return false
 			end
 			at += 2
@@ -1510,58 +947,46 @@ private class Executor:
 		if at >= len(fields):
 			return false
 		end
-		var hash_count: int = fields[at].parse_int().unwrap_or(-1)
+		var hash_wanted: int = fields[at].parse_int().unwrap_or(-1)
 		at += 1
-		if hash_count != len(action.outputs) or at + hash_count != len(fields) or len(lines) !=
-			4 + hash_count:
-			build_host_error("freya build: warning: remote cache entry for " + action.id +
-				" failed verification (output count mismatch); treating it as a miss")
-			return false
+		if hash_wanted != len(action.outputs) or at + hash_wanted != len(fields) or len(lines) !=
+			4 + hash_wanted:
+			return self.remote_miss(action, "output count mismatch")
 		end
-		var root: string = self.cache_root()
+		var root: string = cache_root(self.config())
 		var blobs: string = join_path(root, "blobs")
 		var entries: string = join_path(root, "entries")
 		if not build_host_mkdir(blobs) or not build_host_mkdir(entries):
 			return false
 		end
-		for i: int in 0..hash_count:
+		for i: int in 0..hash_wanted:
 			var parts: string[] = lines[3 + i].split(" ")
 			if len(parts) < 4 or parts[0] != "output" or parts[1] != "{i}" or parts[2] !=
 				fields[at + i]:
-				build_host_error("freya build: warning: remote cache entry for " + action.id +
-					" failed verification (output hash mismatch); treating it as a miss")
-				return false
+				return self.remote_miss(action, "output hash mismatch")
 			end
 			var mode: int = parts[3].parse_int().unwrap_or(-1)
 			if mode < 0 or mode > 511:
-				build_host_error("freya build: warning: remote cache entry for " + action.id +
-					" failed verification (output mode out of range); treating it as a miss")
-				return false
+				return self.remote_miss(action, "output mode out of range")
 			end
 			var encoded: string = len(parts) > 4 ? parts[4] : ""
 			var temporary: string = join_path(blobs, "{i}.remote-tmp")
 			if not build_host_write_base64(temporary, encoded) or build_host_hash_file(temporary) !=
 				fields[at + i]:
-				var removed: bool = build_host_remove(temporary)
-				assert(removed or not removed)
-				build_host_error("freya build: warning: remote cache entry for " + action.id +
-					" failed verification (output bytes do not match their hash); treating it as a miss")
-				return false
+				remove_quietly(temporary)
+				return self.remote_miss(action, "output bytes do not match their hash")
 			end
 			if mode > 0:
 				var moded: bool = build_host_set_file_mode(temporary, mode)
 				assert(moded or not moded)
 			end
 			if not build_host_copy_file(temporary, join_path(blobs, fields[at + i])):
-				var removed: bool = build_host_remove(temporary)
-				assert(removed or not removed)
+				remove_quietly(temporary)
 				return false
 			end
-			var removed: bool = build_host_remove(temporary)
-			assert(removed or not removed)
+			remove_quietly(temporary)
 		end
-		if not build_host_write_text_atomic(join_path(entries, base_key + ".meta"),
-			meta + "\n"):
+		if not build_host_write_text_atomic(join_path(entries, base_key + ".meta"), meta + "\n"):
 			return false
 		end
 		if self.try_cache_restore(action, base_key, false):
@@ -1570,14 +995,10 @@ private class Executor:
 		end
 		return false
 	end
-	public function try_restore(mutable var self: Self, action: Action, base_key: string, dry_run: bool) -> bool:
-		if self.try_cache_restore(action, base_key, dry_run):
-			return true
-		end
-		if dry_run or not self.remote_configured():
-			return false
-		end
-		return self.try_remote_restore(action, base_key)
+	public function try_restore(mutable var self: Self, action: Action, base_key: string,
+		dry_run: bool) -> bool:
+		return self.try_cache_restore(action, base_key, dry_run) or
+			(not dry_run and self.remote_configured() and self.try_remote_restore(action, base_key))
 	end
 	// Stores one verified local result in the remote
 	// cache. The bundle carries the same meta as the
@@ -1603,90 +1024,109 @@ private class Executor:
 				encoded + "\n"
 		end
 		bundle += "sha256 " + build_host_hash_text(bundle) + "\n"
-		var answer: string = build_host_remote_put(self.remote_url, self.remote_auth(), base_key,
-			bundle)
-		if answer == "stored":
-			self.remote_stored += 1
-		elif answer.starts_with("error\t"):
-			self.warn_remote(answer[6..])
-		else:
-			self.warn_remote("remote cache store returned a malformed outcome")
+		var answer: string =
+			build_host_remote_put(self.remote_url, self.remote_auth(), base_key, bundle)
+		match answer:
+			"stored":
+				self.remote_stored += 1
+			end
+			_ if answer.starts_with("error\t"):
+				self.warn_remote(answer[6..])
+			end
+			_:
+				self.warn_remote("remote cache store returned a malformed outcome")
+			end
 		end
 	end
 	public function evaluate(mutable var self: Self, at: int) -> string:
-		mutable var action: Action = self.actions[at]
+		var action: Action = self.actions[at]
 		var entry: StateEntry = self.states.get(action.id).unwrap_or(empty_state())
 		if len(entry.key) == 0:
-			if self.try_restore(action, self.action_key(action, []), self.explain):
-				return "restored"
-			end
-			return "run:no recorded state"
+			return self.try_restore(action, self.action_key(action, []), self
+				.explain) ? "restored" : "run:no recorded state"
 		end
-		var key: string = self.action_key(action, entry.dep_inputs)
-		if key != entry.key:
-			if self.try_cache_restore(action, self.action_key(action, []), self.explain):
-				return "restored"
-			end
-			return "run:inputs or command changed"
+		if self.action_key(action, entry.dep_inputs) != entry.key:
+			return self.try_cache_restore(action, self.action_key(action, []), self
+				.explain) ? "restored" : "run:inputs or command changed"
 		end
 		if not self.outputs_match(action, entry.output_hashes):
-			if self.try_restore(action, self.action_key(action, []), self.explain):
-				return "restored"
-			end
-			return "run:output missing or changed"
+			return self.try_restore(action, self.action_key(action, []), self
+				.explain) ? "restored" : "run:output missing or changed"
 		end
 		return "fresh"
+	end
+	// A depfile path as the executor records it: absolute
+	// spellings stand, relative ones resolve at the root.
+	public function dep_absolute(self: Self, dep: string) -> string:
+		return dep.starts_with("/") or dep.starts_with("\\") or
+			(len(dep) >= 3 and dep[1..2] == ":") ? dep : join_path(self.root, dep)
 	end
 	public function parse_depfile(self: Self, action: Action) -> string[]:
 		if len(action.depfile) == 0:
 			return []
 		end
-		var text: string = build_host_read_text(action.depfile)
-		if len(text) == 0:
+		var content: string = build_host_read_text(action.depfile)
+		if len(content) == 0:
 			return []
 		end
-		var joined: string = text.replace("\\\r\n", " ").replace("\\\n", " ")
+		var joined: string = content.replace("\\\r\n", " ").replace("\\\n", " ")
 		mutable var deps: string[] = []
 		mutable var current: string = ""
 		mutable var seen_colon: bool = false
 		mutable var i: int = 0
 		while i < len(joined):
 			var c: string = joined[i..i + 1]
-			if c == "\\" and i + 1 < len(joined):
-				current += joined[i + 1..i + 2]
-				i += 2
-				continue
-			end
-			if c == ":" and not seen_colon:
-				seen_colon = true
-				current = ""
-				i += 1
-				continue
-			end
-			if c == " " or c == "\t" or c == "\n" or c == "\r":
-				if seen_colon and len(current) > 0:
-					var dep: string = current.starts_with("/") or current.starts_with("\\") or
-						(len(current) >= 3 and current[1..2] ==
-						":") ? current : join_path(self.root, current)
-					deps = push_unique(deps, dep)
+			match c:
+				"\\" if i + 1 < len(joined):
+					current += joined[i + 1..i + 2]
+					i += 2
 				end
-				current = ""
-				i += 1
-				continue
+				":" if not seen_colon:
+					seen_colon = true
+					current = ""
+					i += 1
+				end
+				" ":
+					if seen_colon and len(current) > 0:
+						deps = push_unique(deps, self.dep_absolute(current))
+					end
+					current = ""
+					i += 1
+				end
+				"\t":
+					if seen_colon and len(current) > 0:
+						deps = push_unique(deps, self.dep_absolute(current))
+					end
+					current = ""
+					i += 1
+				end
+				"\n":
+					if seen_colon and len(current) > 0:
+						deps = push_unique(deps, self.dep_absolute(current))
+					end
+					current = ""
+					i += 1
+				end
+				"\r":
+					if seen_colon and len(current) > 0:
+						deps = push_unique(deps, self.dep_absolute(current))
+					end
+					current = ""
+					i += 1
+				end
+				_:
+					current += c
+					i += 1
+				end
 			end
-			current += c
-			i += 1
 		end
 		if seen_colon and len(current) > 0:
-			var dep: string = current.starts_with("/") or current.starts_with("\\") or
-				(len(current) >= 3 and current[1..2] == ":") ? current : join_path(self.root,
-				current)
-			deps = push_unique(deps, dep)
+			deps = push_unique(deps, self.dep_absolute(current))
 		end
 		return deps
 	end
 	public function record_success(mutable var self: Self, at: int) -> bool:
-		mutable var action: Action = self.actions[at]
+		var action: Action = self.actions[at]
 		for output: string in action.outputs:
 			if not build_host_exists(output):
 				build_host_error("freya build: action " + action.id +
@@ -1698,7 +1138,7 @@ private class Executor:
 		if self.hermetic:
 			for dep: string in dep_inputs:
 				if (dep.starts_with(self.root + "/") or dep.starts_with(self.out_dir + "/")) and
-					not contains_string(action.inputs, dep):
+					not action.inputs.contains(dep):
 					build_host_error("freya build: hermetic action " + action.id +
 						" read undeclared input " + dep +
 						"; declare it, or build with --no-hermetic")
@@ -1720,20 +1160,14 @@ private class Executor:
 	end
 	public function cleanup_outputs(self: Self, action: Action) -> void:
 		for output: string in action.outputs:
-			var removed: bool = build_host_remove(output)
-			assert(removed or not removed)
+			remove_quietly(output)
 		end
 	end
 	public function write_compile_commands(self: Self) -> bool:
-		mutable var text: string = "[\n"
-		for i: int in 0..len(self.compile_entries):
-			if i > 0:
-				text += ",\n"
-			end
-			text += "  " + self.compile_entries[i]
-		end
-		text += "\n]\n"
-		return build_host_write_text_atomic(join_path(self.out_dir, "compile_commands.json"), text)
+		var content: string = "[\n" + self.compile_entries.map(\entry -> "  " + entry).collect()
+			.join(",\n") + "\n]\n"
+		return build_host_write_text_atomic(join_path(self.out_dir, "compile_commands.json"),
+			content)
 	end
 	public function explain_graph(mutable var self: Self, order: int[]) -> int:
 		mutable var would_run: int = 0
@@ -1742,31 +1176,30 @@ private class Executor:
 		mutable var fresh: int = 0
 		for at: int in order:
 			mutable var action: Action = self.actions[at]
-			mutable var upstream: bool = false
-			for dep: int in action.deps:
-				if self.actions[dep].will_run or self.actions[dep].may_run:
-					upstream = true
-				end
-			end
+			var upstream: bool = action.deps
+				.any(\dep -> self.actions[dep].will_run or self.actions[dep].may_run)
 			var verdict: string = self.evaluate(at)
-			if verdict == "fresh":
-				if upstream:
+			match verdict:
+				"fresh" if upstream:
 					action.may_run = true
 					action.reason = "upstream action may change its inputs"
 					may_run += 1
 					print("may run {action.id}: {action.reason}")
-				else:
+				end
+				"fresh":
 					fresh += 1
 					print("fresh {action.id}")
 				end
-			elif verdict == "restored":
-				restored += 1
-				print("restore {action.id}: outputs restored from the action cache")
-			else:
-				action.will_run = true
-				action.reason = verdict[4..]
-				would_run += 1
-				print("run {action.id}: {action.reason}")
+				"restored":
+					restored += 1
+					print("restore {action.id}: outputs restored from the action cache")
+				end
+				_:
+					action.will_run = true
+					action.reason = verdict[4..]
+					would_run += 1
+					print("run {action.id}: {action.reason}")
+				end
 			end
 			self.update_action(at, action)
 		end
@@ -1776,37 +1209,23 @@ private class Executor:
 	public function run_batch(mutable var self: Self, batch: int[]) -> bool:
 		mutable var spec: string = ""
 		for at: int in batch:
-			mutable var action: Action = self.actions[at]
+			var action: Action = self.actions[at]
 			for output: string in action.outputs:
-				var made: bool = build_host_mkdir(dirname_of(output))
-				if not made:
+				if not build_host_mkdir(dirname_of(output)):
 					build_host_error("freya build: cannot create output directory for " + output)
 					return false
 				end
 			end
 			var log_path: string =
 				join_path(join_path(self.out_dir, "logs"), sanitize(action.id) + ".log")
-			spec += encode_field(action.id) + "\t" + encode_field(self.root) + "\t" +
-				encode_field(log_path) + "\t" + action.env_mode + "\t" + "{len(action.env)}"
-			for entry: string in action.env:
-				spec += "\t" + encode_field(entry)
-			end
-			spec += "\t" + (self.hermetic ? "hermetic" : "open")
-			spec += "\t" + encode_field(self.root)
-			spec += "\t" + encode_field(self.out_dir)
-			spec += "\t" + "{len(action.inputs)}"
-			for input: string in action.inputs:
-				spec += "\t" + encode_field(input)
-			end
-			spec += "\t" + "{len(action.outputs)}"
-			for output: string in action.outputs:
-				spec += "\t" + encode_field(output)
-			end
-			spec += "\t" + "{len(action.argv)}"
-			for token: string in action.argv:
-				spec += "\t" + encode_field(token)
-			end
-			spec += "\n"
+			var parts: string[] =
+				extend_strings(extend_strings(extend_strings(extend_strings([action.id, self.root,
+				log_path, action.env_mode, "{len(action.env)}"], action.env),
+				[self.hermetic ? "hermetic" : "open", self.root, self.out_dir,
+				"{len(action.inputs)}"]), action.inputs),
+				extend_strings(extend_strings(["{len(action.outputs)}"], action.outputs),
+				extend_strings(["{len(action.argv)}"], action.argv)))
+			spec += parts.map(encode_field).collect().join("\t") + "\n"
 			print("[{self.executed + 1}] {action.id}")
 			self.executed += 1
 		end
@@ -1822,8 +1241,7 @@ private class Executor:
 		mutable var failed_at: int = -1
 		mutable var failed_status: int = 0
 		for at: int in batch:
-			mutable var action: Action = self.actions[at]
-			var status: int = statuses.get(action.id).unwrap_or(125)
+			var status: int = statuses.get(self.actions[at].id).unwrap_or(125)
 			if status != 0 and status != 125 and failed_at < 0:
 				failed_at = at
 				failed_status = status
@@ -1831,8 +1249,7 @@ private class Executor:
 		end
 		if failed_at < 0:
 			for at: int in batch:
-				mutable var action: Action = self.actions[at]
-				var status: int = statuses.get(action.id).unwrap_or(125)
+				var status: int = statuses.get(self.actions[at].id).unwrap_or(125)
 				if status != 0:
 					failed_at = at
 					failed_status = status
@@ -1840,7 +1257,7 @@ private class Executor:
 			end
 		end
 		for at: int in batch:
-			mutable var action: Action = self.actions[at]
+			var action: Action = self.actions[at]
 			var status: int = statuses.get(action.id).unwrap_or(125)
 			if status == 0:
 				if not self.record_success(at):
@@ -1855,7 +1272,7 @@ private class Executor:
 			end
 		end
 		if failed_at >= 0:
-			mutable var action: Action = self.actions[failed_at]
+			var action: Action = self.actions[failed_at]
 			var log_path: string =
 				join_path(join_path(self.out_dir, "logs"), sanitize(action.id) + ".log")
 			build_host_error("freya build: action " + action.id +
@@ -1898,31 +1315,31 @@ private class Executor:
 				if action.done:
 					continue
 				end
-				mutable var ready: bool = true
-				for dep: int in action.deps:
-					if not self.actions[dep].done:
-						ready = false
-					end
-				end
-				if not ready:
+				if not action.deps.all(\dep -> self.actions[dep].done):
 					continue
 				end
 				var verdict: string = self.evaluate(at)
-				if verdict == "fresh":
-					action.done = true
-					self.update_action(at, action)
-					self.fresh += 1
-					remaining -= 1
-					progressed = true
-				elif verdict == "restored":
-					action.done = true
-					self.update_action(at, action)
-					self.restored += 1
-					remaining -= 1
-					progressed = true
-					print("restore {action.id}")
-				elif len(batch) < self.jobs:
-					batch.push(at)
+				match verdict:
+					"fresh":
+						action.done = true
+						self.update_action(at, action)
+						self.fresh += 1
+						remaining -= 1
+						progressed = true
+					end
+					"restored":
+						action.done = true
+						self.update_action(at, action)
+						self.restored += 1
+						remaining -= 1
+						progressed = true
+						print("restore {action.id}")
+					end
+					_ if len(batch) < self.jobs:
+						batch.push(at)
+					end
+					_:
+					end
 				end
 			end
 			if len(batch) > 0:
@@ -1945,7 +1362,7 @@ private class Executor:
 		end
 		for target: TargetInfo in self.targets:
 			if target.kind != "custom":
-				print("built " + self.artifact_path(target))
+				print("built " + artifact_path(self.config(), target))
 			end
 		end
 		if self.remote_configured():

@@ -922,7 +922,11 @@ typedef struct {
     const char *name;    /* declaration name in the target module */
     const char *as_name; /* name bound in this module */
     FreyaSpan span;
-    int is_pub; /* public use re-exports; plain use binds locally only */
+    int is_pub; /* public use re-exports; private use binds locally */
+    /* Spread import (use alias::*): name and as_name are "*"
+       until the loader expands the binding into one use per
+       public declaration of the target module. */
+    int is_glob;
 } FreyaUse;
 
 /* Macros come in three explicit forms, all invoked name!(...)

@@ -22,7 +22,8 @@ declaration = visibility ( function | generator-function
             | struct | class | enum | trait | alias | const
             | annotation )
             | impl | visibility use ;
-use         = "use" ident "." ident [ "as" ident ] ;
+use         = "use" ident "::"
+              ( ident [ "as" ident ] | "*" ) ;
 test-block  = "test" string-literal [ "skip" ] ":" block "end"
             | "setup" ":" block "end"
             | "teardown" ":" block "end" ;

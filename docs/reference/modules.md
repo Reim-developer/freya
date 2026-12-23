@@ -203,6 +203,16 @@ however they were reached. A `private use` does not re-export.
 Re-exporting a private declaration is an error: `public use`
 cannot widen visibility.
 
+`private use math::*` is a spread import: it binds every public
+declaration of `math` - including names `math` itself
+re-exports with `public use` - under its own name, exactly as
+if each had been written as its own `private use`. `public use math::*`
+re-exports them all the same way. Private declarations are
+never bound. A spread import cannot be renamed with `as`,
+and a name it binds colliding with a declaration, a module
+alias, or another use binding is the same error as for a
+written `use`.
+
 This example is three files. `lib.frey` defines the declarations:
 
 ```freya file group=reference-reexport file=lib.frey
