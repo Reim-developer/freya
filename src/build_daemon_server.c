@@ -32,8 +32,9 @@ extern char **environ;
 /* The persistent build server. One daemon serves one
    project root: the accept loop answers ping, status, and
    stop while a worker thread runs queued builds one at a
-   time, each with the client's working directory,
-   environment, and captured stdout and stderr, so a daemon
+   time, each with the client's working directory and
+   environment, streaming stdout and stderr to the client
+   as the build produces them, so a daemon
    build is indistinguishable from a local build except
    that the analyzed and prepared graph is cached across
    invocations (freya_daemon_cache_lookup/store, consulted
@@ -173,35 +174,6 @@ static char *copy_text(const char *text) {
     }
     strcpy(copy, text);
     return copy;
-}
-
-static char *read_whole(const char *path, size_t *length_out) {
-    FILE *file = fopen(path, "rb");
-    char *data = NULL;
-    size_t length = 0;
-    size_t capacity = 0;
-    *length_out = 0;
-    if (file == NULL) return copy_text("");
-    for (;;) {
-        size_t read;
-        if (length + 65536 + 1 > capacity) {
-            capacity = capacity == 0 ? 131072 : capacity * 2;
-            data = (char *)realloc(data, capacity);
-            if (data == NULL) {
-                fputs("freya: error[E1008]: out of memory\n", stderr);
-                exit(2);
-            }
-        }
-        read = fread(data + length, 1, 65536, file);
-        length += read;
-        if (read < 65536) break;
-        if (length > 64 * 1024 * 1024) break;
-    }
-    fclose(file);
-    if (data == NULL) return copy_text("");
-    data[length] = '\0';
-    *length_out = length;
-    return data;
 }
 
 static void send_response(FreyaDaemonSocket socket_handle,
@@ -379,90 +351,288 @@ static void environment_restore(Environment *snapshot) {
     free(snapshot->entries);
 }
 
-/* Captured standard streams for one build. */
+/* Streamed standard streams for one build. The build's
+   stdout and stderr are pipes, one reader thread per
+   stream forwards fixed-size chunks to the client as
+   "output" messages while the build runs, and the final
+   response (status word and exit code, empty output
+   fields) follows only after forwarding ends. Ordering is
+   exact within each stream; chunks from the two streams
+   are serialized on the socket in the order the readers
+   receive them, and each chunk names its stream, so the
+   client writes stdout to stdout and stderr to stderr.
+   Buffering is bounded by construction: a reader holds one
+   chunk and sends it before reading more, so a slow client
+   back-pressures the pipe and then the producer instead of
+   growing daemon memory, and output of any size streams
+   without a truncation limit. A client that disconnects
+   turns forwarding into drain-and-discard, so the build
+   still runs to completion and never blocks on a full
+   pipe. A process the build leaves running holding the
+   streams open does not hold the client either: once the
+   build has returned, forwarding ends when both streams
+   close or after a grace period with no output, and later
+   output from such a process is discarded by the readers,
+   which keep draining until it exits or closes them. */
+#define FREYA_DAEMON_STREAM_CHUNK 16384
+#define FREYA_DAEMON_STREAM_GRACE_MS 2000
+#define FREYA_DAEMON_STREAM_STABLE_MS 250
+
 typedef struct {
-    char *stdout_path;
-    char *stderr_path;
+    FreyaDaemonSocket socket;
+    long pid;
 #if defined(_WIN32)
-    int saved_stdout_fd;
-    int saved_stderr_fd;
+    CRITICAL_SECTION mutex;
+    CONDITION_VARIABLE cond;
     HANDLE saved_stdout_handle;
     HANDLE saved_stderr_handle;
 #else
+    pthread_mutex_t mutex;
+    pthread_cond_t cond;
+#endif
     int saved_stdout_fd;
     int saved_stderr_fd;
-#endif
-} Capture;
+    int closed;       /* final response may be sent */
+    int send_failed;  /* client gone: drain and discard */
+    int readers_done;
+    int readers_reading;
+    int references;   /* worker plus one per reader */
+    long long last_chunk_ms;
+} StreamCapture;
 
-static int capture_begin(Daemon *daemon, Capture *capture) {
-    static unsigned long counter = 0;
-    char name[128];
-    long pid;
+typedef struct {
+    StreamCapture *capture;
+    int read_fd;
+    int is_stderr;
+} StreamReader;
+
+static long long stream_now_ms(void) {
 #if defined(_WIN32)
-    pid = (long)GetCurrentProcessId();
+    return (long long)GetTickCount64();
 #else
-    pid = (long)getpid();
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (long long)now.tv_sec * 1000 +
+           (long long)(now.tv_nsec / 1000000);
 #endif
-    counter++;
-    snprintf(name, sizeof name, "capture-%ld-%lu.out", pid,
-             counter);
-    capture->stdout_path =
-        freya_build_join_path(daemon->paths.state_dir, name);
-    snprintf(name, sizeof name, "capture-%ld-%lu.err", pid,
-             counter);
-    capture->stderr_path =
-        freya_build_join_path(daemon->paths.state_dir, name);
-    if (capture->stdout_path == NULL ||
-        capture->stderr_path == NULL) {
-        return 0;
-    }
-    fflush(stdout);
-    fflush(stderr);
-#if defined(_WIN32)
-    {
-        int out_fd = _open(capture->stdout_path,
-                           _O_CREAT | _O_TRUNC | _O_WRONLY |
-                               _O_BINARY,
-                           0600);
-        int err_fd = _open(capture->stderr_path,
-                           _O_CREAT | _O_TRUNC | _O_WRONLY |
-                               _O_BINARY,
-                           0600);
-        if (out_fd < 0 || err_fd < 0) return 0;
-        capture->saved_stdout_fd = _dup(1);
-        capture->saved_stderr_fd = _dup(2);
-        capture->saved_stdout_handle =
-            GetStdHandle(STD_OUTPUT_HANDLE);
-        capture->saved_stderr_handle =
-            GetStdHandle(STD_ERROR_HANDLE);
-        _dup2(out_fd, 1);
-        _dup2(err_fd, 2);
-        SetStdHandle(STD_OUTPUT_HANDLE,
-                     (HANDLE)_get_osfhandle(out_fd));
-        SetStdHandle(STD_ERROR_HANDLE,
-                     (HANDLE)_get_osfhandle(err_fd));
-        _close(out_fd);
-        _close(err_fd);
-    }
-#else
-    {
-        int out_fd = open(capture->stdout_path,
-                          O_CREAT | O_TRUNC | O_WRONLY, 0600);
-        int err_fd = open(capture->stderr_path,
-                          O_CREAT | O_TRUNC | O_WRONLY, 0600);
-        if (out_fd < 0 || err_fd < 0) return 0;
-        capture->saved_stdout_fd = dup(STDOUT_FILENO);
-        capture->saved_stderr_fd = dup(STDERR_FILENO);
-        dup2(out_fd, STDOUT_FILENO);
-        dup2(err_fd, STDERR_FILENO);
-        close(out_fd);
-        close(err_fd);
-    }
-#endif
-    return 1;
 }
 
-static void capture_end(Capture *capture) {
+static void stream_lock(StreamCapture *capture) {
+#if defined(_WIN32)
+    EnterCriticalSection(&capture->mutex);
+#else
+    pthread_mutex_lock(&capture->mutex);
+#endif
+}
+
+static void stream_unlock(StreamCapture *capture) {
+#if defined(_WIN32)
+    LeaveCriticalSection(&capture->mutex);
+#else
+    pthread_mutex_unlock(&capture->mutex);
+#endif
+}
+
+static void stream_broadcast(StreamCapture *capture) {
+#if defined(_WIN32)
+    WakeAllConditionVariable(&capture->cond);
+#else
+    pthread_cond_broadcast(&capture->cond);
+#endif
+}
+
+/* Waits with the capture mutex held, for at most ms. */
+static void stream_wait_ms(StreamCapture *capture, int ms) {
+#if defined(_WIN32)
+    SleepConditionVariableCS(&capture->cond,
+                             &capture->mutex, (DWORD)ms);
+#else
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_nsec += (long)ms * 1000000L;
+    while (deadline.tv_nsec >= 1000000000L) {
+        deadline.tv_nsec -= 1000000000L;
+        deadline.tv_sec++;
+    }
+    pthread_cond_timedwait(&capture->cond, &capture->mutex,
+                           &deadline);
+#endif
+}
+
+static void stream_capture_release(StreamCapture *capture) {
+    int last;
+    stream_lock(capture);
+    capture->references--;
+    last = capture->references == 0;
+    stream_unlock(capture);
+    if (!last) return;
+#if defined(_WIN32)
+    DeleteCriticalSection(&capture->mutex);
+#else
+    pthread_mutex_destroy(&capture->mutex);
+    pthread_cond_destroy(&capture->cond);
+#endif
+    free(capture);
+}
+
+static int stream_pipe(int fds[2]) {
+#if defined(_WIN32)
+    return _pipe(fds, 65536, _O_BINARY) == 0;
+#else
+    int flags;
+    if (pipe(fds) != 0) return 0;
+    /* Children inherit the write ends through stdout and
+       stderr; the read ends stay in the daemon. */
+    flags = fcntl(fds[0], F_GETFD, 0);
+    if (flags >= 0) {
+        fcntl(fds[0], F_SETFD, flags | FD_CLOEXEC);
+    }
+    return 1;
+#endif
+}
+
+static int stream_dup(int fd) {
+#if defined(_WIN32)
+    return _dup(fd);
+#else
+    int copy = dup(fd);
+    int flags;
+    if (copy < 0) return copy;
+    flags = fcntl(copy, F_GETFD, 0);
+    if (flags >= 0) {
+        fcntl(copy, F_SETFD, flags | FD_CLOEXEC);
+    }
+    return copy;
+#endif
+}
+
+static int stream_dup2(int from, int to) {
+#if defined(_WIN32)
+    return _dup2(from, to);
+#else
+    return dup2(from, to);
+#endif
+}
+
+static void stream_close_fd(int fd) {
+    if (fd < 0) return;
+#if defined(_WIN32)
+    _close(fd);
+#else
+    close(fd);
+#endif
+}
+
+/* Sends one chunk as an "output" message. The capture
+   mutex serializes the two readers and the final
+   response, so chunk bytes never interleave on the wire
+   and no chunk follows the final response. */
+static void stream_send_chunk(StreamCapture *capture,
+                              int is_stderr,
+                              const char *data,
+                              size_t length) {
+    FreyaDaemonMessage message;
+    char number[32];
+    stream_lock(capture);
+    if (capture->closed || capture->send_failed) {
+        stream_unlock(capture);
+        return;
+    }
+    memset(&message, 0, sizeof message);
+    freya_daemon_message_add_text(&message,
+                                  "freya-daemon-v1");
+    freya_daemon_message_add_text(&message, "output");
+    freya_daemon_message_add_text(
+        &message, is_stderr ? "stderr" : "stdout");
+    freya_daemon_message_add(&message, data, length);
+    snprintf(number, sizeof number, "%ld", capture->pid);
+    freya_daemon_message_add_text(&message, number);
+    if (!freya_daemon_message_send(capture->socket,
+                                   &message)) {
+        capture->send_failed = 1;
+    }
+    stream_unlock(capture);
+    freya_daemon_message_free(&message);
+}
+
+#if defined(_WIN32)
+static DWORD WINAPI stream_reader_main(void *argument)
+#else
+static void *stream_reader_main(void *argument)
+#endif
+{
+    StreamReader *reader = (StreamReader *)argument;
+    StreamCapture *capture = reader->capture;
+    char buffer[FREYA_DAEMON_STREAM_CHUNK];
+    for (;;) {
+        long count;
+        stream_lock(capture);
+        capture->readers_reading++;
+        stream_broadcast(capture);
+        stream_unlock(capture);
+#if defined(_WIN32)
+        count = (long)_read(reader->read_fd, buffer,
+                            (unsigned int)sizeof buffer);
+#else
+        count = (long)read(reader->read_fd, buffer,
+                           sizeof buffer);
+#endif
+        stream_lock(capture);
+        capture->readers_reading--;
+        if (count > 0) {
+            capture->last_chunk_ms = stream_now_ms();
+        }
+        stream_broadcast(capture);
+        stream_unlock(capture);
+        if (count < 0) {
+#if !defined(_WIN32)
+            if (errno == EINTR) continue;
+#endif
+            break;
+        }
+        if (count == 0) break;
+        stream_send_chunk(capture, reader->is_stderr,
+                          buffer, (size_t)count);
+    }
+    stream_close_fd(reader->read_fd);
+    stream_lock(capture);
+    capture->readers_done++;
+    stream_broadcast(capture);
+    stream_unlock(capture);
+    free(reader);
+    stream_capture_release(capture);
+#if defined(_WIN32)
+    return 0;
+#else
+    return NULL;
+#endif
+}
+
+static int stream_reader_start(StreamReader *reader) {
+#if defined(_WIN32)
+    HANDLE thread = CreateThread(NULL, 0,
+                                 stream_reader_main,
+                                 reader, 0, NULL);
+    if (thread == NULL) return 0;
+    CloseHandle(thread);
+    return 1;
+#else
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, stream_reader_main,
+                       reader) != 0) {
+        return 0;
+    }
+    pthread_detach(thread);
+    return 1;
+#endif
+}
+
+/* Restores the daemon's own standard streams. The reader
+   threads keep draining the pipes after this: closing the
+   daemon's write ends is what lets them see end-of-file
+   once every process the build started has exited or
+   closed its copies. */
+static void capture_restore(StreamCapture *capture) {
     fflush(stdout);
     fflush(stderr);
 #if defined(_WIN32)
@@ -470,16 +640,181 @@ static void capture_end(Capture *capture) {
                  capture->saved_stdout_handle);
     SetStdHandle(STD_ERROR_HANDLE,
                  capture->saved_stderr_handle);
-    _dup2(capture->saved_stdout_fd, 1);
-    _dup2(capture->saved_stderr_fd, 2);
-    _close(capture->saved_stdout_fd);
-    _close(capture->saved_stderr_fd);
-#else
-    dup2(capture->saved_stdout_fd, STDOUT_FILENO);
-    dup2(capture->saved_stderr_fd, STDERR_FILENO);
-    close(capture->saved_stdout_fd);
-    close(capture->saved_stderr_fd);
 #endif
+    stream_dup2(capture->saved_stdout_fd, 1);
+    stream_dup2(capture->saved_stderr_fd, 2);
+    stream_close_fd(capture->saved_stdout_fd);
+    stream_close_fd(capture->saved_stderr_fd);
+    capture->saved_stdout_fd = -1;
+    capture->saved_stderr_fd = -1;
+    /* Back to the daemon log's buffering: stdout fully
+       buffered, stderr unbuffered. */
+    setvbuf(stdout, NULL, _IOFBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
+}
+
+/* Redirects stdout and stderr into pipes drained by
+   reader threads forwarding to the client socket.
+   Returns NULL when the pipes or threads cannot be
+   created, with the daemon streams restored. */
+static StreamCapture *capture_begin(
+    FreyaDaemonSocket socket_handle) {
+    StreamCapture *capture =
+        (StreamCapture *)calloc(1, sizeof *capture);
+    int stdout_pipe[2] = {-1, -1};
+    int stderr_pipe[2] = {-1, -1};
+    int started = 0;
+    int i;
+    if (capture == NULL) return NULL;
+    capture->socket = socket_handle;
+#if defined(_WIN32)
+    capture->pid = (long)GetCurrentProcessId();
+    InitializeCriticalSection(&capture->mutex);
+    InitializeConditionVariable(&capture->cond);
+    capture->saved_stdout_handle =
+        GetStdHandle(STD_OUTPUT_HANDLE);
+    capture->saved_stderr_handle =
+        GetStdHandle(STD_ERROR_HANDLE);
+#else
+    capture->pid = (long)getpid();
+    pthread_mutex_init(&capture->mutex, NULL);
+    pthread_cond_init(&capture->cond, NULL);
+#endif
+    capture->saved_stdout_fd = -1;
+    capture->saved_stderr_fd = -1;
+    capture->references = 3; /* worker plus two readers */
+    capture->last_chunk_ms = stream_now_ms();
+    if (!stream_pipe(stdout_pipe) ||
+        !stream_pipe(stderr_pipe)) {
+        stream_close_fd(stdout_pipe[0]);
+        stream_close_fd(stdout_pipe[1]);
+        stream_close_fd(stderr_pipe[0]);
+        stream_close_fd(stderr_pipe[1]);
+        capture->references = 1;
+        stream_capture_release(capture);
+        return NULL;
+    }
+    fflush(stdout);
+    fflush(stderr);
+    capture->saved_stdout_fd = stream_dup(1);
+    capture->saved_stderr_fd = stream_dup(2);
+    if (capture->saved_stdout_fd < 0 ||
+        capture->saved_stderr_fd < 0 ||
+        stream_dup2(stdout_pipe[1], 1) < 0 ||
+        stream_dup2(stderr_pipe[1], 2) < 0) {
+        if (capture->saved_stdout_fd >= 0) {
+            stream_dup2(capture->saved_stdout_fd, 1);
+            stream_close_fd(capture->saved_stdout_fd);
+        }
+        if (capture->saved_stderr_fd >= 0) {
+            stream_dup2(capture->saved_stderr_fd, 2);
+            stream_close_fd(capture->saved_stderr_fd);
+        }
+        stream_close_fd(stdout_pipe[0]);
+        stream_close_fd(stdout_pipe[1]);
+        stream_close_fd(stderr_pipe[0]);
+        stream_close_fd(stderr_pipe[1]);
+        capture->references = 1;
+        stream_capture_release(capture);
+        return NULL;
+    }
+#if defined(_WIN32)
+    SetStdHandle(STD_OUTPUT_HANDLE,
+                 (HANDLE)_get_osfhandle(1));
+    SetStdHandle(STD_ERROR_HANDLE,
+                 (HANDLE)_get_osfhandle(2));
+#endif
+    stream_close_fd(stdout_pipe[1]);
+    stream_close_fd(stderr_pipe[1]);
+    /* Unbuffered while serving a build: progress and
+       diagnostics the daemon itself prints (the executor's
+       per-action lines, build errors) reach the pipe as
+       they are written instead of waiting for a stdio
+       buffer to fill. External tools keep whatever
+       buffering they choose for a pipe. */
+    setvbuf(stdout, NULL, _IONBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
+    for (i = 0; i < 2; i++) {
+        StreamReader *reader =
+            (StreamReader *)malloc(sizeof *reader);
+        if (reader == NULL) break;
+        reader->capture = capture;
+        reader->read_fd =
+            i == 0 ? stdout_pipe[0] : stderr_pipe[0];
+        reader->is_stderr = i == 1;
+        if (!stream_reader_start(reader)) {
+            free(reader);
+            break;
+        }
+        started++;
+    }
+    if (started < 2) {
+        /* No build ran yet, so restoring the streams
+           closes the only write ends and every started
+           reader sees end-of-file. */
+        stream_lock(capture);
+        capture->closed = 1;
+        capture->references -= 2 - started;
+        stream_unlock(capture);
+        if (started == 0) {
+            stream_close_fd(stdout_pipe[0]);
+            stream_close_fd(stderr_pipe[0]);
+        } else if (started == 1) {
+            stream_close_fd(stderr_pipe[0]);
+        }
+        capture_restore(capture);
+        stream_lock(capture);
+        while (capture->readers_done < started) {
+            stream_wait_ms(capture, 100);
+        }
+        stream_unlock(capture);
+        stream_capture_release(capture);
+        return NULL;
+    }
+    return capture;
+}
+
+/* Ends forwarding after the build returns: restores the
+   daemon streams, waits for both pipes to close, and
+   marks the capture closed so the caller may send the
+   final response. A writer the build left behind cannot
+   hold this open past the grace period once it stops
+   producing output; its later output is discarded. */
+static void capture_finish(StreamCapture *capture) {
+    long long build_end_ms = stream_now_ms();
+    long long stable_since_ms = 0;
+    capture_restore(capture);
+    stream_lock(capture);
+    while (capture->readers_done < 2) {
+        long long now = stream_now_ms();
+        long long idle_since = capture->last_chunk_ms >
+                                       build_end_ms
+                                   ? capture->last_chunk_ms
+                                   : build_end_ms;
+        int idle = capture->readers_done +
+                       capture->readers_reading >=
+                   2;
+        if (idle &&
+            now - idle_since >=
+                FREYA_DAEMON_STREAM_GRACE_MS) {
+            /* Require the idle state to be stable, so a
+               reader about to consume data already in its
+               pipe is not cut off. */
+            if (stable_since_ms == 0) {
+                stable_since_ms = now;
+            } else if (now - stable_since_ms >=
+                       FREYA_DAEMON_STREAM_STABLE_MS) {
+                break;
+            }
+        } else {
+            stable_since_ms = 0;
+        }
+        stream_wait_ms(capture, 50);
+    }
+    capture->closed = 1;
+    stream_broadcast(capture);
+    stream_unlock(capture);
+    stream_capture_release(capture);
 }
 
 /* Restores the daemon working directory after a build ran
@@ -514,13 +849,9 @@ static int execute_build(Daemon *daemon,
     char **argv;
     char saved_cwd[4096];
     Environment snapshot;
-    Capture capture;
+    StreamCapture *capture;
     int status;
     int i;
-    char *stdout_data;
-    char *stderr_data;
-    size_t stdout_length;
-    size_t stderr_length;
     argv = (char **)calloc((size_t)argc + 1, sizeof *argv);
     if (argv == NULL) {
         fputs("freya: error[E1008]: out of memory\n", stderr);
@@ -558,8 +889,8 @@ static int execute_build(Daemon *daemon,
         free(argv);
         return 2;
     }
-    memset(&capture, 0, sizeof capture);
-    if (!capture_begin(daemon, &capture)) {
+    capture = capture_begin(queued->socket);
+    if (capture == NULL) {
         send_response(queued->socket, "error", 2, "", 0, "",
                       0);
         environment_restore(&snapshot);
@@ -570,29 +901,20 @@ static int execute_build(Daemon *daemon,
     serving = 1;
     status = freya_build_command(argc, argv);
     serving = 0;
-    capture_end(&capture);
-    stdout_data =
-        read_whole(capture.stdout_path, &stdout_length);
-    stderr_data =
-        read_whole(capture.stderr_path, &stderr_length);
-    remove(capture.stdout_path);
-    remove(capture.stderr_path);
-    free(capture.stdout_path);
-    free(capture.stderr_path);
+    /* Output already streamed to the client chunk by
+       chunk; the final response carries only the status
+       word and exit code. */
+    capture_finish(capture);
     restore_cwd(saved_cwd);
     environment_restore(&snapshot);
     free(argv);
     if (status == FREYA_DAEMON_DISABLED_STATUS) {
-        send_response(queued->socket, "disabled", 0,
-                      stdout_data, stdout_length, stderr_data,
-                      stderr_length);
+        send_response(queued->socket, "disabled", 0, "", 0,
+                      "", 0);
     } else {
-        send_response(queued->socket, "ok", status,
-                      stdout_data, stdout_length, stderr_data,
-                      stderr_length);
+        send_response(queued->socket, "ok", status, "", 0,
+                      "", 0);
     }
-    free(stdout_data);
-    free(stderr_data);
     return status;
 }
 
