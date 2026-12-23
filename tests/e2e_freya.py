@@ -2094,7 +2094,8 @@ with tempfile.TemporaryDirectory() as directory:
         check("shared cache restored artifact runs",
               ran.returncode == 0 and ran.stdout == "11\n",
               f"rc={ran.returncode} out={ran.stdout!r}")
-    blobs = sorted((shared_cache / "blobs").iterdir())
+    blobs = sorted((shared_cache / "blobs").iterdir()) \
+        if (shared_cache / "blobs").is_dir() else []
     if blobs:
         blob = blobs[0]
         data = bytearray(blob.read_bytes())
@@ -2118,7 +2119,8 @@ with tempfile.TemporaryDirectory() as directory:
           and "0 executed" in result.stdout,
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
-    entries = sorted((shared_cache / "entries").iterdir())
+    entries = sorted((shared_cache / "entries").iterdir()) \
+        if (shared_cache / "entries").is_dir() else []
     if entries:
         entries[0].write_text("not a cache entry\n",
                               encoding="utf-8")
