@@ -666,9 +666,18 @@ end
 // TLS handshake is not an accept failure - it surfaces
 // in the connection's first read and closes only that
 // connection.
+//
+// A bounded serve joins its connection threads before
+// returning, so Ok(served) means those connections are
+// fully handled and closed, never still running against
+// a caller that has moved on or a process that is
+// exiting. An unbounded listen detaches them instead:
+// collecting handles forever would grow without bound,
+// and it returns only on an accept failure.
 private function serve_connections(app: App, accept: Function() -> Result<Connection, string>,
 	close_listener: Function() -> void, max_requests: int) -> Result<int, string>:
 	mutable var served: int = 0
+	mutable var workers: JoinHandle<void>[] = []
 	while max_requests == 0 or served < max_requests:
 		match accept():
 			Ok(connection):
@@ -680,22 +689,44 @@ private function serve_connections(app: App, accept: Function() -> Result<Connec
 						thread_spawn(anonymous function [capture app, connection] () -> void:
 						serve_connection(app, connection)
 					end)
-					// Detached by design: dropping the
-					// handle detaches the connection
-					// thread, which owns the connection
-					// and closes it; joining here
-					// would serialize the server, so
-					// handle goes out of scope here.
+					if max_requests > 0:
+						workers.push(handle)
+					end
+					// Unbounded: dropping the handle
+					// detaches the connection thread,
+					// which owns the connection and
+					// closes it; joining here would
+					// serialize the server.
 				end
 			end
 			Err(message):
 				close_listener()
+				join_workers(workers)
 				return Err(message)
 			end
 		end
 	end
 	close_listener()
+	join_workers(workers)
 	return Ok(served)
+end
+
+private function join_workers(workers: JoinHandle<void>[]) -> void:
+	// A panicked connection thread closes its connection
+	// by unwinding; either way the connection is handled
+	// and closed once join returns, and serving already
+	// counted it.
+	mutable var joined: int = 0
+	for worker: JoinHandle<void> in workers:
+		match worker.join():
+			Ok(done):
+				joined += 1
+			end
+			Err(message):
+				joined += 1
+			end
+		end
+	end
 end
 
 private function serve_connection(app: App, connection: Connection) -> void:

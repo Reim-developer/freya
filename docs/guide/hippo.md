@@ -188,7 +188,10 @@ own tests drive it
 ([`libs/hippo/tests/hippo_test.frey`](../../libs/hippo/tests/hippo_test.frey)).
 `app.serve(port, max_requests)` and
 `app.serve_listener(listener, max_requests)` bound the
-number of connections for tests and socket activation;
+number of connections for tests and socket activation.
+A bounded serve returns only after its connections are
+fully handled and closed; the unbounded `listen` and
+`listen_tls` forms serve until an accept failure;
 `hippo::parse_request` and `hippo::render_response` are
 the exact wire forms the server speaks.
 
