@@ -629,20 +629,19 @@ test "crypto hashes and random bytes":
 	assert_eq(len(crypto::random_bytes(16)), 32)
 end
 
-private function bind_ephemeral(port: int) -> (tcp::TcpListener, int):
-	match tcp::TcpListener::bind(port):
-		Ok(listener):
-			return (listener, port)
-		end
-		Err(message):
-			assert_true(port < 49252)
-			return bind_ephemeral(port + 1)
-		end
-	end
+private function bind_ephemeral() -> (tcp::TcpListener, int):
+	// Port 0 plus local_port: a guessed fixed port in
+	// the ephemeral range can already be another
+	// process's assigned port.
+	var listener: tcp::TcpListener =
+		tcp::TcpListener::bind(0).expect("bind tcp port 0")
+	var port: int = listener.local_port().expect("tcp local port")
+	assert_true(port > 0)
+	return (listener, port)
 end
 
 test "tcp loopback":
-	var bound: (tcp::TcpListener, int) = bind_ephemeral(49152)
+	var bound: (tcp::TcpListener, int) = bind_ephemeral()
 	var listener: tcp::TcpListener = bound.0
 	var handle: JoinHandle<string> = thread_spawn(anonymous function [capture listener] () -> string:
 		match listener.accept():

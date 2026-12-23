@@ -36,6 +36,16 @@
   the handshake and never stalls the accept loop. See
   `docs/stdlib/tls.md`.
 
+- `TcpListener` and `TlsListener` report the port they
+  are bound to with `local_port()`, so `bind(0)` - ask
+  the system for a free port - is usable end to end: a
+  server no longer guesses a fixed port another process
+  may already hold. The Hippo and std socket tests bind
+  port 0 this way; a guessed port in the ephemeral range
+  could be a parallel test process's assigned port, and
+  on macOS the wildcard bind could succeed over that
+  process's loopback listener and send clients to it.
+
 - Daemon builds stream output live: stdout and stderr
   reach the client as the build produces them, each to
   the matching client stream and in order, instead of

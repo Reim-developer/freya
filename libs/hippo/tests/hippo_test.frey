@@ -266,23 +266,25 @@ test "redirect and status text":
 	assert_eq(hippo::status_text(599), "Status")
 end
 
-private function bind_free(port: int) -> (tcp::TcpListener, int):
-	match tcp::TcpListener::bind(port):
-		Ok(listener):
-			return (listener, port)
-		end
-		Err(message):
-			assert_true(port < 49421)
-			return bind_free(port + 1)
-		end
-	end
+private function bind_free() -> (tcp::TcpListener, int):
+	// Port 0: the system assigns a free port and
+	// local_port reports it. A guessed fixed port can
+	// already be held by another test process, and on
+	// macOS a wildcard bind with SO_REUSEADDR can even
+	// succeed over a loopback listener on that port, so
+	// clients reach the other process instead.
+	var listener: tcp::TcpListener =
+		tcp::TcpListener::bind(0).expect("bind tcp port 0")
+	var port: int = listener.local_port().expect("tcp local port")
+	assert_true(port > 0)
+	return (listener, port)
 end
 
 test "socket round trip through serve":
 	// Bind first, so the port is known to be this test's,
 	// then hand the listener to serve_listener on a
 	// thread and speak raw HTTP to it.
-	var bound: (tcp::TcpListener, int) = bind_free(49321)
+	var bound: (tcp::TcpListener, int) = bind_free()
 	var listener: tcp::TcpListener = bound.0
 	var app: hippo::App = demo_app()
 	var handle: JoinHandle<Result<int, string>> =
@@ -307,16 +309,19 @@ assert_true(wire.contains("X-Powered-By: Hippo"))
 assert_true(wire.ends_with("{{\"id\":\"7\",\"name\":\"hippo\"}"))
 end
 
-private function bind_free_tls(port: int) -> (tls::TlsListener, int):
-	match tls::TlsListener::bind(port, test_server_pem(), test_server_key()):
-		Ok(listener):
-			return (listener, port)
-		end
-		Err(message):
-			assert_true(port < 49521)
-			return bind_free_tls(port + 1)
-		end
-	end
+private function bind_free_tls() -> (tls::TlsListener, int):
+	// Port 0 plus local_port, as bind_free: a guessed
+	// fixed port in the ephemeral range can be another
+	// process's assigned port, and the verified client
+	// then talks to that process (the cpp differential
+	// TLS server shares this test CA, so its 404 body
+	// is what a collision looks like).
+	var listener: tls::TlsListener = tls::TlsListener::bind(
+		0, test_server_pem(), test_server_key())
+		.expect("bind tls port 0")
+	var port: int = listener.local_port().expect("tls local port")
+	assert_true(port > 0)
+	return (listener, port)
 end
 
 test "tls config from missing files names the path":
@@ -370,7 +375,7 @@ test "https round trip through serve_tls, plain http refused":
 	// verified HTTPS request through std/https, which
 	// must still be answered - the hostile connection
 	// closes alone and the server keeps serving.
-	var bound: (tls::TlsListener, int) = bind_free_tls(49421)
+	var bound: (tls::TlsListener, int) = bind_free_tls()
 	var listener: tls::TlsListener = bound.0
 	var app: hippo::App = demo_app()
 	var handle: JoinHandle<Result<int, string>> =

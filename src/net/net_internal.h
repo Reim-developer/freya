@@ -136,6 +136,12 @@ int freya_net_last_timed_out(void);
 
 void freya_net_close(FreyaSocket sock);
 
+/* The local port sock is bound to, or 0 when getsockname
+   fails or the socket is unbound. Shared by the TCP and TLS
+   listener handle APIs. */
+int freya_net_socket_local_port(FreyaSocket sock,
+                                int64_t *port_out);
+
 /* Binds and listens on port on all interfaces (port 0 asks
    the system for a free port), shared by the TCP and TLS
    listener handle APIs so both have identical bind

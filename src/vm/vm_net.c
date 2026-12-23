@@ -124,6 +124,17 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         return freya_vm_result_value(vm, enum_index, 1,
                                      freya_value_int(sent));
     }
+    case FREYA_STD_TCP_LOCAL_PORT: {
+        int64_t listener = args[0].int_value;
+        const char *error = NULL;
+        int64_t port = 0;
+        freya_value_release(args[0]);
+        if (!freya_tcp_local_port(listener, &port, &error)) {
+            return freya_net_err(vm, enum_index, error);
+        }
+        return freya_vm_result_value(vm, enum_index, 1,
+                                     freya_value_int(port));
+    }
     case FREYA_STD_TCP_CLOSE:
         freya_tcp_close(args[0].int_value);
         freya_value_release(args[0]);
@@ -191,6 +202,17 @@ FreyaValue freya_vm_net_call(FreyaVm *vm, FreyaStdFn id,
         if (!ok) return freya_net_err(vm, enum_index, error);
         return freya_vm_result_value(vm, enum_index, 1,
                                      freya_value_int(sent));
+    }
+    case FREYA_STD_TLS_LOCAL_PORT: {
+        int64_t listener = args[0].int_value;
+        const char *error = NULL;
+        int64_t port = 0;
+        freya_value_release(args[0]);
+        if (!freya_tls_local_port(listener, &port, &error)) {
+            return freya_net_err(vm, enum_index, error);
+        }
+        return freya_vm_result_value(vm, enum_index, 1,
+                                     freya_value_int(port));
     }
     case FREYA_STD_TLS_CLOSE:
         freya_tls_close(args[0].int_value);

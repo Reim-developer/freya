@@ -30,7 +30,8 @@ import "std/tls" as tls
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `tls::TlsListener::bind(port, cert_pem, key_pem)` | `Result<tls::TlsListener, string>` | Listens on `port` on all interfaces, presenting the PEM chain `cert_pem` (leaf first, then intermediates) with the matching unencrypted PEM key `key_pem`. Empty text is `Err`: the certificate is always explicit. Port 0 asks the system for a free port. |
+| `tls::TlsListener::bind(port, cert_pem, key_pem)` | `Result<tls::TlsListener, string>` | Listens on `port` on all interfaces, presenting the PEM chain `cert_pem` (leaf first, then intermediates) with the matching unencrypted PEM key `key_pem`. Empty text is `Err`: the certificate is always explicit. Port 0 asks the system for a free port; read it back with `local_port`. |
+| `listener.local_port()` | `Result<int, string>` | The port the listener is bound to: the assigned port when `bind` asked for port 0. |
 | `listener.accept()` | `Result<tls::TlsStream, string>` | The next connection; blocks until one arrives. The handshake is not done here. |
 | `stream.read(max)` | `Result<string, string>` | Up to `max` bytes; empty at end of stream. The first read or write completes the handshake. Inactivity over 30 seconds is an `Err`. |
 | `stream.write(text)` | `Result<int, string>` | Writes all of `text` or fails; `Ok` is the byte count. |

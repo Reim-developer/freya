@@ -182,6 +182,10 @@ int freya_tcp_write(int64_t handle, const char *data,
                     size_t length, int64_t *sent_out,
                     const char **error_out);
 void freya_tcp_close(int64_t handle);
+/* The port a listener is bound to: the assigned port when
+   bind asked for port 0. A stale handle is an error. */
+int freya_tcp_local_port(int64_t listener, int64_t *port_out,
+                         const char **error_out);
 
 /* TLS server sockets (std/tls), the mirror of the TCP API
    above over mbedTLS. A listener is configured with an
@@ -225,6 +229,10 @@ int freya_tls_write(int64_t handle, const char *data,
                     size_t length, int64_t *sent_out,
                     const char **error_out);
 void freya_tls_close(int64_t handle);
+/* The port a TLS listener is bound to, as
+   freya_tcp_local_port. */
+int freya_tls_local_port(int64_t listener, int64_t *port_out,
+                         const char **error_out);
 
 /* SHA-256 and HMAC-SHA-256 as lowercase hex, computed by
    mbedTLS. out_hex holds 64 digits and a NUL terminator.

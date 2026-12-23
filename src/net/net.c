@@ -447,6 +447,35 @@ int freya_tcp_accept(int64_t listener, int64_t *handle_out,
     return 1;
 }
 
+int freya_net_socket_local_port(FreyaSocket sock,
+                                int64_t *port_out) {
+    struct sockaddr_in address;
+#if defined(_WIN32)
+    int length = (int)sizeof address;
+#else
+    socklen_t length = (socklen_t)sizeof address;
+#endif
+    if (sock == FREYA_INVALID_SOCKET ||
+        getsockname(sock, (struct sockaddr *)&address,
+                    &length) != 0 ||
+        address.sin_port == 0) {
+        return 0;
+    }
+    *port_out = (int64_t)ntohs(address.sin_port);
+    return 1;
+}
+
+int freya_tcp_local_port(int64_t listener, int64_t *port_out,
+                         const char **error_out) {
+    FreyaSocket sock = socket_lookup(listener);
+    freya_net_init();
+    if (!freya_net_socket_local_port(sock, port_out)) {
+        *error_out = "tcp_local_port failed";
+        return 0;
+    }
+    return 1;
+}
+
 int freya_tcp_read(int64_t handle, int64_t want,
                    char **data_out, size_t *length_out,
                    const char **error_out) {

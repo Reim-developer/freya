@@ -31,6 +31,8 @@ static int std_needs_net_support(FreyaStdFn id) {
     case FREYA_STD_TLS_READ:
     case FREYA_STD_TLS_WRITE:
     case FREYA_STD_TLS_CLOSE:
+    case FREYA_STD_TCP_LOCAL_PORT:
+    case FREYA_STD_TLS_LOCAL_PORT:
     case FREYA_STD_HTTP_GET:
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_HTTPS_GET_CA:

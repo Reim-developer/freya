@@ -382,7 +382,9 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_STD_TLS_LISTEN:
     case FREYA_STD_TLS_ACCEPT:
     case FREYA_STD_TLS_READ:
-    case FREYA_STD_TLS_WRITE: {
+    case FREYA_STD_TLS_WRITE:
+    case FREYA_STD_TCP_LOCAL_PORT:
+    case FREYA_STD_TLS_LOCAL_PORT: {
         const char *fn =
             expr->std_id == FREYA_STD_TCP_CONNECT
                 ? "frt::tcp_connect"
@@ -398,7 +400,11 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
             : expr->std_id == FREYA_STD_TLS_ACCEPT
                 ? "frt::tls_accept"
             : expr->std_id == FREYA_STD_TLS_READ ? "frt::tls_read"
-                                                 : "frt::tls_write";
+            : expr->std_id == FREYA_STD_TLS_WRITE
+                ? "frt::tls_write"
+            : expr->std_id == FREYA_STD_TCP_LOCAL_PORT
+                ? "frt::tcp_local_port"
+                : "frt::tls_local_port";
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "tcp_outcome");
         cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
