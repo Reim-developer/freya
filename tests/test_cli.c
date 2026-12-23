@@ -1193,8 +1193,18 @@ static void test_declared_project_and_pkg(void) {
         char *argv[] = {(char *)"freya", (char *)"build",
                         (char *)"--hermetic", NULL};
         expect_cli(argv, 2, NULL,
-                   "hermetic execution and the remote cache "
-                   "belong to the native backend");
+                   "hermetic execution, the remote cache, "
+                   "and the remote worker belong to the "
+                   "native backend");
+    }
+    {
+        char *argv[] = {(char *)"freya", (char *)"build",
+                        (char *)"--remote-worker",
+                        (char *)"127.0.0.1:4711", NULL};
+        expect_cli(argv, 2, NULL,
+                   "hermetic execution, the remote cache, "
+                   "and the remote worker belong to the "
+                   "native backend");
     }
     {
         char *argv[] = {(char *)"freya", (char *)"build",
