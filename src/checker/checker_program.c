@@ -582,6 +582,51 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
             for (k = 0; k < method->params.count; k++) {
                 FreyaParam *param =
                     (FreyaParam *)freya_vec_get(&method->params, k);
+                if (param->type == NULL) {
+                    /* An omitted annotation is a NULL type, as
+                       in a function signature, where
+                       checker_function.c diagnoses it and
+                       substitutes a placeholder so later
+                       phases never dereference NULL. A trait
+                       signature needs the same treatment: the
+                       first parameter is diagnosed by the
+                       self: Self check below, every later
+                       parameter is a missing annotation, and
+                       the placeholder keeps impl signature
+                       comparison (which substitutes trait
+                       parameter types) from crashing on a
+                       program that is already diagnosed. */
+                    if (k > 0) {
+                        if (param->annotation_missing) {
+                            char what[192];
+                            char prefix[224];
+                            snprintf(what, sizeof what,
+                                     "parameter '%s'",
+                                     param->name);
+                            snprintf(prefix, sizeof prefix,
+                                     "%s%s",
+                                     param->is_mutable
+                                         ? "mutable var "
+                                         : "",
+                                     param->name);
+                            freya_checker_diag_missing_annotation(
+                                &checker, param->span, what, NULL,
+                                prefix, "");
+                        } else {
+                            freya_checker_diag_ex(
+                                &checker, param->span,
+                                FREYA_DIAG_TYPE_MISSING_ANNOTATION,
+                                "missing type annotation",
+                                "annotate it, as in 'name: int'",
+                                "cannot infer the type of "
+                                "parameter '%s'; annotate it, as "
+                                "in '%s: int'",
+                                param->name, param->name);
+                        }
+                    }
+                    param->type = freya_checker_make_type(
+                        &checker, FREYA_TYPE_INT, param->span);
+                }
                 freya_checker_validate_type(&checker, param->type, 0,
                                             "a parameter");
                 if (param->default_value != NULL || param->is_variadic) {

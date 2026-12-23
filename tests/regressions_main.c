@@ -109,6 +109,7 @@ void test_regression_102_structured_diagnostics(void);
 void test_regression_103_explicit_visibility(void);
 void test_regression_104_join_handle_void_codegen(void);
 void test_regression_105_pkg_add_atomic(void);
+void test_regression_106_trait_param_missing_annotation(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -218,5 +219,6 @@ int main(void) {
     RUN_TEST(test_regression_103_explicit_visibility);
     RUN_TEST(test_regression_104_join_handle_void_codegen);
     RUN_TEST(test_regression_105_pkg_add_atomic);
+    RUN_TEST(test_regression_106_trait_param_missing_annotation);
     return UNITY_END();
 }
