@@ -251,6 +251,28 @@ int freya_declared_list_contains(
 
 void freya_declared_graph_free(FreyaDeclaredGraph *graph);
 
+/* Deep-copies a declared graph: every string and list is
+   duplicated, so the copy can be overridden, retained, and
+   freed independently of the source. The build daemon
+   caches one prepared graph and builds each request from a
+   clone. Allocation failure is fatal, as elsewhere in
+   graph construction. */
+void freya_declared_graph_clone(const FreyaDeclaredGraph *source,
+                                FreyaDeclaredGraph *target);
+
+/* Content fingerprint of every file analysis and
+   preparation read for this graph: the build file,
+   deps.frey, freya.lock, and freya.toml (present or not),
+   common inputs, declared module files, entry modules,
+   declared sources and custom inputs, transitive module
+   files, and vendored dependency directories. Each input
+   contributes its path, kind, and SHA-256; the result is
+   one SHA-256 hex string, malloc-owned. The daemon serves
+   a cached graph only while its fingerprint is unchanged,
+   so editing any input re-analyzes. */
+char *freya_declared_graph_fingerprint(
+    const FreyaDeclaredGraph *graph);
+
 /* Path helpers shared by the build CLI and the native
    executor host (build_path.c). Join inserts one '/'
    separator unless the left side already ends with a
