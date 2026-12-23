@@ -193,11 +193,16 @@ void test_regression_095_windows_std_discovery(void) {
     char diag[8192];
     size_t i;
     int have_deep;
+    /* A module name no shipped std file carries: under
+       `bazel test` the real std/ tree sits beside the test
+       binary and would shadow a std/build probe before the
+       share layout is reached. Resolution is identical for
+       every std/<name>, build included. */
     const char *uses_build =
-        "import \"std/build\" as build\n"
+        "import \"std/msiprobe\" as probe\n"
         "\n"
         "function main() -> void:\n"
-        "\tprint(build::marker095())\n"
+        "\tprint(probe::marker095())\n"
         "end\n";
     const char *uses_deep =
         "import \"std/deepprobe\" as deep\n"
@@ -215,7 +220,7 @@ void test_regression_095_windows_std_discovery(void) {
     TEST_ASSERT_TRUE(executable_dir(exe_dir, sizeof exe_dir));
     /* The MSI layout: share/freya/std beside the exe. */
     snprintf(msi_build_path, sizeof msi_build_path,
-             "%s/share/freya/std/build.frey", exe_dir);
+             "%s/share/freya/std/msiprobe.frey", exe_dir);
     snprintf(exe_share_root, sizeof exe_share_root,
              "%s/share/freya/std", exe_dir);
     /* A deeper nesting: exe two levels below the install
