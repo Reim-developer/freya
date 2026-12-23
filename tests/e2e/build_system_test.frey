@@ -9,7 +9,7 @@ import "std/path" as path
 import "std/process" as process
 import "std/tcp" as tcp
 
-function main() -> int:
+private function main() -> int:
 	mutable var h: harness::Harness = harness::harness_new()
 	var work: string = h.temp_dir("build-system")
 	h = native_project(h, work)
@@ -21,7 +21,7 @@ function main() -> int:
 	return h.finish("build_system", 72)
 end
 
-function artifact_output(h: harness::Harness, project: string, name: string) -> string:
+private function artifact_output(h: harness::Harness, project: string, name: string) -> string:
 	var artifact: string = h.artifact(path::join(project, "build"), name)
 	if not h.exists(artifact):
 		return ""
@@ -30,13 +30,13 @@ function artifact_output(h: harness::Harness, project: string, name: string) -> 
 	return ran.status == 0 ? ran.stdout : ""
 end
 
-function app_build_file(extra: string) -> string:
-	return "import \"std/build\" as build\npub function targets(b: build::Builder) -> build::Graph:\n\tb.set_backend(build::Backend::Native)\n{extra}\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n"
+private function app_build_file(extra: string) -> string:
+	return "import \"std/build\" as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.set_backend(build::Backend::Native)\n{extra}\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n"
 end
 
-function write_app(h: harness::Harness, project: string, value: int, extra: string) -> void:
+private function write_app(h: harness::Harness, project: string, value: int, extra: string) -> void:
 	h.write(path::join(project, "src/main.frey"),
-		"function main() -> void:\n\tprint({value})\nend\n")
+		"private function main() -> void:\n\tprint({value})\nend\n")
 	h.write(path::join(project, "build.frey"), app_build_file(extra))
 end
 
@@ -46,14 +46,14 @@ end
 // that module, a deleted artifact is restored from the
 // action cache, and hostile build files are analysis errors
 // through the real binary.
-function native_project(mutable var h: harness::Harness, work: string) -> harness::Harness:
+private function native_project(mutable var h: harness::Harness, work: string) -> harness::Harness:
 	var project: string = path::join(work, "project")
 	h.write(path::join(project, "lib/core.frey"),
-		"pub function answer() -> int:\n\treturn 42\nend\n")
+		"public function answer() -> int:\n\treturn 42\nend\n")
 	h.write(path::join(project, "src/main.frey"),
-		"import core as core\nfunction main() -> void:\n\tprint(core::answer())\nend\n")
+		"import core as core\nprivate function main() -> void:\n\tprint(core::answer())\nend\n")
 	h.write(path::join(project, "build.frey"),
-		"import \"std/build\" as build\npub function targets(b: build::Builder) -> build::Graph:\n\tb.set_backend(build::Backend::Native)\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\tvar core: build::Target = b.freya_library(\"core\", entry: \"lib/core.frey\")\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\", deps: [\":core\"])\n\treturn b.graph([core, app])\nend\n")
+		"import \"std/build\" as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.set_backend(build::Backend::Native)\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\tvar core: build::Target = b.freya_library(\"core\", entry: \"lib/core.frey\")\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\", deps: [\":core\"])\n\treturn b.graph([core, app])\nend\n")
 	var explained: process::Output = h.run_long(["build", "--explain"], project)
 	h.check("build.frey explain", explained.status == 0 and explained.stdout
 		.contains("run codegen:app") and explained.stdout.contains("explain:") and not h
@@ -71,7 +71,7 @@ function native_project(mutable var h: harness::Harness, work: string) -> harnes
 	h.check("build.frey native no-op", noop.status == 0 and noop.stdout.contains("0 executed"),
 		"rc={noop.status} out={noop.stdout}")
 	h.write(path::join(project, "lib/core.frey"),
-		"pub function answer() -> int:\n\treturn 43\nend\n")
+		"public function answer() -> int:\n\treturn 43\nend\n")
 	var rebuilt: process::Output = h.run_long(["build"], project)
 	h.check("build.frey one-module rebuild", rebuilt.status == 0 and rebuilt.stdout
 		.contains("compile:app:gen/app/src/module_1_core.cpp") and not rebuilt.stdout
@@ -99,12 +99,12 @@ function native_project(mutable var h: harness::Harness, work: string) -> harnes
 		["env read", "fs import", "glob entry", "escaping entry", "duplicate target",
 		"dependency cycle"]
 	var hostile_sources: string[] =
-		["import \"std/build\" as build\npub function targets(b: build::Builder) -> build::Graph:\n\tvar home: string = env(\"HOME\").unwrap_or(\"\")\n\tvar app: build::Target = b.freya_binary(home, entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n",
-		"import \"std/build\" as build\nimport \"std/fs\" as fs\npub function targets(b: build::Builder) -> build::Graph:\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n",
-		"import \"std/build\" as build\npub function targets(b: build::Builder) -> build::Graph:\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/*.frey\")\n\treturn b.graph([app])\nend\n",
-		"import \"std/build\" as build\npub function targets(b: build::Builder) -> build::Graph:\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"../outside.frey\")\n\treturn b.graph([app])\nend\n",
-		"import \"std/build\" as build\npub function targets(b: build::Builder) -> build::Graph:\n\tvar a: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\tvar c: build::Target = b.freya_library(\"app\", entry: \"lib/core.frey\")\n\treturn b.graph([a, c])\nend\n",
-		"import \"std/build\" as build\npub function targets(b: build::Builder) -> build::Graph:\n\tvar a: build::Target = b.freya_library(\"a\", entry: \"lib/core.frey\", deps: [\":c\"])\n\tvar c: build::Target = b.freya_library(\"c\", entry: \"lib/core.frey\", deps: [\":a\"])\n\treturn b.graph([a, c])\nend\n"]
+		["import \"std/build\" as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar home: string = env(\"HOME\").unwrap_or(\"\")\n\tvar app: build::Target = b.freya_binary(home, entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n",
+		"import \"std/build\" as build\nimport \"std/fs\" as fs\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n",
+		"import \"std/build\" as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/*.frey\")\n\treturn b.graph([app])\nend\n",
+		"import \"std/build\" as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"../outside.frey\")\n\treturn b.graph([app])\nend\n",
+		"import \"std/build\" as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar a: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\tvar c: build::Target = b.freya_library(\"app\", entry: \"lib/core.frey\")\n\treturn b.graph([a, c])\nend\n",
+		"import \"std/build\" as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar a: build::Target = b.freya_library(\"a\", entry: \"lib/core.frey\", deps: [\":c\"])\n\tvar c: build::Target = b.freya_library(\"c\", entry: \"lib/core.frey\", deps: [\":a\"])\n\treturn b.graph([a, c])\nend\n"]
 	var hostile_needles: string[] =
 		["capability", "not allowed in a build file", "glob", "escapes the project root",
 		"duplicate build target", "dependency cycle"]
@@ -133,7 +133,7 @@ end
 // declaratively, install vendors and locks it, and the
 // build imports the vendored package. A stale lock and a
 // hostile deps file are refused.
-function scaffold_and_deps(mutable var h: harness::Harness, work: string) -> harness::Harness:
+private function scaffold_and_deps(mutable var h: harness::Harness, work: string) -> harness::Harness:
 	var scaffold: string = path::join(work, "scaffold")
 	var made: Result<int, string> = fs::mkdir_all(scaffold)
 	var pkg_init: process::Output = h.run_long(["pkg", "init"], scaffold)
@@ -175,9 +175,9 @@ function scaffold_and_deps(mutable var h: harness::Harness, work: string) -> har
 		.contains("deps.frey"), "rc={legacy_install.status} err={legacy_install.stderr}")
 	var greeter: string = path::join(work, "greeter")
 	h.write(path::join(greeter, "deps.frey"),
-		"import \"std/deps\" as deps\n\npub function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"greeter\", version: \"0.2.0\")\n\treturn d.manifest([])\nend\n")
+		"import \"std/deps\" as deps\n\npublic function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"greeter\", version: \"0.2.0\")\n\treturn d.manifest([])\nend\n")
 	h.write(path::join(greeter, "mod.frey"),
-		"pub function greet() -> string:\n\treturn \"hi\"\nend\n")
+		"public function greet() -> string:\n\treturn \"hi\"\nend\n")
 	var added: process::Output =
 		h.run_long(["pkg", "add", "greeter", "--path", "../greeter"], scaffold)
 	h.check("pkg add records deps.frey dependency", added.status == 0 and h
@@ -186,7 +186,7 @@ function scaffold_and_deps(mutable var h: harness::Harness, work: string) -> har
 		.exists(path::join(scaffold, "vendor/greeter/mod.frey")),
 		"rc={added.status} out={added.stdout} err={added.stderr}")
 	h.write(path::join(scaffold, "src/main.frey"),
-		"import \"greeter\" as g\n\nfunction main() -> void:\n\tprint(g::greet())\nend\n")
+		"import \"greeter\" as g\n\nprivate function main() -> void:\n\tprint(g::greet())\nend\n")
 	var vendored_build: process::Output = h.run_long(["build", "--backend", "native"], scaffold)
 	h.check("build imports vendored dependency", vendored_build.status == 0,
 		"rc={vendored_build.status} err={vendored_build.stderr}")
@@ -202,10 +202,10 @@ function scaffold_and_deps(mutable var h: harness::Harness, work: string) -> har
 		"rc={relocked.status} err={relocked.stderr}")
 	var hostile_deps: string = path::join(work, "hostile-deps")
 	h.write(path::join(hostile_deps, "deps.frey"),
-		"import \"std/deps\" as deps\nimport \"std/fs\" as fs\npub function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"hostile\", version: \"0.1.0\")\n\treturn d.manifest([])\nend\n")
+		"import \"std/deps\" as deps\nimport \"std/fs\" as fs\npublic function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"hostile\", version: \"0.1.0\")\n\treturn d.manifest([])\nend\n")
 	h.write(path::join(hostile_deps, "build.frey"),
-		"import \"std/build\" as build\npub function targets(b: build::Builder) -> build::Graph:\n\tvar app: build::Target = b.freya_binary(\"hostile\", entry: \"main.frey\")\n\treturn b.graph([app])\nend\n")
-	h.write(path::join(hostile_deps, "main.frey"), "function main() -> void:\n\tprint(1)\nend\n")
+		"import \"std/build\" as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tvar app: build::Target = b.freya_binary(\"hostile\", entry: \"main.frey\")\n\treturn b.graph([app])\nend\n")
+	h.write(path::join(hostile_deps, "main.frey"), "private function main() -> void:\n\tprint(1)\nend\n")
 	var hostile_install: process::Output = h.run_long(["pkg", "install"], hostile_deps)
 	h.check("hostile deps.frey refused", hostile_install.status == 1 and hostile_install.stderr
 		.contains("not allowed in a deps file"),
@@ -246,7 +246,7 @@ end
 // actions with nothing executed, a corrupted blob or entry
 // is a miss that reruns and heals, and concurrent writers
 // publishing the same keys both succeed.
-function shared_cache(mutable var h: harness::Harness, work: string) -> harness::Harness:
+private function shared_cache(mutable var h: harness::Harness, work: string) -> harness::Harness:
 	var config_project: string = path::join(work, "config-project")
 	write_app(h, config_project, 7,
 		"\tb.set_jobs(2)\n\tb.set_cache_dir(\"shared-cache\")\n\tb.set_hermetic(true)\n")
@@ -332,14 +332,14 @@ end
 // --no-daemon bypasses it. The shipped example builds
 // through its daemon and shared cache, twice, and stops
 // cleanly. The JavaScript backend is diagnosed, not silent.
-function daemon_project(h: harness::Harness, work: string, name: string, declared: string,
+private function daemon_project(h: harness::Harness, work: string, name: string, declared: string,
 	value: int) -> string:
 	var project: string = path::join(work, name)
 	write_app(h, project, value, "\tb.set_daemon({declared})\n")
 	return project
 end
 
-function daemon_checks(mutable var h: harness::Harness, work: string) -> harness::Harness:
+private function daemon_checks(mutable var h: harness::Harness, work: string) -> harness::Harness:
 	var project: string = daemon_project(h, work, "daemon-project", "true", 7)
 	var first_build: process::Output = h.run_long(["build"], project)
 	h.check("daemon first build", first_build.status == 0 and artifact_output(h, project, "app") ==
@@ -351,7 +351,7 @@ function daemon_checks(mutable var h: harness::Harness, work: string) -> harness
 	var second_build: process::Output = h.run_long(["build"], project)
 	h.check("daemon second build is fresh", second_build.status == 0 and second_build.stdout
 		.contains("0 executed"), "rc={second_build.status} out={second_build.stdout}")
-	h.write(path::join(project, "src/main.frey"), "function main() -> void:\n\tprint(8)\nend\n")
+	h.write(path::join(project, "src/main.frey"), "private function main() -> void:\n\tprint(8)\nend\n")
 	var edited_build: process::Output = h.run_long(["build"], project)
 	h.check("daemon sees source edit", edited_build.status == 0 and
 		artifact_output(h, project, "app") == "8\n",
@@ -426,7 +426,7 @@ function daemon_checks(mutable var h: harness::Harness, work: string) -> harness
 		"rc={example_stop.status} err={example_stop.stderr}")
 	var js_project: string = path::join(work, "config-project")
 	h.write(path::join(js_project, "build.frey"),
-		"import \"std/build\" as build\npub function targets(b: build::Builder) -> build::Graph:\n\tb.set_backend(build::Backend::JavaScript)\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n")
+		"import \"std/build\" as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.set_backend(build::Backend::JavaScript)\n\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n")
 	var js_build: process::Output = h.run_long(["build"], js_project)
 	h.check("build.frey javascript backend diagnosed", js_build.status == 1 and js_build.stderr
 		.contains("not available"), "rc={js_build.status} err={js_build.stderr}")
@@ -438,7 +438,7 @@ end
 // environment. Reading an undeclared project file fails,
 // naming one in argv fails before anything runs, and
 // --no-hermetic is the explicit opt-out.
-function hermetic_checks(mutable var h: harness::Harness, work: string) -> harness::Harness:
+private function hermetic_checks(mutable var h: harness::Harness, work: string) -> harness::Harness:
 	var project: string = path::join(work, "hermetic-project")
 	h.write(path::join(project, "input.txt"), "declared\n")
 	h.write(path::join(project, "secret.txt"), "undeclared\n")
@@ -452,7 +452,7 @@ function hermetic_checks(mutable var h: harness::Harness, work: string) -> harne
 	// keeps the running interpreter, named by the launcher.
 	var python: string = h.is_windows() ? env("FREYA_E2E_PYTHON").unwrap_or("python3") : "python3"
 	var build_file: string =
-		"import \"std/build\" as build\npub function targets(b: build::Builder) -> build::Graph:\n\tb.set_backend(build::Backend::Native)\n\tvar gen: build::Target = b.custom_action(\"gen\", argv: [" +
+		"import \"std/build\" as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.set_backend(build::Backend::Native)\n\tvar gen: build::Target = b.custom_action(\"gen\", argv: [" +
 		harness::string_literal(python) +
 		", \"tools/gen.py\", \"@input1@\", \"@output0@\"], inputs: [\"tools/gen.py\", \"input.txt\"], outputs: [\"generated/out.txt\"], env: [\"MODE=fast\"])\n\treturn b.graph([gen])\nend\n"
 	h.write(path::join(project, "build.frey"), build_file)
@@ -492,7 +492,7 @@ end
 // memory; control paths report stats, poison one entry, and
 // shut it down, so no state crosses the thread boundary
 // except through the socket it serves.
-function find_text(text: string, needle: string) -> int:
+private function find_text(text: string, needle: string) -> int:
 	mutable var i: int = 0
 	while i + len(needle) <= len(text):
 		if text[i..i + len(needle)] == needle:
@@ -503,7 +503,7 @@ function find_text(text: string, needle: string) -> int:
 	return -1
 end
 
-function header_value(request: string, name: string) -> string:
+private function header_value(request: string, name: string) -> string:
 	for line: string in request.split("\r\n"):
 		if line.starts_with("{name}: "):
 			return line[len(name) + 2..]
@@ -512,7 +512,7 @@ function header_value(request: string, name: string) -> string:
 	return ""
 end
 
-function request_complete(request: string) -> bool:
+private function request_complete(request: string) -> bool:
 	var header_end: int = find_text(request, "\r\n\r\n")
 	if header_end < 0:
 		return false
@@ -521,7 +521,7 @@ function request_complete(request: string) -> bool:
 	return request.byte_len() >= header_end + 4 + length
 end
 
-function read_request(stream: tcp::TcpStream) -> string:
+private function read_request(stream: tcp::TcpStream) -> string:
 	mutable var data: string = ""
 	while not request_complete(data):
 		var chunk: string = stream.read(65536).unwrap_or("")
@@ -533,14 +533,14 @@ function read_request(stream: tcp::TcpStream) -> string:
 	return data
 end
 
-function respond(stream: tcp::TcpStream, status: string, body: string) -> void:
+private function respond(stream: tcp::TcpStream, status: string, body: string) -> void:
 	var sent: Result<int, string> =
 		stream
 		.write("HTTP/1.1 {status}\r\nContent-Length: {body.byte_len()}\r\nConnection: close\r\n\r\n{body}")
 	assert(sent.is_ok() or sent.is_err())
 end
 
-function serve_remote_cache(listener: tcp::TcpListener) -> string:
+private function serve_remote_cache(listener: tcp::TcpListener) -> string:
 	mutable var paths: string[] = []
 	mutable var bodies: string[] = []
 	mutable var auth_seen: string[] = []
@@ -629,7 +629,7 @@ function serve_remote_cache(listener: tcp::TcpListener) -> string:
 	return "stopped"
 end
 
-function control_request(port: int, control_path: string) -> string:
+private function control_request(port: int, control_path: string) -> string:
 	match tcp::TcpStream::connect("127.0.0.1", port):
 		Ok(stream):
 			var sent: Result<int, string> =
@@ -654,7 +654,7 @@ function control_request(port: int, control_path: string) -> string:
 	end
 end
 
-function remote_cache_checks(mutable var h: harness::Harness, work: string) -> harness::Harness:
+private function remote_cache_checks(mutable var h: harness::Harness, work: string) -> harness::Harness:
 	var project: string = path::join(work, "remote-project")
 	write_app(h, project, 7, "")
 	var listener: tcp::TcpListener = tcp::TcpListener::bind(0).expect("bind remote cache")

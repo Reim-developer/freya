@@ -7,10 +7,10 @@ import "std/fs" as fs
 import "std/path" as path
 import "std/process" as process
 
-function main() -> int:
+private function main() -> int:
 	mutable var h: harness::Harness = harness::harness_new()
 	var work: string = h.temp_dir("build-forms")
-	h.write(path::join(work, "hello.frey"), "function main() -> void:\n\tprint(1)\nend\n")
+	h.write(path::join(work, "hello.frey"), "private function main() -> void:\n\tprint(1)\nend\n")
 	var project: process::Output =
 		h.run_full(["build", "--target", "cpp", "hello.frey"], [], "", false, work, 30000)
 	h.check("build default project", project.status == 0 and h
@@ -86,13 +86,13 @@ end
 // themselves, so a second-granularity build tool (the macOS
 // make) relinks against that stamp even when the recompiled
 // object shares the previous executable's second.
-function multi_module(mutable var h: harness::Harness, work: string) -> harness::Harness:
+private function multi_module(mutable var h: harness::Harness, work: string) -> harness::Harness:
 	h.write(path::join(work, "main.frey"),
-		"import \"mathx\" as mathx\nimport \"textx\" as textx\n\nfunction main() -> void:\n\tprint(textx::label(mathx::square(9)))\nend\n")
+		"import \"mathx\" as mathx\nimport \"textx\" as textx\n\nprivate function main() -> void:\n\tprint(textx::label(mathx::square(9)))\nend\n")
 	h.write(path::join(work, "mathx.frey"),
-		"pub function square(x: int) -> int:\n\treturn x * x\nend\n")
+		"public function square(x: int) -> int:\n\treturn x * x\nend\n")
 	h.write(path::join(work, "textx.frey"),
-		"pub function label(value: int) -> string:\n\treturn \"value={{" + "value}\"\nend\n")
+		"public function label(value: int) -> string:\n\treturn \"value={{" + "value}\"\nend\n")
 	var built: process::Output =
 		h.run_full(["build", "--target", "cpp", "main.frey", "--out-dir", "multi-cpp", "--name",
 		"app"], [], "", false, work, 30000)
@@ -107,7 +107,7 @@ function multi_module(mutable var h: harness::Harness, work: string) -> harness:
 	var textx_text: string = h.read(textx_unit)
 	var textx_stamp: int = fs::modified_ms(textx_unit).unwrap_or(-1)
 	h.write(path::join(work, "mathx.frey"),
-		"pub function square(x: int) -> int:\n\treturn x * x + 1\nend\n")
+		"public function square(x: int) -> int:\n\treturn x * x + 1\nend\n")
 	var regen_start: float = harness::now_seconds()
 	var regenerated: process::Output =
 		h.run_full(["build", "--target", "cpp", "main.frey", "--out-dir", "multi-cpp", "--name",
@@ -131,7 +131,7 @@ function multi_module(mutable var h: harness::Harness, work: string) -> harness:
 	var future_ms: int = int(harness::now_seconds() + 3600.0) * 1000
 	var stamped: Result<int, string> = fs::set_modified_ms(mathx_unit, future_ms)
 	h.write(path::join(work, "mathx.frey"),
-		"pub function square(x: int) -> int:\n\treturn x * x + 2\nend\n")
+		"public function square(x: int) -> int:\n\treturn x * x + 2\nend\n")
 	var rewritten: process::Output =
 		h.run_full(["build", "--target", "cpp", "main.frey", "--out-dir", "multi-cpp", "--name",
 		"app"], [], "", false, work, 30000)
@@ -142,7 +142,7 @@ function multi_module(mutable var h: harness::Harness, work: string) -> harness:
 	return h
 end
 
-function unit_named(units: string[], suffix: string) -> string:
+private function unit_named(units: string[], suffix: string) -> string:
 	for unit: string in units:
 		if unit.starts_with("module_") and unit.ends_with(suffix):
 			return unit

@@ -186,11 +186,11 @@ def host_side_checks(freya, work):
               f"1M={rss_large} KiB")
 
     churn("cycle churn",
-          "struct Node:\n"
-          "\titems: Node[]\n"
-          "\tvalue: int\n"
+          "private struct Node:\n"
+          "\tpublic items: Node[]\n"
+          "\tpublic value: int\n"
           "end\n"
-          "function main() -> void:\n"
+          "private function main() -> void:\n"
           "\tmutable var total: int = 0\n"
           "\tfor i: int in 0..%d:\n"
           "\t\tmutable var nodes: Node[] = "
@@ -201,9 +201,9 @@ def host_side_checks(freya, work):
           "\tprint(total)\n"
           "end\n")
     churn("generic cycle churn",
-          "struct Box<T>:\n\tvalue: T\nend\n"
-          "struct Node:\n\titems: Box<Node>[]\n\tvalue: int\nend\n"
-          "function main() -> void:\n"
+          "private struct Box<T>:\n\tpublic value: T\nend\n"
+          "private struct Node:\n\tpublic items: Box<Node>[]\n\tpublic value: int\nend\n"
+          "private function main() -> void:\n"
           "\tmutable var total: int = 0\n"
           "\tfor i: int in 0..%d:\n"
           "\t\tmutable var nodes: Node[] = "
@@ -219,7 +219,7 @@ def host_side_checks(freya, work):
     program = work / "read-invalid.frey"
     program.write_text(
         "import \"std/fs\" as fs\n"
-        "function main() -> void:\n"
+        "private function main() -> void:\n"
         f"\tprint(fs::read({freya_string_literal(str(bad_data))})"
         ".is_err())\n"
         "end\n", encoding="utf-8")
@@ -235,7 +235,7 @@ def host_side_checks(freya, work):
     # Hostile source through the real binary.
     hostile = work / "hostile.frey"
     hostile.write_bytes(
-        b"function main() -> void:\n\tprint(1)\nend\n\x00\xff")
+        b"private function main() -> void:\n\tprint(1)\nend\n\x00\xff")
     result = subprocess.run([freya, "run", str(hostile)],
                             capture_output=True, text=True,
                             encoding="utf-8", errors="replace",

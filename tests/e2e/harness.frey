@@ -18,14 +18,14 @@ import "std/path" as path
 import "std/process" as process
 import "std/time" as time
 
-pub class Harness:
-	pub binary: string
-	pub examples: string
-	pub work: string
-	checks: int
-	failures: string[]
-	counter: int
-	pub init(binary: string, examples: string, work: string):
+public class Harness:
+	public binary: string
+	public examples: string
+	public work: string
+	private checks: int
+	private failures: string[]
+	private counter: int
+	public constructor(binary: string, examples: string, work: string):
 		self.binary = binary
 		self.examples = examples
 		self.work = work
@@ -36,7 +36,7 @@ pub class Harness:
 	// Records one named check. The shard total is pinned in
 	// finish, so a moved or dropped check cannot pass
 	// silently.
-	pub function check(mutable var self: Self, name: string, condition: bool,
+	public function check(mutable var self: Self, name: string, condition: bool,
 		detail: string) -> void:
 		self.checks += 1
 		if not condition:
@@ -46,7 +46,7 @@ pub class Harness:
 		end
 	end
 	// A fresh empty directory under the work root.
-	pub function temp_dir(mutable var self: Self, label: string) -> string:
+	public function temp_dir(mutable var self: Self, label: string) -> string:
 		self.counter += 1
 		var dir: string = path::join(self.work, "{label}-{self.counter}")
 		var made: Result<int, string> = fs::mkdir_all(dir)
@@ -58,7 +58,7 @@ pub class Harness:
 	end
 	// Writes a file, creating parents; a failure is a harness
 	// error, not a check failure.
-	pub function write(self: Self, file: string, content: string) -> void:
+	public function write(self: Self, file: string, content: string) -> void:
 		var parent: string = path::dirname(file)
 		var made: Result<int, string> = fs::mkdir_all(parent)
 		var written: Result<int, string> = fs::write(file, content)
@@ -67,7 +67,7 @@ pub class Harness:
 			exit(2)
 		end
 	end
-	pub function read(self: Self, file: string) -> string:
+	public function read(self: Self, file: string) -> string:
 		return fs::read(file).unwrap_or("")
 	end
 	// Runs the binary with a 30 second hang bound: every
@@ -77,22 +77,22 @@ pub class Harness:
 	// timeout kills the child and the Output reports it, so
 	// no hang is masked. A spawn failure becomes a status
 	// -999 Output carrying the message on stderr.
-	pub function run(self: Self, arguments: string[]) -> process::Output:
+	public function run(self: Self, arguments: string[]) -> process::Output:
 		return self.run_full(arguments, [], "", false, "", 30000)
 	end
 	// The long bound for real native builds, which compile
 	// the generated runtime.
-	pub function run_long(self: Self, arguments: string[], cwd: string) -> process::Output:
+	public function run_long(self: Self, arguments: string[], cwd: string) -> process::Output:
 		return self.run_full(arguments, [], "", false, cwd, 600000)
 	end
-	pub function run_full(self: Self, arguments: string[], env_pairs: string[], stdin_text: string,
+	public function run_full(self: Self, arguments: string[], env_pairs: string[], stdin_text: string,
 		stdin_piped: bool, cwd: string, timeout_ms: int) -> process::Output:
 		return self.run_env(arguments, env_pairs, [], stdin_text, stdin_piped, cwd, timeout_ms)
 	end
 	// run_full with explicit environment removals, for checks
 	// that a missing variable fails open rather than leaking
 	// in from the launcher environment.
-	pub function run_env(self: Self, arguments: string[], env_pairs: string[],
+	public function run_env(self: Self, arguments: string[], env_pairs: string[],
 		env_removals: string[], stdin_text: string, stdin_piped: bool, cwd: string,
 		timeout_ms: int) -> process::Output:
 		mutable var cmd: process::Command = process::command(self.binary)
@@ -127,7 +127,7 @@ pub class Harness:
 	end
 	// Runs an arbitrary program (a built artifact) with the
 	// short bound.
-	pub function run_program(self: Self, program: string, arguments: string[]) -> process::Output:
+	public function run_program(self: Self, program: string, arguments: string[]) -> process::Output:
 		mutable var cmd: process::Command = process::command(program)
 		cmd.args(arguments)
 		cmd.timeout_ms(30000)
@@ -143,7 +143,7 @@ pub class Harness:
 	end
 	// Writes source to a fresh file and runs the binary on it
 	// with the given command ("run" or "check").
-	pub function program(mutable var self: Self, source: string,
+	public function program(mutable var self: Self, source: string,
 		command: string) -> process::Output:
 		var dir: string = self.temp_dir("program")
 		var file: string = path::join(dir, "main.frey")
@@ -152,7 +152,7 @@ pub class Harness:
 	end
 	// Writes a multi-file program (parallel name/source
 	// arrays) and runs the binary on its entry file.
-	pub function module_program(mutable var self: Self, names: string[], sources: string[],
+	public function module_program(mutable var self: Self, names: string[], sources: string[],
 		entry: string, command: string) -> process::Output:
 		var dir: string = self.temp_dir("modules")
 		mutable var i: int = 0
@@ -164,7 +164,7 @@ pub class Harness:
 	end
 	// JIT (default, hot functions compile) and --no-jit must
 	// agree on stdout, stderr, and exit code.
-	pub function differential(mutable var self: Self, name: string, source: string) -> void:
+	public function differential(mutable var self: Self, name: string, source: string) -> void:
 		var dir: string = self.temp_dir("differential")
 		var file: string = path::join(dir, "main.frey")
 		self.write(file, source)
@@ -176,16 +176,16 @@ pub class Harness:
 	end
 
 	// Whether a path exists / is a directory.
-	pub function exists(self: Self, file: string) -> bool:
+	public function exists(self: Self, file: string) -> bool:
 		return fs::exists(file)
 	end
-	pub function is_dir(self: Self, file: string) -> bool:
+	public function is_dir(self: Self, file: string) -> bool:
 		return fs::is_dir(file)
 	end
 	// Removes a file or tree; a missing path is fine. A real
 	// failure is a harness error, because later checks would
 	// silently test stale state.
-	pub function remove_all(self: Self, file: string) -> void:
+	public function remove_all(self: Self, file: string) -> void:
 		var removed: Result<int, string> = fs::remove_all(file)
 		if removed.is_err():
 			print("harness: cannot remove {file}")
@@ -193,14 +193,14 @@ pub class Harness:
 		end
 	end
 	// Sorted entry names of a directory; empty when missing.
-	pub function list_dir(self: Self, dir: string) -> string[]:
+	public function list_dir(self: Self, dir: string) -> string[]:
 		mutable var names: string[] = fs::read_dir(dir).unwrap_or([])
 		names.sort()
 		return names
 	end
 	// Copies a directory tree of text files (the shipped
 	// example project), creating parents.
-	pub function copy_tree(self: Self, from_dir: string, to_dir: string) -> void:
+	public function copy_tree(self: Self, from_dir: string, to_dir: string) -> void:
 		var made: Result<int, string> = fs::mkdir_all(to_dir)
 		if made.is_err():
 			print("harness: cannot create {to_dir}")
@@ -223,18 +223,18 @@ pub class Harness:
 	end
 	// The shipped binary name decides the platform artifact
 	// spelling: freya.exe on Windows, freya elsewhere.
-	pub function is_windows(self: Self) -> bool:
+	public function is_windows(self: Self) -> bool:
 		return self.binary.ends_with(".exe") or env("OS").unwrap_or("") == "Windows_NT"
 	end
-	pub function artifact(self: Self, dir: string, name: string) -> string:
+	public function artifact(self: Self, dir: string, name: string) -> string:
 		return path::join(dir, self.is_windows() ? "{name}.exe" : name)
 	end
-	pub function library(self: Self, dir: string, name: string) -> string:
+	public function library(self: Self, dir: string, name: string) -> string:
 		return path::join(dir, self.is_windows() ? "{name}.lib" : "lib{name}.a")
 	end
 	// Runs two binary invocations concurrently (shared-cache
 	// writers) and collects both, each with the long bound.
-	pub function run_pair(self: Self, first_args: string[], first_cwd: string,
+	public function run_pair(self: Self, first_args: string[], first_cwd: string,
 		second_args: string[], second_cwd: string) -> (process::Output, process::Output):
 		mutable var first_cmd: process::Command = process::command(self.binary)
 		first_cmd.args(first_args)
@@ -264,7 +264,7 @@ pub class Harness:
 	// Prints the shard summary and returns the exit code. The
 	// expected total is pinned: a check that moves between
 	// shards changes both pins on purpose, never silently.
-	pub function finish(self: Self, shard: string, expected: int) -> int:
+	public function finish(self: Self, shard: string, expected: int) -> int:
 		if self.checks != expected:
 			print("e2e {shard}: check count {self.checks} does not match the pinned total {expected}")
 			return 1
@@ -281,7 +281,7 @@ pub class Harness:
 	end
 end
 
-function pair_index(pair: string) -> int:
+private function pair_index(pair: string) -> int:
 	mutable var i: int = 0
 	while i < len(pair):
 		if pair.byte_at(i) == 61:
@@ -293,7 +293,7 @@ function pair_index(pair: string) -> int:
 end
 
 // Builds the harness from the launcher environment.
-pub function harness_new() -> Harness:
+public function harness_new() -> Harness:
 	var binary: string = env("FREYA_E2E_BINARY").unwrap_or("")
 	var examples: string = env("FREYA_E2E_EXAMPLES").unwrap_or("")
 	var work: string = env("FREYA_E2E_WORK").unwrap_or("")
@@ -305,18 +305,18 @@ pub function harness_new() -> Harness:
 end
 
 // Wall-clock seconds, for regeneration stamp checks.
-pub function now_seconds() -> float:
+public function now_seconds() -> float:
 	return time::now()
 end
 
-pub function sleep_ms(milliseconds: int) -> void:
+public function sleep_ms(milliseconds: int) -> void:
 	time::sleep_ms(milliseconds)
 end
 
 // Quotes a string as a Freya string literal, for paths
 // interpolated into generated source: backslashes on Windows
 // would otherwise read as escape sequences.
-pub function string_literal(value: string) -> string:
+public function string_literal(value: string) -> string:
 	mutable var out: string = "\""
 	mutable var i: int = 0
 	while i < len(value):
@@ -347,12 +347,12 @@ pub function string_literal(value: string) -> string:
 	return out + "\""
 end
 
-function spawn_failure(message: string) -> process::Output:
+private function spawn_failure(message: string) -> process::Output:
 	return process::Output { status: -999, signal: 0, stdout: "", stderr: message,
 		timed_out: false }
 end
 
-function collect(child: process::Child) -> process::Output:
+private function collect(child: process::Child) -> process::Output:
 	match child.wait_timeout(600000):
 		Ok(out):
 			if out.timed_out:

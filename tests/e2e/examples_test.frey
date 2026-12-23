@@ -3,7 +3,7 @@ import "harness" as harness
 import "std/path" as path
 import "std/process" as process
 
-function main() -> int:
+private function main() -> int:
 	mutable var h: harness::Harness = harness::harness_new()
 	var names: string[] =
 		["hello.frey", "fib.frey", "structs.frey", "classes.frey", "reflection.frey",
@@ -52,7 +52,7 @@ function main() -> int:
 		"rc={generics_disasm.status} out={generics_disasm.stdout} err={generics_disasm.stderr}")
 	var no_jit: process::Output = h.run(["run", "--no-jit", path::join(h.examples, "hello.frey")])
 	h.check("no-jit hello", no_jit.status == 0 and no_jit.stdout == "hello, freya\n", no_jit.stdout)
-	// Re-export example: pub use chain through a middle module.
+	// Re-export example: public use chain through a middle module.
 	var reexport: process::Output = h.run(["run", path::join(h.examples, "reexport/main.frey")])
 	h.check("example reexport", reexport.status == 0 and reexport.stdout == "3\n7\n42\n",
 		"rc={reexport.status} out={reexport.stdout} err={reexport.stderr}")
@@ -89,7 +89,7 @@ function main() -> int:
 	return h.finish("examples", 66)
 end
 
-function count_occurrences(text: string, needle: string) -> int:
+private function count_occurrences(text: string, needle: string) -> int:
 	mutable var count: int = 0
 	mutable var rest: string = text
 	while rest.contains(needle):
@@ -100,7 +100,7 @@ function count_occurrences(text: string, needle: string) -> int:
 	return count
 end
 
-function index_of(text: string, needle: string) -> int:
+private function index_of(text: string, needle: string) -> int:
 	mutable var i: int = 0
 	while i + len(needle) <= len(text):
 		if text[i..i + len(needle)] == needle:
