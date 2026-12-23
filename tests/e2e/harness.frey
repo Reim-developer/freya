@@ -386,3 +386,25 @@ private function collect(child: process::Child) -> process::Output:
 		end
 	end
 end
+
+// Build-shard helpers shared by the build_system and
+// build_cache shards: run a built artifact, and write the
+// smallest native app project with extra build.frey lines.
+public function artifact_output(h: Harness, project: string, name: string) -> string:
+	var artifact: string = h.artifact(path::join(project, "build"), name)
+	if not h.exists(artifact):
+		return ""
+	end
+	var ran: process::Output = h.run_program(artifact, [])
+	return ran.status == 0 ? ran.stdout : ""
+end
+
+public function app_build_file(extra: string) -> string:
+	return "import \"std/build\" as build\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.set_backend(build::Backend::Native)\n{extra}\tvar app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n"
+end
+
+public function write_app(h: Harness, project: string, value: int, extra: string) -> void:
+	h.write(path::join(project, "src/main.frey"),
+		"private function main() -> void:\n\tprint({value})\nend\n")
+	h.write(path::join(project, "build.frey"), app_build_file(extra))
+end

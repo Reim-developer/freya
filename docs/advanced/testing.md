@@ -266,8 +266,8 @@ tests colocated with a program.
 The end-to-end suite drives the shipped binary from outside,
 which native test blocks cannot do for the binary that hosts
 them. Its shards under `tests/e2e/` are Freya programs on
-`std/process` Command -- examples, language, cli, build, and
-build_system -- each a Bazel target (`//:e2e_examples` and
+`std/process` Command -- examples, language, cli, build,
+build_system, and build_cache -- each a Bazel target (`//:e2e_examples` and
 siblings) with a pinned check count, launched by a thin host
 driver that owns only what a shard cannot do itself:
 peak-RSS flatness, invalid-UTF-8 byte checks, reading daemon

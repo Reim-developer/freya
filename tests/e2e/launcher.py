@@ -25,7 +25,8 @@ import tempfile
 import time
 from pathlib import Path
 
-SHARDS = ("examples", "language", "cli", "build", "build_system")
+SHARDS = ("examples", "language", "cli", "build",
+          "build_system", "build_cache")
 TIMEOUT_SECONDS = 30
 
 failures = []
