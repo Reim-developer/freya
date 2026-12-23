@@ -40,7 +40,7 @@ parameter annotation precedes the parameter:
 ### `@deprecated::warning(since, reason, replacement)`
 
 Marks a function, method, type, field, variant, or constant as
-deprecated. Every use site warns with the stable code `W0001`;
+deprecated. Every use site warns with the stable code `W2002`;
 the program still builds and runs. All three arguments are
 optional strings, named or positional in that order. Plain
 `@deprecated(...)` is the same annotation; any other level,
@@ -68,7 +68,7 @@ end
 
 Marks a function or method whose result must not be discarded.
 Discarding a call result in an expression statement warns with
-the stable code `W0002`; the program still builds and runs.
+the stable code `W2003`; the program still builds and runs.
 `@must_use` on a `void` function is an error, because there is
 no result to use. The standard library marks its
 error-bearing `Result` APIs, such as `fs::write` and
@@ -88,7 +88,7 @@ because no backend can honor it there.
 ### Reserved names
 
 `@pure`, `@thread_safe`, `@stable`, and `@experimental` are
-reserved and diagnosed with `E0013`, never silently accepted:
+reserved and diagnosed with `E2001`, never silently accepted:
 `pure` cannot be enforced without effect checking,
 `thread_safe` is meaningless under the isolated-heap,
 deep-copy sharing model, and `stable` and `experimental`
@@ -156,7 +156,7 @@ is an error.
 ## Diagnostics
 
 Unknown, misapplied, and malformed annotations are errors with
-the stable code `E0013`: an unknown name (with a did-you-mean
+the stable code `E2001`: an unknown name (with a did-you-mean
 suggestion when a close name exists), an annotation applied to
 a target it does not declare, an unknown, duplicate,
 wrong-kind, or missing required argument, a non-constant

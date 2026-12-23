@@ -1,0 +1,3 @@
+function main() -> void:
+    printt(1)
+end

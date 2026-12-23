@@ -18,6 +18,8 @@ struct Diagnostic {
     std::string code;
     std::string label;
     std::string help;
+    std::string expected;
+    std::string found;
     int severity = 1; /* LSP DiagnosticSeverity.Error */
 };
 

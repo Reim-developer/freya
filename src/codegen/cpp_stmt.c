@@ -42,7 +42,7 @@ char *cpp_declare_local(Codegen *gen, const char *name,
         gen->locals = (CppLocal *)realloc(
             gen->locals, gen->local_capacity * sizeof *gen->locals);
         if (gen->locals == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
     }
@@ -156,7 +156,7 @@ static char *assign_lvalue(Codegen *gen, FreyaIrStmt *stmt,
     char *path;
     size_t i;
     if (local == NULL) {
-        cpp_error(gen, stmt->span,
+        cpp_error(gen, stmt->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support assignment "
                   "to '%s'",
                   root->text);
@@ -406,7 +406,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
             int *cells = (int *)calloc(stmt->bindings.count,
                                        sizeof *cells);
             if (names == NULL || cells == NULL) {
-                fputs("freya: out of memory\n", stderr);
+                fputs("freya: error[E1008]: out of memory\n", stderr);
                 exit(2);
             }
             for (i = 0; i < stmt->bindings.count; i++) {
@@ -736,7 +736,7 @@ void cpp_gen_stmt(Codegen *gen, FreyaIrStmt *stmt) {
         break;
     }
     case FREYA_STMT_MACRO_CALL:
-        cpp_error(gen, stmt->span,
+        cpp_error(gen, stmt->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support the "
                   "unexpanded macro call '%s'",
                   stmt->name != NULL ? stmt->name : "?");

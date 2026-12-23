@@ -211,7 +211,7 @@ list names: `[capture total, count]` before the parameters, or
 no list it captures nothing. Using an outer binding without
 declaring it, declaring a capture the body never uses,
 capturing a global, function, or constant, and capturing one
-binding twice are errors (E0012). `self` is captured
+binding twice are errors (E1402). `self` is captured
 explicitly with `[capture self]`, like any other binding.
 The concise lambda is exempt from capture lists.
 

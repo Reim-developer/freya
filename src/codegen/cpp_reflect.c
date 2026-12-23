@@ -214,7 +214,7 @@ void cpp_emit_json_converters(Codegen *gen) {
                   "int depth, frt::Span span) {",
              index);
     cpp_block_begin(gen, "if (depth > 128) {");
-    cpp_expr_stmt(gen, "frt::fail(span, \"JSON value is nested deeper than 128 (or cyclic) and cannot be stringified\")");
+    cpp_expr_stmt(gen, "frt::fail(span, \"E1005\", \"JSON value is nested deeper than 128 (or cyclic) and cannot be stringified\")");
     cpp_block_end(gen);
     cpp_line(gen, "switch (value.tag) {");
     cpp_line(gen, "case 0: return frt::Json{};");

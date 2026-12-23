@@ -282,7 +282,7 @@ int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err) {
         if (strcmp(argv[i], "--check") == 0) {
             check_only = 1;
         } else if (argv[i][0] == '-' && argv[i][1] != '\0') {
-            fprintf(err, "freya fmt: unknown option '%s'\n", argv[i]);
+            fprintf(err, "freya fmt: error[E1902]: unknown option '%s'\n", argv[i]);
             return 2;
         }
     }
@@ -299,7 +299,7 @@ int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err) {
         files++;
         source = read_entire_file(path, &length);
         if (source == NULL) {
-            fprintf(err, "freya: cannot read '%s'\n", path);
+            fprintf(err, "freya: error[E1102]: cannot read '%s'\n", path);
             status = 2;
             continue;
         }
@@ -323,7 +323,7 @@ int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err) {
                     fwrite(formatted, 1, strlen(formatted), file) !=
                         strlen(formatted) ||
                     fclose(file) != 0) {
-                    fprintf(err, "freya: cannot write '%s'\n", path);
+                    fprintf(err, "freya: error[E1105]: cannot write '%s'\n", path);
                     status = 2;
                 }
             }
@@ -333,7 +333,7 @@ int freya_fmt_command(int argc, char **argv, FILE *out, FILE *err) {
         freya_arena_free(arena);
     }
     if (files == 0) {
-        fputs("freya fmt: expected at least one file\n", err);
+        fputs("freya fmt: error[E1105]: expected at least one file\n", err);
         return 2;
     }
     return status;

@@ -1,0 +1,6 @@
+exit: 1
+constructor_enum.frey:5:24: error[E0801]: 'Shape' is an enum and has no constructor; expected a struct or class after 'new', found an enum
+  |
+5 |     var s: Shape = new Shape(1.0)
+  |                        ^^^^^ enum has no constructor
+  = help: construct a variant instead, as in 'Shape::Circle(...)'

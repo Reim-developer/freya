@@ -12,7 +12,7 @@ void test_regression_091_rust_quality_diagnostics(void) {
         "\tprint(x)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0002]"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0401]"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "expected int"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "found string"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "= help:"));
@@ -26,7 +26,7 @@ void test_regression_091_rust_quality_diagnostics(void) {
         "\tprint(s)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0009]"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0801]"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics, "is an enum and has no constructor"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
@@ -37,10 +37,10 @@ void test_regression_091_rust_quality_diagnostics(void) {
         "\tprint(1 / 0)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0011]"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E1001]"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "division by zero"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
-                                "runtime error"));
+                                "arithmetic error"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "= help:"));
 }

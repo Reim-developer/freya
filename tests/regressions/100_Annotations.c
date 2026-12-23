@@ -4,8 +4,8 @@
 /* Regression: annotations were absent, so deprecation and
    discarded-result promises could not be stated, inline hints
    had no spelling, and reflection carried no metadata. The
-   enforceable v1 is @deprecated::warning (W0001 at the use
-   site), @must_use (W0002 on a discarded result),
+   enforceable v1 is @deprecated::warning (W2002 at the use
+   site), @must_use (W2003 on a discarded result),
    @inline/@noinline hints honored by the JIT inliner budgets
    and the C++ code generator, the @annotations[...] block,
    and custom annotation declarations with explicit target,
@@ -77,7 +77,7 @@ static void expect_warning(const char *source, const char *needle) {
 }
 
 void test_regression_100_annotations(void) {
-    /* Deprecated use warns W0001 with since/reason/replacement
+    /* Deprecated use warns W2002 with since/reason/replacement
        and still runs; self-recursion does not warn. */
     expect_warning(
         "@deprecated::warning(since = \"0.2.0\", reason = "
@@ -88,7 +88,7 @@ void test_regression_100_annotations(void) {
         "function main() -> void:\n"
         "\tprint(stale())\n"
         "end\n",
-        "warning[W0001]");
+        "warning[W2002]");
     expect_warning(
         "@deprecated::warning(since = \"0.2.0\", reason = "
         "\"use fresh\", replacement = \"fresh\")\n"
@@ -115,7 +115,7 @@ void test_regression_100_annotations(void) {
             "end\n",
             diagnostics, sizeof diagnostics, &has_errors);
         TEST_ASSERT_FALSE(has_errors);
-        TEST_ASSERT_NULL(strstr(diagnostics, "W0001"));
+        TEST_ASSERT_NULL(strstr(diagnostics, "W2002"));
     }
     expect_output(
         "@deprecated::warning(reason = \"old\")\n"
@@ -127,7 +127,7 @@ void test_regression_100_annotations(void) {
         "end\n",
         "42\n");
 
-    /* Discarded @must_use result warns W0002 and still runs;
+    /* Discarded @must_use result warns W2003 and still runs;
        using the result does not warn. */
     expect_warning(
         "@must_use(reason = \"the value is the point\")\n"
@@ -137,7 +137,7 @@ void test_regression_100_annotations(void) {
         "function main() -> void:\n"
         "\tfresh()\n"
         "end\n",
-        "warning[W0002]");
+        "warning[W2003]");
     expect_output(
         "@must_use\n"
         "function fresh() -> int:\n"
@@ -252,7 +252,7 @@ void test_regression_100_annotations(void) {
     }
 
     /* Unknown, misapplied, reserved, and malformed annotations
-       are E0013 errors, never fake-accepted. */
+       are E2001 errors, never fake-accepted. */
     expect_error("@nope\n"
                  "function f() -> int:\n"
                  "\treturn 1\n"
@@ -260,7 +260,7 @@ void test_regression_100_annotations(void) {
                  "function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
-                 "error[E0013]: unknown annotation '@nope'");
+                 "error[E2001]: unknown annotation '@nope'");
     expect_error("@must_use\n"
                  "struct S:\n"
                  "\tx: int\n"
@@ -308,7 +308,7 @@ void test_regression_100_annotations(void) {
                  "function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
-                 "E0013");
+                 "E2001");
     expect_error("@must_use\n"
                  "function f() -> void:\n"
                  "\tprint(1)\n"
@@ -316,7 +316,7 @@ void test_regression_100_annotations(void) {
                  "function main() -> void:\n"
                  "\tf()\n"
                  "end\n",
-                 "E0013");
+                 "E2001");
     expect_error("@inline\n"
                  "@noinline\n"
                  "function f() -> int:\n"
@@ -325,7 +325,7 @@ void test_regression_100_annotations(void) {
                  "function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
-                 "E0013");
+                 "E2001");
     expect_error("@must_use(reason = 1 + 2)\n"
                  "function f() -> int:\n"
                  "\treturn 1\n"
@@ -333,7 +333,7 @@ void test_regression_100_annotations(void) {
                  "function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
-                 "E0013");
+                 "E2001");
     /* Custom declaration discipline: missing options, wrong
        argument kind, missing required argument, duplicate
        argument, non-repeatable applied twice, wrong target. */
@@ -342,7 +342,7 @@ void test_regression_100_annotations(void) {
                  "function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",
-                 "E0013");
+                 "E2001");
     expect_error("pub annotation Route(target = function, "
                  "retention = runtime, repeatable = false):\n"
                  "\tpath: string\n"
@@ -354,7 +354,7 @@ void test_regression_100_annotations(void) {
                  "function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
-                 "E0013");
+                 "E2001");
     expect_error("pub annotation Route(target = function, "
                  "retention = runtime, repeatable = false):\n"
                  "\tpath: string\n"
@@ -366,7 +366,7 @@ void test_regression_100_annotations(void) {
                  "function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
-                 "E0013");
+                 "E2001");
     expect_error("pub annotation Route(target = function, "
                  "retention = runtime, repeatable = false):\n"
                  "\tpath: string\n"
@@ -378,7 +378,7 @@ void test_regression_100_annotations(void) {
                  "function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
-                 "E0013");
+                 "E2001");
     expect_error("pub annotation Route(target = function, "
                  "retention = runtime, repeatable = false):\n"
                  "\tpath: string\n"
@@ -391,7 +391,7 @@ void test_regression_100_annotations(void) {
                  "function main() -> void:\n"
                  "\tprint(f())\n"
                  "end\n",
-                 "E0013");
+                 "E2001");
     expect_error("pub annotation Route(target = function, "
                  "retention = runtime, repeatable = false):\n"
                  "\tpath: string\n"
@@ -403,7 +403,7 @@ void test_regression_100_annotations(void) {
                  "function main() -> void:\n"
                  "\tprint(1)\n"
                  "end\n",
-                 "E0013");
+                 "E2001");
     /* Misplaced annotation before an import. */
     expect_error("@inline\n"
                  "import \"std/math\" as math\n"

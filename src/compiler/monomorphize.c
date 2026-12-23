@@ -28,10 +28,11 @@ typedef struct {
 } Mono;
 
 static void mono_error(Mono *mono, FreyaSpan span, const char *file,
-                       const char *message) {
+                       FreyaDiagCode code, const char *message) {
     if (!mono->failed) {
         mono->diags->current_file = file;
-        freya_diag_add(mono->arena, mono->diags, span, "%s", message);
+        freya_diag_add(mono->arena, mono->diags, span, code, "%s",
+                       message);
         mono->diags->current_file = NULL;
     }
     mono->failed = 1;
@@ -260,7 +261,7 @@ static const char *request_instantiation(Mono *mono, int kind,
     for (i = 0; i < args->count; i++) {
         if (type_depth(*(FreyaType *const *)freya_vec_get(args, i)) >
             FREYA_MAX_TYPE_DEPTH) {
-            mono_error(mono, span, file,
+            mono_error(mono, span, file, FREYA_DIAG_GENERIC_LIMIT,
                        "generic instantiation is nested too deeply "
                        "(limit 32); recursive generic expansion is not "
                        "allowed");
@@ -274,7 +275,7 @@ static const char *request_instantiation(Mono *mono, int kind,
         }
     }
     if (mono->requested.count >= FREYA_MAX_INSTANTIATIONS) {
-        mono_error(mono, span, file,
+        mono_error(mono, span, file, FREYA_DIAG_GENERIC_LIMIT,
                    "too many generic instantiations (limit 512); "
                    "recursive generic expansion is not allowed");
         return mangled;

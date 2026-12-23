@@ -244,12 +244,14 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
             strcmp(bound->trait_name, "Function") == 0) {
             freya_checker_diag(
                 checker, bound->span,
+                FREYA_DIAG_PARSE_INVALID_DECLARATION,
                 "'Function' is reserved for the function type "
                 "Function(A) -> B and cannot name a trait");
             continue;
         }
         if (bound->module_alias != NULL) {
             freya_checker_diag(checker, bound->span,
+                FREYA_DIAG_MODULE_NOT_FOUND,
                                "unknown module '%s'",
                                bound->module_alias);
             continue;
@@ -257,6 +259,7 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
         super = freya_checker_find_trait(checker, bound->trait_name);
         if (super == NULL) {
             freya_checker_diag(checker, bound->span,
+                FREYA_DIAG_NAME_UNKNOWN_TYPE,
                                "unknown supertrait '%s' of trait '%s'",
                                bound->trait_name, trait->name);
             continue;
@@ -268,14 +271,14 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
             if (other->trait_name != NULL &&
                 strcmp(other->trait_name, bound->trait_name) == 0) {
                 freya_checker_diag(
-                    checker, bound->span,
+                    checker, bound->span, FREYA_DIAG_NAME_DUPLICATE,
                     "supertrait '%s' is declared twice on trait '%s'",
                     bound->trait_name, trait->name);
             }
         }
         if (bound->type_args.count != super->type_params.count) {
             freya_checker_diag(
-                checker, bound->span,
+                checker, bound->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                 "supertrait '%s' requires %zu type argument(s), "
                 "found %zu",
                 super->name, super->type_params.count,
@@ -300,7 +303,7 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
         if (bound->trait_name != NULL && trait->name != NULL &&
             strcmp(bound->trait_name, trait->name) == 0) {
             freya_checker_diag(
-                checker, trait->span,
+                checker, trait->span, FREYA_DIAG_TYPE_MISMATCH,
                 "trait '%s' is its own supertrait; supertrait "
                 "declarations must not cycle",
                 trait->name);
@@ -329,7 +332,7 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
                         &trait->methods, k);
                 if (strcmp(own->name, method->name) == 0) {
                     freya_checker_diag(
-                        checker, own->span,
+                        checker, own->span, FREYA_DIAG_NAME_DUPLICATE,
                         "method '%s' of trait '%s' collides with "
                         "the method of the same name in supertrait "
                         "'%s'",
@@ -354,7 +357,7 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
                     if (strcmp(other_method->name, method->name) ==
                         0) {
                         freya_checker_diag(
-                            checker, trait->span,
+                            checker, trait->span, FREYA_DIAG_TYPE_INVALID,
                             "method '%s' is provided by both "
                             "supertraits '%s' and '%s' of trait "
                             "'%s'; rename one of them",
@@ -386,7 +389,7 @@ void freya_checker_check_impl_supertraits(FreyaChecker *checker,
             char type_buffer[160];
             char bound_buffer[192];
             freya_checker_diag(
-                checker, impl->span,
+                checker, impl->span, FREYA_DIAG_TYPE_BOUND,
                 "impl of trait '%s' for type %s requires %s to "
                 "implement supertrait %s; add that impl or the "
                 "bounds it needs",
@@ -744,7 +747,7 @@ void freya_checker_check_bounds(FreyaChecker *checker,
                 char type_buffer[160];
                 char bound_buffer[192];
                 freya_checker_diag(
-                    checker, span,
+                    checker, span, FREYA_DIAG_TYPE_BOUND,
                     "type %s does not satisfy bound %s required by "
                     "type parameter '%s' of '%s'",
                     freya_type_name(arg, type_buffer, sizeof type_buffer),
@@ -778,12 +781,14 @@ void freya_checker_validate_bounds(FreyaChecker *checker,
                 strcmp(bound->trait_name, "Function") == 0) {
                 freya_checker_diag(
                     checker, bound->span,
+                    FREYA_DIAG_PARSE_INVALID_DECLARATION,
                     "'Function' is reserved for the function type "
                     "Function(A) -> B and cannot name a trait");
                 continue;
             }
             if (bound->module_alias != NULL) {
                 freya_checker_diag(checker, bound->span,
+                    FREYA_DIAG_MODULE_NOT_FOUND,
                                    "unknown module '%s'",
                                    bound->module_alias);
                 continue;
@@ -791,6 +796,7 @@ void freya_checker_validate_bounds(FreyaChecker *checker,
             trait = freya_checker_find_trait(checker, bound->trait_name);
             if (trait == NULL) {
                 freya_checker_diag(checker, bound->span,
+                    FREYA_DIAG_NAME_UNKNOWN_TYPE,
                                    "unknown trait '%s' in bound on type "
                                    "parameter '%s'",
                                    bound->trait_name, param->name);
@@ -802,7 +808,7 @@ void freya_checker_validate_bounds(FreyaChecker *checker,
                 if (other->trait_name != NULL &&
                     strcmp(other->trait_name, bound->trait_name) == 0) {
                     freya_checker_diag(
-                        checker, bound->span,
+                        checker, bound->span, FREYA_DIAG_NAME_DUPLICATE,
                         "bound '%s' is declared twice on type "
                         "parameter '%s'",
                         bound->trait_name, param->name);
@@ -810,7 +816,7 @@ void freya_checker_validate_bounds(FreyaChecker *checker,
             }
             if (bound->type_args.count != trait->type_params.count) {
                 freya_checker_diag(
-                    checker, bound->span,
+                    checker, bound->span, FREYA_DIAG_TYPE_BOUND,
                     "trait '%s' requires %zu type argument(s) in a "
                     "bound, found %zu",
                     trait->name, trait->type_params.count,
@@ -1158,7 +1164,7 @@ FreyaType *freya_checker_check_trait_method_call(
     FreyaVec empty_args;
     size_t i;
     if (expr->type_args.count > 0) {
-        freya_checker_diag(checker, expr->span,
+        freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                            "trait method '%s' takes no explicit type "
                            "arguments",
                            expr->text);
@@ -1176,7 +1182,7 @@ FreyaType *freya_checker_check_trait_method_call(
         if (self_param->is_mutable) {
             if (expr->left->kind != FREYA_EXPR_NAME) {
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
                     "method '%s' takes mutable var self and must be called "
                     "on a mutable variable",
                     expr->text);

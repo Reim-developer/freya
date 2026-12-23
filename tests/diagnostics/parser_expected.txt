@@ -1,0 +1,8 @@
+exit: 1
+parser_expected.frey:1:24: error[E0201]: expected ':' after the return type, found newline
+  |
+1 | function main() -> void
+  |                        ^ expected ':' after the return type
+  = expected: ':' after the return type
+  = found: newline
+  = help: compare with the grammar in the language reference

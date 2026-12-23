@@ -1,0 +1,5 @@
+function main() -> void:
+    var total: int = 1
+    var f: Function() -> int = anonymous function [capture] () -> int => total
+    print(f())
+end

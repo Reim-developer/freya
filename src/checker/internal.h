@@ -61,11 +61,17 @@ const char *freya_checker_suggest_candidate(
 const char *freya_checker_suggest_type(FreyaChecker *checker,
                                        const char *name);
 void freya_checker_diag(FreyaChecker *checker, FreyaSpan span,
-                        const char *format, ...);
+                        FreyaDiagCode code, const char *format, ...);
 /* freya_checker_diag with a caret label and help line. */
 void freya_checker_diag_ex(FreyaChecker *checker, FreyaSpan span,
-                           const char *label, const char *help,
-                           const char *format, ...);
+                           FreyaDiagCode code, const char *label,
+                           const char *help, const char *format, ...);
+/* freya_checker_diag with structured expected/found types. */
+void freya_checker_diag_expected(FreyaChecker *checker, FreyaSpan span,
+                                 FreyaDiagCode code,
+                                 const char *expected,
+                                 const char *found,
+                                 const char *format, ...);
 /* Immutable-binding diagnostic: the caller's message plus the
    'mutable var' migration help for name. */
 void freya_checker_diag_immutable(FreyaChecker *checker,
@@ -293,8 +299,8 @@ void freya_checker_method_signature(FreyaChecker *checker,
 int freya_checker_member_accessible(const FreyaChecker *checker,
                                     const char *decl_name, int is_pub);
 /* Annotations (checker_annotations.c): whole-program
-   validation, deprecated use-site warnings (W0001), and
-   discarded @must_use results (W0002). */
+   validation, deprecated use-site warnings (W2002), and
+   discarded @must_use results (W2003). */
 void freya_checker_validate_annotations(FreyaChecker *checker);
 int freya_checker_annotation_has(const FreyaVec *annotations,
                                  const char *name);

@@ -61,7 +61,8 @@ static FreyaType *parse_function_type(Parser *parser,
 static FreyaType *error_reserved_function(Parser *parser,
                                           FreyaSpan span) {
     freya_parser_error_ex(
-        parser, span, "reserved type name 'Function'",
+        parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
+        "reserved type name 'Function'",
         "write the function type with its parameter and return "
         "types, as in 'Function(int) -> int', and name a user "
         "type something else",
@@ -158,7 +159,8 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
            diagnostic does not cascade. */
         FreyaSpan span = advance(parser)->span;
         freya_parser_error_ex(
-            parser, span, "removed 'fn' type spelling",
+            parser, span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
+            "removed 'fn' type spelling",
             "write 'Function(int) -> int' for the function type",
             "the 'fn' function type spelling was removed; the "
             "type is spelled 'Function(A) -> B'");
@@ -226,7 +228,8 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
     FreyaType *type = NULL;
     FreyaTypeKind elem_kind;
     if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
-        freya_parser_error_at(parser, name->span, "type is nested too deeply");
+        freya_parser_error_at(parser, name->span,
+            FREYA_DIAG_PARSE_TOO_DEEP, "type is nested too deeply");
         return freya_parser_new_type(parser, FREYA_TYPE_ERROR, name->span);
     }
     if (check(parser, FREYA_TOK_COLONCOLON) ||

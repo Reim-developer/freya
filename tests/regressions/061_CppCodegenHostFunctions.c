@@ -411,7 +411,7 @@ void test_regression_061_cpp_codegen_host_functions(void) {
                                  "-DFREYA_HOST_SKIP_REGISTER"));
     output = read_file("err.txt");
     TEST_ASSERT_NOT_NULL(strstr(
-        output, "host.frey:6:8: error[E0011]: host function "
+        output, "host.frey:6:8: error[E1006]: host function "
                 "is not registered"));
     free(output);
 
@@ -435,7 +435,7 @@ void test_regression_061_cpp_codegen_host_functions(void) {
     TEST_ASSERT_NOT_EQUAL(0, build_and_run(""));
     output = read_file("err.txt");
     TEST_ASSERT_NOT_NULL(strstr(
-        output, "host.frey:6:8: error[E0011]: host says no"));
+        output, "host.frey:6:8: error[E1006]: host says no"));
     free(output);
 
     /* A reachable signature that cannot cross as a tree is

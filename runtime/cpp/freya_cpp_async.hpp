@@ -241,6 +241,7 @@ inline void resume_state(
         --call_depth();
         current_task() = previous;
         state->error = std::make_exception_ptr(Error(
+            "E1004",
             "recursion limit exceeded (256 nested calls)"));
         state->destroy_frame();
         complete_state(state, FutureStateBase::Status::Failed);
@@ -385,7 +386,7 @@ struct FutureAwaiter {
         FutureStateBase* current = current_task();
         if (current != nullptr && current->cancel_requested) {
             current->cancel_delivered = true;
-            fail(span, "task cancelled");
+            fail(span, "E1009", "task cancelled");
         }
         auto state = weak.lock();
         if (state == nullptr) return;
@@ -398,7 +399,7 @@ struct FutureAwaiter {
         auto state = weak.lock();
         if (state == nullptr ||
             state->status == FutureStateBase::Status::Cancelled) {
-            fail(span, "task cancelled");
+            fail(span, "E1009", "task cancelled");
         }
         if (state->status == FutureStateBase::Status::Failed) {
             std::rethrow_exception(state->error);
@@ -431,7 +432,7 @@ struct YieldAwaiter {
         FutureStateBase* current = current_task();
         if (current != nullptr && current->cancel_requested) {
             current->cancel_delivered = true;
-            fail(span, "task cancelled");
+            fail(span, "E1009", "task cancelled");
         }
         if (current != nullptr) {
             schedule(current->shared_from_this());
@@ -441,7 +442,7 @@ struct YieldAwaiter {
 };
 
 inline Future<void> async_sleep(int64_t ms, Span span) {
-    if (ms < 0) fail(span, "async.sleep duration is negative");
+    if (ms < 0) fail(span, "E1001", "async.sleep duration is negative");
     auto state = make_future_state<void>();
     state->owner = &scheduler();
     state->started = true;
@@ -565,13 +566,13 @@ Storage<T> block_on(Future<T> future, Span span) {
             continue;
         }
         fail(span,
-             "async deadlock: the future waits on a task that can "
+             "E1007", "async deadlock: the future waits on a task that can "
              "never run (a wait cycle, or a future nobody spawned "
              "or awaited)");
     }
     if (future.state->status ==
         FutureStateBase::Status::Cancelled) {
-        fail(span, "task cancelled");
+        fail(span, "E1009", "task cancelled");
     }
     if (future.state->status == FutureStateBase::Status::Failed) {
         std::rethrow_exception(future.state->error);
@@ -684,13 +685,13 @@ struct GeneratorState {
     std::optional<T> next(Span span) {
         if (done) return std::nullopt;
         if (running) {
-            fail(span, "generator is already running; a generator "
+            fail(span, "E1009", "generator is already running; a generator "
                        "cannot pull elements from itself");
         }
         if (++call_depth() > 256) {
             --call_depth();
             fail(span,
-                 "recursion limit exceeded (256 nested calls)");
+                 "E1004", "recursion limit exceeded (256 nested calls)");
         }
         running = true;
         {
@@ -1114,7 +1115,7 @@ struct Channel {
 template <typename T>
 Channel<T> make_channel(int64_t capacity, Span span) {
     if (capacity < 0) {
-        fail(span, "channel capacity is negative");
+        fail(span, "E1009", "channel capacity is negative");
     }
     Channel<T> channel;
     channel.impl->capacity = capacity;
@@ -1413,7 +1414,7 @@ struct SelectAfterCase : SelectCaseBase {
     SelectAfterCase(int64_t ms, Span span)
         : SelectCaseBase(Kind::After) {
         if (ms < 0) {
-            fail(span, "select after duration is negative");
+            fail(span, "E1009", "select after duration is negative");
         }
         deadline = std::chrono::steady_clock::now() +
                    std::chrono::milliseconds(ms);
@@ -1518,6 +1519,7 @@ inline void select_async_poke(Shared<SelectState> state) {
     auto future = state->future;
     if (tried < 0) {
         future->error = std::make_exception_ptr(Error(
+            "E1009",
             "select has no live cases: every receive channel "
             "is closed and drained",
             state->span));
@@ -1665,7 +1667,7 @@ inline int64_t select_run(const Shared<SelectState>& state,
         if (tried < 0) {
             state->set_interest(-1);
             select_unregister(state.get());
-            fail(span,
+            fail(span, "E1009",
                  "select has no live cases: every receive "
                  "channel is closed and drained");
         }
@@ -1808,52 +1810,10 @@ T max_value(T a, T b) {
     return b > a ? b : a;
 }
 
-// Stable error codes by class, matching the VM diagnostic
-// rendering: the code is derived from the message text.
-inline const char* error_code_for(const std::string& message) {
-    (void)message;
-    // Everything reaching generated code at runtime is a
-    // runtime error, matching the VM label-based code.
-    return "E0011";
-}
-
-inline const char* error_help_for(const std::string& message) {
-    auto contains = [&message](const char* needle) {
-        return message.find(needle) != std::string::npos;
-    };
-    if (contains("division by zero") ||
-        contains("modulo by zero")) {
-        return "check the divisor before dividing, or use a "
-               "wrapping or checked operation";
-    }
-    if (contains("overflow")) {
-        return "use a wrapping method such as wrapping_add when "
-               "overflow is intended";
-    }
-    if (contains("out of bounds") || contains("out of range")) {
-        return "check the index against the length before "
-               "accessing";
-    }
-    if (contains("assert")) {
-        return "the asserted condition was false at this point";
-    }
-    if (contains("FFI:")) {
-        return "check the value against the foreign function "
-               "signature before the call";
-    }
-    if (contains("stack overflow") ||
-        contains("nested calls") ||
-        contains("recursion limit")) {
-        return "reduce the recursion depth or rewrite the "
-               "recursion as a loop";
-    }
-    return "the operation could not be completed at runtime";
-}
-
 // Print the source line and caret span for a runtime error,
 // in the same form as the VM diagnostic renderer, when the
 // source file is readable at run time.
-inline void print_error_source(Span span) {
+inline void print_error_source(Span span, const char* label) {
     if (span.file == nullptr || span.file[0] == '\0' ||
         span.line < 1) {
         return;
@@ -1940,7 +1900,7 @@ inline void print_error_source(Span span) {
     for (std::size_t i = 0; i < carets; i++) {
         std::fputc('^', stderr);
     }
-    std::fprintf(stderr, " runtime error\n");
+    std::fprintf(stderr, " %s\n", label);
 }
 
 inline std::string truncate_message(const std::string& message,
@@ -1956,7 +1916,7 @@ inline void assert_bool(bool condition,
         if (message.has_value()) {
             headline += assert_message_suffix(*message);
         }
-        fail(span, headline);
+        fail(span, "E1003", headline);
     }
 }
 
@@ -1976,7 +1936,7 @@ inline int64_t string_byte_at(const std::string& value,
                               int64_t index, Span span) {
     if (index < 0 ||
         static_cast<std::size_t>(index) >= value.size()) {
-        fail(span, "byte index " + std::to_string(index) +
+        fail(span, "E1002", "byte index " + std::to_string(index) +
                        " is out of bounds for byte length " +
                        std::to_string(value.size()));
     }

@@ -13,7 +13,7 @@ int freya_lsp_command(FILE *in, FILE *out, FILE *err) {
     (void)in;
     (void)out;
     fprintf(err,
-            "freya: the language server is not available in "
+            "freya: error[E1105]: the language server is not available in "
             "this build (no C++ compiler for this target)\n");
     return 2;
 }

@@ -67,7 +67,7 @@ const char *freya_daemon_version(void) {
 static char *copy_string(const char *text) {
     char *copy = (char *)malloc(strlen(text) + 1);
     if (copy == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     strcpy(copy, text);
@@ -77,7 +77,7 @@ static char *copy_string(const char *text) {
 static char *copy_range(const char *text, size_t length) {
     char *copy = (char *)malloc(length + 1);
     if (copy == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     memcpy(copy, text, length);
@@ -187,7 +187,7 @@ static char *decode_escaped(const char *value, size_t length) {
     size_t read = 0;
     size_t written = 0;
     if (result == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     while (read < length) {

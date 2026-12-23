@@ -33,7 +33,9 @@ static void annotation_error(Parser *parser, FreyaSpan span,
     va_start(args, format);
     vsnprintf(buffer, sizeof buffer, format, args);
     va_end(args);
-    freya_parser_error_ex(parser, span, label, help, buffer);
+    freya_parser_error_ex(parser, span,
+                          FREYA_DIAG_ANNOTATION_INVALID, label,
+                          help, buffer);
 }
 
 static const char *join_segments(Parser *parser, const char *left,
@@ -149,8 +151,17 @@ static void parse_args(Parser *parser, FreyaVec *args) {
         }
     }
     skip_newlines(parser);
-    freya_parser_expect(parser, FREYA_TOK_RPAREN,
-                        "')' after the annotation arguments");
+    if (!match(parser, FREYA_TOK_RPAREN)) {
+        annotation_error(
+            parser, peek(parser)->span,
+            "annotation argument must be constant",
+            "write a string, number, bool, or bare name; "
+            "annotation arguments never run code",
+            "annotation argument must be a constant: expected "
+            "')' after the annotation arguments, found %s",
+            freya_token_kind_name(peek(parser)->kind));
+        freya_parser_synchronize_line(parser);
+    }
 }
 
 /* One annotation without its '@': name and optional arguments. */
@@ -423,6 +434,7 @@ void freya_parser_parse_annotation_decl(Parser *parser,
                 } else {
                     freya_parser_error_at(
                         parser, peek(parser)->span,
+                        FREYA_DIAG_PARSE_EXPECTED,
                         "'true' or 'false' after 'repeatable ='");
                     decl.repeatable = 0;
                 }

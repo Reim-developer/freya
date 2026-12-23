@@ -1,0 +1,3 @@
+function main() -> void:
+    print(1 + "two")
+end

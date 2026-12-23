@@ -58,7 +58,7 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
         "\tprint(x)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0006]"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0203]"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics, "the 'let' keyword was removed"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,

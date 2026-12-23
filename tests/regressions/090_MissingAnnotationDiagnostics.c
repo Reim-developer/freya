@@ -12,7 +12,7 @@ void test_regression_090_missing_annotation_diagnostics(void) {
         "\tprint(x)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0008]"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0408]"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
         "missing type annotation for variable 'x': expected an "

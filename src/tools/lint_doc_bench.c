@@ -67,7 +67,7 @@ int freya_lint_command(int argc, char **argv, FILE *out, FILE *err) {
         const char *cursor;
         long line = 1;
         if (text == NULL) {
-            fprintf(err, "freya lint: cannot read '%s'\n", argv[i]);
+            fprintf(err, "freya lint: error[E1102]: cannot read '%s'\n", argv[i]);
             return 2;
         }
         arena = freya_arena_new();
@@ -124,7 +124,7 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
     }
     text = read_whole(argv[2], &length);
     if (text == NULL) {
-        fprintf(err, "freya doc: cannot read '%s'\n", argv[2]);
+        fprintf(err, "freya doc: error[E1102]: cannot read '%s'\n", argv[2]);
         return 2;
     }
     fprintf(out, "# %s\n\n", argv[2]);

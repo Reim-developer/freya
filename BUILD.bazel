@@ -1421,6 +1421,21 @@ cc_test(
     deps = FREYA_LIBRARIES,
 )
 
+# Golden snapshot corpus for structured diagnostics: one
+# failing program per diagnostic class, exact stderr frozen.
+py_test(
+    name = "diagnostics_golden",
+    srcs = ["tests/diagnostics_golden.py"],
+    args = [
+        "$(rootpath :freya)",
+        "tests/diagnostics",
+    ],
+    data = [
+        ":freya",
+    ] + glob(["tests/diagnostics/*"]),
+    main = "tests/diagnostics_golden.py",
+)
+
 # End-to-end tests driving the real binary over the examples.
 py_test(
     name = "e2e_freya",

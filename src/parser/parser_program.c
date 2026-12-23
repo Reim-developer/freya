@@ -189,6 +189,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             advance(&parser);
             if (!check(&parser, FREYA_TOK_FUNCTION)) {
                 freya_parser_error_at(&parser, peek(&parser)->span,
+                    FREYA_DIAG_PARSE_EXPECTED,
                          "'function' after 'generator' in a generator "
                          "function declaration");
             }
@@ -202,6 +203,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             }
             if (!check(&parser, FREYA_TOK_FUNCTION)) {
                 freya_parser_error_at(&parser, peek(&parser)->span,
+                    FREYA_DIAG_PARSE_EXPECTED,
                          "'function' after 'async' in an async "
                          "function declaration");
             }
@@ -225,6 +227,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             }
             if (!check(&parser, FREYA_TOK_FUNCTION)) {
                 freya_parser_error_at(&parser, peek(&parser)->span,
+                    FREYA_DIAG_PARSE_UNEXPECTED,
                          "'function' or 'extern function' after "
                          "'unsafe' in a function declaration");
             }
@@ -276,6 +279,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                    peek_at(&parser, 1)->kind == FREYA_TOK_COLON) {
             freya_parser_error_at(
                 &parser, peek(&parser)->span,
+                    FREYA_DIAG_PARSE_INVALID_DECLARATION,
                 "'enable: concise;' must be the first "
                 "declaration in the file");
             freya_parser_synchronize_item(&parser);
@@ -310,6 +314,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             if (freya_parser_report_error(&parser)) {
                 freya_diag_add_ex(
                     arena, diags, peek(&parser)->span,
+                        FREYA_DIAG_PARSE_EXPECTED,
                     "expected a declaration", NULL,
                     "expected an import, use, function, host function, struct, class, enum, trait, type, const, test, setup, teardown, macro, template, or "
                     "impl declaration, found %s",

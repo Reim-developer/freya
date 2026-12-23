@@ -156,14 +156,14 @@ char *cpp_gen_builtin(Codegen *gen, FreyaIrExpr *expr,
         if (strcmp(name, "assert_eq") == 0) {
             cpp_expr_stmt(gen, "frt::Display expected_display");
             cpp_expr_stmtf(gen, "display_%d(expected_display, %s, 0)", display_index, expected);
-            cpp_expr_stmtf(gen, "frt::fail(%s, \"assert_eq failed: expected \" + expected_display.buffer + \", got \" + actual_display.buffer%s)", span, message != NULL
+            cpp_expr_stmtf(gen, "frt::fail(%s, \"E1003\", \"assert_eq failed: expected \" + expected_display.buffer + \", got \" + actual_display.buffer%s)", span, message != NULL
                          ? cpp_format(gen,
                                       " + frt::"
                                       "assert_message_suffix(%s)",
                                       message)
                          : "");
         } else {
-            cpp_expr_stmtf(gen, "frt::fail(%s, \"assert_ne failed: both values are \" + actual_display.buffer%s)", span, message != NULL
+            cpp_expr_stmtf(gen, "frt::fail(%s, \"E1003\", \"assert_ne failed: both values are \" + actual_display.buffer%s)", span, message != NULL
                          ? cpp_format(gen,
                                       " + frt::"
                                       "assert_message_suffix(%s)",

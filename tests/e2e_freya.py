@@ -248,7 +248,7 @@ with tempfile.TemporaryDirectory() as directory:
               result.returncode == 1
               and result.stdout == ""
               and "lib.frey" not in result.stderr
-              and ":4:8: error[E0011]: host function is not "
+              and ":4:8: error[E1006]: host function is not "
                   "registered" in result.stderr,
               f"rc={result.returncode} out={result.stdout!r} "
               f"err={result.stderr!r}")

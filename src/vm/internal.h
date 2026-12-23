@@ -163,7 +163,8 @@ static inline void freya_vm_push(FreyaVm *vm, FreyaValue value) {
 static inline FreyaValue freya_vm_pop(FreyaVm *vm) {
     return vm->stack[--vm->stack_count];
 }
-void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span, const char *message);
+void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span,
+                            FreyaDiagCode code, const char *message);
 uint16_t freya_vm_read_u16(const FreyaChunk *chunk, size_t *ip);
 int freya_vm_string_compare(const FreyaValue *left, const FreyaValue *right);
 /* Bounded substring search over byte strings that may contain
@@ -296,7 +297,8 @@ FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index,
 void freya_vm_osr_back_edge(FreyaVm *vm, int32_t jump);
 void freya_vm_runtime_error_at(FreyaVm *vm,
                                const FreyaCompiledFunction *function,
-                               FreyaSpan span, const char *message);
+                               FreyaSpan span, FreyaDiagCode code,
+                               const char *message);
 void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                        size_t enum_index, FreyaSpan span);
 /* Controlled reflection primitives; see vm_reflect.c. Args are

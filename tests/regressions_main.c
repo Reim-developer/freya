@@ -105,6 +105,7 @@ void test_regression_098_pkg_git_shell_injection(void);
 void test_regression_099_deep_chain_stack_overflow(void);
 void test_regression_100_annotations(void);
 void test_regression_101_function_type_spelling(void);
+void test_regression_102_structured_diagnostics(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -210,5 +211,6 @@ int main(void) {
     RUN_TEST(test_regression_099_deep_chain_stack_overflow);
     RUN_TEST(test_regression_100_annotations);
     RUN_TEST(test_regression_101_function_type_spelling);
+    RUN_TEST(test_regression_102_structured_diagnostics);
     return UNITY_END();
 }

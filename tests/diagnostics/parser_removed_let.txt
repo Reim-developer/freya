@@ -1,0 +1,6 @@
+exit: 1
+parser_removed_let.frey:2:5: error[E0203]: the 'let' keyword was removed; bindings are declared with 'var'
+  |
+2 |     let x: int = 1
+  |     ^^^ 'let' is not a binding keyword
+  = help: write 'var name: type = value' for an immutable binding, or 'mutable var name: type = value' for a mutable one

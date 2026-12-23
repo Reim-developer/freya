@@ -68,7 +68,7 @@
 void *freya_repl_xrealloc(void *ptr, size_t size) {
     void *grown = realloc(ptr, size == 0 ? 1 : size);
     if (grown == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     return grown;
@@ -230,6 +230,7 @@ int freya_repl_compile_attempt(FreyaReplSession *session, const char *extra_decl
             attempt->suffix_end == (size_t)-1) {
             freya_diag_add(attempt->arena, &attempt->diags,
                            freya_span_make(marker_start, 0, 1, 1),
+                               FREYA_DIAG_TYPE_INVALID,
                            "internal error: cannot locate the "
                            "input in the compiled session");
             return 1;

@@ -105,7 +105,7 @@ static int load_program_impl(const char *path, int require_main,
     freya_diag_init(&diags);
     status = freya_load_program(arena, path, program_out, &diags);
     if (status == 2) {
-        fprintf(stderr, "freya: cannot read '%s'\n", path);
+        fprintf(stderr, "freya: error[E1102]: cannot read '%s'\n", path);
         freya_arena_free(arena);
         return 2;
     }
@@ -265,7 +265,7 @@ static int test_command(int argc, char **argv) {
     paths = (const char **)malloc(
         (size_t)(argc > 2 ? argc - 2 : 1) * sizeof *paths);
     if (paths == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         return 2;
     }
     for (i = 2; i < argc; i++) {
@@ -280,7 +280,7 @@ static int test_command(int argc, char **argv) {
             options.nocapture = 1;
         } else if (!only_paths && strcmp(arg, "--filter") == 0) {
             if (i + 1 >= argc) {
-                fputs("freya test: --filter expects a value\n",
+                fputs("freya test: error[E1902]: --filter expects a value\n",
                       stderr);
                 freya_cli_print_usage(stderr);
                 free(paths);
@@ -291,7 +291,7 @@ static int test_command(int argc, char **argv) {
                    strncmp(arg, "--filter=", 9) == 0) {
             options.filter = arg + 9;
         } else if (!only_paths && arg[0] == '-' && arg[1] != '\0') {
-            fprintf(stderr, "freya test: unknown option '%s'\n", arg);
+            fprintf(stderr, "freya test: error[E1902]: unknown option '%s'\n", arg);
             freya_cli_print_usage(stderr);
             free(paths);
             return 2;
@@ -427,7 +427,7 @@ FREYA_CLI_EXPORT int freya_cli_main(int argc, char **argv) {
             return COMMANDS[i].run(argv[2]);
         }
     }
-    fprintf(stderr, "freya: unknown command '%s'\n", argv[1]);
+    fprintf(stderr, "freya: error[E1902]: unknown command '%s'\n", argv[1]);
     freya_cli_print_usage(stderr);
     return 2;
 }

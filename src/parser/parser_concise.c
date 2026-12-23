@@ -401,6 +401,7 @@ FreyaExpr *freya_parser_concise_lambda(Parser *parser,
     }
     if (params.count == 0) {
         freya_parser_error_at(parser, peek(parser)->span,
+            FREYA_DIAG_PARSE_EXPECTED,
                               "a concise lambda needs at least "
                               "one parameter before '->'");
     }
@@ -574,7 +575,7 @@ FreyaExpr *freya_parser_concise_var(Parser *parser, int is_mutable,
             next_mutable = 1;
             if (!match(parser, FREYA_TOK_VAR)) {
                 freya_parser_error_ex(
-                    parser, peek(parser)->span,
+                    parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
                     "expected 'var' after 'mutable'",
                     "write 'mutable var name = value in body'",
                     "expected 'var' after 'mutable', found a "
@@ -592,6 +593,7 @@ FreyaExpr *freya_parser_concise_var(Parser *parser, int is_mutable,
               strcmp(peek(parser)->text, "in") == 0) &&
             !check(parser, FREYA_TOK_IN)) {
             freya_parser_error_at(parser, peek(parser)->span,
+                FREYA_DIAG_PARSE_EXPECTED,
                                   "expected 'in' after the var "
                                   "initializer");
         } else {
@@ -683,6 +685,7 @@ FreyaExpr *freya_parser_concise_comprehension(Parser *parser,
             peek_at(parser, 1)->kind == FREYA_TOK_LEFT_ARROW) {
             freya_parser_error_at(
                 parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_INVALID_DECLARATION,
                 "a concise comprehension takes one generator; "
                 "nest comprehensions for more");
             advance(parser);

@@ -387,7 +387,7 @@ static FreyaValue std_read_line(FreyaVm *vm, size_t enum_index,
         return freya_vm_option_value(vm, enum_index, 0, freya_value_void());
     }
     if (!freya_utf8_is_valid(buffer, length)) {
-        freya_vm_runtime_error(vm, span,
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_CONVERSION,
                                "io::read_line input is not valid "
                                "UTF-8");
         free(buffer);
@@ -496,7 +496,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
             const char *arg = vm->options.program_args[i];
             if (!freya_utf8_is_valid(arg, strlen(arg))) {
                 freya_vm_runtime_error(
-                    vm, span,
+                    vm, span, FREYA_DIAG_RUNTIME_CONVERSION,
                     "program argument is not valid UTF-8");
                 array.array->items[i] = freya_value_string("", 0);
             } else {
@@ -522,7 +522,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                                            freya_value_void()));
         } else if (!freya_utf8_is_valid(value, strlen(value))) {
             freya_vm_runtime_error(
-                vm, span,
+                vm, span, FREYA_DIAG_RUNTIME_CONVERSION,
                 "environment value is not valid UTF-8");
             freya_vm_push(vm, freya_vm_option_value(vm, enum_index, 0,
                                            freya_value_void()));
@@ -561,7 +561,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         int64_t ms = args[0].int_value;
         freya_value_release(args[0]);
         if (ms < 0) {
-            freya_vm_runtime_error(vm, span,
+            freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_ARITHMETIC,
                                    "time::sleep_ms duration is negative");
             freya_vm_push(vm, freya_value_void());
             break;
@@ -605,7 +605,9 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_value_release(args[1]);
         if (min > max) {
             freya_vm_runtime_error(
-                vm, span, "random::int minimum exceeds maximum");
+                vm, span,
+                    FREYA_DIAG_RUNTIME_ARITHMETIC,
+                    "random::int minimum exceeds maximum");
             freya_vm_push(vm, freya_value_int(0));
             break;
         }
@@ -681,7 +683,9 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_value_release(args[0]);
         if (ms < 0) {
             freya_vm_runtime_error(
-                vm, span, "async::sleep duration is negative");
+                vm, span,
+                    FREYA_DIAG_RUNTIME_ARITHMETIC,
+                    "async::sleep duration is negative");
             freya_vm_push(vm, freya_value_void());
             break;
         }
@@ -989,7 +993,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_value_release(args[0]);
         freya_value_release(args[1]);
         if (!ok) {
-            freya_vm_runtime_error(vm, span,
+            freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_RESOURCE,
                                    "crypto::hmac_sha256 failed");
             freya_vm_push(vm, freya_value_string("", 0));
             break;
@@ -1006,7 +1010,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_value_release(args[0]);
         if (count < 0 || count > 1048576) {
             freya_vm_runtime_error(
-                vm, span,
+                vm, span, FREYA_DIAG_RUNTIME_RESOURCE,
                 "crypto::random_bytes count must be between 0 and "
                 "1048576");
             freya_vm_push(vm, freya_value_string("", 0));
@@ -1014,7 +1018,8 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         }
         bytes = (unsigned char *)malloc(count == 0 ? 1 : (size_t)count);
         if (bytes == NULL) {
-            freya_vm_runtime_error(vm, span, "out of memory");
+            freya_vm_runtime_error(vm, span,
+                FREYA_DIAG_RUNTIME_RESOURCE, "out of memory");
             freya_vm_push(vm, freya_value_string("", 0));
             break;
         }
@@ -1033,7 +1038,9 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
                caller asked to be cryptographic. */
             free(bytes);
             freya_vm_runtime_error(
-                vm, span, "crypto::random_bytes entropy source failed");
+                vm, span,
+                    FREYA_DIAG_RUNTIME_RESOURCE,
+                    "crypto::random_bytes entropy source failed");
             freya_vm_push(vm, freya_value_string("", 0));
             break;
         }
@@ -1156,7 +1163,8 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         break;
     }
     default:
-        freya_vm_runtime_error(vm, span, "invalid std function");
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_INVALID, "invalid std function");
         freya_vm_push(vm, freya_value_void());
         break;
     }

@@ -17,7 +17,7 @@ static char *copy_string(const char *text) {
     size_t length = strlen(text) + 1;
     char *copy = (char *)malloc(length);
     if (copy == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     memcpy(copy, text, length);
@@ -33,7 +33,7 @@ static char *join_strings(const char *const *parts,
     for (i = 0; i < count; i++) length += strlen(parts[i]);
     result = (char *)malloc(length + 1);
     if (result == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     at = result;
@@ -53,7 +53,7 @@ static char *sanitize_name(const char *text) {
     size_t i;
     char *name = (char *)malloc(length + 5);
     if (name == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     for (i = 0; i < length; i++) {
@@ -89,7 +89,7 @@ static char *path_stem(const char *path) {
     }
     stem = (char *)malloc(length + 1);
     if (stem == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     memcpy(stem, base, length);
@@ -103,7 +103,7 @@ static void project_add_file(FreyaCppProject *project,
         project->files,
         (project->file_count + 1) * sizeof *project->files);
     if (project->files == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     project->files[project->file_count].path =
@@ -116,7 +116,7 @@ static void graph_add(FreyaBuildTarget *target,
                       FreyaBuildField field,
                       const char *value) {
     if (!freya_build_target_add(target, field, value)) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
 }
@@ -200,7 +200,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
        needed, one module library per module, executable. */
     if (!freya_build_graph_init(&out->graph, project_name,
                                 entry_path, options.profile)) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     out->graph.uses_support_bundle =
@@ -230,7 +230,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
         if (!freya_build_target_set(
                 &runtime->precompile_header,
                 "src/freya_runtime.hpp")) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
     }
@@ -245,7 +245,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
             !freya_build_target_set(
                 &support->imported_location_windows,
                 "freya_cpp_support_bundle.lib")) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
         graph_add(support,
@@ -292,7 +292,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
         if (!freya_build_target_set(
                 &library->precompile_header,
                 "src/freya_runtime.hpp")) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
     }
@@ -311,7 +311,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
         if (!freya_build_target_set(
                 &module->module_source,
                 generated.module_sources[i])) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
     }
@@ -350,6 +350,7 @@ int freya_generate_cpp_project(FreyaArena *arena,
         if (rendered == NULL || filename == NULL) {
             freya_diag_add(arena, diags,
                            freya_span_make(0, 0, 1, 1),
+                               FREYA_DIAG_CODEGEN_UNSUPPORTED,
                            "C++ project generation produced "
                            "an invalid build graph");
             freya_cpp_project_free(out);

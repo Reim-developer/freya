@@ -269,7 +269,7 @@ struct HostTreeGuard {
 };
 
 [[noreturn]] inline void host_kind_mismatch(Span span) {
-    fail(span, "embed value kind does not match the "
+    fail(span, "E1007", "embed value kind does not match the "
                "declared type");
 }
 
@@ -278,7 +278,7 @@ struct HostTreeGuard {
 // a host tree back reports the embed wording.
 inline void host_check_depth(int depth, Span span, bool to_tree) {
     if (depth > 64) {
-        fail(span, to_tree ? "result value is nested too deeply"
+        fail(span, "E1007", to_tree ? "result value is nested too deeply"
                            : "embed value tree is nested too "
                              "deeply");
     }

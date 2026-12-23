@@ -150,6 +150,7 @@ static void check_companion_duplicates(Loader *loader,
                     freya_diag_add(
                         loader->arena, loader->diags,
                         freya_span_make(0, 0, 1, 1),
+                            FREYA_DIAG_MODULE_AMBIGUOUS,
                         "%s '%s' is defined in both '%s' and "
                         "'%s'; a typed companion adds "
                         "declarations, it does not override "
@@ -234,6 +235,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
                 FREYA_VEC_PUSH(loader->arena, &buffer, char, '\0');
                 loader->diags->current_file = importer_path;
                 freya_diag_add(loader->arena, loader->diags, import_span,
+                    FREYA_DIAG_MODULE_CYCLE,
                                "import cycle: %s",
                                (const char *)buffer.items);
                 loader->diags->current_file = NULL;
@@ -265,6 +267,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
         }
         loader->diags->current_file = importer_path;
         freya_diag_add(loader->arena, loader->diags, import_span,
+            FREYA_DIAG_MODULE_NOT_FOUND,
                        "cannot read imported module '%s'", path);
         loader->diags->current_file = NULL;
         loader->failed = 1;
@@ -297,6 +300,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
         if (companion_source == NULL) {
             loader->diags->current_file = importer_path;
             freya_diag_add(loader->arena, loader->diags, import_span,
+                FREYA_DIAG_MODULE_NOT_FOUND,
                            "cannot read imported module '%s'",
                            companion_path);
             loader->diags->current_file = NULL;
@@ -383,6 +387,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
             if (strcmp(other->alias, import->alias) == 0) {
                 loader->diags->current_file = path;
                 freya_diag_add(loader->arena, loader->diags, import->span,
+                    FREYA_DIAG_MODULE_AMBIGUOUS,
                                "module alias '%s' is imported twice",
                                import->alias);
                 loader->diags->current_file = NULL;
@@ -393,6 +398,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
             loader->diags->current_file = path;
             freya_diag_add(
                 loader->arena, loader->diags, import->span,
+                    FREYA_DIAG_MODULE_INVALID_IMPORT,
                 "import path '%s' must not be an absolute path; "
                 "write a crate-qualified import (import "
                 "core::net as net) or a module name relative to "
@@ -425,6 +431,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
             loader->diags->current_file = path;
             freya_diag_add(
                 loader->arena, loader->diags, import->span,
+                    FREYA_DIAG_MODULE_INVALID_IMPORT,
                 "import path '%s' does not name a module; write "
                 "the module name, with or without a .frey "
                 "extension",
@@ -445,6 +452,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
             loader->diags->current_file = path;
             freya_diag_add(
                 loader->arena, loader->diags, import->span,
+                    FREYA_DIAG_BUILD_SANDBOX,
                 "import '%s' is not allowed in a %s file: "
                 "analysis may import only \"%s\"; file, "
                 "environment, process, and network access "
@@ -482,7 +490,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
             if (!freya_loader_std_rest_is_safe(base + 4)) {
                 loader->diags->current_file = path;
                 freya_diag_add(loader->arena, loader->diags,
-                               import->span,
+                               import->span, FREYA_DIAG_MODULE_INVALID_IMPORT,
                                "std import path '%s' must stay "
                                "inside the std directory",
                                import->path);
@@ -499,7 +507,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
                     loader->diags->current_file = path;
                     freya_diag_add(
                         loader->arena, loader->diags,
-                        import->span,
+                        import->span, FREYA_DIAG_MODULE_NOT_FOUND,
                         "cannot find standard library module "
                         "'%s' (searched %s for %s.frey, "
                         "%s.typed.frey, and %s/mod.frey%s)",
@@ -625,6 +633,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
                 loader->diags->current_file = path;
                 freya_diag_add(
                     loader->arena, loader->diags, import->span,
+                        FREYA_DIAG_MODULE_NOT_FOUND,
                     "cannot find module '%s' beside the importing "
                     "file or in vendor/; '%s' is a crate declared "
                     "in '%s' (root '%s'), so write 'import %s as "
@@ -641,6 +650,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
                 loader->diags->current_file = path;
                 freya_diag_add(
                     loader->arena, loader->diags, import->span,
+                        FREYA_DIAG_MODULE_NOT_FOUND,
                     "cannot find module '%s' (searched beside "
                     "the importing file and in vendor/ for "
                     "%s.frey, %s.typed.frey, and %s/mod.frey)",
@@ -653,6 +663,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
                 loader->diags->current_file = path;
                 freya_diag_add(
                     loader->arena, loader->diags, import->span,
+                        FREYA_DIAG_MODULE_AMBIGUOUS,
                     "import '%s' is ambiguous: '%s' is a crate "
                     "declared in '%s' (root '%s') and a module "
                     "also resolves relative to the importing "
@@ -671,6 +682,7 @@ int freya_loader_load_module(Loader *loader, const char *path,
             loader->diags->current_file = path;
             freya_diag_add(
                 loader->arena, loader->diags, import->span,
+                    FREYA_DIAG_MODULE_AMBIGUOUS,
                 "import '%s' is ambiguous: both a file module "
                 "(%s.frey or %s.typed.frey) and a directory "
                 "module (%s/mod.frey) exist; remove one",

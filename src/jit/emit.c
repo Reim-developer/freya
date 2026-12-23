@@ -6,7 +6,7 @@
 
 static void ensure(FreyaEmitBuffer *buffer, size_t extra) {
     if (extra > SIZE_MAX - buffer->count) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     if (buffer->count + extra > buffer->capacity) {
@@ -21,7 +21,7 @@ static void ensure(FreyaEmitBuffer *buffer, size_t extra) {
         }
         grown = (uint8_t *)realloc(buffer->bytes, capacity);
         if (grown == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
         buffer->bytes = grown;

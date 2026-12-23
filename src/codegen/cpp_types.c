@@ -96,7 +96,7 @@ void cpp_type_list_add(Codegen *gen, CppTypeList *list,
         list->items = (FreyaIrType **)realloc(
             list->items, list->capacity * sizeof *list->items);
         if (list->items == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
     }
@@ -123,7 +123,7 @@ int cpp_dyn_index(Codegen *gen, FreyaIrType *type) {
         gen->dyn_types = (FreyaIrType **)realloc(
             gen->dyn_types, gen->dyn_capacity * sizeof *gen->dyn_types);
         if (gen->dyn_types == NULL) {
-            fputs("freya: out of memory\n", stderr);
+            fputs("freya: error[E1008]: out of memory\n", stderr);
             exit(2);
         }
     }
@@ -518,7 +518,7 @@ char *cpp_type(Codegen *gen, FreyaIrType *type) {
     case FREYA_TYPE_STRUCT: {
         int index = cpp_find_struct_type(gen, type);
         if (index < 0) {
-            cpp_error(gen, type->span,
+            cpp_error(gen, type->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ code generation does not support the "
                       "unresolved struct type '%s'",
                       type->struct_name);
@@ -529,7 +529,7 @@ char *cpp_type(Codegen *gen, FreyaIrType *type) {
     case FREYA_TYPE_ENUM: {
         int index = cpp_find_enum_type(gen, type);
         if (index < 0) {
-            cpp_error(gen, type->span,
+            cpp_error(gen, type->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                       "C++ code generation does not support the "
                       "unresolved enum type '%s'",
                       type->struct_name);
@@ -542,7 +542,7 @@ char *cpp_type(Codegen *gen, FreyaIrType *type) {
     default: {
         char name[256];
         freya_ir_type_name(type, name, sizeof name);
-        cpp_error(gen, type->span,
+        cpp_error(gen, type->span, FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support values of "
                   "type '%s' here",
                   name);
@@ -714,7 +714,7 @@ static void dyn_flatten_trait(Codegen *gen, DynFlatten *flat,
             flat->items = (CppDynMethod *)realloc(
                 flat->items, flat->capacity * sizeof *flat->items);
             if (flat->items == NULL) {
-                fputs("freya: out of memory\n", stderr);
+                fputs("freya: error[E1008]: out of memory\n", stderr);
                 exit(2);
             }
         }

@@ -83,12 +83,14 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
         freya_checker_find_function(checker, expr->text);
     size_t i;
     if (expr->module_alias != NULL) {
-        freya_checker_diag(checker, expr->span, "unknown module '%s'",
+        freya_checker_diag(checker, expr->span,
+            FREYA_DIAG_MODULE_NOT_FOUND, "unknown module '%s'",
                            expr->module_alias);
         return freya_checker_error_type(checker, expr->span);
     }
     if (function == NULL) {
-        freya_checker_diag(checker, expr->span, "unknown function '%s'",
+        freya_checker_diag(checker, expr->span,
+            FREYA_DIAG_NAME_UNKNOWN_FUNCTION, "unknown function '%s'",
                            expr->text);
         return freya_checker_error_type(checker, expr->span);
     }
@@ -97,7 +99,7 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
         expr->text, function->name);
     if (function->is_extern) {
         freya_checker_diag(
-            checker, expr->span,
+            checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
             "extern function '%s' cannot be used as a value; call "
             "it directly inside an unsafe expression",
             expr->text);
@@ -105,20 +107,20 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
     }
     if (function->is_unsafe) {
         freya_checker_diag(
-            checker, expr->span,
+            checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
             "unsafe function '%s' cannot be used as a value; call "
             "it directly inside an unsafe expression",
             expr->text);
         return freya_checker_error_type(checker, expr->span);
     }
     if (function->type_params.count == 0 && expr->type_args.count > 0) {
-        freya_checker_diag(checker, expr->span,
+        freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                            "function '%s' is not generic", expr->text);
     }
     if (function->type_params.count > 0 &&
         expr->type_args.count != function->type_params.count) {
         freya_checker_diag(
-            checker, expr->span,
+            checker, expr->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
             "generic function '%s' used as a value requires %zu explicit "
             "type argument(s), found %zu",
             expr->text, function->type_params.count, expr->type_args.count);
@@ -503,7 +505,8 @@ static void validate_declared_captures(FreyaChecker *checker,
                             &function->declared_captures, j))
                            ->name) == 0) {
                 freya_checker_diag_ex(
-                    checker, decl->span, "duplicate capture",
+                    checker, decl->span,
+                        FREYA_DIAG_CAPTURE_INVALID, "duplicate capture",
                     "name each captured binding once in the "
                     "capture list",
                     "capture '%s' is declared twice in the "
@@ -517,7 +520,7 @@ static void validate_declared_captures(FreyaChecker *checker,
                             &function->params, j))
                            ->name) == 0) {
                 freya_checker_diag_ex(
-                    checker, decl->span,
+                    checker, decl->span, FREYA_DIAG_CAPTURE_INVALID,
                     "capture conflicts with parameter",
                     "rename the parameter or drop the capture; "
                     "the parameter shadows the outer binding",
@@ -529,7 +532,8 @@ static void validate_declared_captures(FreyaChecker *checker,
         if (freya_checker_find_symbol(checker, decl->name) == NULL) {
             if (strcmp(decl->name, "self") == 0) {
                 freya_checker_diag_ex(
-                    checker, decl->span, "capture of 'self'",
+                    checker, decl->span,
+                        FREYA_DIAG_CAPTURE_INVALID, "capture of 'self'",
                     "write '[capture self]' only inside a "
                     "method, where 'self' is a binding",
                     "capture 'self' has no binding here; 'self' "
@@ -542,7 +546,8 @@ static void validate_declared_captures(FreyaChecker *checker,
                            NULL ||
                        freya_checker_is_builtin_name(decl->name)) {
                 freya_checker_diag_ex(
-                    checker, decl->span, "capture of a global",
+                    checker, decl->span,
+                        FREYA_DIAG_CAPTURE_INVALID, "capture of a global",
                     "remove it from the capture list; only "
                     "local bindings are captured, and functions "
                     "and constants are used directly",
@@ -564,7 +569,8 @@ static void validate_declared_captures(FreyaChecker *checker,
                              "total]'");
                 }
                 freya_checker_diag_ex(
-                    checker, decl->span, "unknown capture", help,
+                    checker, decl->span,
+                        FREYA_DIAG_CAPTURE_INVALID, "unknown capture", help,
                     "capture '%s' does not name a binding in "
                     "the enclosing scope",
                     decl->name);
@@ -626,7 +632,9 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                     checker, param->span, what, NULL, prefix, "");
             } else {
                 freya_checker_diag_ex(
-                    checker, param->span, "missing type annotation",
+                    checker, param->span,
+                        FREYA_DIAG_TYPE_MISSING_ANNOTATION,
+                        "missing type annotation",
                     "annotate it, as in 'anonymous function "
                     "(name: int) -> int:', "
                     "or use it where the expected type is "
@@ -663,6 +671,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                        ((FreyaParam *)freya_vec_get(&function->params, j))
                            ->name) == 0) {
                 freya_checker_diag(checker, param->span,
+                    FREYA_DIAG_NAME_DUPLICATE,
                                    "parameter '%s' is declared twice",
                                    param->name);
             }
@@ -672,7 +681,8 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                                 "a return type");
     if (function->return_annotation_missing) {
         freya_checker_diag_ex(
-            checker, expr->span, "missing type annotation",
+            checker, expr->span,
+                FREYA_DIAG_TYPE_MISSING_ANNOTATION, "missing type annotation",
             "write 'anonymous function (...) -> type:'; "
             "return annotations are "
             "required outside concise mode",
@@ -684,7 +694,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         function->return_type->kind != FREYA_TYPE_ITERATOR) {
         char name_buffer[160];
         freya_checker_diag(
-            checker, expr->span,
+            checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
             "a generator anonymous function must return "
             "Iterator<T>, found %s",
             freya_type_name(function->return_type, name_buffer,
@@ -694,7 +704,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         function->return_type->kind != FREYA_TYPE_FUTURE) {
         char name_buffer[160];
         freya_checker_diag(
-            checker, expr->span,
+            checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
             "an async anonymous function must return "
             "Future<T>, found %s",
             freya_type_name(function->return_type, name_buffer,
@@ -762,7 +772,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                     function->return_type->kind == FREYA_TYPE_FUTURE
                 ? function->return_type->elem
                 : function->return_type;
-        freya_checker_diag(checker, expr->span,
+        freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_MISSING_RETURN,
                            "anonymous function may finish "
                            "without returning %s",
                            freya_type_name(effective, name_buffer,
@@ -795,7 +805,8 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                 freya_checker_find_symbol(checker, decl->name) !=
                     NULL) {
                 freya_checker_diag_ex(
-                    checker, decl->span, "unused capture",
+                    checker, decl->span,
+                        FREYA_DIAG_CAPTURE_INVALID, "unused capture",
                     "remove it from the capture list; the list "
                     "names exactly the bindings the body uses",
                     "capture '%s' is never used in the body",
@@ -913,7 +924,7 @@ static void check_args(FreyaChecker *checker, FreyaExpr *expr) {
 
 static int arity(FreyaChecker *checker, FreyaExpr *expr, size_t expected) {
     if (expr->args.count != expected) {
-        freya_checker_diag(checker, expr->span,
+        freya_checker_diag(checker, expr->span, FREYA_DIAG_ARG_COUNT,
                            "method '%s' expects %zu argument(s), found %zu",
                            expr->text, expected, expr->args.count);
         check_args(checker, expr);
@@ -957,7 +968,7 @@ static FreyaType *closure_arg(FreyaChecker *checker, FreyaExpr *expr,
                        expected_fn);
     char name_buffer[160];
     if (actual->kind != FREYA_TYPE_FUNCTION) {
-        freya_checker_diag(checker, expr->span,
+        freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
                            "%s expects a function argument, found %s", what,
                            freya_type_name(actual, name_buffer,
                                            sizeof name_buffer));
@@ -968,7 +979,7 @@ static FreyaType *closure_arg(FreyaChecker *checker, FreyaExpr *expr,
                           param) ||
         (returned != NULL &&
          !freya_type_equal(actual->return_type, returned))) {
-        freya_checker_diag(checker, expr->span,
+        freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
                            "%s expects Function(%s) -> %s, found %s", what,
                            freya_type_name(param, name_buffer,
                                            sizeof name_buffer),
@@ -985,7 +996,7 @@ static FreyaType *closure_arg(FreyaChecker *checker, FreyaExpr *expr,
 static int mutable_receiver(FreyaChecker *checker, FreyaExpr *expr) {
     const FreyaCheckerSymbol *symbol;
     if (expr->left->kind != FREYA_EXPR_NAME) {
-        freya_checker_diag(checker, expr->span,
+        freya_checker_diag(checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
                            "method '%s' mutates its receiver and must be "
                            "called on a mutable variable",
                            expr->text);
@@ -1052,7 +1063,7 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
         arg = *(FreyaExpr **)freya_vec_get(&expr->args, 0);
         other = freya_checker_check_expr(checker, arg, NULL);
         if (!freya_checker_iterable_elem(checker, arg, other, &other_elem)) {
-            freya_checker_diag(checker, expr->span,
+            freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_INVALID,
                                "zip expects an iterable argument");
             other_elem = elem;
         }
@@ -1077,7 +1088,7 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
     if (strcmp(name, "sum") == 0) {
         if (!arity(checker, expr, 0)) return 1;
         if (!freya_kind_is_numeric(elem->kind)) {
-            freya_checker_diag(checker, expr->span,
+            freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_OPERATOR,
                                "sum requires numeric elements");
         }
         expr->core_method = freya_kind_is_float(elem->kind)
@@ -1130,7 +1141,7 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
             !freya_type_equal(*(FreyaType **)freya_vec_get(&closure->params, 1),
                               elem) ||
             !freya_type_equal(closure->return_type, init)) {
-            freya_checker_diag(checker, expr->span,
+            freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_INVALID,
                                "fold expects an initial value and "
                                "Function(accumulator, element) -> accumulator");
         }
@@ -1170,6 +1181,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (check_iterator_method(checker, expr, receiver, elem, result_out)) {
             if (user_type_args > 0) {
                 freya_checker_diag(checker, expr->span,
+                    FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                                    "core method '%s' takes no explicit "
                                    "type arguments",
                                    name);
@@ -1191,7 +1203,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             if (!arity(checker, expr, 0)) return 1;
             if (!checker->in_unsafe) {
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
                     "Callback.ptr exposes a raw C function pointer "
                     "and must be inside an unsafe expression");
             }
@@ -1245,6 +1257,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             if (closure->kind == FREYA_TYPE_FUNCTION &&
                 !is_enum_named(closure->return_type, "Option")) {
                 freya_checker_diag(checker, expr->span,
+                    FREYA_DIAG_TYPE_MISMATCH,
                                    "Option.and_then closure must return "
                                    "Option<U>");
             }
@@ -1305,6 +1318,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                          &closure->return_type->type_args, 1),
                      error))) {
                 freya_checker_diag(checker, expr->span,
+                    FREYA_DIAG_TYPE_MISMATCH,
                                    "Result.and_then closure must return "
                                    "Result<U, E> with the same E");
             }
@@ -1354,6 +1368,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             if (!arity(checker, expr, 1)) return 1;
             if (!scalar_equality(inner)) {
                 freya_checker_diag(checker, expr->span,
+                    FREYA_DIAG_TYPE_REQUIREMENT,
                                    "contains requires scalar elements");
             }
             arg_type(checker, expr, 0, inner);
@@ -1368,6 +1383,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                     inner->kind != FREYA_TYPE_STRING &&
                     inner->kind != FREYA_TYPE_CHAR) {
                     freya_checker_diag(checker, expr->span,
+                        FREYA_DIAG_TYPE_REQUIREMENT,
                                        "sort without a comparator requires "
                                        "numeric, char, or string elements");
                 }
@@ -1383,6 +1399,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                         inner) ||
                     closure->return_type->kind != FREYA_TYPE_INT) {
                     freya_checker_diag(checker, expr->span,
+                        FREYA_DIAG_TYPE_MISMATCH,
                                        "sort comparator must be "
                                        "Function(element, element) -> int");
                 }
@@ -1405,6 +1422,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             if (!arity(checker, expr, 1)) return 1;
             if (inner->kind != FREYA_TYPE_STRING) {
                 freya_checker_diag(checker, expr->span,
+                    FREYA_DIAG_TYPE_REQUIREMENT,
                                    "join requires a string array");
             }
             arg_type(checker, expr, 0, string_type);
@@ -1663,7 +1681,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             blocked = freya_checker_nontransferable_kind(inner);
             if (blocked != NULL) {
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, expr->span, FREYA_DIAG_CONCURRENCY_SEND,
                     "a %s value cannot be sent between threads; "
                     "it names suspended execution in one heap - "
                     "send data, a closure, a channel, or a join "

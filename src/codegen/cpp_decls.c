@@ -102,6 +102,7 @@ static void visit_definition(Codegen *gen, int is_enum, int index) {
         cpp_error(gen,
                   is_enum ? cpp_enum_at(gen, index)->span
                           : cpp_struct_at(gen, index)->span,
+                              FREYA_DIAG_CODEGEN_UNSUPPORTED,
                   "C++ code generation does not support the "
                   "infinitely recursive type '%s'",
                   is_enum ? cpp_enum_at(gen, index)->name

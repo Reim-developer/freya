@@ -922,6 +922,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
             vm->frames[0].function->chunk
                 .spans[vm->frames[0].ip > 0 ? vm->frames[0].ip - 1
                                             : 0],
+                                                FREYA_DIAG_RUNTIME_CONCURRENCY,
             resume_message);
     } else {
         if (started) {
@@ -1480,7 +1481,7 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                 }
                 (void)cycle;
                 freya_vm_runtime_error(
-                    vm, span,
+                    vm, span, FREYA_DIAG_RUNTIME_CONCURRENCY,
                     "async deadlock: the future waits on a task "
                     "that can never run (a wait cycle, or a future "
                     "nobody spawned or awaited)");
@@ -1525,7 +1526,8 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
             snprintf(message, sizeof message, "task cancelled");
         }
         freya_value_release(future);
-        freya_vm_runtime_error(vm, span, message);
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_CONCURRENCY, message);
         return freya_value_void();
     }
 }

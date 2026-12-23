@@ -577,13 +577,15 @@ int freya_build_native(FreyaArena *arena,
                 options.remote_cache_auth_env, remote_error,
                 sizeof remote_error)) {
             freya_declared_diag(arena, diags,
-                                graph->build_file, "%s",
+                                graph->build_file,
+                                    FREYA_DIAG_BUILD_PACKAGE, "%s",
                                 remote_error);
             return 2;
         }
     }
     if (options.jobs < 1) {
         freya_declared_diag(arena, diags, graph->build_file,
+            FREYA_DIAG_BUILD_CONFIG,
                             "native executor jobs must be at "
                             "least 1");
         return 2;
@@ -598,6 +600,7 @@ int freya_build_native(FreyaArena *arena,
     if (strcmp(toolchain, "gnu") != 0 &&
         strcmp(toolchain, "msvc") != 0) {
         freya_declared_diag(arena, diags, graph->build_file,
+            FREYA_DIAG_BUILD_CONFIG,
                             "unknown toolchain '%s'; "
                             "supported toolchains are 'gnu' "
                             "and 'msvc'",
@@ -608,6 +611,7 @@ int freya_build_native(FreyaArena *arena,
         (options.target_triple != NULL ||
          options.sysroot != NULL)) {
         freya_declared_diag(arena, diags, graph->build_file,
+            FREYA_DIAG_BUILD_CONFIG,
                             "--target-triple and --sysroot "
                             "need the gnu toolchain; the "
                             "msvc toolchain selects its "
@@ -651,6 +655,7 @@ int freya_build_native(FreyaArena *arena,
     }
     if (function_index == compiled->function_count) {
         freya_declared_diag(arena, diags, graph->build_file,
+            FREYA_DIAG_BUILD_CONFIG,
                             "native executor entry was not "
                             "compiled");
         freya_compiled_program_free(compiled);

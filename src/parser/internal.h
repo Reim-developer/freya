@@ -110,11 +110,11 @@ static inline void skip_newlines(Parser *parser) {
 /* Diagnostics (parser.c) and node constructors
    (parser_node.c, shared with concise mode). */
 void freya_parser_error_at(Parser *parser, FreyaSpan span,
-                           const char *message);
+                           FreyaDiagCode code, const char *message);
 /* freya_parser_error_at with a caret label and help line. */
 void freya_parser_error_ex(Parser *parser, FreyaSpan span,
-                           const char *label, const char *help,
-                           const char *message);
+                           FreyaDiagCode code, const char *label,
+                           const char *help, const char *message);
 /* Removed-syntax diagnostics with migration help: 'let' bindings
    and bare 'var' parameters. Parsing continues with the new
    meaning so one error does not cascade. */

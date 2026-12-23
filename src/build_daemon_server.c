@@ -108,7 +108,7 @@ void freya_daemon_cache_store(
     char *build_file_copy =
         (char *)malloc(strlen(build_file_abs) + 1);
     if (build_file_copy == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     strcpy(build_file_copy, build_file_abs);
@@ -168,7 +168,7 @@ static void daemon_broadcast(Daemon *daemon) {
 static char *copy_text(const char *text) {
     char *copy = (char *)malloc(strlen(text) + 1);
     if (copy == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     strcpy(copy, text);
@@ -188,7 +188,7 @@ static char *read_whole(const char *path, size_t *length_out) {
             capacity = capacity == 0 ? 131072 : capacity * 2;
             data = (char *)realloc(data, capacity);
             if (data == NULL) {
-                fputs("freya: out of memory\n", stderr);
+                fputs("freya: error[E1008]: out of memory\n", stderr);
                 exit(2);
             }
         }
@@ -261,7 +261,7 @@ static Environment environment_snapshot(void) {
         snapshot.count == 0 ? 1 : snapshot.count,
         sizeof *snapshot.entries);
     if (snapshot.entries == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     for (i = 0; i < snapshot.count; i++) {
@@ -494,7 +494,7 @@ static void restore_cwd(const char *saved_cwd) {
     if (chdir(saved_cwd) != 0) {
 #endif
         fprintf(stderr,
-                "freya build daemon: cannot restore working "
+                "freya build daemon: error[E1105]: cannot restore working "
                 "directory '%s': %s\n",
                 saved_cwd, strerror(errno));
     }
@@ -523,7 +523,7 @@ static int execute_build(Daemon *daemon,
     size_t stderr_length;
     argv = (char **)calloc((size_t)argc + 1, sizeof *argv);
     if (argv == NULL) {
-        fputs("freya: out of memory\n", stderr);
+        fputs("freya: error[E1008]: out of memory\n", stderr);
         exit(2);
     }
     for (i = 0; i < argc; i++) {
@@ -549,7 +549,7 @@ static int execute_build(Daemon *daemon,
         char message[8192];
         int length = snprintf(
             message, sizeof message,
-            "freya build: cannot enter working directory "
+            "freya build: error[E1105]: cannot enter working directory "
             "'%s'\n",
             cwd);
         send_response(queued->socket, "ok", 2, "", 0, message,
@@ -705,7 +705,7 @@ int freya_daemon_serve(const char *root, int idle_seconds,
         !freya_daemon_paths_for_build_file(build_file,
                                            &daemon.paths)) {
         fprintf(stderr,
-                "freya daemon: cannot resolve project root "
+                "freya daemon: error[E1105]: cannot resolve project root "
                 "'%s'\n",
                 root);
         free(build_file);
@@ -725,7 +725,7 @@ int freya_daemon_serve(const char *root, int idle_seconds,
             return 0;
         }
         fprintf(stderr,
-                "freya daemon: cannot lock '%s'\n",
+                "freya daemon: error[E1105]: cannot lock '%s'\n",
                 daemon.paths.lock_path);
         freya_daemon_paths_free(&daemon.paths);
         return 2;
@@ -736,7 +736,7 @@ int freya_daemon_serve(const char *root, int idle_seconds,
     if (daemon.token == NULL || executable == NULL ||
         daemon.listener == FREYA_DAEMON_INVALID_SOCKET) {
         fprintf(stderr,
-                "freya daemon: cannot start for '%s'\n",
+                "freya daemon: error[E1105]: cannot start for '%s'\n",
                 daemon.paths.root);
         free(executable);
         free(daemon.token);
@@ -755,7 +755,7 @@ int freya_daemon_serve(const char *root, int idle_seconds,
     state.executable = executable;
     if (!freya_daemon_write_state(&daemon.paths, &state)) {
         fprintf(stderr,
-                "freya daemon: cannot write state in '%s'\n",
+                "freya daemon: error[E1105]: cannot write state in '%s'\n",
                 daemon.paths.state_dir);
         freya_daemon_socket_close(daemon.listener);
         free(executable);
@@ -772,7 +772,7 @@ int freya_daemon_serve(const char *root, int idle_seconds,
         CreateThread(NULL, 8u * 1024u * 1024u, worker_main,
                      &daemon, 0, NULL);
     if (daemon.worker == NULL) {
-        fprintf(stderr, "freya daemon: cannot start worker\n");
+        fprintf(stderr, "freya daemon: error[E1105]: cannot start worker\n");
         freya_daemon_remove_state(&daemon.paths, daemon.token);
         freya_daemon_socket_close(daemon.listener);
         free(executable);
@@ -794,7 +794,7 @@ int freya_daemon_serve(const char *root, int idle_seconds,
         if (pthread_create(&daemon.worker, &attributes,
                            worker_main, &daemon) != 0) {
             fprintf(stderr,
-                    "freya daemon: cannot start worker\n");
+                    "freya daemon: error[E1105]: cannot start worker\n");
             pthread_attr_destroy(&attributes);
             freya_daemon_remove_state(&daemon.paths,
                                       daemon.token);

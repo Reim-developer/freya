@@ -1,0 +1,6 @@
+exit: 1
+type_operator.frey:2:13: error[E0405]: arithmetic requires two numeric operands of the same type (no implicit conversion), found int and string
+  |
+2 |     print(1 + "two")
+  |             ^ invalid operands
+  = help: use operands the operator is defined for; Freya never converts implicitly

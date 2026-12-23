@@ -50,9 +50,10 @@ char *freya_loader_read_file(const char *path, size_t *length) {
 }
 
 void freya_loader_diag(Loader *loader, const char *file, FreyaSpan span,
-                        const char *message) {
+                       FreyaDiagCode code, const char *message) {
     loader->diags->current_file = file;
-    freya_diag_add(loader->arena, loader->diags, span, "%s", message);
+    freya_diag_add(loader->arena, loader->diags, span, code, "%s",
+                   message);
     loader->diags->current_file = NULL;
     loader->failed = 1;
 }
@@ -66,6 +67,7 @@ void freya_loader_diag_module_dot(Loader *loader, const char *file,
     snprintf(help, sizeof help, "write '%s::%s'", alias, name);
     loader->diags->current_file = file;
     freya_diag_add_ex(loader->arena, loader->diags, span,
+        FREYA_DIAG_PARSE_MODULE_ACCESS,
                       "module access uses '::'", help,
                       "module access uses '::', not '.': "
                       "'%s.%s' is not valid",

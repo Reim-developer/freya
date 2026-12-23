@@ -171,7 +171,8 @@ void cpp_emit_runtime_template(Codegen *gen, const char *name);
 void cpp_push_buffer(Codegen *gen);
 char *cpp_pop_buffer(Codegen *gen);
 char *cpp_format(Codegen *gen, const char *format, ...);
-void cpp_error(Codegen *gen, FreyaSpan span, const char *format, ...);
+void cpp_error(Codegen *gen, FreyaSpan span, FreyaDiagCode code,
+               const char *format, ...);
 char *cpp_escape_string(Codegen *gen, const char *bytes,
                         size_t length);
 char *cpp_span(Codegen *gen, FreyaSpan span);

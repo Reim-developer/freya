@@ -1,0 +1,4 @@
+unsafe extern function labs(x: int) -> int from "c" symbol "labs"
+function main() -> void:
+    print(labs(-1))
+end

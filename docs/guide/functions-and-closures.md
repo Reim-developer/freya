@@ -136,7 +136,7 @@ With no list, the body may use its parameters, globals,
 functions, and constants, but no local binding from the
 enclosing scope. Using an undeclared binding, naming a
 capture the body never uses, capturing a global, or capturing
-the same binding twice is a compile error (E0012) whose help
+the same binding twice is a compile error (E1402) whose help
 names the exact list to write.
 
 What a capture means depends on the binding, not on the list.

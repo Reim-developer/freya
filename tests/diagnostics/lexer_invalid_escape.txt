@@ -1,0 +1,6 @@
+exit: 1
+lexer_invalid_escape.frey:2:16: error[E0103]: invalid escape sequence '\q'
+  |
+2 |     print("bad \q escape")
+  |                ^^ invalid escape
+  = help: use a documented escape such as \n, \t, \", or \u{...}

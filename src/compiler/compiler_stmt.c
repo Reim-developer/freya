@@ -728,6 +728,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
             }
             if (function_index < 0) {
                 freya_compiler_error(compiler, stmt->span,
+                    FREYA_DIAG_CODEGEN_INTERNAL,
                               "unknown iterator next method");
                 function_index = 0;
             }

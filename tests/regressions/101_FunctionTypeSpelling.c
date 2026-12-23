@@ -111,7 +111,7 @@ void test_regression_101_function_type_spelling(void) {
         "(x: int) -> int => x + 1\n"
         "\tprint(f(2))\n"
         "end\n",
-        "error[E0006]: the 'fn' function type spelling was "
+        "error[E0203]: the 'fn' function type spelling was "
         "removed; the type is spelled 'Function(A) -> B'");
     expect_error(
         "function main() -> void:\n"
