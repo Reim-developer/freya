@@ -7,8 +7,10 @@
   build, build_system) drive the shipped binary through
   `std/process` Command, each a Bazel target with a pinned
   check count, replacing the single Python driver. A thin
-  host launcher keeps only peak-RSS flatness, invalid-UTF-8
-  byte checks, and the Windows vcvars capture. Test
+  host launcher keeps only what a shard cannot do itself:
+  peak-RSS flatness, invalid-UTF-8 byte checks, daemon
+  output streaming, the fake hostile remote worker, and
+  the Windows vcvars capture. Test
   discovery now finds symlinked `*_test.frey` files, as
   Bazel runfiles trees present them; symlinked directories
   remain unfollowed.

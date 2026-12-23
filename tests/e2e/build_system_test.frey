@@ -14,11 +14,12 @@ private function main() -> int:
 	var work: string = h.temp_dir("build-system")
 	h = native_project(h, work)
 	h = scaffold_and_deps(h, work)
+	h = git_subdir_checks(h, work)
 	h = shared_cache(h, work)
 	h = daemon_checks(h, work)
 	h = hermetic_checks(h, work)
 	h = remote_cache_checks(h, work)
-	return h.finish("build_system", 72)
+	return h.finish("build_system", h.is_windows() ? 84 : 85)
 end
 
 private function artifact_output(h: harness::Harness, project: string, name: string) -> string:
@@ -236,6 +237,88 @@ private function scaffold_and_deps(mutable var h: harness::Harness, work: string
 	h.check("freya doctor reports toolchains", doctor.stdout.contains("C++ compiler") and doctor
 		.stdout.contains("CMake") and doctor.stdout.contains("doctor:"),
 		"rc={doctor.status} out={doctor.stdout}")
+	return h
+end
+
+
+// A git dependency may name a subdirectory of the
+// repository: only that directory is vendored and the lock
+// records the pin. This is the Hippo shape (libs/hippo in
+// the Freya repository, tagged hippo/v<version>), against a
+// local upstream fixture so the check needs no network.
+// Hostile, missing, and symlinked subdirectories are
+// refused. The symlinked case needs a POSIX symlink, so
+// Windows runs one check fewer and the pin says so.
+private function git_subdir_checks(mutable var h: harness::Harness, work: string) -> harness::Harness:
+	var upstream: string = path::join(work, "upstream")
+	h.write(path::join(upstream, "libs/hippo/deps.frey"),
+		"import \"std/deps\" as deps\n\npublic function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"hippo\", version: \"0.1.0\")\n\treturn d.manifest([])\nend\n")
+	h.write(path::join(upstream, "libs/hippo/mod.frey"),
+		"public function greet() -> string:\n\treturn \"hello, hippo\"\nend\n")
+	h.write(path::join(upstream, "outside.txt"), "not part of the package\n")
+	if not h.is_windows():
+		var linked: process::Output = h.run_program("ln",
+			["-s", path::join(upstream, "libs/hippo"), path::join(upstream, "libs/link")])
+		if linked.status != 0:
+			print("harness: cannot create symlink fixture: {linked.stderr}")
+			exit(2)
+		end
+	end
+	var git_steps: string[][] = [["init", "-b", "main"], ["config", "user.email", "e2e@example.com"],
+		["config", "user.name", "Freya E2E"], ["add", "-A"], ["commit", "-m", "hippo fixture"],
+		["tag", "hippo/v0.1.0"]]
+	for step: string[] in git_steps:
+		var git_result: process::Output = h.run_program_in("git", step, upstream)
+		h.check("git subdir fixture git {step[0]}", git_result.status == 0,
+			"rc={git_result.status} err={git_result.stderr}")
+	end
+	var consumer: string = path::join(work, "hippo-consumer")
+	h.write(path::join(consumer, "deps.frey"),
+		"import \"std/deps\" as deps\n\npublic function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"consumer\", version: \"0.1.0\")\n\treturn d.manifest([])\nend\n")
+	var consumer_build: string =
+		"import \"std/build\" as build\n\npublic function targets(b: build::Builder) -> build::Graph:\n\tb.crate(\"hippo\", root: \"vendor/hippo/mod.frey\")\n\tvar app: build::Target = b.freya_binary(\"consumer\", entry: \"src/main.frey\")\n\treturn b.graph([app])\nend\n"
+	h.write(path::join(consumer, "build.frey"), consumer_build)
+	h.write(path::join(consumer, "src/main.frey"),
+		"import hippo as hippo\n\nprivate function main() -> void:\n\tprint(hippo::greet())\nend\n")
+	var added: process::Output = h.run_long(
+		["pkg", "add", "hippo", "--git", upstream, "--tag", "hippo/v0.1.0", "--subdir", "libs/hippo"],
+		consumer)
+	h.check("pkg add git subdir vendors only the package", added.status == 0 and h
+		.read(path::join(consumer, "deps.frey")).contains("subdir: \"libs/hippo\"") and h
+		.read(path::join(consumer, "freya.lock")).contains("#subdir=libs/hippo") and h
+		.read(path::join(consumer, "freya.lock")).contains("hippo\t0.1.0\tgit:") and h
+		.exists(path::join(consumer, "vendor/hippo/mod.frey")) and not h
+		.exists(path::join(consumer, "vendor/hippo/outside.txt")) and not h
+		.exists(path::join(consumer, "vendor/hippo/libs")),
+		"rc={added.status} out={added.stdout} err={added.stderr}")
+	var built: process::Output = h.run_long(["build", "--backend", "native"], consumer)
+	h.check("git subdir dependency builds", built.status == 0 and h
+		.exists(h.artifact(path::join(consumer, "build"), "consumer")),
+		"rc={built.status} err={built.stderr}")
+	h.check("git subdir dependency runs",
+		artifact_output(h, consumer, "consumer") == "hello, hippo\n",
+		"consumer artifact output is not the hippo greeting")
+	var labels: string[] = ["hostile", "absolute", "missing", "symlinked"]
+	var subdirs: string[] = ["../outside", "/etc", "libs/nope", "libs/link"]
+	var needles: string[] = ["not a valid package subdirectory",
+		"not a valid package subdirectory", "does not exist", "symbolic link"]
+	mutable var i: int = 0
+	while i < len(labels):
+		if labels[i] != "symlinked" or not h.is_windows():
+			var refused: string = path::join(work, "hippo-{labels[i]}")
+			h.write(path::join(refused, "deps.frey"),
+				"import \"std/deps\" as deps\n\npublic function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"refused\", version: \"0.1.0\")\n\tvar hippo: deps::Dependency = d.git(\"hippo\", " +
+				harness::string_literal(upstream) + ", subdir: " +
+				harness::string_literal(subdirs[i]) + ")\n\treturn d.manifest([hippo])\nend\n")
+			h.write(path::join(refused, "build.frey"), consumer_build)
+			var refused_run: process::Output = h.run_long(["pkg", "install"], refused)
+			h.check("git subdir {labels[i]} refused", refused_run.status != 0 and refused_run
+				.stderr.contains(needles[i]) and not h
+				.exists(path::join(refused, "vendor/hippo/mod.frey")),
+				"rc={refused_run.status} err={refused_run.stderr}")
+		end
+		i += 1
+	end
 	return h
 end
 

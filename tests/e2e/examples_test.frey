@@ -56,6 +56,11 @@ private function main() -> int:
 	var reexport: process::Output = h.run(["run", path::join(h.examples, "reexport/main.frey")])
 	h.check("example reexport", reexport.status == 0 and reexport.stdout == "3\n7\n42\n",
 		"rc={reexport.status} out={reexport.stdout} err={reexport.stderr}")
+	// Spread import example: public use lib::* and use mid::*
+	// bind every public declaration under its own name.
+	var glob_import: process::Output = h.run(["run", path::join(h.examples, "glob_import/main.frey")])
+	h.check("example glob_import", glob_import.status == 0 and glob_import.stdout == "3\n42\n",
+		"rc={glob_import.status} out={glob_import.stdout} err={glob_import.stderr}")
 	// Crate-qualified imports resolve through the module tree
 	// declared in build.frey, not relative to the importing file.
 	var crate_modules: process::Output =
@@ -86,7 +91,7 @@ private function main() -> int:
 		.contains("function fib/1") and fib_disasm.stdout.contains("CALL") and fib_disasm.stdout
 		.contains("function main/0"),
 		"rc={fib_disasm.status} out={fib_disasm.stdout} err={fib_disasm.stderr}")
-	return h.finish("examples", 66)
+	return h.finish("examples", 67)
 end
 
 private function count_occurrences(text: string, needle: string) -> int:

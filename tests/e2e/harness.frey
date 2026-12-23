@@ -5,8 +5,10 @@
 // which native test blocks inside the language cannot do for
 // the binary that hosts them. The thin Python launcher owns
 // only what must stay host-side: peak-RSS flatness
-// (wait4/ru_maxrss), invalid-UTF-8 byte checks, the Windows
-// vcvars environment capture, and spawning the shards.
+// (wait4/ru_maxrss), invalid-UTF-8 byte checks, daemon
+// output streaming, the fake hostile remote worker, the
+// Windows vcvars environment capture, and spawning the
+// shards.
 //
 // The launcher names the binary, the examples directory, and
 // a fresh work directory through the environment; every path
@@ -130,6 +132,24 @@ public class Harness:
 	public function run_program(self: Self, program: string, arguments: string[]) -> process::Output:
 		mutable var cmd: process::Command = process::command(program)
 		cmd.args(arguments)
+		cmd.timeout_ms(30000)
+		match cmd.output():
+			Ok(out):
+				return out
+			end
+			Err(message):
+				return process::Output { status: -999, signal: 0, stdout: "", stderr: message,
+					timed_out: false }
+			end
+		end
+	end
+	// Runs an arbitrary program in a working directory
+	// (git fixture setup) with the short bound.
+	public function run_program_in(self: Self, program: string, arguments: string[],
+		cwd: string) -> process::Output:
+		mutable var cmd: process::Command = process::command(program)
+		cmd.args(arguments)
+		cmd.current_dir(cwd)
 		cmd.timeout_ms(30000)
 		match cmd.output():
 			Ok(out):

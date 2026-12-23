@@ -1490,8 +1490,9 @@ py_test(
 # Command, one Bazel target per shard so a failure names its
 # surface and shards run in parallel. The thin Python
 # launcher owns only what must stay host-side (peak-RSS
-# flatness, invalid-UTF-8 byte checks, the Windows vcvars
-# capture). Each shard pins its check count; the five pins
+# flatness, invalid-UTF-8 byte checks, daemon output
+# streaming, the fake hostile remote worker, and the
+# Windows vcvars capture). Each shard pins its check count; the five pins
 # plus the launcher host checks are the suite total.
 [py_test(
     name = "e2e_%s" % shard,

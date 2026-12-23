@@ -7,10 +7,14 @@ The shards under tests/e2e/ are Freya programs that drive the
 shipped binary through std/process Command. This launcher
 owns only what must stay host-side: peak-RSS flatness
 (wait4/ru_maxrss, which no Freya API exposes), invalid-UTF-8
-byte checks, the Windows vcvars environment capture the
-native executor inherits, and spawning one shard in a fresh
-work directory. RSS and invalid-UTF-8 checks run with the
-language shard, where their scenarios live.
+byte checks, daemon output streaming (incremental pipe
+reads Command does not expose), remote-worker checks that
+impersonate a hostile worker over a raw socket, the
+Windows vcvars environment capture the native executor
+inherits, and spawning one shard in a fresh work
+directory. Host checks run with the shard whose scenarios
+they belong to: language (RSS, invalid UTF-8) and
+build_system (daemon streaming, remote workers).
 """
 
 import os
@@ -245,10 +249,485 @@ def host_side_checks(freya, work):
           f"rc={result.returncode} out={result.stdout!r}")
 
 
-# Host-side check total for the language shard: cycle churn
-# and generic cycle churn (100k, 1M, and RSS flatness where
-# measurable), fs::read invalid utf-8, and hostile bytes.
-HOST_CHECKS = 8
+def run_long(freya, args, cwd, env):
+    """Run the binary on a real native build (long bound)."""
+    return subprocess.run(
+        [freya, *args], cwd=cwd, env=env, capture_output=True,
+        text=True, encoding="utf-8", errors="replace",
+        timeout=600)
+
+
+def daemon_stream_checks(freya, work, env):
+    """Live-streamed daemon output, host-side.
+
+    The executor prints the action line before the action
+    runs, and the action cannot finish until the test
+    releases its gate file, so the line reaching the client
+    while the client process is still running and the gate
+    is still shut proves output streams during the build
+    instead of arriving at completion. Reading a child's
+    stdout incrementally while it runs is exactly what
+    std/process Command does not expose (output() collects
+    at exit), so this stays in the launcher. The gated
+    action then fails: its captured log and the failure
+    diagnostic reach stderr and the exit status is the
+    build's. A fixed action rebuilds through the same
+    daemon.
+    """
+    import queue as queue_module
+    import threading as threading_module
+    stream_proj = work / "daemon-stream-project"
+    (stream_proj / "tools").mkdir(parents=True)
+    (stream_proj / "tools" / "gate.py").write_text(
+        "import os, sys, time\n"
+        "print('gate-action-stdout', flush=True)\n"
+        "print('gate-action-stderr', file=sys.stderr,\n"
+        "      flush=True)\n"
+        "deadline = time.time() + 60\n"
+        "while not os.path.exists('release-gate'):\n"
+        "    if time.time() > deadline:\n"
+        "        sys.exit(3)\n"
+        "    time.sleep(0.02)\n"
+        "sys.exit(7)\n",
+        encoding="utf-8")
+    stream_python = freya_string_literal(
+        sys.executable if os.name == "nt" else "python3")
+    (stream_proj / "build.frey").write_text(
+        'import "std/build" as build\n'
+        "public function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        "\tb.set_backend(build::Backend::Native)\n"
+        "\tb.set_daemon(true)\n"
+        "\tvar gate: build::Target = b.custom_action("
+        f"\"gate\", argv: [{stream_python}, "
+        '"tools/gate.py", "@output0@"], '
+        'inputs: ["tools/gate.py"], '
+        'outputs: ["generated/out.txt"])\n'
+        "\treturn b.graph([gate])\nend\n",
+        encoding="utf-8")
+    stream_proc = subprocess.Popen(
+        [freya, "build", "--no-hermetic"], cwd=stream_proj,
+        env=env, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace")
+    stream_lines = queue_module.Queue()
+    stream_stderr = []
+
+    def collect_stream(stream, sink):
+        for line in stream:
+            sink(line)
+
+    stream_threads = [
+        threading_module.Thread(
+            target=collect_stream,
+            args=(stream_proc.stdout, stream_lines.put),
+            daemon=True),
+        threading_module.Thread(
+            target=collect_stream,
+            args=(stream_proc.stderr, stream_stderr.append),
+            daemon=True),
+    ]
+    for stream_thread in stream_threads:
+        stream_thread.start()
+    stream_early = []
+    stream_deadline = time.monotonic() + 20
+    while time.monotonic() < stream_deadline:
+        try:
+            stream_line = stream_lines.get(timeout=0.5)
+        except queue_module.Empty:
+            if stream_proc.poll() is not None:
+                break
+            continue
+        stream_early.append(stream_line)
+        if "[1] custom:gate" in stream_line:
+            break
+    check("daemon streamed output arrives before build "
+          "finishes",
+          any("[1] custom:gate" in line
+              for line in stream_early)
+          and stream_proc.poll() is None
+          and not (stream_proj / "release-gate").exists(),
+          f"early={stream_early!r} "
+          f"rc={stream_proc.poll()!r}")
+    (stream_proj / "release-gate").write_text(
+        "release\n", encoding="utf-8")
+    try:
+        stream_rc = stream_proc.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        stream_proc.kill()
+        stream_rc = stream_proc.wait(timeout=10)
+    for stream_thread in stream_threads:
+        stream_thread.join(timeout=10)
+    stream_stderr_text = "".join(stream_stderr)
+    check("daemon streamed failure keeps diagnostics "
+          "and status",
+          stream_rc == 1
+          and "custom:gate failed with status 7"
+          in stream_stderr_text
+          and "gate-action-stdout" in stream_stderr_text
+          and "gate-action-stderr" in stream_stderr_text,
+          f"rc={stream_rc} err={stream_stderr_text!r}")
+    (stream_proj / "tools" / "gate.py").write_text(
+        "import sys\n"
+        "open(sys.argv[1], 'w').write('streamed\\n')\n",
+        encoding="utf-8")
+    result = run_long(freya, ["build", "--no-hermetic"],
+                      cwd=stream_proj, env=env)
+    stream_output = stream_proj / "generated" / "out.txt"
+    check("daemon streamed rebuild succeeds",
+          result.returncode == 0
+          and "1 executed" in result.stdout
+          and stream_output.exists()
+          and stream_output.read_text(encoding="utf-8")
+          == "streamed\n",
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = run_long(freya, ["daemon", "stop"],
+                      cwd=stream_proj, env=env)
+    check("daemon streamed project stop",
+          result.returncode == 0,
+          f"rc={result.returncode} err={result.stderr!r}")
+
+
+def remote_worker_checks(freya, work, env):
+    """Remote execution workers, host-side.
+
+    A real worker process executes hermetic actions
+    dispatched to the explicitly declared address; the
+    worker log and the client "remote <action> via
+    <address>" lines are the evidence the action ran
+    there. A missing token, a killed worker, a hostile
+    output path, and an oversized frame each fall back to
+    local execution with a diagnostic naming the worker.
+    The hostile cases need a fake worker speaking raw
+    length-prefixed frames over a socket, which no Freya
+    shard program should have to impersonate, so this
+    stays in the launcher beside the daemon streaming
+    checks.
+    """
+    import hashlib as hashlib_module
+    import re as re_module
+    import shutil as shutil_module
+    import socket as socket_module
+    import threading as threading_module
+    python_literal = freya_string_literal(
+        sys.executable if os.name == "nt" else "python3")
+    worker_env = dict(env)
+    worker_env["FREYA_WORKER_TOKEN"] = "worker-secret"
+    worker_process = subprocess.Popen(
+        [freya, "build-worker", "--listen", "127.0.0.1:0",
+         "--auth-env", "FREYA_WORKER_TOKEN"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, encoding="utf-8", errors="replace",
+        env=worker_env)
+    worker_lines = []
+
+    def drain_worker():
+        for line in worker_process.stdout:
+            worker_lines.append(line)
+
+    worker_thread = threading_module.Thread(
+        target=drain_worker, daemon=True)
+    worker_thread.start()
+    worker_address = None
+    deadline = time.time() + 30
+    while time.time() < deadline and worker_address is None:
+        for line in worker_lines:
+            match = re_module.search(
+                r"listening on (127\.0\.0\.1:\d+)", line)
+            if match:
+                worker_address = match.group(1)
+        if worker_address is None:
+            time.sleep(0.05)
+    check("build worker listens on the declared address",
+          worker_address is not None,
+          f"lines={worker_lines!r}")
+    worker_project = work / "worker-project"
+    (worker_project / "tools").mkdir(parents=True)
+    (worker_project / "input.txt").write_text(
+        "declared\n", encoding="utf-8")
+    (worker_project / "tools" / "gen.py").write_text(
+        "import os, sys\n"
+        "data = open(sys.argv[1]).read()\n"
+        "mode = os.environ.get('MODE', 'none')\n"
+        "open(sys.argv[2], 'w').write(data + mode + '\\n')\n",
+        encoding="utf-8")
+
+    def worker_build_file(address):
+        return (
+            'import "std/build" as build\n'
+            "public function targets(b: build::Builder) -> "
+            "build::Graph:\n"
+            "\tb.set_backend(build::Backend::Native)\n"
+            f'\tb.set_remote_worker("{address}", '
+            'auth_env: "FREYA_WORKER_TOKEN")\n'
+            "\tvar gen: build::Target = b.custom_action("
+            f'"gen", argv: [{python_literal}, '
+            '"tools/gen.py", "@input1@", '
+            '"@output0@"], '
+            'inputs: ["tools/gen.py", "input.txt"], '
+            'outputs: ["generated/out.txt"], '
+            'env: ["MODE=remote"])\n'
+            "\treturn b.graph([gen])\nend\n")
+
+    def clear_worker_project():
+        generated = worker_project / "generated" / "out.txt"
+        if generated.exists():
+            generated.unlink()
+        build_dir = worker_project / "build"
+        if build_dir.exists():
+            shutil_module.rmtree(build_dir)
+        return generated
+
+    try:
+        if worker_address is not None:
+            (worker_project / "build.frey").write_text(
+                worker_build_file(worker_address),
+                encoding="utf-8")
+            result = run_long(freya, ["build"],
+                              cwd=worker_project,
+                              env=worker_env)
+            generated = (worker_project / "generated"
+                         / "out.txt")
+            deadline = time.time() + 10
+            while (time.time() < deadline and not any(
+                    "executed custom:gen" in line
+                    for line in worker_lines)):
+                time.sleep(0.05)
+            check("custom action executes on the worker",
+                  result.returncode == 0
+                  and generated.exists()
+                  and generated.read_text(encoding="utf-8")
+                  == "declared\nremote\n"
+                  and f"remote custom:gen via {worker_address}"
+                  in result.stdout
+                  and any("executed custom:gen" in line
+                          for line in worker_lines),
+                  f"rc={result.returncode} "
+                  f"out={result.stdout!r} "
+                  f"err={result.stderr!r} "
+                  f"worker={worker_lines!r}")
+
+            # A Freya binary through the CLI form: codegen,
+            # compile, and link all dispatch to the worker.
+            worker_binary = work / "worker-binary"
+            (worker_binary / "src").mkdir(parents=True)
+            (worker_binary / "src" / "main.frey").write_text(
+                "private function main() -> void:\n"
+                "\tprint(9)\nend\n", encoding="utf-8")
+            (worker_binary / "build.frey").write_text(
+                'import "std/build" as build\n'
+                "public function targets(b: build::Builder) "
+                "-> build::Graph:\n"
+                "\tb.set_backend(build::Backend::Native)\n"
+                '\tvar app: build::Target = b.freya_binary('
+                '"app", entry: "src/main.frey")\n'
+                "\treturn b.graph([app])\nend\n",
+                encoding="utf-8")
+            result = run_long(
+                freya,
+                ["build", "--remote-worker", worker_address,
+                 "--remote-worker-auth-env",
+                 "FREYA_WORKER_TOKEN"],
+                cwd=worker_binary, env=worker_env)
+            worker_artifact = worker_binary / "build" / (
+                "app.exe" if os.name == "nt" else "app")
+            ran = subprocess.run(
+                [str(worker_artifact)], capture_output=True,
+                text=True, encoding="utf-8",
+                errors="replace", timeout=30) \
+                if worker_artifact.exists() else None
+            check("binary actions execute on the worker",
+                  result.returncode == 0
+                  and "remote codegen:app via " in result.stdout
+                  and "remote link:app via " in result.stdout
+                  and ran is not None and ran.stdout == "9\n",
+                  f"rc={result.returncode} "
+                  f"out={result.stdout!r} "
+                  f"err={result.stderr!r}")
+
+            # --no-remote-worker disables the declaration
+            # for one invocation, silently and locally.
+            generated = clear_worker_project()
+            result = run_long(freya,
+                              ["build", "--no-remote-worker"],
+                              cwd=worker_project,
+                              env=worker_env)
+            check("no-remote-worker builds locally",
+                  result.returncode == 0
+                  and generated.exists()
+                  and "remote custom:gen" not in result.stdout
+                  and "remote worker" not in result.stderr,
+                  f"rc={result.returncode} "
+                  f"out={result.stdout!r} "
+                  f"err={result.stderr!r}")
+
+            # A missing token is a diagnostic naming the
+            # variable and a local execution.
+            generated = clear_worker_project()
+            no_token_env = dict(env)
+            no_token_env.pop("FREYA_WORKER_TOKEN", None)
+            result = run_long(freya, ["build"],
+                              cwd=worker_project,
+                              env=no_token_env)
+            check("missing worker token falls back locally",
+                  result.returncode == 0
+                  and generated.exists()
+                  and generated.read_text(encoding="utf-8")
+                  == "declared\nremote\n"
+                  and f"remote worker {worker_address}"
+                  in result.stderr
+                  and "FREYA_WORKER_TOKEN is not set"
+                  in result.stderr
+                  and "executing locally" in result.stderr,
+                  f"rc={result.returncode} "
+                  f"out={result.stdout!r} "
+                  f"err={result.stderr!r}")
+
+            # A killed worker refuses the connection: the
+            # same fallback, naming the worker.
+            worker_process.terminate()
+            worker_process.wait(timeout=30)
+            generated = clear_worker_project()
+            result = run_long(freya, ["build"],
+                              cwd=worker_project,
+                              env=worker_env)
+            check("killed worker falls back locally",
+                  result.returncode == 0
+                  and generated.exists()
+                  and generated.read_text(encoding="utf-8")
+                  == "declared\nremote\n"
+                  and f"remote worker {worker_address}"
+                  in result.stderr
+                  and "executing locally" in result.stderr,
+                  f"rc={result.returncode} "
+                  f"out={result.stdout!r} "
+                  f"err={result.stderr!r}")
+    finally:
+        if worker_process.poll() is None:
+            worker_process.terminate()
+            worker_process.wait(timeout=30)
+
+    # Hostile and oversized worker responses are rejected
+    # before any byte is trusted: the build falls back
+    # locally and nothing escapes the tree.
+    def read_message(connection):
+        fields = []
+        buffer = b""
+        while True:
+            while b"\n" not in buffer:
+                chunk = connection.recv(65536)
+                if not chunk:
+                    return fields
+                buffer += chunk
+            header, buffer = buffer.split(b"\n", 1)
+            length = int(header)
+            if length == -1:
+                return fields
+            while len(buffer) < length:
+                chunk = connection.recv(65536)
+                if not chunk:
+                    return fields
+                buffer += chunk
+            fields.append(buffer[:length])
+            buffer = buffer[length:]
+
+    def send_message(connection, fields):
+        for field in fields:
+            if isinstance(field, str):
+                field = field.encode("utf-8")
+            connection.sendall(
+                str(len(field)).encode("ascii") + b"\n"
+                + field)
+        connection.sendall(b"-1\n")
+
+    def fake_worker(handler):
+        listener = socket_module.socket()
+        listener.setsockopt(socket_module.SOL_SOCKET,
+                            socket_module.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        listener.settimeout(60)
+        address = "127.0.0.1:" + str(
+            listener.getsockname()[1])
+
+        def serve():
+            try:
+                connection, _ = listener.accept()
+                with connection:
+                    connection.settimeout(60)
+                    read_message(connection)
+                    handler(connection)
+            except OSError:
+                pass
+            finally:
+                listener.close()
+
+        thread = threading_module.Thread(target=serve,
+                                         daemon=True)
+        thread.start()
+        return address, thread
+
+    evil = b"evil\n"
+    hostile_address, hostile_thread = fake_worker(
+        lambda connection: send_message(connection, [
+            "freya-remote-exec", "1", "ok", "0", "",
+            "/tmp/fake-sandbox", "1", "../evil.txt",
+            hashlib_module.sha256(evil).hexdigest(),
+            "420", evil]))
+    (worker_project / "build.frey").write_text(
+        worker_build_file(hostile_address),
+        encoding="utf-8")
+    generated = clear_worker_project()
+    result = run_long(freya, ["build"], cwd=worker_project,
+                      env=worker_env)
+    hostile_thread.join(timeout=10)
+    check("hostile output path is rejected",
+          result.returncode == 0
+          and generated.exists()
+          and generated.read_text(encoding="utf-8")
+          == "declared\nremote\n"
+          and "not a declared output" in result.stderr
+          and "executing locally" in result.stderr
+          and not (worker_project / "evil.txt").exists()
+          and not (work / "evil.txt").exists(),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+
+    def oversized(connection):
+        connection.sendall(b"999999999\n")
+        try:
+            connection.recv(65536)
+        except OSError:
+            pass
+
+    oversized_address, oversized_thread = fake_worker(
+        oversized)
+    (worker_project / "build.frey").write_text(
+        worker_build_file(oversized_address),
+        encoding="utf-8")
+    generated = clear_worker_project()
+    result = run_long(freya, ["build"], cwd=worker_project,
+                      env=worker_env)
+    oversized_thread.join(timeout=10)
+    check("oversized frame is rejected",
+          result.returncode == 0
+          and generated.exists()
+          and generated.read_text(encoding="utf-8")
+          == "declared\nremote\n"
+          and "oversized frame" in result.stderr
+          and "executing locally" in result.stderr,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+
+
+# Host-side check totals, pinned per shard. Language: cycle
+# churn and generic cycle churn (100k, 1M, and RSS flatness
+# where measurable), fs::read invalid utf-8, and hostile
+# bytes. Build_system: daemon streamed output (4) and
+# remote execution workers (8), which need incremental
+# pipe reads and a fake hostile worker socket.
+HOST_CHECKS = {"language": 8, "build_system": 12}
 
 
 def main():
@@ -282,14 +761,22 @@ def main():
         sys.stdout.write(result.stdout)
         sys.stderr.write(result.stderr)
         status = result.returncode
-        if shard == "language":
-            host_side_checks(freya, work)
-            # RSS flatness is unmeasurable without fork or
-            # under ASan quarantine; the other host checks
-            # always run, so the pin drops by exactly two.
-            expected = HOST_CHECKS if hasattr(os, "fork") \
-                and b"__asan_init" not in \
-                Path(freya).read_bytes() else HOST_CHECKS - 2
+        if shard in HOST_CHECKS:
+            if shard == "language":
+                host_side_checks(freya, work)
+                # RSS flatness is unmeasurable without fork
+                # or under ASan quarantine; the other host
+                # checks always run, so the pin drops by
+                # exactly two.
+                expected = HOST_CHECKS[shard] \
+                    if hasattr(os, "fork") \
+                    and b"__asan_init" not in \
+                    Path(freya).read_bytes() \
+                    else HOST_CHECKS[shard] - 2
+            else:
+                daemon_stream_checks(freya, work, env)
+                remote_worker_checks(freya, work, env)
+                expected = HOST_CHECKS[shard]
             if checks != expected:
                 print(f"e2e host: check count {checks} does not "
                       f"match the pinned total {expected}")
