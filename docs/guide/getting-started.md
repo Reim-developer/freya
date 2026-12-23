@@ -74,12 +74,12 @@ so declaration order does not matter.
 ## A first tour
 
 The next program uses variables, a loop, and string interpolation.
-`let` declares an immutable binding and `var` a mutable one:
+`var` declares an immutable binding and `mutable var` a mutable one:
 
 ```freya run
 function main() -> void:
-    let limit: int = 5
-    var total: int = 0
+    var limit: int = 5
+    mutable var total: int = 0
     for i: int in 1..=limit:
         total += i
     end
@@ -101,7 +101,7 @@ The diagnostic names the file, line, and column:
 ```freya compile-error
 function main() -> void:
     print("before")
-    let count: int = "three"
+    var count: int = "three"
     print(count)
 end
 // error: expected int, found string

@@ -5,14 +5,14 @@
    method calls through the vtable.
 
    A dyn value is a shared heap object (like an array): copying a
-   dyn value aliases the same concrete value, so a var self method
+   dyn value aliases the same concrete value, so a mutable var self method
    call through one alias is visible through every alias. This is
    the one place class/struct copy semantics do not apply, and it
    is what makes cycles through a dyn value collectable by the
    ordinary cycle collector.
 
    Object safety: a trait is dyn-able when every method in its
-   supertrait closure takes self or var self and mentions Self
+   supertrait closure takes self or mutable var self and mentions Self
    nowhere else -- not in another parameter and not in the return
    type. That excludes Add/Eq/Ord/Neg and friends, whose signatures
    are about a second value of the same unknown concrete type.
@@ -494,12 +494,12 @@ int freya_checker_check_dyn_method_call(FreyaChecker *checker,
             const FreyaParam *self_param =
                 (const FreyaParam *)freya_vec_get(
                     &entry->method->params, 0);
-            expr->inclusive = self_param->is_var;
-            if (self_param->is_var) {
+            expr->inclusive = self_param->is_mutable;
+            if (self_param->is_mutable) {
                 if (expr->left->kind != FREYA_EXPR_NAME) {
                     freya_checker_diag(
                         checker, expr->span,
-                        "method '%s' takes var self and must be "
+                        "method '%s' takes mutable var self and must be "
                         "called on a mutable variable",
                         expr->text);
                 } else {
@@ -507,10 +507,10 @@ int freya_checker_check_dyn_method_call(FreyaChecker *checker,
                         freya_checker_lookup_symbol(checker,
                                                     expr->left->text);
                     if (symbol != NULL && !symbol->mutable) {
-                        freya_checker_diag(
-                            checker, expr->span,
-                            "method '%s' takes var self but '%s' is "
-                            "immutable; declare it with var",
+                        freya_checker_diag_immutable(
+                            checker, expr->span, expr->left->text,
+                            "method '%s' takes mutable var self but "
+                            "'%s' is immutable",
                             expr->text, expr->left->text);
                     }
                 }

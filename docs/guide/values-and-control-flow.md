@@ -10,9 +10,9 @@ exist for exact-width work; see
 
 ```freya run
 function main() -> void:
-    let answer: int = 6 * 7
-    let ratio: float = 1.0 / 4.0
-    let ready: bool = answer > 40 and not false
+    var answer: int = 6 * 7
+    var ratio: float = 1.0 / 4.0
+    var ready: bool = answer > 40 and not false
     print(answer)
     print(ratio)
     print(ready)
@@ -61,7 +61,7 @@ copies a substring. Byte access is explicit through `byte_len()`,
 
 ```freya run
 function main() -> void:
-    let greeting: string = "hello"
+    var greeting: string = "hello"
     print(len(greeting))
     print(greeting[1])
     print(greeting[1..4])
@@ -97,7 +97,7 @@ mutation visible at the assignment site.
 
 ```freya run
 function main() -> void:
-    var words: string[] = ["pear", "apple", "fig"]
+    mutable var words: string[] = ["pear", "apple", "fig"]
     print(words.sort().join(", "))
     words.push("kiwi")
     print(len(words))
@@ -139,7 +139,7 @@ function main() -> void:
     print(classify(-1))
     print(classify(0))
     print(classify(7))
-    var countdown: int = 3
+    mutable var countdown: int = 3
     while countdown > 0:
         print(countdown)
         countdown -= 1
@@ -197,7 +197,7 @@ const LIMIT: int = 100
 type Scores = int[]
 
 function main() -> void:
-    let scores: Scores = [10, 20, 30]
+    var scores: Scores = [10, 20, 30]
     print(min(LIMIT, scores.sum()))
 end
 // output:

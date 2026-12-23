@@ -84,7 +84,7 @@ static void test_errors_are_values(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(vm, "ok.frey",
                                 "function boom() -> int:\n"
-                                "\tlet xs: int[] = [1]\n"
+                                "\tvar xs: int[] = [1]\n"
                                 "\treturn xs[9]\n"
                                 "end\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
@@ -164,7 +164,7 @@ static void test_instruction_budget(void) {
         freya_embed_load_source(
             vm, "t.frey",
             "function spin() -> int:\n"
-            "\tvar total: int = 0\n"
+            "\tmutable var total: int = 0\n"
             "\twhile true:\n"
             "\t\ttotal += 1\n"
             "\tend\n"
@@ -191,7 +191,7 @@ static void test_memory_cap_recovers(void) {
         freya_embed_load_source(
             vm, "t.frey",
             "function grow() -> int:\n"
-            "\tvar xs: string[] = []\n"
+            "\tmutable var xs: string[] = []\n"
             "\tfor i: int in 0..100000:\n"
             "\t\txs.push(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\")\n"
             "\tend\n"
@@ -351,7 +351,7 @@ static void test_declared_host_functions(void) {
             "host function host_add(x: int, y: int) -> int\n"
             "host function host_sum(xs: int[]) -> int\n"
             "function compute(x: int) -> int:\n"
-            "\tlet add: fn(int, int) -> int = host_add\n"
+            "\tvar add: fn(int, int) -> int = host_add\n"
             "\treturn add(x, 22) + host_sum([1, 2, 3]) - 6"
             " + host_count(0)\n"
             "end\n"
@@ -452,8 +452,8 @@ static void test_imported_declared_host_function(void) {
             vm, "test_host_decl_main.frey",
             "import \"test_host_decl_lib\" as lib\n"
             "function compute() -> int:\n"
-            "\tlet p: lib::Point = lib::shifted()\n"
-            "\tlet q: lib::Point = lib::host_shift(p)\n"
+            "\tvar p: lib::Point = lib::shifted()\n"
+            "\tvar q: lib::Point = lib::host_shift(p)\n"
             "\treturn q.x + q.y\n"
             "end\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,

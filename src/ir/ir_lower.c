@@ -470,6 +470,7 @@ static FreyaIrExpr *lower_expr(Lower *lower, const FreyaExpr *expr) {
     out->is_constructor_literal = expr->is_constructor_literal;
     out->reflect_type = lower_type(lower, expr->reflect_type);
     out->qualified_call = expr->qualified_call;
+    out->is_new_expr = expr->is_new_expr;
     return out;
 }
 
@@ -481,6 +482,7 @@ static FreyaIrStmt *lower_stmt(Lower *lower, const FreyaStmt *stmt) {
     }
     out = freya_ir_stmt_new(lower->arena, stmt->kind, stmt->span);
     out->name = stmt->name;
+    out->is_mutable = stmt->is_mutable;
     out->declared = lower_type(lower, stmt->declared);
     out->expr = lower_expr(lower, stmt->expr);
     out->target = lower_expr(lower, stmt->target);
@@ -555,7 +557,7 @@ static void lower_function(Lower *lower, const FreyaFunction *from,
         out.name = param->name;
         out.span = param->span;
         out.type = lower_type(lower, param->type);
-        out.is_var = param->is_var;
+        out.is_mutable = param->is_mutable;
         out.is_captured = param->is_captured;
         out.default_value = lower_expr(lower, param->default_value);
         out.is_variadic = param->is_variadic;

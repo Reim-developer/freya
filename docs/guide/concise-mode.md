@@ -124,7 +124,7 @@ juxtaposition call to such a generic equation infers its type
 arguments from the argument types; explicit calls still require
 explicit type arguments.
 
-## Comprehensions, let, and do
+## Comprehensions, var, and do
 
 A comprehension takes one generator and any number of guards,
 and desugars to `filter`, `map`, and `collect`. Nest
@@ -139,11 +139,18 @@ main = print $ sum [x * x | x <- [1..5], even x]
 // 20
 ```
 
-`let x = e in body` binds locally, and `do ... end` is a
-statement block as an expression; a `return` inside yields the
-block value. Inside a concise file, `let`, `var`, destructuring
+`var x = e in body` binds an immutable local, `mutable var x = e
+in body` binds a mutable one, and `do ... end` is a statement
+block as an expression; a `return` inside yields the block value.
+Inside a concise file, `var`, `mutable var`, destructuring
 bindings, and `for` variables may omit the annotation and take
-the type of the initializer or iterable.
+the type of the initializer or iterable. The explicit constructor
+form also works in concise files: `new Point(3, 4)` and the
+juxtaposition form `Point 3 4` build the same value, and a
+`mutable var` binding may be reassigned or passed to a
+`mutable var self` method exactly as in explicit mode. The removed
+`let` spelling is diagnosed in concise files too, with a
+suggestion to write `var` or `mutable var`.
 
 ## Concise classes
 
@@ -163,7 +170,7 @@ Point = class x: int | y: int:
 end
 
 main = do
-    let p = Point 3 4
+    var p = Point 3 4
     print p.norm2
     print $ (p.scale 2).norm2
 end
@@ -185,7 +192,7 @@ Inference is local only, and only in concise files:
   or their first constraining use in guards and bodies.
 - Return types come from the body; inconsistent returns are a
   diagnostic.
-- `let`, `var`, destructuring, and `for` bindings take the
+- `var`, `mutable var`, destructuring, and `for` bindings take the
   initializer or iterable type.
 
 Anything ambiguous is a diagnostic asking for an annotation,

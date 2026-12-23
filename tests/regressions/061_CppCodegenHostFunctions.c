@@ -351,13 +351,13 @@ void test_regression_061_cpp_codegen_host_functions(void) {
         "function main() -> void:\n"
         "\tprint(host_add(20, 22))\n"
         "\tprint(host_greet(\"freya\"))\n"
-        "\tlet p: Point = host_shift(Point { x: 1, y: 2 })\n"
+        "\tvar p: Point = host_shift(Point { x: 1, y: 2 })\n"
         "\tprint(p.x + p.y)\n"
         "\tprint(host_sum([1, 2, 3, 4]))\n"
         "\tprint(host_lookup(Map<string, int> "
         "{ \"answer\": 42 }))\n"
         "\tprint(host_pair((7, \"pair\")))\n"
-        "\tlet add: fn(int, int) -> int = host_add\n"
+        "\tvar add: fn(int, int) -> int = host_add\n"
         "\tprint(add(1, 2))\n"
         "end\n";
     FreyaEmbedVm *vm = make_vm();
@@ -411,7 +411,7 @@ void test_regression_061_cpp_codegen_host_functions(void) {
                                  "-DFREYA_HOST_SKIP_REGISTER"));
     output = read_file("err.txt");
     TEST_ASSERT_NOT_NULL(strstr(
-        output, "host.frey:6:8: error[E0000]: host function "
+        output, "host.frey:6:8: error[E0011]: host function "
                 "is not registered"));
     free(output);
 
@@ -435,7 +435,7 @@ void test_regression_061_cpp_codegen_host_functions(void) {
     TEST_ASSERT_NOT_EQUAL(0, build_and_run(""));
     output = read_file("err.txt");
     TEST_ASSERT_NOT_NULL(strstr(
-        output, "host.frey:6:8: error[E0000]: host says no"));
+        output, "host.frey:6:8: error[E0011]: host says no"));
     free(output);
 
     /* A reachable signature that cannot cross as a tree is

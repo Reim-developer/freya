@@ -169,7 +169,9 @@ end
 ```
 
 A type alias is a non-generic name for another type, expanded
-during checking; recursive aliases are an error. A constant has an
+during checking; recursive aliases are an error. An alias to a
+struct or class can be constructed with `new Alias(...)`, which
+constructs the aliased type. A constant has an
 `int`, `float`, `bool`, or `string` type and a literal value (a
 leading `-` is allowed on numeric literals); it is read like an
 immutable variable and cannot be assigned or captured mutably.
@@ -178,10 +180,10 @@ immutable variable and cannot be assigned or captured mutably.
 
 An `impl` block declares methods for a struct or enum receiver
 type. A method's first parameter is named `self` and has the
-receiver type. `self` is an immutable copy; `var self` is a mutable
+receiver type. `self` is an immutable copy; `mutable var self` is a mutable
 copy that is written back to the receiver variable when the method
-returns, so a `var self` method must be called on a mutable
-variable, not a temporary or a `let` binding. Method calls are
+returns, so a `mutable var self` method must be called on a mutable
+variable, not a temporary or an immutable `var` binding. Method calls are
 `counter.next()`; generic methods take explicit type arguments,
 impl parameters first: `repeat.peek<string, int>(7)`.
 
@@ -195,12 +197,13 @@ for a receiver, the call is ambiguous and is a type error; an
 inherent method of that name resolves the ambiguity by winning.
 
 Closures capture immutable bindings by value at creation (for heap
-values, a retained reference to the same array or string). A `var`
-binding is captured through a shared cell: assignment inside the
-closure is visible in the enclosing scope and in every other
-closure capturing the same `var`, and assignment outside is visible
-inside. Nested lambdas capture through intermediate lambdas. A
-recursive closure is written through a `var`, whose cell exists
+values, a retained reference to the same array or string). A
+`mutable var` binding is captured through a shared cell: assignment
+inside the closure is visible in the enclosing scope and in every
+other closure capturing the same `mutable var`, and assignment
+outside is visible inside. Nested lambdas capture through
+intermediate lambdas. A recursive closure is written through a
+`mutable var`, whose cell exists
 before the closure is created.
 
 ## Patterns
@@ -253,7 +256,7 @@ it is an unreachable-arm type error, whether or not it has a guard.
 
 ```freya run
 function main() -> void:
-    let whole: Option<int> = Some(9)
+    var whole: Option<int> = Some(9)
     print(match whole { value @ Some(n) => n + value.unwrap_or(0), None => 0 })
     print(match -3 { ..0 => "negative", 0 => "zero", _ => "positive" })
     print(match "freya" { "freya" => 1, other => 2 })

@@ -10,7 +10,7 @@ pub function targets(b: build::Builder) -> build::Graph:
 	b.pub_module("core::net", file: "lib/core/net.frey")
 	b.pub_module("core::net::http", file: "lib/core/net/http.frey")
 	b.module("core::helper", file: "lib/core/helper.frey")
-	let core: build::Target = b.freya_library("core", entry: "lib/core.frey")
-	let app: build::Target = b.freya_binary("app", entry: "src/main.frey", deps: [":core"])
+	var core: build::Target = b.freya_library("core", entry: "lib/core.frey")
+	var app: build::Target = b.freya_binary("app", entry: "src/main.frey", deps: [":core"])
 	return b.graph([core, app])
 end

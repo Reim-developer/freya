@@ -6,7 +6,7 @@ function greet(name: string = "world", punct: string = "!") -> string:
 end
 
 function sum(values: int...) -> int:
-	var total: int = 0
+	mutable var total: int = 0
 	for v: int in values:
 		total += v
 	end

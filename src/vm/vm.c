@@ -54,13 +54,45 @@ void freya_vm_ensure_stack(FreyaVm *vm, size_t extra) {
     }
 }
 
+static const char *runtime_help_for(const char *message) {
+    if (strstr(message, "division by zero") != NULL ||
+        strstr(message, "modulo by zero") != NULL) {
+        return "check the divisor before dividing, or use a "
+               "wrapping or checked operation";
+    }
+    if (strstr(message, "overflow") != NULL) {
+        return "use a wrapping method such as wrapping_add when "
+               "overflow is intended";
+    }
+    if (strstr(message, "out of bounds") != NULL ||
+        strstr(message, "out of range") != NULL) {
+        return "check the index against the length before "
+               "accessing";
+    }
+    if (strstr(message, "assertion failed") != NULL ||
+        strstr(message, "assert") != NULL) {
+        return "the asserted condition was false at this point";
+    }
+    if (strstr(message, "FFI:") != NULL) {
+        return "check the value against the foreign function "
+               "signature before the call";
+    }
+    if (strstr(message, "stack overflow") != NULL ||
+        strstr(message, "nested calls") != NULL) {
+        return "reduce the recursion depth or rewrite the "
+               "recursion as a loop";
+    }
+    return "the operation could not be completed at runtime";
+}
+
 void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span, const char *message) {
     if (!vm->failed) {
         if (vm->frame_count > 0) {
             vm->diags->current_file =
                 vm->frames[vm->frame_count - 1].function->file;
         }
-        freya_diag_add(vm->arena, vm->diags, span, "%s", message);
+        freya_diag_add_ex(vm->arena, vm->diags, span, "runtime error",
+                          runtime_help_for(message), "%s", message);
         vm->diags->current_file = NULL;
     }
     vm->failed = 1;
@@ -70,12 +102,12 @@ void freya_vm_runtime_error_at(FreyaVm *vm, const FreyaCompiledFunction *functio
                              FreyaSpan span, const char *message) {
     if (!vm->failed) {
         vm->diags->current_file = function->file;
-        freya_diag_add(vm->arena, vm->diags, span, "%s", message);
+        freya_diag_add_ex(vm->arena, vm->diags, span, "runtime error",
+                          runtime_help_for(message), "%s", message);
         vm->diags->current_file = NULL;
     }
     vm->failed = 1;
 }
-
 
 static void defer_push(FreyaVm *vm, FreyaValue closure,
                        size_t watermark) {
@@ -875,7 +907,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                next instruction stores the result straight back
                into the local the left operand came from, and the
                left string's only owners are that local (or its
-               captured-var cell slot) and the operand temporary
+               captured mutable-var cell slot) and the operand temporary
                (refcount 2), no alias can observe an in-place
                append. Release the local's reference first so the
                append sees a uniquely owned temporary; the store
@@ -1020,8 +1052,8 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_CALL_DYN: {
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
             uint16_t argc = freya_vm_read_u16(chunk, &frame->ip);
-            uint8_t var_self = chunk->code[frame->ip++];
-            freya_vm_call_dyn(vm, slot, argc, var_self, span);
+            uint8_t mutable_self = chunk->code[frame->ip++];
+            freya_vm_call_dyn(vm, slot, argc, mutable_self, span);
             break;
         }
         case FREYA_OPCODE_CALL_STD: {

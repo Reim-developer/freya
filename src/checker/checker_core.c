@@ -509,14 +509,42 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                                              param->span);
         }
         if (param->type == NULL) {
-            freya_checker_diag(
-                checker, param->span,
-                "cannot infer the type of parameter '%s'; "
-                "annotate it or use the lambda where the "
-                "expected type is known",
-                param->name);
+            if (param->annotation_missing) {
+                char what[192];
+                char prefix[224];
+                snprintf(what, sizeof what, "parameter '%s'",
+                         param->name);
+                snprintf(prefix, sizeof prefix, "%s%s",
+                         param->is_mutable ? "mutable var " : "",
+                         param->name);
+                freya_checker_diag_missing_annotation(
+                    checker, param->span, what, NULL, prefix, "");
+            } else {
+                freya_checker_diag_ex(
+                    checker, param->span, "missing type annotation",
+                    "annotate it, as in 'fn(name: int) -> int:', "
+                    "or use the lambda where the expected type is "
+                    "known",
+                    "cannot infer the type of parameter '%s'; "
+                    "annotate it or use the lambda where the "
+                    "expected type is known",
+                    param->name);
+            }
             param->type = freya_checker_make_type(
                 checker, FREYA_TYPE_INT, param->span);
+        } else if (param->annotation_missing) {
+            /* Explicit mode: an expected type does not excuse a
+               missing annotation. */
+            char what[192];
+            char prefix[224];
+            snprintf(what, sizeof what, "parameter '%s'",
+                     param->name);
+            snprintf(prefix, sizeof prefix, "%s%s",
+                     param->is_mutable ? "mutable var " : "",
+                     param->name);
+            freya_checker_diag_missing_annotation(
+                checker, param->span, what, param->type, prefix,
+                "");
         }
     }
     for (i = 0; i < function->params.count; i++) {
@@ -536,6 +564,14 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
     }
     freya_checker_validate_type(checker, function->return_type, 1,
                                 "a return type");
+    if (function->return_annotation_missing) {
+        freya_checker_diag_ex(
+            checker, expr->span, "missing type annotation",
+            "write 'fn(...) -> type:'; return annotations are "
+            "required outside concise mode",
+            "missing return type annotation for lambda: expected "
+            "an explicit '-> type' annotation, found none");
+    }
     if (function->is_generator &&
         function->return_type->kind != FREYA_TYPE_ITERATOR) {
         char name_buffer[160];
@@ -560,7 +596,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&function->params, i);
         freya_checker_declare_symbol_flag(checker, param->name, param->type,
-                                          param->is_var, param->span,
+                                          param->is_mutable, param->span,
                                           &param->is_captured);
     }
     checker->inferred_return = NULL;
@@ -810,10 +846,10 @@ static int mutable_receiver(FreyaChecker *checker, FreyaExpr *expr) {
     }
     symbol = freya_checker_lookup_symbol(checker, expr->left->text);
     if (symbol != NULL && !symbol->mutable) {
-        freya_checker_diag(checker, expr->span,
-                           "method '%s' mutates '%s' but it is immutable; "
-                           "declare it with var",
-                           expr->text, expr->left->text);
+        freya_checker_diag_immutable(
+            checker, expr->span, expr->left->text,
+            "method '%s' mutates '%s' but it is immutable",
+            expr->text, expr->left->text);
         return 0;
     }
     return 1;

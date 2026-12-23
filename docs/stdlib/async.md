@@ -20,11 +20,11 @@ import "std/async" as async
 import "std/async" as async
 
 async function run() -> Future<int>:
-    let channel: Channel<int> = channel<int>(0)
+    var channel: Channel<int> = channel<int>(0)
     channel.send(41)
     await async::sleep(1)
     await async::yield_now()
-    let value: Option<int> = await async::recv<int>(channel)
+    var value: Option<int> = await async::recv<int>(channel)
     return value.unwrap_or(0) + 1
 end
 

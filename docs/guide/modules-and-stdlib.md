@@ -110,7 +110,7 @@ import "std/iter" as iter
 import "std/path" as path
 
 function main() -> void:
-    var heap: collections::Heap<int> = collections::heap_new<int>()
+    mutable var heap: collections::Heap<int> = collections::heap_new<int>()
     for n: int in [5, 1, 9, 3]:
         heap.push<int>(n)
     end
@@ -147,7 +147,7 @@ preserves object insertion order.
 import "std/json" as json
 
 function main() -> void:
-    let text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+    var text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
     match json::parse(text):
         Ok(value):
             print(json::stringify(value))

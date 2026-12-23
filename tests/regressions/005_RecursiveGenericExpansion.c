@@ -11,7 +11,7 @@ void test_regression_005_recursive_generic_expansion(void) {
         "\tvalue: T\n"
         "end\n"
         "function f<T>(value: T) -> int:\n"
-        "\tlet b: Box<T> = Box<T> { value: value }\n"
+        "\tvar b: Box<T> = Box<T> { value: value }\n"
         "\treturn f<Box<T>>(b)\n"
         "end\n"
         "function main() -> void:\n"

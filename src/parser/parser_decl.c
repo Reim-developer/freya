@@ -37,13 +37,23 @@ static void parse_params_variadic(Parser *parser, FreyaVec *params,
             const FreyaToken *param_name;
             FreyaParam param;
             memset(&param, 0, sizeof param);
-            param.is_var = match(parser, FREYA_TOK_VAR);
+            param.is_mutable =
+                freya_parser_parse_mutable_param(parser);
             param_name =
                 freya_parser_expect(parser, FREYA_TOK_IDENT, "a parameter name");
-            freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the parameter name");
             param.name = param_name->text;
             param.span = param_name->span;
-            param.type = freya_parser_parse_type(parser);
+            if (check(parser, FREYA_TOK_COMMA) ||
+                check(parser, FREYA_TOK_RPAREN) ||
+                check(parser, FREYA_TOK_ELLIPSIS) ||
+                check(parser, FREYA_TOK_ASSIGN)) {
+                param.type = NULL; /* annotation omitted */
+                param.annotation_missing = !parser->concise;
+                param.is_inferred = parser->concise;
+            } else {
+                freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the parameter name");
+                param.type = freya_parser_parse_type(parser);
+            }
             if (match(parser, FREYA_TOK_ELLIPSIS)) {
                 param.is_variadic = 1;
             }
@@ -81,8 +91,21 @@ void freya_parser_parse_function_into(Parser *parser, FreyaVec *out,
     function.is_unsafe = is_unsafe;
     freya_parser_parse_type_params(parser, &function.type_params);
     parse_params(parser, &function.params);
-    freya_parser_expect(parser, FREYA_TOK_ARROW, "'->' before the return type");
-    function.return_type = freya_parser_parse_type(parser);
+    if (check(parser, FREYA_TOK_COLON) ||
+        check(parser, FREYA_TOK_NEWLINE) ||
+        check(parser, FREYA_TOK_END) ||
+        check(parser, FREYA_TOK_EOF)) {
+        function.return_type =
+            freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
+        if (parser->concise) {
+            function.return_inferred = 1;
+        } else {
+            function.return_annotation_missing = 1;
+        }
+    } else {
+        freya_parser_expect(parser, FREYA_TOK_ARROW, "'->' before the return type");
+        function.return_type = freya_parser_parse_type(parser);
+    }
     if (allow_signature_only && !check(parser, FREYA_TOK_COLON)) {
         /* Trait method signature without a default body. */
         function.has_body = 0;
@@ -161,9 +184,18 @@ void freya_parser_parse_bodyless_function(Parser *parser,
         parse_params_variadic(parser, &function.params,
                               &function.is_extern_variadic);
     }
-    freya_parser_expect(parser, FREYA_TOK_ARROW,
-                        "'->' before the return type");
-    function.return_type = freya_parser_parse_type(parser);
+    if (check(parser, FREYA_TOK_NEWLINE) ||
+        check(parser, FREYA_TOK_EOF) ||
+        (check(parser, FREYA_TOK_IDENT) &&
+         strcmp(peek(parser)->text, "from") == 0)) {
+        function.return_type =
+            freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
+        function.return_annotation_missing = 1;
+    } else {
+        freya_parser_expect(parser, FREYA_TOK_ARROW,
+                            "'->' before the return type");
+        function.return_type = freya_parser_parse_type(parser);
+    }
     if (!is_host) {
         const FreyaToken *library;
         const FreyaToken *symbol;
@@ -223,11 +255,26 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
         const FreyaToken *field_name =
             freya_parser_expect(parser, FREYA_TOK_IDENT, "a field name");
         FreyaStructField field;
-        freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the field name");
         memset(&field, 0, sizeof field);
         field.name = field_name->text;
         field.span = field_name->span;
-        field.type = freya_parser_parse_type(parser);
+        if (check(parser, FREYA_TOK_NEWLINE) ||
+            check(parser, FREYA_TOK_END) ||
+            check(parser, FREYA_TOK_EOF)) {
+            char help[160];
+            snprintf(help, sizeof help,
+                     "write '%s: type' with the field type",
+                     field.name != NULL ? field.name : "field");
+            freya_parser_error_ex(
+                parser, field.span, "missing type annotation", help,
+                "missing type annotation for field: expected "
+                "'name: type', found a field name alone");
+            field.type = freya_parser_new_type(
+                parser, FREYA_TYPE_ERROR, field.span);
+        } else {
+            freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the field name");
+            field.type = freya_parser_parse_type(parser);
+        }
         field.is_pub = 1;
         FREYA_VEC_PUSH(parser->arena, &decl.fields, FreyaStructField, field);
         if (check(parser, FREYA_TOK_NEWLINE)) {
@@ -415,7 +462,8 @@ void freya_parser_parse_impl(Parser *parser, FreyaProgram *program) {
    struct fields with member visibility, methods are inherent impl
    methods, a constructor is a static method named new, a property
    getter is an inherent method named for the property, and a
-   property setter is a var-self method named $set$<property>.
+   property setter is a mutable-var-self method named
+   $set$<property>.
    class, static, property, and init are contextual: they are
    special only where a class or class member is expected, so
    existing identifiers keep working elsewhere. Self in a member
@@ -502,7 +550,8 @@ static FreyaFunction *last_method(FreyaVec *methods) {
 }
 
 /* Builds the constructor prologue and epilogue once every field
-   is known: var self = Class { matched: param, ... } before the
+   is known: mutable var self = Class { matched: param, ... }
+   before the
    written body, return self after it. Omitted fields are filled
    with their zero value by the checker/compiler pair that
    recognizes is_constructor_literal. */
@@ -512,6 +561,7 @@ void freya_parser_finish_constructor(Parser *parser,
     FreyaExpr *literal = freya_parser_new_expr(parser, FREYA_EXPR_STRUCT_LITERAL,
                                   function->span);
     FreyaStmt *prologue = freya_parser_new_stmt(parser, FREYA_STMT_VAR, function->span);
+    prologue->is_mutable = 1; /* mutable var self */
     FreyaStmt *epilogue =
         freya_parser_new_stmt(parser, FREYA_STMT_RETURN, function->span);
     FreyaExpr *self_name = freya_parser_new_expr(parser, FREYA_EXPR_NAME, function->span);
@@ -623,7 +673,7 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
                 memset(&self_param, 0, sizeof self_param);
                 self_param.name = "self";
                 self_param.span = member_span;
-                self_param.is_var = 1;
+                self_param.is_mutable = 1;
                 self_param.type =
                     class_self_type(parser, &decl, member_span);
                 FREYA_VEC_PUSH(parser->arena, &function.params,
@@ -684,10 +734,26 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
             const FreyaToken *field_name = advance(parser);
             FreyaStructField field;
             memset(&field, 0, sizeof field);
-            freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the field name");
             field.name = field_name->text;
             field.span = field_name->span;
-            field.type = freya_parser_parse_type(parser);
+            if (check(parser, FREYA_TOK_NEWLINE) ||
+                check(parser, FREYA_TOK_END) ||
+                check(parser, FREYA_TOK_EOF)) {
+                char help[160];
+                snprintf(help, sizeof help,
+                         "write '%s: type' with the field type",
+                         field.name);
+                freya_parser_error_ex(
+                    parser, field.span, "missing type annotation",
+                    help,
+                    "missing type annotation for field: expected "
+                    "'name: type', found a field name alone");
+                field.type = freya_parser_new_type(
+                    parser, FREYA_TYPE_ERROR, field.span);
+            } else {
+                freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the field name");
+                field.type = freya_parser_parse_type(parser);
+            }
             field.is_pub = member_pub;
             rewrite_self_type(parser, field.type, &decl);
             FREYA_VEC_PUSH(parser->arena, &decl.fields, FreyaStructField,
@@ -939,8 +1005,14 @@ void freya_parser_parse_const(Parser *parser, FreyaProgram *program, int is_pub)
     FreyaConstDecl decl;
     memset(&decl, 0, sizeof decl);
     decl.name = name->text; decl.span = span; decl.is_pub = is_pub;
-    freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the constant name");
-    decl.type = freya_parser_parse_type(parser);
+    decl.name_span = name->span;
+    if (check(parser, FREYA_TOK_ASSIGN)) {
+        decl.type = NULL;
+        decl.annotation_missing = 1;
+    } else {
+        freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the constant name");
+        decl.type = freya_parser_parse_type(parser);
+    }
     freya_parser_expect(parser, FREYA_TOK_ASSIGN, "'=' before the constant value");
     skip_newlines(parser);
     decl.value = freya_parser_parse_expr(parser);
@@ -959,7 +1031,7 @@ FreyaType *freya_parser_builtin_named_type(Parser *parser, const char *name) {
 
 static void add_builtin_trait(Parser *parser, FreyaProgram *program,
                               const char *name, const char *param_name,
-                              const char *method_name, int var_self,
+                              const char *method_name, int mutable_self,
                               int takes_other, FreyaType *return_type) {
     FreyaTraitDecl decl;
     FreyaFunction method;
@@ -994,7 +1066,7 @@ static void add_builtin_trait(Parser *parser, FreyaProgram *program,
     self_param.name = "self";
     self_param.span = decl.span;
     self_param.type = freya_parser_builtin_named_type(parser, "Self");
-    self_param.is_var = var_self;
+    self_param.is_mutable = mutable_self;
     FREYA_VEC_PUSH(parser->arena, &method.params, FreyaParam, self_param);
     if (takes_other) {
         FreyaParam other;

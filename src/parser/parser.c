@@ -24,9 +24,67 @@ int freya_parser_report_error(Parser *parser) {
 
 void freya_parser_error_at(Parser *parser, FreyaSpan span, const char *message) {
     if (freya_parser_report_error(parser)) {
-        freya_diag_add_ex(parser->arena, parser->diags, span, message,
-                          NULL, "%s", message);
+        const char *label = "syntax error";
+        const char *help =
+            "compare with the grammar in the language reference";
+        if (strncmp(message, "expected ", 9) == 0) {
+            label = message;
+        } else if (strstr(message, "unterminated") != NULL) {
+            label = "unterminated construct";
+            help = "close the construct before the end of the file";
+        } else if (strstr(message, "outside") != NULL) {
+            label = "not allowed here";
+        }
+        freya_diag_add_ex(parser->arena, parser->diags, span, label,
+                          help, "%s", message);
     }
+}
+
+void freya_parser_error_ex(Parser *parser, FreyaSpan span,
+                           const char *label, const char *help,
+                           const char *message) {
+    if (freya_parser_report_error(parser)) {
+        freya_diag_add_ex(parser->arena, parser->diags, span, label,
+                          help, "%s", message);
+    }
+}
+
+void freya_parser_error_let(Parser *parser, FreyaSpan span) {
+    freya_parser_error_ex(
+        parser, span, "'let' is not a binding keyword",
+        "write 'var name: type = value' for an immutable binding, "
+        "or 'mutable var name: type = value' for a mutable one",
+        "the 'let' keyword was removed; bindings are declared "
+        "with 'var'");
+}
+
+/* A parameter mutability prefix: 'mutable var' is mutable, no
+   prefix is immutable, and a bare 'var' is the removed spelling
+   of a mutable parameter. Returns the mutability. */
+int freya_parser_parse_mutable_param(Parser *parser) {
+    if (check(parser, FREYA_TOK_MUTABLE)) {
+        advance(parser);
+        if (!match(parser, FREYA_TOK_VAR)) {
+            freya_parser_error_ex(
+                parser, peek(parser)->span,
+                "expected 'var' after 'mutable'",
+                "write 'mutable var name: type'",
+                "expected 'var' after 'mutable', found a parameter "
+                "name");
+        }
+        return 1;
+    }
+    if (check(parser, FREYA_TOK_VAR)) {
+        FreyaSpan span = advance(parser)->span;
+        freya_parser_error_ex(
+            parser, span, "'var' alone does not make a parameter mutable",
+            "write 'mutable var name: type' for a mutable parameter, "
+            "or 'name: type' for an immutable one",
+            "a bare 'var' parameter was removed; parameters are "
+            "immutable unless declared 'mutable var'");
+        return 1;
+    }
+    return 0;
 }
 
 void freya_parser_error_module_dot(Parser *parser, FreyaSpan span,
@@ -55,7 +113,9 @@ const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
         char label[160];
         snprintf(label, sizeof label, "expected %s", what);
         freya_diag_add_ex(parser->arena, parser->diags,
-                          peek(parser)->span, label, NULL,
+                          peek(parser)->span, label,
+                          "compare with the grammar in the language "
+                          "reference",
                           "expected %s, found %s", what,
                           freya_token_kind_name(peek(parser)->kind));
     }
@@ -224,7 +284,6 @@ static FreyaStmt *parse_if(Parser *parser) {
     return stmt;
 }
 
-
 static void check_assign_target(Parser *parser, FreyaExpr *expr) {
     if (expr->kind != FREYA_EXPR_NAME && expr->kind != FREYA_EXPR_FIELD &&
         expr->kind != FREYA_EXPR_INDEX) {
@@ -275,15 +334,29 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
     }
     switch (token->kind) {
     case FREYA_TOK_LET:
-    case FREYA_TOK_VAR: {
+    case FREYA_TOK_VAR:
+    case FREYA_TOK_MUTABLE: {
         const FreyaToken *name;
+        int is_mutable = 0;
         advance(parser);
-        stmt = freya_parser_new_stmt(parser,
-                        token->kind == FREYA_TOK_LET ? FREYA_STMT_LET
-                                                     : FREYA_STMT_VAR,
-                        token->span);
+        if (token->kind == FREYA_TOK_LET) {
+            freya_parser_error_let(parser, token->span);
+        } else if (token->kind == FREYA_TOK_MUTABLE) {
+            is_mutable = 1;
+            if (!match(parser, FREYA_TOK_VAR)) {
+                freya_parser_error_ex(
+                    parser, peek(parser)->span,
+                    "expected 'var' after 'mutable'",
+                    "write 'mutable var name: type = value'",
+                    "expected 'var' after 'mutable', found a "
+                    "binding name");
+            }
+        }
+        stmt = freya_parser_new_stmt(parser, FREYA_STMT_VAR,
+                                     token->span);
+        stmt->is_mutable = is_mutable;
         if (match(parser, FREYA_TOK_LPAREN)) {
-            /* Destructuring: let (a: int, _: string) = tuple */
+            /* Destructuring: var (a: int, _: string) = tuple */
             skip_newlines(parser);
             for (;;) {
                 const FreyaToken *binding_name =
@@ -295,10 +368,11 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                 if (binding_name->text != NULL &&
                     strcmp(binding_name->text, "_") != 0) {
                     binding.name = binding_name->text;
-                    if (parser->concise &&
-                        (check(parser, FREYA_TOK_COMMA) ||
-                         check(parser, FREYA_TOK_RPAREN))) {
+                    if (check(parser, FREYA_TOK_COMMA) ||
+                        check(parser, FREYA_TOK_RPAREN)) {
                         binding.type = NULL; /* inferred */
+                        binding.annotation_missing =
+                            !parser->concise;
                     } else {
                         freya_parser_expect(parser, FREYA_TOK_COLON,
                                "':' after the binding name");
@@ -323,8 +397,10 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         }
         name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a variable name");
         stmt->name = name->text;
-        if (parser->concise && check(parser, FREYA_TOK_ASSIGN)) {
+        stmt->name_span = name->span;
+        if (check(parser, FREYA_TOK_ASSIGN)) {
             stmt->declared = NULL; /* inferred from initializer */
+            stmt->annotation_missing = !parser->concise;
         } else {
             freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the variable name");
             stmt->declared = freya_parser_parse_type(parser);
@@ -350,11 +426,40 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         const FreyaToken *name;
         advance(parser);
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_FOR, token->span);
+        if (check(parser, FREYA_TOK_MUTABLE)) {
+            advance(parser);
+            stmt->is_mutable = 1;
+            if (!match(parser, FREYA_TOK_VAR)) {
+                freya_parser_error_ex(
+                    parser, peek(parser)->span,
+                    "expected 'var' after 'mutable'",
+                    "write 'for mutable var name: type in iterable:'",
+                    "expected 'var' after 'mutable', found a loop "
+                    "variable name");
+            }
+        } else if (check(parser, FREYA_TOK_VAR)) {
+            freya_parser_error_ex(
+                parser, peek(parser)->span,
+                "'var' alone does not make a loop variable mutable",
+                "write 'for mutable var name: type in iterable:' "
+                "for a mutable loop variable, or 'for name: type "
+                "in iterable:' for an immutable one",
+                "a bare 'var' loop variable is not valid; loop "
+                "variables are immutable unless declared "
+                "'mutable var'");
+            advance(parser);
+            stmt->is_mutable = 1;
+        } else if (check(parser, FREYA_TOK_LET)) {
+            freya_parser_error_let(parser, peek(parser)->span);
+            advance(parser);
+        }
         name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a loop variable name");
         stmt->name = name->text;
-        if (parser->concise && check(parser, FREYA_TOK_IN)) {
+        stmt->name_span = name->span;
+        if (check(parser, FREYA_TOK_IN)) {
             advance(parser); /* in */
             stmt->declared = NULL; /* inferred from the iterable */
+            stmt->annotation_missing = !parser->concise;
         } else {
             freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the loop variable");
             stmt->declared = freya_parser_parse_type(parser);
@@ -401,9 +506,16 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         name = freya_parser_expect(parser, FREYA_TOK_IDENT,
                                    "a resource name after 'using'");
         stmt->name = name->text;
-        freya_parser_expect(parser, FREYA_TOK_COLON,
-                            "':' after the resource name");
-        stmt->declared = freya_parser_parse_type(parser);
+        stmt->name_span = name->span;
+        stmt->is_mutable = 1; /* close takes mutable var self */
+        if (check(parser, FREYA_TOK_ASSIGN)) {
+            stmt->declared = NULL;
+            stmt->annotation_missing = !parser->concise;
+        } else {
+            freya_parser_expect(parser, FREYA_TOK_COLON,
+                                "':' after the resource name");
+            stmt->declared = freya_parser_parse_type(parser);
+        }
         freya_parser_expect(parser, FREYA_TOK_ASSIGN,
                             "'=' before the resource initializer");
         skip_newlines(parser);

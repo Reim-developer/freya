@@ -41,7 +41,7 @@ static void test_named_arguments(void) {
 static void test_variadic(void) {
     RunResult result = run_source(
         "function sum(values: int...) -> int:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor v: int in values:\n"
         "\t\ttotal += v\n"
         "\tend\n"
@@ -68,7 +68,7 @@ static void test_default_and_variadic_and_method(void) {
         "impl Acc:\n"
         "\tfunction add(self: Acc, factor: int = 1, "
         "values: int...) -> int:\n"
-        "\t\tvar total: int = self.base\n"
+        "\t\tmutable var total: int = self.base\n"
         "\t\tfor v: int in values:\n"
         "\t\t\ttotal += v * factor\n"
         "\t\tend\n"
@@ -76,7 +76,7 @@ static void test_default_and_variadic_and_method(void) {
         "\tend\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet acc: Acc = Acc { base: 100 }\n"
+        "\tvar acc: Acc = Acc { base: 100 }\n"
         "\tprint(acc.add())\n"
         "\tprint(acc.add(2, 3, 4))\n"
         "\tprint(acc.add(factor: 10))\n"
@@ -90,7 +90,7 @@ static void test_function_value_arity(void) {
        function value takes the collected array explicitly. */
     RunResult result = run_source(
         "function sum(values: int...) -> int:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor v: int in values:\n"
         "\t\ttotal += v\n"
         "\tend\n"
@@ -100,8 +100,8 @@ static void test_function_value_arity(void) {
         "\treturn name\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet f: fn(int[]) -> int = sum\n"
-        "\tlet g: fn(string) -> string = greet\n"
+        "\tvar f: fn(int[]) -> int = sum\n"
+        "\tvar g: fn(string) -> string = greet\n"
         "\tprint(f([5, 6]))\n"
         "\tprint(g(\"explicit\"))\n"
         "end\n");
@@ -240,7 +240,7 @@ static void test_named_builtin_and_value_rejected(void) {
         "end\n");
     RunResult value = run_source(
         "function main() -> void:\n"
-        "\tlet f: fn(int) -> int = fn(x: int) -> int => x\n"
+        "\tvar f: fn(int) -> int = fn(x: int) -> int => x\n"
         "\tprint(f(x: 1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, builtin.status);

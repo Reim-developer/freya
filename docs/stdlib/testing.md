@@ -29,9 +29,9 @@ expected and actual values when the check does not hold.
 prints only failures; `summary` prints the totals and returns the
 exit code `main` should return (0 when everything passed).
 Construct with `harness_new() -> Harness`. Methods:
-`check(var self, label: string, condition: bool) -> void`,
-`check_eq_int(var self, label: string, actual: int, expected: int) -> void`,
-`check_eq_string(var self, label: string, actual: string, expected: string) -> void`,
+`check(mutable var self, label: string, condition: bool) -> void`,
+`check_eq_int(mutable var self, label: string, actual: int, expected: int) -> void`,
+`check_eq_string(mutable var self, label: string, actual: string, expected: string) -> void`,
 and `summary(self) -> int`. The fields `passed` and `failed` are
 readable.
 
@@ -41,7 +41,7 @@ import "std/testing" as testing
 function main() -> int:
     testing::assert_eq_int(42, 42, "answer")
     testing::assert_eq_string("freya", "freya", "name")
-    var harness: testing::Harness = testing::harness_new()
+    mutable var harness: testing::Harness = testing::harness_new()
     harness.check("one is one", 1 == 1)
     harness.check_eq_int("sum", 1 + 2, 3)
     harness.check_eq_string("join", "fre" + "ya", "freya")

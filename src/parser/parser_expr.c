@@ -404,7 +404,7 @@ FreyaExpr *freya_parser_parse_binary(Parser *parser, int min_precedence) {
             op = NULL; /* comprehension separator */
         }
         if (parser->no_in && check(parser, FREYA_TOK_IN)) {
-            op = NULL; /* let-in separator */
+            op = NULL; /* var-in separator */
         }
         FreyaOp actual_op;
         int precedence;

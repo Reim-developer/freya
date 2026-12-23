@@ -67,13 +67,13 @@ static void test_huge_int_literal(void) {
 static void test_malformed_match_pattern(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet x: Option<int> = Some(1)\n"
+        "\tvar x: Option<int> = Some(1)\n"
         "\tprint(match x { Some((n, m) => 1, _ => 0 })\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     result = run_source(
         "function main() -> void:\n"
-        "\tlet x: Option<int> = Some(1)\n"
+        "\tvar x: Option<int> = Some(1)\n"
         "\tprint(match x { => 1, _ => 0 })\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

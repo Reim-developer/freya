@@ -9,7 +9,7 @@
 void test_regression_042_caret_diagnostics(void) {
     RunResult result = run_source(
         "function main() -> void:\n"
-        "\tlet count: int = 1\n"
+        "\tmutable var count: int = 1\n"
         "\tprint(cuont)\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -30,7 +30,7 @@ void test_regression_042_caret_diagnostics(void) {
         "\tx: int\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet q: Ponit = Point { x: 1 }\n"
+        "\tmutable var q: Ponit = Point { x: 1 }\n"
         "\tprint(builtin::https_gett(\"x\"))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

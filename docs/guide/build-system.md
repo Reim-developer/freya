@@ -32,8 +32,8 @@ import "std/build" as build
 pub function targets(b: build::Builder) -> build::Graph:
     b.set_backend(build::Backend::Native)
     b.crate("core", root: "lib/core.frey")
-    let core: build::Target = b.freya_library("core", entry: "lib/core.frey")
-    let app: build::Target = b.freya_binary("app", entry: "src/main.frey", deps: [":core"])
+    var core: build::Target = b.freya_library("core", entry: "lib/core.frey")
+    var app: build::Target = b.freya_binary("app", entry: "src/main.frey", deps: [":core"])
     return b.graph([core, app])
 end
 ```
@@ -222,7 +222,7 @@ A custom action declares its argv, inputs, outputs,
 environment, and dependencies:
 
 ```text
-let gen: build::Target = b.custom_action("gen",
+var gen: build::Target = b.custom_action("gen",
     argv: ["tool", "@input0@", "@output0@"],
     inputs: ["input.txt"],
     outputs: ["generated/out.txt"],

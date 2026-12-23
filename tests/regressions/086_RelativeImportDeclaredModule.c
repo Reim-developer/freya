@@ -129,7 +129,7 @@ void test_regression_086_relative_import_declared_module(void) {
                "\"lib/core/net.frey\")\n"
                "\tb.module(\"core::helper\", file: "
                "\"lib/core/helper.frey\")\n"
-               "\tlet app: build::Target = b.freya_binary("
+               "\tvar app: build::Target = b.freya_binary("
                "\"app\", entry: \"src/main.frey\")\n"
                "\treturn b.graph([app])\n"
                "end\n");

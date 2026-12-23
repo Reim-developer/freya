@@ -356,7 +356,7 @@ void cpp_emit_reflect_registry(Codegen *gen) {
             cpp_expr_stmtf(gen, "entry.put(\"is_property\", frt::Json::make_bool(%s))", method->is_property ? "true" : "false");
             cpp_expr_stmtf(gen, "entry.put(\"is_property_setter\", frt::Json::make_bool(%s))", method->is_property_setter ? "true" : "false");
             cpp_expr_stmtf(gen, "entry.put(\"is_constructor\", frt::Json::make_bool(%s))", method->is_constructor ? "true" : "false");
-            cpp_expr_stmtf(gen, "entry.put(\"var_self\", frt::Json::make_bool(%s))", method->var_self ? "true" : "false");
+            cpp_expr_stmtf(gen, "entry.put(\"mutable_self\", frt::Json::make_bool(%s))", method->mutable_self ? "true" : "false");
             cpp_expr_stmtf(gen, "entry.put(\"has_default\", frt::Json::make_bool(%s))", method->has_default ? "true" : "false");
             cpp_expr_stmt(gen, "list.items.push_back(std::move(entry))");
             cpp_block_end(gen);

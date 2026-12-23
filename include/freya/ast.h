@@ -440,8 +440,10 @@ typedef struct {
 typedef struct {
     const char *name;
     FreyaSpan span;
-    FreyaType *type; /* NULL for a discard */
+    FreyaType *type; /* NULL for a discard, or until the checker
+                        fills an omitted annotation */
     int is_captured;
+    int annotation_missing; /* explicit mode: no ': type' written */
 } FreyaBinding;
 
 struct FreyaExpr {
@@ -497,6 +499,10 @@ struct FreyaExpr {
                            the loader uses it to tell a module
                            function call from a bare module
                            function or constant reference */
+    int is_new_expr; /* parser: new Type(...) constructor syntax
+                        (text is "new", resolved_name the type);
+                        a Type::new(...) node without it is the
+                        removed spelling and is diagnosed */
 };
 
 typedef enum {
@@ -510,7 +516,6 @@ typedef enum {
 } FreyaIterableKind;
 
 typedef enum {
-    FREYA_STMT_LET,
     FREYA_STMT_VAR,
     FREYA_STMT_ASSIGN,
     FREYA_STMT_EXPR,
@@ -536,8 +541,13 @@ typedef struct {
 struct FreyaStmt {
     FreyaStmtKind kind;
     FreyaSpan span;
-    const char *name;     /* let/var/for variable name */
-    FreyaType *declared;  /* let/var/for annotation */
+    const char *name;     /* var/for/using variable name */
+    FreyaSpan name_span;  /* span of name, for diagnostics */
+    FreyaType *declared;  /* var/for/using annotation; NULL until
+                             the checker fills an omitted one */
+    int is_mutable;       /* mutable var / mutable var for target;
+                             plain var is immutable */
+    int annotation_missing; /* explicit mode: no ': type' written */
     FreyaExpr *expr;      /* initializer, condition, value, return value */
     FreyaExpr *target;    /* assignment target */
     FreyaExpr *range_end; /* for loop upper bound */
@@ -548,11 +558,12 @@ struct FreyaStmt {
     FreyaOp op;           /* compound assignment operator */
     int is_compound;
     int iterable_kind;    /* FreyaIterableKind, filled by checker */
-    int is_captured;      /* var captured by a lambda: cell storage */
+    int is_captured;      /* mutable var captured by a lambda:
+                             cell storage */
     const char *resolved_name; /* iterator next function, or trait
                                   operator function for compound assign */
     const char *trait_name; /* checker: trait dispatch pending or done */
-    FreyaVec bindings; /* FreyaBinding for destructuring let/var */
+    FreyaVec bindings; /* FreyaBinding for destructuring var */
     size_t dyn_slot;   /* vtable slot of next for a dyn iterator */
     const char *macro_module_alias; /* MACRO_CALL qualifier */
     const void *macro_tokens;       /* FreyaToken array */
@@ -563,7 +574,8 @@ typedef struct {
     const char *name;
     FreyaSpan span;
     FreyaType *type; /* element type when is_variadic; local is type[] */
-    int is_var;
+    int is_mutable; /* mutable var parameter (mutable var self) */
+    int annotation_missing; /* explicit mode: no ': type' written */
     int is_captured;
     FreyaExpr *default_value; /* literal default, or NULL */
     int is_variadic; /* last parameter, collects trailing arguments */
@@ -598,6 +610,8 @@ struct FreyaFunction {
     int return_inferred; /* concise definition: return_type is
                             a placeholder until the checker
                             infers it from the body */
+    int return_annotation_missing; /* explicit mode: no
+                                      '-> type' written */
     int body_checked; /* checker: body already checked */
     FreyaVec body; /* FreyaStmt* */
     int is_method; /* lowered impl method: self writes back */
@@ -742,9 +756,11 @@ typedef struct {
 typedef struct {
     const char *name;
     FreyaSpan span;
+    FreyaSpan name_span;
     int is_pub;
     const char *file;
-    FreyaType *type;
+    FreyaType *type; /* NULL until checker fills an omitted one */
+    int annotation_missing;
     FreyaExpr *value;
 } FreyaConstDecl;
 

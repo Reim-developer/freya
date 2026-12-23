@@ -290,25 +290,26 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
     }
     freya_checker_check_bounds(checker, &params, &expr->type_args,
                                expr->span, expr->text);
-    /* A var self receiver writes back, so the receiver must be a
+    /* A mutable var self receiver writes back, so the receiver must be a
        mutable variable. */
     if (match.method->params.count > 0) {
         const FreyaParam *self_param =
             (const FreyaParam *)freya_vec_get(&match.method->params, 0);
-        if (self_param->is_var) {
+        if (self_param->is_mutable) {
             if (expr->left->kind != FREYA_EXPR_NAME) {
                 freya_checker_diag(checker, expr->span,
-                     "method '%s' takes var self and must be called "
+                     "method '%s' takes mutable var self and must be called "
                      "on a mutable variable",
                      expr->text);
             } else {
                 const FreyaCheckerSymbol *symbol =
                     freya_checker_lookup_symbol(checker, expr->left->text);
                 if (symbol != NULL && !symbol->mutable) {
-                    freya_checker_diag(checker, expr->span,
-                         "method '%s' takes var self but '%s' is "
-                         "immutable; declare it with var",
-                         expr->text, expr->left->text);
+                    freya_checker_diag_immutable(
+                        checker, expr->span, expr->left->text,
+                        "method '%s' takes mutable var self but '%s' "
+                        "is immutable",
+                        expr->text, expr->left->text);
                 }
             }
         }

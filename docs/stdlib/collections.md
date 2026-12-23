@@ -22,7 +22,8 @@ arguments: `push<T>(value: T) -> void` and `pop<T>() -> Option<T>`
 are O(log n); `peek<T>() -> Option<T>` is O(1);
 `size<T>() -> int` and `is_empty<T>() -> bool` report occupancy.
 `pop` and `peek` on an empty heap return `None`. `push` and `pop`
-are `var self` methods, so the heap variable must be `var`.
+are `mutable var self` methods, so the heap variable must be
+declared `mutable var`.
 
 ## Deque
 
@@ -47,23 +48,23 @@ compacts when the dead prefix grows past half of it.
 import "std/collections" as collections
 
 function main() -> void:
-    let sorted: int[] = [1, 2, 2, 4]
+    var sorted: int[] = [1, 2, 2, 4]
     print(collections::lower_bound<int>(sorted, 2))
     print(collections::upper_bound<int>(sorted, 2))
     print(collections::binary_search<int>(sorted, 4).unwrap_or(-1))
-    var heap: collections::Heap<int> = collections::heap_new<int>()
+    mutable var heap: collections::Heap<int> = collections::heap_new<int>()
     for n: int in [5, 1, 9, 3]:
         heap.push<int>(n)
     end
     print(heap.peek<int>().unwrap_or(0))
     print(heap.pop<int>().unwrap_or(0))
-    var deque: collections::Deque<int> = collections::deque_new<int>()
+    mutable var deque: collections::Deque<int> = collections::deque_new<int>()
     deque.push_back<int>(2)
     deque.push_front<int>(1)
     deque.push_back<int>(3)
     print(deque.to_array<int>().sum())
     print(collections::frequencies<string>(["a", "b", "a"])["a"])
-    let groups: Map<int, int[]> =
+    var groups: Map<int, int[]> =
         collections::group_by<int, int>([1, 2, 3, 4], fn(n: int) -> int => n % 2)
     print(groups[0].sum())
 end

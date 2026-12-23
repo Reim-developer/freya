@@ -202,6 +202,36 @@ static void validate_function_signature(FreyaChecker *checker,
     if (!function->return_inferred) {
         freya_checker_validate_type(checker, function->return_type, 1, "a return type");
     }
+    if (function->return_annotation_missing &&
+        !function->is_constructor) {
+        char what[256];
+        char prefix[256];
+        snprintf(what, sizeof what, "return value of '%s'",
+                 function->name == NULL ? "function"
+                                        : function->name);
+        snprintf(prefix, sizeof prefix, "function %s(...) ->",
+                 function->name == NULL ? "name" : function->name);
+        /* The example reads "function f(...) ->: type"; trim
+           the colon the generic helper inserts by using a
+           dedicated diagnostic instead. */
+        {
+            char help[768];
+            snprintf(help, sizeof help,
+                     "write '%s type:' after the parameter list, "
+                     "as in 'function %s(...) -> int:'; return "
+                     "annotations are required outside concise "
+                     "mode",
+                     prefix,
+                     function->name == NULL ? "name"
+                                            : function->name);
+            freya_checker_diag_ex(
+                checker, function->span, "missing type annotation",
+                help,
+                "missing return type annotation for %s: expected "
+                "an explicit '-> type' annotation, found none",
+                what);
+        }
+    }
     if (function->is_generator && !function->return_inferred &&
         function->return_type->kind != FREYA_TYPE_ITERATOR) {
         char name_buffer[160];
@@ -282,11 +312,11 @@ static void validate_function_signature(FreyaChecker *checker,
             const FreyaParam *param = (const FreyaParam *)freya_vec_get(
                 &function->params, e);
             if (param->is_variadic || param->default_value != NULL ||
-                param->is_var) {
+                param->is_mutable) {
                 freya_checker_diag(
                     checker, param->span,
                     "extern parameter '%s' cannot be variadic, "
-                    "defaulted, or var; write a trailing ... for "
+                    "defaulted, or mutable var; write a trailing ... for "
                     "a variadic C function",
                     param->name);
             }
@@ -344,11 +374,11 @@ static void validate_function_signature(FreyaChecker *checker,
                 (const FreyaParam *)freya_vec_get(
                     &function->params, h);
             if (param->is_variadic || param->default_value != NULL ||
-                param->is_var) {
+                param->is_mutable) {
                 freya_checker_diag(
                     checker, param->span,
                     "host parameter '%s' cannot be variadic, "
-                    "defaulted, or var; the host callback "
+                    "defaulted, or mutable var; the host callback "
                     "receives exactly the declared parameters",
                     param->name);
             }
@@ -391,11 +421,24 @@ static void validate_function_signature(FreyaChecker *checker,
             (FreyaParam *)freya_vec_get(&function->params, j);
         size_t k;
         if (param->type == NULL) {
-            freya_checker_diag(
-                checker, param->span,
-                "cannot infer the type of parameter '%s'; "
-                "annotate it, as in '%s: int'",
-                param->name, param->name);
+            if (param->annotation_missing) {
+                char what[192];
+                char prefix[224];
+                snprintf(what, sizeof what, "parameter '%s'",
+                         param->name);
+                snprintf(prefix, sizeof prefix, "%s%s",
+                         param->is_mutable ? "mutable var " : "",
+                         param->name);
+                freya_checker_diag_missing_annotation(
+                    checker, param->span, what, NULL, prefix, "");
+            } else {
+                freya_checker_diag_ex(
+                    checker, param->span, "missing type annotation",
+                    "annotate it, as in 'name: int'",
+                    "cannot infer the type of parameter '%s'; "
+                    "annotate it, as in '%s: int'",
+                    param->name, param->name);
+            }
             param->type = freya_checker_make_type(
                 checker, FREYA_TYPE_INT, param->span);
         }
@@ -497,7 +540,7 @@ static void check_function_body(FreyaChecker *checker,
             local_type->elem = param->type;
         }
         freya_checker_declare_symbol_flag(checker, param->name, local_type,
-                                          param->is_var, param->span,
+                                          param->is_mutable, param->span,
                                           &param->is_captured);
     }
     mark = freya_checker_scope_enter(checker);
@@ -869,6 +912,25 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                  "constant '%s' collides with a function or builtin",
                  decl->name);
         }
+        if (decl->type == NULL) {
+            checker.symbols.count = 0;
+            checker.scope_depth = 0;
+            checker.lambdas.count = 0;
+            actual = freya_checker_check_expr(&checker, decl->value,
+                                              NULL);
+            decl->type = actual;
+            if (decl->annotation_missing) {
+                char what[192];
+                char prefix[224];
+                snprintf(what, sizeof what, "constant '%s'",
+                         decl->name);
+                snprintf(prefix, sizeof prefix, "const %s",
+                         decl->name);
+                freya_checker_diag_missing_annotation(
+                    &checker, decl->name_span, what, actual, prefix,
+                    " = value");
+            }
+        }
         freya_checker_validate_type(&checker, decl->type, 0, "a constant");
         if (!freya_kind_is_numeric(decl->type->kind) &&
             decl->type->kind != FREYA_TYPE_BOOL &&
@@ -889,12 +951,14 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
             freya_checker_diag(&checker, decl->value->span,
                  "constant value must be a literal");
         }
-        checker.symbols.count = 0;
-        checker.scope_depth = 0;
-        checker.lambdas.count = 0;
-        actual = freya_checker_check_expr(&checker, decl->value, decl->type);
-        freya_checker_expect_type(&checker, decl->value->span, decl->type,
-                                  actual, "constant type mismatch");
+        if (!decl->annotation_missing) {
+            checker.symbols.count = 0;
+            checker.scope_depth = 0;
+            checker.lambdas.count = 0;
+            actual = freya_checker_check_expr(&checker, decl->value, decl->type);
+            freya_checker_expect_type(&checker, decl->value->span, decl->type,
+                                      actual, "constant type mismatch");
+        }
     }
 
     for (i = 0; i < program->traits.count; i++) {
@@ -991,7 +1055,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                      strcmp(param->type->struct_name, "Self") != 0)) {
                     freya_checker_diag(&checker, param->span,
                          "the first parameter of trait method '%s' "
-                         "must be self: Self (or var self: Self)",
+                         "must be self: Self (or mutable var self: Self)",
                          method->name);
                 }
             }
@@ -1119,7 +1183,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                         &checker, method->span,
                         "static method '%s' must not declare its own "
                         "type parameters; the class type parameters "
-                        "are supplied as in Point<int>::%s(...)",
+                        "are supplied as in new Point<int>(...)",
                         method->name, method->name);
                 }
                 for (k = 0; k < method->params.count; k++) {
@@ -1211,11 +1275,11 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                     FreyaParam *value = (FreyaParam *)freya_vec_get(
                         &method->params, 1);
                     if (value->default_value != NULL ||
-                        value->is_variadic || value->is_var) {
+                        value->is_variadic || value->is_mutable) {
                         freya_checker_diag(
                             &checker, value->span,
                             "property '%s' setter value cannot be "
-                            "var, variadic, or have a default",
+                            "mutable var, variadic, or have a default",
                             prop);
                     }
                 }
@@ -1284,7 +1348,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                         const FreyaParam *actual =
                             (const FreyaParam *)freya_vec_get(
                                 &method->params, k);
-                        if (expected->is_var != actual->is_var ||
+                        if (expected->is_mutable != actual->is_mutable ||
                             !freya_type_equal(expected->type,
                                               actual->type)) {
                             matches = 0;

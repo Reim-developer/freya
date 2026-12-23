@@ -16,7 +16,6 @@ FreyaType *freya_checker_error_type(FreyaChecker *checker, FreyaSpan span) {
     return freya_checker_make_type(checker, FREYA_TYPE_ERROR, span);
 }
 
-
 static size_t edit_distance(const char *a, const char *b) {
     size_t la = strlen(a);
     size_t lb = strlen(b);
@@ -193,6 +192,53 @@ void freya_checker_diag_ex(FreyaChecker *checker, FreyaSpan span,
                       help, "%s", buffer);
 }
 
+void freya_checker_diag_immutable(FreyaChecker *checker,
+                                  FreyaSpan span, const char *name,
+                                  const char *format, ...) {
+    char buffer[512];
+    char help[256];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(buffer, sizeof buffer, format, args);
+    va_end(args);
+    snprintf(help, sizeof help,
+             "declare '%s' with 'mutable var' to allow mutation, "
+             "as in 'mutable var %s: type = value'",
+             name, name);
+    freya_diag_add_ex(checker->arena, checker->diags, span,
+                      "immutable binding", help, "%s", buffer);
+}
+
+void freya_checker_diag_missing_annotation(
+    FreyaChecker *checker, FreyaSpan span, const char *what,
+    const FreyaType *found, const char *example_prefix,
+    const char *example_suffix) {
+    char type_buffer[160];
+    char help[384];
+    const char *type_name = "type";
+    if (found != NULL && found->kind != FREYA_TYPE_ERROR) {
+        type_name = freya_type_name(found, type_buffer,
+                                    sizeof type_buffer);
+    }
+    snprintf(help, sizeof help,
+             "write '%s: %s%s'; type annotations are required "
+             "outside concise mode",
+             example_prefix, type_name, example_suffix);
+    if (found != NULL && found->kind != FREYA_TYPE_ERROR) {
+        freya_checker_diag_ex(
+            checker, span, "missing type annotation", help,
+            "missing type annotation for %s: expected an explicit "
+            "type annotation, found an unannotated value of type %s",
+            what, type_name);
+    } else {
+        freya_checker_diag_ex(
+            checker, span, "missing type annotation", help,
+            "missing type annotation for %s: expected an explicit "
+            "type annotation, found none",
+            what);
+    }
+}
+
 /* Unknown-type diagnostic with a did-you-mean help line when
    a declared or builtin type name is close. */
 static void diag_unknown_type(FreyaChecker *checker, FreyaSpan span,
@@ -286,8 +332,10 @@ void freya_checker_diag_private_member(FreyaChecker *checker,
     if (dot != NULL) {
         short_decl = dot + 1;
     }
-    freya_checker_diag(
-        checker, span,
+    freya_checker_diag_ex(
+        checker, span, "private member",
+        "declare the member 'pub' or access it from inside the "
+        "class body",
         "%s '%s' of class '%s' is private; declare it pub or "
         "access it from inside the class body",
         kind, member_name, short_decl);

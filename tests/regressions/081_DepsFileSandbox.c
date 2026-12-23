@@ -111,12 +111,12 @@ void test_regression_081_deps_file_sandbox(void) {
        source kind, in declaration order. */
     result = analyze(
         DEPS_HEAD
-        "\tlet greeter: deps::Dependency = d.path("
+        "\tvar greeter: deps::Dependency = d.path("
         "\"greeter\", \"../greeter\")\n"
-        "\tlet helper: deps::Dependency = d.git("
+        "\tvar helper: deps::Dependency = d.git("
         "\"helper\", \"https://example.com/helper.git\", "
         "tag: \"v1.0.0\")\n"
-        "\tlet json: deps::Dependency = d.registry("
+        "\tvar json: deps::Dependency = d.registry("
         "\"json\", \"^1.2.0\")\n"
         "\treturn d.manifest([greeter, helper, json])\n"
         "end\n");
@@ -171,7 +171,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "import \"std/deps\" as deps\n"
         "pub function manifest(d: deps::Deps) -> "
         "deps::Manifest:\n"
-        "\tlet home: string = env(\"HOME\")"
+        "\tvar home: string = env(\"HOME\")"
         ".unwrap_or(\"\")\n"
         "\td.package(home, version: \"0.1.0\")\n"
         "\treturn d.manifest([])\n"
@@ -192,15 +192,15 @@ void test_regression_081_deps_file_sandbox(void) {
        malformed version and constraint, both a tag and
        a rev, and a literal carrying a second source. */
     expect_error(DEPS_HEAD
-                 "\tlet a: deps::Dependency = d.path("
+                 "\tvar a: deps::Dependency = d.path("
                  "\"greeter\", \"../greeter\")\n"
-                 "\tlet b: deps::Dependency = d.registry("
+                 "\tvar b: deps::Dependency = d.registry("
                  "\"greeter\", \"*\")\n"
                  "\treturn d.manifest([a, b])\n"
                  "end\n",
                  "duplicate dependency");
     expect_error(DEPS_HEAD
-                 "\tlet a: deps::Dependency = d.path("
+                 "\tvar a: deps::Dependency = d.path("
                  "\"app\", \"../app\")\n"
                  "\treturn d.manifest([a])\n"
                  "end\n",
@@ -221,13 +221,13 @@ void test_regression_081_deps_file_sandbox(void) {
         "end\n",
         "not a dotted numeric version");
     expect_error(DEPS_HEAD
-                 "\tlet a: deps::Dependency = d.registry("
+                 "\tvar a: deps::Dependency = d.registry("
                  "\"json\", \"newest\")\n"
                  "\treturn d.manifest([a])\n"
                  "end\n",
                  "not a version constraint");
     expect_error(DEPS_HEAD
-                 "\tlet a: deps::Dependency = d.git("
+                 "\tvar a: deps::Dependency = d.git("
                  "\"helper\", \"https://example.com/h.git\", "
                  "tag: \"v1\", rev: \"abc\")\n"
                  "\treturn d.manifest([a])\n"

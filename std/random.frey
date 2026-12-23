@@ -7,11 +7,11 @@
 
 // Fisher-Yates shuffle in place; the caller observes the new
 // order through the shared array.
-pub function shuffle<T>(var xs: T[]) -> void:
-	var i: int = len(xs) - 1
+pub function shuffle<T>(mutable var xs: T[]) -> void:
+	mutable var i: int = len(xs) - 1
 	while i > 0:
-		let j: int = builtin::random_int(0, i)
-		let held: T = xs[i]
+		var j: int = builtin::random_int(0, i)
+		var held: T = xs[i]
 		xs[i] = xs[j]
 		xs[j] = held
 		i -= 1
@@ -29,12 +29,12 @@ end
 // array length; a non-positive k yields an empty array. The
 // input array is not modified.
 pub function sample<T>(xs: T[], k: int) -> T[]:
-	var copy: T[] = []
+	mutable var copy: T[] = []
 	for x: T in xs:
 		copy.push(x)
 	end
 	shuffle<T>(copy)
-	let count: int = min(max(k, 0), len(copy))
+	var count: int = min(max(k, 0), len(copy))
 	return copy[0..count]
 end
 

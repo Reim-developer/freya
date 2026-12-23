@@ -24,7 +24,6 @@ typedef struct {
     int uses_span;
 } BuiltinSpec;
 
-
 static const BuiltinSpec builtin_specs[] = {
     {"print", BUILTIN_SIMPLE, 1, "frt::print_value(%s)", 0},
     {"len", BUILTIN_LEN, 1, NULL, 0},

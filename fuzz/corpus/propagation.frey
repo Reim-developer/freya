@@ -1,5 +1,5 @@
 function parse_positive(text: string) -> Result<int, string>:
-	let value: int = text.parse_int()?
+	var value: int = text.parse_int()?
 	if value <= 0:
 		return Err("not positive")
 	end

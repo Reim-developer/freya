@@ -575,6 +575,15 @@ int cpp_generate_all(FreyaArena *arena, FreyaProgram *ast,
                    "frt::error_code_for(error.message), "
                    "error.message.c_str());");
     cpp_block_end(&gen);
+    cpp_block_begin(&gen, "if (error.has_span) {");
+    cpp_expr_stmt(&gen, "frt::print_error_source(error.span)");
+    cpp_block_end(&gen);
+    cpp_line(&gen,
+             "{ int gutter = 1; for (int n = error.span.line; "
+             "n >= 10; n /= 10) gutter++; "
+             "std::fprintf(stderr, \"%%*s = help: %%s\\n\", "
+             "gutter, \"\", "
+             "frt::error_help_for(error.message)); }");
     cpp_assign(&gen, "exit_code", "1");
     cpp_assign(&gen, "main_failed", "true");
     cpp_block_end(&gen);

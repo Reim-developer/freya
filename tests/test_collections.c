@@ -22,7 +22,7 @@ static void expect_error(const char *source, const char *needle) {
 static void test_map_basics_and_order(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet m: Map<string, int> = Map<string, int> "
+        "\tvar m: Map<string, int> = Map<string, int> "
         "{ \"b\": 2, \"a\": 1 }\n"
         "\tprint(len(m))\n"
         "\tprint(m.is_empty())\n"
@@ -53,7 +53,7 @@ static void test_map_basics_and_order(void) {
         "2\nfalse\n1\ntrue\n2\ntrue\nfalse\ntrue\ntrue\n1\n"
         "b\n2\na\n10\nc\n3\nb\n10\n3\n2\ntrue\na\nb\n0\ntrue\n");
     expect_error("function main() -> void:\n"
-                 "\tlet m: Map<string, int> = Map<string, int> {}\n"
+                 "\tvar m: Map<string, int> = Map<string, int> {}\n"
                  "\tprint(m[\"missing\"])\nend\n",
                  "map key is not present");
 }
@@ -61,7 +61,7 @@ static void test_map_basics_and_order(void) {
 static void test_set_basics_and_equality(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet s: Set<int> = Set<int> { 3, 1, 3 }\n"
+        "\tvar s: Set<int> = Set<int> { 3, 1, 3 }\n"
         "\tprint(len(s))\n"
         "\tprint(s.add(2))\n"
         "\tprint(s.add(2))\n"
@@ -81,9 +81,9 @@ static void test_set_basics_and_equality(void) {
         "true\nfalse\n2\n");
     expect_output(
         "function main() -> void:\n"
-        "\tlet a: Map<string, int> = Map<string, int> "
+        "\tvar a: Map<string, int> = Map<string, int> "
         "{ \"x\": 1, \"y\": 2 }\n"
-        "\tlet b: Map<string, int> = Map<string, int> "
+        "\tvar b: Map<string, int> = Map<string, int> "
         "{ \"y\": 2, \"x\": 1 }\n"
         "\tprint(a == b)\n"
         "\tb.insert(\"x\", 9)\n"
@@ -95,8 +95,8 @@ static void test_set_basics_and_equality(void) {
 static void test_aliasing_and_snapshot(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet m: Map<string, int> = Map<string, int> { \"a\": 1 }\n"
-        "\tlet alias: Map<string, int> = m\n"
+        "\tvar m: Map<string, int> = Map<string, int> { \"a\": 1 }\n"
+        "\tvar alias: Map<string, int> = m\n"
         "\talias.insert(\"b\", 2)\n"
         "\tprint(len(m))\n"
         "\tfor entry: (string, int) in m:\n"
@@ -112,8 +112,8 @@ static void test_aliasing_and_snapshot(void) {
 static void test_growth_and_key_types(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet m: Map<int, int> = Map<int, int> {}\n"
-        "\tvar i: int = 0\n"
+        "\tvar m: Map<int, int> = Map<int, int> {}\n"
+        "\tmutable var i: int = 0\n"
         "\twhile i < 1000:\n"
         "\t\tm.insert(i, i * 2)\n"
         "\t\ti = i + 1\n"
@@ -123,13 +123,13 @@ static void test_growth_and_key_types(void) {
         "\tprint(m.get(500).unwrap_or(0))\n"
         "\tprint(m.keys()[0])\n"
         "\tprint(m.keys()[999])\n"
-        "\tlet t: Map<(int, string), bool> = "
+        "\tvar t: Map<(int, string), bool> = "
         "Map<(int, string), bool> { (1, \"a\"): true }\n"
         "\tprint(t.get((1, \"a\")).unwrap_or(false))\n"
-        "\tlet o: Map<Option<int>, string> = "
+        "\tvar o: Map<Option<int>, string> = "
         "Map<Option<int>, string> { Some(1): \"one\", None: \"none\" }\n"
         "\tprint(o.get(None).unwrap_or(\"?\"))\n"
-        "\tlet c: Set<char> = Set<char> { 'x', 'y' }\n"
+        "\tvar c: Set<char> = Set<char> { 'x', 'y' }\n"
         "\tprint('x' in c)\n"
         "end\n",
         "1000\n1998\n1000\n0\n999\ntrue\nnone\ntrue\n");
@@ -137,20 +137,20 @@ static void test_growth_and_key_types(void) {
 
 static void test_unhashable_keys_rejected(void) {
     expect_error("function main() -> void:\n"
-                 "\tlet m: Map<float, int> = Map<float, int> {}\n"
+                 "\tvar m: Map<float, int> = Map<float, int> {}\n"
                  "end\n",
                  "not hashable");
     expect_error("function main() -> void:\n"
-                 "\tlet m: Map<int[], int> = Map<int[], int> {}\n"
+                 "\tvar m: Map<int[], int> = Map<int[], int> {}\n"
                  "end\n",
                  "not hashable");
     expect_error("struct Point:\n\tx: int\nend\n"
                  "function main() -> void:\n"
-                 "\tlet m: Map<Point, int> = Map<Point, int> {}\n"
+                 "\tvar m: Map<Point, int> = Map<Point, int> {}\n"
                  "end\n",
                  "not hashable");
     expect_error("function main() -> void:\n"
-                 "\tlet s: Set<Map<string, int>> = "
+                 "\tvar s: Set<Map<string, int>> = "
                  "Set<Map<string, int>> {}\nend\n",
                  "not hashable");
     expect_error(
@@ -186,9 +186,9 @@ static void test_map_cycle_churn_collected(void) {
         "\tkids: Map<string, Node>\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar i: int = 0\n"
+        "\tmutable var i: int = 0\n"
         "\twhile i < 2000:\n"
-        "\t\tlet node: Node = Node { kids: Map<string, Node> {} }\n"
+        "\t\tvar node: Node = Node { kids: Map<string, Node> {} }\n"
         "\t\tnode.kids.insert(\"self\", node)\n"
         "\t\ti = i + 1\n"
         "\tend\n"
@@ -207,11 +207,11 @@ static void test_map_cycle_churn_collected(void) {
 static void test_adapters_over_collections(void) {
     expect_output(
         "function main() -> void:\n"
-        "\tlet m: Map<string, int> = Map<string, int> "
+        "\tvar m: Map<string, int> = Map<string, int> "
         "{ \"a\": 1, \"b\": 2 }\n"
         "\tprint(m.count())\n"
         "\tprint(m.map(fn(e: (string, int)) -> int => e.1).sum())\n"
-        "\tlet s: Set<int> = Set<int> { 1, 2, 3 }\n"
+        "\tvar s: Set<int> = Set<int> { 1, 2, 3 }\n"
         "\tprint(s.filter(fn(x: int) -> bool => x > 1).sum())\n"
         "end\n",
         "2\n3\n5\n");

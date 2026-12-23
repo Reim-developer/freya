@@ -12,7 +12,7 @@ void test_regression_028_async_jit_sanitizer_entry(void) {
     const char *source =
         "import \"std/async\" as async\n"
         "async function step(x: int) -> Future<int>:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         "\tfor i: int in 0..x:\n"
         "\t\ttotal += i\n"
         "\t\tif i % 3 == 0:\n"

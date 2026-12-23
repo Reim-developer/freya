@@ -71,7 +71,7 @@ static void test_trait_default_method_and_bound(void) {
              "\treturn value.label()\n"
              "end\n"
              "function main() -> void:\n"
-             "\tlet v: Vec = Vec { x: 1, y: 2 }\n"
+             "\tvar v: Vec = Vec { x: 1, y: 2 }\n"
              "\tprint(v.show())\n"
              "\tprint(describe<Vec>(v))\n"
              "end\n",
@@ -87,8 +87,8 @@ static void test_operator_overloading(void) {
              "\treturn a + b\n"
              "end\n"
              "function main() -> void:\n"
-             "\tvar a: Vec = Vec { x: 1, y: 2 }\n"
-             "\tlet b: Vec = Vec { x: 3, y: 4 }\n"
+             "\tmutable var a: Vec = Vec { x: 1, y: 2 }\n"
+             "\tvar b: Vec = Vec { x: 3, y: 4 }\n"
              "\tprint((a + b).x)\n"
              "\tprint((b - a).y)\n"
              "\tprint((-a).x)\n"
@@ -125,7 +125,7 @@ static void test_multiple_bounds_and_marker(void) {
              "\treturn (a + b).label()\n"
              "end\n"
              "function main() -> void:\n"
-             "\tlet v: Vec = Vec { x: 1, y: 1 }\n"
+             "\tvar v: Vec = Vec { x: 1, y: 1 }\n"
              "\tprint(both<Vec>(v, v))\n"
              "end\n",
              VEC);
@@ -168,7 +168,7 @@ static void test_generic_trait_and_struct_bounds(void) {
         "\treturn value.convert()\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet boxed: Box<Vec> = Box<Vec> { value: Vec { x: 1 } }\n"
+        "\tvar boxed: Box<Vec> = Box<Vec> { value: Vec { x: 1 } }\n"
         "\tprint(render<Box<Vec>>(boxed))\n"
         "\tprint(as_text<Vec>(Vec { x: 2 }))\n"
         "end\n",
@@ -182,31 +182,31 @@ static void test_iterator_trait_bound(void) {
         "\tlimit: int\n"
         "end\n"
         "impl Iterator<int> for Counter:\n"
-        "\tfunction next(var self: Counter) -> Option<int>:\n"
+        "\tfunction next(mutable var self: Counter) -> Option<int>:\n"
         "\t\tif self.current >= self.limit:\n"
         "\t\t\treturn None\n"
         "\t\tend\n"
-        "\t\tlet value: int = self.current\n"
+        "\t\tvar value: int = self.current\n"
         "\t\tself.current += 1\n"
         "\t\treturn Some(value)\n"
         "\tend\n"
         "end\n"
-        "function drain<I: Iterator<int>>(var it: I) -> int:\n"
-        "\tvar sum: int = 0\n"
+        "function drain<I: Iterator<int>>(mutable var it: I) -> int:\n"
+        "\tmutable var sum: int = 0\n"
         "\tfor n: int in it:\n"
         "\t\tsum += n\n"
         "\tend\n"
         "\treturn sum\n"
         "end\n"
-        "function doubled<I: Iterator<int>>(var it: I) -> int:\n"
+        "function doubled<I: Iterator<int>>(mutable var it: I) -> int:\n"
         "\treturn it.map(fn(n: int) -> int => n * 2).sum()\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar a: Counter = Counter { current: 0, limit: 4 }\n"
+        "\tmutable var a: Counter = Counter { current: 0, limit: 4 }\n"
         "\tprint(drain<Counter>(a))\n"
-        "\tvar b: Counter = Counter { current: 0, limit: 3 }\n"
+        "\tmutable var b: Counter = Counter { current: 0, limit: 3 }\n"
         "\tprint(doubled<Counter>(b))\n"
-        "\tvar c: Counter = Counter { current: 0, limit: 2 }\n"
+        "\tmutable var c: Counter = Counter { current: 0, limit: 2 }\n"
         "\tprint(c.next().unwrap_or(-1))\n"
         "\tprint(c.current)\n"
         "end\n",
@@ -314,7 +314,7 @@ static void test_bound_violations(void) {
         "\tx: int\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet b: Box<Plain> = Box<Plain> { value: Plain { x: 1 } }\n"
+        "\tvar b: Box<Plain> = Box<Plain> { value: Plain { x: 1 } }\n"
         "\tprint(b.value.x)\n"
         "end\n",
         "does not satisfy bound Show");
@@ -331,7 +331,7 @@ static void test_bound_violations(void) {
         "\tfunction show(self: Self) -> string\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet x: Show = 1\n"
+        "\tvar x: Show = 1\n"
         "\tprint(1)\n"
         "end\n",
         "is a trait, not a type");
@@ -423,44 +423,44 @@ static void test_impl_errors(void) {
         "impl receiver must be a struct or enum type");
 }
 
-static void test_var_self_trait_bound(void) {
+static void test_mutable_var_self_trait_bound(void) {
     expect_output(
         "trait Tick:\n"
-        "\tfunction tick(var self: Self) -> int\n"
+        "\tfunction tick(mutable var self: Self) -> int\n"
         "end\n"
         "struct Clock:\n"
         "\tn: int\n"
         "end\n"
         "impl Tick for Clock:\n"
-        "\tfunction tick(var self: Clock) -> int:\n"
+        "\tfunction tick(mutable var self: Clock) -> int:\n"
         "\t\tself.n += 1\n"
         "\t\treturn self.n\n"
         "\tend\n"
         "end\n"
-        "function twice<T: Tick>(var value: T) -> int:\n"
-        "\tlet first: int = value.tick()\n"
+        "function twice<T: Tick>(mutable var value: T) -> int:\n"
+        "\tvar first: int = value.tick()\n"
         "\treturn first + value.tick()\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar clock: Clock = Clock { n: 10 }\n"
+        "\tmutable var clock: Clock = Clock { n: 10 }\n"
         "\tprint(twice<Clock>(clock))\n"
         "end\n",
         "23\n");
     expect_error(
         "trait Tick:\n"
-        "\tfunction tick(var self: Self) -> int\n"
+        "\tfunction tick(mutable var self: Self) -> int\n"
         "end\n"
         "struct Clock:\n"
         "\tn: int\n"
         "end\n"
         "impl Tick for Clock:\n"
-        "\tfunction tick(var self: Clock) -> int:\n"
+        "\tfunction tick(mutable var self: Clock) -> int:\n"
         "\t\tself.n += 1\n"
         "\t\treturn self.n\n"
         "\tend\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet clock: Clock = Clock { n: 10 }\n"
+        "\tvar clock: Clock = Clock { n: 10 }\n"
         "\tprint(clock.tick())\n"
         "end\n",
         "immutable");
@@ -477,6 +477,6 @@ int main(void) {
     RUN_TEST(test_default_method_override);
     RUN_TEST(test_bound_violations);
     RUN_TEST(test_impl_errors);
-    RUN_TEST(test_var_self_trait_bound);
+    RUN_TEST(test_mutable_var_self_trait_bound);
     return UNITY_END();
 }

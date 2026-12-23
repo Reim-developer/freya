@@ -319,12 +319,12 @@ void freya_vm_make_iterator(FreyaVm *vm, uint8_t kind, uint16_t aux);
 void freya_vm_make_dyn(FreyaVm *vm, uint8_t mode, const FreyaChunk *chunk,
                        size_t entries_offset, uint16_t count);
 void freya_vm_call_dyn(FreyaVm *vm, uint16_t slot, uint16_t argc,
-                       uint8_t var_self, FreyaSpan span);
+                       uint8_t mutable_self, FreyaSpan span);
 /* Calls a dyn method by vtable slot on an owned dyn value with
    owned args; result owned. Used by reflection by-name calls. */
 FreyaValue freya_vm_dyn_call_value(FreyaVm *vm, FreyaValue dyn,
                                    size_t slot, FreyaValue *args,
-                                   size_t argc, int var_self,
+                                   size_t argc, int mutable_self,
                                    FreyaSpan span);
 void freya_vm_iter_next_op(FreyaVm *vm, uint16_t enum_index,
                            FreyaSpan span);

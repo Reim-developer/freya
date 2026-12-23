@@ -14,10 +14,10 @@
  *   import "std/deps" as deps
  *   pub function manifest(d: deps::Deps) -> deps::Manifest:
  *       d.package("app", version: "0.1.0")
- *       let greeter: deps::Dependency = d.path("greeter", "../greeter")
- *       let helper: deps::Dependency = d.git("helper",
+ *       var greeter: deps::Dependency = d.path("greeter", "../greeter")
+ *       var helper: deps::Dependency = d.git("helper",
  *           "https://example.com/helper.git", tag: "v1")
- *       let json: deps::Dependency = d.registry("json", "^1.2.0")
+ *       var json: deps::Dependency = d.registry("json", "^1.2.0")
  *       return d.manifest([greeter, helper, json])
  *   end
  *
@@ -109,7 +109,7 @@ static int scaffold_project(FILE *out, FILE *err,
              "import \"std/build\" as build\n\n"
              "pub function targets(b: build::Builder) -> "
              "build::Graph:\n"
-             "\tlet app: build::Target = b.freya_binary(\"%s\", "
+             "\tvar app: build::Target = b.freya_binary(\"%s\", "
              "entry: \"src/main.frey\")\n"
              "\treturn b.graph([app])\nend\n",
              package);
@@ -254,7 +254,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         return 2;
     }
     snprintf(declaration, sizeof declaration,
-             "let %s: deps::Dependency = d.%s(\"%s\", "
+             "var %s: deps::Dependency = d.%s(\"%s\", "
              "\"%s\")\n",
              ident, method, argv[3], value);
     text = freya_pkg_read_file("deps.frey");
@@ -262,7 +262,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         fprintf(err, "freya pkg: cannot read deps.frey\n");
         return 2;
     }
-    /* Record the declaration in the standard shape: a let
+    /* Record the declaration in the standard shape: a var
        before the manifest return, listed in it. A deps
        file written another way is the developer's to
        edit; rewriting it would destroy the declaration

@@ -22,7 +22,7 @@ function main() -> void:
     print(time::format_duration_ms(7000))
     print(time::format_duration_ms(999))
     print(time::format_duration_ms(-5))
-    let start: float = time::now()
+    var start: float = time::now()
     time::sleep_ms(1)
     print(time::elapsed_ms(start) >= 0)
 end

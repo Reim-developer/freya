@@ -16,7 +16,7 @@ function identity<T>(value: T) -> T:
 end
 
 function main() -> void:
-    let pair: Duo<string, int> = Duo<string, int> { first: "freya", second: 7 }
+    var pair: Duo<string, int> = Duo<string, int> { first: "freya", second: 7 }
     print(pair.first)
     print(identity<int>(pair.second))
 end

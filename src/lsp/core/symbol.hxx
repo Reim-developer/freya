@@ -78,7 +78,7 @@ struct Symbol {
        resolved by nearest preceding declaration. */
     std::size_t scopeOffset = 0;
     /* Offset from which a local binding is visible: after
-       its initializer, so `let value = value + 1` reads the
+       its initializer, so `var value: int = value + 1` reads the
        outer value on the right. Zero means the name itself. */
     std::size_t visibleFrom = 0;
 };

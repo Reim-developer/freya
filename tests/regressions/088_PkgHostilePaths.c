@@ -166,7 +166,7 @@ static const char *APP_DEPS =
     "import \"std/deps\" as deps\n"
     "pub function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
-    "\tlet greeter: deps::Dependency = d.path(\"greeter\", \"../" HOSTILE_DIR "\")\n"
+    "\tvar greeter: deps::Dependency = d.path(\"greeter\", \"../" HOSTILE_DIR "\")\n"
     "\treturn d.manifest([greeter])\n"
     "end\n";
 #else
@@ -177,7 +177,7 @@ static const char *APP_DEPS =
     "import \"std/deps\" as deps\n"
     "pub function manifest(d: deps::Deps) -> deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
-    "\tlet greeter: deps::Dependency = d.path(\"greeter\", \"../greeter "
+    "\tvar greeter: deps::Dependency = d.path(\"greeter\", \"../greeter "
     "dir\\\";touch pwned;echo \\\" '$(touch pwned2)' "
     "`touch pwned3` & dépôt-日本語\")\n"
     "\treturn d.manifest([greeter])\n"
@@ -194,7 +194,7 @@ static const char *GREETER_DEPS =
 static const char *BUILD_FILE =
     "import \"std/build\" as build\n"
     "pub function targets(b: build::Builder) -> build::Graph:\n"
-    "\tlet app: build::Target = b.freya_binary(\"app\", "
+    "\tvar app: build::Target = b.freya_binary(\"app\", "
     "entry: \"src/main.frey\")\n"
     "\treturn b.graph([app])\n"
     "end\n";

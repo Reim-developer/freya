@@ -206,7 +206,7 @@ char *cpp_gen_function_ref(Codegen *gen, FreyaIrExpr *expr,
 
 /* Dyn coercion: the concrete value moves into a shared box; the
    vtable thunks copy it out, call the impl function, and write
-   back, so var self mutation lands in the shared value. */
+   back, so mutable var self mutation lands in the shared value. */
 char *cpp_gen_dyn_coerce(Codegen *gen, FreyaIrExpr *expr) {
     FreyaIrType *dyn_type = expr->type;
     int dyn_index = cpp_dyn_index(gen, dyn_type);

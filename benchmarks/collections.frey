@@ -1,12 +1,12 @@
 // Collections workload: map insert/lookup/update, array push,
 // sort, and set membership. Prints a checksum.
 function main() -> void:
-	var total: int = 0
-	var round: int = 0
+	mutable var total: int = 0
+	mutable var round: int = 0
 	while round < 10:
-		var scores: Map<string, int> = Map<string, int> {}
-		var values: int[] = []
-		var i: int = 0
+		mutable var scores: Map<string, int> = Map<string, int> {}
+		mutable var values: int[] = []
+		mutable var i: int = 0
 		while i < 5000:
 			scores.insert("key{i}", i * 3 % 1009)
 			values.push((i * 7919) % 5000)
@@ -17,9 +17,9 @@ function main() -> void:
 			total = total + scores.get("key{i}").unwrap_or(0)
 			i = i + 7
 		end
-		let sorted: int[] = values.sort()
+		var sorted: int[] = values.sort()
 		total = total + sorted[0] + sorted[2500] + sorted[4999]
-		var seen: Set<int> = Set<int> {}
+		mutable var seen: Set<int> = Set<int> {}
 		i = 0
 		while i < 5000:
 			seen.add(i % 997)

@@ -19,11 +19,11 @@ value.
 
 ```freya run
 function main() -> void:
-    let parsed: Result<int, string> = "42".parse_int()
+    var parsed: Result<int, string> = "42".parse_int()
     print(parsed.map(fn(n: int) -> int => n + 1).unwrap_or(0))
     print(parsed.and_then(fn(n: int) -> Result<int, string> =>
         n > 0 ? Ok(n) : Err("not positive")).is_ok())
-    let maybe: Option<int> = Some(41)
+    var maybe: Option<int> = Some(41)
     print(maybe.expect("present") + 1)
     print(maybe.is_some())
 end
@@ -60,7 +60,7 @@ original order.
 
 ```freya run
 function main() -> void:
-    var words: string[] = ["pear", "apple", "fig"]
+    mutable var words: string[] = ["pear", "apple", "fig"]
     print(words.sort().join(", "))
     words.push("kiwi")
     print(words.pop().unwrap_or("none"))
@@ -68,7 +68,7 @@ function main() -> void:
     print(words[0])
     print(words.remove(10).is_none())
     print(words.contains("fig"))
-    var numbers: int[] = [3, 1, 2]
+    mutable var numbers: int[] = [3, 1, 2]
     print(numbers.sort(fn(a: int, b: int) -> int => b - a)[0])
     print(numbers.reverse()[0])
 end
@@ -155,12 +155,12 @@ on hash values; hash-flooding resistance is not claimed.
 
 ```freya run
 function main() -> void:
-    let scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
+    var scores: Map<string, int> = Map<string, int> { "b": 2, "a": 1 }
     print(scores.insert("b", 20).unwrap_or(0))
     print(scores["b"])
     print(scores.keys()[0])
     print(scores.contains_key("a"))
-    let seen: Set<int> = Set<int> { 3, 1, 3 }
+    var seen: Set<int> = Set<int> { 3, 1, 3 }
     print(len(seen))
     print(seen.add(1))
     print(seen.add(2))
@@ -239,7 +239,7 @@ explicit alternative to checked arithmetic.
 
 ```freya run
 function main() -> void:
-    let biggest: u64 = 18446744073709551615u64
+    var biggest: u64 = 18446744073709551615u64
     print(biggest.wrapping_add(1u64))
     print("42".parse_u32().unwrap_or(0u32))
 end

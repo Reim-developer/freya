@@ -193,7 +193,7 @@ for name, expected in [("hello.frey", "hello, freya\n"),
                         "brown: 1\njumps: 1\nover: 1\nlazy: 1\n"
                         "runs: 1\nand: 1\nsleeps: 1\n"
                         "distinct: 11\n"),
-                       ("concise.frey", "25\n610\n41\n20\n6\n"),
+                       ("concise.frey", "50\n610\n41\n20\n6\n"),
                        ("patterns.frey",
                         "zero\nbig\nsmall\ninner none\nnone\n"
                         "named\n7\nmid\nnegative\n1\nyes\n18\n"
@@ -210,7 +210,7 @@ for name, expected in [("hello.frey", "hello, freya\n"),
 result = program(
     "function main() -> void:\n"
     "\tprint(\"before\")\n"
-    "\tlet x: int = \"nope\"\n"
+    "\tvar x: int = \"nope\"\n"
     "end\n")
 check("type error blocks execution",
       result.returncode == 1 and result.stdout == ""
@@ -244,7 +244,7 @@ with tempfile.TemporaryDirectory() as directory:
               result.returncode == 1
               and result.stdout == ""
               and "lib.frey" not in result.stderr
-              and ":4:8: error[E0000]: host function is not "
+              and ":4:8: error[E0011]: host function is not "
                   "registered" in result.stderr,
               f"rc={result.returncode} out={result.stdout!r} "
               f"err={result.stderr!r}")
@@ -355,9 +355,9 @@ result = program(
     "\titems: string[]\n"
     "end\n"
     "function main() -> void:\n"
-    "\tvar bag: Bag = Bag { name: \"\", items: [] }\n"
+    "\tmutable var bag: Bag = Bag { name: \"\", items: [] }\n"
     "\tfor i: int in 0..1000000:\n"
-    "\t\tlet s: string = \"fre\" + \"ya\"\n"
+    "\t\tvar s: string = \"fre\" + \"ya\"\n"
     "\t\tbag = Bag { name: s, items: [s, s] }\n"
     "\tend\n"
     "\tprint(bag.name)\n"
@@ -376,9 +376,9 @@ def cycle_churn(iterations):
         "\tvalue: int\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         f"\tfor i: int in 0..{iterations}:\n"
-        "\t\tvar nodes: Node[] = [Node { items: [], value: i }]\n"
+        "\t\tmutable var nodes: Node[] = [Node { items: [], value: i }]\n"
         "\t\tnodes[0].items = nodes\n"
         "\t\ttotal = total + nodes[0].items[0].value\n"
         "\tend\n"
@@ -445,18 +445,18 @@ result = module_program({
     "shapes.frey": "pub enum Shape:\n\tCircle(float)\n\tPoint\nend\n"
                    "pub struct Counter:\n\tcurrent: int\n\tlimit: int\nend\n"
                    "impl Iterator<int> for Counter:\n"
-                   "\tfunction next(var self: Counter) -> Option<int>:\n"
+                   "\tfunction next(mutable var self: Counter) -> Option<int>:\n"
                    "\t\tif self.current >= self.limit:\n"
                    "\t\t\treturn None\n\t\tend\n"
-                   "\t\tlet value: int = self.current\n"
+                   "\t\tvar value: int = self.current\n"
                    "\t\tself.current += 1\n"
                    "\t\treturn Some(value)\n\tend\nend\n",
     "main.frey": "import \"shapes.frey\" as shapes\n"
                  "function main() -> void:\n"
-                 "\tlet shape: shapes::Shape = shapes::Shape::Circle(3.0)\n"
+                 "\tvar shape: shapes::Shape = shapes::Shape::Circle(3.0)\n"
                  "\tprint(match shape { shapes::Shape::Circle(r) => r, "
                  "shapes::Shape::Point => 0.0 })\n"
-                 "\tvar counter: shapes::Counter = shapes::Counter { "
+                 "\tmutable var counter: shapes::Counter = shapes::Counter { "
                  "current: 0, limit: 2 }\n"
                  "\tfor n: int in counter:\n\t\tprint(n)\n\tend\nend\n",
 })
@@ -526,7 +526,7 @@ check("supertrait cycle diagnosed", result.returncode == 1
 
 # Trait objects: coercion into arrays and returns, supertrait
 # upcast, dyn Iterator from a user iterator and from a generator,
-# var self aliasing, and hostile missing-impl / non-object-safe /
+# mutable var self aliasing, and hostile missing-impl / non-object-safe /
 # field-access diagnostics. The differential loop below also runs
 # the dyn program under JIT and --no-jit.
 DYN_SOURCE = (
@@ -539,21 +539,21 @@ DYN_SOURCE = (
     "\t\treturn \"tag\"\n\tend\nend\n"
     "struct Countdown:\n\tn: int\nend\n"
     "impl Iterator<int> for Countdown:\n"
-    "\tfunction next(var self: Countdown) -> Option<int>:\n"
+    "\tfunction next(mutable var self: Countdown) -> Option<int>:\n"
     "\t\tif self.n <= 0:\n\t\t\treturn None\n\t\tend\n"
-    "\t\tlet v: int = self.n\n\t\tself.n -= 1\n"
+    "\t\tvar v: int = self.n\n\t\tself.n -= 1\n"
     "\t\treturn Some(v)\n\tend\nend\n"
     "generator function gen() -> Iterator<int>:\n"
     "\tyield 10\n\tyield 20\nend\n"
     "function main() -> void:\n"
-    "\tlet items: dyn Show[] = [Tag { text: \"a\" }]\n"
+    "\tvar items: dyn Show[] = [Tag { text: \"a\" }]\n"
     "\tprint(items[0].show())\n"
-    "\tlet named: dyn Named = Tag { text: \"b\" }\n"
-    "\tlet up: dyn Show = named\n"
+    "\tvar named: dyn Named = Tag { text: \"b\" }\n"
+    "\tvar up: dyn Show = named\n"
     "\tprint(up.show())\n"
-    "\tvar it: dyn Iterator<int> = Countdown { n: 2 }\n"
+    "\tmutable var it: dyn Iterator<int> = Countdown { n: 2 }\n"
     "\tfor n: int in it:\n\t\tprint(n)\n\tend\n"
-    "\tvar g: dyn Iterator<int> = gen()\n"
+    "\tmutable var g: dyn Iterator<int> = gen()\n"
     "\tprint(len(g.collect()))\nend\n")
 result = program(DYN_SOURCE)
 check("dyn coercion upcast and iterator", result.returncode == 0
@@ -563,13 +563,13 @@ result = program(
     "trait Show:\n\tfunction show(self: Self) -> string\nend\n"
     "struct Tag:\n\ttext: string\nend\n"
     "function main() -> void:\n"
-    "\tlet x: dyn Show = Tag { text: \"a\" }\n"
+    "\tvar x: dyn Show = Tag { text: \"a\" }\n"
     "\tprint(x.show())\nend\n", "check")
 check("dyn missing impl diagnosed", result.returncode == 1
       and "does not implement trait Show" in result.stderr,
       f"rc={result.returncode} err={result.stderr!r}")
 result = program(
-    "function main() -> void:\n\tlet x: dyn Eq = 3\n"
+    "function main() -> void:\n\tvar x: dyn Eq = 3\n"
     "\tprint(\"hi\")\nend\n", "check")
 check("dyn non-object-safe diagnosed", result.returncode == 1
       and "dyn Eq is not allowed" in result.stderr
@@ -589,17 +589,17 @@ CLASS_SOURCE = (
     "\tpub property doubled set(value: int):\n"
     "\t\tself.n = value / 2\n\tend\n"
     "\tpub static function starting_at(n: int) -> Self:\n"
-    "\t\tvar c: Counter = Counter::new(\"seed\")\n"
+    "\t\tmutable var c: Counter = new Counter(\"seed\")\n"
     "\t\tc.doubled = n * 2\n\t\treturn c\n\tend\nend\n"
     "class Box<T>:\n\tvalue: T\n\tpub init(value: T)\n"
     "\tpub function get(self: Self) -> T:\n"
     "\t\treturn self.value\n\tend\nend\n"
     "function main() -> void:\n"
-    "\tvar c: Counter = Counter::new(\"main\")\n"
+    "\tmutable var c: Counter = new Counter(\"main\")\n"
     "\tprint(c.get())\n\tc.doubled = 50\n\tprint(c.get())\n"
     "\tprint(Counter::starting_at(3).get())\n"
-    "\tprint(Box<int>::new(7).get())\n"
-    "\tvar copy: Counter = c\n\tcopy.doubled = 2\n"
+    "\tprint(new Box<int>(7).get())\n"
+    "\tmutable var copy: Counter = c\n\tcopy.doubled = 2\n"
     "\tprint(c.get())\n\tprint(copy.get())\nend\n")
 result = program(CLASS_SOURCE)
 check("class constructor property static generic copy",
@@ -609,33 +609,33 @@ check("class constructor property static generic copy",
 for label, source, needle in [
         ("class private field diagnosed",
          "class P:\n\tx: int\n\tpub init(x: int)\nend\n"
-         "function main() -> void:\n\tlet p: P = P::new(1)\n"
+         "function main() -> void:\n\tvar p: P = new P(1)\n"
          "\tprint(p.x)\nend\n",
          "field 'x' of class 'P' is private"),
         ("class private method diagnosed",
          "class P:\n\tpub x: int\n\tpub init(x: int)\n"
          "\tfunction hidden(self: Self) -> int:\n"
          "\t\treturn 1\n\tend\nend\n"
-         "function main() -> void:\n\tlet p: P = P::new(1)\n"
+         "function main() -> void:\n\tvar p: P = new P(1)\n"
          "\tprint(p.hidden())\nend\n",
          "method 'hidden' of class 'P' is private"),
         ("class struct literal with private fields diagnosed",
          "class P:\n\tx: int\n\tpub init(x: int)\nend\n"
-         "function main() -> void:\n\tlet p: P = P { x: 1 }\n"
+         "function main() -> void:\n\tvar p: P = P { x: 1 }\n"
          "\tprint(1)\nend\n",
          "cannot be built with a struct literal"),
         ("class static on instance diagnosed",
          "class P:\n\tpub x: int\n\tpub init(x: int)\n"
          "\tpub static function zero() -> Self:\n"
-         "\t\treturn P::new(0)\n\tend\nend\n"
-         "function main() -> void:\n\tlet p: P = P::new(1)\n"
+         "\t\treturn new P(0)\n\tend\nend\n"
+         "function main() -> void:\n\tvar p: P = new P(1)\n"
          "\tprint(p.zero())\nend\n",
          "is static; call it as"),
         ("class read-only property diagnosed",
          "class P:\n\tx: int\n\tpub init(x: int)\n"
          "\tpub property doubled: int:\n"
          "\t\treturn self.x * 2\n\tend\nend\n"
-         "function main() -> void:\n\tvar p: P = P::new(1)\n"
+         "function main() -> void:\n\tmutable var p: P = new P(1)\n"
          "\tp.doubled = 4\nend\n",
          "is read-only"),
         ("class compound property assignment diagnosed",
@@ -644,7 +644,7 @@ for label, source, needle in [
          "\t\treturn self.x * 2\n\tend\n"
          "\tpub property doubled set(value: int):\n"
          "\t\tself.x = value\n\tend\nend\n"
-         "function main() -> void:\n\tvar p: P = P::new(1)\n"
+         "function main() -> void:\n\tmutable var p: P = new P(1)\n"
          "\tp.doubled += 4\nend\n",
          "compound assignment to property"),
         ("class constructor zero-less field diagnosed",
@@ -658,14 +658,14 @@ for label, source, needle in [
 
 # Controlled reflection: registry lookup, generic declaration and
 # instantiation, cyclic types, dyn concrete name and call by name
-# (with argument conversion and var self write-back), private
+# (with argument conversion and mutable var self write-back), private
 # field denial and serialization exclusion, and hostile unknown
 # names and shape mismatches as Err/None values.
 REFLECT_SOURCE = (
     'import "std/json" as json\n'
     'import "std/reflect" as reflect\n'
     'trait Bump:\n'
-    '\tfunction bump(var self: Self, by: int) -> int\n'
+    '\tfunction bump(mutable var self: Self, by: int) -> int\n'
     'end\n'
     'class Counter:\n'
     '\tpub n: int\n'
@@ -673,7 +673,7 @@ REFLECT_SOURCE = (
     '\tpub init(n: int, secret: int)\n'
     'end\n'
     'impl Bump for Counter:\n'
-    '\tfunction bump(var self: Counter, by: int) -> int:\n'
+    '\tfunction bump(mutable var self: Counter, by: int) -> int:\n'
     '\t\tself.n += by\n'
     '\t\treturn self.n\n'
     '\tend\n'
@@ -695,7 +695,7 @@ REFLECT_SOURCE = (
     '\t\t\tprint("missing")\n'
     '\t\tend\n'
     '\tend\n'
-    '\tlet boxed: Box<int> = Box<int> { value: 7 }\n'
+    '\tvar boxed: Box<int> = Box<int> { value: 7 }\n'
     '\tprint(reflect::type_name<Box<int>>(boxed))\n'
     '\tmatch reflect::type_info("Box<int>"):\n'
     '\t\tSome(info):\n'
@@ -713,7 +713,7 @@ REFLECT_SOURCE = (
     '\t\t\tprint("missing")\n'
     '\t\tend\n'
     '\tend\n'
-    '\tvar counter: Counter = Counter::new(1, 9)\n'
+    '\tmutable var counter: Counter = new Counter(1, 9)\n'
     '\tmatch reflect::get_field<Counter>(counter, "secret"):\n'
     '\t\tOk(v):\n'
     '\t\t\tprint(json::stringify(v))\n'
@@ -738,7 +738,7 @@ REFLECT_SOURCE = (
     '\t\t\tprint(m)\n'
     '\t\tend\n'
     '\tend\n'
-    '\tvar dyn_counter: dyn Bump = counter\n'
+    '\tmutable var dyn_counter: dyn Bump = counter\n'
     '\tprint(reflect::type_name<dyn Bump>(dyn_counter))\n'
     '\tmatch reflect::call_dyn<dyn Bump>(dyn_counter, "bump", [JsonValue::Number(5.0)]):\n'
     '\t\tOk(v):\n'
@@ -815,7 +815,7 @@ check("import cycle diagnosed", result.returncode == 1
 # reported in that module's file.
 result = module_program({
     "bad.frey": "pub function f() -> int:\n"
-                "\tlet x: int = \"nope\"\n\treturn x\nend\n",
+                "\tvar x: int = \"nope\"\n\treturn x\nend\n",
     "main.frey": "import \"bad.frey\" as bad\n"
                  "function main() -> void:\n"
                  "\tprint(\"before\")\n\tprint(bad::f())\nend\n",
@@ -830,9 +830,9 @@ def generic_cycle_churn(iterations):
         "struct Box<T>:\n\tvalue: T\nend\n"
         "struct Node:\n\titems: Box<Node>[]\n\tvalue: int\nend\n"
         "function main() -> void:\n"
-        "\tvar total: int = 0\n"
+        "\tmutable var total: int = 0\n"
         f"\tfor i: int in 0..{iterations}:\n"
-        "\t\tvar nodes: Node[] = [Node { items: [], value: i }]\n"
+        "\t\tmutable var nodes: Node[] = [Node { items: [], value: i }]\n"
         "\t\tnodes[0].items = [Box<Node> { value: nodes[0] }]\n"
         "\t\ttotal = total + nodes[0].items[0].value.value\n"
         "\tend\n"
@@ -880,21 +880,21 @@ differential("reflection", REFLECT_SOURCE)
 # Hot dyn dispatch: the loop body crosses the JIT threshold, so the
 # general path compiles MAKE_DYN and CALL_DYN through helpers.
 differential("dyn hot loop",
-             "trait Bump:\n\tfunction bump(var self: Self) -> int\nend\n"
+             "trait Bump:\n\tfunction bump(mutable var self: Self) -> int\nend\n"
              "struct Counter:\n\tn: int\nend\n"
              "impl Bump for Counter:\n"
-             "\tfunction bump(var self: Counter) -> int:\n"
+             "\tfunction bump(mutable var self: Counter) -> int:\n"
              "\t\tself.n += 1\n\t\treturn self.n\n\tend\nend\n"
              "function main() -> void:\n"
-             "\tvar total: int = 0\n"
+             "\tmutable var total: int = 0\n"
              "\tfor i: int in 0..5000:\n"
-             "\t\tvar c: dyn Bump = Counter { n: i }\n"
+             "\t\tmutable var c: dyn Bump = Counter { n: i }\n"
              "\t\ttotal += c.bump()\n\tend\n"
              "\tprint(total)\nend\n")
 differential("overflow",
              "function boom(n: int) -> int:\n\treturn n + 1\nend\n"
              "function main() -> void:\n"
-             "\tvar total: int = 0\n"
+             "\tmutable var total: int = 0\n"
              "\tfor i: int in 0..200:\n"
              "\t\ttotal = total + boom(i)\n\tend\n"
              "\tprint(boom(9223372036854775807))\nend\n")
@@ -902,7 +902,7 @@ differential("div zero",
              "function div(a: int, b: int) -> int:\n"
              "\treturn a / b\nend\n"
              "function main() -> void:\n"
-             "\tvar total: int = 0\n"
+             "\tmutable var total: int = 0\n"
              "\tfor i: int in 1..200:\n"
              "\t\ttotal = total + div(i, 2)\n\tend\n"
              "\tprint(div(1, 0))\nend\n")
@@ -911,11 +911,11 @@ differential("recursion limit",
              "function main() -> void:\n\tprint(f(0))\nend\n")
 differential("closures and adapters",
              "function hot(n: int) -> int:\n"
-             "\tvar total: int = 0\n"
+             "\tmutable var total: int = 0\n"
              "\tfor i: int in 0..n:\n\t\ttotal += i\n\tend\n"
              "\treturn total\nend\n"
              "function main() -> void:\n"
-             "\tlet add: fn(int) -> int = "
+             "\tvar add: fn(int) -> int = "
              "fn(x: int) -> int => x + hot(10)\n"
              "\tprint((0..200).map(add).sum())\nend\n")
 result = module_program({
@@ -925,7 +925,7 @@ result = module_program({
                 "\treturn n * 2\nend\n",
     "main.frey": "import \"lib.frey\" as lib\n"
                  "function main() -> void:\n"
-                 "\tlet f: lib::IntFn = lib::double\n"
+                 "\tvar f: lib::IntFn = lib::double\n"
                  "\tprint(f(1) + lib::LIMIT)\nend\n",
 })
 check("module const alias function value", result.returncode == 0
@@ -1110,7 +1110,7 @@ differential("default and named hot",
              "function add(a: int, b: int = 10) -> int:\n"
              "\treturn a + b\nend\n"
              "function main() -> void:\n"
-             "\tvar total: int = 0\n"
+             "\tmutable var total: int = 0\n"
              "\tfor i: int in 0..200:\n"
              "\t\ttotal += add(i) + add(b: 1, a: i)\n"
              "\tend\n"
@@ -1119,7 +1119,7 @@ differential("try propagation",
              "function half(n: int) -> Option<int>:\n"
              "\treturn n % 2 == 0 ? Some(n / 2) : None\nend\n"
              "function quarter(n: int) -> Option<int>:\n"
-             "\tlet h: int = half(n)?\n"
+             "\tvar h: int = half(n)?\n"
              "\treturn half(h)\nend\n"
              "function main() -> void:\n"
              "\tfor i: int in 0..200:\n"
@@ -1135,14 +1135,14 @@ differential("try propagation",
              "end\n")
 differential("tuples interpolation variadic",
              "function sum(values: int...) -> int:\n"
-             "\tvar total: int = 0\n"
+             "\tmutable var total: int = 0\n"
              "\tfor v: int in values:\n"
              "\t\ttotal += v\n"
              "\tend\n"
              "\treturn total\nend\n"
              "function main() -> void:\n"
              "\tfor i: int in 0..200:\n"
-             "\t\tlet pair: (int, int) = (i, sum(i, 1, 2))\n"
+             "\t\tvar pair: (int, int) = (i, sum(i, 1, 2))\n"
              "\t\tprint(\"{pair.0}:{pair.1}\")\n"
              "\tend\n"
              "end\n")
@@ -1155,7 +1155,7 @@ differential("std exit through hot caller",
              "function hot(n: int) -> int:\n"
              "\treturn boom(n) + 1\nend\n"
              "function main() -> void:\n"
-             "\tvar total: int = 0\n"
+             "\tmutable var total: int = 0\n"
              "\tfor i: int in 0..200:\n"
              "\t\ttotal += hot(i)\n"
              "\tend\n"
@@ -1279,7 +1279,7 @@ with tempfile.TemporaryDirectory() as directory:
     # An explicit file is tested whatever its name; a compile
     # error in one file does not stop the next file.
     (root / "broken_test.frey").write_text(
-        "test \"broken\":\n\tlet x: int = \"nope\"\nend\n",
+        "test \"broken\":\n\tvar x: int = \"nope\"\nend\n",
         encoding="utf-8")
     result = run(["test", str(root / "plain.frey"),
                   str(root / "broken_test.frey"),
@@ -1326,7 +1326,7 @@ check("freya test entry file only",
       f"err={result.stderr!r}")
 result = program(
     "function main() -> void:\n\tprint(\"main\")\nend\n"
-    "test \"broken\":\n\tlet x: int = \"nope\"\nend\n")
+    "test \"broken\":\n\tvar x: int = \"nope\"\nend\n")
 check("broken test does not affect run",
       result.returncode == 0 and result.stdout == "main\n",
       f"rc={result.returncode} out={result.stdout!r} "
@@ -1660,9 +1660,9 @@ with tempfile.TemporaryDirectory() as directory:
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::Native)\n"
         '\tb.crate("core", root: "lib/core.frey")\n'
-        '\tlet core: build::Target = b.freya_library("core", '
+        '\tvar core: build::Target = b.freya_library("core", '
         'entry: "lib/core.frey")\n'
-        '\tlet app: build::Target = b.freya_binary("app", '
+        '\tvar app: build::Target = b.freya_binary("app", '
         'entry: "src/main.frey", deps: [":core"])\n'
         "\treturn b.graph([core, app])\nend\n",
         encoding="utf-8")
@@ -1743,8 +1743,8 @@ with tempfile.TemporaryDirectory() as directory:
          'import "std/build" as build\n'
          "pub function targets(b: build::Builder) -> "
          "build::Graph:\n"
-         '\tlet home: string = env("HOME").unwrap_or("")\n'
-         '\tlet app: build::Target = b.freya_binary(home, '
+         '\tvar home: string = env("HOME").unwrap_or("")\n'
+         '\tvar app: build::Target = b.freya_binary(home, '
          'entry: "src/main.frey")\n'
          "\treturn b.graph([app])\nend\n",
          "capability"),
@@ -1753,7 +1753,7 @@ with tempfile.TemporaryDirectory() as directory:
          'import "std/fs" as fs\n'
          "pub function targets(b: build::Builder) -> "
          "build::Graph:\n"
-         '\tlet app: build::Target = b.freya_binary("app", '
+         '\tvar app: build::Target = b.freya_binary("app", '
          'entry: "src/main.frey")\n'
          "\treturn b.graph([app])\nend\n",
          "not allowed in a build file"),
@@ -1761,7 +1761,7 @@ with tempfile.TemporaryDirectory() as directory:
          'import "std/build" as build\n'
          "pub function targets(b: build::Builder) -> "
          "build::Graph:\n"
-         '\tlet app: build::Target = b.freya_binary("app", '
+         '\tvar app: build::Target = b.freya_binary("app", '
          'entry: "src/*.frey")\n'
          "\treturn b.graph([app])\nend\n",
          "glob"),
@@ -1769,7 +1769,7 @@ with tempfile.TemporaryDirectory() as directory:
          'import "std/build" as build\n'
          "pub function targets(b: build::Builder) -> "
          "build::Graph:\n"
-         '\tlet app: build::Target = b.freya_binary("app", '
+         '\tvar app: build::Target = b.freya_binary("app", '
          'entry: "../outside.frey")\n'
          "\treturn b.graph([app])\nend\n",
          "escapes the project root"),
@@ -1777,9 +1777,9 @@ with tempfile.TemporaryDirectory() as directory:
          'import "std/build" as build\n'
          "pub function targets(b: build::Builder) -> "
          "build::Graph:\n"
-         '\tlet a: build::Target = b.freya_binary("app", '
+         '\tvar a: build::Target = b.freya_binary("app", '
          'entry: "src/main.frey")\n'
-         '\tlet c: build::Target = b.freya_library("app", '
+         '\tvar c: build::Target = b.freya_library("app", '
          'entry: "lib/core.frey")\n'
          "\treturn b.graph([a, c])\nend\n",
          "duplicate build target"),
@@ -1787,9 +1787,9 @@ with tempfile.TemporaryDirectory() as directory:
          'import "std/build" as build\n'
          "pub function targets(b: build::Builder) -> "
          "build::Graph:\n"
-         '\tlet a: build::Target = b.freya_library("a", '
+         '\tvar a: build::Target = b.freya_library("a", '
          'entry: "lib/core.frey", deps: [":c"])\n'
-         '\tlet c: build::Target = b.freya_library("c", '
+         '\tvar c: build::Target = b.freya_library("c", '
          'entry: "lib/core.frey", deps: [":a"])\n'
          "\treturn b.graph([a, c])\nend\n",
          "dependency cycle"),
@@ -1949,7 +1949,7 @@ with tempfile.TemporaryDirectory() as directory:
         'import "std/build" as build\n'
         "pub function targets(b: build::Builder) -> "
         "build::Graph:\n"
-        '\tlet app: build::Target = b.freya_binary('
+        '\tvar app: build::Target = b.freya_binary('
         '"hostile", entry: "main.frey")\n'
         "\treturn b.graph([app])\nend\n",
         encoding="utf-8")
@@ -2018,7 +2018,7 @@ with tempfile.TemporaryDirectory() as directory:
         "\tb.set_jobs(2)\n"
         '\tb.set_cache_dir("shared-cache")\n'
         "\tb.set_hermetic(true)\n"
-        '\tlet app: build::Target = b.freya_binary("app", '
+        '\tvar app: build::Target = b.freya_binary("app", '
         'entry: "src/main.frey")\n'
         "\treturn b.graph([app])\nend\n",
         encoding="utf-8")
@@ -2033,7 +2033,7 @@ with tempfile.TemporaryDirectory() as directory:
         "pub function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_daemon(true)\n"
-        '\tlet app: build::Target = b.freya_binary("app", '
+        '\tvar app: build::Target = b.freya_binary("app", '
         'entry: "src/main.frey")\n'
         "\treturn b.graph([app])\nend\n",
         encoding="utf-8")
@@ -2048,7 +2048,7 @@ with tempfile.TemporaryDirectory() as directory:
         "pub function targets(b: build::Builder) -> "
         "build::Graph:\n"
         "\tb.set_backend(build::Backend::JavaScript)\n"
-        '\tlet app: build::Target = b.freya_binary("app", '
+        '\tvar app: build::Target = b.freya_binary("app", '
         'entry: "src/main.frey")\n'
         "\treturn b.graph([app])\nend\n",
         encoding="utf-8")

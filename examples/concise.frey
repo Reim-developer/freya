@@ -20,8 +20,11 @@ end
 solve = map (+1) >> filter (>0) >> sum
 
 main = do
-	let p = Point 3 4
-	print p.norm2
+	var p = Point 3 4
+	var q = new Point(3, 4)
+	mutable var total = p.norm2
+	total = total + q.norm2
+	print total
 	print $ fib 15
 	print $ unwrap_or 0 (Some 41)
 	print $ sum [x * x | x <- [1..5], even x]

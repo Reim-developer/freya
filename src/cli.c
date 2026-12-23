@@ -86,10 +86,10 @@ static const Command COMMANDS[] = {
 
 /* Loads the entry module and its imports, then type-checks.
    Returns 0 and fills program/arena on success. */
-int freya_cli_load_program_with_main(const char *path,
-                                     int require_main,
-                                     FreyaArena **arena_out,
-                                     FreyaProgram *program_out) {
+static int load_program_impl(const char *path, int require_main,
+                             FreyaArena **arena_out,
+                             FreyaProgram *program_out,
+                             FreyaDiagList *diags_out) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     int status;
@@ -113,7 +113,26 @@ int freya_cli_load_program_with_main(const char *path,
         return 1;
     }
     *arena_out = arena;
+    if (diags_out != NULL) {
+        *diags_out = diags;
+    }
     return 0;
+}
+
+int freya_cli_load_program_with_main(const char *path,
+                                     int require_main,
+                                     FreyaArena **arena_out,
+                                     FreyaProgram *program_out) {
+    return load_program_impl(path, require_main, arena_out,
+                             program_out, NULL);
+}
+
+int freya_cli_load_program_diags(const char *path,
+                                 FreyaArena **arena_out,
+                                 FreyaProgram *program_out,
+                                 FreyaDiagList *diags_out) {
+    return load_program_impl(path, 1, arena_out, program_out,
+                             diags_out);
 }
 
 int freya_cli_load_program(const char *path,
@@ -127,11 +146,11 @@ static int run_command(const char *path) {
     FreyaArena *arena = NULL;
     FreyaProgram program;
     FreyaDiagList diags;
-    int status = freya_cli_load_program(path, &arena, &program);
+    int status =
+        freya_cli_load_program_diags(path, &arena, &program, &diags);
     if (status != 0) {
         return status;
     }
-    freya_diag_init(&diags);
     {
         FreyaCompiledProgram *compiled =
             freya_compile(arena, &program, &diags);

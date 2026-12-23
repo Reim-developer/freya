@@ -129,19 +129,28 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
     const FreyaToken *variant;
     FreyaExpr *expr = freya_parser_new_expr(parser, FREYA_EXPR_ENUM_VARIANT, span);
     freya_parser_expect(parser, FREYA_TOK_COLONCOLON, "'::' before the variant name");
-    variant = freya_parser_expect(parser, FREYA_TOK_IDENT, "a variant name");
-    expr->text = variant->text;
+    /* 'new' is accepted here so Type::new(...) reaches the
+       checker, which diagnoses the removed constructor
+       spelling with the new Type(...) migration. */
+    variant = check(parser, FREYA_TOK_NEW)
+                  ? advance(parser)
+                  : freya_parser_expect(parser, FREYA_TOK_IDENT,
+                                        "a variant name");
+    expr->text = variant->kind == FREYA_TOK_NEW ? "new"
+                                                : variant->text;
     expr->resolved_name = enum_name;
     expr->module_alias = module_alias;
     expr->type_args = type_args;
     if (module_alias == NULL && check(parser, FREYA_TOK_COLONCOLON) &&
-        peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+        (peek_at(parser, 1)->kind == FREYA_TOK_IDENT ||
+         peek_at(parser, 1)->kind == FREYA_TOK_NEW)) {
         const FreyaToken *member;
         advance(parser); /* :: */
         member = advance(parser);
         expr->module_alias = enum_name;
         expr->resolved_name = variant->text;
-        expr->text = member->text;
+        expr->text = member->kind == FREYA_TOK_NEW ? "new"
+                                                   : member->text;
     }
     if (check(parser, FREYA_TOK_LT) && expr->type_args.count == 0) {
         FreyaVec args;
@@ -180,15 +189,16 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             FreyaParam param;
             const FreyaToken *param_name;
             memset(&param, 0, sizeof param);
-            param.is_var = match(parser, FREYA_TOK_VAR);
+            param.is_mutable =
+                freya_parser_parse_mutable_param(parser);
             param_name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a parameter name");
             param.name = param_name->text;
             param.span = param_name->span;
-            if (parser->concise &&
-                (check(parser, FREYA_TOK_COMMA) ||
-                 check(parser, FREYA_TOK_RPAREN))) {
+            if (check(parser, FREYA_TOK_COMMA) ||
+                check(parser, FREYA_TOK_RPAREN)) {
                 param.type = NULL; /* inferred from expected type */
-                param.is_inferred = 1;
+                param.is_inferred = parser->concise;
+                param.annotation_missing = !parser->concise;
             } else {
                 freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the parameter name");
                 param.type = freya_parser_parse_type(parser);
@@ -214,8 +224,9 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
     }
     skip_newlines(parser);
     freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after the parameters");
-    if (parser->concise && !check(parser, FREYA_TOK_ARROW)) {
-        function->return_inferred = 1;
+    if (!check(parser, FREYA_TOK_ARROW)) {
+        function->return_inferred = parser->concise;
+        function->return_annotation_missing = !parser->concise;
         function->return_type =
             freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
     } else {
@@ -295,9 +306,78 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
     }
     if (parser->concise && token->kind == FREYA_TOK_LET) {
         advance(parser);
-        return freya_parser_concise_let(parser, token->span);
+        freya_parser_error_let(parser, token->span);
+        return freya_parser_concise_var(parser, 0, token->span);
+    }
+    if (parser->concise &&
+        (token->kind == FREYA_TOK_VAR ||
+         token->kind == FREYA_TOK_MUTABLE)) {
+        int is_mutable = token->kind == FREYA_TOK_MUTABLE;
+        advance(parser);
+        if (is_mutable && !match(parser, FREYA_TOK_VAR)) {
+            freya_parser_error_ex(
+                parser, peek(parser)->span,
+                "expected 'var' after 'mutable'",
+                "write 'mutable var name = value in body'",
+                "expected 'var' after 'mutable', found a "
+                "binding name");
+        }
+        return freya_parser_concise_var(parser, is_mutable,
+                                        token->span);
     }
     switch (token->kind) {
+    case FREYA_TOK_NEW: {
+        /* new Type(args), new alias::Type(args), and
+           new Type<args>(args): the constructor expression.
+           It lowers to the same node the removed
+           Type::new(args) spelling produced, flagged so the
+           checker can tell the spellings apart. */
+        const FreyaToken *type_name;
+        advance(parser); /* new */
+        if (!check(parser, FREYA_TOK_IDENT)) {
+            freya_parser_error_ex(
+                parser, peek(parser)->span,
+                "expected a type name after 'new'",
+                "write 'new Point(10, 20)'",
+                "expected a type name after 'new', found an "
+                "expression");
+            return freya_parser_new_expr(parser, FREYA_EXPR_INT,
+                                         token->span);
+        }
+        type_name = advance(parser);
+        expr = freya_parser_new_expr(parser,
+                                     FREYA_EXPR_ENUM_VARIANT,
+                                     type_name->span);
+        expr->text = "new";
+        expr->resolved_name = type_name->text;
+        expr->is_new_expr = 1;
+        expr->qualified_call = 1;
+        if (check(parser, FREYA_TOK_COLONCOLON) &&
+            peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
+            advance(parser); /* :: */
+            expr->module_alias = type_name->text;
+            expr->resolved_name = advance(parser)->text;
+        }
+        if (check(parser, FREYA_TOK_LT)) {
+            FreyaVec type_args;
+            if (freya_parser_try_parse_type_args(parser,
+                                                 &type_args)) {
+                expr->type_args = type_args;
+            }
+        }
+        if (check(parser, FREYA_TOK_LPAREN)) {
+            freya_parser_parse_call_args(parser, expr);
+        } else {
+            freya_parser_error_ex(
+                parser, peek(parser)->span,
+                "expected '(' after the constructor type",
+                "write 'new Point(10, 20)' with the constructor "
+                "arguments in parentheses",
+                "expected '(' after the constructor type in a "
+                "'new' expression");
+        }
+        return expr;
+    }
     case FREYA_TOK_FN:
         advance(parser);
         return parse_lambda(parser, token->span, 0, 0);

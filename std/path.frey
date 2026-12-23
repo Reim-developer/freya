@@ -4,8 +4,8 @@
 // Import with: import "std/path" as path
 
 function last_separator(text: string) -> int:
-	var found: int = -1
-	let chars: char[] = text.chars()
+	mutable var found: int = -1
+	var chars: char[] = text.chars()
 	for i: int in 0..len(chars):
 		if chars[i] == '/' or chars[i] == '\\':
 			found = i
@@ -17,11 +17,11 @@ end
 // Final component: basename("a/b/c.txt") is "c.txt". A trailing
 // separator is ignored; the root has an empty basename.
 pub function basename(path: string) -> string:
-	var text: string = path
+	mutable var text: string = path
 	while len(text) > 1 and (text.ends_with("/") or text.ends_with("\\")):
 		text = text[0..len(text) - 1]
 	end
-	let at: int = last_separator(text)
+	var at: int = last_separator(text)
 	if at < 0:
 		return text
 	end
@@ -31,11 +31,11 @@ end
 // Everything before the final component: dirname("a/b") is "a",
 // dirname("b") is ".", dirname("/b") is "/".
 pub function dirname(path: string) -> string:
-	var text: string = path
+	mutable var text: string = path
 	while len(text) > 1 and (text.ends_with("/") or text.ends_with("\\")):
 		text = text[0..len(text) - 1]
 	end
-	let at: int = last_separator(text)
+	var at: int = last_separator(text)
 	if at < 0:
 		return "."
 	end
@@ -48,9 +48,9 @@ end
 // Extension without the dot, or "" when there is none. A leading
 // dot in the basename does not start an extension.
 pub function extension(path: string) -> string:
-	let base: string = basename(path)
-	var found: int = -1
-	let chars: char[] = base.chars()
+	var base: string = basename(path)
+	mutable var found: int = -1
+	var chars: char[] = base.chars()
 	for i: int in 1..len(chars):
 		if chars[i] == '.':
 			found = i
@@ -64,8 +64,8 @@ end
 
 // Basename without its extension.
 pub function stem(path: string) -> string:
-	let base: string = basename(path)
-	let ext: string = extension(path)
+	var base: string = basename(path)
+	var ext: string = extension(path)
 	if len(ext) == 0:
 		return base
 	end
@@ -77,9 +77,9 @@ pub function is_absolute(path: string) -> bool:
 		return true
 	end
 	// Windows drive form "C:/..." or "C:\\...".
-	let chars: char[] = path.chars()
+	var chars: char[] = path.chars()
 	if len(chars) >= 3 and chars[1] == ':' and (chars[2] == '/' or chars[2] == '\\'):
-		let letter: char = chars[0]
+		var letter: char = chars[0]
 		return (letter >= 'a' and letter <= 'z') or (letter >= 'A' and letter <= 'Z')
 	end
 	return false
@@ -103,15 +103,15 @@ end
 // preceding normal component and is kept only when it would
 // escape a relative path::The result uses "/".
 pub function normalize(path: string) -> string:
-	let absolute: bool = is_absolute(path)
-	var parts: string[] = []
+	var absolute: bool = is_absolute(path)
+	mutable var parts: string[] = []
 	for part: string in path.replace("\\", "/").split("/"):
 		if len(part) == 0 or part == ".":
 			continue
 		end
 		if part == "..":
 			if len(parts) > 0 and parts[len(parts) - 1] != "..":
-				let dropped: Option<string> = parts.pop()
+				var dropped: Option<string> = parts.pop()
 				assert(dropped.is_some())
 			elif not absolute:
 				parts.push(part)
@@ -120,7 +120,7 @@ pub function normalize(path: string) -> string:
 			parts.push(part)
 		end
 	end
-	let joined: string = parts.join("/")
+	var joined: string = parts.join("/")
 	if absolute:
 		return "/" + joined
 	end

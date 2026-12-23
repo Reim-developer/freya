@@ -4,10 +4,10 @@
 import "containers" as containers
 
 function main() -> void:
-	let boxed: containers::Box<containers::Box<int>> =
+	var boxed: containers::Box<containers::Box<int>> =
 		containers::wrap<containers::Box<int>>(containers::Box<int> { value: 42 })
 	print(containers::identity<int>(boxed.value.value))
-	let pair: containers::Duo<string, int> =
+	var pair: containers::Duo<string, int> =
 		containers::Duo<string, int> { first: "freya", second: 7 }
 	print(pair.first)
 	print(pair.second)

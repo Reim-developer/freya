@@ -100,7 +100,7 @@ static void remove_project(const char *root) {
     remove_file(path);
 }
 
-void test_regression_090_new_optional_name(void) {
+void test_regression_092_new_optional_name(void) {
     char dir[256];
     FILE *out = tmpfile();
     FILE *err = tmpfile();

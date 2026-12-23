@@ -44,8 +44,8 @@ void test_regression_057_ir_lowering_verifier(void) {
         "\tUnit\n"
         "end\n"
         "function main() -> void:\n"
-        "\tlet p: Point = Point { x: math::gcd(48, 36), y: 2 }\n"
-        "\tlet s: Shape = Shape::Circle(1.5)\n"
+        "\tvar p: Point = Point { x: math::gcd(48, 36), y: 2 }\n"
+        "\tvar s: Shape = Shape::Circle(1.5)\n"
         "\tprint(p.x)\n"
         "end\n";
     FreyaArena *arena = freya_arena_new();

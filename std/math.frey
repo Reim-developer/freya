@@ -23,10 +23,10 @@ end
 
 // Greatest common divisor of the absolute values. gcd(0, 0) is 0.
 pub function gcd(a: int, b: int) -> int:
-	var x: int = abs(a)
-	var y: int = abs(b)
+	mutable var x: int = abs(a)
+	mutable var y: int = abs(b)
 	while y != 0:
-		let rest: int = x % y
+		var rest: int = x % y
 		x = y
 		y = rest
 	end
@@ -46,9 +46,9 @@ end
 // error through the checked arithmetic of the loop guard below.
 pub function pow_int(base: int, exponent: int) -> int:
 	assert(exponent >= 0, "pow_int exponent is negative")
-	var result: int = 1
-	var factor: int = base
-	var left: int = exponent
+	mutable var result: int = 1
+	mutable var factor: int = base
+	mutable var left: int = exponent
 	while left > 0:
 		if left % 2 == 1:
 			result *= factor
@@ -63,7 +63,7 @@ end
 
 pub function factorial(n: int) -> int:
 	assert(n >= 0, "factorial of a negative number")
-	var result: int = 1
+	mutable var result: int = 1
 	for i: int in 2..=n:
 		result *= i
 	end
@@ -77,7 +77,7 @@ pub function is_prime(n: int) -> bool:
 	if n % 2 == 0:
 		return n == 2
 	end
-	var divisor: int = 3
+	mutable var divisor: int = 3
 	while divisor <= n / divisor:
 		if n % divisor == 0:
 			return false
@@ -111,9 +111,9 @@ pub function median(xs: int[]) -> Option<float>:
 	if len(xs) == 0:
 		return None
 	end
-	var sorted: int[] = xs
-	let ordered: int[] = sorted.sort()
-	let middle: int = len(ordered) / 2
+	mutable var sorted: int[] = xs
+	var ordered: int[] = sorted.sort()
+	var middle: int = len(ordered) / 2
 	if len(ordered) % 2 == 1:
 		return Some(float(ordered[middle]))
 	end

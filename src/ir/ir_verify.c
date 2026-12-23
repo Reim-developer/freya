@@ -301,6 +301,12 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
         verify_fail(verify, expr->span,
                     "unresolved module qualifier on an expression");
     }
+    if (expr->is_new_expr &&
+        expr->kind != FREYA_EXPR_STRUCT_LITERAL) {
+        verify_fail(verify, expr->span,
+                    "constructor expression reached the IR "
+                    "without desugaring");
+    }
     if (expr->kind == FREYA_EXPR_ENUM_VARIANT &&
         expr->variant_index == (size_t)-1) {
         verify_fail(verify, expr->span,
@@ -342,7 +348,7 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
     if (stmt == NULL) {
         return;
     }
-    if (stmt->kind < FREYA_STMT_LET ||
+    if (stmt->kind < FREYA_STMT_VAR ||
         stmt->kind > FREYA_STMT_USING) {
         verify_fail(verify, stmt->span,
                     "statement kind is out of range");
@@ -350,6 +356,13 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
     if (stmt->kind == FREYA_STMT_MACRO_CALL) {
         verify_fail(verify, stmt->span,
                     "macro call reached the IR");
+    }
+    if ((stmt->kind == FREYA_STMT_VAR ||
+         stmt->kind == FREYA_STMT_FOR ||
+         stmt->kind == FREYA_STMT_USING) &&
+        stmt->bindings.count == 0 && stmt->declared == NULL) {
+        verify_fail(verify, stmt->span,
+                    "binding has no declared type");
     }
     if (stmt->is_compound &&
         (stmt->op < FREYA_OP_NEG || stmt->op > FREYA_OP_POS)) {
