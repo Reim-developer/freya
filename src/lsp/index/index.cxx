@@ -13,6 +13,9 @@
 #include <unistd.h>
 #elif defined(__APPLE__)
 #include <mach-o/dyld.h>
+#elif defined(__FreeBSD__)
+#include <sys/sysctl.h>
+#include <sys/types.h>
 #elif defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -70,6 +73,15 @@ std::string executableDir() {
     char buffer[MAX_PATH];
     DWORD length = GetModuleFileNameA(nullptr, buffer, MAX_PATH);
     if (length > 0 && length < MAX_PATH) {
+        return parentPath(buffer);
+    }
+#elif defined(__FreeBSD__)
+    char buffer[4096];
+    std::size_t size = sizeof buffer;
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+    if (sysctl(mib, 4, buffer, &size, nullptr, 0) == 0 &&
+        size > 0 && size <= sizeof buffer) {
+        buffer[sizeof buffer - 1] = '\0';
         return parentPath(buffer);
     }
 #endif
@@ -357,9 +369,24 @@ std::string Index::resolveImport(const std::string &fromPath,
         roots.push_back("std");
         std::string exeDir = executableDir();
         if (!exeDir.empty()) {
-            roots.push_back(joinPath(exeDir, "../share/freya/std"));
-            roots.push_back(joinPath(exeDir, "std"));
-            roots.push_back(joinPath(exeDir, "../std"));
+            /* The executable directory and its ancestors,
+               each probed for std/ then share/freya/std/:
+               the MSI layout (exe in the install folder,
+               share/freya/std beside it), the archive layout
+               (bin/ below share/), and a source checkout.
+               Mirrors freya_loader_resolve_std_path. */
+            std::string ancestor = exeDir;
+            for (int level = 0; level < 4 && !ancestor.empty();
+                 level++) {
+                roots.push_back(joinPath(ancestor, "std"));
+                roots.push_back(
+                    joinPath(ancestor, "share/freya/std"));
+                std::string parent = parentPath(ancestor);
+                if (parent == ancestor) {
+                    break;
+                }
+                ancestor = parent;
+            }
             /* Bazel runfiles layout: <bin>.runfiles/_main/std
                beside the binary's runfiles tree. */
             roots.push_back(joinPath(exeDir, "freya.runfiles/_main/std"));

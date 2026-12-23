@@ -576,13 +576,26 @@ static void diag_add_v(FreyaArena *arena, FreyaDiagList *list,
                        FreyaSpan span, const char *label,
                        const char *help, const char *format,
                        va_list args) {
-    char buffer[512];
+    /* Exact-size formatting: a diagnostic naming every
+       searched std root under a long install path outgrows
+       any fixed buffer, and truncating it would drop the
+       tail that tells the user what to fix. */
+    va_list measure;
+    int needed;
+    char *buffer;
     FreyaDiag diag;
-    vsnprintf(buffer, sizeof buffer, format, args);
+    va_copy(measure, args);
+    needed = vsnprintf(NULL, 0, format, measure);
+    va_end(measure);
+    if (needed < 0) {
+        needed = 0;
+    }
+    buffer = (char *)freya_arena_alloc(arena, (size_t)needed + 1);
+    vsnprintf(buffer, (size_t)needed + 1, format, args);
     memset(&diag, 0, sizeof diag);
     diag.span = span;
     diag.file = list->current_file;
-    diag.message = freya_arena_strdup(arena, buffer);
+    diag.message = buffer;
     diag.code = label != NULL &&
                         strcmp(label, "runtime error") == 0
                         ? "E0011"

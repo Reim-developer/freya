@@ -714,16 +714,27 @@ int freya_loader_load_crate_import(Loader *loader,
             return 0;
         }
         rest_path = segments_to_path(loader, rest);
-        found = freya_loader_resolve_std_path(loader, rest_path, &files);
-        if (found == 0) {
-            snprintf(message, sizeof message,
-                     "cannot find standard library module '%s' "
-                     "(searched $FREYA_STD, the executable "
-                     "directory, and ./std for %s.frey, "
-                     "%s.typed.frey, and %s/mod.frey)",
-                     import->path, rest_path, rest_path, rest_path);
-            import_diag(loader, importer_path, import->span, message);
-            return 0;
+        {
+            const char *searched = NULL;
+            found = freya_loader_resolve_std_path(
+                loader, rest_path, &files, &searched);
+            if (found == 0) {
+                /* The searched list can outgrow the fixed
+                   message buffer; the diagnostic goes through
+                   the arena formatter instead of snprintf. */
+                loader->diags->current_file = importer_path;
+                freya_diag_add(
+                    loader->arena, loader->diags, import->span,
+                    "cannot find standard library module '%s' "
+                    "(searched %s for %s.frey, %s.typed.frey, "
+                    "and %s/mod.frey%s)",
+                    import->path, searched, rest_path,
+                    rest_path, rest_path,
+                    freya_loader_std_env_note());
+                loader->diags->current_file = NULL;
+                loader->failed = 1;
+                return 0;
+            }
         }
         if (found < 0) {
             snprintf(message, sizeof message,
