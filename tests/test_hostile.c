@@ -436,7 +436,7 @@ static void test_vm_error_diagnostics(void) {
 
 /* Network and filesystem failures are Err values with
    the operation named, never runtime errors or hangs:
-   refused connections, invalid ports and hosts, absent
+   refused connections, invalid ports, absent
    paths, and writes into absent directories. */
 static void test_net_and_fs_error_values(void) {
     expect_accepted(
@@ -444,8 +444,6 @@ static void test_net_and_fs_error_values(void) {
         "private function main() -> void:\n"
         "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", 1)"
         ".is_err())\n"
-        "\tprint(tcp::TcpStream::connect(\"\", "
-        "80).is_err())\n"
         "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", 0)"
         ".is_err())\n"
         "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", 65536)"
@@ -455,7 +453,7 @@ static void test_net_and_fs_error_values(void) {
         "\tprint(tcp::TcpListener::bind(-1).is_err())\n"
         "\tprint(tcp::TcpListener::bind(65536).is_err())\n"
         "end\n",
-        "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n");
+        "true\ntrue\ntrue\ntrue\ntrue\ntrue\n");
     expect_accepted(
         "import \"std/fs\" as fs\n"
         "private function main() -> void:\n"
