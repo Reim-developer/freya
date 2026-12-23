@@ -63,7 +63,7 @@ FreyaType *freya_checker_function_type(FreyaChecker *checker,
         if (((const FreyaParam *)freya_vec_get(&function->params, i))
                 ->is_variadic) {
             /* A variadic function as a value takes the collected
-               array explicitly: fn(T[]) for values: T... */
+               array explicitly: Function(T[]) for values: T... */
             param = array_of(checker, param, function->span);
         }
         FREYA_VEC_PUSH(checker->arena, &type->params, FreyaType *, param);
@@ -969,7 +969,7 @@ static FreyaType *closure_arg(FreyaChecker *checker, FreyaExpr *expr,
         (returned != NULL &&
          !freya_type_equal(actual->return_type, returned))) {
         freya_checker_diag(checker, expr->span,
-                           "%s expects fn(%s) -> %s, found %s", what,
+                           "%s expects Function(%s) -> %s, found %s", what,
                            freya_type_name(param, name_buffer,
                                            sizeof name_buffer),
                            returned == NULL
@@ -1132,7 +1132,7 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
             !freya_type_equal(closure->return_type, init)) {
             freya_checker_diag(checker, expr->span,
                                "fold expects an initial value and "
-                               "fn(accumulator, element) -> accumulator");
+                               "Function(accumulator, element) -> accumulator");
         }
         expr->core_method = FREYA_CORE_ITER_FOLD;
         *result_out = init;
@@ -1384,7 +1384,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                     closure->return_type->kind != FREYA_TYPE_INT) {
                     freya_checker_diag(checker, expr->span,
                                        "sort comparator must be "
-                                       "fn(element, element) -> int");
+                                       "Function(element, element) -> int");
                 }
             } else {
                 arity(checker, expr, 1);

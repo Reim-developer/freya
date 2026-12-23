@@ -90,13 +90,13 @@ static FreyaEmbedVm *make_vm(FILE *output) {
         const char *name;
         const char *signature;
     } natives[] = {
-        {"host_opt", "fn(Option<int>) -> Option<int>"},
-        {"host_shape", "fn(Shape) -> Shape"},
-        {"host_set", "fn(Set<int>) -> Set<int>"},
-        {"host_range", "fn(range) -> range"},
-        {"host_ptr", "fn(ptr) -> ptr"},
-        {"host_bad", "fn(int) -> Option<int>"},
-        {"host_channel", "fn(Channel<int>) -> int"},
+        {"host_opt", "Function(Option<int>) -> Option<int>"},
+        {"host_shape", "Function(Shape) -> Shape"},
+        {"host_set", "Function(Set<int>) -> Set<int>"},
+        {"host_range", "Function(range) -> range"},
+        {"host_ptr", "Function(ptr) -> ptr"},
+        {"host_bad", "Function(int) -> Option<int>"},
+        {"host_channel", "Function(Channel<int>) -> int"},
     };
     size_t i;
     memset(&config, 0, sizeof config);

@@ -13,9 +13,9 @@ value.
 | `is_ok()` / `is_err()` | `bool` | Whether a `Result` holds a value. |
 | `unwrap_or(default)` | `T` | The value, or the default. |
 | `expect(message)` | `T` | The value, or a runtime error carrying the message on `None` or `Err`. |
-| `map(fn(T) -> U)` | `Option<U>` / `Result<U, E>` | Transform the value when present. |
-| `and_then(fn(T) -> Option<U>)` | `Option<U>` | Chain a fallible step. |
-| `and_then(fn(T) -> Result<U, E>)` | `Result<U, E>` | Chain a fallible step. |
+| `map(Function(T) -> U)` | `Option<U>` / `Result<U, E>` | Transform the value when present. |
+| `and_then(Function(T) -> Option<U>)` | `Option<U>` | Chain a fallible step. |
+| `and_then(Function(T) -> Result<U, E>)` | `Result<U, E>` | Chain a fallible step. |
 
 ```freya run
 function main() -> void:
@@ -47,7 +47,7 @@ Further combinators are in [std/option](option.md) and
 | `remove(index) -> Option<T>` | Remove and return the element; `None` out of range. |
 | `contains(value) -> bool` | Membership for scalar elements. |
 | `sort()` | Stable sort for `int`, `float`, or `string` elements. Returns the receiver array for chaining. |
-| `sort(fn(T, T) -> int)` | Stable sort with a comparator returning negative, zero, or positive. |
+| `sort(Function(T, T) -> int)` | Stable sort with a comparator returning negative, zero, or positive. |
 | `reverse()` | Reverse in write-back form. Returns the receiver array for chaining. |
 | `join(separator) -> string` | Join a `string[]` with a separator. |
 
@@ -190,8 +190,8 @@ types; there are no explicit type arguments on adapters.
 
 | Method | Result | Meaning |
 | --- | --- | --- |
-| `map(fn(T) -> U)` | `Iterator<U>` | Apply the function per element. |
-| `filter(fn(T) -> bool)` | `Iterator<T>` | Keep elements passing the predicate. |
+| `map(Function(T) -> U)` | `Iterator<U>` | Apply the function per element. |
+| `filter(Function(T) -> bool)` | `Iterator<T>` | Keep elements passing the predicate. |
 | `take(int)` | `Iterator<T>` | At most that many elements; a negative count yields none. |
 | `skip(int)` | `Iterator<T>` | Drop that many elements; a negative count drops none. |
 | `enumerate()` | `Iterator<Pair<int, T>>` | Pair each element with its index from 0. |
@@ -199,11 +199,11 @@ types; there are no explicit type arguments on adapters.
 | `collect()` | `T[]` | Consume into a new array. |
 | `count()` | `int` | Consume and count. |
 | `sum()` | `int` or `float` | Consume and add; element type must be numeric. |
-| `any(fn(T) -> bool)` | `bool` | Short-circuits on the first true. |
-| `all(fn(T) -> bool)` | `bool` | Short-circuits on the first false. |
-| `find(fn(T) -> bool)` | `Option<T>` | First matching element, short-circuiting. |
-| `for_each(fn(T) -> void)` | `void` | Call per element. |
-| `fold(init, fn(A, T) -> A)` | `A` | Left fold with an explicit initial value; `reduce` is an alias with the same signature. |
+| `any(Function(T) -> bool)` | `bool` | Short-circuits on the first true. |
+| `all(Function(T) -> bool)` | `bool` | Short-circuits on the first false. |
+| `find(Function(T) -> bool)` | `Option<T>` | First matching element, short-circuiting. |
+| `for_each(Function(T) -> void)` | `void` | Call per element. |
+| `fold(init, Function(A, T) -> A)` | `A` | Left fold with an explicit initial value; `reduce` is an alias with the same signature. |
 
 Laziness is observable: the `map` function is not called until
 consumption, and `take` on an infinite user iterator terminates. An

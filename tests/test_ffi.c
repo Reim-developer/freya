@@ -133,7 +133,7 @@ static void test_qsort_callback(void) {
     expect_output(
         "import \"std/ffi\" as ffi\n"
         "unsafe extern function c_qsort(base: ptr, count: u64, "
-        "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
+        "size: u64, compare: Function(ptr, ptr) -> int) -> void from "
         "\"c\" symbol \"qsort\"\n"
         "function main() -> void:\n"
         "\tvar p: ptr = unsafe ffi::alloc(40)\n"
@@ -169,7 +169,7 @@ static void test_callback_error_propagates(void) {
     expect_output(
         "import \"std/ffi\" as ffi\n"
         "unsafe extern function c_qsort(base: ptr, count: u64, "
-        "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
+        "size: u64, compare: Function(ptr, ptr) -> int) -> void from "
         "\"c\" symbol \"qsort\"\n"
         "function main() -> void:\n"
         "\tvar p: ptr = unsafe ffi::alloc(16)\n"
@@ -314,11 +314,11 @@ static void test_persistent_callback_handle(void) {
     expect_output(
         "import \"std/ffi\" as ffi\n"
         "unsafe extern function c_qsort(base: ptr, count: u64, "
-        "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
+        "size: u64, compare: Function(ptr, ptr) -> int) -> void from "
         "\"c\" symbol \"qsort\"\n"
         "function main() -> void:\n"
-        "\tvar cmp: Callback<fn(ptr, ptr) -> int> = unsafe "
-        "ffi::callback<fn(ptr, ptr) -> int>(anonymous function (a: ptr, b: ptr) -> int:\n"
+        "\tvar cmp: Callback<Function(ptr, ptr) -> int> = unsafe "
+        "ffi::callback<Function(ptr, ptr) -> int>(anonymous function (a: ptr, b: ptr) -> int:\n"
         "\t\tvar x: int = unsafe ffi::read_int(a)\n"
         "\t\tvar y: int = unsafe ffi::read_int(b)\n"
         "\t\tif x < y:\n"
@@ -351,7 +351,7 @@ static void test_persistent_callback_handle(void) {
     expect_error(
         "import \"std/ffi\" as ffi\n"
         "function main() -> void:\n"
-        "\tvar cb: Callback<fn() -> void> = ffi::callback<fn() -> void>("
+        "\tvar cb: Callback<Function() -> void> = ffi::callback<Function() -> void>("
         "anonymous function () -> void:\n"
         "\t\tprint(1)\n"
         "\tend)\n"

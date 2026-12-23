@@ -115,6 +115,7 @@ const char *freya_checker_suggest_type(FreyaChecker *checker,
         "int", "float", "i32", "u32", "u64", "f32", "char",
         "bool", "string", "void", "Option", "Result", "Map",
         "Set", "Future", "Task", "Channel", "JoinHandle",
+        "Callback", "Iterator", "Function",
     };
     const char *best = freya_checker_suggest_candidate(
         name, BUILTINS, sizeof BUILTINS / sizeof BUILTINS[0]);
@@ -451,6 +452,21 @@ FreyaType *freya_checker_substitute_type(FreyaChecker *checker, const FreyaType 
 void freya_checker_validate_type(FreyaChecker *checker, FreyaType *type, int allow_void,
                           const char *context) {
     size_t i;
+    if ((type->kind == FREYA_TYPE_STRUCT ||
+         type->kind == FREYA_TYPE_ENUM ||
+         type->kind == FREYA_TYPE_DYN ||
+         type->kind == FREYA_TYPE_PARAM) &&
+        type->struct_name != NULL &&
+        strcmp(type->struct_name, "Function") == 0) {
+        /* The parser diagnoses this in type position; a type
+           built by a macro or a declaration probe lands here. */
+        freya_checker_diag(
+            checker, type->span,
+            "'Function' is reserved for the function type "
+            "Function(A) -> B and cannot name another type");
+        type->kind = FREYA_TYPE_ERROR;
+        return;
+    }
     if (type->kind == FREYA_TYPE_VOID && !allow_void) {
         freya_checker_diag(checker, type->span, "void is not a valid type for %s", context);
         return;

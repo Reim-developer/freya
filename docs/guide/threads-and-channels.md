@@ -1,6 +1,6 @@
 # Threads and channels
 
-`thread_spawn(closure)` runs a `fn() -> T` closure on a real
+`thread_spawn(closure)` runs a `Function() -> T` closure on a real
 OS thread and returns a `JoinHandle<T>`. `handle.join()` waits
 and returns `Result<T, string>`: `Ok` with the closure result,
 or `Err` with the thread's runtime error message. Joining twice

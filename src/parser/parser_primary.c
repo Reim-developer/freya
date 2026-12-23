@@ -301,7 +301,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             "'identity<int>', or write the concrete parameter "
             "types here",
             "an anonymous function cannot declare type "
-            "parameters; its type 'fn(T) -> U' is always "
+            "parameters; its type 'Function(T) -> U' is always "
             "concrete");
         do {
             if (check(parser, FREYA_TOK_LT)) depth++;
@@ -414,9 +414,8 @@ static int clamp_format_value(int64_t value) {
     return value > INT_MAX ? INT_MAX : (int)value;
 }
 
-/* The removed fn(...) literal spelling: 'fn' now names only
-   the function type fn(T) -> U. Parsing continues with the
-   old meaning so one diagnostic does not cascade. */
+/* The removed fn(...) literal spelling. Parsing continues
+   with the old meaning so one diagnostic does not cascade. */
 static void error_removed_fn_literal(Parser *parser, FreyaSpan span,
                                      const char *prefix) {
     char help[256];
@@ -424,12 +423,12 @@ static void error_removed_fn_literal(Parser *parser, FreyaSpan span,
              "write '%sanonymous function [capture name] "
              "(x: int) -> int => x + 1', naming every captured "
              "binding, or '[auto capture]' for all of them; "
-             "'fn(int) -> int' remains the type",
+             "'Function(int) -> int' is the type",
              prefix);
     freya_parser_error_ex(
         parser, span, "removed 'fn' literal spelling", help,
         "the 'fn' anonymous function spelling was removed; "
-        "'fn' now names only the function type");
+        "the function type is spelled 'Function(A) -> B'");
 }
 
 /* Parses an anonymous function literal whose async or

@@ -2,7 +2,7 @@
 // Import with: import "std/iter" as iter
 
 // Yields elements while the predicate holds, then stops.
-pub generator function take_while<T>(mutable var source: Iterator<T>, keep: fn(T) -> bool) -> Iterator<T>:
+pub generator function take_while<T>(mutable var source: Iterator<T>, keep: Function(T) -> bool) -> Iterator<T>:
 	for value: T in source:
 		if not keep(value):
 			return
@@ -12,7 +12,7 @@ pub generator function take_while<T>(mutable var source: Iterator<T>, keep: fn(T
 end
 
 // Skips elements while the predicate holds, then yields the rest.
-pub generator function drop_while<T>(mutable var source: Iterator<T>, skip: fn(T) -> bool) -> Iterator<T>:
+pub generator function drop_while<T>(mutable var source: Iterator<T>, skip: Function(T) -> bool) -> Iterator<T>:
 	mutable var dropping: bool = true
 	for value: T in source:
 		if dropping and skip(value):
@@ -25,7 +25,7 @@ end
 
 // Running fold: yields the accumulator after each element.
 pub generator function scan<T, A>(mutable var source: Iterator<T>, init: A,
-	step: fn(A, T) -> A) -> Iterator<A>:
+	step: Function(A, T) -> A) -> Iterator<A>:
 	mutable var acc: A = init
 	for value: T in source:
 		acc = step(acc, value)
@@ -107,7 +107,7 @@ pub function unique<T: Hash>(xs: T[]) -> T[]:
 end
 
 // Splits into (matching, not matching), order preserved in both.
-pub function partition<T>(xs: T[], keep: fn(T) -> bool) -> (T[], T[]):
+pub function partition<T>(xs: T[], keep: Function(T) -> bool) -> (T[], T[]):
 	mutable var yes: T[] = []
 	mutable var no: T[] = []
 	for x: T in xs:

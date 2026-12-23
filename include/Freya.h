@@ -364,7 +364,7 @@ FREYA_API FreyaEmbedStatus freya_embed_register_native(
     void *userdata);
 
 /* Registers a native function with a full Freya signature,
-   for example "fn(int[], Map<string, int>) -> Point". Types
+   for example "Function(int[], Map<string, int>) -> Point". Types
    are checked like Freya declarations, and values cross as
    trees. Register before loading source. */
 FREYA_API FreyaEmbedStatus freya_embed_register_native_typed(

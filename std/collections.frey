@@ -203,7 +203,7 @@ end
 
 // Groups elements by a key function, preserving first-seen key
 // order and element order within each group.
-pub function group_by<T, K: Hash>(xs: T[], key: fn(T) -> K) -> Map<K, T[]>:
+pub function group_by<T, K: Hash>(xs: T[], key: Function(T) -> K) -> Map<K, T[]>:
 	var groups: Map<K, T[]> = Map<K, T[]> {}
 	for x: T in xs:
 		var k: K = key(x)

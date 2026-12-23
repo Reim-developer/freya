@@ -184,7 +184,7 @@ static void test_string_methods_and_parse(void) {
 static void test_builtins_alias_const(void) {
     expect_output(
         "const LIMIT: int = -10\n"
-        "type IntFn = fn(int) -> int\n"
+        "type IntFn = Function(int) -> int\n"
         "type Scores = int[]\n"
         "function main() -> void:\n"
         "\tvar f: IntFn = anonymous function (x: int) -> int => x - LIMIT\n"

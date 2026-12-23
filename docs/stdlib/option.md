@@ -12,9 +12,9 @@ import "std/option" as option
 | --- | --- |
 | `zip<A, B>(a: Option<A>, b: Option<B>) -> Option<(A, B)>` | `Some` of the pair when both are `Some`, else `None`. |
 | `flatten<T>(value: Option<Option<T>>) -> Option<T>` | Removes one level of nesting. |
-| `filter<T>(value: Option<T>, keep: fn(T) -> bool) -> Option<T>` | Keeps the value when the predicate holds, else `None`. |
-| `or_else<T>(value: Option<T>, fallback: fn() -> Option<T>) -> Option<T>` | The value, or the lazily computed alternative. |
-| `map_or<T, U>(value: Option<T>, fallback: U, f: fn(T) -> U) -> U` | Applies `f` to the value, or returns the fallback. |
+| `filter<T>(value: Option<T>, keep: Function(T) -> bool) -> Option<T>` | Keeps the value when the predicate holds, else `None`. |
+| `or_else<T>(value: Option<T>, fallback: Function() -> Option<T>) -> Option<T>` | The value, or the lazily computed alternative. |
+| `map_or<T, U>(value: Option<T>, fallback: U, f: Function(T) -> U) -> U` | Applies `f` to the value, or returns the fallback. |
 | `contains<T: Eq>(value: Option<T>, target: T) -> bool` | Whether the value is `Some(target)`. |
 | `transpose<T, E>(value: Option<Result<T, E>>) -> Result<Option<T>, E>` | `Some(Err(e))` becomes `Err(e)`; `None` becomes `Ok(None)`. |
 

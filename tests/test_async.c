@@ -127,7 +127,7 @@ static void test_deadlock_diagnostic(void) {
         "import \"std/async\" as async\n"
         "function main() -> void:\n"
         "\tmutable var tasks: Task<int>[] = []\n"
-        "\tvar stuck: fn() -> Future<int> = async anonymous function [capture tasks] () -> "
+        "\tvar stuck: Function() -> Future<int> = async anonymous function [capture tasks] () -> "
         "Future<int>:\n"
         "\t\tawait async::yield_now()\n"
         "\t\treturn await tasks[0]\n"
@@ -168,7 +168,7 @@ static void test_async_lambda_and_is_done(void) {
     expect_output(
         "import \"std/async\" as async\n"
         "function main() -> void:\n"
-        "\tvar f: fn(int) -> Future<int> = async anonymous function (x: int) -> "
+        "\tvar f: Function(int) -> Future<int> = async anonymous function (x: int) -> "
         "Future<int>:\n"
         "\t\tawait async::yield_now()\n"
         "\t\treturn x + 1\n"

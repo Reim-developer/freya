@@ -116,7 +116,7 @@ library module with `alias::name(...)` access (see
 | `exit(code)` | diverges | Ends the process with `code` after flushing output. |
 | `block_on(future)` | `T` | Runs a `Future<T>` or `Task<T>` to completion on the current thread. |
 | `spawn(future)` | `Task<T>` | Schedules a `Future<T>` on the current thread's scheduler. |
-| `thread_spawn(closure)` | `JoinHandle<T>` | Runs a `fn() -> T` closure on a new thread with deep-copied captures. A literal closure capturing a `mutable var` is an error; capture a snapshot or use a channel. |
+| `thread_spawn(closure)` | `JoinHandle<T>` | Runs a `Function() -> T` closure on a new thread with deep-copied captures. A literal closure capturing a `mutable var` is an error; capture a snapshot or use a channel. |
 
 ```freya run
 function main() -> void:

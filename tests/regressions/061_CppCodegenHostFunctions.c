@@ -53,31 +53,31 @@ static FreyaEmbedVm *make_vm(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_greet", "fn(string) -> string", native_add,
+            vm, "host_greet", "Function(string) -> string", native_add,
             NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_shift", "fn(Point) -> Point", native_add,
+            vm, "host_shift", "Function(Point) -> Point", native_add,
             NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_sum", "fn(int[]) -> int", native_add, NULL));
+            vm, "host_sum", "Function(int[]) -> int", native_add, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_lookup", "fn(Map<string, int>) -> int",
+            vm, "host_lookup", "Function(Map<string, int>) -> int",
             native_add, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_pair", "fn((int, string)) -> string",
+            vm, "host_pair", "Function((int, string)) -> string",
             native_add, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_fail", "fn() -> int", native_add, NULL));
+            vm, "host_fail", "Function() -> int", native_add, NULL));
     /* Registered but unreachable, with a signature that
        cannot cross as a tree: only reachable code is
        diagnosed, so generation still succeeds and the slot
@@ -85,7 +85,7 @@ static FreyaEmbedVm *make_vm(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_unused", "fn(Channel<int>) -> int",
+            vm, "host_unused", "Function(Channel<int>) -> int",
             native_add, NULL));
     return vm;
 }
@@ -357,7 +357,7 @@ void test_regression_061_cpp_codegen_host_functions(void) {
         "\tprint(host_lookup(Map<string, int> "
         "{ \"answer\": 42 }))\n"
         "\tprint(host_pair((7, \"pair\")))\n"
-        "\tvar add: fn(int, int) -> int = host_add\n"
+        "\tvar add: Function(int, int) -> int = host_add\n"
         "\tprint(add(1, 2))\n"
         "end\n";
     FreyaEmbedVm *vm = make_vm();

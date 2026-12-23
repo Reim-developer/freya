@@ -160,7 +160,7 @@ void test_regression_073_host_function_declarations(void) {
     result = run_source(
         "host function host_add(x: int, y: int) -> int\n"
         "function main() -> void:\n"
-        "\tvar f: fn(int, int) -> int = host_add\n"
+        "\tvar f: Function(int, int) -> int = host_add\n"
         "\tprint(f(20, 22))\n"
         "end\n");
     TEST_ASSERT_NOT_EQUAL_INT(0, result.status);

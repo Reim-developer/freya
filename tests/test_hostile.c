@@ -282,7 +282,7 @@ static void test_vm_resource_bounds(void) {
        same frame limit. */
     expect_rejected(
         "function main() -> void:\n"
-        "\tmutable var f: fn(int) -> int = anonymous function "
+        "\tmutable var f: Function(int) -> int = anonymous function "
         "[capture f] (n: int) -> int => f(n + 1)\n"
         "\tprint(f(0))\nend\n");
     /* String repeat past the 64 MiB cap, and negative. */

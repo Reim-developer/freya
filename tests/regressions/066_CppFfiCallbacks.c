@@ -23,7 +23,7 @@
 static const char *program_source =
     "import \"std/ffi\" as ffi\n"
     "unsafe extern function c_qsort(base: ptr, count: u64, "
-    "size: u64, compare: fn(ptr, ptr) -> int) -> void from "
+    "size: u64, compare: Function(ptr, ptr) -> int) -> void from "
     "\"c\" symbol \"qsort\"\n"
     "function main() -> void:\n"
     "\tvar p: ptr = unsafe ffi::alloc(24)\n"
@@ -48,8 +48,8 @@ static const char *program_source =
     "\t\tprint(unsafe ffi::read_int(unsafe ffi::ptr_add(p, "
     "i * 8)))\n"
     "\tend\n"
-    "\tvar cmp: Callback<fn(ptr, ptr) -> int> = unsafe "
-    "ffi::callback<fn(ptr, ptr) -> int>("
+    "\tvar cmp: Callback<Function(ptr, ptr) -> int> = unsafe "
+    "ffi::callback<Function(ptr, ptr) -> int>("
     "anonymous function (a: ptr, b: ptr) -> int:\n"
     "\t\tvar x: int = unsafe ffi::read_int(a)\n"
     "\t\tvar y: int = unsafe ffi::read_int(b)\n"
@@ -112,14 +112,14 @@ void test_regression_066_cpp_ffi_callbacks(void) {
        slot through a function variable. */
     result = run_source(
         "import \"std/ffi\" as ffi\n"
-        "function apply(f: fn(int) -> int, x: int) -> int:\n"
+        "function apply(f: Function(int) -> int, x: int) -> int:\n"
         "\treturn f(x)\n"
         "end\n"
         "function main() -> void:\n"
-        "\tvar cb: Callback<fn(int) -> int> = unsafe "
-        "ffi::callback<fn(int) -> int>(anonymous function (x: int) -> int => "
+        "\tvar cb: Callback<Function(int) -> int> = unsafe "
+        "ffi::callback<Function(int) -> int>(anonymous function (x: int) -> int => "
         "x + 1)\n"
-        "\tvar f: fn(int) -> int = cb\n"
+        "\tvar f: Function(int) -> int = cb\n"
         "\tprint(apply(cb, 1))\n"
         "end\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

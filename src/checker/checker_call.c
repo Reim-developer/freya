@@ -543,7 +543,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             char name_buffer[160];
             if (callee->kind != FREYA_TYPE_ERROR) {
                 freya_checker_diag(checker, expr->span,
-                     "cannot call a value of type %s; only fn values "
+                     "cannot call a value of type %s; only Function values "
                      "are callable",
                      freya_type_name(callee, name_buffer,
                                      sizeof name_buffer));

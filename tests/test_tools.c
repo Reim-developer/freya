@@ -548,10 +548,10 @@ static void test_repl_error_rolls_back_bindings_once(void) {
 
 static void test_repl_closure_over_session_var(void) {
     expect_repl("mutable var x: int = 1\n"
-                "var f: fn() -> int = anonymous function [capture x] () -> int => x\n"
+                "var f: Function() -> int = anonymous function [capture x] () -> int => x\n"
                 "x = 2\n"
                 "f()\n"
-                "var g: fn() -> int = anonymous function [capture x] () -> int:\n"
+                "var g: Function() -> int = anonymous function [capture x] () -> int:\n"
                 "\tx += 10\n"
                 "\treturn x\n"
                 "end\n"
@@ -564,9 +564,9 @@ static void test_repl_lambda_identity_across_declaration(void) {
     /* The declaration's lambda renumbers the session lambda in
        the fresh compilation; each must keep its own body. */
     expect_repl("mutable var x: int = 5\n"
-                "var f: fn() -> int = anonymous function [capture x] () -> int => x\n"
+                "var f: Function() -> int = anonymous function [capture x] () -> int => x\n"
                 "function g() -> int:\n"
-                "\tvar h: fn() -> int = anonymous function () -> int => 100\n"
+                "\tvar h: Function() -> int = anonymous function () -> int => 100\n"
                 "\treturn h()\n"
                 "end\n"
                 "g()\n"
@@ -771,7 +771,7 @@ static void test_debug_captured_local_named(void) {
     char buffer[8192];
     run_debug("function main() -> void:\n"
               "\tmutable var base: int = 40\n"
-              "\tvar add_base: fn(int) -> int = "
+              "\tvar add_base: Function(int) -> int = "
               "anonymous function [capture base] (step: int) -> int:\n"
               "\t\treturn base + step\n"
               "\tend\n"
