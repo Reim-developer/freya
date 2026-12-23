@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The end-to-end suite is written in Freya: five shard
+  programs under `tests/e2e/` (examples, language, cli,
+  build, build_system) drive the shipped binary through
+  `std/process` Command, each a Bazel target with a pinned
+  check count, replacing the single Python driver. A thin
+  host launcher keeps only peak-RSS flatness, invalid-UTF-8
+  byte checks, and the Windows vcvars capture. Test
+  discovery now finds symlinked `*_test.frey` files, as
+  Bazel runfiles trees present them; symlinked directories
+  remain unfollowed.
+
 - `std/fs` completes the harness-grade surface: `read_bytes`
   and `write_bytes` move exact bytes with no UTF-8
   validation, `remove_all` removes a tree (a missing path is
@@ -21,8 +32,7 @@
   UTF-8 and at most 64 MiB per stream, and a timeout kills
   the child and reports `timed_out` in the `Output` instead
   of failing. The VM and generated C++ programs share one
-  spawn/capture engine. `tcp::TcpListener::local_port()`
-  reports the system-chosen port after `bind(0)`.
+  spawn/capture engine.
 
 - Declared test targets: `b.freya_test(name, entry: ...)` in
   `build.frey` declares a native test module, and `freya test`
@@ -38,8 +48,8 @@
   with its declaration. The standard library suite is split
   from one `std_test.frey` into one `<module>_test.frey` file
   per std module under `tests/freya/`, declared in its
-  `build.frey`, with the same 102 tests and 154 assertions;
-  the CI gate pins the total.
+  `build.frey`; the Command and fs additions add their
+  own tests to the suite, and the CI gate pins the total.
 
 - Remote execution workers for the native backend,
   explicit opt-in only: `b.set_remote_worker(

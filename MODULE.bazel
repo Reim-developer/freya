@@ -32,7 +32,7 @@ bazel_dep(name = "rules_pkg", version = "1.4.0")
 bazel_dep(name = "rules_python", version = "2.5.2")
 bazel_dep(name = "hermetic_cc_toolchain", version = "4.3.0")
 
-# Hermetic Python for the py_test drivers (tests/e2e_freya.py and
+# Hermetic Python for the py_test drivers (tests/e2e/launcher.py and
 # tests/docs_check.py), so the test suite does not depend on a
 # system Python being installed or on its version.
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")

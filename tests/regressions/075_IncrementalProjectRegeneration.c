@@ -15,7 +15,7 @@
    per function, so an unchanged function emits byte-
    identical text wherever it sits, and the CLI stamps a
    changed generated file at the next whole second (the
-   timestamp half is pinned end to end in e2e_freya.py,
+   timestamp half is pinned end to end in the e2e build shard,
    where the real binary writes the project). */
 
 static const char *module_text(const FreyaCppProject *project) {

@@ -1,0 +1,112 @@
+// Examples run with exact output, and check cleanly.
+import "harness" as harness
+import "std/path" as path
+import "std/process" as process
+
+function main() -> int:
+	mutable var h: harness::Harness = harness::harness_new()
+	var names: string[] =
+		["hello.frey", "fib.frey", "structs.frey", "classes.frey", "reflection.frey",
+		"operators.frey", "iterators.frey", "closures.frey", "adapters.frey", "core.frey",
+		"tuples.frey", "propagation.frey", "arguments.frey", "interpolation.frey", "stdlib.frey",
+		"traits.frey", "numeric.frey", "unicode.frey", "collections.frey", "generators.frey",
+		"json.frey", "async.frey", "ffi.frey", "macros.frey", "threads.frey", "word_count.frey",
+		"concise.frey", "patterns.frey"]
+	var expected: string[] =
+		["hello, freya\n", "6765\n", "10\n", "10\n20\n25\n3\nmain\n7\n25\n1\n",
+		"class\n2\nfalse\nTagged\ntrue\nItem\nfield 'secret' of class Item is private; reflection does not bypass visibility\n\"tag=item\"\n{{\"host\":\"localhost\",\"port\":8080,\"tags\":[\"a\",\"b\"]}\nlocalhost\n8080\n",
+		"2\n1024\n-4\n1024\n-4\n-4\nababab\n61\nbig\ntrue\ntrue\n2\nell\n4\ntrue\n",
+		"4\n42\n10\n20\n30\na\nb\n0\n1\n2\n0\n1\n2\n3\n", "41\n42\n36\n42\n41\n120\n",
+		"56\n6\n0\na\n1\nb\n20\n", "apple, fig, pear\n60\nFREYA\n43\ntrue\n42\n",
+		"42\nfreya\n3\n2\n", "42\n-1\ntrue\n", "hello, world!\nhello, world?\n10\n",
+		"hello, freya! n=43\n{{literal}} brace\n", "1\n0\nunset\n",
+		"[vec]\n4\n5\ntrue\ntrue\n4\n6\n[vec]\nvec\nvec\n3\n",
+		"42\n18446744073709551615\n0\n0.300000012\n42\n", "6\n10\né\n😀\n   42|3.14\n",
+		"2\nb\na\ntrue\n3\n", "20\n0\n1\n4\n9\n",
+		"{{\"name\":\"freya\",\"tags\":[1,2.5,true,null]}\n\"freya\"\ninvalid JSON at byte 3: unexpected end of data\n",
+		"242\n", "42\n5\n1234\n", "10\n42\n42\n42\n", "150\n",
+		"the: 4\nfox: 2\ndog: 2\nquick: 1\nbrown: 1\njumps: 1\nover: 1\nlazy: 1\nruns: 1\nand: 1\nsleeps: 1\ndistinct: 11\n",
+		"50\n610\n41\n20\n6\n",
+		"zero\nbig\nsmall\ninner none\nnone\nnamed\n7\nmid\nnegative\n1\nyes\n18\nguarded\n",]
+	mutable var i: int = 0
+	while i < len(names):
+		var file: string = path::join(h.examples, names[i])
+		var ran: process::Output = h.run(["run", file])
+		h.check("example {names[i]}", ran.status == 0 and ran.stdout == expected[i],
+			"rc={ran.status} out={ran.stdout} err={ran.stderr}")
+		var checked: process::Output = h.run(["check", file])
+		h.check("check {names[i]}", checked.status == 0 and checked.stdout == "",
+			"rc={checked.status} err={checked.stderr}")
+		i += 1
+	end
+	// Multi-file generic example across modules.
+	var generics: string = path::join(h.examples, "generics/main.frey")
+	var generics_run: process::Output = h.run(["run", generics])
+	h.check("example generics/main.frey", generics_run.status == 0 and generics_run.stdout ==
+		"42\nfreya\n7\n",
+		"rc={generics_run.status} out={generics_run.stdout} err={generics_run.stderr}")
+	var generics_disasm: process::Output = h.run(["disasm", generics])
+	h.check("disasm qualified instantiations", generics_disasm.status == 0 and
+		count_occurrences(generics_disasm.stdout, "function containers.identity<int>") == 1 and
+		generics_disasm.stdout.contains("function containers.wrap<containers.Box<int>>"),
+		"rc={generics_disasm.status} out={generics_disasm.stdout} err={generics_disasm.stderr}")
+	var no_jit: process::Output = h.run(["run", "--no-jit", path::join(h.examples, "hello.frey")])
+	h.check("no-jit hello", no_jit.status == 0 and no_jit.stdout == "hello, freya\n", no_jit.stdout)
+	// Re-export example: pub use chain through a middle module.
+	var reexport: process::Output = h.run(["run", path::join(h.examples, "reexport/main.frey")])
+	h.check("example reexport", reexport.status == 0 and reexport.stdout == "3\n7\n42\n",
+		"rc={reexport.status} out={reexport.stdout} err={reexport.stderr}")
+	// Crate-qualified imports resolve through the module tree
+	// declared in build.frey, not relative to the importing file.
+	var crate_modules: process::Output =
+		h.run(["run", path::join(h.examples, "crate-modules/src/main.frey")])
+	h.check("example crate-modules", crate_modules.status == 0 and crate_modules.stdout ==
+		"242\nFreya\n",
+		"rc={crate_modules.status} out={crate_modules.stdout} err={crate_modules.stderr}")
+	// The build-system example imports its library crate by its
+	// module-tree name; the entry runs through the real binary.
+	var build_system: process::Output =
+		h.run(["run", path::join(h.examples, "build-system/src/main.frey")])
+	h.check("example build-system", build_system.status == 0 and build_system.stdout == "42\n",
+		"rc={build_system.status} out={build_system.stdout} err={build_system.stderr}")
+	// Standard library modules written in Freya: the tour example.
+	var tour: process::Output = h.run(["run", path::join(h.examples, "stdlib_modules.frey")])
+	h.check("example stdlib_modules", tour.status == 0 and tour.stdout ==
+		"9\n00042\n12\n18\na/c\n64\non\n2m 05s\nhi\n",
+		"rc={tour.status} out={tour.stdout} err={tour.stderr}")
+	var testing_run: process::Output = h.run(["run", path::join(h.examples, "testing.frey")])
+	h.check("example testing run", testing_run.status == 0 and testing_run.stdout == "10\n",
+		"rc={testing_run.status} out={testing_run.stdout}")
+	var testing_test: process::Output = h.run(["test", path::join(h.examples, "testing.frey")])
+	h.check("example testing test", testing_test.status == 0 and testing_test.stdout
+		.ends_with("4 passed, 0 failed, 1 skipped\n"),
+		"rc={testing_test.status} out={testing_test.stdout}")
+	var fib_disasm: process::Output = h.run(["disasm", path::join(h.examples, "fib.frey")])
+	h.check("disasm fib", fib_disasm.status == 0 and fib_disasm.stdout
+		.contains("function fib/1") and fib_disasm.stdout.contains("CALL") and fib_disasm.stdout
+		.contains("function main/0"),
+		"rc={fib_disasm.status} out={fib_disasm.stdout} err={fib_disasm.stderr}")
+	return h.finish("examples", 66)
+end
+
+function count_occurrences(text: string, needle: string) -> int:
+	mutable var count: int = 0
+	mutable var rest: string = text
+	while rest.contains(needle):
+		count += 1
+		var at: int = index_of(rest, needle)
+		rest = rest[at + len(needle)..len(rest)]
+	end
+	return count
+end
+
+function index_of(text: string, needle: string) -> int:
+	mutable var i: int = 0
+	while i + len(needle) <= len(text):
+		if text[i..i + len(needle)] == needle:
+			return i
+		end
+		i += 1
+	end
+	return len(text)
+end

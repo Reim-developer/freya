@@ -1485,27 +1485,56 @@ py_test(
     main = "tests/diagnostics_golden.py",
 )
 
-# End-to-end tests driving the real binary over the examples.
-py_test(
-    name = "e2e_freya",
-    srcs = ["tests/e2e_freya.py"],
+# End-to-end tests driving the real binary from outside:
+# Freya shard programs under tests/e2e/ on std/process
+# Command, one Bazel target per shard so a failure names its
+# surface and shards run in parallel. The thin Python
+# launcher owns only what must stay host-side (peak-RSS
+# flatness, invalid-UTF-8 byte checks, the Windows vcvars
+# capture). Each shard pins its check count; the five pins
+# plus the launcher host checks are the suite total.
+[py_test(
+    name = "e2e_%s" % shard,
+    srcs = ["tests/e2e/launcher.py"],
     env = {"FREYA_VERSION": FREYA_VERSION},
     args = [
+        shard,
         "$(rootpath :freya)",
         "examples",
     ],
     data = [
         ":example_files",
         ":freya",
-    ] + glob(["tests/freya/*_test.frey"]),
-    main = "tests/e2e_freya.py",
-    # The suite drives many real native builds (hermetic
-    # sandbox, remote cache store/restore/poison), each
-    # compiling the generated runtime; the default medium
-    # timeout (300s) times out on the slowest Tier 1
+        "tests/e2e/harness.frey",
+        "tests/e2e/%s_test.frey" % shard,
+    ] + ([
+        "tests/freya/build.frey",
+    ] + glob(["tests/freya/*_test.frey"]) if shard == "cli" else []),
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    legacy_create_init = 0,
+    main = "tests/e2e/launcher.py",
+    # The build_system shard drives many real native builds
+    # (hermetic sandbox, remote cache store/restore/poison),
+    # each compiling the generated runtime; the default
+    # medium timeout (300s) times out on the slowest Tier 1
     # runners (macOS) while every check passes.
-    size = "large",
-)
+    size = "large" if shard == "build_system" else "medium",
+) for shard in [
+    "examples",
+    "language",
+    "cli",
+    "build",
+    "build_system",
+]]
 
 # Hippo's native Freya test suite plus its hello example
 # installed, built, served, and answered over a socket.
