@@ -489,6 +489,20 @@ char *cpp_gen_core_method(Codegen *gen, FreyaIrExpr *expr) {
                 &expr->type->type_args, 0);
             temp = cpp_temp(gen, "joined");
             cpp_expr_stmtf(gen, "auto %s = frt::join_thread(%s)", temp, receiver);
+            if (value_type->kind == FREYA_TYPE_VOID) {
+                /* JoinHandle<void>: the Ok payload is the
+                   unit value, stored as std::monostate.
+                   There is no void value to deep-copy, and
+                   demanding one generated a copy helper
+                   taking const void&. */
+                return cpp_format(
+                    gen, "(%s.ok ? %s : %s)", temp,
+                    cpp_enum_make(gen, expr->type, 0,
+                                  "std::monostate{}"),
+                    cpp_enum_make(
+                        gen, expr->type, 1,
+                        cpp_format(gen, "%s.error", temp)));
+            }
             cpp_demand_deepcopy(gen, value_type);
             {
                 int index = cpp_type_list_index(
