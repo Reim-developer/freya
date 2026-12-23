@@ -656,7 +656,47 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
     }
 }
 
+/* Skips tokens to the 'end' closing the block whose body was
+   refused for depth, counting nested block openers so inner
+   'end' tokens do not stop the skip early. The closing 'end'
+   is left for the caller, exactly as a parsed block leaves
+   it. Only runs after a depth diagnostic, so an approximate
+   opener set is acceptable: worst case is extra recovery
+   diagnostics on input that already failed. */
+static void skip_block_body(Parser *parser) {
+    int nested = 0;
+    for (;;) {
+        FreyaTokenKind kind = peek(parser)->kind;
+        if (kind == FREYA_TOK_EOF) {
+            return;
+        }
+        if (kind == FREYA_TOK_END) {
+            if (nested == 0) {
+                return;
+            }
+            nested--;
+        } else if (kind == FREYA_TOK_IF || kind == FREYA_TOK_FOR ||
+                   kind == FREYA_TOK_WHILE ||
+                   kind == FREYA_TOK_MATCH ||
+                   kind == FREYA_TOK_FUNCTION ||
+                   kind == FREYA_TOK_STRUCT ||
+                   kind == FREYA_TOK_ENUM ||
+                   kind == FREYA_TOK_TRAIT ||
+                   kind == FREYA_TOK_IMPL) {
+            nested++;
+        }
+        advance(parser);
+    }
+}
+
 void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
+    if (++parser->block_depth > FREYA_MAX_BLOCK_DEPTH) {
+        freya_parser_error_at(parser, peek(parser)->span,
+                              "block is nested too deeply");
+        skip_block_body(parser);
+        parser->block_depth--;
+        return;
+    }
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_ELIF) &&
            !check(parser, FREYA_TOK_ELSE) && !check(parser, FREYA_TOK_EOF)) {
@@ -673,5 +713,6 @@ void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
         }
         skip_newlines(parser);
     }
+    parser->block_depth--;
 }
 

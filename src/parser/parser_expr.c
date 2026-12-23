@@ -23,7 +23,15 @@ static int concise_postfix_adjacent(const Parser *parser) {
 
 FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
     FreyaExpr *expr = freya_parser_parse_primary(parser);
+    size_t chain = 0;
     for (;;) {
+        /* The final iteration finds no postfix and returns, so
+           the bound is chain length plus that last look. */
+        if (++chain > FREYA_MAX_EXPR_CHAIN + 1) {
+            freya_parser_error_at(parser, peek(parser)->span,
+                                  "expression is nested too deeply");
+            return expr;
+        }
         /* Once the depth limit has fired, do not let postfix calls
            or indexing recurse further during error recovery: each
            remaining '(' would otherwise nest another
@@ -395,6 +403,7 @@ FreyaExpr *freya_parser_parse_binary(Parser *parser, int min_precedence) {
     FreyaExpr *left = parser->concise
                           ? parse_application(parser)
                           : freya_parser_parse_unary(parser);
+    size_t chain = 0;
     for (;;) {
         const BinaryOp *op = find_binary_op(peek(parser)->kind);
         if (parser->concise && check(parser, FREYA_TOK_SHR)) {
@@ -424,6 +433,11 @@ FreyaExpr *freya_parser_parse_binary(Parser *parser, int min_precedence) {
             parser->depth++;
             right = freya_parser_parse_binary(parser, 6);
             parser->depth--;
+            if (++chain > FREYA_MAX_EXPR_CHAIN) {
+                freya_parser_error_at(parser, span,
+                                      "expression is nested too deeply");
+                continue;
+            }
             range = freya_parser_new_expr(parser, FREYA_EXPR_RANGE, span);
             range->inclusive = inclusive;
             range->left = left;
@@ -464,6 +478,15 @@ FreyaExpr *freya_parser_parse_binary(Parser *parser, int min_precedence) {
         parser->depth++;
         right = freya_parser_parse_binary(parser, precedence + 1);
         parser->depth--;
+        if (++chain > FREYA_MAX_EXPR_CHAIN) {
+            /* Keep consuming operands so recovery stays in sync,
+               but stop growing the left spine: the diagnostic
+               already fails the parse, and a bounded AST keeps
+               later walks (LSP analysis) off the stack edge. */
+            freya_parser_error_at(parser, span,
+                                  "expression is nested too deeply");
+            continue;
+        }
         binary = freya_parser_new_expr(parser, FREYA_EXPR_BINARY, span);
         binary->op = actual_op;
         binary->left = left;
