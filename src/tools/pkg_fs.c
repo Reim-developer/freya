@@ -98,6 +98,25 @@ int freya_pkg_file_exists(const char *path) {
 #endif
 }
 
+int freya_pkg_directory_exists(const char *path) {
+    return directory_exists(path);
+}
+
+/* A symlink or reparse point at path itself, without
+   following it: a git subdir that is a link could vendor
+   a tree outside the clone, so the resolver refuses it
+   rather than copying through it. */
+int freya_pkg_path_is_link(const char *path) {
+#if defined(_WIN32)
+    DWORD attributes = GetFileAttributesA(path);
+    return attributes != INVALID_FILE_ATTRIBUTES &&
+           (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+#else
+    struct stat info;
+    return lstat(path, &info) == 0 && S_ISLNK(info.st_mode);
+#endif
+}
+
 /* build.frey is a standard requirement: a package without
    one is not a complete Freya project, so package commands
    that resolve or record dependencies refuse it with the
@@ -232,55 +251,94 @@ static int removable_path(const char *path) {
     return 1;
 }
 
-/* True when `to` is `from` or inside it, comparing the
-   canonical spellings so "." segments and symlinked parents
-   cannot disguise a copy into its own source. Both paths
-   must exist. */
-static int copy_into_itself(const char *from, const char *to) {
+/* The canonical spelling of path, malloc-owned, or NULL.
+   On POSIX realpath also resolves symlinks; on Windows
+   _fullpath normalizes "." and ".." segments. */
+static char *canonical_path(const char *path) {
 #if defined(_WIN32)
-    char *canonical_from = _fullpath(NULL, from, 0);
-    char *canonical_to = _fullpath(NULL, to, 0);
-    size_t length;
-    int inside;
-    if (canonical_from == NULL || canonical_to == NULL) {
-        free(canonical_from);
-        free(canonical_to);
-        return 1;
-    }
-    length = strlen(canonical_from);
-    inside = _strnicmp(canonical_from, canonical_to, length) ==
-                 0 &&
-             (canonical_to[length] == '\0' ||
-              canonical_to[length] == '/' ||
-              canonical_to[length] == '\\');
-    free(canonical_from);
-    free(canonical_to);
-    return inside;
+    return _fullpath(NULL, path, 0);
 #else
-    char *canonical_from = realpath(from, NULL);
-    char *canonical_to = realpath(to, NULL);
+    return realpath(path, NULL);
+#endif
+}
+
+static int canonical_equal(const char *a, const char *b) {
+#if defined(_WIN32)
+    return _stricmp(a, b) == 0;
+#else
+    return strcmp(a, b) == 0;
+#endif
+}
+
+/* Where `to` sits relative to `from`, comparing canonical
+   spellings so "." segments and symlinked parents cannot
+   disguise the relation: 0 outside, 1 the same directory,
+   2 strictly inside. Both paths must exist; an
+   uncanonicalizable path is reported as the same
+   directory, which the caller refuses. A destination
+   strictly inside the source is the path-dependency-on-
+   an-ancestor shape (an example inside libs/hippo
+   depending on ../..): the copy skips the destination
+   subtree instead of recursing into itself. */
+static int copy_relation(const char *from, const char *to,
+                         char **canonical_to_out) {
+    char *canonical_from = canonical_path(from);
+    char *canonical_to = canonical_path(to);
     size_t length;
-    int inside;
+    int relation;
+    *canonical_to_out = NULL;
     if (canonical_from == NULL || canonical_to == NULL) {
         free(canonical_from);
         free(canonical_to);
         return 1;
     }
+    if (canonical_equal(canonical_from, canonical_to)) {
+        free(canonical_from);
+        free(canonical_to);
+        return 1;
+    }
     length = strlen(canonical_from);
-    inside = strncmp(canonical_from, canonical_to, length) ==
-                 0 &&
-             (canonical_to[length] == '\0' ||
-              canonical_to[length] == '/');
-    free(canonical_from);
-    free(canonical_to);
-    return inside;
+#if defined(_WIN32)
+    relation = _strnicmp(canonical_from, canonical_to,
+                         length) == 0 &&
+                       (canonical_to[length] == '/' ||
+                        canonical_to[length] == '\\')
+                   ? 2
+                   : 0;
+#else
+    relation = strncmp(canonical_from, canonical_to,
+                       length) == 0 &&
+                       canonical_to[length] == '/'
+                   ? 2
+                   : 0;
 #endif
+    free(canonical_from);
+    if (relation == 2) {
+        *canonical_to_out = canonical_to;
+    } else {
+        free(canonical_to);
+    }
+    return relation;
+}
+
+/* True when child_from is the destination subtree the
+   copy must skip (see copy_relation). */
+static int is_skipped_subtree(const char *child_from,
+                              const char *skip) {
+    char *canonical_child;
+    int skipped;
+    if (skip == NULL) return 0;
+    canonical_child = canonical_path(child_from);
+    if (canonical_child == NULL) return 0;
+    skipped = canonical_equal(canonical_child, skip);
+    free(canonical_child);
+    return skipped;
 }
 
 #if defined(_WIN32)
 
 static int copy_entry(const char *from, const char *to,
-                      int depth) {
+                      int depth, const char *skip) {
     DWORD attributes = GetFileAttributesA(from);
     DWORD existing;
     if (attributes == INVALID_FILE_ATTRIBUTES ||
@@ -327,7 +385,9 @@ static int copy_entry(const char *from, const char *to,
             child_from = join_path(from, found.cFileName);
             child_to = join_path(to, found.cFileName);
             if (child_from == NULL || child_to == NULL ||
-                !copy_entry(child_from, child_to, depth + 1)) {
+                (!is_skipped_subtree(child_from, skip) &&
+                 !copy_entry(child_from, child_to, depth + 1,
+                             skip))) {
                 ok = 0;
             }
             free(child_from);
@@ -438,7 +498,7 @@ static int copy_file_bytes(const char *from, const char *to,
 }
 
 static int copy_entry(const char *from, const char *to,
-                      int depth) {
+                      int depth, const char *skip) {
     struct stat info;
     struct stat existing;
     if (depth > FREYA_PKG_TREE_DEPTH_LIMIT ||
@@ -472,7 +532,9 @@ static int copy_entry(const char *from, const char *to,
             child_from = join_path(from, entry->d_name);
             child_to = join_path(to, entry->d_name);
             if (child_from == NULL || child_to == NULL ||
-                !copy_entry(child_from, child_to, depth + 1)) {
+                (!is_skipped_subtree(child_from, skip) &&
+                 !copy_entry(child_from, child_to, depth + 1,
+                             skip))) {
                 ok = 0;
             }
             free(child_from);
@@ -600,26 +662,35 @@ int freya_pkg_copy_tree(const char *from, const char *to) {
         }
     }
 #endif
-    if (!freya_pkg_make_dir(to) || copy_into_itself(from, to)) {
+    if (!freya_pkg_make_dir(to)) {
         return 0;
     }
-#if defined(_WIN32)
-    return copy_entry(from, to, 0);
-#else
     {
-        /* The named source may itself be a symlink to a
-           directory; only links inside the tree are copied
-           as links. */
-        char *resolved = realpath(from, NULL);
+        char *skip = NULL;
+        int relation = copy_relation(from, to, &skip);
         int ok;
-        if (resolved == NULL) {
+        if (relation == 1) {
             return 0;
         }
-        ok = copy_entry(resolved, to, 0);
-        free(resolved);
+#if defined(_WIN32)
+        ok = copy_entry(from, to, 0, skip);
+#else
+        {
+            /* The named source may itself be a symlink to
+               a directory; only links inside the tree are
+               copied as links. */
+            char *resolved = realpath(from, NULL);
+            if (resolved == NULL) {
+                free(skip);
+                return 0;
+            }
+            ok = copy_entry(resolved, to, 0, skip);
+            free(resolved);
+        }
+#endif
+        free(skip);
         return ok;
     }
-#endif
 }
 
 /* Removes a file, symlink, or directory tree. A missing

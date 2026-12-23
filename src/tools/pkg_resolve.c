@@ -17,7 +17,10 @@
    the sandbox, versions resolve transitively to the highest
    version satisfying every constraint, each package is
    vendored into vendor/<name>/, and freya.lock records the
-   exact version and source of each. Git dependencies clone
+   exact version and source of each; a git dependency with
+   a subdir vendors only that directory of the clone and
+   locks it as git:<url>@<rev>#subdir=<dir>. Git
+   dependencies clone
    with the system git; directory copying and removal are
    the native walks in pkg_fs.c. */
 
@@ -27,8 +30,9 @@ typedef struct {
     char path[1024];
     char git[1024];
     char rev[256];
+    char subdir[512];
     char version[64]; /* resolved */
-    char source[1200];
+    char source[2048];
 } Dependency;
 
 
@@ -224,6 +228,11 @@ static int resolve_into(FILE *err, const char *root,
                 snprintf(entry.rev, sizeof entry.rev, "%s",
                          dep->rev);
             }
+            if (dep->subdir != NULL) {
+                snprintf(entry.subdir,
+                         sizeof entry.subdir, "%s",
+                         dep->subdir);
+            }
             snprintf(source_dir, sizeof source_dir,
                      "%s/.freya-git/%s", root, dep->name);
             if (!freya_pkg_remove_tree(source_dir)) {
@@ -261,9 +270,86 @@ static int resolve_into(FILE *err, const char *root,
                     return 0;
                 }
             }
-            if (dep->rev != NULL) {
+            if (dep->subdir != NULL) {
+                /* Only the named subdirectory is the
+                   package: it must exist in the clone and
+                   no segment of it may be a link, or
+                   vendoring would copy a tree outside the
+                   repository the lockfile names. */
+                char package_dir[2048];
+                char probe[2048];
+                const char *segment = dep->subdir;
+                size_t clone_length = strlen(source_dir);
+                size_t subdir_length = strlen(dep->subdir);
+                int linked = 0;
+                if (clone_length + 1 + subdir_length >=
+                    sizeof package_dir) {
+                    fprintf(err,
+                            "freya pkg: error[E1105]: git "
+                            "dependency '%s' subdir '%s' "
+                            "path is too long\n",
+                            dep->name, dep->subdir);
+                    return 0;
+                }
+                memcpy(package_dir, source_dir,
+                       clone_length);
+                package_dir[clone_length] = '/';
+                memcpy(package_dir + clone_length + 1,
+                       dep->subdir, subdir_length + 1);
+                for (;;) {
+                    const char *slash = strchr(segment, '/');
+                    size_t prefix = slash == NULL
+                        ? subdir_length
+                        : (size_t)(slash - dep->subdir);
+                    memcpy(probe, package_dir,
+                           clone_length + 1 + prefix);
+                    probe[clone_length + 1 + prefix] =
+                        '\0';
+                    if (freya_pkg_path_is_link(probe)) {
+                        linked = 1;
+                        break;
+                    }
+                    if (slash == NULL) break;
+                    segment = slash + 1;
+                }
+                if (linked) {
+                    fprintf(err,
+                            "freya pkg: error[E1105]: git "
+                            "dependency '%s' subdir '%s' "
+                            "crosses a symbolic link in "
+                            "the clone; the package "
+                            "directory must be a real "
+                            "directory inside the "
+                            "repository\n",
+                            dep->name, dep->subdir);
+                    return 0;
+                }
+                if (!freya_pkg_directory_exists(
+                        package_dir)) {
+                    fprintf(err,
+                            "freya pkg: error[E1105]: git "
+                            "dependency '%s' subdir '%s' "
+                            "does not exist in %s at %s\n",
+                            dep->name, dep->subdir,
+                            dep->git,
+                            dep->rev != NULL ? dep->rev
+                                              : "HEAD");
+                    return 0;
+                }
+                memcpy(source_dir, package_dir,
+                       clone_length + 2 + subdir_length);
+            }
+            if (dep->rev != NULL && dep->subdir != NULL) {
+                snprintf(entry.source, sizeof entry.source,
+                         "git:%s@%s#subdir=%s", dep->git,
+                         dep->rev, dep->subdir);
+            } else if (dep->rev != NULL) {
                 snprintf(entry.source, sizeof entry.source,
                          "git:%s@%s", dep->git, dep->rev);
+            } else if (dep->subdir != NULL) {
+                snprintf(entry.source, sizeof entry.source,
+                         "git:%s#subdir=%s", dep->git,
+                         dep->subdir);
             } else {
                 snprintf(entry.source, sizeof entry.source,
                          "git:%s", dep->git);

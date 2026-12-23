@@ -2109,6 +2109,137 @@ with tempfile.TemporaryDirectory() as directory:
           result.returncode == 1
           and "not allowed in a deps file" in result.stderr,
           f"rc={result.returncode} err={result.stderr!r}")
+
+    # A git dependency may name a subdirectory of the
+    # repository: only that directory is vendored and the
+    # lock records the pin. This is the Hippo shape
+    # (libs/hippo in the Freya repository, tagged
+    # hippo/v<version>), against a local upstream fixture
+    # so the check needs no network. Hostile, missing,
+    # and symlinked subdirectories are refused.
+    upstream = work / "upstream"
+    (upstream / "libs" / "hippo").mkdir(parents=True)
+    (upstream / "libs" / "hippo" / "deps.frey").write_text(
+        'import "std/deps" as deps\n\n'
+        "public function manifest(d: deps::Deps) -> "
+        "deps::Manifest:\n"
+        '\td.package("hippo", version: "0.1.0")\n'
+        "\treturn d.manifest([])\nend\n",
+        encoding="utf-8")
+    (upstream / "libs" / "hippo" / "mod.frey").write_text(
+        "public function greet() -> string:\n"
+        '\treturn "hello, hippo"\nend\n', encoding="utf-8")
+    (upstream / "outside.txt").write_text(
+        "not part of the package\n", encoding="utf-8")
+    if os.name != "nt":
+        (upstream / "libs" / "link").symlink_to(
+            upstream / "libs" / "hippo",
+            target_is_directory=True)
+    for git_args in (["init", "-b", "main"],
+                     ["config", "user.email", "e2e@example.com"],
+                     ["config", "user.name", "Freya E2E"],
+                     ["add", "-A"],
+                     ["commit", "-m", "hippo fixture"],
+                     ["tag", "hippo/v0.1.0"]):
+        git_result = run_process(
+            ["git", *git_args], cwd=upstream, text=True,
+            encoding="utf-8", errors="replace")
+        check(f"git subdir fixture {' '.join(git_args[:2])}",
+              git_result.returncode == 0,
+              f"rc={git_result.returncode} "
+              f"err={git_result.stderr!r}")
+    consumer = work / "hippo-consumer"
+    (consumer / "src").mkdir(parents=True)
+    (consumer / "deps.frey").write_text(
+        'import "std/deps" as deps\n\n'
+        "public function manifest(d: deps::Deps) -> "
+        "deps::Manifest:\n"
+        '\td.package("consumer", version: "0.1.0")\n'
+        "\treturn d.manifest([])\nend\n",
+        encoding="utf-8")
+    (consumer / "build.frey").write_text(
+        'import "std/build" as build\n\n'
+        "public function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        '\tvar app: build::Target = b.freya_binary('
+        '"consumer", entry: "src/main.frey")\n'
+        "\treturn b.graph([app])\nend\n",
+        encoding="utf-8")
+    (consumer / "src" / "main.frey").write_text(
+        'import "hippo" as hippo\n\n'
+        "private function main() -> void:\n"
+        "\tprint(hippo::greet())\nend\n", encoding="utf-8")
+    result = run_long(
+        ["pkg", "add", "hippo", "--git", upstream.as_posix(),
+         "--tag", "hippo/v0.1.0", "--subdir", "libs/hippo"],
+        cwd=consumer, env=BUILD_ENV)
+    check("pkg add git subdir vendors only the package",
+          result.returncode == 0
+          and 'subdir: "libs/hippo"'
+          in (consumer / "deps.frey").read_text(
+              encoding="utf-8")
+          and "#subdir=libs/hippo"
+          in (consumer / "freya.lock").read_text(
+              encoding="utf-8")
+          and "hippo\t0.1.0\tgit:"
+          in (consumer / "freya.lock").read_text(
+              encoding="utf-8")
+          and (consumer / "vendor" / "hippo"
+               / "mod.frey").exists()
+          and not (consumer / "vendor" / "hippo"
+                   / "outside.txt").exists()
+          and not (consumer / "vendor" / "hippo"
+                   / "libs").exists(),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = run_long(["build", "--backend", "native"],
+                      cwd=consumer, env=BUILD_ENV)
+    consumer_bin = consumer / "build" / (
+        "consumer.exe" if os.name == "nt" else "consumer")
+    check("git subdir dependency builds",
+          result.returncode == 0 and consumer_bin.exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+    if consumer_bin.exists():
+        ran = run_process([str(consumer_bin)], text=True,
+                          encoding="utf-8", errors="replace")
+        check("git subdir dependency runs",
+              ran.returncode == 0
+              and ran.stdout == "hello, hippo\n",
+              f"rc={ran.returncode} out={ran.stdout!r}")
+    for label, subdir, needle in (
+            ("hostile", "../outside",
+             "not a valid package subdirectory"),
+            ("absolute", "/etc",
+             "not a valid package subdirectory"),
+            ("missing", "libs/nope", "does not exist"),
+            ("symlinked", "libs/link", "symbolic link")):
+        if label == "symlinked" and os.name == "nt":
+            continue
+        refused = work / f"hippo-{label}"
+        refused.mkdir()
+        (refused / "deps.frey").write_text(
+            'import "std/deps" as deps\n\n'
+            "public function manifest(d: deps::Deps) -> "
+            "deps::Manifest:\n"
+            '\td.package("refused", version: "0.1.0")\n'
+            "\tvar hippo: deps::Dependency = d.git("
+            f'"hippo", {freya_string_literal(upstream.as_posix())}, '
+            f'subdir: {freya_string_literal(subdir)})\n'
+            "\treturn d.manifest([hippo])\nend\n",
+            encoding="utf-8")
+        (refused / "build.frey").write_text(
+            (consumer / "build.frey").read_text(
+                encoding="utf-8"),
+            encoding="utf-8")
+        result = run_long(["pkg", "install"], cwd=refused,
+                          env=BUILD_ENV)
+        check(f"git subdir {label} refused",
+              result.returncode != 0
+              and needle in result.stderr
+              and not (refused / "vendor" / "hippo"
+                       / "mod.frey").exists(),
+              f"rc={result.returncode} "
+              f"err={result.stderr!r}")
     result = run_long(["new", "fresh"], cwd=work,
                       env=BUILD_ENV)
     check("freya new scaffolds standard project",

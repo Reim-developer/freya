@@ -24,7 +24,7 @@
    Symlinked directories stay unfollowed (a link cycle must
    not loop discovery); a symlinked test file is a test. */
 
-void test_regression_104_symlinked_test_discovery(void) {
+void test_regression_105_symlinked_test_discovery(void) {
 #if defined(_WIN32)
     /* The Windows branch already discovers reparse-point
        files; there is no symlink fixture to build here. */

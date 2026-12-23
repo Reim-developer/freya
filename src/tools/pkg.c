@@ -187,8 +187,9 @@ static int writable_literal(const char *text) {
 
 static int pkg_add(FILE *out, FILE *err, int argc,
                    char **argv) {
-    /* freya pkg add <name> [--path <dir> | --git <url> |
-       <constraint>] */
+    /* freya pkg add <name> [--path <dir> |
+       --git <url> [--tag <tag> | --rev <rev>]
+       [--subdir <dir>] | <constraint>] */
     FreyaDepsManifest manifest;
     char *text;
     char *updated;
@@ -196,13 +197,18 @@ static int pkg_add(FILE *out, FILE *err, int argc,
     char ident[160];
     const char *method;
     const char *value;
+    const char *tag = NULL;
+    const char *rev = NULL;
+    const char *subdir = NULL;
     char *manifest_call;
     char *list_close;
     size_t i;
     int status;
     if (argc < 4) {
         fprintf(err, "usage: freya pkg add <name> [--path "
-                     "<dir> | --git <url> | <constraint>]\n");
+                     "<dir> | --git <url> [--tag <tag> | "
+                     "--rev <rev>] [--subdir <dir>] | "
+                     "<constraint>]\n");
         return 2;
     }
     if (!freya_pkg_require_deps_file(err) ||
@@ -259,9 +265,40 @@ static int pkg_add(FILE *out, FILE *err, int argc,
     if (argc >= 6 && strcmp(argv[4], "--path") == 0) {
         method = "path";
         value = argv[5];
+        if (argc != 6) {
+            fprintf(err, "usage: freya pkg add <name> "
+                         "--path <dir>\n");
+            return 2;
+        }
     } else if (argc >= 6 && strcmp(argv[4], "--git") == 0) {
+        int at;
         method = "git";
         value = argv[5];
+        for (at = 6; at < argc; at += 2) {
+            if (at + 1 >= argc) {
+                fprintf(err, "freya pkg: error[E1104]: "
+                             "option '%s' declares no "
+                             "value\n", argv[at]);
+                return 2;
+            }
+            if (strcmp(argv[at], "--tag") == 0 &&
+                tag == NULL && rev == NULL) {
+                tag = argv[at + 1];
+            } else if (strcmp(argv[at], "--rev") == 0 &&
+                       rev == NULL && tag == NULL) {
+                rev = argv[at + 1];
+            } else if (strcmp(argv[at], "--subdir") == 0 &&
+                       subdir == NULL) {
+                subdir = argv[at + 1];
+            } else {
+                fprintf(err, "freya pkg: error[E1104]: "
+                             "unknown or repeated git "
+                             "option '%s'; write --tag, "
+                             "--rev, or --subdir once\n",
+                        argv[at]);
+                return 2;
+            }
+        }
     } else if (argc >= 5) {
         method = "registry";
         value = argv[4];
@@ -270,16 +307,37 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         value = "*";
     }
     if (!writable_literal(argv[3]) ||
-        !writable_literal(value)) {
+        !writable_literal(value) ||
+        (tag != NULL && !writable_literal(tag)) ||
+        (rev != NULL && !writable_literal(rev)) ||
+        (subdir != NULL && !writable_literal(subdir))) {
         fprintf(err, "freya pkg: error[E1104]: dependency name and source "
                      "must be non-empty and contain no "
                      "quotes, backslashes, or newlines\n");
         return 2;
     }
-    snprintf(declaration, sizeof declaration,
-             "var %s: deps::Dependency = d.%s(\"%s\", "
-             "\"%s\")\n",
-             ident, method, argv[3], value);
+    {
+        char options[1200] = "";
+        if (tag != NULL) {
+            snprintf(options + strlen(options),
+                     sizeof options - strlen(options),
+                     ", tag: \"%s\"", tag);
+        }
+        if (rev != NULL) {
+            snprintf(options + strlen(options),
+                     sizeof options - strlen(options),
+                     ", rev: \"%s\"", rev);
+        }
+        if (subdir != NULL) {
+            snprintf(options + strlen(options),
+                     sizeof options - strlen(options),
+                     ", subdir: \"%s\"", subdir);
+        }
+        snprintf(declaration, sizeof declaration,
+                 "var %s: deps::Dependency = d.%s(\"%s\", "
+                 "\"%s\"%s)\n",
+                 ident, method, argv[3], value, options);
+    }
     text = freya_pkg_read_file("deps.frey");
     if (text == NULL) {
         fprintf(err, "freya pkg: error[E1102]: cannot read deps.frey\n");

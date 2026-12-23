@@ -1,0 +1,205 @@
+// Hippo's native tests: routing, middleware, the wire
+// forms, and one real socket round trip through serve.
+// Run from the repository root with the built compiler:
+//   freya test libs/hippo/tests/hippo_test.frey
+import hippo as hippo
+import "std/tcp" as tcp
+
+private function demo_app() -> hippo::App:
+	mutable var app: hippo::App = hippo::app()
+	app.middleware(hippo::header_middleware("X-Powered-By", "Hippo"))
+	app.get("/", anonymous function (request: hippo::Request) -> hippo::Response =>
+		hippo::text("hello, hippo"))
+	app.get("/users/:id", anonymous function (request: hippo::Request) -> hippo::Response:
+		return hippo::json_text("{{\"id\":\"" + request.param("id").unwrap_or("?") +
+			"\",\"name\":\"" + request.query_param("name").unwrap_or("hippo") + "\"}")
+	end)
+	app.post("/echo", anonymous function (request: hippo::Request) -> hippo::Response:
+		match request.json():
+			Ok(value):
+				return hippo::json_value(value, status: 201)
+			end
+			Err(message):
+				return hippo::text("not json: " + message, status: 400)
+			end
+		end
+	end)
+	app.get("/files/*", anonymous function (request: hippo::Request) -> hippo::Response =>
+		hippo::text("file:" + request.param("*").unwrap_or("")))
+	return app
+end
+
+private function main() -> void:
+	print("hippo " + hippo::VERSION)
+end
+
+test "text route with middleware header":
+	var response: hippo::Response = demo_app().handle(hippo::request("GET", "/"))
+	assert_eq(response.status, 200)
+	assert_eq(response.body, "hello, hippo")
+	assert_true(response.headers.contains("X-Powered-By: Hippo"))
+	assert_true(response.headers.contains("Content-Type: text/plain; charset=utf-8"))
+end
+
+test "route param and query param":
+	var response: hippo::Response = demo_app()
+		.handle(hippo::request("GET", "/users/42?name=big+hippo"))
+	assert_eq(response.status, 200)
+	assert_eq(response.body, "{{\"id\":\"42\",\"name\":\"big hippo\"}")
+end
+
+test "percent decoding in path and query":
+	var response: hippo::Response = demo_app()
+		.handle(hippo::request("GET", "/users/a%20b?name=%E2%9C%93"))
+	assert_eq(response.body, "{{\"id\":\"a b\",\"name\":\"\u{2713}\"}")
+end
+
+test "wildcard route captures the rest":
+	var response: hippo::Response = demo_app().handle(hippo::request("GET", "/files/a/b/c.txt"))
+	assert_eq(response.body, "file:a/b/c.txt")
+	var empty: hippo::Response = demo_app().handle(hippo::request("GET", "/files"))
+	assert_eq(empty.body, "file:")
+end
+
+test "unknown path is 404 through middleware":
+	var response: hippo::Response = demo_app().handle(hippo::request("GET", "/nope"))
+	assert_eq(response.status, 404)
+	assert_true(response.headers.contains("X-Powered-By: Hippo"))
+end
+
+test "known path under another method is 405 with Allow":
+	var response: hippo::Response = demo_app().handle(hippo::request("DELETE", "/users/42"))
+	assert_eq(response.status, 405)
+	assert_true(response.headers.contains("Allow: GET"))
+end
+
+test "HEAD falls back to the GET route":
+	var response: hippo::Response = demo_app().handle(hippo::request("HEAD", "/"))
+	assert_eq(response.status, 200)
+	var wire: string = hippo::render_response(response, head_only: true)
+	assert_true(wire.starts_with("HTTP/1.1 200 OK\r\n"))
+	assert_true(wire.contains("Content-Length: 12\r\n"))
+	assert_true(not wire.ends_with("hello, hippo"))
+end
+
+test "post json echo and bad json":
+	var created: hippo::Response = demo_app()
+		.handle(hippo::request("POST", "/echo", body: "{{\"hi\":true}"))
+	assert_eq(created.status, 201)
+	assert_eq(created.body, "{{\"hi\":true}")
+	var bad: hippo::Response = demo_app().handle(hippo::request("POST", "/echo", body: "nope"))
+	assert_eq(bad.status, 400)
+end
+
+test "middleware order and short circuit":
+	mutable var app: hippo::App = hippo::app()
+	app.middleware(anonymous function (request: hippo::Request,
+		next: hippo::Handler) -> hippo::Response:
+		if request.header("X-Token").unwrap_or("") != "secret":
+			return hippo::text("unauthorized", status: 401)
+		end
+		return next(request).with_header("X-Outer", "1")
+	end)
+	app.get("/", anonymous function (request: hippo::Request) -> hippo::Response =>
+		hippo::text("inside"))
+	var denied: hippo::Response = app.handle(hippo::request("GET", "/"))
+	assert_eq(denied.status, 401)
+	var allowed: hippo::Response =
+		app.handle(hippo::request("GET", "/", headers: ["x-token: secret"]))
+	assert_eq(allowed.status, 200)
+	assert_eq(allowed.body, "inside")
+	assert_true(allowed.headers.contains("X-Outer: 1"))
+end
+
+test "cors preflight is answered by middleware":
+	mutable var app: hippo::App = hippo::app()
+	app.middleware(hippo::cors_middleware("https://example.com"))
+	app.post("/echo", anonymous function (request: hippo::Request) -> hippo::Response =>
+		hippo::text("echo"))
+	var preflight: hippo::Response =
+		app.handle(hippo::request("OPTIONS", "/echo",
+		headers: ["Access-Control-Request-Method: POST"]))
+	assert_eq(preflight.status, 204)
+	assert_true(preflight.headers.contains("Access-Control-Allow-Origin: https://example.com"))
+	var actual: hippo::Response = app.handle(hippo::request("POST", "/echo"))
+	assert_true(actual.headers.contains("Access-Control-Allow-Origin: https://example.com"))
+end
+
+test "parse_request wire form":
+	var parsed: hippo::Request =
+		hippo::parse_request("POST /echo?x=1 HTTP/1.1\r\nHost: example\r\n" +
+		"Content-Type: application/json\r\n" + "Content-Length: 7\r\n\r\n{{\"a\":1}")
+		.expect("parses")
+	assert_eq(parsed.method, "POST")
+	assert_eq(parsed.path, "/echo")
+	assert_eq(parsed.query_param("x").unwrap_or("?"), "1")
+	assert_eq(parsed.header("host").unwrap_or("?"), "example")
+	assert_eq(parsed.body, "{{\"a\":1}")
+end
+
+test "parse_request rejects hostile wire forms":
+	assert_true(hippo::parse_request("garbage\r\n\r\n").is_err())
+	assert_true(hippo::parse_request("GET / HTTP/1.1\r\nBadHeader\r\n\r\n").is_err())
+	assert_true(hippo::parse_request("POST / HTTP/1.1\r\nContent-Length: -1\r\n\r\n").is_err())
+	assert_true(hippo::parse_request("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")
+		.is_err())
+end
+
+test "render_response writes length and close exactly once":
+	var response: hippo::Response = hippo::text("hi")
+		.with_header("Content-Length: 999".split(":")[0], "999")
+	var wire: string = hippo::render_response(response)
+	assert_true(wire.starts_with("HTTP/1.1 200 OK\r\n"))
+	assert_true(wire.contains("Content-Length: 2\r\n"))
+	assert_true(not wire.contains("999"))
+	assert_true(wire.ends_with("\r\n\r\nhi"))
+end
+
+test "redirect and status text":
+	var response: hippo::Response = hippo::redirect("/users/42")
+	assert_eq(response.status, 302)
+	assert_true(response.headers.contains("Location: /users/42"))
+	assert_eq(hippo::status_text(404), "Not Found")
+	assert_eq(hippo::status_text(599), "Status")
+end
+
+private function bind_free(port: int) -> (tcp::TcpListener, int):
+	match tcp::TcpListener::bind(port):
+		Ok(listener):
+			return (listener, port)
+		end
+		Err(message):
+			assert_true(port < 49421)
+			return bind_free(port + 1)
+		end
+	end
+end
+
+test "socket round trip through serve":
+	// Bind first, so the port is known to be this test's,
+	// then hand the listener to serve_listener on a
+	// thread and speak raw HTTP to it.
+	var bound: (tcp::TcpListener, int) = bind_free(49321)
+	var listener: tcp::TcpListener = bound.0
+	var app: hippo::App = demo_app()
+	var handle: JoinHandle<Result<int, string>> =
+		thread_spawn(anonymous function [capture app,
+		listener] () -> Result<int, string>: return app.serve_listener(listener, 1)
+end)
+var stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1)
+	.expect("connect to hippo")
+assert_true(stream.write("GET /users/7 HTTP/1.1\r\n" + "Host: localhost\r\n\r\n").is_ok())
+var wire: string = stream.read(8192).expect("read response")
+stream.close()
+match handle.join():
+	Ok(result):
+		assert_true(result.is_ok())
+	end
+	Err(message):
+		assert_eq(message, "")
+	end
+end
+assert_true(wire.starts_with("HTTP/1.1 200 OK\r\n"))
+assert_true(wire.contains("X-Powered-By: Hippo"))
+assert_true(wire.ends_with("{{\"id\":\"7\",\"name\":\"hippo\"}"))
+end

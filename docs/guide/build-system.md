@@ -450,5 +450,5 @@ silent gap: they are absent from the surface above.
 
 ---
 
-Previous: [Packages](packages.md) |
+Previous: [Hippo, the web framework](hippo.md) |
 Next: [Installing Freya](install.md)
