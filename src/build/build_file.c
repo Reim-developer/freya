@@ -81,12 +81,13 @@ static FreyaValue seed_builder(
         } else if (strcmp(field->name, "modules") == 0) {
             builder.struct_fields[f] = freya_value_array(0);
         } else if (strcmp(field->name, "settings") == 0) {
-            static const char *const defaults[12] = {
+            static const char *const defaults[14] = {
                 "cmake", "release", "", "", "", "", "",
-                "4", "", "hermetic", "no-daemon", "reactor"};
-            FreyaValue settings = freya_value_array(12);
+                "4", "", "hermetic", "no-daemon", "reactor",
+                "", ""};
+            FreyaValue settings = freya_value_array(14);
             size_t k;
-            for (k = 0; k < 12; k++) {
+            for (k = 0; k < 14; k++) {
                 settings.array->items[k] =
                     freya_value_string(defaults[k],
                                        strlen(defaults[k]));
@@ -191,7 +192,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                 freya_declared_struct_field(&result, "config");
             if (config_value != NULL &&
                 config_value->kind == FREYA_TYPE_ARRAY &&
-                config_value->array->length >= 12) {
+                config_value->array->length >= 14) {
                 char **slots[6] = {
                     &graph_out->toolchain, &graph_out->cxx,
                     &graph_out->ar, &graph_out->target_triple,
@@ -247,6 +248,37 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                             "is unknown; select reactor or "
                             "thread-pool",
                             graph_out->async_runtime);
+                        ok = 0;
+                    }
+                }
+                {
+                    const char *remote_url =
+                        freya_declared_value_string(
+                            &config_value->array->items[12]);
+                    const char *remote_auth =
+                        freya_declared_value_string(
+                            &config_value->array->items[13]);
+                    char remote_error[256];
+                    if (remote_url != NULL &&
+                        remote_url[0] != '\0') {
+                        graph_out->remote_cache_url =
+                            freya_declared_copy_string(
+                                remote_url);
+                    }
+                    if (remote_auth != NULL &&
+                        remote_auth[0] != '\0') {
+                        graph_out->remote_cache_auth_env =
+                            freya_declared_copy_string(
+                                remote_auth);
+                    }
+                    if (!freya_remote_cache_validate(
+                            graph_out->remote_cache_url,
+                            graph_out->remote_cache_auth_env,
+                            remote_error,
+                            sizeof remote_error)) {
+                        freya_declared_diag(arena, diags,
+                                           path, "%s",
+                                           remote_error);
                         ok = 0;
                     }
                 }

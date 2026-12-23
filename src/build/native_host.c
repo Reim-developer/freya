@@ -304,6 +304,178 @@ static int host_error(void *userdata, const FreyaValue *args,
     return 0;
 }
 
+/* The hermetic environment base: deterministic entries
+   plus a named toolchain allowlist copied from the host.
+   Everything else the host carries is scrubbed. The
+   allowlist values enter the action key through the
+   executor, so a different toolchain environment is a
+   different action, never a silent input. */
+static int host_hermetic_env(void *userdata,
+                             const FreyaValue *args,
+                             size_t argc,
+                             FreyaValue *result, char *error,
+                             size_t error_capacity) {
+    static const char *const deterministic[] = {
+        "LC_ALL=C", "TZ=UTC", "SOURCE_DATE_EPOCH=0",
+        "ZERO_AR_DATE=1", NULL};
+    static const char *const allowlist[] = {
+        "PATH", "FREYA_STD", "SDKROOT", "DEVELOPER_DIR",
+        "INCLUDE", "LIB", "LIBPATH", "SystemRoot",
+        "windir", "ComSpec", "PATHEXT", NULL};
+    FreyaNativeText text;
+    size_t i;
+    (void)userdata;
+    (void)args;
+    (void)argc;
+    (void)error;
+    (void)error_capacity;
+    memset(&text, 0, sizeof text);
+    for (i = 0; deterministic[i] != NULL; i++) {
+        freya_native_text_puts(&text, deterministic[i]);
+        freya_native_text_puts(&text, "\n");
+    }
+    for (i = 0; allowlist[i] != NULL; i++) {
+        const char *value = getenv(allowlist[i]);
+        if (value == NULL || value[0] == '\0' ||
+            strchr(value, '\n') != NULL) {
+            continue;
+        }
+        freya_native_text_puts(&text, allowlist[i]);
+        freya_native_text_puts(&text, "=");
+        freya_native_text_puts(&text, value);
+        freya_native_text_puts(&text, "\n");
+    }
+    *result = freya_value_string(
+        text.data == NULL ? "" : text.data, text.length);
+    free(text.data);
+    return 0;
+}
+
+static int host_remote_get(void *userdata,
+                           const FreyaValue *args,
+                           size_t argc, FreyaValue *result,
+                           char *error,
+                           size_t error_capacity) {
+    char *answer;
+    (void)userdata;
+    (void)argc;
+    (void)error;
+    (void)error_capacity;
+    answer = freya_remote_cache_get(freya_native_arg_string(args, 0),
+                                    freya_native_arg_string(args, 1),
+                                    freya_native_arg_string(args, 2));
+    *result = freya_value_string(answer, strlen(answer));
+    free(answer);
+    return 0;
+}
+
+static int host_remote_put(void *userdata,
+                           const FreyaValue *args,
+                           size_t argc, FreyaValue *result,
+                           char *error,
+                           size_t error_capacity) {
+    char *answer;
+    (void)userdata;
+    (void)argc;
+    (void)error;
+    (void)error_capacity;
+    answer = freya_remote_cache_put(
+        freya_native_arg_string(args, 0), freya_native_arg_string(args, 1),
+        freya_native_arg_string(args, 2), freya_native_arg_string(args, 3),
+        args[3].kind == FREYA_TYPE_STRING
+            ? args[3].string->length
+            : 0);
+    *result = freya_value_string(answer, strlen(answer));
+    free(answer);
+    return 0;
+}
+
+static int host_read_base64(void *userdata,
+                            const FreyaValue *args,
+                            size_t argc, FreyaValue *result,
+                            char *error,
+                            size_t error_capacity) {
+    char *encoded;
+    (void)userdata;
+    (void)argc;
+    (void)error;
+    (void)error_capacity;
+    encoded =
+        freya_remote_cache_read_base64(freya_native_arg_string(args, 0));
+    if (encoded == NULL) {
+        *result = freya_value_string("", 0);
+        return 0;
+    }
+    *result = freya_value_string(encoded, strlen(encoded));
+    free(encoded);
+    return 0;
+}
+
+static int host_write_base64(void *userdata,
+                             const FreyaValue *args,
+                             size_t argc, FreyaValue *result,
+                             char *error,
+                             size_t error_capacity) {
+    int ok;
+    (void)userdata;
+    (void)argc;
+    (void)error;
+    (void)error_capacity;
+    ok = freya_remote_cache_write_base64(
+        freya_native_arg_string(args, 0), freya_native_arg_string(args, 1),
+        args[1].kind == FREYA_TYPE_STRING
+            ? args[1].string->length
+            : 0);
+    *result = freya_value_bool(ok);
+    return 0;
+}
+
+
+static int host_file_mode(void *userdata,
+                          const FreyaValue *args,
+                          size_t argc, FreyaValue *result,
+                          char *error,
+                          size_t error_capacity) {
+    struct stat info;
+    (void)userdata;
+    (void)argc;
+    (void)error;
+    (void)error_capacity;
+    if (stat(freya_native_arg_string(args, 0), &info) != 0) {
+        *result = freya_value_int(0);
+        return 0;
+    }
+#if defined(_WIN32)
+    *result = freya_value_int(0);
+#else
+    *result = freya_value_int((long long)(info.st_mode & 0777));
+#endif
+    return 0;
+}
+
+static int host_set_file_mode(void *userdata,
+                              const FreyaValue *args,
+                              size_t argc,
+                              FreyaValue *result,
+                              char *error,
+                              size_t error_capacity) {
+    (void)userdata;
+    (void)argc;
+    (void)error;
+    (void)error_capacity;
+#if defined(_WIN32)
+    (void)args;
+    *result = freya_value_bool(1);
+#else
+    *result = freya_value_bool(
+        chmod(freya_native_arg_string(args, 0),
+              (mode_t)(args[1].kind == FREYA_TYPE_INT
+                           ? args[1].int_value
+                           : 0)) == 0);
+#endif
+    return 0;
+}
+
 
 int freya_build_native(FreyaArena *arena,
                        const FreyaDeclaredGraph *graph,
@@ -338,8 +510,29 @@ int freya_build_native(FreyaArena *arena,
         {"build_host_copy_file", host_copy_file, NULL},
         {"build_host_mkdir", host_mkdir, NULL},
         {"build_host_error", host_error, NULL},
-        {"build_host_run_batch", freya_native_host_run_batch, NULL},
+        {"build_host_run_batch", freya_native_host_run_batch,
+         NULL},
+        {"build_host_hermetic_env", host_hermetic_env, NULL},
+        {"build_host_remote_get", host_remote_get, NULL},
+        {"build_host_remote_put", host_remote_put, NULL},
+        {"build_host_read_base64", host_read_base64, NULL},
+        {"build_host_write_base64", host_write_base64, NULL},
+        {"build_host_file_mode", host_file_mode, NULL},
+        {"build_host_set_file_mode", host_set_file_mode,
+         NULL},
     };
+    {
+        char remote_error[256];
+        if (!freya_remote_cache_validate(
+                options.remote_cache_url,
+                options.remote_cache_auth_env, remote_error,
+                sizeof remote_error)) {
+            freya_declared_diag(arena, diags,
+                                graph->build_file, "%s",
+                                remote_error);
+            return 2;
+        }
+    }
     if (options.jobs < 1) {
         freya_declared_diag(arena, diags, graph->build_file,
                             "native executor jobs must be at "

@@ -465,6 +465,8 @@ cc_library(
         "src/build/native_batch.c",
         "src/build/native_host.c",
         "src/build/native_manifest.c",
+        "src/build/native_sandbox.c",
+        "src/build/remote_cache.c",
     ],
     hdrs = [
         "include/freya/build_file.h",
@@ -1357,6 +1359,12 @@ py_test(
         "tests/freya/std_test.frey",
     ],
     main = "tests/e2e_freya.py",
+    # The suite drives many real native builds (hermetic
+    # sandbox, remote cache store/restore/poison), each
+    # compiling the generated runtime; the default medium
+    # timeout (300s) times out on the slowest Tier 1
+    # runners (macOS) while every check passes.
+    size = "large",
 )
 
 # Every Freya example in README.md, CONTRIBUTING.md, and docs/ is

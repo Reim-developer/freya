@@ -2074,6 +2074,228 @@ with tempfile.TemporaryDirectory() as directory:
           f"rc={result.returncode} err={result.stderr!r}")
 
 
+    # Hermetic execution: a custom action runs in a staging
+    # sandbox with only declared inputs and a scrubbed
+    # environment. Reading an undeclared project file
+    # fails, naming one in argv fails before anything
+    # runs, and --no-hermetic is the explicit opt-out.
+    hermetic_project = work / "hermetic-project"
+    (hermetic_project / "tools").mkdir(parents=True)
+    (hermetic_project / "input.txt").write_text(
+        "declared\n", encoding="utf-8")
+    (hermetic_project / "secret.txt").write_text(
+        "undeclared\n", encoding="utf-8")
+    gen_script = (
+        "import os, sys\n"
+        "data = open(sys.argv[1]).read()\n"
+        "leak = os.environ.get('FREYA_LEAK', 'scrubbed')\n"
+        "mode = os.environ.get('MODE', 'none')\n"
+        "open(sys.argv[2], 'w').write(data + leak + ' ' + mode + '\\n')\n")
+    (hermetic_project / "tools" / "gen.py").write_text(
+        gen_script, encoding="utf-8")
+    # A bare python3 resolves through the hermetic PATH
+    # allowlist; sys.executable under Bazel names a
+    # runfiles interpreter whose libraries the sandbox
+    # rightly does not stage. Windows has no Landlock
+    # confinement and python3 may be a store stub, so it
+    # keeps the running interpreter.
+    python_literal = freya_string_literal(
+        sys.executable if os.name == "nt" else "python3")
+    hermetic_build = (
+        'import "std/build" as build\n'
+        "pub function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        "\tb.set_backend(build::Backend::Native)\n"
+        "\tvar gen: build::Target = b.custom_action(\"gen\", "
+        f"argv: [{python_literal}, \"tools/gen.py\", "
+        '\"@input1@\", \"@output0@\"], '
+        'inputs: ["tools/gen.py", "input.txt"], '
+        'outputs: ["generated/out.txt"], '
+        'env: ["MODE=fast"])\n'
+        "\treturn b.graph([gen])\nend\n")
+    (hermetic_project / "build.frey").write_text(
+        hermetic_build, encoding="utf-8")
+    leak_env = dict(BUILD_ENV)
+    leak_env["FREYA_LEAK"] = "leaked"
+    result = run_long(["build"], cwd=hermetic_project,
+                      env=leak_env)
+    generated = hermetic_project / "generated" / "out.txt"
+    check("hermetic custom action scrubs environment",
+          result.returncode == 0 and generated.exists()
+          and generated.read_text(encoding="utf-8")
+          == "declared\nscrubbed fast\n",
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    (hermetic_project / "tools" / "gen.py").write_text(
+        "import sys\n"
+        "data = open('secret.txt').read()\n"
+        "open(sys.argv[2], 'w').write(data)\n",
+        encoding="utf-8")
+    if generated.exists():
+        generated.unlink()
+    result = run_long(["build"], cwd=hermetic_project,
+                      env=leak_env)
+    check("hermetic undeclared read fails",
+          result.returncode != 0 and not generated.exists(),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    result = run_long(["build", "--no-hermetic"],
+                      cwd=hermetic_project, env=leak_env)
+    check("no-hermetic opt-out reads project files",
+          result.returncode == 0 and generated.exists()
+          and generated.read_text(encoding="utf-8")
+          == "undeclared\n",
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    (hermetic_project / "build.frey").write_text(
+        hermetic_build.replace('"@input1@"',
+                               '"secret.txt"'),
+        encoding="utf-8")
+    result = run_long(["build"], cwd=hermetic_project,
+                      env=leak_env)
+    check("hermetic undeclared argv path refused",
+          result.returncode == 1
+          and "undeclared project file secret.txt"
+          in result.stderr,
+          f"rc={result.returncode} err={result.stderr!r}")
+
+    # Remote cache: an HTTP content-addressed cache with
+    # explicit bearer auth. A second checkout restores
+    # verified outputs, a poisoned entry is a diagnostic
+    # and a miss, and an unreachable cache fails open to
+    # a local build.
+    import http.server
+    import shutil as shutil_module
+    import threading as threading_module
+    cache_entries = {}
+    cache_auth = []
+
+    class CacheHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            cache_auth.append(
+                self.headers.get("Authorization"))
+            body = cache_entries.get(self.path)
+            if body is None:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length",
+                             str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_PUT(self):
+            cache_auth.append(
+                self.headers.get("Authorization"))
+            length = int(self.headers.get(
+                "Content-Length", "0"))
+            cache_entries[self.path] = self.rfile.read(length)
+            self.send_response(201)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    cache_server = http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0), CacheHandler)
+    cache_thread = threading_module.Thread(
+        target=cache_server.serve_forever, daemon=True)
+    cache_thread.start()
+    cache_url = ("http://127.0.0.1:"
+                 + str(cache_server.server_address[1]))
+    remote_project = work / "remote-project"
+    (remote_project / "src").mkdir(parents=True)
+    (remote_project / "src" / "main.frey").write_text(
+        "function main() -> void:\n\tprint(7)\nend\n",
+        encoding="utf-8")
+    (remote_project / "build.frey").write_text(
+        'import "std/build" as build\n'
+        "pub function targets(b: build::Builder) -> "
+        "build::Graph:\n"
+        "\tb.set_backend(build::Backend::Native)\n"
+        '\tvar app: build::Target = b.freya_binary("app", '
+        'entry: "src/main.frey")\n'
+        "\treturn b.graph([app])\nend\n",
+        encoding="utf-8")
+    remote_env = dict(BUILD_ENV)
+    remote_env["FREYA_CACHE_TOKEN"] = "test-token"
+    remote_args = ["build", "--remote-cache", cache_url,
+                   "--remote-cache-auth-env",
+                   "FREYA_CACHE_TOKEN"]
+    result = run_long(remote_args, cwd=remote_project,
+                      env=remote_env)
+    remote_artifact = remote_project / "build" / (
+        "app.exe" if os.name == "nt" else "app")
+    check("remote cache stores with bearer auth",
+          result.returncode == 0
+          and len(cache_entries) > 0
+          and all(path.startswith("/freya-cache/v1/")
+                  for path in cache_entries)
+          and cache_auth
+          and all(value == "Bearer test-token"
+                  for value in cache_auth)
+          and "remote stored" in result.stdout,
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r} entries={len(cache_entries)}")
+    shutil_module.rmtree(remote_project / "build")
+    result = run_long(remote_args, cwd=remote_project,
+                      env=remote_env)
+    ran = run_process([str(remote_artifact)], text=True,
+                      encoding="utf-8", errors="replace") \
+        if remote_artifact.exists() else None
+    check("remote cache restores verified outputs",
+          result.returncode == 0
+          and "remote restored" in result.stdout
+          and "0 executed" in result.stdout
+          and ran is not None and ran.stdout == "7\n",
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    poisoned_path = sorted(cache_entries)[0]
+    poisoned = bytearray(cache_entries[poisoned_path])
+    poisoned[len(poisoned) // 2] ^= 1
+    cache_entries[poisoned_path] = bytes(poisoned)
+    shutil_module.rmtree(remote_project / "build")
+    result = run_long(remote_args, cwd=remote_project,
+                      env=remote_env)
+    ran = run_process([str(remote_artifact)], text=True,
+                      encoding="utf-8", errors="replace") \
+        if remote_artifact.exists() else None
+    check("poisoned remote entry is a miss, not a hit",
+          result.returncode == 0
+          and "failed verification" in result.stderr
+          and ran is not None and ran.stdout == "7\n",
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    cache_server.shutdown()
+    # Drop only the local cache and artifact: the link
+    # action must consult the remote cache, fail open,
+    # and relink locally.
+    shutil_module.rmtree(remote_project / "build"
+                         / ".freya-cache")
+    remote_artifact.unlink()
+    result = run_long(remote_args, cwd=remote_project,
+                      env=remote_env)
+    check("unreachable remote cache fails open",
+          result.returncode == 0
+          and "warning: remote cache" in result.stderr
+          and remote_artifact.exists(),
+          f"rc={result.returncode} out={result.stdout!r} "
+          f"err={result.stderr!r}")
+    no_auth_env = dict(BUILD_ENV)
+    no_auth_env.pop("FREYA_CACHE_TOKEN", None)
+    shutil_module.rmtree(remote_project / "build"
+                         / ".freya-cache")
+    remote_artifact.unlink()
+    result = run_long(remote_args, cwd=remote_project,
+                      env=no_auth_env)
+    check("missing remote auth variable fails open",
+          result.returncode == 0
+          and "FREYA_CACHE_TOKEN is not set" in result.stderr
+          and remote_artifact.exists(),
+          f"rc={result.returncode} err={result.stderr!r}")
+
+
 if failures:
     print(f"e2e: {checks - len(failures)}/{checks} passed")
     for failure in failures:

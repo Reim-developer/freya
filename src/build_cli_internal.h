@@ -42,6 +42,8 @@ typedef struct {
     const char *ar;
     const char *target_triple;
     const char *sysroot;
+    const char *remote_cache_url;
+    const char *remote_cache_auth_env;
     const char *freya_executable;
     FreyaBuildBackend backend;
     FreyaBuildProfile profile;
@@ -53,6 +55,9 @@ typedef struct {
     int build;
     int explain;
     int generate_only;
+    /* Hermetic override: 0 unset (graph or default
+       decides), 1 --hermetic, -1 --no-hermetic. */
+    int hermetic;
 } FreyaBuildCliOptions;
 
 

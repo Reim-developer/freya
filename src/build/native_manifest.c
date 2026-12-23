@@ -290,6 +290,10 @@ char *freya_native_build_manifest(FreyaArena *arena,
     freya_native_manifest_field(&manifest, freya_exe, 0);
 #if defined(_WIN32)
     freya_native_manifest_field(&manifest, "windows", 0);
+#elif defined(__APPLE__)
+    freya_native_manifest_field(&manifest, "macos", 0);
+#elif defined(__linux__)
+    freya_native_manifest_field(&manifest, "linux", 0);
 #else
     freya_native_manifest_field(&manifest, "posix", 0);
 #endif
@@ -314,11 +318,33 @@ char *freya_native_build_manifest(FreyaArena *arena,
                    options.sysroot == NULL ? "-"
                                            : options.sysroot,
                    0);
-    freya_native_manifest_field(&manifest,
-                   options.cache_dir == NULL
-                       ? "-"
-                       : options.cache_dir,
-                   0);
+    if (options.cache_dir == NULL) {
+        freya_native_manifest_field(&manifest, "-", 0);
+    } else if (is_absolute_path(options.cache_dir)) {
+        freya_native_manifest_field(&manifest,
+                                    options.cache_dir, 0);
+    } else {
+        /* A declared shared cache directory is relative
+           to the project root, wherever the CLI runs. */
+        char *cache = freya_native_join_path(
+            root_abs, options.cache_dir);
+        freya_native_manifest_field(&manifest, cache, 0);
+        free(cache);
+    }
+    freya_native_manifest_field(
+        &manifest, options.hermetic ? "hermetic" : "open", 0);
+    freya_native_manifest_field(
+        &manifest,
+        options.remote_cache_url == NULL
+            ? "-"
+            : options.remote_cache_url,
+        0);
+    freya_native_manifest_field(
+        &manifest,
+        options.remote_cache_auth_env == NULL
+            ? "-"
+            : options.remote_cache_auth_env,
+        0);
     freya_native_manifest_line_end(&manifest);
     free(freya_exe);
 
