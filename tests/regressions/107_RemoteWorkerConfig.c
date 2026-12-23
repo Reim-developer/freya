@@ -71,7 +71,7 @@ static const char *graph_with_config(const char *config) {
     return source;
 }
 
-void test_regression_105_remote_worker_config(void) {
+void test_regression_107_remote_worker_config(void) {
     long pid;
     FreyaDeclaredGraph graph;
     FreyaDeclaredGraph clone;

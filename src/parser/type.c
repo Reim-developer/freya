@@ -5,6 +5,12 @@
 
 int freya_type_equal(const FreyaType *a, const FreyaType *b) {
     size_t i;
+    if (a == NULL || b == NULL) {
+        /* A missing annotation is NULL until the checker
+           diagnoses it and substitutes a placeholder;
+           equality with a written type is false. */
+        return a == b;
+    }
     if (a->kind != b->kind) {
         return 0;
     }

@@ -108,7 +108,9 @@ void test_regression_101_function_type_spelling(void);
 void test_regression_102_structured_diagnostics(void);
 void test_regression_103_explicit_visibility(void);
 void test_regression_104_join_handle_void_codegen(void);
-void test_regression_105_remote_worker_config(void);
+void test_regression_105_pkg_add_atomic(void);
+void test_regression_106_trait_param_missing_annotation(void);
+void test_regression_107_remote_worker_config(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -217,6 +219,8 @@ int main(void) {
     RUN_TEST(test_regression_102_structured_diagnostics);
     RUN_TEST(test_regression_103_explicit_visibility);
     RUN_TEST(test_regression_104_join_handle_void_codegen);
-    RUN_TEST(test_regression_105_remote_worker_config);
+    RUN_TEST(test_regression_105_pkg_add_atomic);
+    RUN_TEST(test_regression_106_trait_param_missing_annotation);
+    RUN_TEST(test_regression_107_remote_worker_config);
     return UNITY_END();
 }

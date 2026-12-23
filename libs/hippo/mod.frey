@@ -3,17 +3,22 @@
 // Hippo is a package, not part of the standard library. It
 // lives in libs/hippo in the Freya repository and is
 // depended on explicitly, as a git dependency naming that
-// subdirectory:
+// subdirectory and the exact revision (rev-pinned until
+// the hippo/v0.1.0 tag is published):
 //
 //   var hippo: deps::Dependency = d.git("hippo",
 //       "https://github.com/Reim-developer/freya.git",
-//       tag: "hippo/v0.1.0", subdir: "libs/hippo")
+//       rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6",
+//       subdir: "libs/hippo")
 //
 // freya pkg install vendors only libs/hippo into
-// vendor/hippo and locks the exact tag and subdirectory
-// in freya.lock. Import the vendored package by name:
+// vendor/hippo and locks the exact revision and
+// subdirectory in freya.lock. Declare the crate over the
+// vendored package in build.frey
+// (b.crate("hippo", root: "vendor/hippo/mod.frey")) and
+// import it by crate name:
 //
-//   import "hippo" as hippo
+//   import hippo as hippo
 //
 //   mutable var app: hippo::App = hippo::app()
 //   app.middleware(hippo::header_middleware("X-Powered-By", "Hippo"))
@@ -40,7 +45,8 @@ import "std/strings" as strings
 import "std/json" as json
 
 // The framework version, matching the package version in
-// deps.frey and the hippo/v<version> tag it is fetched by.
+// deps.frey; consumers pin the revision carrying it until
+// the hippo/v<version> tags are published.
 public const VERSION: string = "0.1.0"
 
 // Bounds listen enforces before a handler runs: a header
