@@ -1,4 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
+#define _DEFAULT_SOURCE 1
+#define _DARWIN_C_SOURCE 1
 
 #include "vm/internal.h"
 
@@ -439,7 +441,7 @@ static int fs_remove_all_path(const char *path) {
     if (stat(path, &info) != 0) {
         return 1;
     }
-    if ((info.st_mode & S_IFMT) != S_IFDIR) {
+    if (!S_ISDIR(info.st_mode)) {
         return remove(path) == 0;
     }
 #if defined(_WIN32)
@@ -511,7 +513,7 @@ static int fs_mkdir_all_path(const char *path) {
 #else
                     if (mkdir(buffer, 0777) != 0) return 0;
 #endif
-                } else if ((info.st_mode & S_IFMT) != S_IFDIR) {
+                } else if (!S_ISDIR(info.st_mode)) {
                     return 0;
                 }
             }
@@ -1087,8 +1089,7 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
             freya_vm_push(vm, freya_value_bool(
                                   path != NULL &&
                                   stat(path, &info) == 0 &&
-                                  (info.st_mode & S_IFMT) ==
-                                      S_IFDIR));
+                                  S_ISDIR(info.st_mode)));
         } else if (id == FREYA_STD_FS_READ_BYTES) {
             FILE *file = path == NULL ? NULL : fopen(path, "rb");
             if (file == NULL) {
