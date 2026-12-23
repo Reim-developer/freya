@@ -247,7 +247,8 @@ typedef struct {
     FreyaSpan span;
     const char *file; /* defining module path, or NULL */
     char *message;
-    const char *code; /* stable error code, e.g. "E0001" */
+    const char *code; /* stable code, e.g. "E0001" or "W0001" */
+    int is_warning;   /* warning: reported, never blocks the build */
     char *label;      /* text after the caret span, or NULL */
     char *help;       /* suggestion line, or NULL */
 } FreyaDiag;
@@ -284,9 +285,24 @@ void freya_diag_add(FreyaArena *arena, FreyaDiagList *list, FreyaSpan span,
 void freya_diag_add_ex(FreyaArena *arena, FreyaDiagList *list,
                        FreyaSpan span, const char *label,
                        const char *help, const char *format, ...);
+/* Adds a diagnostic with an explicit stable code. A code
+   starting with 'W' is a warning: it renders as warning[CODE],
+   freya_diag_has_errors ignores it, and the program still runs.
+   Any other code is an error. */
+void freya_diag_add_coded(FreyaArena *arena, FreyaDiagList *list,
+                          FreyaSpan span, const char *code,
+                          const char *label, const char *help,
+                          const char *format, ...);
 int freya_diag_has_errors(const FreyaDiagList *list);
+int freya_diag_has_warnings(const FreyaDiagList *list);
 void freya_diag_print(const FreyaDiagList *list, const char *file_name,
                       FILE *out);
+/* Prints only diagnostics from index `from` on, so a caller that
+   already printed warnings can print later runtime errors
+   without repeating them. */
+void freya_diag_print_from(const FreyaDiagList *list,
+                           const char *file_name, FILE *out,
+                           size_t from);
 
 /* Returns 1 when the byte range is valid UTF-8 with no NUL bytes.
    On failure, *bad_offset receives the first offending byte offset. */

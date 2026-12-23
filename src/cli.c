@@ -112,6 +112,11 @@ static int load_program_impl(const char *path, int require_main,
         freya_arena_free(arena);
         return 1;
     }
+    if (freya_diag_has_warnings(&diags)) {
+        /* Warnings (deprecated, must_use) are reported once,
+           here, and never block the build. */
+        freya_diag_print(&diags, path, stderr);
+    }
     *arena_out = arena;
     if (diags_out != NULL) {
         *diags_out = diags;
@@ -146,16 +151,19 @@ static int run_command(const char *path) {
     FreyaArena *arena = NULL;
     FreyaProgram program;
     FreyaDiagList diags;
+    size_t printed_diags;
     int status =
         freya_cli_load_program_diags(path, &arena, &program, &diags);
     if (status != 0) {
         return status;
     }
     {
+        printed_diags = diags.items.count;
         FreyaCompiledProgram *compiled =
             freya_compile(arena, &program, &diags);
         if (compiled == NULL) {
-            freya_diag_print(&diags, path, stderr);
+            freya_diag_print_from(&diags, path, stderr,
+                                  printed_diags);
             freya_arena_free(arena);
             return 1;
         }
@@ -175,7 +183,8 @@ static int run_command(const char *path) {
         freya_compiled_program_free(compiled);
     }
     if (freya_diag_has_errors(&diags)) {
-        freya_diag_print(&diags, path, stderr);
+        freya_diag_print_from(&diags, path, stderr,
+                              printed_diags);
         status = 1;
     }
     freya_arena_free(arena);

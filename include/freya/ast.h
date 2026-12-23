@@ -519,6 +519,9 @@ struct FreyaExpr {
                            the loader uses it to tell a module
                            function call from a bare module
                            function or constant reference */
+    const FreyaFunction *callee_function; /* checker: resolved
+        function or method for a call, for annotation use-site
+        diagnostics (deprecated, must_use); NULL otherwise */
     int is_new_expr; /* parser: new Type(...) constructor syntax
                         (text is "new", resolved_name the type);
                         a Type::new(...) node without it is the
@@ -590,6 +593,87 @@ struct FreyaStmt {
     size_t macro_token_count;
 };
 
+/* Annotations: compile-time metadata written @name or
+   @name(args) before a declaration, or grouped in one
+   @annotations[ ... ] block. Arguments are constants only
+   (string, int, float, bool, or a bare name for an enum-like
+   value) and may be named; an annotation never runs code.
+   Builtins (deprecated, must_use, inline, noinline) are
+   enforced by the checker, the JIT, and the C++ codegen.
+   Custom annotations are declared with an annotation
+   declaration carrying explicit targets, retention (source:
+   compiler and LSP only; runtime: also in the reflection
+   registry), and repeatability. */
+typedef enum {
+    FREYA_ANNOTATION_CONST_STRING,
+    FREYA_ANNOTATION_CONST_INT,
+    FREYA_ANNOTATION_CONST_FLOAT,
+    FREYA_ANNOTATION_CONST_BOOL,
+    FREYA_ANNOTATION_CONST_NAME /* bare identifier value */
+} FreyaAnnotationConstKind;
+
+typedef struct {
+    const char *name; /* named argument name, or NULL positional */
+    FreyaSpan span;
+    FreyaAnnotationConstKind kind;
+    const char *text; /* string bytes or name text */
+    size_t text_length;
+    int64_t int_value;
+    double float_value;
+    int bool_value;
+} FreyaAnnotationArg;
+
+typedef struct {
+    const char *name; /* as written, segments joined by "::" */
+    const char *resolved_name; /* loader: internal qualified name
+                                  for a custom annotation, else
+                                  NULL (builtin or unknown) */
+    FreyaSpan span;
+    FreyaVec args; /* FreyaAnnotationArg */
+} FreyaAnnotation;
+
+/* Declaration kinds an annotation may target. */
+enum {
+    FREYA_ANNOTATION_TARGET_FUNCTION = 1 << 0,
+    FREYA_ANNOTATION_TARGET_METHOD = 1 << 1,
+    FREYA_ANNOTATION_TARGET_TYPE = 1 << 2, /* struct/class/enum/trait/alias */
+    FREYA_ANNOTATION_TARGET_FIELD = 1 << 3,
+    FREYA_ANNOTATION_TARGET_PARAMETER = 1 << 4,
+    FREYA_ANNOTATION_TARGET_VARIANT = 1 << 5,
+    FREYA_ANNOTATION_TARGET_CONSTANT = 1 << 6
+};
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    const char *type_name; /* string, int, float, bool, or name */
+    int has_default;
+    FreyaAnnotationArg default_value;
+} FreyaAnnotationParam;
+
+typedef struct {
+    const char *name;
+    FreyaSpan span;
+    int is_pub;
+    const char *file; /* defining module path, for diagnostics */
+    int targets;      /* FREYA_ANNOTATION_TARGET_* bitmask */
+    int retention_runtime; /* 0 source, 1 runtime */
+    int repeatable;
+    FreyaVec params; /* FreyaAnnotationParam */
+} FreyaAnnotationDecl;
+
+/* First annotation in the list whose written or resolved name
+   equals name, or NULL. */
+const FreyaAnnotation *freya_annotation_find(const FreyaVec *annotations,
+                                             const char *name);
+/* Named argument of an annotation, or NULL. */
+const FreyaAnnotationArg *freya_annotation_arg(
+    const FreyaAnnotation *annotation, const char *name);
+/* String argument value (named, else positional index), or NULL. */
+const char *freya_annotation_string_arg(
+    const FreyaAnnotation *annotation, const char *name,
+    size_t positional);
+
 typedef struct {
     const char *name;
     FreyaSpan span;
@@ -601,6 +685,7 @@ typedef struct {
     int is_variadic; /* last parameter, collects trailing arguments */
     int is_inferred; /* concise parameter: type may be NULL until
                         the parser or checker infers it */
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaParam;
 
 /* One trait bound on a type parameter: T: Show, T: Iterator<int>.
@@ -687,6 +772,7 @@ struct FreyaFunction {
        through a std/<name> import. Only such functions may call
        the hidden std.* primitives. */
     int in_stdlib_module;
+    FreyaVec annotations; /* FreyaAnnotation */
 };
 
 typedef struct {
@@ -695,6 +781,7 @@ typedef struct {
     FreyaType *type;
     int is_pub; /* struct fields are public; class fields are
                    private unless declared pub */
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaStructField;
 
 typedef struct FreyaStructDecl {
@@ -710,12 +797,14 @@ typedef struct FreyaStructDecl {
     int is_class; /* declared with class: struct plus member
                      visibility, constructor, static methods,
                      and properties; values are struct values */
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaStructDecl;
 
 typedef struct {
     const char *name;
     FreyaSpan span;
     FreyaType *payload; /* NULL for a unit variant */
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaEnumVariant;
 
 typedef struct FreyaEnumDecl {
@@ -726,6 +815,7 @@ typedef struct FreyaEnumDecl {
     const char *file;
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec variants;    /* FreyaEnumVariant */
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaEnumDecl;
 
 typedef struct {
@@ -754,6 +844,7 @@ typedef struct {
        receiver. */
     FreyaVec supertraits; /* FreyaBound */
     FreyaVec methods;     /* FreyaFunction; has_body = default method */
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaTraitDecl;
 
 typedef struct {
@@ -774,6 +865,7 @@ typedef struct {
     int is_pub;
     const char *file;
     FreyaType *type;
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaAliasDecl;
 
 typedef struct {
@@ -785,6 +877,7 @@ typedef struct {
     FreyaType *type; /* NULL until checker fills an omitted one */
     int annotation_missing;
     FreyaExpr *value;
+    FreyaVec annotations; /* FreyaAnnotation */
 } FreyaConstDecl;
 
 typedef struct {
@@ -891,6 +984,7 @@ typedef struct {
     FreyaVec macros;    /* FreyaMacroDecl */
     FreyaVec item_macros; /* FreyaItemMacro, expanded in place */
     FreyaVec comptime_functions; /* FreyaComptimeDecl */
+    FreyaVec annotation_decls; /* FreyaAnnotationDecl */
 } FreyaProgram;
 
 #ifdef __cplusplus

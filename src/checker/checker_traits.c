@@ -1179,6 +1179,18 @@ FreyaType *freya_checker_check_trait_method_call(
             }
         }
     }
+    expr->callee_function =
+        match->impl_method != NULL ? match->impl_method
+                                   : match->method;
+    freya_checker_annotation_use_site(
+        checker, expr->span,
+        &expr->callee_function->annotations, "method",
+        expr->text, NULL);
+    if (match->impl_method != NULL) {
+        freya_checker_annotation_use_site(
+            checker, expr->span, &match->method->annotations,
+            "method", expr->text, NULL);
+    }
     params = freya_checker_trait_signature_params(checker, match,
                                                   receiver);
     freya_vec_init(&empty_params, sizeof(FreyaTypeParam));

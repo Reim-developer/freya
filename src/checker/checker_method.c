@@ -260,6 +260,10 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
     }
     freya_checker_method_signature(checker, &match, &params, &internal_name);
     expr->resolved_name = internal_name;
+    expr->callee_function = match.method;
+    freya_checker_annotation_use_site(
+        checker, expr->span, &match.method->annotations,
+        "method", expr->text, internal_name);
     if (expr->type_args.count == 0 && match.impl->type_params.count > 0 &&
         match.method->type_params.count == 0 &&
         receiver->type_args.count == match.impl->type_params.count) {

@@ -65,6 +65,8 @@ static const OwnDeclTable *own_decl_table(DeclKind kind) {
          offsetof(FreyaTraitDecl, is_pub)},
         {offsetof(FreyaProgram, macros), -1,
          offsetof(FreyaMacroDecl, is_pub)},
+        {offsetof(FreyaProgram, annotation_decls), -1,
+         offsetof(FreyaAnnotationDecl, is_pub)},
     };
     _Static_assert(offsetof(FreyaFunction, name) == 0, "name first");
     _Static_assert(offsetof(FreyaStructDecl, name) == 0,
@@ -189,7 +191,7 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader, const Module *module,
     }
     {
         DeclKind kind;
-        for (kind = DECL_FUNCTION; kind <= DECL_MACRO;
+        for (kind = DECL_FUNCTION; kind <= DECL_ANNOTATION;
              kind = (DeclKind)(kind + 1)) {
             const void *decl = find_own_decl(module, kind, name);
             if (decl != NULL) {
@@ -845,3 +847,146 @@ typedef struct {
     Module *module;
 } MacroResolveContext;
 
+
+/* Custom annotation name resolution. @Name resolves in the
+   module (own declaration or use binding); @alias::Name
+   resolves through an import alias and must be pub. Builtin
+   names (deprecated, must_use, inline, noinline, and the
+   reserved pure/thread_safe/stable/experimental) and unknown
+   names keep resolved_name NULL: the checker owns those
+   diagnostics, with the written name intact. */
+static void rewrite_annotations(Loader *loader, Module *module,
+                                FreyaVec *annotations) {
+    size_t i;
+    if (annotations == NULL) {
+        return;
+    }
+    for (i = 0; i < annotations->count; i++) {
+        FreyaAnnotation *annotation =
+            (FreyaAnnotation *)freya_vec_get(annotations, i);
+        const char *separator;
+        ResolvedDecl resolved;
+        if (annotation->name == NULL) {
+            continue;
+        }
+        separator = strstr(annotation->name, "::");
+        if (separator != NULL) {
+            char alias[128];
+            size_t alias_length =
+                (size_t)(separator - annotation->name);
+            const Module *target;
+            if (alias_length >= sizeof alias) {
+                continue;
+            }
+            memcpy(alias, annotation->name, alias_length);
+            alias[alias_length] = '\0';
+            target = freya_loader_find_import_in(loader, module,
+                                                 alias);
+            if (target == NULL) {
+                continue; /* deprecated::warning and friends */
+            }
+            resolved = freya_loader_resolve_decl(
+                loader, target, separator + 2, 1, 0);
+            if (resolved.kind == DECL_ANNOTATION) {
+                if (!resolved.is_pub) {
+                    loader->diags->current_file = module->path;
+                    freya_diag_add(
+                        loader->arena, loader->diags,
+                        annotation->span,
+                        "annotation '%s' is private in module "
+                        "'%s'",
+                        separator + 2, alias);
+                    loader->diags->current_file = NULL;
+                    loader->failed = 1;
+                    continue;
+                }
+                annotation->resolved_name =
+                    freya_loader_qualified_name(
+                        loader, resolved.module, resolved.name);
+            }
+        } else {
+            resolved = freya_loader_resolve_decl(
+                loader, module, annotation->name, 0, 0);
+            if (resolved.kind == DECL_ANNOTATION) {
+                annotation->resolved_name =
+                    freya_loader_qualified_name(
+                        loader, resolved.module, resolved.name);
+            }
+        }
+    }
+}
+
+static void rewrite_function_annotations(Loader *loader,
+                                         Module *module,
+                                         FreyaFunction *function) {
+    size_t i;
+    rewrite_annotations(loader, module, &function->annotations);
+    for (i = 0; i < function->params.count; i++) {
+        FreyaParam *param =
+            (FreyaParam *)freya_vec_get(&function->params, i);
+        rewrite_annotations(loader, module, &param->annotations);
+    }
+}
+
+void freya_loader_rewrite_program_annotations(Loader *loader,
+                                              Module *module) {
+    FreyaProgram *program = &module->program;
+    size_t i;
+    size_t j;
+    for (i = 0; i < program->functions.count; i++) {
+        rewrite_function_annotations(
+            loader, module,
+            (FreyaFunction *)freya_vec_get(&program->functions, i));
+    }
+    for (i = 0; i < program->impls.count; i++) {
+        FreyaImplDecl *impl =
+            (FreyaImplDecl *)freya_vec_get(&program->impls, i);
+        for (j = 0; j < impl->methods.count; j++) {
+            rewrite_function_annotations(
+                loader, module,
+                (FreyaFunction *)freya_vec_get(&impl->methods, j));
+        }
+    }
+    for (i = 0; i < program->traits.count; i++) {
+        FreyaTraitDecl *decl =
+            (FreyaTraitDecl *)freya_vec_get(&program->traits, i);
+        rewrite_annotations(loader, module, &decl->annotations);
+        for (j = 0; j < decl->methods.count; j++) {
+            rewrite_function_annotations(
+                loader, module,
+                (FreyaFunction *)freya_vec_get(&decl->methods, j));
+        }
+    }
+    for (i = 0; i < program->structs.count; i++) {
+        FreyaStructDecl *decl =
+            (FreyaStructDecl *)freya_vec_get(&program->structs, i);
+        rewrite_annotations(loader, module, &decl->annotations);
+        for (j = 0; j < decl->fields.count; j++) {
+            FreyaStructField *field = (FreyaStructField *)
+                freya_vec_get(&decl->fields, j);
+            rewrite_annotations(loader, module,
+                                &field->annotations);
+        }
+    }
+    for (i = 0; i < program->enums.count; i++) {
+        FreyaEnumDecl *decl =
+            (FreyaEnumDecl *)freya_vec_get(&program->enums, i);
+        rewrite_annotations(loader, module, &decl->annotations);
+        for (j = 0; j < decl->variants.count; j++) {
+            FreyaEnumVariant *variant = (FreyaEnumVariant *)
+                freya_vec_get(&decl->variants, j);
+            rewrite_annotations(loader, module,
+                                &variant->annotations);
+        }
+    }
+    for (i = 0; i < program->aliases.count; i++) {
+        FreyaAliasDecl *decl =
+            (FreyaAliasDecl *)freya_vec_get(&program->aliases, i);
+        rewrite_annotations(loader, module, &decl->annotations);
+    }
+    for (i = 0; i < program->constants.count; i++) {
+        FreyaConstDecl *decl =
+            (FreyaConstDecl *)freya_vec_get(&program->constants, i);
+        rewrite_annotations(loader, module, &decl->annotations);
+    }
+}

@@ -77,6 +77,8 @@ static int load_program_common(FreyaArena *arena,
     freya_vec_init(&program_out->item_macros, sizeof(FreyaItemMacro));
     freya_vec_init(&program_out->comptime_functions,
                    sizeof(FreyaComptimeDecl));
+    freya_vec_init(&program_out->annotation_decls,
+                   sizeof(FreyaAnnotationDecl));
     freya_comptime_register();
 
     loaded = freya_loader_load_module(&loader, freya_loader_normalize_path(&loader, entry_path),
@@ -265,6 +267,7 @@ static int load_program_common(FreyaArena *arena,
     for (i = 0; i < loader.modules.count; i++) {
         Module *module = (Module *)freya_vec_get(&loader.modules, i);
         Rewrite rewrite;
+        freya_loader_rewrite_program_annotations(&loader, module);
         rewrite.loader = &loader;
         rewrite.module = module;
         rewrite.type_params = NULL;
@@ -494,6 +497,25 @@ static int load_program_common(FreyaArena *arena,
             if (decl->file == NULL) decl->file = module->path;
             FREYA_VEC_PUSH(arena, &program_out->constants, FreyaConstDecl,
                            *decl);
+        }
+        for (j = 0; j < module->program.annotation_decls.count; j++) {
+            FreyaAnnotationDecl *decl =
+                (FreyaAnnotationDecl *)freya_vec_get(
+                    &module->program.annotation_decls, j);
+            if (freya_loader_has_any_own_decl(
+                    module, decl->name, NAME_COLLISIONS,
+                    sizeof NAME_COLLISIONS /
+                        sizeof NAME_COLLISIONS[0])) {
+                freya_loader_diag(
+                    &loader, module->path, decl->span,
+                    "annotation name collides with another "
+                    "declaration in this module");
+            }
+            decl->name = freya_loader_qualified_name(&loader, module,
+                                                     decl->name);
+            if (decl->file == NULL) decl->file = module->path;
+            FREYA_VEC_PUSH(arena, &program_out->annotation_decls,
+                           FreyaAnnotationDecl, *decl);
         }
     }
     if (loader.failed || freya_diag_has_errors(diags)) {

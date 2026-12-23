@@ -654,6 +654,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     freya_vec_init(&checker.lambdas, sizeof(FreyaExpr *));
     freya_vec_init(&checker.alias_stack, sizeof(const char *));
     assign_host_indices(program);
+    freya_checker_validate_annotations(&checker);
 
     for (i = 0; i < program->structs.count; i++) {
         FreyaStructDecl *decl =
