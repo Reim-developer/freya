@@ -1743,8 +1743,9 @@ static DWORD WINAPI test_watchdog_main(LPVOID argument)
 static void *test_watchdog_main(void *argument)
 #endif
 {
+    static volatile int running = 1;
     (void)argument;
-    for (;;) {
+    while (running) {
         int64_t started = test_current_started_ms;
         test_sleep_ms(250);
         if (started != 0 &&
