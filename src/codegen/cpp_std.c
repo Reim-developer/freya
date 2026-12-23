@@ -28,16 +28,23 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_STD_READ_TEXT_FILE:
     case FREYA_STD_WRITE_FILE:
     case FREYA_STD_WRITE_TEXT_FILE: {
+        /* The runtime has one read and one write, each
+           taking the text-mode flag the exact and text
+           primitives differ by. */
         const char *fn =
-            expr->std_id == FREYA_STD_READ_FILE ? "frt::read_file"
-            : expr->std_id == FREYA_STD_READ_TEXT_FILE
-                ? "frt::read_text_file"
-            : expr->std_id == FREYA_STD_WRITE_FILE
-                ? "frt::write_file"
-                : "frt::write_text_file";
+            expr->std_id == FREYA_STD_READ_FILE ||
+                    expr->std_id == FREYA_STD_READ_TEXT_FILE
+                ? "frt::read_file"
+                : "frt::write_file";
+        const char *text_mode =
+            expr->std_id == FREYA_STD_READ_TEXT_FILE ||
+                    expr->std_id == FREYA_STD_WRITE_TEXT_FILE
+                ? "true"
+                : "false";
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "io");
-        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
+        cpp_expr_stmtf(gen, "auto %s = %s(%s, %s)", temp, fn, args,
+                       text_mode);
         return cpp_result_from_io(gen, expr->type, temp);
     }
     case FREYA_STD_READ_LINE:
@@ -272,7 +279,10 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
                              : "frt::async_write_file";
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "async_io");
-        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
+        /* The async file primitives are the exact-byte
+           forms; text translation is sync-only in std/fs. */
+        cpp_expr_stmtf(gen, "auto %s = %s(%s, false)", temp, fn,
+                       args);
         return cpp_format(
             gen,
             "frt::map_future(%s, [](auto io) { return %s; }, %s)",

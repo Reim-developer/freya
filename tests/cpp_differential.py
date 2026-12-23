@@ -1789,6 +1789,33 @@ end
 """, args=(str(LISTEN_PORT),), link_support=True,
     before_run=tcp_client_once)
 
+# std/fs file IO through generated C++: the exact and text
+# forms differ only in newline translation, and the async
+# forms are exact-byte. Both runs share the case directory,
+# so the second run overwrites the first run's files with
+# the same bytes and prints the same lines.
+differential("fs-file-io", r'''
+import "std/fs" as fs
+
+private async function async_round_trip() -> Future<string>:
+	var written: Result<int, string> =
+		await fs::write_async("async.txt", "a\nb\n")
+	print(written.unwrap_or(-1))
+	var read: Result<string, string> = await fs::read_async("async.txt")
+	return read.unwrap_or("?")
+end
+
+private function main() -> void:
+	print(fs::write("exact.txt", "a\r\nb\rc\nd").unwrap_or(-1))
+	print(fs::read("exact.txt").unwrap_or("?") == "a\r\nb\rc\nd")
+	print(fs::read_text("exact.txt").unwrap_or("?") == "a\nb\nc\nd")
+	print(fs::write_text("text.txt", "a\nb\nc\nd").unwrap_or(-1))
+	print(fs::read("text.txt").unwrap_or("?") == "a\r\nb\r\nc\rd")
+	print(fs::read_text("text.txt").unwrap_or("?") == "a\nb\nc\nd")
+	print(fs::read("no-such-file.txt").is_err())
+	print(block_on(async_round_trip()) == "a\nb\n")
+end
+''')
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
