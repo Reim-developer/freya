@@ -14,6 +14,7 @@
 
 #include "freya_cpp_std_ffi.hpp"
 
+#include <any>
 #include <cstdio>
 #include <fstream>
 
@@ -459,6 +460,8 @@ inline Future<void> async_yield() {
     return make_ready_future<void>(Unit{});
 }
 
+inline void select_reap_cancelled(Scheduler& sched);
+
 // Drives the scheduler until the future completes. Pending
 // spawned tasks are dropped when the outermost block_on returns.
 template <typename T>
@@ -494,6 +497,7 @@ Storage<T> block_on(Future<T> future, Span span) {
     DropPending drop{sched, outermost};
     if (!future.state->started) schedule(future.state);
     while (!future.state->done()) {
+        select_reap_cancelled(sched);
         {
             std::deque<std::function<void()>> actions;
             {
@@ -783,9 +787,18 @@ struct GeneratorPromise {
 // ----------------------------------------------------------------
 // Channels and threads. Messages and results are deep-copied by
 // generated code before they cross; the channel handle itself is
-// shared. Capacity 0 is unbounded; a positive capacity blocks
-// senders while full.
+// shared. Capacity is explicit: -1 is the unbounded channel
+// (Channel<T>::unbounded()), 0 is a rendezvous channel
+// (new Channel<T>(0): a send completes only when a receiver
+// takes the value), and a positive capacity bounds the queue
+// and blocks senders while full. A blocking rendezvous sender
+// waits as a pending send, in FIFO order; receivers take
+// queued values first, then the oldest pending or async send.
+// Closing fails pending and async sends (they report false)
+// while queued values still drain.
 // ----------------------------------------------------------------
+
+inline void select_signal();
 
 template <typename T>
 struct Channel {
@@ -798,15 +811,30 @@ struct Channel {
         Scheduler* owner;
         T value;
     };
+    struct Pending {
+        T value;
+        bool taken = false;
+        bool failed = false;
+        explicit Pending(T v) : value(std::move(v)) {}
+    };
     struct Impl {
         std::mutex mutex;
         std::condition_variable not_empty;
         std::condition_variable not_full;
         std::deque<T> queue;
-        int64_t capacity = 0;
+        int64_t capacity = -1;
         bool closed = false;
         std::deque<RecvWaiter> recv_waiters;
         std::deque<SendWaiter> send_waiters;
+        std::deque<std::shared_ptr<Pending>> pending;
+        int blocking_recv_waiters = 0;
+        int select_recv_interest = 0;
+        int select_send_interest = 0;
+        bool has_space() const {
+            return capacity < 0 ||
+                   (capacity > 0 &&
+                    static_cast<int64_t>(queue.size()) < capacity);
+        }
         void trace_cycle(CycleVisitor& visitor) {
             std::lock_guard<std::mutex> lock(mutex);
             for (const T& value : queue) {
@@ -819,107 +847,199 @@ struct Channel {
                 visitor.visit(waiter.state);
                 trace_value(waiter.value, visitor);
             }
+            for (const auto& send : pending) {
+                trace_value(send->value, visitor);
+            }
         }
     };
     Shared<Impl> impl = make_shared_node<Impl>();
     Channel() = default;
 
-    // Hands queued values to async receivers and promotes async
-    // senders into freed space. Called with impl->mutex held;
-    // completions post to the owning schedulers.
+    // Completes an async sender whose value a receiver took
+    // directly. Called with impl->mutex held; the completion
+    // posts to the owning scheduler.
+    static void complete_sender(SendWaiter waiter, bool sent) {
+        Scheduler* owner = waiter.owner;
+        auto state = waiter.state;
+        post_external(owner, [state, owner, sent]() {
+            owner->external_waiters--;
+            if (!state->done()) {
+                state->value = sent;
+                complete_state(
+                    state, FutureStateBase::Status::Ready);
+            }
+        });
+    }
+
+    // Hands values to async receivers (queued first, then the
+    // oldest pending or async send: the rendezvous handoff)
+    // and promotes async senders into freed space. Called
+    // with impl->mutex held; completions post to the owning
+    // schedulers.
     void pump() {
         for (;;) {
             bool progressed = false;
-            while (!impl->queue.empty() &&
-                   !impl->recv_waiters.empty()) {
+            while (!impl->recv_waiters.empty() &&
+                   (!impl->queue.empty() ||
+                    !impl->pending.empty() ||
+                    !impl->send_waiters.empty())) {
                 RecvWaiter waiter =
                     std::move(impl->recv_waiters.front());
                 impl->recv_waiters.pop_front();
-                if (waiter.state->done()) continue;
-                T value = std::move(impl->queue.front());
-                impl->queue.pop_front();
+                if (waiter.state->done()) {
+                    Scheduler* owner = waiter.owner;
+                    post_external(owner, [owner]() {
+                        owner->external_waiters--;
+                    });
+                    continue;
+                }
+                std::optional<T> value;
+                if (!impl->queue.empty()) {
+                    value = std::move(impl->queue.front());
+                    impl->queue.pop_front();
+                } else if (!impl->pending.empty()) {
+                    auto send = impl->pending.front();
+                    impl->pending.pop_front();
+                    value = std::move(send->value);
+                    send->taken = true;
+                } else {
+                    SendWaiter sender =
+                        std::move(impl->send_waiters.front());
+                    impl->send_waiters.pop_front();
+                    if (sender.state->done()) {
+                        complete_sender(std::move(sender),
+                                        false);
+                        continue;
+                    }
+                    value = std::move(sender.value);
+                    complete_sender(std::move(sender), true);
+                }
                 Scheduler* owner = waiter.owner;
                 auto state = waiter.state;
                 post_external(owner, [state, owner,
                                       value = std::move(value)]() mutable {
                     owner->external_waiters--;
-                    state->value = std::optional<T>(std::move(value));
-                    complete_state(
-                        state, FutureStateBase::Status::Ready);
+                    if (!state->done()) {
+                        state->value = std::move(value);
+                        complete_state(
+                            state, FutureStateBase::Status::Ready);
+                    }
                 });
                 progressed = true;
             }
             while (!impl->send_waiters.empty() &&
-                   (impl->capacity == 0 ||
-                    static_cast<int64_t>(impl->queue.size()) <
-                        impl->capacity) &&
-                   !impl->closed) {
+                   impl->has_space() && !impl->closed) {
                 SendWaiter waiter =
                     std::move(impl->send_waiters.front());
                 impl->send_waiters.pop_front();
-                if (waiter.state->done()) continue;
+                if (waiter.state->done()) {
+                    complete_sender(std::move(waiter), false);
+                    continue;
+                }
                 impl->queue.push_back(std::move(waiter.value));
-                Scheduler* owner = waiter.owner;
-                auto state = waiter.state;
-                post_external(owner, [state, owner]() {
-                    owner->external_waiters--;
-                    state->value = true;
-                    complete_state(
-                        state, FutureStateBase::Status::Ready);
-                });
+                complete_sender(std::move(waiter), true);
                 progressed = true;
             }
             if (!progressed) break;
         }
         impl->not_empty.notify_all();
         impl->not_full.notify_all();
+        select_signal();
     }
 
     bool send(T value) {
         std::unique_lock<std::mutex> lock(impl->mutex);
         for (;;) {
             if (impl->closed) return false;
-            bool space = impl->capacity == 0 ||
-                         static_cast<int64_t>(impl->queue.size()) <
-                             impl->capacity;
-            if (space || !impl->recv_waiters.empty()) {
+            bool rendezvous_ready =
+                impl->capacity == 0 &&
+                !impl->recv_waiters.empty() &&
+                impl->pending.empty();
+            if (impl->has_space() || rendezvous_ready) {
                 impl->queue.push_back(std::move(value));
                 pump();
                 return true;
+            }
+            if (impl->capacity == 0) {
+                auto send = std::make_shared<Pending>(
+                    std::move(value));
+                impl->pending.push_back(send);
+                impl->not_empty.notify_all();
+                select_signal();
+                SafeRegion safe;
+                impl->not_full.wait(lock, [&send]() {
+                    return send->taken || send->failed;
+                });
+                return send->taken;
             }
             SafeRegion safe;
             impl->not_full.wait(lock);
         }
     }
 
+    // Takes the oldest available value, if any: queued first,
+    // then the oldest pending or async send. Mutex held.
+    std::optional<T> take_available() {
+        if (!impl->queue.empty()) {
+            T value = std::move(impl->queue.front());
+            impl->queue.pop_front();
+            pump();
+            return value;
+        }
+        if (!impl->pending.empty()) {
+            auto send = impl->pending.front();
+            impl->pending.pop_front();
+            T value = std::move(send->value);
+            send->taken = true;
+            impl->not_full.notify_all();
+            return value;
+        }
+        while (!impl->send_waiters.empty()) {
+            SendWaiter sender =
+                std::move(impl->send_waiters.front());
+            impl->send_waiters.pop_front();
+            if (sender.state->done()) {
+                complete_sender(std::move(sender), false);
+                continue;
+            }
+            T value = std::move(sender.value);
+            complete_sender(std::move(sender), true);
+            return value;
+        }
+        return std::nullopt;
+    }
+
     std::optional<T> recv() {
         std::unique_lock<std::mutex> lock(impl->mutex);
         for (;;) {
-            if (!impl->queue.empty()) {
-                T value = std::move(impl->queue.front());
-                impl->queue.pop_front();
-                pump();
+            if (auto value = take_available()) {
                 return value;
             }
             if (impl->closed) return std::nullopt;
-            SafeRegion safe;
-            impl->not_empty.wait(lock);
+            impl->blocking_recv_waiters++;
+            impl->not_empty.notify_all();
+            select_signal();
+            {
+                SafeRegion safe;
+                impl->not_empty.wait(lock);
+            }
+            impl->blocking_recv_waiters--;
         }
     }
 
     std::optional<T> try_recv() {
         std::lock_guard<std::mutex> lock(impl->mutex);
-        if (impl->queue.empty()) return std::nullopt;
-        T value = std::move(impl->queue.front());
-        impl->queue.pop_front();
-        pump();
-        return value;
+        return take_available();
     }
 
     void close() {
         std::lock_guard<std::mutex> lock(impl->mutex);
         if (impl->closed) return;
         impl->closed = true;
+        for (auto& send : impl->pending) {
+            send->failed = true;
+        }
+        impl->pending.clear();
         pump();
         while (!impl->recv_waiters.empty()) {
             RecvWaiter waiter = std::move(impl->recv_waiters.front());
@@ -938,16 +1058,7 @@ struct Channel {
         while (!impl->send_waiters.empty()) {
             SendWaiter waiter = std::move(impl->send_waiters.front());
             impl->send_waiters.pop_front();
-            Scheduler* owner = waiter.owner;
-            auto state = waiter.state;
-            post_external(owner, [state, owner]() {
-                owner->external_waiters--;
-                if (!state->done()) {
-                    state->value = false;
-                    complete_state(
-                        state, FutureStateBase::Status::Ready);
-                }
-            });
+            complete_sender(std::move(waiter), false);
         }
         impl->not_empty.notify_all();
         impl->not_full.notify_all();
@@ -966,8 +1077,10 @@ struct Channel {
         std::lock_guard<std::mutex> lock(impl->mutex);
         impl->recv_waiters.push_back(
             RecvWaiter{state, state->owner});
+        select_signal();
         state->owner->external_waiters++;
-        if (impl->closed && impl->queue.empty()) {
+        if (impl->closed && impl->queue.empty() &&
+            impl->pending.empty() && impl->send_waiters.empty()) {
             // Drain through close semantics immediately.
             impl->recv_waiters.pop_back();
             state->owner->external_waiters--;
@@ -991,6 +1104,7 @@ struct Channel {
         }
         impl->send_waiters.push_back(
             SendWaiter{state, state->owner, std::move(value)});
+        select_signal();
         state->owner->external_waiters++;
         pump();
         return Future<bool>(state);
@@ -1000,11 +1114,573 @@ struct Channel {
 template <typename T>
 Channel<T> make_channel(int64_t capacity, Span span) {
     if (capacity < 0) {
-        fail(span, "std.channel capacity is negative");
+        fail(span, "channel capacity is negative");
     }
     Channel<T> channel;
     channel.impl->capacity = capacity;
     return channel;
+}
+
+template <typename T>
+Channel<T> make_channel_unbounded() {
+    Channel<T> channel;
+    channel.impl->capacity = -1;
+    return channel;
+}
+
+
+// ----------------------------------------------------------------
+// Select statement. Generated code builds a SelectState with one
+// case per arm, in source order, evaluating every channel, send
+// value, and duration once before waiting. A receive case binds
+// Option<T> (stored here as std::optional<T>), a send case binds
+// bool (false when the channel is closed), after(milliseconds)
+// is the timeout case, and default runs when nothing else is
+// ready. A closed and drained receive case is excluded from the
+// wait set, so a select never spins receiving None; when every
+// case is such a receive, the select fails instead of blocking
+// forever. Ready cases are tried in rotating order so a busy
+// first case cannot starve the rest. Interest registration
+// tells counterpart selects that this select is waiting, which
+// commits a rendezvous handoff between two selects; a select
+// never rendezvous with itself.
+// ----------------------------------------------------------------
+
+struct SelectState;
+
+inline void select_signal();
+inline void select_reap_cancelled(Scheduler& sched);
+
+enum class SelectTry { Ready, Wait, Dead };
+
+struct SelectCaseBase {
+    enum class Kind { Recv, Send, After, Default };
+    Kind kind;
+    std::chrono::steady_clock::time_point deadline;
+    explicit SelectCaseBase(Kind k) : kind(k) {}
+    virtual ~SelectCaseBase() = default;
+    // Tries the case once. own_recv_interest is this select's
+    // own receive interest on the same channel, excluded so a
+    // select cannot hand off to itself. On Ready the result is
+    // stored in the state.
+    virtual SelectTry try_case(SelectState& state,
+                               int own_recv_interest) = 0;
+    virtual void interest(int delta) {}
+    virtual const void* channel_impl() const { return nullptr; }
+    virtual void cancel_pending() {}
+    virtual void trace_cycle(CycleVisitor& visitor) {}
+};
+
+struct SelectState {
+    std::vector<std::unique_ptr<SelectCaseBase>> cases;
+    int chosen = -1;
+    std::any result;
+    std::size_t rotation = 0;
+    bool interest_registered = false;
+    bool finished = false;
+    // Async form: the primitive future and its scheduler. The
+    // external waiter count is held from select_async until
+    // cleanup, exactly once.
+    Shared<FutureState<int64_t>> future;
+    Scheduler* owner = nullptr;
+    bool async_cleaned = true;
+    bool poke_queued = false;
+    Span span{};
+
+    void trace_cycle(CycleVisitor& visitor) {
+        for (auto& one : cases) one->trace_cycle(visitor);
+        if (future != nullptr) visitor.visit(future);
+    }
+    void set_interest(int delta) {
+        if (delta > 0 && interest_registered) return;
+        if (delta < 0 && !interest_registered) return;
+        interest_registered = delta > 0;
+        for (auto& one : cases) one->interest(delta);
+        select_signal();
+    }
+    int own_recv_interest(const void* impl) const {
+        int total = 0;
+        for (const auto& one : cases) {
+            if (one->kind == SelectCaseBase::Kind::Recv &&
+                one->channel_impl() == impl) {
+                total++;
+            }
+        }
+        return total;
+    }
+    // One pass over the cases. Returns 1 when a case is ready
+    // (chosen/result set), 0 to keep waiting, and -1 when no
+    // live case remains.
+    int try_once() {
+        if (finished) return 1;
+        bool has_live = false;
+        int default_index = -1;
+        std::size_t count = cases.size();
+        for (std::size_t k = 0; k < count; k++) {
+            std::size_t i = (rotation + k) % count;
+            SelectCaseBase& one = *cases[i];
+            if (one.kind == SelectCaseBase::Kind::Default) {
+                default_index = static_cast<int>(i);
+                continue;
+            }
+            if (one.kind == SelectCaseBase::Kind::After) {
+                has_live = true;
+                continue;
+            }
+            SelectTry tried =
+                one.try_case(*this, own_recv_interest(
+                                        one.channel_impl()));
+            if (tried == SelectTry::Ready) {
+                chosen = static_cast<int>(i);
+                finished = true;
+                return 1;
+            }
+            if (tried == SelectTry::Wait) has_live = true;
+        }
+        auto now = std::chrono::steady_clock::now();
+        int best = -1;
+        for (std::size_t i = 0; i < count; i++) {
+            SelectCaseBase& one = *cases[i];
+            if (one.kind == SelectCaseBase::Kind::After &&
+                one.deadline <= now &&
+                (best < 0 ||
+                 one.deadline <
+                     cases[static_cast<std::size_t>(best)]
+                         ->deadline)) {
+                best = static_cast<int>(i);
+            }
+        }
+        if (best >= 0) {
+            chosen = best;
+            result.reset();
+            finished = true;
+            return 1;
+        }
+        if (default_index >= 0) {
+            chosen = default_index;
+            result.reset();
+            finished = true;
+            return 1;
+        }
+        return has_live ? 0 : -1;
+    }
+    std::optional<std::chrono::steady_clock::time_point>
+    nearest_deadline() const {
+        std::optional<std::chrono::steady_clock::time_point>
+            nearest;
+        for (const auto& one : cases) {
+            if (one->kind == SelectCaseBase::Kind::After &&
+                (!nearest.has_value() ||
+                 one->deadline < *nearest)) {
+                nearest = one->deadline;
+            }
+        }
+        return nearest;
+    }
+    void cancel_pending() {
+        for (auto& one : cases) one->cancel_pending();
+    }
+};
+
+inline Shared<SelectState> make_select_state(Span span) {
+    static thread_local std::size_t counter = 0;
+    auto state = make_shared_node<SelectState>();
+    state->span = span;
+    state->rotation = counter++;
+    return state;
+}
+
+template <typename T>
+struct SelectRecvCase : SelectCaseBase {
+    Channel<T> channel;
+    std::optional<T> last;
+    explicit SelectRecvCase(Channel<T> ch)
+        : SelectCaseBase(Kind::Recv), channel(std::move(ch)) {}
+    SelectTry try_case(SelectState& state, int) override {
+        std::lock_guard<std::mutex> lock(channel.impl->mutex);
+        if (auto value = channel.take_available()) {
+            last = std::move(*value);
+            state.result = last;
+            select_signal();
+            return SelectTry::Ready;
+        }
+        return channel.impl->closed ? SelectTry::Dead
+                                     : SelectTry::Wait;
+    }
+    void interest(int delta) override {
+        std::lock_guard<std::mutex> lock(channel.impl->mutex);
+        channel.impl->select_recv_interest += delta;
+        if (channel.impl->select_recv_interest < 0) {
+            channel.impl->select_recv_interest = 0;
+        }
+    }
+    const void* channel_impl() const override {
+        return channel.impl.get();
+    }
+    void trace_cycle(CycleVisitor& visitor) override {
+        trace_value(channel, visitor);
+        trace_value(last, visitor);
+    }
+};
+
+template <typename T>
+struct SelectSendCase : SelectCaseBase {
+    Channel<T> channel;
+    std::optional<T> value;
+    std::shared_ptr<typename Channel<T>::Pending> pending;
+    SelectSendCase(Channel<T> ch, T v)
+        : SelectCaseBase(Kind::Send),
+          channel(std::move(ch)),
+          value(std::move(v)) {}
+    SelectTry try_case(SelectState& state,
+                       int own_recv_interest) override {
+        std::lock_guard<std::mutex> lock(channel.impl->mutex);
+        auto& impl = *channel.impl;
+        if (pending != nullptr) {
+            if (pending->taken) {
+                state.result = true;
+                return SelectTry::Ready;
+            }
+            if (pending->failed) {
+                state.result = false;
+                return SelectTry::Ready;
+            }
+            return SelectTry::Wait;
+        }
+        if (impl.closed) {
+            state.result = false;
+            return SelectTry::Ready;
+        }
+        bool rendezvous_ready =
+            impl.capacity == 0 && impl.pending.empty() &&
+            (!impl.recv_waiters.empty() ||
+             impl.blocking_recv_waiters > 0);
+        if (impl.has_space() || rendezvous_ready) {
+            impl.queue.push_back(std::move(*value));
+            value.reset();
+            channel.pump();
+            state.result = true;
+            select_signal();
+            return SelectTry::Ready;
+        }
+        if (impl.capacity == 0 && impl.pending.empty() &&
+            impl.select_recv_interest > own_recv_interest) {
+            // A counterpart select is committed to receiving:
+            // hand off as a pending send and wait for the take.
+            pending = std::make_shared<
+                typename Channel<T>::Pending>(std::move(*value));
+            value.reset();
+            impl.pending.push_back(pending);
+            impl.not_empty.notify_all();
+            select_signal();
+            return SelectTry::Wait;
+        }
+        return SelectTry::Wait;
+    }
+    void interest(int delta) override {
+        std::lock_guard<std::mutex> lock(channel.impl->mutex);
+        channel.impl->select_send_interest += delta;
+        if (channel.impl->select_send_interest < 0) {
+            channel.impl->select_send_interest = 0;
+        }
+    }
+    const void* channel_impl() const override {
+        return channel.impl.get();
+    }
+    void cancel_pending() override {
+        if (pending == nullptr) return;
+        std::lock_guard<std::mutex> lock(channel.impl->mutex);
+        auto& queue = channel.impl->pending;
+        for (auto it = queue.begin(); it != queue.end(); ++it) {
+            if (*it == pending) {
+                queue.erase(it);
+                break;
+            }
+        }
+        pending.reset();
+        select_signal();
+    }
+    void trace_cycle(CycleVisitor& visitor) override {
+        trace_value(channel, visitor);
+        trace_value(value, visitor);
+        if (pending != nullptr) {
+            trace_value(pending->value, visitor);
+        }
+    }
+};
+
+struct SelectAfterCase : SelectCaseBase {
+    SelectAfterCase(int64_t ms, Span span)
+        : SelectCaseBase(Kind::After) {
+        if (ms < 0) {
+            fail(span, "select after duration is negative");
+        }
+        deadline = std::chrono::steady_clock::now() +
+                   std::chrono::milliseconds(ms);
+    }
+    SelectTry try_case(SelectState&, int) override {
+        return SelectTry::Wait;
+    }
+};
+
+struct SelectDefaultCase : SelectCaseBase {
+    SelectDefaultCase() : SelectCaseBase(Kind::Default) {}
+    SelectTry try_case(SelectState&, int) override {
+        return SelectTry::Wait;
+    }
+};
+
+template <typename T>
+void select_add_recv(const Shared<SelectState>& state,
+                     Channel<T> channel) {
+    state->cases.push_back(
+        std::make_unique<SelectRecvCase<T>>(std::move(channel)));
+}
+
+template <typename T>
+void select_add_send(const Shared<SelectState>& state,
+                     Channel<T> channel, T value) {
+    state->cases.push_back(std::make_unique<SelectSendCase<T>>(
+        std::move(channel), std::move(value)));
+}
+
+inline void select_add_after(const Shared<SelectState>& state,
+                             int64_t ms, Span span) {
+    state->cases.push_back(
+        std::make_unique<SelectAfterCase>(ms, span));
+}
+
+inline void select_add_default(const Shared<SelectState>& state) {
+    state->cases.push_back(std::make_unique<SelectDefaultCase>());
+}
+
+// Global select wakeup: every channel state change signals
+// here, waking blocking selects and poking async selects on
+// their owning schedulers. The registry holds weak references;
+// a select removes itself when it finishes or is cleaned up.
+struct SelectRegistry {
+    std::mutex mutex;
+    std::condition_variable cond;
+    uint64_t generation = 0;
+    std::vector<Weak<SelectState>> states;
+};
+
+inline SelectRegistry& select_registry() {
+    static SelectRegistry registry;
+    return registry;
+}
+
+inline void select_register(const Shared<SelectState>& state) {
+    auto& registry = select_registry();
+    std::lock_guard<std::mutex> lock(registry.mutex);
+    registry.states.push_back(Weak<SelectState>(state));
+}
+
+inline void select_unregister(SelectState* state) {
+    auto& registry = select_registry();
+    std::lock_guard<std::mutex> lock(registry.mutex);
+    auto& states = registry.states;
+    states.erase(
+        std::remove_if(states.begin(), states.end(),
+                       [state](const Weak<SelectState>& weak) {
+                           auto locked = weak.lock();
+                           return locked == nullptr ||
+                                  locked.get() == state;
+                       }),
+        states.end());
+}
+
+inline void select_async_cleanup(
+    const Shared<SelectState>& state) {
+    if (state->async_cleaned) return;
+    state->async_cleaned = true;
+    state->set_interest(-1);
+    state->cancel_pending();
+    select_unregister(state.get());
+    if (state->owner != nullptr) {
+        state->owner->external_waiters--;
+    }
+}
+
+// Runs on the owning scheduler thread: completes the async
+// select future when a case is ready, fails it when no live
+// case remains, and cleans up after cancellation.
+inline void select_async_poke(Shared<SelectState> state) {
+    state->poke_queued = false;
+    if (state->async_cleaned) return;
+    if (state->future == nullptr || state->future->done()) {
+        select_async_cleanup(state);
+        return;
+    }
+    int tried = state->try_once();
+    if (tried == 0) return;
+    Scheduler* owner = state->owner;
+    auto future = state->future;
+    if (tried < 0) {
+        future->error = std::make_exception_ptr(Error(
+            "select has no live cases: every receive channel "
+            "is closed and drained",
+            state->span));
+        select_async_cleanup(state);
+        complete_state(future, FutureStateBase::Status::Failed);
+        return;
+    }
+    future->value = static_cast<int64_t>(state->chosen);
+    select_async_cleanup(state);
+    (void)owner;
+    complete_state(future, FutureStateBase::Status::Ready);
+}
+
+inline void select_signal() {
+    auto& registry = select_registry();
+    std::vector<Shared<SelectState>> poke;
+    {
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        registry.generation++;
+        registry.cond.notify_all();
+        auto& states = registry.states;
+        states.erase(
+            std::remove_if(
+                states.begin(), states.end(),
+                [&poke](const Weak<SelectState>& weak) {
+                    auto locked = weak.lock();
+                    if (locked == nullptr) return true;
+                    if (locked->owner != nullptr &&
+                        !locked->async_cleaned &&
+                        !locked->poke_queued) {
+                        locked->poke_queued = true;
+                        poke.push_back(locked);
+                    }
+                    return false;
+                }),
+            states.end());
+    }
+    for (auto& state : poke) {
+        Scheduler* owner = state->owner;
+        post_external(owner, [state]() {
+            select_async_poke(state);
+        });
+    }
+}
+
+// Called from block_on each turn so a cancelled async select
+// releases its external waiter count and interest even when no
+// further channel signal arrives.
+inline void select_reap_cancelled(Scheduler& sched) {
+    std::vector<Shared<SelectState>> candidates;
+    {
+        auto& registry = select_registry();
+        std::lock_guard<std::mutex> lock(registry.mutex);
+        for (auto& weak : registry.states) {
+            if (auto locked = weak.lock()) {
+                if (locked->owner == &sched &&
+                    !locked->async_cleaned &&
+                    locked->future != nullptr &&
+                    locked->future->done()) {
+                    candidates.push_back(locked);
+                }
+            }
+        }
+    }
+    for (auto& state : candidates) {
+        select_async_cleanup(state);
+    }
+}
+
+inline Future<void> select_timer(Shared<SelectState> state,
+                                 Span span) {
+    for (;;) {
+        if (state->async_cleaned) break;
+        auto deadline = state->nearest_deadline();
+        if (!deadline.has_value()) break;
+        auto now = std::chrono::steady_clock::now();
+        int64_t ms =
+            *deadline <= now
+                ? 0
+                : std::chrono::duration_cast<
+                      std::chrono::milliseconds>(*deadline - now)
+                      .count();
+        // Sleep in bounded slices so a far deadline cannot
+        // overflow the timer arithmetic; each slice rechecks.
+        int64_t slice = ms > 3600000 ? 3600000 : ms;
+        co_await await_future(async_sleep(slice, span), span);
+        Scheduler* owner = state->owner;
+        if (owner != nullptr && !state->async_cleaned &&
+            !state->poke_queued) {
+            state->poke_queued = true;
+            post_external(owner, [state]() {
+                select_async_poke(state);
+            });
+        }
+        if (ms <= 3600000) break;
+    }
+    co_return Unit{};
+}
+
+// Async select: suspends the task without blocking the loop.
+// The result future carries the chosen case index; the binding
+// value is read from the state after the await.
+inline Future<int64_t> select_async(
+    const Shared<SelectState>& state, Span span) {
+    if (!state->cases.empty()) {
+        state->rotation %= state->cases.size();
+    }
+    auto future = make_future_state<int64_t>();
+    future->owner = &scheduler();
+    future->started = true;
+    state->future = future;
+    state->owner = future->owner;
+    state->async_cleaned = false;
+    state->owner->external_waiters++;
+    select_register(state);
+    state->set_interest(1);
+    if (state->nearest_deadline().has_value()) {
+        spawn_task(select_timer(state, span));
+    }
+    select_async_poke(state);
+    return Future<int64_t>(future);
+}
+
+// Blocking select on the current thread.
+inline int64_t select_run(const Shared<SelectState>& state,
+                          Span span) {
+    if (!state->cases.empty()) {
+        state->rotation %= state->cases.size();
+    }
+    select_register(state);
+    state->set_interest(1);
+    auto& registry = select_registry();
+    int64_t chosen = -1;
+    for (;;) {
+        uint64_t generation;
+        {
+            std::lock_guard<std::mutex> lock(registry.mutex);
+            generation = registry.generation;
+        }
+        int tried = state->try_once();
+        if (tried == 1) {
+            chosen = state->chosen;
+            break;
+        }
+        if (tried < 0) {
+            state->set_interest(-1);
+            select_unregister(state.get());
+            fail(span,
+                 "select has no live cases: every receive "
+                 "channel is closed and drained");
+        }
+        std::unique_lock<std::mutex> lock(registry.mutex);
+        if (registry.generation != generation) continue;
+        SafeRegion safe;
+        if (auto deadline = state->nearest_deadline()) {
+            registry.cond.wait_until(lock, *deadline);
+        } else {
+            registry.cond.wait(lock);
+        }
+    }
+    state->set_interest(-1);
+    select_unregister(state.get());
+    return chosen;
 }
 
 template <typename T>

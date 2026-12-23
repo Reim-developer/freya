@@ -517,6 +517,31 @@ static FreyaIrStmt *lower_stmt(Lower *lower, const FreyaStmt *stmt) {
                   &arm);
         FREYA_VEC_PUSH(lower->arena, &out->arms, FreyaIrMatchArm, arm);
     }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        const FreyaSelectArm *arm = (const FreyaSelectArm *)
+            freya_vec_get(&stmt->select_arms, i);
+        FreyaIrSelectArm out_arm;
+        size_t j;
+        memset(&out_arm, 0, sizeof out_arm);
+        out_arm.kind = arm->kind;
+        out_arm.span = arm->span;
+        out_arm.binding = arm->binding;
+        out_arm.binding_span = arm->binding_span;
+        out_arm.binding_type = lower_type(lower, arm->binding_type);
+        out_arm.binding_is_captured = arm->binding_is_captured;
+        out_arm.channel = lower_expr(lower, arm->channel);
+        out_arm.value = lower_expr(lower, arm->value);
+        freya_vec_init(&out_arm.body, sizeof(FreyaIrStmt *));
+        for (j = 0; j < arm->body.count; j++) {
+            FreyaIrStmt *inner = lower_stmt(
+                lower,
+                *(FreyaStmt *const *)freya_vec_get(&arm->body, j));
+            FREYA_VEC_PUSH(lower->arena, &out_arm.body,
+                           FreyaIrStmt *, inner);
+        }
+        FREYA_VEC_PUSH(lower->arena, &out->select_arms,
+                       FreyaIrSelectArm, out_arm);
+    }
     lower_type_vec(lower, &stmt->type_args, &out->type_args);
     out->op = stmt->op;
     out->is_compound = stmt->is_compound;

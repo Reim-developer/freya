@@ -32,7 +32,7 @@ static char *repeat_join(const char *prefix, const char *piece,
     return buffer;
 }
 
-void test_regression_097_deep_chain_stack_overflow(void) {
+void test_regression_099_deep_chain_stack_overflow(void) {
     RunResult result;
     char *source;
 

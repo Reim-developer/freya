@@ -95,7 +95,7 @@ static void expect_install_refused(const char *deps,
     fclose(err);
 }
 
-void test_regression_096_pkg_git_shell_injection(void) {
+void test_regression_098_pkg_git_shell_injection(void) {
     char root[256];
 #if defined(_WIN32)
     snprintf(root, sizeof root, "freya-pkg-git-%lu-%lu",

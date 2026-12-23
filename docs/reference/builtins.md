@@ -103,7 +103,7 @@ end
 
 ## Process and concurrency
 
-These seven builtins are plain names, like `print`: no import
+These six builtins are plain names, like `print`: no import
 and no qualifier. They are the complete list; every other
 native operation is reached through an imported standard
 library module with `alias::name(...)` access (see
@@ -116,7 +116,6 @@ library module with `alias::name(...)` access (see
 | `exit(code)` | diverges | Ends the process with `code` after flushing output. |
 | `block_on(future)` | `T` | Runs a `Future<T>` or `Task<T>` to completion on the current thread. |
 | `spawn(future)` | `Task<T>` | Schedules a `Future<T>` on the current thread's scheduler. |
-| `channel<T>(capacity)` | `Channel<T>` | A bounded channel; capacity 0 is a rendezvous channel. |
 | `thread_spawn(closure)` | `JoinHandle<T>` | Runs a `fn() -> T` closure on a new thread with deep-copied captures. A literal closure capturing a `mutable var` is an error; capture a snapshot or use a channel. |
 
 ```freya run

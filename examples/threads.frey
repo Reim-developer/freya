@@ -2,7 +2,7 @@
 // Run with: freya run examples/threads.frey
 
 function main() -> void:
-	var ch: Channel<int> = channel<int>(0)
+	var ch: Channel<int> = Channel<int>::unbounded()
 	var handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:
 		mutable var total: int = 0
 		for i: int in 0..5:

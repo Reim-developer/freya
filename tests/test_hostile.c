@@ -177,7 +177,7 @@ static void test_parser_hostile(void) {
     /* A left-associative chain builds a left-deep AST and
        every later walk recurses down the spine, so chains
        are bounded: inside the bound the chain evaluates,
-       past it the program is refused (regression 097). */
+       past it the program is refused (regression 099). */
     {
         char *source = repeat_join(
             "function main() -> void:\n\tprint(1", " + 1", 400,

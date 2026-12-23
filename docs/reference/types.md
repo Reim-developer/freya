@@ -172,6 +172,10 @@ UTF-8 there is a runtime error naming the source.
   See [Async and await](../guide/async.md).
 - `Channel<T>` is a handle to a synchronized message queue,
   shared by every copy of the handle, including across threads.
+  Construction states the capacity explicitly:
+  `new Channel<T>(0)` is a rendezvous channel,
+  `new Channel<T>(capacity)` bounds the queue, and
+  `Channel<T>::unbounded()` never blocks a sender for space.
   `JoinHandle<T>` owns one spawned thread's result. See
   [Threads and channels](../guide/threads-and-channels.md).
 - `ptr` is an opaque C pointer for the FFI boundary. It supports
