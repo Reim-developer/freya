@@ -40,6 +40,13 @@
     "description": "Function declaration",
     "prefix": "function"
   },
+  "Function type": {
+    "body": [
+      "Function(${1:int}) -> ${2:int}"
+    ],
+    "description": "Function type",
+    "prefix": "Function"
+  },
   "If": {
     "body": [
       "if ${1:condition}:",

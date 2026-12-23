@@ -37,7 +37,8 @@ base-type  = "void" | "int" | "float" | "i32" | "u32" | "u64"
            | "f32" | "char" | "bool" | "string" | "range"
            | ident [ type-args ]
            | ident "." ident [ type-args ]
-           | "fn" "(" [ type { "," type } ] ")" "->" type
+           | "Function" "(" [ type { "," type } ] ")" "->" type
+           | "Callback" "<" type ">"
            | "Iterator" "<" type ">"
            | "Future" "<" type ">"
            | "Task" "<" type ">"
@@ -56,10 +57,13 @@ type-args  = "<" type { "," type } ">" ;
 and with trait type arguments, as in `dyn Show`, `dyn show.Show`,
 and `dyn Iterator<int>`; see
 [Traits](traits.md#trait-objects-dyn-trait).
-`fn(A) -> B` is a type only; the value form is
+`Function(A) -> B` is a type only, and `Function` is
+reserved in type position: a bare `Function`, a generic
+`Function<T>`, and a user type named `Function` are errors.
+The value form is
 `anonymous function [capture name] (x: A) -> B => ...`.
-An array of functions needs parentheses, `(fn(int) -> int)[]`,
-because `fn(int) -> int[]` is a function returning an array. A
+An array of functions needs parentheses, `(Function(int) -> int)[]`,
+because `Function(int) -> int[]` is a function returning an array. A
 tuple type `(A, B)` has at least one element; a one-element tuple
 is `(A,)`. There is no zero-element tuple: `void` is that type.
 `void` is a real type, valid only as a function return type.
@@ -158,7 +162,7 @@ UTF-8 there is a runtime error naming the source.
   and type parameters bounded by `Hash`. Any other key type,
   including `float`, arrays, maps, sets, structs, and functions, is
   a type error wherever the collection type appears.
-- Function types `fn(A) -> B` are values. A variadic function value
+- Function types `Function(A) -> B` are values. A variadic function value
   takes the collected array, and defaults are not applied through a
   function value.
 - `Iterator<T>` is a lazy shared cursor. Aliasing it shares the

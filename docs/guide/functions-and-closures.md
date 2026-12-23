@@ -82,9 +82,11 @@ end
 
 ## Function values and anonymous functions
 
-A function type is written `fn(int) -> int`. `fn` names only
-the type; an anonymous function value is written with
-`anonymous function`. The expression form uses `=>`; the
+A function type is written `Function(int) -> int`.
+`Function` is reserved in type position and names only the
+type; an anonymous function value is written with
+`anonymous function`. The removed `fn` spelling is
+diagnosed with the migration. The expression form uses `=>`; the
 block form ends with `end`. Both are expressions and may
 appear anywhere a value may: inline, as an argument, as a
 return value, in an array, a struct field, or a match arm.
@@ -94,12 +96,12 @@ function double(n: int) -> int:
     return n * 2
 end
 
-function apply(f: fn(int) -> int, value: int) -> int:
+function apply(f: Function(int) -> int, value: int) -> int:
     return f(value)
 end
 
 function main() -> void:
-    var f: fn(int) -> int = double
+    var f: Function(int) -> int = double
     print(apply(f, 21))
     print(apply(anonymous function (x: int) -> int => x * x, 6))
     print((anonymous function (x: int) -> int => x + 1)(41))
@@ -115,7 +117,7 @@ defaults are not applied through a function value, and a variadic
 function value takes the collected array. Anonymous function
 parameters therefore have no defaults and are never variadic,
 and an anonymous function cannot declare type parameters: its
-type `fn(T) -> U` is always concrete. For a generic function
+type `Function(T) -> U` is always concrete. For a generic function
 value, declare a named generic function and use it with
 explicit type arguments, as in `identity<int>`.
 
@@ -149,7 +151,7 @@ capturing the same `mutable var`, and assignment outside is
 visible inside.
 
 ```freya run
-function make_counter(start: int) -> fn() -> int:
+function make_counter(start: int) -> Function() -> int:
     mutable var count: int = start
     return anonymous function [capture count] () -> int:
         count += 1
@@ -158,15 +160,15 @@ function make_counter(start: int) -> fn() -> int:
 end
 
 function main() -> void:
-    var counter: fn() -> int = make_counter(40)
+    var counter: Function() -> int = make_counter(40)
     print(counter())
     print(counter())
     mutable var base: int = 10
-    var read: fn() -> int = anonymous function [capture base] () -> int => base
+    var read: Function() -> int = anonymous function [capture base] () -> int => base
     base = 20
     print(read())
     var total: int = 100
-    var add_total: fn(int) -> int =
+    var add_total: Function(int) -> int =
         anonymous function [capture total] (x: int) -> int => x + total
     print(add_total(1))
 end
@@ -184,7 +186,7 @@ created, and names itself in its own capture list:
 
 ```freya run
 function main() -> void:
-    mutable var fact: fn(int) -> int = anonymous function [capture fact] (n: int) -> int =>
+    mutable var fact: Function(int) -> int = anonymous function [capture fact] (n: int) -> int =>
         n <= 1 ? 1 : n * fact(n - 1)
     print(fact(5))
 end
@@ -209,7 +211,7 @@ so the list stays visible while reading.
 function main() -> void:
     var total: int = 40
     mutable var count: int = 1
-    var add: fn(int) -> int =
+    var add: Function(int) -> int =
         anonymous function [auto capture] (x: int) -> int => x + total + count
     count = 2
     print(add(0))
@@ -224,7 +226,7 @@ a silent capture:
 ```freya compile-error
 function main() -> void:
     var total: int = 40
-    var add: fn(int) -> int =
+    var add: Function(int) -> int =
         anonymous function (x: int) -> int => x + total
     print(add(2))
 end
