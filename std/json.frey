@@ -57,6 +57,7 @@ pub function as_object(value: JsonValue) -> Option<Map<string, JsonValue>>:
 	end
 end
 
+@inline
 pub function is_null(value: JsonValue) -> bool:
 	match value:
 		JsonValue::Null:

@@ -7,6 +7,7 @@
 // status. The command is one shell string, with everything that
 // implies: quote untrusted input yourself, or do not put it in
 // the string at all.
+@must_use
 pub function run_shell(command: string) -> Result<int, string>:
 	return builtin::process_run(command)
 end

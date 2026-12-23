@@ -157,6 +157,7 @@ end
 // Registry entry for a declared type, by exact registry name
 // ("Point", "mod.Box", "Box<int>") or by a unique unqualified
 // name. Unknown or ambiguous names return None.
+@must_use
 pub function type_info(name: string) -> Option<TypeInfo>:
 	var raw: JsonValue = builtin::reflect_type_info(name)
 	match raw:
@@ -265,6 +266,7 @@ end
 // Public field of a struct or class value by name, as JsonValue.
 // Private class fields, unknown fields, dyn values, and
 // non-struct values are Err values, never crashes.
+@must_use
 pub function get_field<T>(value: T, name: string) -> Result<JsonValue, string>:
 	return builtin::reflect_get_field(value, name)
 end
@@ -273,6 +275,7 @@ end
 // converted by the registry signature. A mutable var self method writes
 // back into the dyn value. Unknown methods and argument shape
 // mismatches are Err values.
+@must_use
 pub function call_dyn<T>(value: T, name: string, args: JsonValue[]) -> Result<JsonValue, string>:
 	return builtin::reflect_call_dyn(value, name, args)
 end
@@ -283,6 +286,7 @@ end
 // payload); arrays, tuples, and sets become arrays; a
 // Map<string, V> becomes an object. Function, iterator, and
 // cyclic values are Err values.
+@must_use
 pub function to_json<T>(value: T) -> Result<JsonValue, string>:
 	return builtin::reflect_to_json(value)
 end
@@ -291,6 +295,7 @@ end
 // to_json. A class with private fields cannot be deserialized,
 // and neither can dyn, function, or iterator types; shape
 // mismatches are Err values naming the expected form.
+@must_use
 pub function from_json<T>(value: JsonValue) -> Result<T, string>:
 	return builtin::reflect_from_json<T>(value)
 end

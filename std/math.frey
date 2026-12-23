@@ -1,6 +1,7 @@
 // Math utilities, written in Freya.
 // Import with: import "std/math" as math
 
+@inline
 pub function clamp<T: Ord>(value: T, low: T, high: T) -> T:
 	if value < low:
 		return low
@@ -11,6 +12,7 @@ pub function clamp<T: Ord>(value: T, low: T, high: T) -> T:
 	return value
 end
 
+@inline
 pub function sign(value: int) -> int:
 	if value > 0:
 		return 1
@@ -88,12 +90,14 @@ pub function is_prime(n: int) -> bool:
 end
 
 // 1 + 2 + ... + n for n >= 0, computed in O(1).
+@inline
 pub function sum_to(n: int) -> int:
 	assert(n >= 0, "sum_to of a negative number")
 	return n * (n + 1) / 2
 end
 
 // Linear interpolation; t is not clamped.
+@inline
 pub function lerp(a: float, b: float, t: float) -> float:
 	return a + (b - a) * t
 end
