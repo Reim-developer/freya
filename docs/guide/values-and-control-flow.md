@@ -204,6 +204,73 @@ end
 // 60
 ```
 
+A type alias is written `type Name = Type` and names any type:
+a scalar, an array, a tuple, a `Map` or `Set`, a struct or
+class, or a function type such as `Function(int) -> int`. It is
+transparent, not a new type: a value of the alias type is a
+value of the target type and the other way round, with no
+conversion, and aliases may chain through other aliases. An
+alias to a struct or class is constructed with `new Alias(...)`,
+which constructs the aliased type. Like other declarations, an
+alias is usable before its declaration in the module, and a
+`pub type` alias is reached from another module through its
+module alias, as in `lib::Meters`, or brought into scope with
+`use`.
+
+```freya run
+type Scores = int[]
+type IntFn = Function(int) -> int
+type Transform = IntFn
+
+struct Point:
+    x: int
+    y: int
+end
+
+type Location = Point
+
+function apply(f: Transform, value: int) -> int:
+    return f(value)
+end
+
+function main() -> void:
+    var raw: int[] = [10, 20, 30]
+    var scores: Scores = raw
+    print(scores.sum())
+    var total: int = 40
+    var add_total: IntFn =
+        anonymous function [capture total] (x: int) -> int => x + total
+    print(apply(add_total, 2))
+    var here: Location = new Location(3, 4)
+    var point: Point = here
+    print(point.x + point.y)
+end
+// output:
+// 60
+// 42
+// 7
+```
+
+An alias takes no type parameters of its own: write the concrete
+type it names, as in `type IntScores = int[]`, not a generic
+alias over an element type. An alias also cannot name itself,
+directly or through other aliases or a container:
+
+```freya compile-error
+type A = B
+type B = A
+
+function main() -> void:
+    var x: A = 1
+    print(x)
+end
+// error: type alias 'A' is recursive
+```
+
+The runnable program `examples/type_aliases.frey` tours these
+rules. The formal statement is in
+[Types](../reference/types.md#type-aliases).
+
 Comments start with `#` and run to the end of the line. Statements
 end at a newline; an expression may continue on the next line after
 an operator, inside brackets, or before a `.method` in a chain.

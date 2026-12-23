@@ -177,10 +177,14 @@ end
 // 3
 ```
 
-A type alias is a non-generic name for another type, expanded
-during checking; recursive aliases are an error. An alias to a
-struct or class can be constructed with `new Alias(...)`, which
-constructs the aliased type. A constant has an
+A type alias, `type Name = Type` with optional `pub`, is a
+non-generic transparent name for another type, expanded during
+checking; recursive aliases are an error. An alias to a struct
+or class can be constructed with `new Alias(...)`, which
+constructs the aliased type. See
+[Types](types.md#type-aliases) for the full statement, and
+[Types](types.md#function-types) for the `Function(A) -> B`
+type an alias commonly names. A constant has an
 `int`, `float`, `bool`, or `string` type and a literal value (a
 leading `-` is allowed on numeric literals); it is read like an
 immutable variable and cannot be assigned or captured mutably.

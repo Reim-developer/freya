@@ -1,0 +1,31 @@
+// Type aliases name another type without creating a new one:
+// an alias and its target are interchangeable, aliases may
+// chain, and an alias may name a Function type or a struct.
+type Scores = int[]
+type IntFn = Function(int) -> int
+type Transform = IntFn
+
+struct Point:
+	x: int
+	y: int
+end
+
+type Location = Point
+
+function apply(f: Transform, value: int) -> int:
+	return f(value)
+end
+
+function main() -> void:
+	var scores: Scores = [10, 20, 30]
+	var raw: int[] = scores
+	var again: Scores = raw
+	print(again.sum())
+	var total: int = 40
+	var add_total: IntFn = anonymous function [capture total] (x: int) -> int => x + total
+	var plain: Function(int) -> int = add_total
+	print(apply(plain, 2))
+	var here: Location = new Location(3, 4)
+	var point: Point = here
+	print(point.x + point.y)
+end

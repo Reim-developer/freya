@@ -112,6 +112,37 @@ end
 // 42
 ```
 
+The parameter list may be empty or hold several types, and the
+return type may be `void`: `Function() -> int`,
+`Function(int, string) -> bool`, and `Function(int) -> void` are
+all function types. A function type may also return a function
+type, as in `Function() -> Function(int) -> int`, and may appear
+wherever a type may: a parameter, a return type, a struct field,
+a generic argument such as `Channel<Function(int) -> int>`, or
+behind a type alias. Parenthesize it before an array suffix:
+`(Function(int) -> int)[]` is an array of functions, while
+`Function(int) -> int[]` returns an array. Naming a repeated
+function type with an alias keeps signatures short; the alias
+and the spelled-out type are the same type:
+
+```freya run
+type IntFn = Function(int) -> int
+
+function apply(f: IntFn, value: int) -> int:
+    return f(value)
+end
+
+function main() -> void:
+    var total: int = 40
+    var add_total: IntFn =
+        anonymous function [capture total] (x: int) -> int => x + total
+    var plain: Function(int) -> int = add_total
+    print(apply(plain, 2))
+end
+// output:
+// 42
+```
+
 A function used as a value takes every argument explicitly:
 defaults are not applied through a function value, and a variadic
 function value takes the collected array. Anonymous function
