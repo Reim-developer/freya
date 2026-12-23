@@ -100,6 +100,7 @@ void test_regression_093_anonymous_function_captures(void);
 void test_regression_094_hermetic_remote_cache_config(void);
 void test_regression_095_windows_std_discovery(void);
 void test_regression_097_select_closed_drained(void);
+void test_regression_096_extern_missing_param_type(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -200,5 +201,6 @@ int main(void) {
     RUN_TEST(test_regression_094_hermetic_remote_cache_config);
     RUN_TEST(test_regression_095_windows_std_discovery);
     RUN_TEST(test_regression_097_select_closed_drained);
+    RUN_TEST(test_regression_096_extern_missing_param_type);
     return UNITY_END();
 }
