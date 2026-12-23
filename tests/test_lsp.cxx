@@ -109,6 +109,401 @@ static bool write_file(const std::string &path, const char *text) {
     return std::fclose(file) == 0 && ok;
 }
 
+
+/* A second session over one document that walks every
+   declaration and expression form the analysis layer
+   distinguishes -- enum, trait and impl, generics,
+   closures, match patterns, select, generators, macros,
+   interpolation -- plus the protocol edges the first
+   session does not reach: incremental edits, watched
+   files, workspace folders, cancellation, invalid
+   rename, unknown documents, and out-of-range positions.
+   Assertions name the symbols and messages the answers
+   must carry, so a walk that drops a form fails. */
+static const char *RICH =
+    "// Shapes and vectors.\n"
+    "private enum Shape:\n"
+    "\tCircle(float)\n"
+    "\tPoint\n"
+    "end\n"
+    "\n"
+    "private trait Show:\n"
+    "\tpublic function show(self: Self) -> string\n"
+    "\tpublic function label(self: Self) -> string:\n"
+    "\t\treturn \"[\" + self.show() + \"]\"\n"
+    "\tend\n"
+    "end\n"
+    "\n"
+    "private struct Vec:\n"
+    "\tpublic x: int\n"
+    "\tpublic y: int\n"
+    "end\n"
+    "\n"
+    "impl Show for Vec:\n"
+    "\tpublic function show(self: Vec) -> string:\n"
+    "\t\treturn \"vec {self.x},{self.y}\"\n"
+    "\tend\n"
+    "end\n"
+    "\n"
+    "private function describe<T: Show>(value: T) -> string:\n"
+    "\treturn value.label()\n"
+    "end\n"
+    "\n"
+    "private generator function squares(limit: int) -> "
+    "Iterator<int>:\n"
+    "\tfor i: int in 0..limit:\n"
+    "\t\tyield i * i\n"
+    "\tend\n"
+    "end\n"
+    "\n"
+    "private macro_rules! twice:\n"
+    "\t($e:expr) => { $e + $e }\n"
+    "end\n"
+    "\n"
+    "private function classify(shape: Shape) -> int:\n"
+    "\tmatch shape:\n"
+    "\t\tCircle(radius) if radius > 1.0:\n"
+    "\t\t\treturn 2\n"
+    "\t\tend\n"
+    "\t\tCircle(radius):\n"
+    "\t\t\treturn 1\n"
+    "\t\tend\n"
+    "\t\tPoint:\n"
+    "\t\t\treturn 0\n"
+    "\t\tend\n"
+    "\tend\n"
+    "end\n"
+    "\n"
+    "private function main() -> void:\n"
+    "\tvar vec: Vec = Vec { x: 3, y: 4 }\n"
+    "\tvar total: int = twice!(vec.x) + vec.y\n"
+    "\tvar shapes: Shape[] = [Circle(2.0), Point]\n"
+    "\tvar pair: (int, string) = (total, describe(vec))\n"
+    "\tvar add: Function(int) -> int = anonymous function "
+    "[capture total] (step: int) -> int => total + step\n"
+    "\tprint(pair.1)\n"
+    "\tprint(add(classify(shapes[0])))\n"
+    "\tprint(squares(4).sum())\n"
+    "\tmatch pair:\n"
+    "\t\t(10, text):\n"
+    "\t\t\tprint(text)\n"
+    "\t\tend\n"
+    "\t\t(_, text):\n"
+    "\t\t\tprint(text)\n"
+    "\t\tend\n"
+    "\tend\n"
+    "\tvar jobs: Channel<int> = new Channel<int>(1)\n"
+    "\tjobs.send(total)\n"
+    "\tselect:\n"
+    "\t\tcase value = jobs.recv():\n"
+    "\t\t\tprint(value.unwrap_or(-1))\n"
+    "\t\tend\n"
+    "\t\tdefault:\n"
+    "\t\t\tprint(0)\n"
+    "\t\tend\n"
+    "\tend\n"
+    "end\n";
+
+/* Line and character of the nth occurrence of needle. */
+static void position_of(const char *text, const char *needle,
+                        int occurrence, int *line,
+                        int *character) {
+    const char *at = text;
+    int seen = 0;
+    *line = 0;
+    *character = 0;
+    while (true) {
+        const char *found = std::strstr(at, needle);
+        if (found == nullptr) return;
+        if (seen == occurrence) {
+            const char *cursor = text;
+            const char *line_start = text;
+            while (cursor < found) {
+                if (*cursor == '\n') {
+                    (*line)++;
+                    line_start = cursor + 1;
+                }
+                cursor++;
+            }
+            *character = int(found - line_start);
+            return;
+        }
+        seen++;
+        at = found + 1;
+    }
+}
+
+static void rich_session(const std::string &root) {
+    std::string dir = root + "/rich";
+#if defined(_WIN32)
+    _mkdir(dir.c_str());
+#else
+    mkdir(dir.c_str(), 0777);
+#endif
+    check(write_file(dir + "/rich.frey", RICH), "write rich.frey");
+    check(write_file(dir + "/broken.frey",
+                     "private function broken(:\n"),
+          "write broken.frey");
+    check(write_file(dir + "/empty.frey", ""), "write empty.frey");
+    std::string root_uri = "file://" + dir;
+    std::string rich_uri = root_uri + "/rich.frey";
+    std::string broken_uri = root_uri + "/broken.frey";
+    std::string empty_uri = root_uri + "/empty.frey";
+
+    std::FILE *in = std::tmpfile();
+    std::FILE *out = std::tmpfile();
+    std::FILE *err = std::tmpfile();
+    if (in == nullptr || out == nullptr || err == nullptr) {
+        check(false, "rich session tmpfiles");
+        return;
+    }
+    frame(in, "{\"jsonrpc\":\"2.0\",\"id\":200,\"method\":"
+              "\"initialize\",\"params\":{\"rootUri\":\"" +
+                  root_uri +
+                  "\",\"capabilities\":{},"
+                  "\"initializationOptions\":{"
+                  "\"backgroundIndex\":false,"
+                  "\"inlayHints\":{\"parameterNames\":true,"
+                  "\"typeHints\":true}}}}");
+    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"initialized\",\"params\":{}}");
+    auto open_doc = [&](const std::string &uri,
+                        const char *text) {
+        frame(in,
+              "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"textDocument/didOpen\",\"params\":"
+              "{\"textDocument\":{\"uri\":\"" +
+                  uri +
+                  "\",\"languageId\":\"freya\",\"version\":1,"
+                  "\"text\":\"" +
+                  json_escape(text) + "\"}}}");
+    };
+    open_doc(rich_uri, RICH);
+    open_doc(broken_uri, "private function broken(:\n");
+    open_doc(empty_uri, "");
+    auto request = [&](int id, const char *method,
+                       const std::string &params) {
+        frame(in, "{\"jsonrpc\":\"2.0\",\"id\":" +
+                      std::to_string(id) + ",\"method\":\"" +
+                      method + "\",\"params\":" + params + "}");
+    };
+    auto at = [&](const std::string &uri, const char *needle,
+                  int occurrence, int offset) {
+        int line = 0;
+        int character = 0;
+        position_of(RICH, needle, occurrence, &line, &character);
+        return "{\"textDocument\":{\"uri\":\"" + uri +
+               "\"},\"position\":{\"line\":" +
+               std::to_string(line) + ",\"character\":" +
+               std::to_string(character + offset) + "}}";
+    };
+    auto doc_params = [&](const std::string &uri) {
+        return "{\"textDocument\":{\"uri\":\"" + uri + "\"}}";
+    };
+    request(201, "textDocument/hover",
+            at(rich_uri, "describe(vec)", 0, 2));
+    request(202, "textDocument/definition",
+            at(rich_uri, "describe(vec)", 0, 2));
+    request(203, "textDocument/declaration",
+            at(rich_uri, "classify(shapes", 0, 2));
+    request(204, "textDocument/references",
+            at(rich_uri, "Vec { x: 3", 0, 1));
+    request(205, "textDocument/documentHighlight",
+            at(rich_uri, "total: int", 0, 1));
+    request(206, "textDocument/prepareRename",
+            at(rich_uri, "total: int", 0, 1));
+    {
+        int line = 0;
+        int character = 0;
+        position_of(RICH, "total: int", 0, &line, &character);
+        std::string base =
+            "{\"textDocument\":{\"uri\":\"" + rich_uri +
+            "\"},\"position\":{\"line\":" +
+            std::to_string(line) + ",\"character\":" +
+            std::to_string(character + 1) + "},\"newName\":\"";
+        request(207, "textDocument/rename", base + "sum\"}");
+        request(208, "textDocument/rename", base + "9bad\"}");
+    }
+    request(209, "textDocument/completion",
+            at(rich_uri, "vec.x", 0, 4));
+    request(210, "textDocument/signatureHelp",
+            at(rich_uri, "describe(vec)", 0, 9));
+    request(211, "textDocument/documentSymbol",
+            doc_params(rich_uri));
+    request(212, "textDocument/documentSymbol",
+            doc_params(broken_uri));
+    request(213, "textDocument/documentSymbol",
+            doc_params(empty_uri));
+    request(214, "workspace/symbol", "{\"query\":\"Vec\"}");
+    request(215, "workspace/symbol", "{\"query\":\"show\"}");
+    request(216, "workspace/symbol", "{\"query\":\"\"}");
+    request(217, "textDocument/semanticTokens/full",
+            doc_params(rich_uri));
+    {
+        int line = 0;
+        int character = 0;
+        position_of(RICH, "private function main", 0, &line,
+                    &character);
+        std::string range =
+            "{\"textDocument\":{\"uri\":\"" + rich_uri +
+            "\"},\"range\":{\"start\":{\"line\":" +
+            std::to_string(line) +
+            ",\"character\":0},\"end\":{\"line\":" +
+            std::to_string(line + 5) + ",\"character\":0}}}";
+        request(218, "textDocument/semanticTokens/range",
+                range);
+        request(219, "textDocument/inlayHint", range);
+        request(220, "textDocument/codeAction",
+                "{\"textDocument\":{\"uri\":\"" + rich_uri +
+                    "\"},\"range\":{\"start\":{\"line\":" +
+                    std::to_string(line) +
+                    ",\"character\":0},\"end\":{\"line\":" +
+                    std::to_string(line) +
+                    ",\"character\":0}},\"context\":"
+                    "{\"diagnostics\":[]}}");
+        request(221, "textDocument/selectionRange",
+                "{\"textDocument\":{\"uri\":\"" + rich_uri +
+                    "\"},\"positions\":[{\"line\":" +
+                    std::to_string(line + 1) +
+                    ",\"character\":6},{\"line\":" +
+                    std::to_string(line + 2) +
+                    ",\"character\":6}]}");
+    }
+    request(222, "textDocument/foldingRange",
+            doc_params(rich_uri));
+    request(223, "textDocument/formatting",
+            "{\"textDocument\":{\"uri\":\"" + rich_uri +
+                "\"},\"options\":{\"tabSize\":4,"
+                "\"insertSpaces\":false}}");
+    request(224, "textDocument/formatting",
+            "{\"textDocument\":{\"uri\":\"" + broken_uri +
+                "\"},\"options\":{\"tabSize\":4,"
+                "\"insertSpaces\":false}}");
+    /* Unknown document and out-of-range position answer
+       with null or an error, never a crash. */
+    request(225, "textDocument/hover",
+            "{\"textDocument\":{\"uri\":\"" + root_uri +
+                "/absent.frey\"},\"position\":{\"line\":0,"
+                "\"character\":0}}");
+    request(226, "textDocument/hover",
+            "{\"textDocument\":{\"uri\":\"" + rich_uri +
+                "\"},\"position\":{\"line\":9999,"
+                "\"character\":9999}}");
+    /* Notifications the server absorbs: save, config,
+       cancellation, watched files, workspace folders. */
+    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"textDocument/didSave\",\"params\":"
+              "{\"textDocument\":{\"uri\":\"" +
+                  rich_uri + "\"}}}");
+    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"workspace/didChangeConfiguration\","
+              "\"params\":{\"settings\":{}}}");
+    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"$/cancelRequest\",\"params\":{\"id\":999}}");
+    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"workspace/didChangeWatchedFiles\","
+              "\"params\":{\"changes\":[{\"uri\":\"" +
+                  broken_uri + "\",\"type\":2},{\"uri\":\"" +
+                  root_uri +
+                  "/gone.frey\",\"type\":3}]}}");
+    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"workspace/didChangeWorkspaceFolders\","
+              "\"params\":{\"event\":{\"added\":[{\"uri\":\"" +
+                  root_uri +
+                  "\",\"name\":\"rich\"}],\"removed\":[]}}}");
+    /* An incremental edit: total becomes sum in the
+       declaration line only, then hover still answers. */
+    {
+        int line = 0;
+        int character = 0;
+        position_of(RICH, "total: int", 0, &line, &character);
+        frame(in,
+              "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"textDocument/didChange\",\"params\":"
+              "{\"textDocument\":{\"uri\":\"" +
+                  rich_uri +
+                  "\",\"version\":2},\"contentChanges\":"
+                  "[{\"range\":{\"start\":{\"line\":" +
+                  std::to_string(line) + ",\"character\":" +
+                  std::to_string(character) +
+                  "},\"end\":{\"line\":" +
+                  std::to_string(line) + ",\"character\":" +
+                  std::to_string(character + 5) +
+                  "}},\"text\":\"sum\"}]}}");
+    }
+    /* A hostile incremental edit outside the document is
+       refused whole; the document keeps its text. */
+    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"textDocument/didChange\",\"params\":"
+              "{\"textDocument\":{\"uri\":\"" +
+                  rich_uri +
+                  "\",\"version\":3},\"contentChanges\":"
+                  "[{\"range\":{\"start\":{\"line\":9999,"
+                  "\"character\":0},\"end\":{\"line\":9999,"
+                  "\"character\":1}},\"text\":\"x\"}]}}");
+    request(227, "textDocument/hover",
+            at(rich_uri, "describe(vec)", 0, 2));
+    request(228, "textDocument/documentSymbol",
+            doc_params(rich_uri));
+    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"textDocument/didClose\",\"params\":"
+              "{\"textDocument\":{\"uri\":\"" +
+                  rich_uri + "\"}}}");
+    frame(in, "{\"jsonrpc\":\"2.0\",\"id\":299,\"method\":"
+              "\"shutdown\"}");
+    std::rewind(in);
+
+    freya::lsp::Server server(in, out, err);
+    int status = server.run();
+    check(status == 0, "rich session exits 0 after shutdown");
+    std::fflush(out);
+    std::rewind(out);
+    std::string output;
+    char buffer[8192];
+    std::size_t got;
+    while ((got = std::fread(buffer, 1, sizeof buffer, out)) > 0) {
+        output.append(buffer, got);
+    }
+    std::fclose(in);
+    std::fclose(out);
+    std::fclose(err);
+    for (int id = 200; id <= 228; id++) {
+        check(contains(output,
+                       ("\"id\":" + std::to_string(id)).c_str()),
+              ("rich request " + std::to_string(id) +
+               " answered")
+                  .c_str());
+    }
+    check(contains(output, "\"id\":299"), "rich shutdown");
+    /* The walk found every declaration form. */
+    check(contains(output, "Shape"), "enum symbol");
+    check(contains(output, "Circle"), "variant symbol");
+    check(contains(output, "Show"), "trait symbol");
+    check(contains(output, "Vec"), "struct symbol");
+    check(contains(output, "describe"), "generic function");
+    check(contains(output, "squares"), "generator function");
+    check(contains(output, "classify"), "match function");
+    check(contains(output, "main"), "main symbol");
+    /* Rename produced edits under the new name and the
+       invalid name was refused by name. */
+    check(contains(output, "\"newText\":\"sum\""),
+          "rename edits");
+    check(contains(output, "is not a valid Freya identifier"),
+          "invalid rename refused");
+    /* Diagnostics for the broken document, none of them
+       fatal to the session. */
+    check(contains(output, "publishDiagnostics"),
+          "rich diagnostics published");
+    std::remove((dir + "/rich.frey").c_str());
+    std::remove((dir + "/broken.frey").c_str());
+    std::remove((dir + "/empty.frey").c_str());
+#if defined(_WIN32)
+    _rmdir(dir.c_str());
+#else
+    rmdir(dir.c_str());
+#endif
+}
+
 int main() {
     char directory[512];
 #if defined(_WIN32)
@@ -308,6 +703,7 @@ int main() {
     check(contains(output, "\"id\":100"),
           "request after shutdown answered with error");
 
+    rich_session(root);
     std::remove((root + "/lib.frey").c_str());
     std::remove((root + "/main.frey").c_str());
 #if defined(_WIN32)

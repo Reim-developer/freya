@@ -1,0 +1,101 @@
+// TLS server sockets over mbedTLS, the server mirror of
+// std/tcp and of the std/https client. A listener is
+// configured with an explicit certificate chain and
+// private key in PEM form: there is no implicit
+// certificate discovery, no self-signed fallback, and no
+// plaintext mode. The certificate and key are validated
+// before the socket binds - parse, the validity window of
+// every certificate in the chain, and key pairing - so an
+// expired certificate or a mismatched key is an Err at
+// bind, with the reason, not a failure at the first
+// client. The floor is TLS 1.2, ALPN offers only
+// "http/1.1", no client certificate is requested, and
+// session resumption is off: every connection handshakes
+// in full.
+//
+// A stream and a listener are distinct types with private
+// handles: an arbitrary int is never a socket, and a
+// listener cannot be read from. Values copy like other
+// class values, so a copy names the same socket; closing
+// twice is a no-op, and closing a listener never
+// invalidates a stream it accepted. Failure is Err, never
+// a runtime error.
+// Import with: import "std/tls" as tls
+
+public class TlsStream:
+	private handle: int
+	// The handle is opaque: obtain streams from accept,
+	// listeners from bind.
+	public constructor(handle: int)
+	// Up to max bytes; empty at end of stream. The first
+	// read (or write) completes the TLS handshake, so a
+	// peer that speaks plain HTTP to a TLS port, or does
+	// not finish the handshake within 10 seconds, is an Err
+	// naming the handshake failure here, and later reads
+	// and writes return the same diagnostic.
+	public function read(self: Self, max: int) -> Result<string, string>:
+		return builtin::tls_read(self.handle, max)
+	end
+	// Writes all of text or fails; Ok is the byte count.
+	// Like read, the first write completes the handshake.
+	public function write(self: Self, text: string) -> Result<int, string>:
+		return builtin::tls_write(self.handle, text)
+	end
+	// Closes the stream, sending close_notify when the
+	// handshake completed; closing twice is a no-op.
+	public function close(self: Self) -> void:
+		builtin::tls_close(self.handle)
+	end
+end
+
+public class TlsListener:
+	private handle: int
+	// The handle is opaque: obtain streams from accept,
+	// listeners from bind.
+	public constructor(handle: int)
+	// Listens on port on all interfaces, presenting
+	// cert_pem (a PEM chain, leaf first, then any
+	// intermediates) with key_pem (the matching
+	// unencrypted PEM private key). Both are explicit:
+	// empty text is Err, never a search for a certificate
+	// on disk. Port 0 asks the system for a free port;
+	// local_port reports the assigned port, so a server
+	// never has to guess a fixed port another process may
+	// already hold.
+	public static function bind(port: int, cert_pem: string,
+		key_pem: string) -> Result<TlsListener, string>:
+		match builtin::tls_listen(port, cert_pem, key_pem):
+			Ok(handle):
+				return Ok(new TlsListener(handle))
+			end
+			Err(message):
+				return Err(message)
+			end
+		end
+	end
+	// The next connection; blocks until one arrives. The
+	// handshake is not done here: it completes on the
+	// stream's first read or write, in that caller's
+	// thread, so a hostile peer cannot stall the accept
+	// loop.
+	public function accept(self: Self) -> Result<TlsStream, string>:
+		match builtin::tls_accept(self.handle):
+			Ok(handle):
+				return Ok(new TlsStream(handle))
+			end
+			Err(message):
+				return Err(message)
+			end
+		end
+	end
+	// The port this listener is bound to: the assigned
+	// port when bind asked for port 0.
+	public function local_port(self: Self) -> Result<int, string>:
+		return builtin::tls_local_port(self.handle)
+	end
+	// Closes the listener; closing twice is a no-op.
+	// Streams already accepted keep serving.
+	public function close(self: Self) -> void:
+		builtin::tls_close(self.handle)
+	end
+end

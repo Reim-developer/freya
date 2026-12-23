@@ -10,9 +10,9 @@ static void walk_block(Codegen *gen, FreyaVec *body);
 void cpp_mark_function(Codegen *gen, int index);
 
 /* Primitives whose generated code calls the support engine
-   in the bundled archive: crypto hashes, TCP sockets, and
-   HTTP/HTTPS requests. Reaching one embeds the net runtime
-   template, reports the archive need, and adds the explicit
+   in the bundled archive: crypto hashes, TCP and TLS
+   server sockets, and HTTP/HTTPS requests. Reaching one
+   embeds the net runtime template, reports the archive need, and adds the explicit
    sibling-archive compile command to the generated header;
    crypto.random_bytes stays in the embedded runtime and
    needs no archive. */
@@ -26,6 +26,13 @@ static int std_needs_net_support(FreyaStdFn id) {
     case FREYA_STD_TCP_READ:
     case FREYA_STD_TCP_WRITE:
     case FREYA_STD_TCP_CLOSE:
+    case FREYA_STD_TLS_LISTEN:
+    case FREYA_STD_TLS_ACCEPT:
+    case FREYA_STD_TLS_READ:
+    case FREYA_STD_TLS_WRITE:
+    case FREYA_STD_TLS_CLOSE:
+    case FREYA_STD_TCP_LOCAL_PORT:
+    case FREYA_STD_TLS_LOCAL_PORT:
     case FREYA_STD_HTTP_GET:
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_HTTPS_GET_CA:

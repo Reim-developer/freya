@@ -10,7 +10,10 @@ locked like any other dependency.
 ## Depending on Hippo
 
 Declare it in `deps.frey` as a git dependency naming the
-subdirectory it lives in and its prefixed tag:
+subdirectory it lives in and the exact revision. Hippo
+versions with prefixed `hippo/v<version>` tags; until the
+first such tag is published, pin the revision that carries
+0.1.0:
 
 ```text
 import "std/deps" as deps
@@ -19,25 +22,41 @@ public function manifest(d: deps::Deps) -> deps::Manifest:
     d.package("app", version: "0.1.0")
     var hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
-        tag: "hippo/v0.1.0", subdir: "libs/hippo")
+        rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6",
+        subdir: "libs/hippo")
     return d.manifest([hippo])
 end
 ```
 
-`freya pkg install` clones the repository, checks out
-the tag, vendors only `libs/hippo` into `vendor/hippo`,
-and records the pin in `freya.lock`:
+`freya pkg install` clones the repository into
+`.freya-git/hippo`, checks out the revision, vendors only
+`libs/hippo` into `vendor/hippo`, and records the pin in
+`freya.lock`:
 
 ```text
-hippo	0.1.0	git:https://github.com/Reim-developer/freya.git@hippo/v0.1.0#subdir=libs/hippo
+hippo	0.1.0	git:https://github.com/Reim-developer/freya.git@e069ac8db6fbc26c8d753839a868ee879a4d33c6#subdir=libs/hippo
 ```
 
 The same declaration from the command line is
-`freya pkg add hippo --git https://github.com/Reim-developer/freya.git --tag hippo/v0.1.0 --subdir libs/hippo`.
+`freya pkg add hippo --git https://github.com/Reim-developer/freya.git --rev e069ac8db6fbc26c8d753839a868ee879a4d33c6 --subdir libs/hippo`.
 Declare the crate over the vendored package in
-`build.frey` (`b.crate("hippo", root: "vendor/hippo/mod.frey")`),
-or import the vendored package by name with
-`import "hippo" as hippo`.
+`build.frey` (`b.crate("hippo", root: "vendor/hippo/mod.frey")`)
+and import it by crate name, `import hippo as hippo`.
+Build and run the application with the native backend,
+which executes the graph and places the binary at
+`build/<target>`:
+
+```sh
+freya pkg install
+freya build --backend native
+./build/app
+```
+
+Plain `freya build` selects the default CMake backend and
+only renders the generated project into `build/`; it
+produces no binary until `--build` also runs CMake, which
+places the binary under `build/build/`. See
+[Build system](build-system.md).
 
 ## An application
 
@@ -72,6 +91,12 @@ The runnable form is
 [`libs/hippo/examples/hello`](../../libs/hippo/examples/hello),
 which depends on Hippo by path so it runs inside the
 repository; its `deps.frey` shows the git form above.
+From that directory, `freya pkg install`,
+`freya build --backend native`, and `./build/hello` serve
+it on port 8080.
+[`libs/hippo/examples/https`](../../libs/hippo/examples/https)
+is the same application over TLS, run the same way with
+`CERT_PATH=cert.pem KEY_PATH=key.pem ./build/https`.
 
 ## Routing
 
@@ -131,8 +156,47 @@ HTTP/1.1 request, and closes (`Connection: close`).
 Header blocks over `hippo::MAX_HEADER_BYTES` are answered
 431 and bodies over `hippo::MAX_BODY_BYTES` 413, before
 any handler runs; chunked request bodies are refused
-400. There is no TLS server in this slice: terminate TLS
-in front of Hippo or serve on a trusted network.
+400.
+
+## Serving HTTPS
+
+`app.listen_tls(port, config)` serves the same
+application over TLS, terminating it in Hippo through
+[`std/tls`](../stdlib/tls.md) (mbedTLS) instead of
+requiring a proxy in front. The certificate is explicit:
+`config` is a `hippo::TlsConfig` holding the certificate
+chain and private key in PEM form, built from text the
+application holds with `hippo::tls_config(cert_pem,
+key_pem)`, or from files it names with
+`hippo::tls_config_from_files(cert_path, key_path)`,
+whose `Err` names the file that could not be read.
+Nothing is discovered from a default location or the
+environment, and there is no plaintext fallback: a peer
+that speaks plain HTTP to a TLS port fails its handshake,
+is closed without a response, and the server keeps
+serving.
+
+```text
+var config: hippo::TlsConfig =
+    hippo::tls_config_from_files("cert.pem", "key.pem")
+        .expect("read the named TLS files")
+app.listen_tls(8443, config).expect("hippo listen_tls")
+```
+
+The chain is leaf first, then any intermediates, and the
+key is the matching unencrypted PEM private key. Both
+are validated before the socket binds - parse, the
+validity window of every certificate in the chain, and
+key pairing - so an expired certificate or a mismatched
+key is an `Err` at startup naming the reason, not a
+failure at the first client. The floor is TLS 1.2, ALPN
+offers only `http/1.1`, no client certificate is
+requested, and session resumption is off.
+`app.serve_tls(port, max_requests, config)` and
+`app.serve_tls_listener(listener, max_requests)` are the
+bounded and already-bound forms, mirroring `serve` and
+`serve_listener`; the bound counts every accepted
+connection, including one whose handshake then fails.
 
 `app.handle(request)` answers a request through the
 same middleware and routing without a socket, and
@@ -142,7 +206,10 @@ own tests drive it
 ([`libs/hippo/tests/hippo_test.frey`](../../libs/hippo/tests/hippo_test.frey)).
 `app.serve(port, max_requests)` and
 `app.serve_listener(listener, max_requests)` bound the
-number of connections for tests and socket activation;
+number of connections for tests and socket activation.
+A bounded serve returns only after its connections are
+fully handled and closed; the unbounded `listen` and
+`listen_tls` forms serve until an accept failure;
 `hippo::parse_request` and `hippo::render_response` are
 the exact wire forms the server speaks.
 

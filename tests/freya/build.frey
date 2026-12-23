@@ -27,8 +27,9 @@ public function targets(b: build::Builder) -> build::Graph:
 	var result_tests: build::Target = b.freya_test("std-result", entry: "result_test.frey")
 	var strings_tests: build::Target = b.freya_test("std-strings", entry: "strings_test.frey")
 	var tcp_tests: build::Target = b.freya_test("std-tcp", entry: "tcp_test.frey")
+	var tls_tests: build::Target = b.freya_test("std-tls", entry: "tls_test.frey")
 	var time_tests: build::Target = b.freya_test("std-time", entry: "time_test.frey")
 	return b.graph([async_tests, collections_tests, crypto_tests, env_process_tests, ffi_tests,
 		fs_tests, https_tests, iter_tests, json_tests, math_tests, option_tests, path_tests,
-		random_tests, reflect_tests, result_tests, strings_tests, tcp_tests, time_tests])
+		random_tests, reflect_tests, result_tests, strings_tests, tcp_tests, tls_tests, time_tests])
 end

@@ -24,13 +24,13 @@
    Symlinked directories stay unfollowed (a link cycle must
    not loop discovery); a symlinked test file is a test. */
 
-void test_regression_105_symlinked_test_discovery(void) {
+void test_regression_108_symlinked_test_discovery(void) {
 #if defined(_WIN32)
     /* The Windows branch already discovers reparse-point
        files; there is no symlink fixture to build here. */
     TEST_ASSERT_TRUE(1);
 #else
-    char root_template[] = "freya-regression-100-XXXXXX";
+    char root_template[] = "freya-regression-108-XXXXXX";
     char *root = mkdtemp(root_template);
     char real_path[512];
     char link_path[512];

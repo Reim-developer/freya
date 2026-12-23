@@ -28,16 +28,23 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_STD_READ_TEXT_FILE:
     case FREYA_STD_WRITE_FILE:
     case FREYA_STD_WRITE_TEXT_FILE: {
+        /* The runtime has one read and one write, each
+           taking the text-mode flag the exact and text
+           primitives differ by. */
         const char *fn =
-            expr->std_id == FREYA_STD_READ_FILE ? "frt::read_file"
-            : expr->std_id == FREYA_STD_READ_TEXT_FILE
-                ? "frt::read_text_file"
-            : expr->std_id == FREYA_STD_WRITE_FILE
-                ? "frt::write_file"
-                : "frt::write_text_file";
+            expr->std_id == FREYA_STD_READ_FILE ||
+                    expr->std_id == FREYA_STD_READ_TEXT_FILE
+                ? "frt::read_file"
+                : "frt::write_file";
+        const char *text_mode =
+            expr->std_id == FREYA_STD_READ_TEXT_FILE ||
+                    expr->std_id == FREYA_STD_WRITE_TEXT_FILE
+                ? "true"
+                : "false";
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "io");
-        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
+        cpp_expr_stmtf(gen, "auto %s = %s(%s, %s)", temp, fn, args,
+                       text_mode);
         return cpp_result_from_io(gen, expr->type, temp);
     }
     case FREYA_STD_READ_LINE:
@@ -272,7 +279,10 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
                              : "frt::async_write_file";
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "async_io");
-        cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
+        /* The async file primitives are the exact-byte
+           forms; text translation is sync-only in std/fs. */
+        cpp_expr_stmtf(gen, "auto %s = %s(%s, false)", temp, fn,
+                       args);
         return cpp_format(
             gen,
             "frt::map_future(%s, [](auto io) { return %s; }, %s)",
@@ -368,7 +378,13 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_STD_TCP_LISTEN:
     case FREYA_STD_TCP_ACCEPT:
     case FREYA_STD_TCP_READ:
-    case FREYA_STD_TCP_WRITE: {
+    case FREYA_STD_TCP_WRITE:
+    case FREYA_STD_TLS_LISTEN:
+    case FREYA_STD_TLS_ACCEPT:
+    case FREYA_STD_TLS_READ:
+    case FREYA_STD_TLS_WRITE:
+    case FREYA_STD_TCP_LOCAL_PORT:
+    case FREYA_STD_TLS_LOCAL_PORT: {
         const char *fn =
             expr->std_id == FREYA_STD_TCP_CONNECT
                 ? "frt::tcp_connect"
@@ -377,7 +393,18 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
             : expr->std_id == FREYA_STD_TCP_ACCEPT
                 ? "frt::tcp_accept"
             : expr->std_id == FREYA_STD_TCP_READ ? "frt::tcp_read"
-                                                 : "frt::tcp_write";
+            : expr->std_id == FREYA_STD_TCP_WRITE
+                ? "frt::tcp_write"
+            : expr->std_id == FREYA_STD_TLS_LISTEN
+                ? "frt::tls_listen"
+            : expr->std_id == FREYA_STD_TLS_ACCEPT
+                ? "frt::tls_accept"
+            : expr->std_id == FREYA_STD_TLS_READ ? "frt::tls_read"
+            : expr->std_id == FREYA_STD_TLS_WRITE
+                ? "frt::tls_write"
+            : expr->std_id == FREYA_STD_TCP_LOCAL_PORT
+                ? "frt::tcp_local_port"
+                : "frt::tls_local_port";
         args = cpp_gen_args(gen, &expr->args, 0, expr->args.count);
         temp = cpp_temp(gen, "tcp_outcome");
         cpp_expr_stmtf(gen, "auto %s = %s(%s)", temp, fn, args);
@@ -386,6 +413,9 @@ char *cpp_gen_std_call(Codegen *gen, FreyaIrExpr *expr) {
     case FREYA_STD_TCP_CLOSE:
         args = cpp_gen_args(gen, &expr->args, 0, 1);
         return cpp_format(gen, "frt::tcp_close(%s)", args);
+    case FREYA_STD_TLS_CLOSE:
+        args = cpp_gen_args(gen, &expr->args, 0, 1);
+        return cpp_format(gen, "frt::tls_close(%s)", args);
     case FREYA_STD_HTTP_GET:
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_HTTPS_GET_CA: {

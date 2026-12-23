@@ -44,27 +44,7 @@
 #define FREYA_SOCKET_TABLE_SIZE 64
 #define FREYA_SOCKET_TIMEOUT_MS 30000
 
-#if defined(_WIN32)
-typedef SRWLOCK NetLock;
-#define NET_LOCK_INIT SRWLOCK_INIT
-static void net_lock(NetLock *lock) {
-    AcquireSRWLockExclusive(lock);
-}
-static void net_unlock(NetLock *lock) {
-    ReleaseSRWLockExclusive(lock);
-}
-#else
-typedef pthread_mutex_t NetLock;
-#define NET_LOCK_INIT PTHREAD_MUTEX_INITIALIZER
-static void net_lock(NetLock *lock) {
-    pthread_mutex_lock(lock);
-}
-static void net_unlock(NetLock *lock) {
-    pthread_mutex_unlock(lock);
-}
-#endif
-
-static NetLock socket_table_lock = NET_LOCK_INIT;
+static FreyaNetLock socket_table_lock = FREYA_NET_LOCK_INIT;
 static FreyaSocket socket_table[FREYA_SOCKET_TABLE_SIZE];
 static int socket_table_ready;
 
@@ -77,10 +57,10 @@ void freya_net_close(FreyaSocket sock) {
 }
 
 int freya_net_init(void) {
-    static NetLock init_lock = NET_LOCK_INIT;
+    static FreyaNetLock init_lock = FREYA_NET_LOCK_INIT;
     static int started;
     int ok = 1;
-    net_lock(&init_lock);
+    freya_net_lock(&init_lock);
     if (!started) {
 #if defined(_WIN32)
         WSADATA data;
@@ -97,7 +77,7 @@ int freya_net_init(void) {
         started = 1;
 #endif
     }
-    net_unlock(&init_lock);
+    freya_net_unlock(&init_lock);
     return ok;
 }
 
@@ -121,7 +101,7 @@ static void socket_table_init_locked(void) {
 static int socket_store(FreyaSocket sock) {
     size_t i;
     int handle = 0;
-    net_lock(&socket_table_lock);
+    freya_net_lock(&socket_table_lock);
     socket_table_init_locked();
     for (i = 0; i < FREYA_SOCKET_TABLE_SIZE; i++) {
         if (socket_table[i] == FREYA_INVALID_SOCKET) {
@@ -130,18 +110,18 @@ static int socket_store(FreyaSocket sock) {
             break;
         }
     }
-    net_unlock(&socket_table_lock);
+    freya_net_unlock(&socket_table_lock);
     return handle;
 }
 
 static FreyaSocket socket_lookup(int64_t handle) {
     FreyaSocket sock = FREYA_INVALID_SOCKET;
-    net_lock(&socket_table_lock);
+    freya_net_lock(&socket_table_lock);
     if (handle >= 1 && handle <= FREYA_SOCKET_TABLE_SIZE &&
         socket_table_ready) {
         sock = socket_table[handle - 1];
     }
-    net_unlock(&socket_table_lock);
+    freya_net_unlock(&socket_table_lock);
     return sock;
 }
 
@@ -151,13 +131,13 @@ static FreyaSocket socket_lookup(int64_t handle) {
    exactly one caller receives the socket to close. */
 static FreyaSocket socket_take(int64_t handle) {
     FreyaSocket sock = FREYA_INVALID_SOCKET;
-    net_lock(&socket_table_lock);
+    freya_net_lock(&socket_table_lock);
     if (handle >= 1 && handle <= FREYA_SOCKET_TABLE_SIZE &&
         socket_table_ready) {
         sock = socket_table[handle - 1];
         socket_table[handle - 1] = FREYA_INVALID_SOCKET;
     }
-    net_unlock(&socket_table_lock);
+    freya_net_unlock(&socket_table_lock);
     return sock;
 }
 
@@ -387,20 +367,20 @@ int freya_tcp_connect(const char *host, int64_t port,
     return 1;
 }
 
-int freya_tcp_listen(int64_t port, int64_t *handle_out,
-                     const char **error_out) {
+FreyaSocket freya_net_listen_socket(int64_t port,
+                                    const char *failure_message,
+                                    const char **error_out) {
     FreyaSocket sock;
     struct sockaddr_in address;
     int reuse = 1;
-    int handle;
     if (port < 0 || port > 65535 || !freya_net_init()) {
-        *error_out = "tcp_listen port is invalid";
-        return 0;
+        *error_out = failure_message;
+        return FREYA_INVALID_SOCKET;
     }
     sock = socket(AF_INET, SOCK_STREAM, 0);
     if (sock == FREYA_INVALID_SOCKET) {
-        *error_out = "tcp_listen failed";
-        return 0;
+        *error_out = failure_message;
+        return FREYA_INVALID_SOCKET;
     }
     setsockopt(sock, SOL_SOCKET, SO_REUSEADDR,
                (const char *)&reuse, sizeof reuse);
@@ -412,7 +392,23 @@ int freya_tcp_listen(int64_t port, int64_t *handle_out,
              sizeof address) != 0 ||
         listen(sock, 16) != 0) {
         freya_net_close(sock);
-        *error_out = "tcp_listen failed";
+        *error_out = failure_message;
+        return FREYA_INVALID_SOCKET;
+    }
+    return sock;
+}
+
+int freya_tcp_listen(int64_t port, int64_t *handle_out,
+                     const char **error_out) {
+    FreyaSocket sock;
+    int handle;
+    if (port < 0 || port > 65535) {
+        *error_out = "tcp_listen port is invalid";
+        return 0;
+    }
+    sock = freya_net_listen_socket(port, "tcp_listen failed",
+                                   error_out);
+    if (sock == FREYA_INVALID_SOCKET) {
         return 0;
     }
     handle = socket_store(sock);
@@ -448,6 +444,35 @@ int freya_tcp_accept(int64_t listener, int64_t *handle_out,
         return 0;
     }
     *handle_out = handle;
+    return 1;
+}
+
+int freya_net_socket_local_port(FreyaSocket sock,
+                                int64_t *port_out) {
+    struct sockaddr_in address;
+#if defined(_WIN32)
+    int length = (int)sizeof address;
+#else
+    socklen_t length = (socklen_t)sizeof address;
+#endif
+    if (sock == FREYA_INVALID_SOCKET ||
+        getsockname(sock, (struct sockaddr *)&address,
+                    &length) != 0 ||
+        address.sin_port == 0) {
+        return 0;
+    }
+    *port_out = (int64_t)ntohs(address.sin_port);
+    return 1;
+}
+
+int freya_tcp_local_port(int64_t listener, int64_t *port_out,
+                         const char **error_out) {
+    FreyaSocket sock = socket_lookup(listener);
+    freya_net_init();
+    if (!freya_net_socket_local_port(sock, port_out)) {
+        *error_out = "tcp_local_port failed";
+        return 0;
+    }
     return 1;
 }
 

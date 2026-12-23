@@ -68,7 +68,7 @@ extern "C" {
  * the compiler and VM buffers have no failure channel, so an
  * allocation failure -- or a size that overflows size_t
  * arithmetic, checked before allocating -- prints
- * "freya: out of memory" to stderr and exits the process
+ * "freya: error[E1008]: out of memory" to stderr and exits the process
  * with status 2, from every library. Embedders that must
  * survive allocation failure need to run Freya in a child
  * process; there is no recoverable-OOM mode. The exceptions

@@ -16,8 +16,64 @@
   with its declaration. The standard library suite is split
   from one `std_test.frey` into one `<module>_test.frey` file
   per std module under `tests/freya/`, declared in its
-  `build.frey`, with the same 101 tests and 149 assertions;
+  `build.frey`, with the same 102 tests and 154 assertions;
   the CI gate pins the total.
+
+- Remote execution workers for the native backend,
+  explicit opt-in only: `b.set_remote_worker(
+  "worker.example.com:4711", auth_env:
+  "FREYA_WORKER_TOKEN")` in `build.frey`, or
+  `--remote-worker` for one invocation
+  (`--no-remote-worker` disables a declaration), and
+  `freya build-worker --listen <host:port>
+  [--auth-env <name>]` where the work should run.
+  Hermetic actions dispatch with their declared inputs
+  by content hash, run in a staging sandbox on the
+  worker, and return only their declared outputs,
+  verified by hash before any byte is trusted; the
+  program hash is checked across the wire. Any worker
+  failure is a diagnostic naming the worker and a
+  local execution, never a silent wrong result. There
+  is no discovery and no transport encryption in this
+  version: loopback or a trusted network, with the
+  shared token on shared networks. See the build
+  system guide.
+
+- `std/tls` is the TLS server mirror of `std/tcp` and of
+  the `std/https` client, over the same mbedTLS engine in
+  the VM and in generated C++: `tls::TlsListener::bind`
+  takes an explicit certificate chain and private key in
+  PEM form (no implicit discovery, no plaintext fallback),
+  validates parse, validity window, and key pairing
+  before binding, and floors at TLS 1.2 with ALPN
+  `http/1.1`, no client certificate, and no session
+  resumption. The handshake completes on a stream's first
+  read or write, so a hostile peer - plain HTTP to a TLS
+  port - fails that connection with a diagnostic naming
+  the handshake and never stalls the accept loop. See
+  `docs/stdlib/tls.md`.
+
+- `TcpListener` and `TlsListener` report the port they
+  are bound to with `local_port()`, so `bind(0)` - ask
+  the system for a free port - is usable end to end: a
+  server no longer guesses a fixed port another process
+  may already hold. The Hippo and std socket tests bind
+  port 0 this way; a guessed port in the ephemeral range
+  could be a parallel test process's assigned port, and
+  on macOS the wildcard bind could succeed over that
+  process's loopback listener and send clients to it.
+
+- Daemon builds stream output live: stdout and stderr
+  reach the client as the build produces them, each to
+  the matching client stream and in order, instead of
+  arriving whole at completion. Forwarding is chunked
+  with backpressure, so the daemon does not buffer build
+  output in memory and no size limit truncates it; the
+  exit status follows when the build finishes. A process
+  a build leaves running with the streams open does not
+  hold the client past a 2-second no-output grace period
+  after the build returns.
+
 - Hippo, the Freya web framework, ships as the
   `libs/hippo` package: a router with `:param` and
   trailing-`*` segments, handlers as
@@ -25,15 +81,27 @@
   routing (including the bundled header and CORS
   middleware), request/response values with JSON helpers,
   and an HTTP/1.1 server over `std/tcp` with bounded
-  headers and bodies. It is depended on explicitly, not
-  through the standard library: a git dependency now
+  headers and bodies, or over TLS with
+  `app.listen_tls(port, config)`: Hippo terminates TLS
+  itself through `std/tls`, with the certificate chain
+  and key named explicitly (`hippo::tls_config` /
+  `hippo::tls_config_from_files`), validated before
+  binding, and no plaintext fallback on a TLS port. It
+  is depended on explicitly, not through the standard
+  library: a git dependency now
   names a `subdir:` inside the repository
-  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", tag: "hippo/v0.1.0", subdir: "libs/hippo")`),
+  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6", subdir: "libs/hippo")`,
+  rev-pinned until the `hippo/v0.1.0` tag is published),
   only that directory is vendored, and `freya.lock`
-  records the pin as `git:<url>@<tag>#subdir=<dir>`. A
+  records the pin as `git:<url>@<rev>#subdir=<dir>`. A
   subdir that could escape the clone is an analysis
   error; `freya pkg add` records `--tag`, `--rev`, and
-  `--subdir` for git dependencies. See the Hippo guide.
+  `--subdir` for git dependencies, and a failed add now
+  restores `deps.frey` instead of leaving a dependency
+  that cannot install. `freya new` scaffolds a
+  `.gitignore` for the generated directories
+  (`.freya-git/`, `.freya-daemon/`, `build/`). See the
+  Hippo guide.
 
 - Visibility is explicit: every declaration, field, method,
   property, and constructor is declared `public` or `private`,

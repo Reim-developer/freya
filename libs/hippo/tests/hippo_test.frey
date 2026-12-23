@@ -4,6 +4,109 @@
 //   freya test libs/hippo/tests/hippo_test.frey
 import hippo as hippo
 import "std/tcp" as tcp
+import "std/tls" as tls
+import "std/https" as https
+
+// Test-only TLS fixture: the same CA and localhost
+// server certificate tests/test_https.c uses, so the
+// client verifies against the CA exactly as in
+// production. The private key protects nothing and
+// must never be used outside tests. The expired
+// fixture is a certificate for the same key whose
+// validity window ended in 2021, for the expired
+// diagnostic.
+private function test_ca_pem() -> string:
+	return "-----BEGIN CERTIFICATE-----\n" +
+		"MIIDETCCAfmgAwIBAgIURY5l6GW7xE8/Xn/HZB/X8J5xYAUwDQYJKoZIhvcNAQEL\n" +
+		"BQAwGDEWMBQGA1UEAwwNRnJleWEgVGVzdCBDQTAeFw0yNjEyMjAwNTUwMDBaFw0z\n" +
+		"NjEyMTcwNTUwMDBaMBgxFjAUBgNVBAMMDUZyZXlhIFRlc3QgQ0EwggEiMA0GCSqG\n" +
+		"SIb3DQEBAQUAA4IBDwAwggEKAoIBAQCOKdP13iIJrR/7IqKy3tGG2+srmeHKK/kY\n" +
+		"WMMfyl5TbBhUOEu7Y+VQ95BYbsq5EhuP/+TRdv7F+0TfsYwQt9eTsizSHsmNlfOW\n" +
+		"Lma51qgifSvUUPzgV6YxAK6k4JfZnsXdCZWYqCmWTKVASRygao9/2RmyOwVPDPrf\n" +
+		"CoAJPWPk2M2J1lOCWurNwNDbr8b8DYF/9cVpFXvKvreJAJQFfz7HNLsFr01ga20K\n" +
+		"NxUPN9HPtWGYT2iu/IP5pyLJ0CXj2g1TzqRBmcBH1pzVFi9ARnsCGBL7ypVo2/bH\n" +
+		"gsScsH+/NMl4OMUmzWfKrwThHuEk9iVXuXtb7H9nZSa3lo+soa0xAgMBAAGjUzBR\n" +
+		"MB0GA1UdDgQWBBSEkRlAytVbVQj//h8TjGHlz7683TAfBgNVHSMEGDAWgBSEkRlA\n" +
+		"ytVbVQj//h8TjGHlz7683TAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUA\n" +
+		"A4IBAQB+emjrF1/w3fkOutRTvehVzLw4Sn+qq1HvKZzAvmZGTmeu6gR9oBwjjPhD\n" +
+		"ga0+HY4+2SxCppguuKxdGFC5Vb2EI6TTBWYJZje6/Ee/dLMYj+FpbW8cu7cWbcR1\n" +
+		"/lmL92clKPYiLSJpkLgUDqzkm//XlVI2BZ2KGFdVeRhp7BIBJzMo5O2A9jTDv5Sn\n" +
+		"LfkYB47b6H2G5iF7mUmhpEXXy+av+MGwz3QAE0fUBruFJZFAg4c9gYDzJj4/nTVl\n" +
+		"z9vG1bjeexYVFhCXhOUmu7t05B6zf8Rl1uy7Ru26LK88DtT9J2QvD39/bPDjVnWo\n" +
+		"t9MNZlikoe/8xqYPGhosjqfILFY8\n" + "-----END CERTIFICATE-----\n"
+end
+
+private function test_server_pem() -> string:
+	return "-----BEGIN CERTIFICATE-----\n" +
+		"MIIDLTCCAhWgAwIBAgIUH7ZUG9rfvCbUcM+oZh4vtdBe8nswDQYJKoZIhvcNAQEL\n" +
+		"BQAwGDEWMBQGA1UEAwwNRnJleWEgVGVzdCBDQTAeFw0yNjEyMjAwNTUwMDFaFw0z\n" +
+		"NjEyMTcwNTUwMDFaMBQxEjAQBgNVBAMMCWxvY2FsaG9zdDCCASIwDQYJKoZIhvcN\n" +
+		"AQEBBQADggEPADCCAQoCggEBAPtZK0tkUIkCFtmbAGnqZQS98NsOFPvPReul/+m7\n" +
+		"VrBWoxwM4OXdFkexCCkD1SQJWk/opvLPbBiytuEAI9Jnp2fP0bn3S7KNKeYU5N0E\n" +
+		"Dhewwq+Fuh4ULBQQbJKeATIIbVlAxMC3HRKgqMdED5EytJOd1r+o80D6OXH0gUsA\n" +
+		"yp3Fqtna11NL5/8rWX54bim3zfWsJ2RkRHrPihn6GE2muvTW9xXOJ5s4mKJSzAul\n" +
+		"2C14Vw6s0KcZ3gmEEG2UheCTYwi/QIivevdfAz7JlATruVeSsZ5pt8yz1npwexwA\n" +
+		"wlecdmKZbVHvfVLKe1bmRJC5E1t7u3gTO5T6/W93QchC2qMCAwEAAaNzMHEwGgYD\n" +
+		"VR0RBBMwEYIJbG9jYWxob3N0hwR/AAABMBMGA1UdJQQMMAoGCCsGAQUFBwMBMB0G\n" +
+		"A1UdDgQWBBS5iftCI6Oms61yZiJ0FSvpIqo88TAfBgNVHSMEGDAWgBSEkRlAytVb\n" +
+		"VQj//h8TjGHlz7683TANBgkqhkiG9w0BAQsFAAOCAQEAduKJsbYvrMY75t5ytaFS\n" +
+		"VKKlZunGp77U63C0KbEoSoVPrVYyW6jlpm1vCGZVLbHooBgBKyBrVIRnY5qj4vb3\n" +
+		"IypZCjudatbOaGEvTQPVBKE64c2bmTWNbuUSYyVsaC4BjiCr/rR/wsoobbchdl1L\n" +
+		"4QFbaQFbPoHtn5q6WX7KO+ESOCwov6JyZEwuZfDNUmwUBNn/aY8PPOtciVx14YLU\n" +
+		"j9uqUfKxkes0VT9+fV7tPfrMpKQ5V/Wr3azQBsxR+86Bbq+68V9r6LS3tbiTnZXv\n" +
+		"EW2qKp0NuQry5KUdymzAtQzZMHDK82ImRVtGJZgOXY0POsusYD9yCQITakoANiKa\n" + "YQ==\n" +
+		"-----END CERTIFICATE-----\n"
+end
+
+private function test_server_key() -> string:
+	return "-----BEGIN PRIVATE KEY-----\n" +
+		"MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQD7WStLZFCJAhbZ\n" +
+		"mwBp6mUEvfDbDhT7z0Xrpf/pu1awVqMcDODl3RZHsQgpA9UkCVpP6Kbyz2wYsrbh\n" +
+		"ACPSZ6dnz9G590uyjSnmFOTdBA4XsMKvhboeFCwUEGySngEyCG1ZQMTAtx0SoKjH\n" +
+		"RA+RMrSTnda/qPNA+jlx9IFLAMqdxarZ2tdTS+f/K1l+eG4pt831rCdkZER6z4oZ\n" +
+		"+hhNprr01vcVziebOJiiUswLpdgteFcOrNCnGd4JhBBtlIXgk2MIv0CIr3r3XwM+\n" +
+		"yZQE67lXkrGeabfMs9Z6cHscAMJXnHZimW1R731SyntW5kSQuRNbe7t4EzuU+v1v\n" +
+		"d0HIQtqjAgMBAAECggEAKAokY3YvfiPfD/spLbYxMXgwjjTIEvUJ5mgjRFCblqu2\n" +
+		"gBltGjEGA5Wn/yClK4Bx6pjdP4Dbb3PIvj8Pdc0dVeQ9PKqwXFkwe36Ilsy2kf+O\n" +
+		"g/eBlpkQDIIxSYnyFs5Q3Q78SNbiwrzlJhkpga/aJEnYk9+OIKO70vNoRVJy9H7f\n" +
+		"zwoZWGVuOa8lwYdVgXUEmW+7ZK1y1+6DDybl9PYNb+aiNRqcfrmVw6mEIjy8XnIB\n" +
+		"XQiQSo5KvSklNi4h9/8IArYoD9HiwEvg2LOXU/+UULPZIeZ3uYRdS3OlUH0MR7iY\n" +
+		"/BA//JoppZFkf1jWHUwVHXOTwSDvm4R5gvklPlgAwQKBgQD+tSwNjykYl46cTXzg\n" +
+		"A4BpY2gO2w2d6vP0tN+30Qzwgb/wvoCbAEeyq0yzAYid45lOwtOV/mfl6vhqkn6N\n" +
+		"lHekyn4qv4i6XM0L22Q1yxDxohtbOaGiKca+gyKJ/hYQPgO6xVpy1QsQRb61JISc\n" +
+		"Qy3P2nsUsmgj1FKbZTmdrTp4ZwKBgQD8n6I5UyxCk9CKkDIdIwQLWkByRggx5+d5\n" +
+		"/RXvmFu+JCFeuK44nMDsT1E8QgA6mlcXnvoODV1KbOrteU/WA4BgoMabn1HYrdQM\n" +
+		"EeCPq6i/2u4rryOnyEtIns8yu2HZabW/npbDPtmt/Ucpotn4lOU+9FUrqLdu8DoD\n" +
+		"TdqSEhOWZQKBgBQ0rST6OWlhBIgzwXdH79TsdOHQ0Ni5PdcoziKX6+3cbSydADjL\n" +
+		"oeRzoGcG9R6JYq0T2ZMplnZv2Hsj2fRDVeZ1xeKARUl7eSy6n82AqXxxvrfS75ac\n" +
+		"t85/Oqs1w+xP7x3O8Cjx66nDzqgyGG8JCUZW77KpoIdPHaqEMjjm+B97AoGBAKdW\n" +
+		"xwraAXOInpdqtQd/7mnmutH3ee41A6xW7XTso7jsDf7ErwNpMpJWaCVWQviOzCol\n" +
+		"cNZmG+n1BBmSRkQpxZw8Y9MqUfkKDHCCVxJUT0/nIeVl+mRl1RihufaNEWAHGhF4\n" +
+		"Z72loGQUZlM6QNDdMI3nI5PsCrY+Au+1XpdryfXRAoGALb3nHYGBFefMkklDi0gm\n" +
+		"TXCdgVG/+Zn+qCF4MLCzyUbtL9aLTrpbEKTAYnye83GCzrBl7RFDu6QJaZs3sJu1\n" +
+		"enakmGtDxMfi+HeD4A20MEYABf0WKDf84Utf7rbI+u/pz8sHPrZUHb7R43BaMrcv\n" +
+		"D/pFHUUQifCAueYIsrVz8vI=\n" + "-----END PRIVATE KEY-----\n"
+end
+
+private function test_expired_pem() -> string:
+	return "-----BEGIN CERTIFICATE-----\n" +
+		"MIIC4TCCAcmgAwIBAgICEAAwDQYJKoZIhvcNAQELBQAwFDESMBAGA1UEAwwJbG9j\n" +
+		"YWxob3N0MB4XDTIwMDEwMTAwMDAwMFoXDTIxMDEwMTAwMDAwMFowFDESMBAGA1UE\n" +
+		"AwwJbG9jYWxob3N0MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA+1kr\n" +
+		"S2RQiQIW2ZsAaeplBL3w2w4U+89F66X/6btWsFajHAzg5d0WR7EIKQPVJAlaT+im\n" +
+		"8s9sGLK24QAj0menZ8/RufdLso0p5hTk3QQOF7DCr4W6HhQsFBBskp4BMghtWUDE\n" +
+		"wLcdEqCox0QPkTK0k53Wv6jzQPo5cfSBSwDKncWq2drXU0vn/ytZfnhuKbfN9awn\n" +
+		"ZGREes+KGfoYTaa69Nb3Fc4nmziYolLMC6XYLXhXDqzQpxneCYQQbZSF4JNjCL9A\n" +
+		"iK96918DPsmUBOu5V5Kxnmm3zLPWenB7HADCV5x2YpltUe99Usp7VuZEkLkTW3u7\n" +
+		"eBM7lPr9b3dByELaowIDAQABoz0wOzAaBgNVHREEEzARgglsb2NhbGhvc3SHBH8A\n" +
+		"AAEwHQYDVR0OBBYEFLmJ+0Ijo6azrXJmInQVK+kiqjzxMA0GCSqGSIb3DQEBCwUA\n" +
+		"A4IBAQAUrzQ+dbf+IR0Ms1x8eTfGRaGCTaT+IgyYOvo9vj3LM/9E8o9mRdyCYRbi\n" +
+		"ufreDNQURN3HZ+MwqQF+Tzw/wx01rD5s5xFaYPia7Lndkhpl2S4YQTyFR9OnxC2u\n" +
+		"8JJABsU0Zwf+76cXHRVPl3wPebNbxYBmXKMUxgFuR9cGGGi0+VTHkr2m0WraTU/p\n" +
+		"TXab8ZHpIG2xNlvQ45DJ/2WrjGjpEcMFPIfC4JUNDqReYQmFHb8igCxt7iBAb09C\n" +
+		"kWM2GGl6eHQN6ErAY/in0M4rDveYLUPTIa93xEob7935V1WHA0qgSiDPgbWZm1KT\n" +
+		"tk8YgcaXpqNZURWbOcDtEusx6PkI\n" + "-----END CERTIFICATE-----\n"
+end
 
 private function demo_app() -> hippo::App:
 	mutable var app: hippo::App = hippo::app()
@@ -163,23 +266,25 @@ test "redirect and status text":
 	assert_eq(hippo::status_text(599), "Status")
 end
 
-private function bind_free(port: int) -> (tcp::TcpListener, int):
-	match tcp::TcpListener::bind(port):
-		Ok(listener):
-			return (listener, port)
-		end
-		Err(message):
-			assert_true(port < 49421)
-			return bind_free(port + 1)
-		end
-	end
+private function bind_free() -> (tcp::TcpListener, int):
+	// Port 0: the system assigns a free port and
+	// local_port reports it. A guessed fixed port can
+	// already be held by another test process, and on
+	// macOS a wildcard bind with SO_REUSEADDR can even
+	// succeed over a loopback listener on that port, so
+	// clients reach the other process instead.
+	var listener: tcp::TcpListener =
+		tcp::TcpListener::bind(0).expect("bind tcp port 0")
+	var port: int = listener.local_port().expect("tcp local port")
+	assert_true(port > 0)
+	return (listener, port)
 end
 
 test "socket round trip through serve":
 	// Bind first, so the port is known to be this test's,
 	// then hand the listener to serve_listener on a
 	// thread and speak raw HTTP to it.
-	var bound: (tcp::TcpListener, int) = bind_free(49321)
+	var bound: (tcp::TcpListener, int) = bind_free()
 	var listener: tcp::TcpListener = bound.0
 	var app: hippo::App = demo_app()
 	var handle: JoinHandle<Result<int, string>> =
@@ -202,4 +307,97 @@ end
 assert_true(wire.starts_with("HTTP/1.1 200 OK\r\n"))
 assert_true(wire.contains("X-Powered-By: Hippo"))
 assert_true(wire.ends_with("{{\"id\":\"7\",\"name\":\"hippo\"}"))
+end
+
+private function bind_free_tls() -> (tls::TlsListener, int):
+	// Port 0 plus local_port, as bind_free: a guessed
+	// fixed port in the ephemeral range can be another
+	// process's assigned port, and the verified client
+	// then talks to that process (the cpp differential
+	// TLS server shares this test CA, so its 404 body
+	// is what a collision looks like).
+	var listener: tls::TlsListener = tls::TlsListener::bind(
+		0, test_server_pem(), test_server_key())
+		.expect("bind tls port 0")
+	var port: int = listener.local_port().expect("tls local port")
+	assert_true(port > 0)
+	return (listener, port)
+end
+
+test "tls config from missing files names the path":
+	match hippo::tls_config_from_files("no-such-hippo-cert.pem", "no-such-hippo-key.pem"):
+		Ok(config):
+			assert_eq(config.cert_pem, "")
+		end
+		Err(message):
+			assert_true(message.contains("TLS certificate file"))
+			assert_true(message.contains("no-such-hippo-cert.pem"))
+		end
+	end
+end
+
+test "serve_tls rejects expired and mismatched pairs before binding":
+	// Validation runs before the socket binds, so the
+	// port is never claimed by a bad deployment.
+	match demo_app().serve_tls(49531, 1, hippo::tls_config(test_expired_pem(), test_server_key())):
+		Ok(served):
+			assert_eq(served, -1)
+		end
+		Err(message):
+			assert_true(message.contains("expired"))
+			assert_true(message.contains("2021-01-01"))
+		end
+	end
+	// The CA certificate with the server key: both parse,
+	// the pair does not match.
+	match demo_app().serve_tls(49531, 1, hippo::tls_config(test_ca_pem(), test_server_key())):
+		Ok(served):
+			assert_eq(served, -1)
+		end
+		Err(message):
+			assert_true(message.contains("do not match"))
+		end
+	end
+	match demo_app().serve_tls(49531, 1, hippo::tls_config("", "")):
+		Ok(served):
+			assert_eq(served, -1)
+		end
+		Err(message):
+			assert_true(message.contains("explicit certificate"))
+		end
+	end
+end
+
+test "https round trip through serve_tls, plain http refused":
+	// Bind first so the port is this test's, serve two
+	// connections: a plain HTTP attempt, which must fail
+	// its handshake and get no HTTP response, then a real
+	// verified HTTPS request through std/https, which
+	// must still be answered - the hostile connection
+	// closes alone and the server keeps serving.
+	var bound: (tls::TlsListener, int) = bind_free_tls()
+	var listener: tls::TlsListener = bound.0
+	var app: hippo::App = demo_app()
+	var handle: JoinHandle<Result<int, string>> =
+		thread_spawn(anonymous function [capture app,
+		listener] () -> Result<int, string>: return app.serve_tls_listener(listener, 2)
+end)
+var plain: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1)
+	.expect("connect plain to tls port")
+assert_true(plain.write("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n").is_ok())
+var refused: string = plain.read(8192).unwrap_or("")
+plain.close()
+assert_true(not refused.starts_with("HTTP/1.1"))
+assert_true(not refused.contains("hello, hippo"))
+var body: string = https::get_ca("https://127.0.0.1:" + "{bound.1}" + "/users/7", test_ca_pem())
+	.expect("verified https request to hippo")
+assert_eq(body, "{{\"id\":\"7\",\"name\":\"hippo\"}")
+match handle.join():
+	Ok(result):
+		assert_eq(result.unwrap_or(-1), 2)
+	end
+	Err(message):
+		assert_eq(message, "")
+	end
+end
 end

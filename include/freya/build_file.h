@@ -109,6 +109,19 @@ typedef struct {
        named variable at fetch/store time only. */
     char *remote_cache_url;
     char *remote_cache_auth_env;
+    /* Remote execution worker, explicit opt-in only:
+       the host:port address of a worker started with
+       "freya build-worker --listen <address>" (NULL when
+       no worker is declared) and the name of the
+       environment variable holding the shared token to
+       present (NULL when the worker needs none). There
+       is no discovery: an address that is not declared
+       here or on the command line is never contacted.
+       The token value itself is never declared in the
+       graph, never enters an action key, and is read
+       from the named variable at dispatch time only. */
+    char *remote_worker_address;
+    char *remote_worker_auth_env;
     int daemon;
     char *async_runtime;
     FreyaDeclaredTarget *targets;
@@ -207,6 +220,13 @@ typedef struct {
        environment variable name; NULL disables each. */
     const char *remote_cache_url;
     const char *remote_cache_auth_env;
+    /* Remote execution worker address (host:port) and
+       shared-token environment variable name; NULL
+       disables each. Hermetic actions dispatch to the
+       worker; any worker failure is a diagnostic naming
+       the worker and a local execution. */
+    const char *remote_worker_address;
+    const char *remote_worker_auth_env;
     const char *freya_executable;
 } FreyaNativeBuildOptions;
 
@@ -222,6 +242,28 @@ int freya_remote_cache_validate(const char *url,
                                 const char *auth_env,
                                 char *error,
                                 size_t error_capacity);
+
+/* Validates a remote execution worker declaration: a
+   host:port address (an IPv6 literal in brackets), a
+   port in 1..65535, no scheme, userinfo, path, query,
+   whitespace, or control bytes, and, when an auth
+   environment variable is named, a valid variable name
+   and an address to present it to. Returns 1 when
+   valid; on failure returns 0 and writes a diagnostic
+   naming the defect into error. Shared by build.frey
+   analysis and the CLI so both surfaces reject the
+   same declarations. */
+int freya_remote_worker_validate(const char *address,
+                                 const char *auth_env,
+                                 char *error,
+                                 size_t error_capacity);
+
+/* Runs the remote execution worker command:
+   "freya build-worker --listen <address>
+   [--auth-env <name>]". The worker serves one hermetic
+   action at a time in a staging sandbox and returns
+   only the declared outputs. Returns a process status. */
+int freya_build_worker_command(int argc, char **argv);
 
 /* Executes a prepared declared graph with the native
    executor. The executor logic is written in Freya

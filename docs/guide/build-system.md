@@ -16,8 +16,10 @@ without one.
 `freya new [name]` creates the standard project shape
 in `./<name>/`, or in the current directory without a
 name: `deps.frey` declaring the package, a
-`build.frey` declaring one `freya_binary` target, and
-its `src/main.frey` entry module. Migrating an older
+`build.frey` declaring one `freya_binary` target, its
+`src/main.frey` entry module, and a `.gitignore` covering
+the generated directories (`.freya-git/`, `.freya-daemon/`,
+and `build/`) when none exists. Migrating an older
 package is the same shape by hand: add `build.frey`
 declaring the targets the package already builds, with
 each entry module named explicitly, and declare the
@@ -46,6 +48,19 @@ freya build --explain  # what would run, and why
 ./build/app
 ```
 
+That sequence runs the binary because the graph above
+declares the native backend, which executes the action
+graph and places artifacts directly in `build/`. The
+default backend is CMake, and plain `freya build` with it
+only renders the generated CMake project into `build/` --
+no binary exists until `freya build --build` also
+configures and builds it, which places the binary under
+`build/build/` (with a configuration subdirectory on
+multi-config generators such as Visual Studio). Select
+the native backend in the graph as above, or for one
+invocation with `freya build --backend native`, when the
+binary itself is the goal.
+
 The module tree is declared in the same graph: `b.crate`
 names a crate root file, `b.public_module` a module importable
 from outside its crate, and `b.module` a private module.
@@ -67,10 +82,19 @@ one. See [Native testing](../advanced/testing.md).
 
 `freya build` reads `./build.frey`; `--file <path>` names
 another build file, and the project root is the directory
-holding it. Artifacts land in `build/` under the root, or
-in `--out-dir <dir>`. A binary artifact is `build/<name>`
-(`<name>.exe` on Windows); a library artifact is
-`build/lib<name>.a` (`<name>.lib` with the MSVC toolchain).
+holding it. Generated files and artifacts land in
+`build/` under the root, or in `--out-dir <dir>`. Where
+the final artifact sits depends on the backend: the
+native backend writes a binary to `build/<name>`
+(`<name>.exe` on Windows) and a library to
+`build/lib<name>.a` (`<name>.lib` with the MSVC
+toolchain); the CMake backend renders its project into
+`build/` and, under `--build`, builds into `build/build/`,
+so the binary is `build/build/<name>` (plus a
+configuration subdirectory on multi-config generators);
+the Bazel backend renders a workspace into `build/` and
+Bazel places its artifacts under that workspace's
+`bazel-out/` tree.
 `--backend cmake|bazel|native` and `--profile
 debug|release` override the graph selection for one
 invocation; a target profile declared with `with_profile`
@@ -94,6 +118,8 @@ b.set_cache_dir(".freya-shared-cache")
 b.set_hermetic(true)
 b.set_remote_cache("https://cache.example.com",
     auth_env: "FREYA_CACHE_TOKEN")
+b.set_remote_worker("worker.example.com:4711",
+    auth_env: "FREYA_WORKER_TOKEN")
 b.set_daemon(true)
 b.set_async_runtime("reactor")
 ```
@@ -108,7 +134,9 @@ inputs and environment only, explicit argv, no shell) is
 the native executor's default mode, declared explicitly
 or opted out of with `set_hermetic(false)`;
 `set_remote_cache` opts in to a shared HTTP action
-cache; and daemon mode routes builds through a
+cache; `set_remote_worker` opts in to remote execution
+on one explicitly addressed worker; and daemon mode
+routes builds through a
 persistent per-project build daemon, described below.
 The graph and target classes are
 backend-neutral: async runtime support is selected in
@@ -329,12 +357,101 @@ environment. A CLI `--remote-cache` replaces the
 declared pair whole, credential included, so a token
 declared for one cache is never sent to another.
 
-This is a cache, not remote execution: there is no
-worker protocol in this version, and actions always
-execute locally or restore from a verified entry. Any
-HTTP server that stores and returns the bundle bytes by
-key can serve as the cache; it needs no Freya-specific
-logic beyond `GET` and `PUT` on the entry path.
+This is a cache, not remote execution: actions restore
+from a verified entry or execute, locally or on a
+declared worker. Any HTTP server that stores and
+returns the bundle bytes by key can serve as the cache;
+it needs no Freya-specific logic beyond `GET` and
+`PUT` on the entry path.
+
+## Remote execution
+
+Remote execution is explicit opt-in, declared in
+`build.frey` or for one invocation. The worker is a
+`freya` process started where the work should run:
+
+```sh
+freya build-worker --listen worker.example.com:4711 \
+    --auth-env FREYA_WORKER_TOKEN
+freya build --remote-worker worker.example.com:4711 \
+    --remote-worker-auth-env FREYA_WORKER_TOKEN
+```
+
+`--no-remote-worker` disables a declared worker for one
+invocation. There is no discovery and no default
+address: a worker that is not declared is never
+contacted, and `--explain` does not contact the worker.
+Remote execution belongs to the native backend, like
+hermetic execution and the remote cache.
+
+A hermetic action that misses the local and remote
+caches dispatches to the worker over one TCP connection:
+its explicit argv, its declared environment, and its
+declared inputs, each named by staging path and SHA-256
+and verified by the worker before anything runs. The
+worker executes the action in a fresh staging sandbox
+holding exactly those inputs, with sandbox `HOME` and
+`TMPDIR` and the same confinement a local hermetic
+action gets, and returns the exit status, the log, and
+the declared outputs with their hashes. The client
+accepts the response only when the returned outputs
+are exactly the declared set and every hash matches
+its bytes; an undeclared or escaping output path, a
+hash mismatch, a malformed response, or an oversized
+frame is rejected before any byte is trusted. Inputs
+outside the project root and output directory, such as
+standard library modules, travel by content and are
+staged on the worker, so code generation reads the
+bytes the client hashed. A declared output outside the
+root and output directory, a non-hermetic action, and
+an action whose inputs exceed the protocol message
+bound (one field at most 256 MiB, one message at most
+512 MiB) run locally instead.
+
+The program an action names is checked across the
+wire: the client sends the SHA-256 of the program as
+resolved on its machine, the worker resolves the same
+spelling on its side, and a mismatch, or a program the
+worker does not have, refuses the action. A code
+generation action runs as the worker's own `freya`
+under the same hash check. The toolchain and sysroot
+behind that program are the worker's: run the same
+toolchain versions on both sides. The worker address
+is not part of the action key, and a remote result is
+recorded and cached exactly like a local one.
+
+Every worker failure fails open to local execution,
+never silently and never into a wrong result: an
+unreachable or killed worker, a refused token, a
+missing auth variable, a refused program, and a
+malformed or hostile response each print a warning
+naming the worker, the action, and the reason, and the
+action executes locally. After a transport or protocol
+failure the worker is not contacted again in that
+build. An action that runs on the worker and exits
+nonzero is a build failure with its log, exactly as
+locally; it is not rerun locally. The client prints
+`remote <action> via <address>` for each action the
+worker ran, and the worker prints each action it
+executed. One worker serves one action at a time, and
+the client dispatches one action at a time, so remote
+execution trades local parallelism for the worker's
+machine in this version.
+
+A worker executes the argv it is handed; that is its
+purpose, and it is why the listen address is explicit.
+The protocol carries no transport encryption in this
+version: run a worker on loopback or a trusted
+network, or tunnel it, and declare `--auth-env` on
+shared networks. `auth_env` names the environment
+variable holding the shared token on both sides; the
+value is never declared in `build.frey`, never enters
+an action key, a log, or a diagnostic, and a CLI
+`--remote-worker` replaces the declared address and
+token pair whole, so a token declared for one worker
+is never sent to another. `--listen 127.0.0.1:0` binds
+an ephemeral loopback port and prints the address it
+bound.
 
 Actions run in parallel up to `-j <jobs>` (default 4),
 each with an explicit argv and no shell, in the hermetic
@@ -408,9 +525,26 @@ hashes to the fingerprint taken when the graph was
 prepared. Editing any of them re-analyzes on the next
 build, so a daemon build is never a stale build. Each
 request carries the client's working directory, command
-line, and environment, and the build's output and exit
-status return to the client unchanged. Builds for one
-project run one at a time, in arrival order.
+line, and environment. Everything the build writes to
+stdout and stderr - progress lines, diagnostics, and the
+output of external build tools it runs - streams to the
+client as it is produced, stdout to the client's stdout
+and stderr to its stderr, in order within each stream and
+interleaved between them as received; the exit status
+follows when the build finishes, unchanged from a local
+build. Native action output keeps its local behavior: it
+is captured to the action log and printed to stderr when
+the action fails. Forwarding uses fixed-size chunks with
+backpressure, so a slow client slows the producer instead
+of making the daemon buffer output in memory, and output
+is not truncated at a size limit. A tool that buffers its
+own output when writing to a pipe still delivers it in
+its own flushes. A process the build leaves running with
+stdout or stderr open does not hold the client: after the
+build returns, forwarding ends once both streams close or
+2 seconds pass with no output, and later output from such
+a process is discarded. Builds for one project run one at
+a time, in arrival order.
 
 The daemon listens on loopback TCP with an ephemeral port
 and a random token. Its state lives in
@@ -443,10 +577,10 @@ it.
 
 This version builds Freya projects only: `freya_binary`,
 `freya_library`, `freya_test`, and `custom_action` targets
-in one package per build file. General C and C++ targets,
-generated Freya sources imported by an entry module,
-remote execution workers are a later decision, not a
-silent gap: they are absent from the surface above.
+in one package per build file. General C and C++ targets and
+generated Freya sources imported by an entry module
+are a later decision, not a silent gap: they are
+absent from the surface above.
 
 ---
 

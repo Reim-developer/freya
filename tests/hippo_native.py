@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Hippo native tests and example application, driven
+"""Hippo native tests and example applications, driven
 through the real freya binary: the framework's Freya test
-suite, then the hello example installed from its path
-dependency, built natively, served, and answered over a
-real socket."""
+suite, then the hello and https examples installed from
+their path dependency, built natively, served, and
+answered over real sockets - the https one through a
+verified TLS handshake, with plain HTTP to the same port
+refused."""
 
+import ast
 import os
+import re
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -134,13 +139,96 @@ def http(port, request):
             time.sleep(0.1)
 
 
+def build_example(package, env, name):
+    """Installs Hippo by path into examples/<name> in the
+    copied package and builds it natively. Returns the
+    binary path, or None when a check already failed."""
+    example = package / "examples" / name
+    result = run(["pkg", "install"], cwd=example, env=env)
+    check(f"{name} example installs hippo by path",
+          result.returncode == 0
+          and (example / "vendor" / "hippo" / "mod.frey").exists()
+          and "hippo\t0.1.0\tpath:../.."
+          in (example / "freya.lock").read_text(encoding="utf-8"),
+          f"rc={result.returncode} err={result.stderr!r}")
+    result = run(["build", "--backend", "native"], cwd=example,
+                 env=native_build_env(env), timeout=300)
+    binary = example / "build" / (
+        f"{name}.exe" if os.name == "nt" else name)
+    check(f"{name} example builds natively",
+          result.returncode == 0 and binary.exists(),
+          f"rc={result.returncode} err={result.stderr!r}\n"
+          + build_log_tails(example))
+    return binary if binary.exists() else None
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def stop(server):
+    server.terminate()
+    try:
+        server.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        server.kill()
+        server.wait(timeout=10)
+
+
+def fixture_pem(function):
+    """The test-only PEM a fixture function in
+    hippo_test.frey returns, so the native https run
+    presents exactly the certificate the Freya suite
+    verifies against, from the one checked-in copy."""
+    source = (HIPPO / "tests" / "hippo_test.frey").read_text(
+        encoding="utf-8")
+    match = re.search(
+        r"private function " + function + r"\(\) -> string:\n"
+        r"(.*?)\nend\n", source, re.S)
+    chunks = re.findall(r'"(?:[^"\\]|\\.)*"', match.group(1))
+    return "".join(ast.literal_eval(chunk) for chunk in chunks)
+
+
+def https(port, ca_path, request):
+    context = ssl.create_default_context(cafile=str(ca_path))
+    # The test fixture CA carries no key-usage extension,
+    # which strict X.509 verification (the Python 3.13
+    # default) rejects before the chain is even checked.
+    # Chain and hostname verification stay on; only the
+    # strict extension profile is relaxed for the fixture.
+    if hasattr(ssl, "VERIFY_X509_STRICT"):
+        context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    deadline = time.time() + 15
+    while True:
+        try:
+            with socket.create_connection(
+                    ("127.0.0.1", port), timeout=5) as raw:
+                with context.wrap_socket(
+                        raw, server_hostname="127.0.0.1") as sock:
+                    sock.sendall(request.encode("utf-8"))
+                    chunks = []
+                    while True:
+                        chunk = sock.recv(8192)
+                        if not chunk:
+                            break
+                        chunks.append(chunk)
+                    return b"".join(chunks).decode(
+                        "utf-8", errors="replace")
+        except OSError:
+            if time.time() >= deadline:
+                raise
+            time.sleep(0.1)
+
+
 result = run(["test", str(HIPPO / "tests" / "hippo_test.frey")])
 print(result.stdout, end="")
 check("hippo native test suite", result.returncode == 0,
       f"rc={result.returncode} err={result.stderr!r}")
 
 with tempfile.TemporaryDirectory() as directory:
-    # The example installs Hippo from ../.. by path, so
+    # The examples install Hippo from ../.. by path, so
     # copy the whole package and build in the copy: the
     # vendored tree and lockfile are build products, not
     # sources.
@@ -149,7 +237,6 @@ with tempfile.TemporaryDirectory() as directory:
         HIPPO, package,
         ignore=shutil.ignore_patterns(
             "vendor", "build", "freya.lock", ".freya-git"))
-    hello = package / "examples" / "hello"
     # The hermetic codegen sandbox confines reads to the
     # FREYA_STD directory itself, so it must hold real
     # files: a Bazel runfiles std tree is symlinks out of
@@ -159,28 +246,13 @@ with tempfile.TemporaryDirectory() as directory:
         std_copy = Path(directory) / "std"
         shutil.copytree(STD, std_copy)
         env["FREYA_STD"] = str(std_copy)
-    result = run(["pkg", "install"], cwd=hello, env=env)
-    check("hello example installs hippo by path",
-          result.returncode == 0
-          and (hello / "vendor" / "hippo" / "mod.frey").exists()
-          and "hippo\t0.1.0\tpath:../.."
-          in (hello / "freya.lock").read_text(encoding="utf-8"),
-          f"rc={result.returncode} err={result.stderr!r}")
-    result = run(["build", "--backend", "native"], cwd=hello,
-                 env=native_build_env(env), timeout=300)
-    binary = hello / "build" / (
-        "hello.exe" if os.name == "nt" else "hello")
-    check("hello example builds natively",
-          result.returncode == 0 and binary.exists(),
-          f"rc={result.returncode} err={result.stderr!r}\n"
-          + build_log_tails(hello))
-    if binary.exists():
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            port = probe.getsockname()[1]
-        env = dict(ENV, PORT=str(port))
+
+    binary = build_example(package, env, "hello")
+    if binary is not None:
+        port = free_port()
         server = subprocess.Popen(
-            [str(binary)], cwd=hello, env=env,
+            [str(binary)], cwd=package / "examples" / "hello",
+            env=dict(ENV, PORT=str(port)),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding="utf-8", errors="replace")
         try:
@@ -208,12 +280,73 @@ with tempfile.TemporaryDirectory() as directory:
                   and wire.endswith(body),
                   repr(wire))
         finally:
-            server.terminate()
+            stop(server)
+
+    binary = build_example(package, env, "https")
+    if binary is not None:
+        # The test-only fixture from hippo_test.frey,
+        # written where the example's explicit CERT_PATH
+        # and KEY_PATH name it.
+        cert_path = Path(directory) / "server.pem"
+        key_path = Path(directory) / "server-key.pem"
+        ca_path = Path(directory) / "ca.pem"
+        cert_path.write_text(fixture_pem("test_server_pem"),
+                             encoding="utf-8")
+        key_path.write_text(fixture_pem("test_server_key"),
+                            encoding="utf-8")
+        ca_path.write_text(fixture_pem("test_ca_pem"),
+                           encoding="utf-8")
+        port = free_port()
+        server = subprocess.Popen(
+            [str(binary)], cwd=package / "examples" / "https",
+            env=dict(ENV, PORT=str(port),
+                     CERT_PATH=str(cert_path),
+                     KEY_PATH=str(key_path)),
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace")
+        try:
+            wire = https(port, ca_path,
+                         "GET / HTTP/1.1\r\n"
+                         "Host: localhost\r\n\r\n")
+            check("https example serves text route over "
+                  "verified TLS",
+                  wire.startswith("HTTP/1.1 200 OK\r\n")
+                  and "X-Powered-By: Hippo" in wire
+                  and wire.endswith("hello, hippo over tls"),
+                  repr(wire))
+            wire = https(port, ca_path,
+                         "GET /users/42 HTTP/1.1\r\n"
+                         "Host: localhost\r\n\r\n")
+            check("https example serves json route",
+                  wire.endswith('{"id":"42"}'), repr(wire))
+            # Plain HTTP to the TLS port: the handshake
+            # fails and no HTTP response is ever written.
+            refused = b""
             try:
-                server.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                server.kill()
-                server.wait(timeout=10)
+                with socket.create_connection(
+                        ("127.0.0.1", port), timeout=5) as sock:
+                    sock.sendall(b"GET / HTTP/1.1\r\n"
+                                 b"Host: localhost\r\n\r\n")
+                    while True:
+                        chunk = sock.recv(8192)
+                        if not chunk:
+                            break
+                        refused += chunk
+            except OSError:
+                pass
+            check("https example refuses plain http",
+                  not refused.startswith(b"HTTP/1.1")
+                  and b"hello, hippo" not in refused,
+                  repr(refused))
+            wire = https(port, ca_path,
+                         "GET / HTTP/1.1\r\n"
+                         "Host: localhost\r\n\r\n")
+            check("https example keeps serving after plain "
+                  "http attempt",
+                  wire.endswith("hello, hippo over tls"),
+                  repr(wire))
+        finally:
+            stop(server)
 
 if failures:
     print(f"{len(failures)} hippo check(s) failed: {failures}")

@@ -100,6 +100,7 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_FFI_NULL:
         return argc == 0;
     case FREYA_STD_REFLECT_CALL_DYN:
+    case FREYA_STD_TLS_LISTEN:
         return argc == 3;
     case FREYA_STD_HTTP_REQUEST:
     case FREYA_STD_ASYNC_HTTP_REQUEST:
@@ -122,6 +123,8 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_TCP_CONNECT:
     case FREYA_STD_TCP_READ:
     case FREYA_STD_TCP_WRITE:
+    case FREYA_STD_TLS_READ:
+    case FREYA_STD_TLS_WRITE:
     case FREYA_STD_HTTPS_GET_CA:
     case FREYA_STD_ASYNC_HTTPS_GET_CA:
     case FREYA_STD_STRING_COUNT:
@@ -166,6 +169,10 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_TCP_LISTEN:
     case FREYA_STD_TCP_ACCEPT:
     case FREYA_STD_TCP_CLOSE:
+    case FREYA_STD_TLS_ACCEPT:
+    case FREYA_STD_TLS_CLOSE:
+    case FREYA_STD_TCP_LOCAL_PORT:
+    case FREYA_STD_TLS_LOCAL_PORT:
     case FREYA_STD_HTTP_GET:
     case FREYA_STD_HTTPS_GET:
     case FREYA_STD_ASYNC_HTTPS_GET:

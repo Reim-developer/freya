@@ -60,6 +60,10 @@ void freya_declared_graph_clone(const FreyaDeclaredGraph *source,
         copy_or_null(source->remote_cache_url);
     target->remote_cache_auth_env =
         copy_or_null(source->remote_cache_auth_env);
+    target->remote_worker_address =
+        copy_or_null(source->remote_worker_address);
+    target->remote_worker_auth_env =
+        copy_or_null(source->remote_worker_auth_env);
     target->async_runtime = copy_or_null(source->async_runtime);
     clone_list(&source->modules, &target->modules);
     clone_list(&source->common_inputs, &target->common_inputs);

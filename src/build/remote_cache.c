@@ -34,30 +34,15 @@
    a diagnostic. Redirects are not followed, so a token
    cannot be carried to another origin, and no proxy is
    taken from the environment.
-   This is a cache, not remote execution: actions always
-   execute locally or restore from a verified entry. There
-   is no worker protocol in this version.
+   This is a cache, not remote execution: actions restore
+   from a verified entry or execute, locally or on a
+   declared remote worker (remote_exec.c).
    */
 
 static void set_error(char *error, size_t capacity,
                       const char *message) {
     if (error == NULL || capacity == 0) return;
-    snprintf(error, capacity, "error[E1104]: %s", message);
-}
-
-static int valid_auth_env_name(const char *name) {
-    size_t i;
-    if (name == NULL || name[0] == '\0') return 0;
-    if (!isalpha((unsigned char)name[0]) && name[0] != '_') {
-        return 0;
-    }
-    for (i = 1; name[i] != '\0'; i++) {
-        if (!isalnum((unsigned char)name[i]) &&
-            name[i] != '_') {
-            return 0;
-        }
-    }
-    return 1;
+    snprintf(error, capacity, "%s", message);
 }
 
 int freya_remote_cache_validate(const char *url,
@@ -68,7 +53,7 @@ int freya_remote_cache_validate(const char *url,
     const char *at;
     size_t authority_length;
     if (auth_env != NULL && auth_env[0] != '\0' &&
-        !valid_auth_env_name(auth_env)) {
+        !freya_remote_auth_env_name_valid(auth_env)) {
         set_error(error, error_capacity,
                   "remote cache auth environment variable "
                   "name is not a valid variable name");

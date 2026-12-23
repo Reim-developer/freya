@@ -43,7 +43,9 @@
 // HTTP content-addressed store keyed by action hash;
 // entries are verified totally before any restore and
 // every remote failure is a diagnostic plus a local
-// build. It is a cache, not remote execution.
+// build. It is a cache, not remote execution; a
+// declared remote worker executes actions the cache
+// missed, through the batch host primitive.
 //
 // Freshness is content, never timestamps: an action key
 // hashes its kind, argv, declared environment, output

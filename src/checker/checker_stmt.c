@@ -1,8 +1,6 @@
 #include "checker/internal.h"
 
 /* Statement checking: assignments, control flow, blocks. */
-FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
-                             FreyaType *expected);
 
 /* Rejects assignment steps the store path cannot honor: string
    elements are immutable, and map entries are written with

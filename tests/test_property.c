@@ -1,5 +1,6 @@
 #include <inttypes.h>
 
+#include "freya/tools.h"
 #include "test_util.h"
 #include "unity.h"
 
@@ -746,6 +747,269 @@ static void test_random_shuffle_is_permutation(void) {
     TEST_ASSERT_TRUE(chi_square < 88.4);
 }
 
+
+/* ---- Macros: generated argument lists through a
+   recursive macro_rules sum and an Ast macro fold. The
+   oracle is the sum computed here; expansion that drops,
+   duplicates, or reorders an argument changes it. ---- */
+
+static void test_generated_macro_sums(void) {
+    Rng rng;
+    int i;
+    rng_seed(&rng, UINT64_C(0x4d4143524f), 5);
+    for (i = 0; i < 40; i++) {
+        size_t count = rng_below(&rng, 20);
+        size_t j;
+        int64_t sum = 0;
+        char args[1024] = "";
+        size_t used = 0;
+        char source[4096];
+        char expected[64];
+        RunResult result;
+        for (j = 0; j < count; j++) {
+            int64_t value = rng_range(&rng, -99, 99);
+            sum += value;
+            used += (size_t)snprintf(
+                args + used, sizeof args - used, "%s%" PRId64,
+                j == 0 ? "" : ", ", value);
+        }
+        snprintf(source, sizeof source,
+                 "private macro_rules! sum:\n"
+                 "\t() => { 0 }\n"
+                 "\t($first:expr $(, $rest:expr)*) => "
+                 "{ $first + sum!($($rest),*) }\n"
+                 "end\n"
+                 "private macro fold(items: ast...) -> ast:\n"
+                 "\tmutable var total: Ast = ast_int(0)\n"
+                 "\tfor item: Ast in items:\n"
+                 "\t\ttotal = ast_binary(\"+\", total, item)\n"
+                 "\tend\n"
+                 "\treturn total\n"
+                 "end\n"
+                 "private function main() -> void:\n"
+                 "\tprint(sum!(%s))\n"
+                 "\tprint(fold!(%s))\n"
+                 "end\n",
+                 args, args);
+        snprintf(expected, sizeof expected,
+                 "%" PRId64 "\n%" PRId64 "\n", sum, sum);
+        result = run_source(source);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        TEST_ASSERT_EQUAL_STRING(expected, result.output);
+    }
+}
+
+/* ---- JSON: generated canonical documents round-trip
+   byte for byte through parse and stringify, and every
+   proper prefix of a compound document is an Err value.
+   The canonical text is the oracle. ---- */
+
+static void gen_json(Rng *rng, int depth, char *buffer,
+                     size_t capacity, size_t *used,
+                     int *next_key) {
+    uint32_t choice = depth <= 0 ? rng_below(rng, 4)
+                                 : rng_below(rng, 6);
+    int written;
+    if (choice == 0) {
+        written = snprintf(buffer + *used, capacity - *used,
+                           "%" PRId64, rng_range(rng, -999, 999));
+    } else if (choice == 1) {
+        written = snprintf(buffer + *used, capacity - *used,
+                           "%s",
+                           rng_below(rng, 2) ? "true" : "false");
+    } else if (choice == 2) {
+        written = snprintf(buffer + *used, capacity - *used,
+                           "null");
+    } else if (choice == 3) {
+        static const char *words[] = {"",    "a",  "freya",
+                                      "x y", "42", "a/b"};
+        written = snprintf(
+            buffer + *used, capacity - *used, "\"%s\"",
+            words[rng_below(rng, 6)]);
+    } else if (choice == 4) {
+        size_t count = rng_below(rng, 4);
+        size_t j;
+        written = snprintf(buffer + *used, capacity - *used,
+                           "[");
+        if (written > 0) *used += (size_t)written;
+        for (j = 0; j < count; j++) {
+            if (j > 0) {
+                written = snprintf(buffer + *used,
+                                   capacity - *used, ",");
+                if (written > 0) *used += (size_t)written;
+            }
+            gen_json(rng, depth - 1, buffer, capacity, used,
+                     next_key);
+        }
+        written = snprintf(buffer + *used, capacity - *used,
+                           "]");
+    } else {
+        size_t count = rng_below(rng, 4);
+        size_t j;
+        written = snprintf(buffer + *used, capacity - *used,
+                           "{");
+        if (written > 0) *used += (size_t)written;
+        for (j = 0; j < count; j++) {
+            written = snprintf(buffer + *used,
+                               capacity - *used, "%s\"k%d\":",
+                               j == 0 ? "" : ",",
+                               (*next_key)++);
+            if (written > 0) *used += (size_t)written;
+            gen_json(rng, depth - 1, buffer, capacity, used,
+                     next_key);
+        }
+        written = snprintf(buffer + *used, capacity - *used,
+                           "}");
+    }
+    if (written > 0) *used += (size_t)written;
+}
+
+/* Escapes a JSON text for embedding in a Freya string
+   literal: only the quote needs it for generated text. */
+static void escape_for_freya(const char *text, char *buffer,
+                             size_t capacity) {
+    size_t used = 0;
+    size_t i;
+    for (i = 0; text[i] != '\0' && used + 2 < capacity; i++) {
+        if (text[i] == '"' || text[i] == '\\') {
+            buffer[used++] = '\\';
+        } else if (text[i] == '{') {
+            /* Braces open interpolation in a Freya string;
+               doubling writes the literal brace. */
+            buffer[used++] = text[i];
+        }
+        buffer[used++] = text[i];
+    }
+    buffer[used] = '\0';
+}
+
+static void test_generated_json_round_trip(void) {
+    Rng rng;
+    int i;
+    rng_seed(&rng, UINT64_C(0x4a534f4e), 6);
+    for (i = 0; i < 60; i++) {
+        char json[2048] = "";
+        char escaped[4096];
+        char source[8192];
+        char expected[2200];
+        int next_key = 0;
+        RunResult result;
+        /* A compound root, so every proper prefix is
+           malformed. */
+        {
+            char inner[1024] = "";
+            size_t inner_used = 0;
+            gen_json(&rng, 3, inner, sizeof inner, &inner_used,
+                     &next_key);
+            snprintf(json, sizeof json, "[%s,%s]", inner,
+                     i % 2 ? "true" : "7");
+        }
+        escape_for_freya(json, escaped, sizeof escaped);
+        snprintf(source, sizeof source,
+                 "import \"std/json\" as json\n"
+                 "private function main() -> void:\n"
+                 "\tmatch json::parse(\"%s\"):\n"
+                 "\t\tOk(value):\n"
+                 "\t\t\tprint(json::stringify(value))\n"
+                 "\t\tend\n"
+                 "\t\tErr(message):\n"
+                 "\t\t\tprint(message)\n"
+                 "\t\tend\n"
+                 "\tend\n"
+                 "end\n",
+                 escaped);
+        snprintf(expected, sizeof expected, "%s\n", json);
+        result = run_source(source);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        TEST_ASSERT_EQUAL_STRING(expected, result.output);
+    }
+    /* Every proper prefix of a compound document fails to
+       parse: truncation is an Err value at each length. */
+    {
+        const char *document = "{\"a\":[1,2,{\"b\":\"x\"}],"
+                               "\"c\":true}";
+        size_t length = strlen(document);
+        size_t cut;
+        for (cut = 0; cut < length; cut++) {
+            char prefix[128];
+            char escaped[256];
+            char source[1024];
+            RunResult result;
+            memcpy(prefix, document, cut);
+            prefix[cut] = '\0';
+            escape_for_freya(prefix, escaped, sizeof escaped);
+            snprintf(source, sizeof source,
+                     "import \"std/json\" as json\n"
+                     "private function main() -> void:\n"
+                     "\tprint(json::parse(\"%s\").is_err())\n"
+                     "end\n",
+                     escaped);
+            result = run_source(source);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                          result.diagnostics);
+            TEST_ASSERT_EQUAL_STRING_MESSAGE(
+                "true\n", result.output, prefix);
+        }
+    }
+}
+
+/* ---- Formatting: generated programs with hostile
+   spacing format to a fixed point and keep their
+   meaning. The oracle is the value computed here. ---- */
+
+static void test_generated_format_fixed_point(void) {
+    Rng rng;
+    int i;
+    rng_seed(&rng, UINT64_C(0x464d54), 7);
+    for (i = 0; i < 40; i++) {
+        int64_t a = rng_range(&rng, -50, 50);
+        int64_t b = rng_range(&rng, -50, 50);
+        int64_t c = rng_range(&rng, 1, 9);
+        char source[1024];
+        char expected[64];
+        FreyaArena *arena = freya_arena_new();
+        FreyaDiagList diags;
+        char *once;
+        char *twice;
+        RunResult before;
+        RunResult after;
+        snprintf(source, sizeof source,
+                 "private function main( )->void:\n"
+                 "mutable var total:int=%" PRId64 " +  %" PRId64
+                 " *%" PRId64 "\n"
+                 "if total>0:\n"
+                 "print( total )\n"
+                 "else:\n"
+                 "print(0-total)\n"
+                 "end\n"
+                 "end\n",
+                 a, b, c);
+        freya_diag_init(&diags);
+        once = freya_format_source(arena, source,
+                                   strlen(source), &diags);
+        TEST_ASSERT_NOT_NULL(once);
+        twice = freya_format_source(arena, once, strlen(once),
+                                    &diags);
+        TEST_ASSERT_NOT_NULL(twice);
+        TEST_ASSERT_EQUAL_STRING(once, twice);
+        {
+            int64_t total = a + b * c;
+            snprintf(expected, sizeof expected, "%" PRId64 "\n",
+                     total > 0 ? total : -total);
+        }
+        before = run_source(source);
+        after = run_source(once);
+        TEST_ASSERT_EQUAL_INT(0, before.status);
+        TEST_ASSERT_EQUAL_STRING(expected, before.output);
+        TEST_ASSERT_EQUAL_STRING(before.output, after.output);
+        free(twice);
+        free(once);
+        freya_arena_free(arena);
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_shrinker_reduces_to_witness);
@@ -756,5 +1020,8 @@ int main(void) {
     RUN_TEST(test_random_int_uniform_chi_square);
     RUN_TEST(test_random_boolean_fair);
     RUN_TEST(test_random_shuffle_is_permutation);
+    RUN_TEST(test_generated_macro_sums);
+    RUN_TEST(test_generated_json_round_trip);
+    RUN_TEST(test_generated_format_fixed_point);
     return UNITY_END();
 }
