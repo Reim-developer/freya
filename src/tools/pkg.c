@@ -360,15 +360,35 @@ static int pkg_add(FILE *out, FILE *err, int argc,
                  ident);
         strcat(updated, list_close);
     }
-    free(text);
     if (!freya_pkg_write_file("deps.frey", updated)) {
         fprintf(err, "freya pkg: error[E1104]: cannot write deps.frey\n");
         free(updated);
+        free(text);
         return 1;
     }
     free(updated);
+    /* The add is atomic from the project's side: the
+       declaration is recorded so install can resolve it,
+       but a failed install (a tag that does not exist, an
+       unreachable remote) restores deps.frey byte for byte
+       instead of leaving a dependency the project cannot
+       build against, and "added" is printed only once the
+       dependency is actually vendored and locked. */
+    status = freya_pkg_install(out, err);
+    if (status != 0) {
+        if (!freya_pkg_write_file("deps.frey", text)) {
+            fprintf(err,
+                    "freya pkg: error[E1105]: install failed and "
+                    "deps.frey could not be restored; remove the "
+                    "'%s' declaration by hand\n",
+                    argv[3]);
+        }
+        free(text);
+        return status;
+    }
+    free(text);
     fprintf(out, "added %s\n", argv[3]);
-    return freya_pkg_install(out, err);
+    return 0;
 }
 
 typedef int (*PkgSubcommand)(int argc, char **argv, FILE *out,
