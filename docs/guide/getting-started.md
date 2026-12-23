@@ -128,7 +128,7 @@ standard files: `deps.frey` (package name, version, and
 dependencies, declared through `std/deps`) and
 `build.frey` (the declared targets).
 `freya new <name>` creates both plus `src/main.frey`
-in a new directory (`freya pkg init` does the same in
+in a new directory (bare `freya new` does the same in
 the current directory), and
 `freya build` in that directory builds every declared
 target. See [Build system](build-system.md) and

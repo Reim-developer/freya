@@ -4,8 +4,9 @@
 freya run [--no-jit] <file.frey> [args...]
 freya check <file.frey>
 freya disasm [--ir] <file.frey>
-freya new <name>
+freya new [name]
 freya doctor
+freya pkg <add|install|vendor|update>
 freya build [target] [--file <build.frey>]
                   [--backend cmake|bazel|native]
                   [--out-dir <dir>] [--profile debug|release]
@@ -56,9 +57,13 @@ freya build --backend native
 Creates `./demo/` with the standard project shape:
 `deps.frey` declaring the package, a `build.frey`
 declaring one `freya_binary` target named `demo`, and
-`src/main.frey`. It refuses a
-name that already exists. `freya pkg init [name]` creates
-the same shape in the current directory.
+`src/main.frey`. It refuses a name that already exists.
+Without a name, `freya new` creates the same shape in
+the current directory, as package `app` with a target
+named `app`; it refuses a directory where `deps.frey`,
+`build.frey`, or `src/main.frey` already exists. The
+removed `freya pkg init` is diagnosed with this
+migration instead of scaffolding.
 
 ## freya doctor
 
@@ -143,7 +148,7 @@ in `./build.frey`, which is a standard requirement for a
 project (`--file <path>` names another build file; the
 project root is its directory). With no `build.frey`
 present the command fails naming the missing file;
-`freya pkg init` creates the standard project shape. A positional
+`freya new` creates the standard project shape. A positional
 target builds that target and its transitive
 dependencies; without one, every declared target builds.
 Analysis runs in the sandbox with no file, environment,

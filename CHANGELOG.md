@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `freya pkg init` is removed; its scaffolding merges
+  into `freya new`, whose name is now optional: bare
+  `freya new` scaffolds the standard project in the
+  current directory as package `app`, and
+  `freya new <name>` scaffolds it in `./<name>`. The old
+  command is diagnosed with the migration instead of
+  scaffolding.
 - Package vendoring copies and removes directory trees
   natively instead of through a shell command, so a package
   path containing spaces, quotes, or shell syntax names a
@@ -33,8 +40,8 @@
   git, and registry dependencies, each naming its source
   kind explicitly. `freya.toml` and its TOML parser are
   removed; a leftover `freya.toml` is diagnosed with the
-  migration instead of being read. `freya new` and
-  `freya pkg init` scaffold `deps.frey`, `freya pkg add`
+  migration instead of being read. `freya new [name]`
+  scaffolds `deps.frey`, `freya pkg add`
   records declarations in it, and `freya.lock` is
   generated tab-separated name, version, and source
   lines that a build requires to cover every declared

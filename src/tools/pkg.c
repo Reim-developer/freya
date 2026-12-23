@@ -44,8 +44,8 @@
                    transitive vendoring, the lockfile
      pkg_fs.c      the filesystem primitives both use */
 
-/* The standard project shape, shared by freya pkg init
-   (root ".") and freya new <name> (root "<name>"):
+/* The standard project shape freya new scaffolds, in the
+   current directory (root ".") or in ./<name>:
    deps.frey declaring the package with no dependencies,
    build.frey declaring one freya_binary target, and its
    src/main.frey entry module. */
@@ -58,6 +58,11 @@ static int scaffold_project(FILE *out, FILE *err,
     char src_dir[1200];
     char main_file[1200];
     size_t i;
+    if (package[0] == '\0') {
+        fprintf(err, "freya: package name must not be "
+                     "empty\n");
+        return 2;
+    }
     for (i = 0; package[i] != '\0'; i++) {
         char c = package[i];
         int ok = (c >= 'a' && c <= 'z') ||
@@ -125,18 +130,18 @@ static int scaffold_project(FILE *out, FILE *err,
     return 0;
 }
 
-static int pkg_init(FILE *out, FILE *err, const char *name) {
-    return scaffold_project(out, err, ".",
-                            name == NULL ? "app" : name);
-}
-
-/* freya new <name>: scaffold the standard project in a new
-   directory named after the package. */
+/* freya new [name]: scaffold the standard project in the
+   current directory as package "app", or in a new
+   directory ./<name> named after the package. */
 int freya_new_command(int argc, char **argv, FILE *out,
                       FILE *err) {
     struct stat info;
-    if (argc != 3) {
-        fprintf(err, "usage: freya new <name>\n");
+    if (argc == 2) {
+        return scaffold_project(out, err, ".", "app");
+    }
+    if (argc != 3 || argv[2][0] == '\0' ||
+        argv[2][0] == '-') {
+        fprintf(err, "usage: freya new [name]\n");
         return 2;
     }
     if (stat(argv[2], &info) == 0) {
@@ -311,11 +316,6 @@ static int pkg_add(FILE *out, FILE *err, int argc,
 typedef int (*PkgSubcommand)(int argc, char **argv, FILE *out,
                              FILE *err);
 
-static int pkg_init_command(int argc, char **argv, FILE *out,
-                            FILE *err) {
-    return pkg_init(out, err, argc >= 4 ? argv[3] : NULL);
-}
-
 static int pkg_add_command(int argc, char **argv, FILE *out,
                            FILE *err) {
     return pkg_add(out, err, argc, argv);
@@ -333,7 +333,6 @@ int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err) {
         const char *name;
         PkgSubcommand run;
     } subcommands[] = {
-        {"init", pkg_init_command},
         {"add", pkg_add_command},
         {"install", pkg_install_command},
         {"vendor", pkg_install_command},
@@ -341,7 +340,15 @@ int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err) {
     };
     size_t i;
     if (argc < 3) {
-        fprintf(err, "usage: freya pkg <init|add|install|vendor>\n");
+        fprintf(err, "usage: freya pkg "
+                     "<add|install|vendor|update>\n");
+        return 2;
+    }
+    if (strcmp(argv[2], "init") == 0) {
+        fprintf(err, "freya pkg: 'init' is removed; use "
+                     "'freya new' to scaffold in the "
+                     "current directory, or 'freya new "
+                     "<name>' to scaffold in ./<name>\n");
         return 2;
     }
     for (i = 0; i < sizeof subcommands / sizeof subcommands[0];

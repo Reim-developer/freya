@@ -103,8 +103,8 @@ int freya_pkg_require_build_file(FILE *err) {
         return 1;
     }
     fprintf(err, "freya pkg: build.frey is required; add one "
-                 "declaring the project targets (freya pkg init "
-                 "creates it in a new directory)\n");
+                 "declaring the project targets (freya new "
+                 "scaffolds the standard project shape)\n");
     return 0;
 }
 
@@ -122,8 +122,8 @@ int freya_pkg_require_deps_file(FILE *err) {
                      "std/deps and remove freya.toml\n");
         return 0;
     }
-    fprintf(err, "freya pkg: no deps.frey; run freya pkg "
-                 "init first\n");
+    fprintf(err, "freya pkg: no deps.frey; scaffold the "
+                 "standard project with freya new first\n");
     return 0;
 }
 
