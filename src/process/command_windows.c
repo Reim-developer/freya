@@ -53,9 +53,11 @@ static int append_quoted(Capture *line, const char *argument) {
     return freya_cmd_capture_append(line, "\"", 1);
 }
 
-/* Resolves argv[0] against the effective PATH (with the .exe
-   suffix CreateProcess would append), so an overridden PATH
-   governs the search exactly as on POSIX. */
+/* Resolves argv[0] against the effective PATH, so an
+   overridden PATH governs the search exactly as on POSIX.
+   The .exe form wins over the bare name: Git for Windows
+   ships an extensionless shell script beside git.exe, and
+   CreateProcess on the script fails with access denied. */
 static char *resolve_program(const char *program, const EnvList *env) {
     const char *path;
     const char *cursor;
@@ -74,9 +76,11 @@ static char *resolve_program(const char *program, const EnvList *env) {
             semi == NULL ? strlen(cursor) : (size_t)(semi - cursor);
         int suffix;
         for (suffix = 0; suffix < 2; suffix++) {
-            const char *tail = suffix == 0 ? "" : ".exe";
+            const char *tail =
+                has_extension ? "" : suffix == 0 ? ".exe" : "";
             size_t total;
             char *candidate;
+            DWORD attributes;
             if (suffix == 1 && has_extension) break;
             total = dir_length + 1 + strlen(program) + strlen(tail) + 1;
             candidate = (char *)malloc(total);
@@ -87,8 +91,9 @@ static char *resolve_program(const char *program, const EnvList *env) {
                 snprintf(candidate, total, "%.*s\\%s%s",
                          (int)dir_length, cursor, program, tail);
             }
-            if (GetFileAttributesA(candidate) !=
-                INVALID_FILE_ATTRIBUTES) {
+            attributes = GetFileAttributesA(candidate);
+            if (attributes != INVALID_FILE_ATTRIBUTES &&
+                (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
                 return candidate;
             }
             free(candidate);

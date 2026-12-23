@@ -251,6 +251,9 @@ end
 // Windows runs one check fewer and the pin says so.
 private function git_subdir_checks(mutable var h: harness::Harness, work: string) -> harness::Harness:
 	var upstream: string = path::join(work, "upstream")
+	// Dependency sources reject backslashes; the forward-slash
+	// spelling of a Windows path clones the same repository.
+	var upstream_url: string = upstream.replace("\\", "/")
 	h.write(path::join(upstream, "libs/hippo/deps.frey"),
 		"import \"std/deps\" as deps\n\npublic function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"hippo\", version: \"0.1.0\")\n\treturn d.manifest([])\nend\n")
 	h.write(path::join(upstream, "libs/hippo/mod.frey"),
@@ -281,7 +284,7 @@ private function git_subdir_checks(mutable var h: harness::Harness, work: string
 	h.write(path::join(consumer, "src/main.frey"),
 		"import hippo as hippo\n\nprivate function main() -> void:\n\tprint(hippo::greet())\nend\n")
 	var added: process::Output = h.run_long(
-		["pkg", "add", "hippo", "--git", upstream, "--tag", "hippo/v0.1.0", "--subdir", "libs/hippo"],
+		["pkg", "add", "hippo", "--git", upstream_url, "--tag", "hippo/v0.1.0", "--subdir", "libs/hippo"],
 		consumer)
 	h.check("pkg add git subdir vendors only the package", added.status == 0 and h
 		.read(path::join(consumer, "deps.frey")).contains("subdir: \"libs/hippo\"") and h
@@ -308,7 +311,7 @@ private function git_subdir_checks(mutable var h: harness::Harness, work: string
 			var refused: string = path::join(work, "hippo-{labels[i]}")
 			h.write(path::join(refused, "deps.frey"),
 				"import \"std/deps\" as deps\n\npublic function manifest(d: deps::Deps) -> deps::Manifest:\n\td.package(\"refused\", version: \"0.1.0\")\n\tvar hippo: deps::Dependency = d.git(\"hippo\", " +
-				harness::string_literal(upstream) + ", subdir: " +
+				harness::string_literal(upstream_url) + ", subdir: " +
 				harness::string_literal(subdirs[i]) + ")\n\treturn d.manifest([hippo])\nend\n")
 			h.write(path::join(refused, "build.frey"), consumer_build)
 			var refused_run: process::Output = h.run_long(["pkg", "install"], refused)
@@ -543,7 +546,7 @@ private function hermetic_checks(mutable var h: harness::Harness, work: string) 
 	var scrubbed: process::Output =
 		h.run_env(["build"], ["FREYA_LEAK=leaked"], [], "", false, project, 600000)
 	h.check("hermetic custom action scrubs environment", scrubbed.status == 0 and h
-		.exists(generated) and h.read(generated) == "declared\nscrubbed fast\n",
+		.exists(generated) and h.read(generated).replace("\r\n", "\n") == "declared\nscrubbed fast\n",
 		"rc={scrubbed.status} out={scrubbed.stdout} err={scrubbed.stderr}")
 	h.write(path::join(project, "tools/gen.py"),
 		"import sys\ndata = open('secret.txt').read()\nopen(sys.argv[2], 'w').write(data)\n")
@@ -556,7 +559,7 @@ private function hermetic_checks(mutable var h: harness::Harness, work: string) 
 	var opted_out: process::Output =
 		h.run_env(["build", "--no-hermetic"], ["FREYA_LEAK=leaked"], [], "", false, project, 600000)
 	h.check("no-hermetic opt-out reads project files", opted_out.status == 0 and h
-		.exists(generated) and h.read(generated) == "undeclared\n",
+		.exists(generated) and h.read(generated).replace("\r\n", "\n") == "undeclared\n",
 		"rc={opted_out.status} out={opted_out.stdout} err={opted_out.stderr}")
 	h.write(path::join(project, "build.frey"), build_file.replace("\"@input1@\"", "\"secret.txt\""))
 	var undeclared_argv: process::Output =
