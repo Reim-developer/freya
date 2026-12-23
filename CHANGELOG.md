@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The Freya mascot is now the project icon everywhere:
+  a goofy pink hippopotamus with buck teeth, replacing
+  the generic letterform. The hippo with the word
+  "Freya" marks the VS Code extension, the documentation,
+  and the README; the text-free hippo is the MSI product
+  icon and installer artwork, the macOS package artwork
+  and shipped `.icns`, the Linux hicolor icon, the
+  `.frey` file icon, and the documentation favicon.
+  `assets/derive.py` regenerates every size from the
+  supplied source artwork.
 - Hermetic execution is enforced on the native backend,
   not only declared: each action runs in a staging
   sandbox holding exactly its declared inputs, with a

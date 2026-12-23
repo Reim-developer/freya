@@ -74,6 +74,17 @@
     <WixVariable Id="WixUISupportPerMachine" Value="1" />
     <WixVariable Id="WixUILicenseRtf"
                  Value="packaging\windows\LICENSE.rtf" />
+    <!-- Mascot artwork: the text-free pink hippopotamus is
+         the product icon shown in Add/Remove Programs; the
+         wizard banner and dialog bitmaps carry the hippo
+         and the word. Paths are relative to the repository
+         root, where wix build is invoked. -->
+    <Icon Id="FreyaIcon" SourceFile="assets\freya.ico" />
+    <Property Id="ARPPRODUCTICON" Value="FreyaIcon" />
+    <WixVariable Id="WixUIBannerBmp"
+                 Value="packaging\windows\banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp"
+                 Value="packaging\windows\dialog.bmp" />
 
     <!-- Remember whether INSTALLFOLDER was preset on the
          command line, before costing resolves the default
