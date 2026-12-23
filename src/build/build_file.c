@@ -282,15 +282,6 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
                         ok = 0;
                     }
                 }
-                if (graph_out->daemon) {
-                    freya_declared_diag(
-                        arena, diags, path,
-                        "build config requests daemon mode, "
-                        "which is not available in this "
-                        "version; set_daemon(false) or remove "
-                        "the declaration");
-                    ok = 0;
-                }
             }
         }
         if (targets_value == NULL ||

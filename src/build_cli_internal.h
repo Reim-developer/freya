@@ -44,6 +44,7 @@ typedef struct {
     const char *sysroot;
     const char *remote_cache_url;
     const char *remote_cache_auth_env;
+    const char *cache_dir; /* --cache-dir, native form */
     const char *freya_executable;
     FreyaBuildBackend backend;
     FreyaBuildProfile profile;
@@ -58,6 +59,15 @@ typedef struct {
     /* Hermetic override: 0 unset (graph or default
        decides), 1 --hermetic, -1 --no-hermetic. */
     int hermetic;
+    /* The original command line, for routing the build
+       through the daemon exactly as invoked. */
+    int argc;
+    char **argv;
+    /* Daemon selection: 0 follows build.frey (and an
+       already running daemon), 1 forces the daemon
+       (--daemon), -1 bypasses it (--no-daemon). */
+    int daemon_mode;
+    int daemon_idle_seconds;
 } FreyaBuildCliOptions;
 
 
@@ -77,6 +87,10 @@ int freya_build_cli_run_external(char *const argv[]);
 int freya_build_cli_run_external_in(char *const argv[],
                            const char *directory);
 char *freya_build_cli_copy_cli_string(const char *text);
+/* Lexical absolute path: joins the working directory and
+   cancels "." and ".." components without touching the
+   filesystem. Malloc-owned. */
+char *freya_build_cli_absolute_path(const char *path);
 char *freya_build_cli_copy_cli_range(const char *text, size_t length);
 int freya_build_cli_build_declared(const FreyaBuildCliOptions *options);
 

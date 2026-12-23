@@ -377,25 +377,38 @@ static int build_native_entry(const FreyaBuildCliOptions *options) {
         free(stem_dir);
         out_dir = owned_dir;
     }
-    memset(&native_options, 0, sizeof native_options);
-    native_options.jobs = options->jobs;
-    native_options.explain = options->explain;
-    native_options.toolchain = options->toolchain;
-    native_options.cxx = options->cxx;
-    native_options.ar = options->ar;
-    native_options.target_triple = options->target_triple;
-    native_options.sysroot = options->sysroot;
-    native_options.hermetic =
-        options->hermetic != 0 ? options->hermetic > 0 : 1;
-    native_options.remote_cache_url =
-        options->remote_cache_url;
-    native_options.remote_cache_auth_env =
-        options->remote_cache_auth_env;
-    native_options.freya_executable = options->freya_executable;
-    status = freya_build_native(arena, &graph, out_dir,
-                                native_options, &diags);
-    if (freya_diag_has_errors(&diags)) {
-        freya_diag_print(&diags, path, stderr);
+    {
+        /* --cache-dir is relative to the working
+           directory; absolutize it before the manifest
+           resolves a relative cache against the root. */
+        char *cli_cache_dir =
+            options->cache_dir == NULL
+                ? NULL
+                : freya_build_cli_absolute_path(
+                      options->cache_dir);
+        memset(&native_options, 0, sizeof native_options);
+        native_options.jobs = options->jobs;
+        native_options.explain = options->explain;
+        native_options.toolchain = options->toolchain;
+        native_options.cxx = options->cxx;
+        native_options.ar = options->ar;
+        native_options.target_triple = options->target_triple;
+        native_options.sysroot = options->sysroot;
+        native_options.cache_dir = cli_cache_dir;
+        native_options.hermetic =
+            options->hermetic != 0 ? options->hermetic > 0 : 1;
+        native_options.remote_cache_url =
+            options->remote_cache_url;
+        native_options.remote_cache_auth_env =
+            options->remote_cache_auth_env;
+        native_options.freya_executable =
+            options->freya_executable;
+        status = freya_build_native(arena, &graph, out_dir,
+                                    native_options, &diags);
+        if (freya_diag_has_errors(&diags)) {
+            freya_diag_print(&diags, path, stderr);
+        }
+        free(cli_cache_dir);
     }
     free(owned_dir);
     free(name);
@@ -412,6 +425,8 @@ int freya_build_command(int argc, char **argv) {
     options.profile = FREYA_BUILD_PROFILE_RELEASE;
     options.jobs = 4;
     options.freya_executable = argc > 0 ? argv[0] : "freya";
+    options.argc = argc;
+    options.argv = argv;
     for (i = 2; i < argc; i++) {
         const char *arg = argv[i];
         const char *value = NULL;
@@ -423,7 +438,8 @@ int freya_build_command(int argc, char **argv) {
             "--file",      "--kind",    "--toolchain",
             "--cxx",       "--ar",      "--target-triple",
             "--sysroot",   "--jobs",    "--remote-cache",
-            "--remote-cache-auth-env",
+            "--remote-cache-auth-env",  "--cache-dir",
+            "--daemon-idle-seconds",
         };
         size_t v;
         int matched = 0;
@@ -532,6 +548,22 @@ int freya_build_command(int argc, char **argv) {
                     options.remote_cache_url = value;
                 } else if (v == 15) {
                     options.remote_cache_auth_env = value;
+                } else if (v == 16) {
+                    options.cache_dir = value;
+                } else if (v == 17) {
+                    char *end = NULL;
+                    long idle = strtol(value, &end, 10);
+                    if (end == value || *end != '\0' ||
+                        idle < 1 || idle > 86400) {
+                        fprintf(stderr,
+                                "freya build: "
+                                "--daemon-idle-seconds "
+                                "expects an integer in "
+                                "1..86400, found '%s'\n",
+                                value);
+                        return 2;
+                    }
+                    options.daemon_idle_seconds = (int)idle;
                 } else {
                     char *end = NULL;
                     long jobs = strtol(value, &end, 10);
@@ -593,6 +625,17 @@ int freya_build_command(int argc, char **argv) {
             options.build = 1;
         } else if (strcmp(arg, "--explain") == 0) {
             options.explain = 1;
+        } else if (strcmp(arg, "--daemon") == 0 ||
+                   strcmp(arg, "--no-daemon") == 0) {
+            int mode = strcmp(arg, "--daemon") == 0 ? 1 : -1;
+            if (options.daemon_mode != 0 &&
+                options.daemon_mode != mode) {
+                fputs("freya build: --daemon and "
+                      "--no-daemon conflict; select one\n",
+                      stderr);
+                return 2;
+            }
+            options.daemon_mode = mode;
         } else if (strcmp(arg, "--generate-only") == 0) {
             options.generate_only = 1;
         } else if (strcmp(arg, "--hermetic") == 0) {
@@ -674,6 +717,15 @@ int freya_build_command(int argc, char **argv) {
               stderr);
         return 2;
     }
+    if (options.daemon_mode != 0 ||
+        options.daemon_idle_seconds != 0) {
+        fputs("freya build: --daemon, --no-daemon, and "
+              "--daemon-idle-seconds belong to the "
+              "build.frey form; a single entry module has "
+              "no project daemon\n",
+              stderr);
+        return 2;
+    }
     if (options.single_file) {
         if (options.out_dir != NULL ||
             options.project_name != NULL || options.kind != NULL ||
@@ -687,6 +739,7 @@ int freya_build_command(int argc, char **argv) {
             options.remote_cache_url != NULL ||
             options.remote_cache_auth_env != NULL ||
             options.hermetic != 0 ||
+            options.cache_dir != NULL ||
             options.backend != FREYA_BUILD_BACKEND_CMAKE) {
             fputs("freya build: --single-file takes only -o; "
                   "project options (--backend, --out-dir, "
@@ -743,10 +796,12 @@ int freya_build_command(int argc, char **argv) {
         options.sysroot != NULL ||
         options.remote_cache_url != NULL ||
         options.remote_cache_auth_env != NULL ||
-        options.hermetic != 0) {
-        fputs("freya build: --explain and toolchain options "
-              "need the native backend; the cmake and bazel "
-              "backends select their toolchain themselves\n",
+        options.hermetic != 0 ||
+        options.cache_dir != NULL) {
+        fputs("freya build: --explain, --cache-dir, and "
+              "toolchain options need the native backend; "
+              "the cmake and bazel backends select their "
+              "toolchain and cache themselves\n",
               stderr);
         return 2;
     }
