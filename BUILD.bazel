@@ -666,6 +666,7 @@ cc_library(
         "src/net/http_url.c",
         "src/net/net.c",
         "src/net/net_resolve.c",
+        "src/net/tls_server.c",
     ],
     hdrs = [
         "include/freya/cpp_support.h",

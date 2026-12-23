@@ -1,0 +1,17 @@
+// The https example depends on Hippo by path so it runs
+// inside this repository. A consumer outside the
+// repository declares the same package from git, naming
+// the subdirectory and the exact revision explicitly
+// (rev-pinned until the hippo/v0.1.0 tag is published):
+//
+//   var hippo: deps::Dependency = d.git("hippo",
+//       "https://github.com/Reim-developer/freya.git",
+//       rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6",
+//       subdir: "libs/hippo")
+import "std/deps" as deps
+
+public function manifest(d: deps::Deps) -> deps::Manifest:
+	d.package("hippo-https", version: "0.1.0")
+	var hippo: deps::Dependency = d.path("hippo", "../..")
+	return d.manifest([hippo])
+end

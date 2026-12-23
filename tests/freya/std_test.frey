@@ -22,6 +22,7 @@ import "std/env" as env
 import "std/process" as process
 import "std/crypto" as crypto
 import "std/tcp" as tcp
+import "std/tls" as tls
 
 setup:
 	random::seed(42)
@@ -670,4 +671,28 @@ test "tcp loopback":
 			assert_eq(message, "")
 		end
 	end
+end
+
+test "tls bind validation":
+	// No implicit certificate discovery: empty PEM text
+	// is refused, and garbage is refused before binding.
+	match tls::TlsListener::bind(49441, "", ""):
+		Ok(listener):
+			listener.close()
+			assert_true(false)
+		end
+		Err(message):
+			assert_true(message.contains("explicit certificate"))
+		end
+	end
+	match tls::TlsListener::bind(49441, "not a certificate", "not a key"):
+		Ok(listener):
+			listener.close()
+			assert_true(false)
+		end
+		Err(message):
+			assert_true(message.contains("did not parse"))
+		end
+	end
+	assert_true(tls::TlsListener::bind(70000, "", "").is_err())
 end

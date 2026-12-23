@@ -22,6 +22,20 @@
   shared token on shared networks. See the build
   system guide.
 
+- `std/tls` is the TLS server mirror of `std/tcp` and of
+  the `std/https` client, over the same mbedTLS engine in
+  the VM and in generated C++: `tls::TlsListener::bind`
+  takes an explicit certificate chain and private key in
+  PEM form (no implicit discovery, no plaintext fallback),
+  validates parse, validity window, and key pairing
+  before binding, and floors at TLS 1.2 with ALPN
+  `http/1.1`, no client certificate, and no session
+  resumption. The handshake completes on a stream's first
+  read or write, so a hostile peer - plain HTTP to a TLS
+  port - fails that connection with a diagnostic naming
+  the handshake and never stalls the accept loop. See
+  `docs/stdlib/tls.md`.
+
 - Daemon builds stream output live: stdout and stderr
   reach the client as the build produces them, each to
   the matching client stream and in order, instead of
@@ -40,8 +54,14 @@
   routing (including the bundled header and CORS
   middleware), request/response values with JSON helpers,
   and an HTTP/1.1 server over `std/tcp` with bounded
-  headers and bodies. It is depended on explicitly, not
-  through the standard library: a git dependency now
+  headers and bodies, or over TLS with
+  `app.listen_tls(port, config)`: Hippo terminates TLS
+  itself through `std/tls`, with the certificate chain
+  and key named explicitly (`hippo::tls_config` /
+  `hippo::tls_config_from_files`), validated before
+  binding, and no plaintext fallback on a TLS port. It
+  is depended on explicitly, not through the standard
+  library: a git dependency now
   names a `subdir:` inside the repository
   (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6", subdir: "libs/hippo")`,
   rev-pinned until the `hippo/v0.1.0` tag is published),

@@ -31,16 +31,21 @@
 //   end)
 //   app.listen(8080)
 //
-// The transport is HTTP/1.1 over std/tcp, one request per
-// connection (Connection: close). There is no TLS server
-// in this slice: terminate TLS in front of Hippo, or use
-// it on a trusted network. Routing, handlers, and
+// The transport is HTTP/1.1, one request per connection
+// (Connection: close), over std/tcp with listen, or over
+// TLS with listen_tls and an explicit TlsConfig: Hippo
+// terminates TLS itself through std/tls (mbedTLS), with
+// the certificate and key named by the caller - there is
+// no implicit certificate discovery and no plaintext
+// fallback on a TLS port. Routing, handlers, and
 // middleware are plain values: App.handle answers a
 // Request without a socket, which is how the tests drive
 // the framework, and parse_request / render_response are
 // the exact wire forms listen speaks.
 
 import "std/tcp" as tcp
+import "std/tls" as tls
+import "std/fs" as fs
 import "std/strings" as strings
 import "std/json" as json
 
@@ -145,6 +150,54 @@ public type Handler = Function(Request) -> Response
 // first runs outermost.
 public type Middleware = Function(Request, Handler) -> Response
 
+// TLS serving configuration: the certificate chain and
+// private key in PEM form, named explicitly by the
+// caller. cert_pem is a PEM chain, leaf first, then any
+// intermediates; key_pem is the matching unencrypted PEM
+// private key. Nothing is discovered from disk, the
+// environment, or a default location: build the value
+// from PEM text the application already holds, or from
+// files it names with tls_config_from_files. An empty,
+// unparseable, expired, or mismatched pair is an Err from
+// listen_tls / serve_tls before any socket binds.
+public struct TlsConfig:
+	public cert_pem: string
+	public key_pem: string
+end
+
+// A TlsConfig from PEM text the caller holds.
+public function tls_config(cert_pem: string, key_pem: string) -> TlsConfig:
+	return TlsConfig { cert_pem: cert_pem, key_pem: key_pem }
+end
+
+// A TlsConfig from the two files the caller names,
+// read exactly as written. A file that cannot be read is
+// Err naming which file and the path as given; the PEM
+// contents are validated when serving starts, by
+// listen_tls / serve_tls.
+public function tls_config_from_files(cert_path: string,
+	key_path: string) -> Result<TlsConfig, string>:
+	mutable var cert_pem: string = ""
+	match fs::read(cert_path):
+		Ok(text):
+			cert_pem = text
+		end
+		Err(message):
+			return Err("cannot read TLS certificate file '" + cert_path + "': " + message)
+		end
+	end
+	mutable var key_pem: string = ""
+	match fs::read(key_path):
+		Ok(text):
+			key_pem = text
+		end
+		Err(message):
+			return Err("cannot read TLS key file '" + key_path + "': " + message)
+		end
+	end
+	return Ok(tls_config(cert_pem, key_pem))
+end
+
 // A text/plain response. status defaults to 200; name it
 // explicitly for any other: text("missing", status: 404).
 public function text(body: string, status: int = 200) -> Response:
@@ -215,6 +268,19 @@ public function cors_middleware(origin: string) -> Middleware:
 		end
 		return next(request).with_header("Access-Control-Allow-Origin", origin)
 	end
+end
+
+// One accepted connection as the three operations the
+// serve loop needs, so plain TCP and TLS share the exact
+// request handling and differ only in how the connection
+// was accepted. A TLS connection's first read completes
+// the handshake; its failure is that read's Err, which
+// serve_connection answers by closing without a response:
+// plaintext is never written to a TLS port.
+private struct Connection:
+	private read: Function(int) -> Result<string, string>
+	private write: Function(string) -> Result<int, string>
+	private close: Function() -> void
 end
 
 private struct Route:
@@ -313,35 +379,66 @@ public class App:
 	// or by an accept failure.
 	public function serve_listener(self: Self, listener: tcp::TcpListener,
 		max_requests: int) -> Result<int, string>:
-		mutable var served: int = 0
-		while max_requests == 0 or served < max_requests:
+		var accept: Function() -> Result<Connection, string> =
+			anonymous function [capture listener] () -> Result<Connection, string>:
 			match listener.accept():
 				Ok(stream):
-					served += 1
-					var app: App = self
-					if max_requests == 1:
-						serve_connection(app, stream)
-					else:
-						var handle: JoinHandle<void> =
-							thread_spawn(anonymous function [capture app, stream] () -> void:
-							serve_connection(app, stream)
-						end)
-						// Detached by design: dropping the
-						// handle detaches the connection
-						// thread, which owns the stream
-						// and closes it; joining here
-						// would serialize the server, so
-						// handle goes out of scope here.
-					end
+					return Ok(tcp_connection(stream))
 				end
 				Err(message):
-					listener.close()
 					return Err(message)
 				end
 			end
 		end
-		listener.close()
-		return Ok(served)
+		var close_listener: Function() -> void = anonymous function [capture listener] () -> void:
+			listener.close()
+		end
+		return serve_connections(self, accept, close_listener, max_requests)
+	end
+	// Serves HTTPS on port until the process ends,
+	// terminating TLS in Hippo through std/tls with the
+	// explicit config: the certificate chain and key the
+	// caller named, validated before the socket binds, so
+	// an expired certificate or a mismatched key returns
+	// Err here at startup. Routing, middleware, bounds,
+	// and one-request-per-connection are exactly listen's;
+	// a peer that speaks plain HTTP to this port fails its
+	// handshake and is closed without a response, and the
+	// server keeps serving.
+	public function listen_tls(self: Self, port: int, config: TlsConfig) -> Result<int, string>:
+		return self.serve_tls(port, 0, config)
+	end
+	// serve with TLS: at most max_requests connections
+	// (0 is without limit), counting every accepted
+	// connection, including one whose handshake then
+	// fails. Tests name a bound so the server exits on
+	// its own; production code calls listen_tls.
+	public function serve_tls(self: Self, port: int, max_requests: int,
+		config: TlsConfig) -> Result<int, string>:
+		var listener: tls::TlsListener =
+			tls::TlsListener::bind(port, config.cert_pem, config.key_pem)?
+		return self.serve_tls_listener(listener, max_requests)
+	end
+	// Serves HTTPS on an already-bound TLS listener, the
+	// TLS form of serve_listener. The listener is closed
+	// when serving ends.
+	public function serve_tls_listener(self: Self, listener: tls::TlsListener,
+		max_requests: int) -> Result<int, string>:
+		var accept: Function() -> Result<Connection, string> =
+			anonymous function [capture listener] () -> Result<Connection, string>:
+			match listener.accept():
+				Ok(stream):
+					return Ok(tls_connection(stream))
+				end
+				Err(message):
+					return Err(message)
+				end
+			end
+		end
+		var close_listener: Function() -> void = anonymous function [capture listener] () -> void:
+			listener.close()
+		end
+		return serve_connections(self, accept, close_listener, max_requests)
 	end
 end
 
@@ -543,7 +640,98 @@ private function match_route(pattern: string[], segments: string[]) -> Option<Ma
 	return Some(params)
 end
 
-private function serve_connection(app: App, stream: tcp::TcpStream) -> void:
+private function tcp_connection(stream: tcp::TcpStream) -> Connection:
+	return Connection { read: anonymous function [capture stream] (max: int) -> Result<string, string>: return stream
+		.read(max)
+end, write: anonymous function [capture stream]
+(text: string) -> Result<int, string>: return stream.write(text)
+end, close: anonymous function [capture stream] () -> void:
+	stream.close()
+end }
+end
+
+private function tls_connection(stream: tls::TlsStream) -> Connection:
+	return Connection { read: anonymous function [capture stream] (max: int) -> Result<string, string>: return stream
+		.read(max)
+end, write: anonymous function [capture stream]
+(text: string) -> Result<int, string>: return stream.write(text)
+end, close: anonymous function [capture stream] () -> void:
+	stream.close()
+end }
+end
+
+// The one serve loop both transports share: accept,
+// count, answer on a thread of its own (inline when the
+// bound is a single connection, so a one-request test
+// needs no thread), close the listener at the end. An
+// accept failure ends serving with that Err; a failed
+// TLS handshake is not an accept failure - it surfaces
+// in the connection's first read and closes only that
+// connection.
+//
+// A bounded serve joins its connection threads before
+// returning, so Ok(served) means those connections are
+// fully handled and closed, never still running against
+// a caller that has moved on or a process that is
+// exiting. An unbounded listen detaches them instead:
+// collecting handles forever would grow without bound,
+// and it returns only on an accept failure.
+private function serve_connections(app: App, accept: Function() -> Result<Connection, string>,
+	close_listener: Function() -> void, max_requests: int) -> Result<int, string>:
+	mutable var served: int = 0
+	mutable var workers: JoinHandle<void>[] = []
+	while max_requests == 0 or served < max_requests:
+		match accept():
+			Ok(connection):
+				served += 1
+				if max_requests == 1:
+					serve_connection(app, connection)
+				else:
+					var handle: JoinHandle<void> =
+						thread_spawn(anonymous function [capture app, connection] () -> void:
+						serve_connection(app, connection)
+					end)
+					if max_requests > 0:
+						workers.push(handle)
+					end
+					// Unbounded: dropping the handle
+					// detaches the connection thread,
+					// which owns the connection and
+					// closes it; joining here would
+					// serialize the server.
+				end
+			end
+			Err(message):
+				close_listener()
+				join_workers(workers)
+				return Err(message)
+			end
+		end
+	end
+	close_listener()
+	join_workers(workers)
+	return Ok(served)
+end
+
+private function join_workers(workers: JoinHandle<void>[]) -> void:
+	// A panicked connection thread closes its connection
+	// by unwinding; either way the connection is handled
+	// and closed once join returns, and serving already
+	// counted it.
+	mutable var joined: int = 0
+	for worker: JoinHandle<void> in workers:
+		match worker.join():
+			Ok(done):
+				joined += 1
+			end
+			Err(message):
+				joined += 1
+			end
+		end
+	end
+end
+
+private function serve_connection(app: App, connection: Connection) -> void:
 	mutable var raw: string = ""
 	mutable var response: Response = text("bad request", status: 400)
 	mutable var head_only: bool = false
@@ -553,7 +741,7 @@ private function serve_connection(app: App, stream: tcp::TcpStream) -> void:
 	// timeout and answered with whatever arrived.
 	while index_of(raw, "\r\n\r\n") < 0 and index_of(raw, "\n\n") < 0 and raw.byte_len() <=
 		MAX_HEADER_BYTES:
-		match stream.read(8192):
+		match connection.read(8192):
 			Ok(chunk):
 				if len(chunk) == 0:
 					break
@@ -571,7 +759,7 @@ private function serve_connection(app: App, stream: tcp::TcpStream) -> void:
 	else:
 		mutable var wanted: int = declared_body_bytes(raw)
 		while wanted > 0 and body_bytes(raw) < wanted and body_bytes(raw) <= MAX_BODY_BYTES:
-			match stream.read(8192):
+			match connection.read(8192):
 				Ok(chunk):
 					if len(chunk) == 0:
 						break
@@ -597,9 +785,10 @@ private function serve_connection(app: App, stream: tcp::TcpStream) -> void:
 			end
 		end
 	end
-	var sent: Result<int, string> = stream.write(render_response(response, head_only: head_only))
+	var sent: Result<int, string> =
+		connection.write(render_response(response, head_only: head_only))
 	assert(sent.is_ok() or sent.is_err())
-	stream.close()
+	connection.close()
 end
 
 private function declared_body_bytes(raw: string) -> int:
