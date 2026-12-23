@@ -18,6 +18,7 @@
 /* Module loader internals shared by the translation units
    that split loading by responsibility:
      loader_path.c    import path and std resolution
+     loader_crate.c   crate tree resolution from build.frey
      loader.c         reading, parsing, and merging modules
      loader_rewrite.c declaration resolution and name rewriting
      loader_program.c validation, expansion, and final merge
@@ -133,6 +134,8 @@ char *freya_loader_read_file(const char *path, size_t *length);
 char *freya_loader_read_source(Loader *loader, const char *path,
                                size_t *length);
 int freya_loader_source_exists(Loader *loader, const char *path);
+/* Whether path opens for reading on disk (no overlay). */
+int freya_loader_file_exists(const char *path);
 char *freya_loader_arena_join(Loader *loader, const char *first,
                                     size_t first_length, char separator,
                                     const char *second,
@@ -214,7 +217,7 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader,
                                        const Module *module,
                                        const char *name, int external,
                                        int depth);
-/* Expands every spread import (use alias::* / pub use
+/* Expands every spread import (private use alias::* / public use
    alias::*) into one single-name use binding per public
    declaration of its target module. */
 void freya_loader_expand_glob_uses(Loader *loader);

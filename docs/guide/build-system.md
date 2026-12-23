@@ -490,9 +490,26 @@ hashes to the fingerprint taken when the graph was
 prepared. Editing any of them re-analyzes on the next
 build, so a daemon build is never a stale build. Each
 request carries the client's working directory, command
-line, and environment, and the build's output and exit
-status return to the client unchanged. Builds for one
-project run one at a time, in arrival order.
+line, and environment. Everything the build writes to
+stdout and stderr - progress lines, diagnostics, and the
+output of external build tools it runs - streams to the
+client as it is produced, stdout to the client's stdout
+and stderr to its stderr, in order within each stream and
+interleaved between them as received; the exit status
+follows when the build finishes, unchanged from a local
+build. Native action output keeps its local behavior: it
+is captured to the action log and printed to stderr when
+the action fails. Forwarding uses fixed-size chunks with
+backpressure, so a slow client slows the producer instead
+of making the daemon buffer output in memory, and output
+is not truncated at a size limit. A tool that buffers its
+own output when writing to a pipe still delivers it in
+its own flushes. A process the build leaves running with
+stdout or stderr open does not hold the client: after the
+build returns, forwarding ends once both streams close or
+2 seconds pass with no output, and later output from such
+a process is discarded. Builds for one project run one at
+a time, in arrival order.
 
 The daemon listens on loopback TCP with an ephemeral port
 and a random token. Its state lives in

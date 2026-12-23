@@ -180,7 +180,13 @@ action cache directory `set_cache_dir` declares in
 build daemon and `--no-daemon` bypasses it, overriding
 `set_daemon` in `build.frey` for one invocation;
 `--daemon-idle-seconds <seconds>` sets the idle timeout
-of a daemon that invocation starts. See
+of a daemon that invocation starts. A daemon build
+streams its stdout and stderr to the client as the build
+produces them, each stream to the matching client stream
+and in order, with the exit status following at
+completion; forwarding is chunked with backpressure, so
+output is neither buffered whole in the daemon nor
+truncated at a size limit. See
 [Build system](guide/build-system.md).
 
 With `--target cpp <file.frey>`, the command generates
@@ -242,7 +248,9 @@ freya daemon stop --file path/to/build.frey
 
 Reports or ends the per-project build daemon that
 `set_daemon(true)` in `build.frey` (or `--daemon`)
-routes builds through. `status` exits 0 when a daemon is
+routes builds through; daemon builds stream stdout and
+stderr live to the client as described under
+`freya build` above. `status` exits 0 when a daemon is
 running for the project and 1 when none is; `stop` waits
 for a running build to finish, then ends the daemon and
 exits 0, including when none was running. The daemon

@@ -11,9 +11,10 @@
      build_daemon.c         the client: ensure, route,
                             status, and stop
      build_daemon_server.c  the persistent server: accept
-                            loop, build worker, captured
-                            output, and the prepared-graph
-                            cache
+                            loop, build worker, output
+                            streamed to the client as the
+                            build produces it, and the
+                            prepared-graph cache
    One daemon serves one project root. It listens on
    loopback TCP with an ephemeral port and a random token
    recorded in <root>/.freya-daemon/state (mode 0600 where

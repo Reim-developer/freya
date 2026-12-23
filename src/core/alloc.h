@@ -9,7 +9,7 @@
  * runtime heap, and the compiler/VM buffers have no failure
  * channel, so allocation failure (or a size that overflows
  * size_t arithmetic, which callers check before allocating)
- * prints "freya: out of memory" and exits the process with
+ * prints "freya: error[E1008]: out of memory" and exits the process with
  * status 2. Every duplicate of that behavior goes through
  * these three functions so the message and status stay
  * identical everywhere. A size of 0 allocates 1 byte, so the
