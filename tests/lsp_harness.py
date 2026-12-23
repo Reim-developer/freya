@@ -418,6 +418,38 @@ def run_suite(argv, root):
         "position": {"line": 2, "character": 8}})["result"]
     assert hover and "total" in hover["contents"]["value"], hover
 
+    # Capture lists: [auto capture] shows an inlay hint naming
+    # what it captured, and a declared capture name is a
+    # reference rename must rewrite with its binding.
+    captures_uri = uri_of(os.path.join(root, "captures.frey"))
+    captures = ("function main() -> void:\n"
+                "\tvar total: int = 40\n"
+                "\tmutable var count: int = 1\n"
+                "\tvar auto: fn(int) -> int = anonymous function "
+                "[auto capture] (x: int) -> int => "
+                "x + total + count\n"
+                "\tvar declared: fn(int) -> int = anonymous "
+                "function [capture total] (x: int) -> int => "
+                "x + total\n"
+                "\tprint(auto(1) + declared(0))\n"
+                "end\n")
+    assert client.open(captures_uri, captures) == []
+    hints = client.request("textDocument/inlayHint", {
+        "textDocument": {"uri": captures_uri},
+        "range": {"start": {"line": 0, "character": 0},
+                  "end": {"line": 10, "character": 0}}})["result"]
+    labels = [hint["label"] for hint in hints]
+    assert " captures total, count (shared cell)" in labels, labels
+    renamed = client.request("textDocument/rename", {
+        "textDocument": {"uri": captures_uri},
+        "position": at(captures, "[capture total]", 0, 10),
+        "newName": "sum"})["result"]
+    edits = [edit for change in renamed["documentChanges"]
+             for edit in change["edits"]]
+    # Declaration, the auto-capture body use, the declared
+    # capture name, and the declared body use.
+    assert len(edits) == 4, edits
+
     # Formatting.
     ugly_uri = uri_of(os.path.join(root, "ugly.frey"))
     ugly = "function main() -> void:\nprint(1)\nend\n"

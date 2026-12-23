@@ -95,6 +95,7 @@ void test_regression_087_explicit_constructors_and_mutability(void);
 void test_regression_090_missing_annotation_diagnostics(void);
 void test_regression_091_rust_quality_diagnostics(void);
 void test_regression_092_new_optional_name(void);
+void test_regression_093_anonymous_function_captures(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -190,5 +191,6 @@ int main(void) {
     RUN_TEST(test_regression_090_missing_annotation_diagnostics);
     RUN_TEST(test_regression_091_rust_quality_diagnostics);
     RUN_TEST(test_regression_092_new_optional_name);
+    RUN_TEST(test_regression_093_anonymous_function_captures);
     return UNITY_END();
 }
