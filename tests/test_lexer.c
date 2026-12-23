@@ -323,7 +323,7 @@ static void test_programs_run_identically_with_any_newlines(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "// heading%sfunction main() -> void:%s"
+                 "// heading%sprivate function main() -> void:%s"
                  "    print(\"a{1 +%s2}b\")%s"
                  "    print(\"x\\ny\")%send%s",
                  eol, eol, eol, eol, eol, eol);

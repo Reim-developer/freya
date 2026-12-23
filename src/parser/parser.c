@@ -116,9 +116,9 @@ void freya_parser_require_visibility(Parser *parser, int written,
         return;
     }
     snprintf(message, sizeof message,
-             "a %s must declare 'public' or 'private'; "
+             "%s %s must declare 'public' or 'private'; "
              "visibility has no default",
-             what);
+             strchr("aeio", what[0]) != NULL ? "an" : "a", what);
     freya_parser_error_ex_recoverable(
         parser, span, FREYA_DIAG_PARSE_VISIBILITY,
         "explicit visibility required", help, message);

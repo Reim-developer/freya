@@ -145,8 +145,8 @@ static void test_format_literals_unchanged(void) {
 static void test_format_preserves_behavior(void) {
     const char *source =
         "private struct Point:\n"
-        "x:int\n"
-        "y:int\n"
+        "public x:int\n"
+        "public y:int\n"
         "end\n"
         "private function main()->void:\n"
         "mutable var p:Point=Point{x:1,y:2}\n"

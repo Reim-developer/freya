@@ -117,12 +117,12 @@ public function add(left: int, right: int) -> int:
 end
 
 public struct Point:
-\tx: int
-\ty: int
+\tpublic x: int
+\tpublic y: int
 end
 
 impl Point:
-\tfunction norm2(self: Point) -> int:
+\tpublic function norm2(self: Point) -> int:
 \t\treturn self.x * self.x + self.y * self.y
 \tend
 end
