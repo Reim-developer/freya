@@ -13,6 +13,9 @@
 #include <unistd.h>
 #elif defined(__APPLE__)
 #include <mach-o/dyld.h>
+#elif defined(__FreeBSD__)
+#include <sys/sysctl.h>
+#include <sys/types.h>
 #elif defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -70,6 +73,15 @@ std::string executableDir() {
     char buffer[MAX_PATH];
     DWORD length = GetModuleFileNameA(nullptr, buffer, MAX_PATH);
     if (length > 0 && length < MAX_PATH) {
+        return parentPath(buffer);
+    }
+#elif defined(__FreeBSD__)
+    char buffer[4096];
+    std::size_t size = sizeof buffer;
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+    if (sysctl(mib, 4, buffer, &size, nullptr, 0) == 0 &&
+        size > 0 && size <= sizeof buffer) {
+        buffer[sizeof buffer - 1] = '\0';
         return parentPath(buffer);
     }
 #endif

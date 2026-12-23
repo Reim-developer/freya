@@ -9,6 +9,9 @@
 #elif defined(__linux__)
 #include <limits.h>
 #include <unistd.h>
+#elif defined(__FreeBSD__)
+#include <sys/sysctl.h>
+#include <sys/types.h>
 #endif
 
 /* Import path resolution: relative and vendored modules,
@@ -409,6 +412,17 @@ static const char *executable_dir(Loader *loader) {
         return NULL;
     }
     buffer[length] = '\0';
+#elif defined(__FreeBSD__)
+    /* No /proc/self/exe: the kernel reports the running
+       executable through sysctl, as the build daemon
+       already does. */
+    size_t size = sizeof buffer;
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+    if (sysctl(mib, 4, buffer, &size, NULL, 0) != 0 ||
+        size == 0 || size > sizeof buffer) {
+        return NULL;
+    }
+    buffer[sizeof buffer - 1] = '\0';
 #else
     (void)buffer;
     return NULL;

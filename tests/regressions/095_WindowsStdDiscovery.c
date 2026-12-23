@@ -10,6 +10,9 @@
 #elif defined(__APPLE__)
 #include <mach-o/dyld.h>
 #include <stdint.h>
+#elif defined(__FreeBSD__)
+#include <sys/sysctl.h>
+#include <sys/types.h>
 #else
 #include <limits.h>
 #include <unistd.h>
@@ -115,6 +118,14 @@ static int executable_dir(char *buffer, size_t capacity) {
     if (_NSGetExecutablePath(raw, &size) != 0) {
         return 0;
     }
+#elif defined(__FreeBSD__)
+    size_t size = sizeof raw;
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+    if (sysctl(mib, 4, raw, &size, NULL, 0) != 0 || size == 0 ||
+        size > sizeof raw) {
+        return 0;
+    }
+    raw[sizeof raw - 1] = '\0';
 #else
     ssize_t length = readlink("/proc/self/exe", raw, sizeof raw - 1);
     if (length < 0 || (size_t)length >= sizeof raw - 1) {
