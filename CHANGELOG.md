@@ -73,7 +73,7 @@
   is depended on explicitly, not through the standard
   library: a git dependency now
   names a `subdir:` inside the repository
-  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6", subdir: "libs/hippo")`,
+  (`d.git("hippo", "https://github.com/Reim-developer/freya.git", rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1", subdir: "libs/hippo")`,
   rev-pinned until the `hippo/v0.1.0` tag is published),
   only that directory is vendored, and `freya.lock`
   records the pin as `git:<url>@<rev>#subdir=<dir>`. A
@@ -325,7 +325,7 @@
 ## 0.2.0
 
 - `build.frey` is now a standard requirement for a Freya
-  project: `freya pkg init` creates `freya.toml`,
+  project: `freya new [name]` creates `deps.frey`,
   `build.frey`, and `src/main.frey` together, `freya build`
   with no build file fails naming the missing file, and
   `freya pkg add`/`install` refuse a package directory
@@ -349,7 +349,7 @@
   no shell. `freya build --target cpp --backend native`
   builds one entry through the same executor, and
   `--kind library` generates a static library rooted at
-  the entry module's pub functions.
+  the entry module's public functions.
 
 - TCP streams and listeners may be created, used, and closed
   concurrently from several threads: accepting on one thread
@@ -364,7 +364,7 @@
   safe host boundary the way `unsafe extern` names the unsafe
   one. `freya build --target cpp` generates the wrapper and
   registration slot from the declaration alone, including a
-  `pub` declaration imported from another module, and a host
+  `public` declaration imported from another module, and a host
   translation unit registers the callback by the declared
   name with `freya_cpp_register_host` before `main`. Under
   `freya run`, and in an embedding that registered no such

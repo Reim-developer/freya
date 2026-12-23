@@ -14,7 +14,7 @@ is published, pin the revision that carries 0.1.0:
 ```text
 var hippo: deps::Dependency = d.git("hippo",
     "https://github.com/Reim-developer/freya.git",
-    rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6",
+    rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1",
     subdir: "libs/hippo")
 ```
 

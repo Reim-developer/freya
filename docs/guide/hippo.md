@@ -22,7 +22,7 @@ public function manifest(d: deps::Deps) -> deps::Manifest:
     d.package("app", version: "0.1.0")
     var hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
-        rev: "e069ac8db6fbc26c8d753839a868ee879a4d33c6",
+        rev: "291879e92fdffbcf92b928ac5128e6ebd0a5deb1",
         subdir: "libs/hippo")
     return d.manifest([hippo])
 end
@@ -34,11 +34,11 @@ end
 `freya.lock`:
 
 ```text
-hippo	0.1.0	git:https://github.com/Reim-developer/freya.git@e069ac8db6fbc26c8d753839a868ee879a4d33c6#subdir=libs/hippo
+hippo	0.1.0	git:https://github.com/Reim-developer/freya.git@291879e92fdffbcf92b928ac5128e6ebd0a5deb1#subdir=libs/hippo
 ```
 
 The same declaration from the command line is
-`freya pkg add hippo --git https://github.com/Reim-developer/freya.git --rev e069ac8db6fbc26c8d753839a868ee879a4d33c6 --subdir libs/hippo`.
+`freya pkg add hippo --git https://github.com/Reim-developer/freya.git --rev 291879e92fdffbcf92b928ac5128e6ebd0a5deb1 --subdir libs/hippo`.
 Declare the crate over the vendored package in
 `build.frey` (`b.crate("hippo", root: "vendor/hippo/mod.frey")`)
 and import it by crate name, `import hippo as hippo`.
