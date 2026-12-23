@@ -957,6 +957,13 @@ check("example reexport", result.returncode == 0
       and result.stdout == "3\n7\n42\n",
       f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
 
+# Spread import example: pub use lib::* and use mid::* bind
+# every public declaration under its own name.
+result = run(["run", str(EXAMPLES / "glob_import" / "main.frey")])
+check("example glob_import", result.returncode == 0
+      and result.stdout == "3\n42\n",
+      f"rc={result.returncode} out={result.stdout!r} err={result.stderr!r}")
+
 # Crate-qualified imports resolve through the module tree
 # declared in build.frey, not relative to the importing file.
 result = run(["run", str(EXAMPLES / "crate-modules" / "src" / "main.frey")])

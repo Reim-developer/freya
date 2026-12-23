@@ -214,6 +214,10 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader,
                                        const Module *module,
                                        const char *name, int external,
                                        int depth);
+/* Expands every spread import (use alias::* / pub use
+   alias::*) into one single-name use binding per public
+   declaration of its target module. */
+void freya_loader_expand_glob_uses(Loader *loader);
 void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type);
 void freya_loader_rewrite_trait_ref(Rewrite *rewrite,
                                     const char **name,

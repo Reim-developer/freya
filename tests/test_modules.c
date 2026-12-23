@@ -518,6 +518,91 @@ static void test_plain_use_does_not_reexport(void) {
 }
 
 
+static void test_glob_use_spread_import(void) {
+    ModuleResult result;
+    begin_case();
+    write_lib();
+    /* pub use lib::* re-exports every public declaration;
+       use mid::* binds them all under their own names.
+       The private secret is never bound. */
+    write_file("mid.frey",
+               "import \"lib.frey\" as lib\n"
+               "pub use lib::*\n"
+               "pub function via(a: int, b: int) -> int:\n"
+               "\treturn add(a, b)\n"
+               "end\n");
+    write_file("main.frey",
+               "import \"mid.frey\" as mid\n"
+               "use mid::*\n"
+               "function main() -> void:\n"
+               "\tprint(add(1, 2))\n"
+               "\tprint(ANSWER)\n"
+               "\tvar p: Point = Point { x: 3, y: 4 }\n"
+               "\tprint(p.x + p.y)\n"
+               "\tvar s: Shape = Shape::Dot\n"
+               "\tmatch s:\n"
+               "\t\tCircle(r):\n"
+               "\t\t\tprint(r)\n"
+               "\t\tend\n"
+               "\t\tDot:\n"
+               "\t\t\tprint(0.0)\n"
+               "\t\tend\n"
+               "\tend\n"
+               "\tvar d: Meters = 1.5\n"
+               "\tprint(d)\n"
+               "\tprint(mid::via(5, 6))\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("3\n42\n7\n0\n1.5\n11\n",
+                             result.output);
+    /* A private declaration is not spread-bound. */
+    write_file("main.frey",
+               "import \"lib.frey\" as lib\n"
+               "use lib::*\n"
+               "function main() -> void:\n"
+               "\tprint(secret())\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.diagnostics, "unknown function 'secret'"));
+    /* A spread-bound name colliding with an own declaration
+       is the ordinary use collision. */
+    write_file("main.frey",
+               "import \"lib.frey\" as lib\n"
+               "use lib::*\n"
+               "function add(a: int, b: int) -> int:\n"
+               "\treturn a - b\n"
+               "end\n"
+               "function main() -> void:\n"
+               "\tprint(add(1, 2))\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "collides"));
+    /* An unknown alias and a renamed spread are diagnosed. */
+    write_file("main.frey",
+               "use lib::*\n"
+               "function main() -> void:\n"
+               "\tprint(1)\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.diagnostics, "unknown module alias"));
+    write_file("main.frey",
+               "import \"lib.frey\" as lib\n"
+               "use lib::* as everything\n"
+               "function main() -> void:\n"
+               "\tprint(1)\n"
+               "end\n");
+    result = run_entry("main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL(
+        strstr(result.diagnostics, "cannot be renamed"));
+}
 
 static void test_module_resolution_forms(void) {
     ModuleResult result;
@@ -1003,6 +1088,7 @@ int main(void) {
     RUN_TEST(test_pub_use_private_rejected);
     RUN_TEST(test_use_unknown_and_collision);
     RUN_TEST(test_plain_use_does_not_reexport);
+    RUN_TEST(test_glob_use_spread_import);
     RUN_TEST(test_module_resolution_forms);
     RUN_TEST(test_alias_and_macro_name_collisions);
     RUN_TEST(test_crate_imports_resolve_through_build_tree);

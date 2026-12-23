@@ -20,7 +20,8 @@ declaration = [ "pub" ] ( function | generator-function
             | host-function | macro-decl
             | struct | class | enum | trait | alias | const )
             | impl | use ;
-use         = [ "pub" ] "use" ident "." ident [ "as" ident ] ;
+use         = [ "pub" ] "use" ident "::"
+              ( ident [ "as" ident ] | "*" ) ;
 test-block  = "test" string-literal [ "skip" ] ":" block "end"
             | "setup" ":" block "end"
             | "teardown" ":" block "end" ;
