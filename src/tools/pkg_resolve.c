@@ -218,7 +218,6 @@ static int resolve_into(FILE *err, const char *root,
             snprintf(entry.source, sizeof entry.source,
                      "path:%s", dep->path);
         } else if (dep->kind == FREYA_DEPENDENCY_GIT) {
-            char command[8192];
             snprintf(entry.git, sizeof entry.git, "%s",
                      dep->git);
             if (dep->rev != NULL) {
@@ -239,21 +238,22 @@ static int resolve_into(FILE *err, const char *root,
                          "%s/.freya-git", root);
                 freya_pkg_make_dir(parent);
             }
-            snprintf(command, sizeof command,
-                     "git clone --quiet \"%s\" \"%s\"",
-                     dep->git, source_dir);
-            if (!freya_pkg_run_quiet(command)) {
-                fprintf(err,
-                        "freya pkg: git clone failed for %s\n",
-                        dep->name);
-                return 0;
+            {
+                char *clone_argv[] = {"git", "clone", "--quiet",
+                                      "--", (char *)dep->git,
+                                      source_dir, NULL};
+                if (!freya_pkg_run_quiet_argv(clone_argv)) {
+                    fprintf(err,
+                            "freya pkg: git clone failed for %s\n",
+                            dep->name);
+                    return 0;
+                }
             }
-            if (dep->rev != NULL) {
-                snprintf(command, sizeof command,
-                         "git -C \"%s\" checkout --quiet "
-                         "\"%s\"",
-                         source_dir, dep->rev);
-                if (!freya_pkg_run_quiet(command)) {
+            if (dep->rev != NULL && dep->rev[0] != '\0') {
+                char *checkout_argv[] = {
+                    "git", "-C", source_dir, "checkout",
+                    "--quiet", (char *)dep->rev, NULL};
+                if (!freya_pkg_run_quiet_argv(checkout_argv)) {
                     fprintf(err,
                             "freya pkg: git checkout %s "
                             "failed for %s\n",

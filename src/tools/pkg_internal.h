@@ -18,7 +18,9 @@ int freya_pkg_make_dir(const char *path);
 int freya_pkg_file_exists(const char *path);
 int freya_pkg_require_build_file(FILE *err);
 int freya_pkg_require_deps_file(FILE *err);
-int freya_pkg_run_quiet(const char *command);
+/* Runs argv with no shell, output discarded. A manifest
+   value is an argument, never shell syntax. */
+int freya_pkg_run_quiet_argv(char *const argv[]);
 int freya_pkg_copy_tree(const char *from, const char *to);
 int freya_pkg_remove_tree(const char *path);
 

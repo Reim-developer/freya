@@ -21,15 +21,16 @@
        FREYA_ADDTOPATH=0.
 
   Every case runs the installed freya --version,
-  freya run examples\hello.frey, and a probe project whose
+  freya run examples\hello.frey, a probe project whose
   build.frey imports std/build and whose program imports
-  std/collections. The probe runs from a temporary working
-  directory with FREYA_STD cleared: running from the
-  repository root would let ./std mask a broken installed
-  layout, which is how the MSI once shipped unable to find
-  its standard library (the exe sits in the install folder
-  beside share\freya\std, not in a bin\ below it). Any
-  failure throws, prints
+  std/collections, a program importing std modules, and
+  freya new + freya build on a scaffolded project, each
+  with FREYA_STD unset and empty: std discovery must come
+  from the installed layout, never the environment or a
+  ./std in the working directory, which is how the MSI
+  once shipped unable to find its standard library (the
+  exe sits in the install folder beside share\freya\std,
+  not in a bin\ below it). Any failure throws, prints
   the msiexec log tail, and exits nonzero. All-users cases
   need an elevated shell (CI runners qualify); pass
   -SkipMachine to run only the per-user cases.
@@ -162,26 +163,44 @@ function Invoke-FreyaTimed {
         [string]$Exe,
         [string[]]$Arguments,
         [string]$Label,
-        [string]$WorkingDirectory
+        [string]$WorkingDirectory,
+        # 'unset' removes FREYA_STD, 'empty' sets it to '',
+        # 'inherit' leaves the caller's environment alone.
+        [ValidateSet('unset', 'empty', 'inherit')]
+        [string]$FreyaStd = 'inherit'
     )
     $outFile = Join-Path $script:LogDir `
         ("freya-" + [Guid]::NewGuid().ToString('N') + '.out')
     $errFile = "$outFile.err"
-    $startArgs = @{
-        FilePath = $Exe
-        ArgumentList = $Arguments
-        RedirectStandardOutput = $outFile
-        RedirectStandardError = $errFile
-        PassThru = $true
-        NoNewWindow = $true
+    $savedFreyaStd = $env:FREYA_STD
+    try {
+        if ($FreyaStd -eq 'unset') {
+            Remove-Item Env:FREYA_STD -ErrorAction SilentlyContinue
+        } elseif ($FreyaStd -eq 'empty') {
+            $env:FREYA_STD = ''
+        }
+        $startParams = @{
+            FilePath = $Exe
+            ArgumentList = $Arguments
+            RedirectStandardOutput = $outFile
+            RedirectStandardError = $errFile
+            PassThru = $true
+            NoNewWindow = $true
+        }
+        if ($WorkingDirectory) {
+            $startParams.WorkingDirectory = $WorkingDirectory
+        }
+        $process = Start-Process @startParams
+    } finally {
+        if ($null -eq $savedFreyaStd) {
+            Remove-Item Env:FREYA_STD -ErrorAction SilentlyContinue
+        } else {
+            $env:FREYA_STD = $savedFreyaStd
+        }
     }
-    if ($WorkingDirectory) {
-        $startArgs.WorkingDirectory = $WorkingDirectory
-    }
-    $process = Start-Process @startArgs
-    if (-not $process.WaitForExit(60000)) {
+    if (-not $process.WaitForExit(180000)) {
         $process.Kill()
-        throw "$Label timed out after 60 seconds"
+        throw "$Label timed out after 180 seconds"
     }
     $output = ''
     if (Test-Path $outFile) {
@@ -241,6 +260,45 @@ function Invoke-InstalledFreya {
         if ($null -ne $savedStd) {
             $env:FREYA_STD = $savedStd
         }
+    }
+    # The installed layout must resolve std imports with no
+    # help from the environment: FREYA_STD unset and empty.
+    # The MSI puts freya.exe at the install root and std
+    # under share\freya\std, a different shape from the
+    # archive's bin\ + share\freya\std, and only running
+    # the installed binary proves both.
+    foreach ($mode in @('unset', 'empty')) {
+        $project = Join-Path $script:WorkDir `
+            ("std-smoke-" + $mode + '-' +
+             [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $project | Out-Null
+        $program = @(
+            'import "std/strings" as strings',
+            'import "std/random" as random',
+            '',
+            'function main() -> void:',
+            "`trandom::seed(7)",
+            "`tprint(strings::capitalize(`"freya`"))",
+            "`tprint(random::int(1, 1))",
+            'end'
+        ) -join "`n"
+        Set-Content -Path (Join-Path $project 'main.frey') `
+            -Value $program -Encoding utf8
+        $stdOut = Invoke-FreyaTimed -Exe $exe `
+            -Arguments @('run', 'main.frey') `
+            -Label "freya run std import (FREYA_STD $mode)" `
+            -WorkingDirectory $project -FreyaStd $mode
+        Assert-True ("$stdOut" -match 'Freya') `
+            "std import output (FREYA_STD $mode): $stdOut"
+        $null = Invoke-FreyaTimed -Exe $exe `
+            -Arguments @('new', 'app') `
+            -Label "freya new (FREYA_STD $mode)" `
+            -WorkingDirectory $project -FreyaStd $mode
+        $null = Invoke-FreyaTimed -Exe $exe `
+            -Arguments @('build') `
+            -Label "freya build (FREYA_STD $mode)" `
+            -WorkingDirectory (Join-Path $project 'app') `
+            -FreyaStd $mode
     }
 }
 
