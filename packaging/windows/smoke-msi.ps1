@@ -20,8 +20,16 @@
     4. All-users, default folder (%ProgramFiles%\Freya),
        FREYA_ADDTOPATH=0.
 
-  Every case runs the installed freya --version and
-  freya run examples\hello.frey. Any failure throws, prints
+  Every case runs the installed freya --version,
+  freya run examples\hello.frey, and a probe project whose
+  build.frey imports std/build and whose program imports
+  std/collections. The probe runs from a temporary working
+  directory with FREYA_STD cleared: running from the
+  repository root would let ./std mask a broken installed
+  layout, which is how the MSI once shipped unable to find
+  its standard library (the exe sits in the install folder
+  beside share\freya\std, not in a bin\ below it). Any
+  failure throws, prints
   the msiexec log tail, and exits nonzero. All-users cases
   need an elevated shell (CI runners qualify); pass
   -SkipMachine to run only the per-user cases.
@@ -153,14 +161,24 @@ function Invoke-FreyaTimed {
     param(
         [string]$Exe,
         [string[]]$Arguments,
-        [string]$Label
+        [string]$Label,
+        [string]$WorkingDirectory
     )
     $outFile = Join-Path $script:LogDir `
         ("freya-" + [Guid]::NewGuid().ToString('N') + '.out')
     $errFile = "$outFile.err"
-    $process = Start-Process $Exe -ArgumentList $Arguments `
-        -RedirectStandardOutput $outFile `
-        -RedirectStandardError $errFile -PassThru -NoNewWindow
+    $startArgs = @{
+        FilePath = $Exe
+        ArgumentList = $Arguments
+        RedirectStandardOutput = $outFile
+        RedirectStandardError = $errFile
+        PassThru = $true
+        NoNewWindow = $true
+    }
+    if ($WorkingDirectory) {
+        $startArgs.WorkingDirectory = $WorkingDirectory
+    }
+    $process = Start-Process @startArgs
     if (-not $process.WaitForExit(60000)) {
         $process.Kill()
         throw "$Label timed out after 60 seconds"
@@ -191,9 +209,84 @@ function Invoke-InstalledFreya {
     }
     $helloOut = Invoke-FreyaTimed -Exe $exe `
         -Arguments @('run', $script:HelloPath) `
-        -Label 'freya run hello'
+        -Label 'freya run hello' `
+        -WorkingDirectory $script:ProbeDir
     Assert-True ("$helloOut" -match 'hello, freya') `
         "hello output is 'hello, freya' (output: $helloOut)"
+    # The installed layout must find its standard library
+    # with no FREYA_STD override and no ./std in the working
+    # directory: build.frey imports std/build, the program
+    # imports std/collections.
+    $savedStd = $env:FREYA_STD
+    try {
+        Remove-Item Env:FREYA_STD -ErrorAction SilentlyContinue
+        $runOut = Invoke-FreyaTimed -Exe $exe `
+            -Arguments @('run', 'src\main.frey') `
+            -Label 'freya run std probe' `
+            -WorkingDirectory $script:ProbeDir
+        Assert-True ("$runOut" -match '9') `
+            "std probe output is '9' (output: $runOut)"
+        $cmakeDir = Join-Path $script:ProbeDir 'build-cmake'
+        if (Test-Path $cmakeDir) {
+            Remove-Item $cmakeDir -Recurse -Force
+        }
+        $buildOut = Invoke-FreyaTimed -Exe $exe `
+            -Arguments @('build', '--backend', 'cmake',
+                         '--out-dir', 'build-cmake') `
+            -Label 'freya build std/build probe' `
+            -WorkingDirectory $script:ProbeDir
+        Assert-True (Test-Path (Join-Path $cmakeDir 'CMakeLists.txt')) `
+            "build.frey probe rendered CMakeLists.txt (output: $buildOut)"
+    } finally {
+        if ($null -ne $savedStd) {
+            $env:FREYA_STD = $savedStd
+        }
+    }
+}
+
+function New-StdProbeProject {
+    $probe = Join-Path $script:WorkDir 'std-probe'
+    New-Item -ItemType Directory -Path (Join-Path $probe 'src') `
+        -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $probe 'lib') `
+        -Force | Out-Null
+    $buildFrey = @'
+import "std/build" as build
+
+pub function targets(b: build::Builder) -> build::Graph:
+`tb.set_backend(build::Backend::Native)
+`tb.crate("core", root: "lib/core.frey")
+`tvar core: build::Target = b.freya_library("core", entry: "lib/core.frey")
+`tvar app: build::Target = b.freya_binary("app", entry: "src/main.frey", deps: [":core"])
+`treturn b.graph([core, app])
+end
+'@
+    # Freya blocks are tab-indented; the here-string above
+    # writes `t escapes literally, so expand them here.
+    $buildFrey = $buildFrey.Replace('`t', "`t")
+    Set-Content -Path (Join-Path $probe 'build.frey') `
+        -Value $buildFrey -Encoding utf8
+    $coreFrey = @'
+pub function answer() -> int:
+`treturn 42
+end
+'@
+    Set-Content -Path (Join-Path $probe 'lib\core.frey') `
+        -Value $coreFrey.Replace('`t', "`t") -Encoding utf8
+    $mainFrey = @'
+import "std/collections" as collections
+import core as core
+
+function main() -> void:
+`tmutable var heap: collections::Heap<int> = collections::heap_new<int>()
+`theap.push<int>(3)
+`theap.push<int>(9)
+`tprint(heap.pop<int>().unwrap_or(0))
+end
+'@
+    Set-Content -Path (Join-Path $probe 'src\main.frey') `
+        -Value $mainFrey.Replace('`t', "`t") -Encoding utf8
+    return $probe
 }
 
 function Invoke-SmokeCase {
@@ -302,6 +395,7 @@ try {
         $HelloPath = Join-Path $script:RepoRoot 'examples\hello.frey'
     }
     $script:HelloPath = (Resolve-Path $HelloPath).Path
+    $script:ProbeDir = New-StdProbeProject
     if (-not $Version) {
         $module = Get-Content (Join-Path $script:RepoRoot 'MODULE.bazel') -Raw
         if ($module -match 'version\s*=\s*"([^"]+)"') {
