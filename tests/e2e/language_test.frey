@@ -59,12 +59,12 @@ private function host_declaration(mutable var h: harness::Harness) -> harness::H
 	var jit: process::Output = h.run(["run", path::join(dir, "main.frey")])
 	h.check("host declaration unregistered jit", jit.status == 1 and jit.stdout == "" and not jit
 		.stderr.contains("lib.frey") and jit.stderr
-		.contains(":4:8: error[E0011]: host function is not registered"),
+		.contains(":4:8: error[E1006]: host function is not registered"),
 		"rc={jit.status} out={jit.stdout} err={jit.stderr}")
 	var no_jit: process::Output = h.run(["run", "--no-jit", path::join(dir, "main.frey")])
 	h.check("host declaration unregistered no-jit", no_jit.status == 1 and no_jit.stdout == "" and
 		not no_jit.stderr.contains("lib.frey") and no_jit.stderr
-		.contains(":4:8: error[E0011]: host function is not registered"),
+		.contains(":4:8: error[E1006]: host function is not registered"),
 		"rc={no_jit.status} out={no_jit.stdout} err={no_jit.stderr}")
 	var built: process::Output =
 		h.run(["build", "--target", "cpp", path::join(dir, "main.frey"), "--single-file", "-o",
@@ -106,7 +106,7 @@ private function line_endings(mutable var h: harness::Harness) -> harness::Harne
 	while i < len(labels):
 		var eol: string = eols[i]
 		var source: string =
-			"// heading{eol}function main() -> void:{eol}\tprint(1){eol}\tprint(2){eol}end{eol}"
+			"// heading{eol}private function main() -> void:{eol}\tprint(1){eol}\tprint(2){eol}end{eol}"
 		var dir: string = h.temp_dir("eol")
 		var file: string = path::join(dir, "main.frey")
 		h.write(file, source)
@@ -282,7 +282,7 @@ end
 private function reflection(mutable var h: harness::Harness) -> harness::Harness:
 	var reflected: process::Output = h.program(REFLECT_SOURCE, "run")
 	h.check("reflection registry dyn private hostile", reflected.status == 0 and reflected.stdout ==
-		"true\nT\nBox<int>\nint\n2\nfield 'secret' of class Counter is private; reflection does not bypass visibility\nprivate type Counter has no field 'nope'\n{{\"n\":1}\nCounter\n6\n7\nprivate trait Bump has no method 'nope' to call by name\nJSON value does not match the reflected type: expected object\nJSON value does not match the reflected type: expected object\n",
+		"true\nT\nBox<int>\nint\n2\nfield 'secret' of class Counter is private; reflection does not bypass visibility\ntype Counter has no field 'nope'\n{{\"n\":1}\nCounter\n6\n7\ntrait Bump has no method 'nope' to call by name\nJSON value does not match the reflected type: expected object\nJSON value does not match the reflected type: expected object\n",
 		"rc={reflected.status} out={reflected.stdout} err={reflected.stderr}")
 	return h
 

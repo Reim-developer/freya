@@ -27,6 +27,11 @@
 #include <time.h>
 #include <sys/stat.h>
 
+#if defined(_WIN32) && !defined(S_ISDIR)
+/* MSVC names the mode bits but not the POSIX test macro. */
+#define S_ISDIR(mode) (((mode) & S_IFMT) == S_IFDIR)
+#endif
+
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <direct.h>
@@ -528,7 +533,7 @@ static int fs_modified_ms_path(const char *path, int64_t *out) {
     if (stat(path, &info) != 0) return 0;
 #if defined(_WIN32)
     *out = (int64_t)info.st_mtime * 1000;
-#elif defined(__APPLE__) || defined(__FreeBSD__)
+#elif defined(__APPLE__)
     *out = (int64_t)info.st_mtimespec.tv_sec * 1000 +
            info.st_mtimespec.tv_nsec / 1000000;
 #else
