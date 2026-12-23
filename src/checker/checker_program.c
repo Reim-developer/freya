@@ -536,6 +536,7 @@ static void check_function_body(FreyaChecker *checker,
     checker->in_unsafe = 0;
     checker->in_stdlib_module = function->in_stdlib_module;
     checker->function_name = function->name;
+    checker->current_file = function->file;
     checker->type_params = &function->type_params;
     checker->diags->current_file = function->file;
     checker->symbols.count = 0;
@@ -662,6 +663,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     checker.extra_type_params = NULL;
     checker.current_class_name = NULL;
     checker.current_is_constructor = 0;
+    checker.current_file = NULL;
     checker.in_stdlib_module = 0;
     checker.options = options;
     freya_vec_init(&checker.symbols, sizeof(FreyaCheckerSymbol));

@@ -159,7 +159,7 @@ JsonBuilder::Value Features::semanticTokens(
                 continue;
             }
             if (token.text == "static" || token.text == "property" ||
-                token.text == "init" || token.text == "self" ||
+                token.text == "constructor" || token.text == "self" ||
                 token.text == "set" || token.text == "test" ||
                 token.text == "setup" || token.text == "teardown") {
                 type = 13;

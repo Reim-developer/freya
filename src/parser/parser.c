@@ -54,6 +54,28 @@ void freya_parser_error_let(Parser *parser, FreyaSpan span) {
         "with 'var'");
 }
 
+int freya_parser_parse_visibility(Parser *parser, int *is_pub) {
+    int written = 0;
+    *is_pub = 0;
+    while (check(parser, FREYA_TOK_PUBLIC) ||
+           check(parser, FREYA_TOK_PRIVATE) ||
+           check(parser, FREYA_TOK_PUB)) {
+        const FreyaToken *token = advance(parser);
+        if (written) {
+            freya_parser_error_ex(
+                parser, token->span, FREYA_DIAG_PARSE_VISIBILITY,
+                "visibility is declared once",
+                "write exactly one of 'public' or 'private'",
+                "visibility is declared more than once; write "
+                "exactly one of 'public' or 'private'");
+        } else {
+            *is_pub = token->kind != FREYA_TOK_PRIVATE;
+        }
+        written = 1;
+    }
+    return written;
+}
+
 /* A parameter mutability prefix: 'mutable var' is mutable, no
    prefix is immutable, and a bare 'var' is the removed spelling
    of a mutable parameter. Returns the mutability. */
@@ -173,6 +195,8 @@ void freya_parser_synchronize_line(Parser *parser) {
 static int at_item_starter(Parser *parser) {
     switch (peek(parser)->kind) {
     case FREYA_TOK_PUB:
+    case FREYA_TOK_PUBLIC:
+    case FREYA_TOK_PRIVATE:
     case FREYA_TOK_FUNCTION:
     case FREYA_TOK_STRUCT:
     case FREYA_TOK_ENUM:

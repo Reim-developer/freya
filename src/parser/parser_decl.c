@@ -262,10 +262,15 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
         const FreyaToken *field_name;
         FreyaStructField field;
+        int field_pub = 1;
         freya_parser_parse_annotations(parser);
         if (check(parser, FREYA_TOK_END)) {
             break;
         }
+        if (!freya_parser_parse_visibility(parser, &field_pub)) {
+            field_pub = 1;
+        }
+        freya_parser_parse_annotations(parser);
         field_name =
             freya_parser_expect(parser, FREYA_TOK_IDENT, "a field name");
         memset(&field, 0, sizeof field);
@@ -290,7 +295,7 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
             freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the field name");
             field.type = freya_parser_parse_type(parser);
         }
-        field.is_pub = 1;
+        field.is_pub = field_pub;
         FREYA_VEC_PUSH(parser->arena, &decl.fields, FreyaStructField, field);
         if (check(parser, FREYA_TOK_NEWLINE)) {
             skip_newlines(parser);
@@ -412,7 +417,22 @@ void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
         if (check(parser, FREYA_TOK_END)) {
             break;
         }
-        method_pub = match(parser, FREYA_TOK_PUB);
+        {
+            FreyaSpan visibility_span = peek(parser)->span;
+            int written =
+                freya_parser_parse_visibility(parser, &method_pub);
+            if (written && !method_pub) {
+                freya_parser_error_ex(
+                    parser, visibility_span,
+                    FREYA_DIAG_PARSE_VISIBILITY,
+                    "trait methods are public",
+                    "declare the trait method 'public'; a trait "
+                    "is a public contract",
+                    "a trait method cannot be 'private'; trait "
+                    "methods are public");
+                method_pub = 1;
+            }
+        }
         freya_parser_parse_annotations(parser);
         if (!parse_method_into(parser, &decl.methods, method_pub,
                                1)) {
@@ -476,7 +496,24 @@ void freya_parser_parse_impl(Parser *parser, FreyaProgram *program) {
         if (check(parser, FREYA_TOK_END)) {
             break;
         }
-        is_pub = match(parser, FREYA_TOK_PUB);
+        {
+            FreyaSpan visibility_span = peek(parser)->span;
+            int written =
+                freya_parser_parse_visibility(parser, &is_pub);
+            if (!written) {
+                is_pub = 1;
+            } else if (!is_pub && decl.trait_name != NULL) {
+                freya_parser_error_ex(
+                    parser, visibility_span,
+                    FREYA_DIAG_PARSE_VISIBILITY,
+                    "trait methods are public",
+                    "declare the method 'public'; it implements "
+                    "a public trait contract",
+                    "a trait implementation method cannot be "
+                    "'private'; trait methods are public");
+                is_pub = 1;
+            }
+        }
         freya_parser_parse_annotations(parser);
         if (!parse_method_into(parser, &decl.methods, is_pub, 0)) {
             freya_parser_error_at(parser, peek(parser)->span,
@@ -501,7 +538,7 @@ void freya_parser_parse_impl(Parser *parser, FreyaProgram *program) {
    getter is an inherent method named for the property, and a
    property setter is a mutable-var-self method named
    $set$<property>.
-   class, static, property, and init are contextual: they are
+   class, static, property, and constructor are contextual: they are
    special only where a class or class member is expected, so
    existing identifiers keep working elsewhere. Self in a member
    signature or field type means the class type applied to its
@@ -686,7 +723,7 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
         if (check(parser, FREYA_TOK_END)) {
             break;
         }
-        member_pub = match(parser, FREYA_TOK_PUB);
+        freya_parser_parse_visibility(parser, &member_pub);
         freya_parser_parse_annotations(parser);
         if (member_is(parser, "static") &&
             (peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION ||
@@ -749,9 +786,10 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
                    "'end' to close the property");
             FREYA_VEC_PUSH(parser->arena, &impl.methods, FreyaFunction,
                            function);
-        } else if (member_is(parser, "init") &&
+        } else if ((member_is(parser, "constructor") ||
+                    member_is(parser, "init")) &&
                    peek_at(parser, 1)->kind == FREYA_TOK_LPAREN) {
-            FreyaSpan member_span = advance(parser)->span; /* init */
+            FreyaSpan member_span = advance(parser)->span; /* constructor */
             FreyaFunction function;
             freya_parser_init_function(&function, "new", member_span);
             freya_parser_take_annotations(parser,

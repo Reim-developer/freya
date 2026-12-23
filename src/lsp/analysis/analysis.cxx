@@ -135,8 +135,29 @@ void annotationReferences(Builder &builder,
 std::string functionDetail(const FreyaFunction *fn,
                            const std::string &container) {
     std::string result = annotationPrefix(fn->annotations);
-    if (fn->is_pub) {
-        result += "pub ";
+    result += fn->is_pub ? "public " : "private ";
+    if (fn->is_constructor) {
+        result += "constructor(";
+        bool first = true;
+        for (std::size_t i = 0; i < fn->params.count; i++) {
+            const FreyaParam *param =
+                vecAt<FreyaParam>(fn->params, i);
+            if (!first) {
+                result += ", ";
+            }
+            first = false;
+            if (param->is_mutable) {
+                result += "mutable var ";
+            }
+            result += textOf(param->name);
+            result += ": ";
+            result += renderType(param->type);
+            if (param->is_variadic) {
+                result += "...";
+            }
+        }
+        result += ")";
+        return result;
     }
     if (fn->is_static && fn->is_class_member) {
         result += "static ";
@@ -203,7 +224,8 @@ Symbol functionSymbol(Builder &builder, const FreyaFunction *fn,
                       SymbolKind kind, const std::string &container,
                       const std::string &receiverType) {
     Symbol symbol;
-    symbol.name = textOf(fn->name);
+    symbol.name =
+        fn->is_constructor ? "constructor" : textOf(fn->name);
     if (fn->is_property_setter &&
         symbol.name.starts_with("$set$")) {
         symbol.name = symbol.name.substr(5);
@@ -212,7 +234,7 @@ Symbol functionSymbol(Builder &builder, const FreyaFunction *fn,
     symbol.uri = builder.out.uri_;
     symbol.nameRange = builder.findName(fn->span.offset, symbol.name);
     if (fn->is_constructor) {
-        symbol.nameRange = {fn->span.offset, 4}; /* init */
+        symbol.nameRange = {fn->span.offset, 11}; /* constructor */
     }
     symbol.fullRange = {fn->span.offset, symbol.nameRange.length};
     symbol.detail = functionDetail(fn, container);
@@ -363,7 +385,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             builder.findName(decl->span.offset, symbol.name);
         symbol.fullRange = {decl->span.offset, symbol.name.size()};
         symbol.detail = annotationPrefix(decl->annotations) +
-                        std::string(decl->is_pub ? "pub " : "") +
+                        std::string(decl->is_pub ? "public " : "private ") +
                         (decl->is_class ? "class " : "struct ") +
                         symbol.name;
         annotationReferences(builder, decl->annotations);
@@ -399,6 +421,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             member.fullRange = member.nameRange;
             member.typeName = renderType(field->type);
             member.detail = annotationPrefix(field->annotations) +
+                            (field->is_pub ? "public " : "private ") +
                             symbol.name + "::" + member.name +
                             ": " + member.typeName;
             annotationReferences(builder, field->annotations);
@@ -424,7 +447,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             builder.findName(decl->span.offset, symbol.name);
         symbol.fullRange = {decl->span.offset, symbol.name.size()};
         symbol.detail = annotationPrefix(decl->annotations) +
-                        std::string(decl->is_pub ? "pub " : "") +
+                        std::string(decl->is_pub ? "public " : "private ") +
                         "enum " + symbol.name;
         annotationReferences(builder, decl->annotations);
         symbol.documentation = builder.docComment(decl->span.offset);
@@ -470,7 +493,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             builder.findName(decl->span.offset, symbol.name);
         symbol.fullRange = {decl->span.offset, symbol.name.size()};
         symbol.detail = annotationPrefix(decl->annotations) +
-                        std::string(decl->is_pub ? "pub " : "") +
+                        std::string(decl->is_pub ? "public " : "private ") +
                         "trait " + symbol.name;
         annotationReferences(builder, decl->annotations);
         symbol.documentation = builder.docComment(decl->span.offset);
@@ -521,7 +544,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         symbol.fullRange = {decl->span.offset, symbol.name.size()};
         symbol.typeName = renderType(decl->type);
         symbol.detail = annotationPrefix(decl->annotations) +
-                        std::string(decl->is_pub ? "pub " : "") +
+                        std::string(decl->is_pub ? "public " : "private ") +
                         "type " + symbol.name + " = " +
                         symbol.typeName;
         annotationReferences(builder, decl->annotations);
@@ -542,7 +565,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         symbol.fullRange = {decl->span.offset, symbol.name.size()};
         symbol.typeName = renderType(decl->type);
         symbol.detail = annotationPrefix(decl->annotations) +
-                        std::string(decl->is_pub ? "pub " : "") +
+                        std::string(decl->is_pub ? "public " : "private ") +
                         "const " + symbol.name + ": " +
                         symbol.typeName;
         annotationReferences(builder, decl->annotations);
@@ -562,7 +585,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         symbol.nameRange =
             builder.findName(decl->span.offset, symbol.name);
         symbol.fullRange = {decl->span.offset, symbol.name.size()};
-        symbol.detail = std::string(decl->is_pub ? "pub " : "") +
+        symbol.detail = std::string(decl->is_pub ? "public " : "private ") +
                         "macro " + symbol.name + "!(...)";
         symbol.documentation = builder.docComment(decl->span.offset);
         symbol.isPublic = decl->is_pub != 0;
@@ -580,7 +603,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         symbol.nameRange =
             builder.findName(decl->span.offset, symbol.name);
         symbol.fullRange = {decl->span.offset, symbol.name.size()};
-        symbol.detail = std::string(decl->is_pub ? "pub " : "") +
+        symbol.detail = std::string(decl->is_pub ? "public " : "private ") +
                         "annotation " + symbol.name;
         if (decl->params.count > 0) {
             symbol.detail += "(";

@@ -12,7 +12,7 @@
 /* lint, doc, and bench commands.
    lint: checker diagnostics plus style warnings (trailing
    whitespace, lines over 100 columns, unused var bindings
-   named once). doc: Markdown API reference from pub
+   named once). doc: Markdown API reference from public
    declarations and their preceding // comments. bench: run
    main repeatedly and report wall time per run. */
 
@@ -154,7 +154,7 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
                     sizeof comment - strlen(comment) - 2);
             strncat(comment, "\n",
                     sizeof comment - strlen(comment) - 1);
-        } else if (strncmp(line, "pub ", 4) == 0 ||
+        } else if (strncmp(line, "public ", 7) == 0 ||
                    strncmp(line, "function ", 9) == 0 ||
                    strncmp(line, "struct ", 7) == 0 ||
                    strncmp(line, "enum ", 5) == 0 ||

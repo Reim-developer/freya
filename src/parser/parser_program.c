@@ -181,9 +181,11 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     skip_newlines(&parser);
     while (!check(&parser, FREYA_TOK_EOF)) {
         int is_pub;
+        int visibility_written;
         int test_kind = 0;
         freya_parser_parse_annotations(&parser);
-        is_pub = match(&parser, FREYA_TOK_PUB);
+        visibility_written =
+            freya_parser_parse_visibility(&parser, &is_pub);
         freya_parser_parse_annotations(&parser);
         if (check(&parser, FREYA_TOK_GENERATOR)) {
             advance(&parser);
@@ -255,7 +257,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_class(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_ENUM)) {
             freya_parser_parse_enum(&parser, &result.program, is_pub);
-        } else if (!is_pub && check(&parser, FREYA_TOK_IMPL)) {
+        } else if (!visibility_written && check(&parser, FREYA_TOK_IMPL)) {
             freya_parser_parse_impl(&parser, &result.program);
         } else if (check(&parser, FREYA_TOK_TRAIT)) {
             freya_parser_parse_trait(&parser, &result.program, is_pub);
@@ -263,9 +265,10 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_alias(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_CONST)) {
             freya_parser_parse_const(&parser, &result.program, is_pub);
-        } else if (!is_pub && check(&parser, FREYA_TOK_IMPORT)) {
+        } else if (!visibility_written && check(&parser, FREYA_TOK_IMPORT)) {
             freya_parser_parse_import(&parser, &result.program);
-        } else if (!is_pub && freya_parser_at_test_block(&parser, &test_kind)) {
+        } else if (!visibility_written &&
+                   freya_parser_at_test_block(&parser, &test_kind)) {
             freya_parser_parse_test_block(&parser, &result.program, test_kind);
         } else if (check(&parser, FREYA_TOK_USE)) {
             freya_parser_parse_use(&parser, &result.program, is_pub);
@@ -308,7 +311,8 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                    strcmp(peek(&parser)->text, "comptime") == 0 &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_FUNCTION) {
             freya_parser_parse_comptime_decl(&parser, &result.program, is_pub);
-        } else if (!is_pub && freya_parser_at_macro_invocation(&parser)) {
+        } else if (!visibility_written &&
+                   freya_parser_at_macro_invocation(&parser)) {
             freya_parser_parse_item_macro(&parser, &result.program);
         } else {
             if (freya_parser_report_error(&parser)) {

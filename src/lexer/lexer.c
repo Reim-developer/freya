@@ -86,7 +86,8 @@ static const Keyword KEYWORDS[] = {
     {"function", 8, FREYA_TOK_FUNCTION}, {"struct", 6, FREYA_TOK_STRUCT},
     {"enum", 4, FREYA_TOK_ENUM}, {"match", 5, FREYA_TOK_MATCH},
     {"impl", 4, FREYA_TOK_IMPL},
-    {"pub", 3, FREYA_TOK_PUB},           {"import", 6, FREYA_TOK_IMPORT},
+    {"pub", 3, FREYA_TOK_PUB},           {"public", 6, FREYA_TOK_PUBLIC},
+    {"private", 7, FREYA_TOK_PRIVATE},   {"import", 6, FREYA_TOK_IMPORT},
     {"as", 2, FREYA_TOK_AS},
     {"let", 3, FREYA_TOK_LET},           {"var", 3, FREYA_TOK_VAR},
     {"if", 2, FREYA_TOK_IF},             {"elif", 4, FREYA_TOK_ELIF},
@@ -758,7 +759,7 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
     static const char *const NAMES[] = {
         "end of file", "newline", "identifier", "integer", "float",
         "string", "char literal", "function", "struct", "enum", "match",
-        "impl", "pub", "import", "as", "let",
+        "impl", "pub", "public", "private", "import", "as", "let",
         "var", "if", "elif", "else", "while",
         "for", "in", "break", "continue", "return",
         "end", "true", "false", "and", "or",

@@ -459,7 +459,7 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
         for (j = 0; j < impl->methods.count; j++) {
             const FreyaFunction *method =
                 (const FreyaFunction *)freya_vec_get(&impl->methods, j);
-            int is_pub = method->is_class_member ? method->is_pub : 1;
+            int is_pub = method->is_pub;
             reflect_push_method(
                 arena, type,
                 reflect_method(arena, program, method, impl->trait_name, is_pub));

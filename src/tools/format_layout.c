@@ -726,11 +726,13 @@ static int dot_break_allowed(const FreyaToken *tokens, size_t count,
     return 0;
 }
 
-/* Index of the first token of a statement past pub/generator. */
+/* Index of the first token of a statement past visibility/generator. */
 size_t freya_format_statement_head(const FreyaToken *tokens, size_t count) {
     size_t at = 0;
     while (at < count &&
            (tokens[at].kind == FREYA_TOK_PUB ||
+            tokens[at].kind == FREYA_TOK_PUBLIC ||
+            tokens[at].kind == FREYA_TOK_PRIVATE ||
             tokens[at].kind == FREYA_TOK_GENERATOR)) {
         at++;
     }

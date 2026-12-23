@@ -737,15 +737,17 @@ static FreyaType *check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
             }
             return freya_checker_error_type(checker, expr->span);
         }
-        if (match.method->is_class_member &&
-            !freya_checker_member_accessible(checker, class_decl->name,
-                                             match.method->is_pub)) {
+        if (!freya_checker_method_accessible(checker, match.impl,
+                                             match.method,
+                                             class_decl->name)) {
             freya_checker_diag_private_member(
                 checker, expr->span,
                 match.method->is_constructor ? "constructor"
                                              : "static method",
                 class_decl->name,
-                match.method->is_constructor ? "init" : expr->text);
+                match.method->is_constructor ? "constructor"
+                                             : expr->text,
+                match.method->is_class_member);
         }
         freya_checker_method_signature(checker, &match, &params,
                                        &internal_name);
@@ -1321,12 +1323,12 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                             checker, expr->span,
                             &field->annotations, "field",
                             field->name, NULL);
-                        if (decl->is_class &&
-                            !freya_checker_member_accessible(
-                                checker, decl->name, field->is_pub)) {
+                        if (!freya_checker_field_accessible(
+                                checker, decl, field->is_pub)) {
                             freya_checker_diag_private_member(
                                 checker, expr->span, "field",
-                                decl->name, field->name);
+                                decl->name, field->name,
+                                decl->is_class);
                         }
                         result = field->type;
                         if (decl->type_params.count > 0 &&
@@ -1545,24 +1547,24 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         freya_checker_check_bounds(checker, &decl->type_params,
                                    &expr->type_args, expr->span,
                                    decl->name);
-        if (decl->is_class && !expr->is_constructor_literal &&
-            !freya_checker_member_accessible(checker, decl->name, 0)) {
+        if (!expr->is_constructor_literal) {
             for (i = 0; i < decl->fields.count; i++) {
                 const FreyaStructField *field =
                     (const FreyaStructField *)freya_vec_get(
                         &decl->fields, i);
-                if (!field->is_pub) {
-                    if (expr->is_new_expr) {
+                if (!freya_checker_field_accessible(checker, decl,
+                                                    field->is_pub)) {
+                    if (decl->is_class && expr->is_new_expr) {
                         freya_checker_diag_ex(
                             checker, expr->span,
                                 FREYA_DIAG_PRIVACY_PRIVATE, "private fields",
-                            "declare an 'init' constructor in the "
-                            "class, or make the fields 'pub'",
+                            "declare a 'public constructor' in the "
+                            "class, or make the fields 'public'",
                             "class '%s' has private fields and no "
-                            "'init' constructor, so it cannot be "
+                            "constructor, so it cannot be "
                             "constructed outside the class body",
                             decl->name);
-                    } else {
+                    } else if (decl->is_class) {
                         char help[256];
                         snprintf(help, sizeof help,
                                  "use its constructor, as in "
@@ -1575,6 +1577,17 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                             "class '%s' has private fields and "
                             "cannot be built with a struct literal "
                             "outside the class body",
+                            decl->name);
+                    } else {
+                        freya_checker_diag_ex(
+                            checker, expr->span,
+                                FREYA_DIAG_PRIVACY_PRIVATE, "private fields",
+                            "declare the fields 'public', or "
+                            "construct it inside the declaring "
+                            "module behind a public function",
+                            "struct '%s' has private fields, so it "
+                            "cannot be constructed outside the "
+                            "declaring module",
                             decl->name);
                     }
                     break;
