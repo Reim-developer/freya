@@ -361,6 +361,151 @@ static void test_std_hostile(void) {
                     "\tprint(builtin::random_int(0, 1))\nend\n");
 }
 
+
+/* Runtime errors carry their exact diagnostic code and
+   the values involved, located at the failing operation:
+   a VM that reports the wrong failure, or none, fails
+   here even when the exit status is right. */
+static void expect_runtime_error(const char *source,
+                                 const char *needle) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+    TEST_ASSERT_NOT_NULL_MESSAGE(
+        strstr(result.diagnostics, needle), result.diagnostics);
+}
+
+static void test_vm_error_diagnostics(void) {
+    expect_runtime_error(
+        "private function main() -> void:\n"
+        "\tvar xs: int[] = [1, 2]\n"
+        "\tprint(xs[5])\n"
+        "end\n",
+        "error[E1002]: array index 5 is out of bounds for "
+        "length 2");
+    expect_runtime_error(
+        "private function main() -> void:\n"
+        "\tvar xs: int[] = [1, 2]\n"
+        "\tprint(xs[-1])\n"
+        "end\n",
+        "out of bounds");
+    expect_runtime_error(
+        "private function main() -> void:\n"
+        "\tprint(9223372036854775807 + 1)\n"
+        "end\n",
+        "error[E1001]: integer overflow");
+    expect_runtime_error(
+        "private function main() -> void:\n"
+        "\tassert(1 == 2, \"one is not two\")\n"
+        "end\n",
+        "error[E1003]: one is not two");
+    expect_runtime_error(
+        "private function main() -> void:\n"
+        "\tprint(1 / 0)\n"
+        "end\n",
+        "error[E");
+    expect_runtime_error(
+        "private function main() -> void:\n"
+        "\tvar x: Option<int> = None\n"
+        "\tprint(x.unwrap())\n"
+        "end\n",
+        "error[E");
+    expect_runtime_error(
+        "private function main() -> void:\n"
+        "\tvar m: Map<string, int> = Map<string, int> {}\n"
+        "\tprint(m[\"absent\"])\n"
+        "end\n",
+        "error[E");
+    expect_runtime_error(
+        "private function main() -> void:\n"
+        "\tprint(\"abc\"[1..9])\n"
+        "end\n",
+        "error[E");
+    /* The diagnostic is located in the entry file at the
+       failing line, not at the start of the program. */
+    {
+        RunResult result = run_source(
+            "private function main() -> void:\n"
+            "\tvar xs: int[] = [1]\n"
+            "\tprint(xs[3])\n"
+            "end\n");
+        TEST_ASSERT_EQUAL_INT(1, result.status);
+        TEST_ASSERT_NOT_NULL(
+            strstr(result.diagnostics, "test.frey:3:"));
+    }
+}
+
+/* Network and filesystem failures are Err values with
+   the operation named, never runtime errors or hangs:
+   refused connections, invalid ports and hosts, absent
+   paths, and writes into absent directories. */
+static void test_net_and_fs_error_values(void) {
+    expect_accepted(
+        "import \"std/tcp\" as tcp\n"
+        "private function main() -> void:\n"
+        "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", 1)"
+        ".is_err())\n"
+        "\tprint(tcp::TcpStream::connect(\"\", "
+        "80).is_err())\n"
+        "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", 0)"
+        ".is_err())\n"
+        "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", 65536)"
+        ".is_err())\n"
+        "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", -1)"
+        ".is_err())\n"
+        "\tprint(tcp::TcpListener::bind(-1).is_err())\n"
+        "\tprint(tcp::TcpListener::bind(65536).is_err())\n"
+        "end\n",
+        "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n");
+    expect_accepted(
+        "import \"std/fs\" as fs\n"
+        "private function main() -> void:\n"
+        "\tprint(fs::read(\"test_hostile_absent.txt\")"
+        ".is_err())\n"
+        "\tprint(fs::read_text(\"test_hostile_absent.txt\")"
+        ".is_err())\n"
+        "\tprint(fs::read_dir(\"test_hostile_absent_dir\")"
+        ".is_err())\n"
+        "\tprint(fs::write(\"test_hostile_absent_dir/x.txt\", "
+        "\"hi\").is_err())\n"
+        "\tprint(fs::remove(\"test_hostile_absent.txt\")"
+        ".is_err())\n"
+        "\tprint(fs::mkdir(\"test_hostile_absent_dir/sub\")"
+        ".is_err())\n"
+        "\tprint(fs::exists(\"test_hostile_absent.txt\"))\n"
+        "end\n",
+        "true\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n");
+    /* The error message names the path that failed. */
+    expect_accepted(
+        "import \"std/fs\" as fs\n"
+        "private function main() -> void:\n"
+        "\tmatch fs::read(\"test_hostile_absent.txt\"):\n"
+        "\t\tOk(text):\n"
+        "\t\t\tprint(text)\n"
+        "\t\tend\n"
+        "\t\tErr(message):\n"
+        "\t\t\tprint(message.contains("
+        "\"test_hostile_absent.txt\"))\n"
+        "\t\tend\n"
+        "\tend\n"
+        "end\n",
+        "true\n");
+    /* A write/read/remove round trip in the working
+       directory, then the path is absent again. */
+    expect_accepted(
+        "import \"std/fs\" as fs\n"
+        "private function main() -> void:\n"
+        "\tprint(fs::write(\"test_hostile_roundtrip.txt\", "
+        "\"freya\").unwrap_or(-1))\n"
+        "\tprint(fs::read(\"test_hostile_roundtrip.txt\")"
+        ".unwrap_or(\"absent\"))\n"
+        "\tprint(fs::exists(\"test_hostile_roundtrip.txt\"))\n"
+        "\tprint(fs::remove(\"test_hostile_roundtrip.txt\")"
+        ".is_ok())\n"
+        "\tprint(fs::exists(\"test_hostile_roundtrip.txt\"))\n"
+        "end\n",
+        "5\nfreya\ntrue\ntrue\nfalse\n");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_nul_byte);
@@ -375,5 +520,7 @@ int main(void) {
     RUN_TEST(test_checker_hostile);
     RUN_TEST(test_vm_resource_bounds);
     RUN_TEST(test_std_hostile);
+    RUN_TEST(test_vm_error_diagnostics);
+    RUN_TEST(test_net_and_fs_error_values);
     return UNITY_END();
 }
