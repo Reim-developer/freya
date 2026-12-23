@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Installer.app presentation for the Freya package:
+     mascot background and welcome text around the single
+     component package built by build-pkg.sh. The version
+     placeholder is substituted by build-pkg.sh. -->
+<installer-gui-script minSpecVersion="2">
+  <title>Freya</title>
+  <background file="background.png" mime-type="image/png"
+              alignment="center" scaling="tofit"/>
+  <welcome file="welcome.html" mime-type="text/html"/>
+  <options customize="never" require-scripts="false"
+           rootVolumeOnly="true"/>
+  <choices-outline>
+    <line choice="default"/>
+  </choices-outline>
+  <choice id="default" title="Freya">
+    <pkg-ref id="dev.freya.freya"/>
+  </choice>
+  <pkg-ref id="dev.freya.freya" version="__VERSION__"
+           onConclusion="none">freya-component.pkg</pkg-ref>
+</installer-gui-script>

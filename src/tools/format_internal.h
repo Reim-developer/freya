@@ -94,11 +94,13 @@ typedef struct {
     int failed;
 } FreyaFormatStatement;
 
-/* Block nesting kinds. A match block's direct children are arms,
-   whose colon opens the arm body; every other block is plain. */
+/* Block nesting kinds. A match or select block's direct
+   children are arms, whose colon opens the arm body; every
+   other block is plain. */
 typedef enum {
     BLOCK_PLAIN,
     BLOCK_MATCH,
+    BLOCK_SELECT,
     BLOCK_ARM
 } FreyaFormatBlockKind;
 

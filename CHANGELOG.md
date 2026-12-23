@@ -19,6 +19,16 @@
   `build.frey`, with the same 100 tests and 141 assertions;
   the CI gate pins the total.
 
+- The Freya mascot is now the project icon everywhere:
+  a goofy pink hippopotamus with buck teeth, replacing
+  the generic letterform. The hippo with the word
+  "Freya" marks the VS Code extension, the documentation,
+  and the README; the text-free hippo is the MSI product
+  icon and installer artwork, the macOS package artwork
+  and shipped `.icns`, the Linux hicolor icon, the
+  `.frey` file icon, and the documentation favicon.
+  `assets/derive.py` regenerates every size from the
+  supplied source artwork.
 - Standard library discovery now matches every shipped
   layout: the executable directory and its ancestors are
   each probed for `std/` and `share/freya/std/`, so the
@@ -43,6 +53,22 @@
   environment variable, total hash verification before
   any restore, and fail-open diagnostics on any remote
   failure. It is a cache, not remote execution.
+- Channels and select: capacity is explicit and required.
+  `new Channel<T>(capacity)` makes capacity 0 a rendezvous
+  channel (send completes when a receiver takes the value)
+  and a positive capacity a bounded queue; unbounded is
+  `Channel<T>::unbounded()`, or `Channel::unbounded()` with
+  the element type from the annotation. The removed
+  `channel<T>(capacity)` spelling is diagnosed with the
+  migration, and a negative capacity is a runtime error.
+  The new `select` statement waits on receive and send
+  cases with optional bindings, `after(milliseconds)`
+  timeouts, and a `default` arm; a closed and drained
+  receive case leaves the wait set instead of delivering
+  `None`, a send on a closed channel binds `false`, and
+  inside an async function select suspends the task. A
+  `using` channel binding closes on block exit; joining
+  workers remains explicit.
 - Anonymous functions and explicit captures: the literal is
   `anonymous function [capture total] (x: int) -> int => x + total`
   (block form with `:` and `end`; `async` and `generator`

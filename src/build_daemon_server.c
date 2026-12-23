@@ -482,6 +482,24 @@ static void capture_end(Capture *capture) {
 #endif
 }
 
+/* Restores the daemon working directory after a build ran
+   in the client's. A failure leaves the daemon in the
+   client's directory, so it is reported on the daemon log
+   instead of ignored; the next build still enters its own
+   client directory explicitly. */
+static void restore_cwd(const char *saved_cwd) {
+#if defined(_WIN32)
+    if (_chdir(saved_cwd) != 0) {
+#else
+    if (chdir(saved_cwd) != 0) {
+#endif
+        fprintf(stderr,
+                "freya build daemon: cannot restore working "
+                "directory '%s': %s\n",
+                saved_cwd, strerror(errno));
+    }
+}
+
 /* Runs one queued build and replies. Returns the build
    status, or FREYA_DAEMON_DISABLED_STATUS. */
 static int execute_build(Daemon *daemon,
@@ -545,11 +563,7 @@ static int execute_build(Daemon *daemon,
         send_response(queued->socket, "error", 2, "", 0, "",
                       0);
         environment_restore(&snapshot);
-#if defined(_WIN32)
-        _chdir(saved_cwd);
-#else
-        chdir(saved_cwd);
-#endif
+        restore_cwd(saved_cwd);
         free(argv);
         return 2;
     }
@@ -565,11 +579,7 @@ static int execute_build(Daemon *daemon,
     remove(capture.stderr_path);
     free(capture.stdout_path);
     free(capture.stderr_path);
-#if defined(_WIN32)
-    _chdir(saved_cwd);
-#else
-    chdir(saved_cwd);
-#endif
+    restore_cwd(saved_cwd);
     environment_restore(&snapshot);
     free(argv);
     if (status == FREYA_DAEMON_DISABLED_STATUS) {

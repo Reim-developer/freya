@@ -105,6 +105,10 @@
         "extensions": [
           ".frey"
         ],
+        "icon": {
+          "dark": "./images/freya-file.png",
+          "light": "./images/freya-file.png"
+        },
         "id": "freya"
       }
     ],

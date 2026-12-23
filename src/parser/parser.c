@@ -326,11 +326,170 @@ static FreyaExpr *make_cleanup_lambda(Parser *parser,
     return freya_parser_make_lambda_expr(parser, function, span);
 }
 
+
+/* Select statement. The keywords are contextual: 'select'
+   followed by ':' opens the statement, and 'case', 'default',
+   and 'after' are recognized only inside it, so existing
+   identifiers keep their meaning everywhere else. Each arm
+   closes with 'end', like a match arm:
+
+       select:
+           case value = jobs.recv():
+               ...
+           end
+           case ok = results.send(item):
+               ...
+           end
+           case after(50):
+               ...
+           end
+           default:
+               ...
+           end
+       end
+*/
+static int at_contextual(const Parser *parser, const char *word) {
+    const FreyaToken *token = peek(parser);
+    return token->kind == FREYA_TOK_IDENT && token->text != NULL &&
+           strcmp(token->text, word) == 0;
+}
+
+static FreyaStmt *parse_select(Parser *parser) {
+    FreyaSpan span = advance(parser)->span; /* select */
+    FreyaStmt *stmt =
+        freya_parser_new_stmt(parser, FREYA_STMT_SELECT, span);
+    freya_parser_expect(parser, FREYA_TOK_COLON, "':' after 'select'");
+    skip_newlines(parser);
+    while (!check(parser, FREYA_TOK_END) &&
+           !check(parser, FREYA_TOK_EOF)) {
+        FreyaSelectArm arm;
+        memset(&arm, 0, sizeof arm);
+        freya_vec_init(&arm.body, sizeof(FreyaStmt *));
+        arm.span = peek(parser)->span;
+        if (at_contextual(parser, "default") &&
+            peek_at(parser, 1)->kind == FREYA_TOK_COLON) {
+            advance(parser);
+            advance(parser);
+            arm.kind = FREYA_SELECT_DEFAULT;
+        } else {
+            FreyaExpr *head;
+            if (!at_contextual(parser, "case")) {
+                freya_parser_error_ex(
+                    parser, peek(parser)->span,
+                    "expected a select case",
+                    "write 'case value = channel.recv():', "
+                    "'case ok = channel.send(value):', "
+                    "'case after(milliseconds):', or 'default:'",
+                    "a select arm starts with 'case' or 'default'");
+                freya_parser_synchronize_line(parser);
+                skip_newlines(parser);
+                continue;
+            }
+            advance(parser); /* case */
+            if (check(parser, FREYA_TOK_IDENT) &&
+                peek_at(parser, 1)->kind == FREYA_TOK_ASSIGN) {
+                const FreyaToken *binding = advance(parser);
+                advance(parser); /* = */
+                arm.binding_span = binding->span;
+                if (binding->text != NULL &&
+                    strcmp(binding->text, "_") != 0) {
+                    arm.binding = binding->text;
+                }
+            }
+            if (at_contextual(parser, "after") &&
+                peek_at(parser, 1)->kind == FREYA_TOK_LPAREN) {
+                advance(parser);
+                advance(parser);
+                arm.kind = FREYA_SELECT_AFTER;
+                skip_newlines(parser);
+                arm.value = freya_parser_parse_expr(parser);
+                skip_newlines(parser);
+                freya_parser_expect(parser, FREYA_TOK_RPAREN,
+                                    "')' after the after duration");
+                if (arm.binding != NULL) {
+                    freya_parser_error_ex(
+                        parser, arm.binding_span,
+                        "after binds no value",
+                        "write 'case after(milliseconds):' with "
+                        "no binding",
+                        "an after case has no result to bind");
+                    arm.binding = NULL;
+                }
+            } else {
+                head = freya_parser_parse_expr(parser);
+                if (head->kind != FREYA_EXPR_METHOD_CALL ||
+                    head->text == NULL ||
+                    (strcmp(head->text, "recv") != 0 &&
+                     strcmp(head->text, "send") != 0)) {
+                    freya_parser_error_ex(
+                        parser, head->span,
+                        "not a channel operation",
+                        "write 'case value = channel.recv():' or "
+                        "'case ok = channel.send(value):'",
+                        "a select case waits on channel.recv(), "
+                        "channel.send(value), or after(milliseconds)");
+                    arm.kind = FREYA_SELECT_RECV;
+                    arm.channel = head;
+                } else if (strcmp(head->text, "recv") == 0) {
+                    arm.kind = FREYA_SELECT_RECV;
+                    arm.channel = head->left;
+                    if (head->args.count != 0) {
+                        freya_parser_error_at(
+                            parser, head->span,
+                            "channel.recv() in a select case "
+                            "takes no arguments");
+                    }
+                } else {
+                    arm.kind = FREYA_SELECT_SEND;
+                    arm.channel = head->left;
+                    if (head->args.count != 1) {
+                        freya_parser_error_at(
+                            parser, head->span,
+                            "channel.send(value) in a select case "
+                            "takes exactly one value");
+                    } else {
+                        arm.value = *(FreyaExpr **)freya_vec_get(
+                            &head->args, 0);
+                        if (head->arg_names.count > 0 &&
+                            *(const char *const *)freya_vec_get(
+                                &head->arg_names, 0) != NULL) {
+                            freya_parser_error_at(
+                                parser, head->span,
+                                "channel.send(value) in a select "
+                                "case takes no named argument");
+                        }
+                    }
+                }
+            }
+            freya_parser_expect(parser, FREYA_TOK_COLON,
+                                "':' after the select case");
+        }
+        freya_parser_parse_block(parser, &arm.body);
+        freya_parser_expect(parser, FREYA_TOK_END,
+                            "'end' to close the select arm");
+        FREYA_VEC_PUSH(parser->arena, &stmt->select_arms,
+                       FreyaSelectArm, arm);
+        if (parser->suppress) {
+            freya_parser_synchronize_line(parser);
+        }
+        skip_newlines(parser);
+    }
+    freya_parser_expect(parser, FREYA_TOK_END,
+                        "'end' to close the select");
+    freya_parser_expect_statement_end(parser);
+    return stmt;
+}
+
 FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
     const FreyaToken *token = peek(parser);
     FreyaStmt *stmt;
     if (freya_parser_at_macro_invocation(parser)) {
         return freya_parser_parse_macro_call_stmt(parser);
+    }
+    if (token->kind == FREYA_TOK_IDENT && token->text != NULL &&
+        strcmp(token->text, "select") == 0 &&
+        peek_at(parser, 1)->kind == FREYA_TOK_COLON) {
+        return parse_select(parser);
     }
     switch (token->kind) {
     case FREYA_TOK_LET:
@@ -656,7 +815,47 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
     }
 }
 
+/* Skips tokens to the 'end' closing the block whose body was
+   refused for depth, counting nested block openers so inner
+   'end' tokens do not stop the skip early. The closing 'end'
+   is left for the caller, exactly as a parsed block leaves
+   it. Only runs after a depth diagnostic, so an approximate
+   opener set is acceptable: worst case is extra recovery
+   diagnostics on input that already failed. */
+static void skip_block_body(Parser *parser) {
+    int nested = 0;
+    for (;;) {
+        FreyaTokenKind kind = peek(parser)->kind;
+        if (kind == FREYA_TOK_EOF) {
+            return;
+        }
+        if (kind == FREYA_TOK_END) {
+            if (nested == 0) {
+                return;
+            }
+            nested--;
+        } else if (kind == FREYA_TOK_IF || kind == FREYA_TOK_FOR ||
+                   kind == FREYA_TOK_WHILE ||
+                   kind == FREYA_TOK_MATCH ||
+                   kind == FREYA_TOK_FUNCTION ||
+                   kind == FREYA_TOK_STRUCT ||
+                   kind == FREYA_TOK_ENUM ||
+                   kind == FREYA_TOK_TRAIT ||
+                   kind == FREYA_TOK_IMPL) {
+            nested++;
+        }
+        advance(parser);
+    }
+}
+
 void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
+    if (++parser->block_depth > FREYA_MAX_BLOCK_DEPTH) {
+        freya_parser_error_at(parser, peek(parser)->span,
+                              "block is nested too deeply");
+        skip_block_body(parser);
+        parser->block_depth--;
+        return;
+    }
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_ELIF) &&
            !check(parser, FREYA_TOK_ELSE) && !check(parser, FREYA_TOK_EOF)) {
@@ -673,5 +872,6 @@ void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
         }
         skip_newlines(parser);
     }
+    parser->block_depth--;
 }
 

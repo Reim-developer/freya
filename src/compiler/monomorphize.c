@@ -522,6 +522,7 @@ static FreyaStmt *clone_stmt(Mono *mono, const FreyaStmt *stmt,
     freya_vec_init(&result->branches, sizeof(FreyaBranch));
     freya_vec_init(&result->body, sizeof(FreyaStmt *));
     freya_vec_init(&result->arms, sizeof(FreyaMatchArm));
+    freya_vec_init(&result->select_arms, sizeof(FreyaSelectArm));
     freya_vec_init(&result->type_args, sizeof(FreyaType *));
     freya_vec_init(&result->bindings, sizeof(FreyaBinding));
     for (i = 0; i < stmt->bindings.count; i++) {
@@ -574,6 +575,27 @@ static FreyaStmt *clone_stmt(Mono *mono, const FreyaStmt *stmt,
             FREYA_VEC_PUSH(mono->arena, &copy.body, FreyaStmt *, inner);
         }
         FREYA_VEC_PUSH(mono->arena, &result->arms, FreyaMatchArm, copy);
+    }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        const FreyaSelectArm *arm = (const FreyaSelectArm *)
+            freya_vec_get(&stmt->select_arms, i);
+        FreyaSelectArm copy = *arm;
+        freya_vec_init(&copy.body, sizeof(FreyaStmt *));
+        if (arm->binding_type != NULL) {
+            copy.binding_type =
+                clone_type(mono, arm->binding_type, params, args);
+        }
+        copy.channel = clone_expr(mono, arm->channel, params, args);
+        copy.value = clone_expr(mono, arm->value, params, args);
+        for (j = 0; j < arm->body.count; j++) {
+            FreyaStmt *inner = clone_stmt(
+                mono, *(FreyaStmt **)freya_vec_get(&arm->body, j),
+                params, args);
+            FREYA_VEC_PUSH(mono->arena, &copy.body, FreyaStmt *,
+                           inner);
+        }
+        FREYA_VEC_PUSH(mono->arena, &result->select_arms,
+                       FreyaSelectArm, copy);
     }
     for (i = 0; i < stmt->type_args.count; i++) {
         FreyaType *arg = clone_type(
@@ -1281,6 +1303,18 @@ static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
         FreyaMatchArm *arm =
             (FreyaMatchArm *)freya_vec_get(&stmt->arms, i);
         rewrite_expr(mono, arm->guard, file);
+        for (j = 0; j < arm->body.count; j++) {
+            rewrite_stmt(mono,
+                         *(FreyaStmt **)freya_vec_get(&arm->body, j),
+                         file);
+        }
+    }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaSelectArm *arm =
+            (FreyaSelectArm *)freya_vec_get(&stmt->select_arms, i);
+        rewrite_type(mono, arm->binding_type, file);
+        rewrite_expr(mono, arm->channel, file);
+        rewrite_expr(mono, arm->value, file);
         for (j = 0; j < arm->body.count; j++) {
             rewrite_stmt(mono,
                          *(FreyaStmt **)freya_vec_get(&arm->body, j),

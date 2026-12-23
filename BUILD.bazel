@@ -1200,42 +1200,95 @@ pkg_tar(
     visibility = ["//visibility:public"],
 )
 
-# Fuzz target. With --config=fuzz (Clang) it links libFuzzer; in
-# every other configuration it is a standalone corpus driver with
-# the same entry point, so `bazel build //...` succeeds on every
-# supported compiler and the corpus can be replayed without
-# libFuzzer: bazel-bin/fuzz_frontend fuzz/corpus/*.frey
+# Fuzz targets, one per untrusted-input surface. With
+# --config=fuzz (Clang) each links libFuzzer; in every other
+# configuration each is a standalone corpus driver with the
+# same entry point, so `bazel build //...` succeeds on every
+# supported compiler and the corpora replay without
+# libFuzzer (//:fuzz_replay, and by hand:
+# bazel-bin/fuzz_frontend fuzz/corpus/*.frey). The surfaces:
+#   frontend  lexer, parser, checker, compiler
+#   vm        loader plus sandboxed execution (budget, memory
+#             cap, no capabilities)
+#   sandbox   build.frey and deps.frey declarative analysis
+#   http      response framing, URL, and proxy parsing
+#   lsp       Content-Length framing and JSON-RPC params
 config_setting(
     name = "fuzz_build",
     define_values = {"freya_fuzz": "1"},
 )
 
-cc_binary(
-    name = "fuzz_frontend",
-    srcs = ["fuzz/fuzz_frontend.c"] + select({
-        ":fuzz_build": [],
-        "//conditions:default": ["fuzz/fuzz_main.c"],
-    }),
-    copts = COPTS + select({
-        ":fuzz_build": [
-            "-fsanitize=fuzzer,address,undefined",
-            "-fno-sanitize-recover=all",
-            "-g",
-        ],
-        "//conditions:default": [],
-    }),
-    data = glob(["fuzz/corpus/*.frey"]),
-    defines = DEFINES,
-    linkopts = select({
-        ":fuzz_build": ["-fsanitize=fuzzer,address,undefined"],
-        "//conditions:default": [],
-    }),
-    deps = [
-        ":freya_checker",
-        ":freya_compiler",
-        ":freya_lexer",
-        ":freya_parser",
+FUZZ_TARGETS = [
+    # name, source, corpus glob, extra deps, C++ or not
+    ("fuzz_frontend", "fuzz/fuzz_frontend.c",
+     "fuzz/corpus/*.frey", [], False),
+    ("fuzz_vm", "fuzz/fuzz_vm.c",
+     "fuzz/corpus-vm/*.frey", [], False),
+    ("fuzz_sandbox", "fuzz/fuzz_sandbox.c",
+     "fuzz/corpus-sandbox/*.frey", [], False),
+    ("fuzz_http", "fuzz/fuzz_http.c",
+     "fuzz/corpus-http/*", [], False),
+    ("fuzz_lsp", "fuzz/fuzz_lsp.cxx",
+     "fuzz/corpus-lsp/*.lsp", [":freya_lsp_impl"], True),
+]
+
+[
+    cc_binary(
+        name = fuzz_name,
+        srcs = [fuzz_source] + select({
+            ":fuzz_build": [],
+            "//conditions:default": [
+                "fuzz/fuzz_main.cxx" if fuzz_cxx else "fuzz/fuzz_main.c",
+            ],
+        }),
+        copts = (CXXOPTS if fuzz_cxx else COPTS) + select({
+            ":fuzz_build": [
+                "-fsanitize=fuzzer,address,undefined",
+                "-fno-sanitize-recover=all",
+                "-g",
+            ],
+            "//conditions:default": [],
+        }),
+        data = glob([fuzz_corpus]) + [":std_files"],
+        defines = DEFINES,
+        linkopts = STACK_LINKOPTS + select({
+            ":fuzz_build": ["-fsanitize=fuzzer,address,undefined"],
+            "//conditions:default": [],
+        }),
+        deps = FREYA_LIBRARIES + fuzz_deps,
+    )
+    for fuzz_name, fuzz_source, fuzz_corpus, fuzz_deps, fuzz_cxx in FUZZ_TARGETS
+]
+
+# Every fuzz corpus replayed through its standalone harness
+# in the ordinary suite, so the ASan/UBSan configurations
+# cover every surface deterministically. The scheduled
+# libFuzzer workflow is the exploratory half.
+py_test(
+    name = "fuzz_replay",
+    srcs = ["tests/fuzz_replay.py"],
+    args = [
+        "$(rootpath :fuzz_frontend):fuzz/corpus",
+        "$(rootpath :fuzz_vm):fuzz/corpus-vm",
+        "$(rootpath :fuzz_sandbox):fuzz/corpus-sandbox",
+        "$(rootpath :fuzz_http):fuzz/corpus-http",
+        "$(rootpath :fuzz_lsp):fuzz/corpus-lsp",
     ],
+    data = [
+        ":fuzz_frontend",
+        ":fuzz_http",
+        ":fuzz_lsp",
+        ":fuzz_sandbox",
+        ":fuzz_vm",
+        ":std_files",
+    ] + glob([
+        "fuzz/corpus/*",
+        "fuzz/corpus-http/*",
+        "fuzz/corpus-lsp/*",
+        "fuzz/corpus-sandbox/*",
+        "fuzz/corpus-vm/*",
+    ]),
+    main = "tests/fuzz_replay.py",
 )
 
 # Unit tests (Unity). Each test links every library, as the test
@@ -1265,6 +1318,7 @@ UNITY_TESTS = [
     "test_operators",
     "test_parser",
     "test_patterns",
+    "test_property",
     "test_propagation",
     "test_stdlib",
     "test_testing",
@@ -1336,6 +1390,20 @@ cc_test(
     # regression that ran had passed.
     size = "large",
     deps = FREYA_LIBRARIES + ["@unity", "@libtomcrypt", "@mbedtls"],
+)
+
+# In-process LSP session over the Server class: the harness
+# below drives the shipped binaries, this drives the same
+# layers as a unit test so coverage and sanitizers see them.
+cc_test(
+    name = "test_lsp",
+    srcs = ["tests/test_lsp.cxx"],
+    copts = CXXOPTS,
+    data = [":std_files"],
+    defines = DEFINES,
+    linkopts = STACK_LINKOPTS,
+    linkstatic = True,
+    deps = FREYA_LIBRARIES + [":freya_lsp_impl"],
 )
 
 # Forced-JIT differential over the example corpus.
@@ -1411,6 +1479,48 @@ py_test(
         "packaging/windows/smoke-msi.ps1",
     ],
     main = "tests/windows_installer.py",
+)
+
+# Static checks for the mascot icon assets and every
+# surface referencing them: derived PNG/ICO/ICNS sizes,
+# installer bitmaps and presentation, extension and file
+# icons, documentation logo and favicon.
+py_test(
+    name = "icon_assets",
+    srcs = ["tests/icon_assets.py"],
+    args = ["."],
+    data = [
+        "README.md",
+        "assets/derive.py",
+        "assets/freya-128.png",
+        "assets/freya-16.png",
+        "assets/freya-256.png",
+        "assets/freya-32.png",
+        "assets/freya-48.png",
+        "assets/freya-512.png",
+        "assets/freya-64.png",
+        "assets/freya-source.png",
+        "assets/freya-text-1024.png",
+        "assets/freya-text-256.png",
+        "assets/freya-text-512.png",
+        "assets/freya.icns",
+        "assets/freya.ico",
+        "docs/README.md",
+        "docs/images/freya.png",
+        "editors/vscode/images/freya-file.png",
+        "editors/vscode/images/icon.png",
+        "editors/vscode/package.json",
+        "packaging/linux/build-packages.sh",
+        "packaging/macos/build-pkg.sh",
+        "packaging/macos/resources/background.png",
+        "packaging/macos/resources/welcome.html",
+        "packaging/windows/banner.bmp",
+        "packaging/windows/dialog.bmp",
+        "packaging/windows/freya.wxs",
+        "theme/favicon.png",
+        "theme/favicon.svg",
+    ],
+    main = "tests/icon_assets.py",
 )
 
 # Static checks for the release and nightly asset wiring:
@@ -1520,3 +1630,28 @@ py_test(
     main = "tests/cpp_differential.py",
     size = "large",
 ) for shard in range(3)]
+
+# Installed-artifact smoke: the distribution archive
+# extracted and run in both shipped layouts (archive
+# bin/ + share/freya/std, MSI root + share/freya/std) with
+# FREYA_STD unset and empty. Std discovery must come from
+# the installed layout; this is the test that catches a
+# loader correct for every layout except the installer's.
+py_test(
+    name = "archive_smoke",
+    srcs = ["tests/archive_smoke.py"],
+    args = ["$(rootpath :dist)"],
+    data = [":dist"],
+    env_inherit = [
+        "CC",
+        "CXX",
+        "PATH",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ],
+    main = "tests/archive_smoke.py",
+    size = "large",
+)

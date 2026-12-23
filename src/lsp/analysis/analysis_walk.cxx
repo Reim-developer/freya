@@ -782,6 +782,22 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
             walkBlock(builder, arm->body, scope, container);
         }
         break;
+    case FREYA_STMT_SELECT:
+        for (std::size_t i = 0; i < stmt->select_arms.count; i++) {
+            const FreyaSelectArm *arm =
+                vecAt<FreyaSelectArm>(stmt->select_arms, i);
+            walkExpr(builder, arm->channel, scope);
+            walkExpr(builder, arm->value, scope);
+            if (arm->binding != nullptr) {
+                addLocal(builder, arm->binding,
+                         rangeOf(arm->binding_span,
+                                 std::strlen(arm->binding)),
+                         renderType(arm->binding_type), false,
+                         false, scope, container);
+            }
+            walkBlock(builder, arm->body, scope, container);
+        }
+        break;
     case FREYA_STMT_MACRO_CALL:
         if (stmt->name != nullptr) {
             builder.addReference(

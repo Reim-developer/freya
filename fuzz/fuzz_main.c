@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/* Standalone corpus driver for fuzz_frontend.c, used in every
+/* Standalone corpus driver for the fuzz harnesses, used in every
    build except --config=fuzz (where libFuzzer provides main).
    Each argument is a file whose bytes are fed to the fuzzer entry
    point once, so the checked-in corpus can be replayed as a
@@ -14,7 +14,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 int main(int argc, char **argv) {
     int i;
     if (argc < 2) {
-        fprintf(stderr, "usage: fuzz_frontend <file>...\n");
+        fprintf(stderr, "usage: fuzz harness <file>...\n");
         return 2;
     }
     for (i = 1; i < argc; i++) {
@@ -23,7 +23,7 @@ int main(int argc, char **argv) {
         size_t size = 0;
         size_t capacity = 0;
         if (file == NULL) {
-            fprintf(stderr, "fuzz_frontend: cannot read '%s'\n",
+            fprintf(stderr, "fuzz harness: cannot read '%s'\n",
                     argv[i]);
             return 1;
         }
@@ -34,7 +34,7 @@ int main(int argc, char **argv) {
                 data = (uint8_t *)realloc(data, capacity);
                 if (data == NULL) {
                     fclose(file);
-                    fprintf(stderr, "fuzz_frontend: out of memory\n");
+                    fprintf(stderr, "fuzz harness: out of memory\n");
                     return 1;
                 }
             }
