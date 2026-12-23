@@ -215,6 +215,8 @@ static const char *kind_name(FreyaDeclaredKind kind) {
         return "library";
     case FREYA_DECLARED_CUSTOM:
         return "custom";
+    case FREYA_DECLARED_TEST:
+        return "test";
     case FREYA_DECLARED_BINARY:
     default:
         return "binary";
@@ -233,7 +235,10 @@ static const FreyaDeclaredTarget *owner_of(
         const FreyaDeclaredTarget *declared =
             &graph->targets[i];
         size_t length = strlen(declared->name);
-        if (declared->kind == FREYA_DECLARED_CUSTOM) continue;
+        if (declared->kind == FREYA_DECLARED_CUSTOM ||
+            declared->kind == FREYA_DECLARED_TEST) {
+            continue;
+        }
         if (strcmp(inner_name, declared->name) == 0) {
             return declared;
         }
@@ -470,6 +475,9 @@ char *freya_native_build_manifest(FreyaArena *arena,
     for (i = 0; i < graph->target_count; i++) {
         const FreyaDeclaredTarget *target =
             &graph->targets[i];
+        /* Test targets build no artifact and take no part
+           in the action graph; freya test runs them. */
+        if (target->kind == FREYA_DECLARED_TEST) continue;
         freya_native_manifest_field(&manifest, "target", 1);
         freya_native_manifest_field(&manifest, target->name, 0);
         freya_native_manifest_field(&manifest, kind_name(target->kind), 0);
@@ -503,6 +511,7 @@ char *freya_native_build_manifest(FreyaArena *arena,
         const FreyaDeclaredTarget *target =
             &graph->targets[i];
         size_t j;
+        if (target->kind == FREYA_DECLARED_TEST) continue;
         for (j = 0; j < target->deps.count; j++) {
             freya_native_manifest_field(&manifest, "dep", 1);
             freya_native_manifest_field(&manifest, target->name, 0);
@@ -686,7 +695,10 @@ char *freya_native_build_manifest(FreyaArena *arena,
         FreyaBuildStringList windows_libraries;
         int uses_support;
         size_t j;
-        if (target->kind == FREYA_DECLARED_CUSTOM) continue;
+        if (target->kind == FREYA_DECLARED_CUSTOM ||
+            target->kind == FREYA_DECLARED_TEST) {
+            continue;
+        }
         final_target =
             freya_build_graph_find(&project.graph, target->name);
         uses_support =

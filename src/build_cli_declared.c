@@ -221,6 +221,8 @@ static const char *declared_kind_name(FreyaDeclaredKind kind) {
         return "freya_library";
     case FREYA_DECLARED_CUSTOM:
         return "custom_action";
+    case FREYA_DECLARED_TEST:
+        return "freya_test";
     case FREYA_DECLARED_BINARY:
     default:
         return "freya_binary";
@@ -439,6 +441,49 @@ static int build_declared_with_graph(
         freya_declared_graph_free(&graph);
         freya_arena_free(arena);
         return 1;
+    }
+    if (options->selected != NULL) {
+        /* Selecting a test target to build is a category
+           error with a named remedy, never an empty build
+           that looks like success. */
+        const FreyaDeclaredTarget *selected_target = NULL;
+        for (i = 0; i < graph.target_count; i++) {
+            if (strcmp(graph.targets[i].name,
+                       options->selected) == 0) {
+                selected_target = &graph.targets[i];
+            }
+        }
+        if (selected_target != NULL &&
+            selected_target->kind == FREYA_DECLARED_TEST) {
+            fprintf(stderr,
+                    "freya build: '%s' is a test target; "
+                    "it builds no artifact, run it with "
+                    "freya test\n",
+                    options->selected);
+            freya_declared_graph_free(&graph);
+            freya_arena_free(arena);
+            return 2;
+        }
+    } else {
+        /* A graph declaring only test targets builds
+           nothing; preparation already checked every test
+           entry, so say so and succeed instead of
+           rendering an empty project. */
+        int buildable = 0;
+        for (i = 0; i < graph.target_count; i++) {
+            if (graph.targets[i].kind !=
+                FREYA_DECLARED_TEST) {
+                buildable = 1;
+            }
+        }
+        if (!buildable) {
+            printf("freya build: only test targets are "
+                   "declared; nothing to build, run them "
+                   "with freya test\n");
+            freya_declared_graph_free(&graph);
+            freya_arena_free(arena);
+            return 0;
+        }
     }
     if (options->selected != NULL &&
         freya_declared_graph_retain(arena, &graph,

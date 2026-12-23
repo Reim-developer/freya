@@ -475,6 +475,13 @@ int freya_declared_graph_prepare(FreyaArena *arena,
                 memset(&options, 0, sizeof options);
                 options.require_main =
                     target->kind == FREYA_DECLARED_BINARY;
+                /* A test entry is checked as freya test
+                   checks it, test blocks included, so a
+                   broken test fails the build's analysis
+                   instead of rotting until the suite runs. */
+                options.include_tests =
+                    target->kind == FREYA_DECLARED_TEST;
+                options.entry_tests_only = options.include_tests;
                 if (!freya_check_with_options(
                         entry_arena, &program, &entry_diags,
                         options) ||

@@ -848,7 +848,9 @@ cc_library(
     deps = [":freya_vm"],
 )
 
-# Private: the native test runner behind `freya test`.
+# Private: the native test runner behind `freya test`. It
+# reads build.frey through the declared graph when run with
+# no path in a project, so it depends on freya_build_file.
 cc_library(
     name = "freya_testing",
     srcs = ["src/testing/runner.c"],
@@ -858,6 +860,7 @@ cc_library(
     includes = ["include"],
     linkstatic = True,
     deps = [
+        ":freya_build_file",
         ":freya_checker",
         ":freya_compiler",
         ":freya_jit",
