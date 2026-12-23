@@ -135,12 +135,13 @@ static void check_constructor_args(FreyaChecker *checker,
     }
 }
 
-/* new Type(args) on a struct, or on a class without init:
-   positional arguments fill fields in declaration order and
-   named arguments fill fields by name. The node becomes the
-   struct literal the rest of the pipeline already checks,
-   keeping is_new_expr so the literal path can phrase the
-   private-field diagnostic for a class with no constructor. */
+/* new Type(args) on a struct, or on a class with no public
+   constructor(): positional arguments fill fields in
+   declaration order and named arguments fill fields by name.
+   The node becomes the struct literal the rest of the
+   pipeline already checks, keeping is_new_expr so the
+   literal path can phrase the private-field diagnostic for
+   a class with no constructor. */
 static FreyaType *check_field_constructor(
     FreyaChecker *checker, FreyaExpr *expr,
     const FreyaStructDecl *decl) {
@@ -432,8 +433,9 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         if (!freya_checker_find_method(checker, receiver, expr->text,
                                        &match)) {
             if (is_constructor) {
-                /* A class without init is constructed from its
-                   fields, like a struct. */
+                /* A class with no public constructor() is
+                   constructed from its fields, like a
+                   struct. */
                 return check_field_constructor(checker, expr,
                                                class_decl);
             }

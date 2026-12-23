@@ -41,7 +41,7 @@ Neovim (0.11 or later):
 vim.lsp.config("freya", {
   cmd = { "freya-lsp", "--stdio" },
   filetypes = { "freya" },
-  root_markers = { "freya.toml", "build.frey", ".git" },
+  root_markers = { "deps.frey", "build.frey", ".git" },
 })
 vim.lsp.enable("freya")
 vim.filetype.add({ extension = { frey = "freya" } })
@@ -58,7 +58,7 @@ args = ["--stdio"]
 name = "freya"
 scope = "source.freya"
 file-types = ["frey"]
-roots = ["freya.toml", "build.frey"]
+roots = ["deps.frey", "build.frey"]
 language-servers = ["freya-lsp"]
 ```
 
