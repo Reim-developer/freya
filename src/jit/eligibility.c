@@ -143,6 +143,9 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_SPAWN:
     case FREYA_STD_BLOCK_ON:
     case FREYA_STD_CHANNEL:
+    case FREYA_STD_CHANNEL_UNBOUNDED:
+    case FREYA_STD_SELECT:
+    case FREYA_STD_SELECT_ASYNC:
     case FREYA_STD_THREAD_SPAWN:
     case FREYA_STD_ASYNC_RECV:
     case FREYA_STD_ASYNC_READ_FILE:

@@ -147,7 +147,7 @@ typedef enum {
 /* Native primitives, called as builtin::name(...) only from
    standard library modules. User programs see the closed list
    of language builtins (exit, args, env, block_on, spawn,
-   channel, thread_spawn) under std.*; every other primitive is
+   thread_spawn) under std.*; every other primitive is
    reachable only through its public std/<module> wrapper. The
    checker resolves the name to one of these; NONE means not a
    std call. */
@@ -177,7 +177,7 @@ typedef enum {
     FREYA_STD_REFLECT_TO_JSON,
     FREYA_STD_REFLECT_FROM_JSON,
     /* Async runtime, threads, channels, and the FFI pointer
-       primitives. Generic ones (spawn, block_on, channel,
+       primitives. Generic ones (spawn, block_on,
        thread_spawn, async_recv) take their element type from the
        argument or an explicit type argument; see checker_args.c. */
     FREYA_STD_ASYNC_SLEEP,
@@ -233,7 +233,16 @@ typedef enum {
     /* Full-result request: Ok((status, headers, body)).
        Appended for the same bytecode-numbering reason. */
     FREYA_STD_HTTP_REQUEST_FULL,
-    FREYA_STD_ASYNC_HTTP_REQUEST_FULL
+    FREYA_STD_ASYNC_HTTP_REQUEST_FULL,
+    /* Channel<T>::unbounded(): distinct from a written
+       capacity so no user capacity value can spell unbounded.
+       Appended for the same bytecode-numbering reason. */
+    FREYA_STD_CHANNEL_UNBOUNDED,
+    /* Select statement primitives, synthesized by the compiler
+       from the statement form; never written as builtin calls.
+       Appended for the same bytecode-numbering reason. */
+    FREYA_STD_SELECT,
+    FREYA_STD_SELECT_ASYNC
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of
@@ -549,6 +558,7 @@ typedef enum {
     FREYA_STMT_YIELD,
     FREYA_STMT_DEFER, /* expr: synthesized cleanup lambda */
     FREYA_STMT_USING, /* name/declared/expr + body; target: close lambda */
+    FREYA_STMT_SELECT, /* select_arms */
     FREYA_STMT_MACRO_CALL /* name + macro_tokens; expanded to
                              zero or more statements */
 } FreyaStmtKind;
@@ -557,6 +567,30 @@ typedef struct {
     FreyaExpr *condition; /* NULL for the else branch */
     FreyaVec body;        /* FreyaStmt* */
 } FreyaBranch;
+
+/* One select case. RECV and SEND carry a channel expression;
+   SEND also carries the value expression, AFTER carries the
+   millisecond duration expression in value, and DEFAULT
+   carries neither. Binding is the optional result name (NULL
+   discards): Option<T> for RECV, bool for SEND. */
+typedef enum {
+    FREYA_SELECT_RECV,
+    FREYA_SELECT_SEND,
+    FREYA_SELECT_AFTER,
+    FREYA_SELECT_DEFAULT
+} FreyaSelectKind;
+
+typedef struct {
+    FreyaSelectKind kind;
+    FreyaSpan span;
+    const char *binding;
+    FreyaSpan binding_span;
+    FreyaType *binding_type; /* filled by the checker */
+    int binding_is_captured;
+    FreyaExpr *channel;
+    FreyaExpr *value;
+    FreyaVec body; /* FreyaStmt* */
+} FreyaSelectArm;
 
 struct FreyaStmt {
     FreyaStmtKind kind;
@@ -574,6 +608,7 @@ struct FreyaStmt {
     FreyaVec branches;    /* FreyaBranch for if */
     FreyaVec body;        /* FreyaStmt* for while/for */
     FreyaVec arms;        /* FreyaMatchArm for match */
+    FreyaVec select_arms; /* FreyaSelectArm for select */
     FreyaVec type_args;   /* iterator method type arguments */
     FreyaOp op;           /* compound assignment operator */
     int is_compound;

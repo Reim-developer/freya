@@ -5,7 +5,7 @@
 ```text
 block      = { statement } ;
 statement  = var | assign | compound | incdec | expr-stmt
-           | if | while | for | match-stmt
+           | if | while | for | match-stmt | select
            | "break" | "continue" | return | yield
            | defer | using ;
 defer      = "defer" expr ;
@@ -29,6 +29,14 @@ for        = "for" [ "mutable" "var" ] ident ":" type "in" expr
              ":" block "end" ;
 match-stmt = "match" expr ":"
              { pattern ":" block "end" } "end" ;
+select     = "select" ":" { select-case } "end" ;
+select-case = "case" [ select-binding "=" ] expr "." "recv" "(" ")" ":"
+                block "end"
+            | "case" [ binding "=" ] expr "." "send" "(" expr ")"
+                ":" block "end"
+            | "case" "after" "(" expr ")" ":" block "end"
+            | "default" ":" block "end" ;
+select-binding = ident | "_" ;
 return     = "return" [ expr ] ;
 ```
 
@@ -177,6 +185,64 @@ function main() -> void:
 end
 // output:
 // 42
+```
+
+## Select statements
+
+`select` waits until one case can proceed, then runs that
+arm only. `select`, `case`, `default`, and `after` are
+contextual: they are recognized at the start of a select
+statement and inside it, and remain ordinary identifiers
+elsewhere. At least one case is required, at most one
+`default`, and at most 63 cases.
+
+A receive case `case value = channel.recv():` binds
+`Option<T>`; a send case `case ok = channel.send(item):`
+binds `bool`. The binding is immutable, scoped to its arm,
+and may be omitted or written `_ =`. Channel expressions,
+send values, and `after` durations (an `int` count of
+milliseconds; negative is a runtime error) are evaluated
+once, in source order, before waiting. Several `after`
+cases are allowed; the earliest deadline wins.
+
+Ready communication cases are chosen by a rotating start
+index, not source order. A receive case whose channel is
+closed and drained is excluded from the wait set and never
+delivers `None`; queued values on a closed channel still
+deliver `Some`. If every case is such a receive and no
+send, `after`, or `default` case remains, select is a
+runtime error: `select has no live cases: every receive
+channel is closed and drained`. A send case on a closed
+channel is ready and binds `false`, as does a send still
+waiting when its channel closes. An expired `after` loses
+to a ready communication case and wins over `default`;
+`default` runs only when no communication case is ready.
+Once a send case is chosen and waiting for a receiver on a
+rendezvous channel, `after` and `default` no longer
+interrupt it; closing the channel resolves it with `false`.
+
+Inside an async function select suspends the task; in other
+code it blocks the current thread. Cancellation of an async
+select removes a send that has not landed and unregisters
+its cases. `break` and `continue` in an arm apply to the
+enclosing loop, and a select returns on every path only
+when every arm returns.
+
+```freya run
+function main() -> void:
+    var ch: Channel<int> = Channel<int>::unbounded()
+    ch.close()
+    select:
+        case value = ch.recv():
+            print(value.unwrap_or(-1))
+        end
+        default:
+            print("closed and drained")
+        end
+    end
+end
+// output:
+// closed and drained
 ```
 
 ## Return and yield

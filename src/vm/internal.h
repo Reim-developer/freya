@@ -396,6 +396,7 @@ FreyaValue freya_vm_callback_method(FreyaVm *vm, int method,
 /* Threads and channels (vm_thread.c). */
 FreyaValue freya_vm_channel_new(FreyaVm *vm, int64_t capacity,
                                 FreyaSpan span);
+FreyaValue freya_vm_channel_unbounded(void);
 int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
                           FreyaValue value, FreyaSpan span);
 FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
@@ -403,15 +404,42 @@ FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
                                  FreyaSpan span);
 int freya_vm_channel_try_recv_value(FreyaVm *vm, FreyaValue channel,
                                     FreyaValue *out, int *closed);
-/* Non-blocking send for async_send: 1 sent, 0 full (value not
-   consumed), -1 closed. Serializes like channel_send. */
+/* Non-blocking send: 1 sent, 0 would block, -1 closed.
+   Serializes like channel_send. */
 int freya_vm_channel_try_send(FreyaVm *vm, FreyaValue channel,
                               FreyaValue value, FreyaSpan span);
+/* Async/select send as a pending send: begin lands at once
+   (1), waits as a pending handle (0), or fails on a closed
+   channel (-1). Poll reports taken (1), waiting (0), or
+   closed first (-1); cancel unlinks a send that has not
+   landed so no receiver sees its value. */
+int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
+                                FreyaValue value, FreyaSpan span,
+                                void **pending_out);
+int freya_vm_channel_send_poll(void *pending);
+int freya_vm_channel_send_cancel(void *pending);
 /* Reactor signaling: channel and file readiness wake every
    event loop parked in block_on. One process-wide condition;
    spurious wakeups across VMs are harmless because each loop
    rechecks its own readiness before waiting again. */
 void freya_vm_reactor_signal(void);
+uint64_t freya_vm_reactor_generation(void);
+/* Parks until the reactor generation moves or wait_ms passes
+   (negative waits without a deadline). */
+void freya_vm_reactor_wait(uint64_t generation, int64_t wait_ms);
+/* Select statement runtime (vm_thread.c). Create takes
+   ownership of the descriptor argument values. */
+void *freya_vm_select_create(FreyaVm *vm, FreyaValue *args,
+                             size_t argc, FreyaSpan span);
+int freya_vm_select_try(FreyaVm *vm, void *select,
+                        FreyaValue *result_out,
+                        const char **error_out);
+int64_t freya_vm_select_deadline(void *select);
+void freya_vm_select_destroy(void *select);
+FreyaValue freya_vm_select_blocking(FreyaVm *vm, FreyaValue *args,
+                                    size_t argc, FreyaSpan span);
+void freya_vm_channel_async_recv_interest(FreyaValue channel,
+                                          int delta);
 /* Identity of the shared channel state behind a handle, for
    scheduler bookkeeping. Handles copied across threads wrap the
    same state, so identity is the state, not the handle array. */

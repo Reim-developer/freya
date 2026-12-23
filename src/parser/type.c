@@ -74,6 +74,10 @@ int freya_type_equal(const FreyaType *a, const FreyaType *b) {
 }
 
 char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
+    if (type == NULL) {
+        snprintf(buffer, size, "unknown");
+        return buffer;
+    }
     switch (type->kind) {
     case FREYA_TYPE_VOID: snprintf(buffer, size, "void"); break;
     case FREYA_TYPE_INT: snprintf(buffer, size, "int"); break;

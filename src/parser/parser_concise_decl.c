@@ -219,6 +219,17 @@ static void scan_stmt(InferScan *scan, FreyaStmt *stmt) {
                       *(FreyaStmt **)freya_vec_get(&arm->body, j));
         }
     }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaSelectArm *arm =
+            (FreyaSelectArm *)freya_vec_get(&stmt->select_arms, i);
+        size_t j;
+        scan_expr(scan, arm->channel);
+        scan_expr(scan, arm->value);
+        for (j = 0; j < arm->body.count; j++) {
+            scan_stmt(scan,
+                      *(FreyaStmt **)freya_vec_get(&arm->body, j));
+        }
+    }
 }
 
 FreyaType *freya_parser_concise_infer_from_uses(Parser *parser, const char *name,

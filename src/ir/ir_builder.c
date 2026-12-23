@@ -51,6 +51,7 @@ FreyaIrStmt *freya_ir_stmt_new(FreyaArena *arena, FreyaStmtKind kind,
     freya_vec_init(&stmt->branches, sizeof(FreyaIrBranch));
     freya_vec_init(&stmt->body, sizeof(FreyaIrStmt *));
     freya_vec_init(&stmt->arms, sizeof(FreyaIrMatchArm));
+    freya_vec_init(&stmt->select_arms, sizeof(FreyaIrSelectArm));
     freya_vec_init(&stmt->type_args, sizeof(FreyaIrType *));
     freya_vec_init(&stmt->bindings, sizeof(FreyaIrBinding));
     return stmt;

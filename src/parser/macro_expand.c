@@ -448,6 +448,13 @@ static void expand_stmt(Expand *expand, FreyaStmt *stmt, int depth) {
     }
     expand_stmts(expand, &stmt->body, depth);
     expand_arms(expand, &stmt->arms, depth);
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaSelectArm *arm = (FreyaSelectArm *)freya_vec_get(
+            &stmt->select_arms, i);
+        expand_expr(expand, &arm->channel, depth);
+        expand_expr(expand, &arm->value, depth);
+        expand_stmts(expand, &arm->body, depth);
+    }
 }
 
 static void expand_stmts(Expand *expand, FreyaVec *body, int depth) {
@@ -520,6 +527,8 @@ static void expand_stmts(Expand *expand, FreyaVec *body, int depth) {
                                    sizeof(FreyaStmt *));
                     freya_vec_init(&expr_stmt->arms,
                                    sizeof(FreyaMatchArm));
+                    freya_vec_init(&expr_stmt->select_arms,
+                                   sizeof(FreyaSelectArm));
                     freya_vec_init(&expr_stmt->type_args,
                                    sizeof(FreyaType *));
                     freya_vec_init(&expr_stmt->bindings,

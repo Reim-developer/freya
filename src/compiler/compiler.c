@@ -424,6 +424,7 @@ static void compile_function(Compiler *compiler,
     compiler->loop_count = 0;
     compiler->defer_depth = 0;
     compiler->current_is_method = function->is_method;
+    compiler->current_is_async = function->is_async;
     for (i = 0; i < function->params.count; i++) {
         const FreyaIrParam *param =
             (const FreyaIrParam *)freya_vec_get(&function->params, i);

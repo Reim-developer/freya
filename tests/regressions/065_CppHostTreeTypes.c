@@ -405,7 +405,7 @@ void test_regression_065_cpp_host_tree_types(void) {
             "\tUnit\n"
             "end\n"
             "function main() -> void:\n"
-            "\tprint(host_channel(channel<int>(0)))\n"
+            "\tprint(host_channel(Channel<int>::unbounded()))\n"
             "end\n",
             &generated));
     TEST_ASSERT_NULL(generated);

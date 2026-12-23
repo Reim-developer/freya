@@ -30,7 +30,7 @@ static double run_senders(int count, RunResult *result) {
              "end\n"
              "async function run() -> Future<int>:\n"
              "\tvar channel: Channel<int> = "
-             "channel<int>(64)\n"
+             "new Channel<int>(64)\n"
              "\tmutable var i: int = 0\n"
              "\twhile i < %d:\n"
              "\t\tvar task: Task<void> = "

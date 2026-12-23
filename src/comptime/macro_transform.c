@@ -66,6 +66,19 @@ static int token_opens_block(const FreyaToken *tokens, size_t count,
         break;
     }
     if (token->kind == FREYA_TOK_IDENT) {
+        /* A select header and each case/default arm open a
+           block closed by its own end. */
+        if ((ident_is(token, "select") ||
+             ident_is(token, "default")) &&
+            i + 1 < count &&
+            tokens[i + 1].kind == FREYA_TOK_COLON) {
+            return 1;
+        }
+        if (ident_is(token, "case") &&
+            (i == 0 || tokens[i - 1].kind == FREYA_TOK_NEWLINE ||
+             tokens[i - 1].kind == FREYA_TOK_COLON)) {
+            return 1;
+        }
         static const char *const openers[] = {
             "class", "template", "macro", "comptime", "quote_block",
             "quote_item", "test", "setup", "teardown",

@@ -72,6 +72,14 @@ anonymous function uses the same capture rules as any other:
 or the block form ending with `end`. The expression body may
 `await`; its value is the future's result.
 
+A `select` statement inside an async function suspends the
+task until a case is ready, its `after` timeout expires, or
+its `default` arm runs, without blocking the event loop;
+other tasks keep running. Cancelling the task removes a
+select send that has not landed. In synchronous code the
+same statement blocks the current thread. See
+[Threads and channels](threads-and-channels.md#select).
+
 Methods can be async in impl blocks, class bodies (including
 `static async function`), and trait declarations:
 `async function name(self: Self) -> Future<T>: ... end`.

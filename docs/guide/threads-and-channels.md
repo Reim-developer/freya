@@ -10,7 +10,7 @@ detaches the thread. A thread calling `exit(code)` joins as
 
 ```freya run
 function main() -> void:
-    var ch: Channel<int> = channel<int>(0)
+    var ch: Channel<int> = Channel<int>::unbounded()
     var handle: JoinHandle<int> = thread_spawn(anonymous function [capture ch] () -> int:
         mutable var total: int = 0
         for i: int in 0..5:
@@ -90,20 +90,36 @@ work must move.
 
 ## Channels
 
-`channel<T>(capacity)` creates a channel; capacity 0 is
-unbounded, a positive capacity bounds the queue and `send`
-blocks while it is full (backpressure). `send` returns `false`
-when the channel is closed. `recv` blocks and returns
-`Option<T>`: `None` once the channel is closed and drained.
-`try_recv` never blocks. `close` wakes every waiter; queued
-messages still drain before `recv` reports `None`.
-`is_closed` reports the flag. In async code,
-`await async::recv(channel)` waits without blocking the
-event loop.
+Capacity is explicit at construction, with Go semantics.
+`new Channel<T>(capacity)` requires the capacity: 0 is a
+rendezvous channel, where `send` completes only when a
+receiver takes the value, and a positive capacity bounds the
+queue, with `send` blocking while it is full (backpressure).
+An unbounded queue is written `Channel<T>::unbounded()`, or
+`Channel::unbounded()` where the element type comes from the
+binding annotation. There is no default capacity and no
+magic number for unbounded. A negative capacity is a runtime
+error. `send` returns `false` when the channel is closed,
+including a rendezvous or bounded send still waiting when
+`close` happens. `recv` blocks and returns `Option<T>`:
+`None` once the channel is closed and drained. `try_recv`
+never blocks. `close` wakes every waiter; queued messages
+still drain before `recv` reports `None`. `is_closed`
+reports the flag. In async code, `await async::recv(channel)`
+and `await async::send(channel, value)` wait without blocking
+the event loop, including on a rendezvous channel.
+
+A `using` binding scopes the close, not the workers:
+`using jobs: Channel<int> = new Channel<int>(0):` closes the
+channel when the block exits, on every exit path, and
+receivers drain what is queued before reporting `None`.
+Joining worker threads spawned inside the block is still the
+program's explicit `join()`; structured concurrency with an
+automatic join is a separate facility, not part of `using`.
 
 ```freya run
 function main() -> void:
-    var ch: Channel<int> = channel<int>(2)
+    var ch: Channel<int> = new Channel<int>(2)
     print(ch.try_recv().is_some())
     print(ch.send(7))
     print(ch.recv().unwrap_or(-1))
@@ -118,6 +134,67 @@ end
 // false
 // false
 ```
+
+## Select
+
+`select` waits on several channel operations at once and runs
+exactly one arm: the first communication case that can
+proceed, an `after(milliseconds)` timeout, or `default` when
+no communication case is ready. A receive case binds
+`Option<T>`, a send case binds the `bool` result, and either
+binding may be omitted or written `_ =` to discard it. Case
+operands are evaluated once, in source order, before waiting.
+When several communication cases are ready, the choice
+rotates between executions instead of following source order,
+so a busy first case cannot starve the rest.
+
+```freya run
+function main() -> void:
+    var jobs: Channel<int> = new Channel<int>(1)
+    var results: Channel<int> = new Channel<int>(1)
+    print(jobs.send(20))
+    select:
+        case value = jobs.recv():
+            print(value.unwrap_or(-1))
+        end
+        case ok = results.send(1):
+            print(ok)
+        end
+        default:
+            print("idle")
+        end
+    end
+    select:
+        case value = jobs.recv():
+            print(value.unwrap_or(-1))
+        end
+        case after(10):
+            print("timeout")
+        end
+    end
+end
+// output:
+// true
+// 20
+// timeout
+```
+
+A receive case on a closed and drained channel leaves the
+wait set: it never delivers `None` and cannot spin. Queued
+messages on a closed channel still deliver `Some`. When
+every case is a closed and drained receive and no send,
+`after`, or `default` case remains, select fails with a
+runtime error instead of waiting forever. A send case on a
+closed channel is ready immediately and binds `false`; a
+send still waiting when its channel closes also binds
+`false`. Ready communication cases win over an expired
+`after`, and an expired `after` wins over `default`, so
+`after(0)` is a non-blocking timeout that beats `default`;
+a `default` next to a positive `after` fires first. Inside
+an async function select suspends the task without blocking
+the event loop; elsewhere it blocks the current thread like
+`recv`. `break` and `continue` in an arm apply to the
+enclosing loop.
 
 Printing from several threads interleaves at line granularity
 of each `print` call's output as the operating system schedules
