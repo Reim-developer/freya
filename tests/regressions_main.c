@@ -107,6 +107,7 @@ void test_regression_100_annotations(void);
 void test_regression_101_function_type_spelling(void);
 void test_regression_102_structured_diagnostics(void);
 void test_regression_103_explicit_visibility(void);
+void test_regression_104_join_handle_void_codegen(void);
 
 int main(void) {
     UNITY_BEGIN();
@@ -214,5 +215,6 @@ int main(void) {
     RUN_TEST(test_regression_101_function_type_spelling);
     RUN_TEST(test_regression_102_structured_diagnostics);
     RUN_TEST(test_regression_103_explicit_visibility);
+    RUN_TEST(test_regression_104_join_handle_void_codegen);
     return UNITY_END();
 }

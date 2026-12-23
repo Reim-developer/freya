@@ -191,6 +191,14 @@ void cpp_demand_display(Codegen *gen, FreyaIrType *type) {
 }
 
 void cpp_demand_deepcopy(Codegen *gen, FreyaIrType *type) {
+    /* Void has no value to copy: it appears as a function
+       return type (a spawned void worker) and as an enum
+       payload stored as std::monostate. Demanding a helper
+       for it generated `void copy_N(const void& ...)`,
+       which does not compile. Callers that copy a value
+       never hold a void; subtype walks reach it only
+       through signatures and payloads. */
+    if (type == NULL || type->kind == FREYA_TYPE_VOID) return;
     cpp_type_list_add(gen, &gen->deepcopy_types, type);
     demand_subtypes(gen, type, cpp_demand_deepcopy);
 }

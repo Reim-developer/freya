@@ -1,0 +1,673 @@
+// Hippo: the Freya web framework.
+//
+// Hippo is a package, not part of the standard library. It
+// lives in libs/hippo in the Freya repository and is
+// depended on explicitly, as a git dependency naming that
+// subdirectory:
+//
+//   var hippo: deps::Dependency = d.git("hippo",
+//       "https://github.com/Reim-developer/freya.git",
+//       tag: "hippo/v0.1.0", subdir: "libs/hippo")
+//
+// freya pkg install vendors only libs/hippo into
+// vendor/hippo and locks the exact tag and subdirectory
+// in freya.lock. Import the vendored package by name:
+//
+//   import "hippo" as hippo
+//
+//   mutable var app: hippo::App = hippo::app()
+//   app.middleware(hippo::header_middleware("X-Powered-By", "Hippo"))
+//   app.get("/", anonymous function (request: hippo::Request)
+//           -> hippo::Response => hippo::text("hello, hippo"))
+//   app.get("/users/:id", anonymous function
+//           (request: hippo::Request) -> hippo::Response:
+//       return hippo::json_text(
+//           "{{\"id\":\"" + request.param("id").unwrap_or("") + "\"}")
+//   end)
+//   app.listen(8080)
+//
+// The transport is HTTP/1.1 over std/tcp, one request per
+// connection (Connection: close). There is no TLS server
+// in this slice: terminate TLS in front of Hippo, or use
+// it on a trusted network. Routing, handlers, and
+// middleware are plain values: App.handle answers a
+// Request without a socket, which is how the tests drive
+// the framework, and parse_request / render_response are
+// the exact wire forms listen speaks.
+
+import "std/tcp" as tcp
+import "std/strings" as strings
+import "std/json" as json
+
+// The framework version, matching the package version in
+// deps.frey and the hippo/v<version> tag it is fetched by.
+public const VERSION: string = "0.1.0"
+
+// Bounds listen enforces before a handler runs: a header
+// block or a body past these is answered 431 or 413
+// without dispatching, so a hostile client cannot make
+// the server buffer without limit.
+public const MAX_HEADER_BYTES: int = 65536
+public const MAX_BODY_BYTES: int = 1048576
+
+// One HTTP request as a handler sees it. method is
+// upper-case ("GET", "POST", ...), path is the
+// percent-decoded path with no query, query is the raw
+// query string ("" when absent), headers are
+// "Name: value" lines in wire order, body is the request
+// body as text, and params holds the :name segments the
+// matched route captured (empty before routing).
+public struct Request:
+	public method: string
+	public path: string
+	public query: string
+	public headers: string[]
+	public body: string
+	public params: Map<string, string>
+end
+
+impl Request:
+	// The last value of the named header, matched
+	// case-insensitively, or None when absent.
+	public function header(self: Request, name: string) -> Option<string>:
+		mutable var found: Option<string> = None
+		for line: string in self.headers:
+			var at: int = index_of(line, ":")
+			if at > 0 and line[0..at].trim().lower() == name.lower():
+				found = Some(line[at + 1..].trim())
+			end
+		end
+		return found
+	end
+	// The route parameter captured for :name, or None
+	// when the matched route declares no such segment.
+	public function param(self: Request, name: string) -> Option<string>:
+		return self.params.get(name)
+	end
+	// One query parameter, percent-decoded with '+' as a
+	// space. A repeated key keeps its last value.
+	public function query_param(self: Request, name: string) -> Option<string>:
+		mutable var found: Option<string> = None
+		if len(self.query) == 0:
+			return None
+		end
+		for pair: string in self.query.split("&"):
+			var at: int = index_of(pair, "=")
+			var key: string = at < 0 ? pair : pair[0..at]
+			if percent_decode(key, true) == name:
+				found = Some(percent_decode(at < 0 ? "" : pair[at + 1..], true))
+			end
+		end
+		return found
+	end
+	// The body parsed as JSON, or Err with the parser
+	// message when it is not JSON.
+	public function json(self: Request) -> Result<JsonValue, string>:
+		return json::parse(self.body)
+	end
+end
+
+// One HTTP response: a status code, "Name: value" header
+// lines, and a text body. Content-Length and Connection
+// are written by render_response and need not be (and
+// should not be) declared here; a declared one is
+// replaced, never duplicated.
+public struct Response:
+	public status: int
+	public headers: string[]
+	public body: string
+end
+
+impl Response:
+	// This response with one header line appended. The
+	// original is unchanged: responses are values.
+	public function with_header(self: Response, name: string, value: string) -> Response:
+		mutable var headers: string[] = self.headers
+		headers.push(name + ": " + value)
+		return Response { status: self.status, headers: headers, body: self.body }
+	end
+end
+
+// A handler answers one request. Register handlers with
+// App.get / post / put / patch / delete / head / route.
+public type Handler = Function(Request) -> Response
+
+// Middleware wraps the rest of the chain: it receives the
+// request and the next handler, and may answer itself
+// (short-circuit), pass a changed request on, or change
+// the response on the way back. Middleware registered
+// first runs outermost.
+public type Middleware = Function(Request, Handler) -> Response
+
+// A text/plain response. status defaults to 200; name it
+// explicitly for any other: text("missing", status: 404).
+public function text(body: string, status: int = 200) -> Response:
+	return Response { status: status, headers: ["Content-Type: text/plain; charset=utf-8"],
+		body: body }
+end
+
+// A text/html response.
+public function html(body: string, status: int = 200) -> Response:
+	return Response { status: status, headers: ["Content-Type: text/html; charset=utf-8"],
+		body: body }
+end
+
+// An application/json response from an already-encoded
+// JSON text. The text is sent as written; use json_value
+// to encode a JsonValue instead.
+public function json_text(body: string, status: int = 200) -> Response:
+	return Response { status: status, headers: ["Content-Type: application/json"], body: body }
+end
+
+// An application/json response encoding a JsonValue.
+public function json_value(value: JsonValue, status: int = 200) -> Response:
+	return json_text(json::stringify(value), status: status)
+end
+
+// A bare response with no body and no content type, for
+// 204 and friends.
+public function empty(status: int = 204) -> Response:
+	return Response { status: status, headers: [], body: "" }
+end
+
+// A redirect to location: 302 unless another 3xx status
+// is named. The body names the target for clients that
+// do not follow.
+public function redirect(location: string, status: int = 302) -> Response:
+	mutable var response: Response = text("redirecting to " + location, status: status)
+	response = response.with_header("Location", location)
+	return response
+end
+
+// Middleware that stamps one header on every response
+// the rest of the chain produces, including 404 and 405.
+public function header_middleware(name: string, value: string) -> Middleware:
+	return anonymous function [capture name, value]
+	(request: Request, next: Handler) -> Response:
+		return next(request).with_header(name, value)
+	end
+end
+
+// Middleware that answers CORS preflight requests itself
+// and stamps Access-Control-Allow-Origin on every other
+// response. The origin is explicit: name "*" only when
+// any origin may read the response.
+public function cors_middleware(origin: string) -> Middleware:
+	return anonymous function [capture origin]
+	(request: Request, next: Handler) -> Response:
+		if request.method == "OPTIONS" and request.header("Access-Control-Request-Method")
+			.is_some():
+			mutable var preflight: Response = empty(status: 204)
+			preflight = preflight.with_header("Access-Control-Allow-Origin", origin)
+			preflight =
+				preflight.with_header("Access-Control-Allow-Methods",
+				"GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS")
+			preflight =
+				preflight.with_header("Access-Control-Allow-Headers", request
+				.header("Access-Control-Request-Headers").unwrap_or("Content-Type"))
+			return preflight
+		end
+		return next(request).with_header("Access-Control-Allow-Origin", origin)
+	end
+end
+
+private struct Route:
+	private method: string
+	private pattern: string
+	private segments: string[]
+	private handler: Handler
+end
+
+// The application: routes and middleware, registered
+// explicitly, then either driven through handle (tests,
+// embedding) or served with listen. An App is a value;
+// copying it copies the route table.
+public class App:
+	private routes: Route[]
+	private middlewares: Middleware[]
+	public constructor():
+		self.routes = []
+		self.middlewares = []
+	end
+	// Registers middleware. The first registered runs
+	// outermost: it sees the request first and the
+	// response last.
+	public function middleware(mutable var self: Self, middleware: Middleware) -> void:
+		mutable var middlewares: Middleware[] = self.middlewares
+		middlewares.push(middleware)
+		self.middlewares = middlewares
+	end
+	// Registers handler for method on pattern. A pattern
+	// is '/'-separated segments: a literal matches
+	// itself, ":name" captures one segment into
+	// request.params, and a trailing "*" captures the
+	// remaining path (possibly empty) as params["*"].
+	// The first matching route in registration order
+	// wins. A pattern not starting with '/' is a
+	// programming error and asserts.
+	public function route(mutable var self: Self, method: string, pattern: string,
+		handler: Handler) -> void:
+		assert(len(pattern) > 0 and pattern[0..1] == "/",
+			"hippo route pattern must start with '/': " + pattern)
+		mutable var routes: Route[] = self.routes
+		routes.push(Route { method: method.upper(), pattern: pattern, segments: split_path(pattern),
+			handler: handler })
+		self.routes = routes
+	end
+	public function get(mutable var self: Self, pattern: string, handler: Handler) -> void:
+		self.route("GET", pattern, handler)
+	end
+	public function post(mutable var self: Self, pattern: string, handler: Handler) -> void:
+		self.route("POST", pattern, handler)
+	end
+	public function put(mutable var self: Self, pattern: string, handler: Handler) -> void:
+		self.route("PUT", pattern, handler)
+	end
+	public function patch(mutable var self: Self, pattern: string, handler: Handler) -> void:
+		self.route("PATCH", pattern, handler)
+	end
+	public function delete(mutable var self: Self, pattern: string, handler: Handler) -> void:
+		self.route("DELETE", pattern, handler)
+	end
+	public function head(mutable var self: Self, pattern: string, handler: Handler) -> void:
+		self.route("HEAD", pattern, handler)
+	end
+	// Answers one request through middleware and routing
+	// without a socket. No route for the path is 404; a
+	// path routed only under other methods is 405 with
+	// an Allow header naming them. HEAD falls back to
+	// the GET route when no HEAD route matches, as HTTP
+	// requires; listen strips the body on the wire.
+	public function handle(self: Self, request: Request) -> Response:
+		var routes: Route[] = self.routes
+		var middlewares: Middleware[] = self.middlewares
+		return dispatch(routes, middlewares, 0, request)
+	end
+	// Serves on port on all interfaces until the process
+	// ends, so in practice it returns only on failure:
+	// bind or accept failure is Err, never a runtime
+	// error. Each connection is answered on its own
+	// thread, one request, then closed.
+	public function listen(self: Self, port: int) -> Result<int, string>:
+		return self.serve(port, 0)
+	end
+	// Serves at most max_requests connections (0 is
+	// without limit), then returns Ok with the number
+	// served. Tests and smoke
+	// runs name a bound so the server exits on its own;
+	// production code calls listen.
+	public function serve(self: Self, port: int, max_requests: int) -> Result<int, string>:
+		var listener: tcp::TcpListener = tcp::TcpListener::bind(port)?
+		return self.serve_listener(listener, max_requests)
+	end
+	// Serves on an already-bound listener, for socket
+	// activation and for tests that bind first so the
+	// port is known to be theirs. The listener is closed
+	// when serving ends, whether by reaching max_requests
+	// or by an accept failure.
+	public function serve_listener(self: Self, listener: tcp::TcpListener,
+		max_requests: int) -> Result<int, string>:
+		mutable var served: int = 0
+		while max_requests == 0 or served < max_requests:
+			match listener.accept():
+				Ok(stream):
+					served += 1
+					var app: App = self
+					if max_requests == 1:
+						serve_connection(app, stream)
+					else:
+						var handle: JoinHandle<void> =
+							thread_spawn(anonymous function [capture app, stream] () -> void:
+							serve_connection(app, stream)
+						end)
+						// Detached by design: dropping the
+						// handle detaches the connection
+						// thread, which owns the stream
+						// and closes it; joining here
+						// would serialize the server, so
+						// handle goes out of scope here.
+					end
+				end
+				Err(message):
+					listener.close()
+					return Err(message)
+				end
+			end
+		end
+		listener.close()
+		return Ok(served)
+	end
+end
+
+// A new, empty application: no routes, no middleware, no
+// implicit anything. Register what it serves.
+public function app() -> App:
+	return new App()
+end
+
+// Builds a Request value directly, for handle-driven
+// tests and embedding. method is upper-cased; target may
+// carry a query ("/?name=hippo"), which is split into
+// path and query exactly as parse_request splits it.
+public function request(method: string, target: string, headers: string[] = [], body: string =
+	"") -> Request:
+	var at: int = index_of(target, "?")
+	var raw_path: string = at < 0 ? target : target[0..at]
+	return Request { method: method.upper(), path: percent_decode(raw_path, false), query: at <
+		0 ? "" : target[at + 1..], headers: headers, body: body, params: Map<string, string> {} }
+end
+
+// Parses one HTTP/1.1 request head plus body from wire
+// text. The request line must be "METHOD target
+// HTTP/1.x"; headers are "Name: value" lines; the body is
+// everything after the blank line, bounded by the
+// declared Content-Length when one is present. A
+// malformed request is Err with the reason, which listen
+// answers 400.
+public function parse_request(raw: string) -> Result<Request, string>:
+	mutable var head_end: int = index_of(raw, "\r\n\r\n")
+	mutable var separator: int = 4
+	if head_end < 0:
+		head_end = index_of(raw, "\n\n")
+		separator = 2
+	end
+	if head_end < 0:
+		return Err("request has no header terminator")
+	end
+	var lines: string[] = strings::lines(raw[0..head_end])
+	if len(lines) == 0:
+		return Err("request is empty")
+	end
+	var parts: string[] = lines[0].split(" ")
+	if len(parts) != 3 or len(parts[0]) == 0 or not parts[2].starts_with("HTTP/1."):
+		return Err("malformed request line: " + lines[0])
+	end
+	mutable var headers: string[] = []
+	mutable var content_length: int = -1
+	for i: int in 1..len(lines):
+		var at: int = index_of(lines[i], ":")
+		if at <= 0:
+			return Err("malformed header line: " + lines[i])
+		end
+		headers.push(lines[i])
+		if lines[i][0..at].trim().lower() == "content-length":
+			content_length = lines[i][at + 1..].trim().parse_int().unwrap_or(-2)
+			if content_length < 0:
+				return Err("malformed Content-Length: " + lines[i])
+			end
+		end
+		if lines[i][0..at].trim().lower() == "transfer-encoding":
+			return Err("chunked transfer encoding is not supported")
+		end
+	end
+	mutable var body: string = raw[head_end + separator..]
+	if content_length >= 0 and body.byte_len() > content_length:
+		// One request per connection: bytes past the
+		// declared body are a second, pipelined request
+		// this slice does not read. Truncate by
+		// codepoints only when that lands exactly, so a
+		// multi-byte body is never split.
+		mutable var kept: string = body
+		while kept.byte_len() > content_length and len(kept) > 0:
+			kept = kept[0..len(kept) - 1]
+		end
+		body = kept
+	end
+	var parsed: Request = request(parts[0], parts[1], headers: headers, body: body)
+	return Ok(parsed)
+end
+
+// Renders a response as HTTP/1.1 wire text: status line,
+// the declared headers minus any Content-Length or
+// Connection (both are written here, exactly once), the
+// byte length of the body, Connection: close, and the
+// body. head_only keeps the headers a GET would produce
+// and omits the body, for HEAD.
+public function render_response(response: Response, head_only: bool = false) -> string:
+	mutable var wire: string = "HTTP/1.1 " + "{response.status}" + " " +
+		status_text(response.status) + "\r\n"
+	for line: string in response.headers:
+		var at: int = index_of(line, ":")
+		var name: string = at < 0 ? line : line[0..at].trim().lower()
+		if name != "content-length" and name != "connection":
+			wire += line + "\r\n"
+		end
+	end
+	wire += "Content-Length: " + "{response.body.byte_len()}" + "\r\n"
+	wire += "Connection: close\r\n\r\n"
+	if not head_only:
+		wire += response.body
+	end
+	return wire
+end
+
+// The reason phrase for a status code, or "Status" for a
+// code Hippo does not name. The numeric code is the
+// contract; the phrase is for humans and logs.
+public function status_text(status: int) -> string:
+	return match status { 200 => "OK", 201 => "Created", 202 => "Accepted", 204 => "No Content",
+		301 => "Moved Permanently", 302 => "Found", 303 => "See Other", 304 => "Not Modified",
+		307 => "Temporary Redirect", 308 => "Permanent Redirect", 400 => "Bad Request", 401 =>
+		"Unauthorized", 403 => "Forbidden", 404 => "Not Found", 405 => "Method Not Allowed", 409 =>
+		"Conflict", 413 => "Content Too Large", 415 => "Unsupported Media Type", 422 =>
+		"Unprocessable Content", 429 => "Too Many Requests", 431 =>
+		"Request Header Fields Too Large", 500 => "Internal Server Error", 501 => "Not Implemented",
+		503 => "Service Unavailable", _ => "Status" }
+end
+
+private function dispatch(routes: Route[], middlewares: Middleware[], index: int,
+	request: Request) -> Response:
+	if index < len(middlewares):
+		var next_index: int = index + 1
+		var next: Handler = anonymous function
+		[capture routes, middlewares, next_index]
+		(inner: Request) -> Response:
+			return dispatch(routes, middlewares, next_index, inner)
+		end
+		return middlewares[index](request, next)
+	end
+	return route_request(routes, request)
+end
+
+private function route_request(routes: Route[], request: Request) -> Response:
+	var segments: string[] = split_path(request.path)
+	mutable var allowed: string[] = []
+	for route: Route in routes:
+		var params: Option<Map<string, string>> = match_route(route.segments, segments)
+		match params:
+			Some(captured):
+				if route.method == request.method or
+					(request.method == "HEAD" and route.method == "GET"):
+					mutable var routed: Request = request
+					routed.params = captured
+					return route.handler(routed)
+				end
+				if not allowed.contains(route.method):
+					allowed.push(route.method)
+				end
+			end
+			None:
+			end
+		end
+	end
+	if len(allowed) > 0:
+		mutable var response: Response = text("method not allowed", status: 405)
+		response = response.with_header("Allow", allowed.join(", "))
+		return response
+	end
+	return text("not found: " + request.method + " " + request.path, status: 404)
+end
+
+private function split_path(path: string) -> string[]:
+	mutable var segments: string[] = []
+	for segment: string in path.split("/"):
+		if len(segment) > 0:
+			segments.push(segment)
+		end
+	end
+	return segments
+end
+
+private function match_route(pattern: string[], segments: string[]) -> Option<Map<string, string>>:
+	mutable var params: Map<string, string> = Map<string, string> {}
+	for i: int in 0..len(pattern):
+		var wanted: string = pattern[i]
+		if wanted == "*" and i == len(pattern) - 1:
+			mutable var rest: string[] = []
+			for j: int in i..len(segments):
+				rest.push(segments[j])
+			end
+			params.insert("*", rest.join("/"))
+			return Some(params)
+		end
+		if i >= len(segments):
+			return None
+		end
+		if wanted.starts_with(":") and len(wanted) > 1:
+			params.insert(wanted[1..], segments[i])
+		else:
+			if wanted != segments[i]:
+				return None
+			end
+		end
+	end
+	if len(segments) != len(pattern):
+		return None
+	end
+	return Some(params)
+end
+
+private function serve_connection(app: App, stream: tcp::TcpStream) -> void:
+	mutable var raw: string = ""
+	mutable var response: Response = text("bad request", status: 400)
+	mutable var head_only: bool = false
+	// Read until the header terminator, bounded, then
+	// until the declared body has arrived, bounded. A
+	// client that stalls is cut by the std/tcp inactivity
+	// timeout and answered with whatever arrived.
+	while index_of(raw, "\r\n\r\n") < 0 and index_of(raw, "\n\n") < 0 and raw.byte_len() <=
+		MAX_HEADER_BYTES:
+		match stream.read(8192):
+			Ok(chunk):
+				if len(chunk) == 0:
+					break
+				end
+				raw += chunk
+			end
+			Err(message):
+				break
+			end
+		end
+	end
+	if raw.byte_len() > MAX_HEADER_BYTES and index_of(raw, "\r\n\r\n") < 0 and
+		index_of(raw, "\n\n") < 0:
+		response = text("request headers too large", status: 431)
+	else:
+		mutable var wanted: int = declared_body_bytes(raw)
+		while wanted > 0 and body_bytes(raw) < wanted and body_bytes(raw) <= MAX_BODY_BYTES:
+			match stream.read(8192):
+				Ok(chunk):
+					if len(chunk) == 0:
+						break
+					end
+					raw += chunk
+				end
+				Err(message):
+					break
+				end
+			end
+		end
+		if wanted > MAX_BODY_BYTES:
+			response = text("request body too large", status: 413)
+		else:
+			match parse_request(raw):
+				Ok(parsed):
+					head_only = parsed.method == "HEAD"
+					response = app.handle(parsed)
+				end
+				Err(message):
+					response = text("bad request: " + message, status: 400)
+				end
+			end
+		end
+	end
+	var sent: Result<int, string> = stream.write(render_response(response, head_only: head_only))
+	assert(sent.is_ok() or sent.is_err())
+	stream.close()
+end
+
+private function declared_body_bytes(raw: string) -> int:
+	for line: string in strings::lines(raw):
+		var at: int = index_of(line, ":")
+		if at > 0 and line[0..at].trim().lower() == "content-length":
+			return line[at + 1..].trim().parse_int().unwrap_or(0)
+		end
+		if len(line) == 0:
+			return 0
+		end
+	end
+	return 0
+end
+
+private function body_bytes(raw: string) -> int:
+	mutable var at: int = index_of(raw, "\r\n\r\n")
+	if at >= 0:
+		return raw[at + 4..].byte_len()
+	end
+	at = index_of(raw, "\n\n")
+	if at >= 0:
+		return raw[at + 2..].byte_len()
+	end
+	return 0
+end
+
+private function index_of(text: string, needle: string) -> int:
+	if len(needle) == 0:
+		return 0
+	end
+	mutable var at: int = 0
+	while at + len(needle) <= len(text):
+		if text[at..at + len(needle)] == needle:
+			return at
+		end
+		at += 1
+	end
+	return -1
+end
+
+private function percent_decode(text: string, plus_as_space: bool) -> string:
+	var bytes: int[] = text.bytes()
+	mutable var decoded: int[] = []
+	mutable var i: int = 0
+	while i < len(bytes):
+		if bytes[i] == 37 and i + 2 < len(bytes):
+			var high: int = hex_value(bytes[i + 1])
+			var low: int = hex_value(bytes[i + 2])
+			if high >= 0 and low >= 0:
+				decoded.push(high * 16 + low)
+				i += 3
+				continue
+			end
+		end
+		if plus_as_space and bytes[i] == 43:
+			decoded.push(32)
+		else:
+			decoded.push(bytes[i])
+		end
+		i += 1
+	end
+	return strings::from_bytes(decoded).unwrap_or(text)
+end
+
+private function hex_value(byte: int) -> int:
+	if byte >= 48 and byte <= 57:
+		return byte - 48
+	end
+	if byte >= 65 and byte <= 70:
+		return byte - 55
+	end
+	if byte >= 97 and byte <= 102:
+		return byte - 87
+	end
+	return -1
+end

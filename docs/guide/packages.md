@@ -20,8 +20,11 @@ public function manifest(d: deps::Deps) -> deps::Manifest:
     var greeter: deps::Dependency = d.path("greeter", "../greeter")
     var helper: deps::Dependency = d.git("helper",
         "https://example.com/helper.git", tag: "v1.0.0")
+    var hippo: deps::Dependency = d.git("hippo",
+        "https://github.com/Reim-developer/freya.git",
+        tag: "hippo/v0.1.0", subdir: "libs/hippo")
     var json: deps::Dependency = d.registry("json", "^1.2.0")
-    return d.manifest([greeter, helper, json])
+    return d.manifest([greeter, helper, hippo, json])
 end
 ```
 
@@ -29,16 +32,27 @@ A `path` dependency names the package directory relative
 to this package's root. A `git` dependency names the
 clone URL and, explicitly, the `tag:` or `rev:` to check
 out; naming neither tracks the default branch, and
-naming both is rejected. A `registry` dependency names
-its version constraint; an unpinned dependency is
-written `"*"`, never implied.
+naming both is rejected. A package that lives in a
+subdirectory of a larger repository names it with
+`subdir:` -- Hippo, the web framework in `libs/hippo` of
+the Freya repository, is the example above, tagged
+`hippo/v<version>` so the package versions independently
+of the repository. Only the named subdirectory is
+vendored, the lockfile records it
+(`git:<url>@<tag>#subdir=libs/hippo`), and a `subdir`
+that could escape the clone -- absolute, or carrying a
+`..`, `.`, or `.git` segment, a backslash, or an empty
+segment -- is an analysis error, as is a subdirectory
+that is a symbolic link inside the clone. A `registry`
+dependency names its version constraint; an unpinned
+dependency is written `"*"`, never implied.
 
 `freya new <name>` creates the standard project in
 `./<name>/`; bare `freya new` creates it in the current
 directory as package `app`: the `deps.frey` manifest, a
 `build.frey` declaring one `freya_binary` target named
 after the package, and `src/main.frey`.
-`freya pkg add <name> [--path <dir> | --git <url> | <constraint>]`
+`freya pkg add <name> [--path <dir> | --git <url> [--tag <tag> | --rev <rev>] [--subdir <dir>] | <constraint>]`
 records the dependency in `deps.frey` and installs it.
 `freya pkg install` (also `vendor` and `update`) resolves
 every dependency transitively, copies each package into
@@ -106,4 +120,4 @@ the package and its dependencies in `deps.frey` through
 ---
 
 Previous: [Modules and the standard library](modules-and-stdlib.md) |
-Next: [Macros](macros.md)
+Next: [Hippo, the web framework](hippo.md)

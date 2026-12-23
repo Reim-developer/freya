@@ -18,6 +18,7 @@
 - [Errors and testing](guide/errors-and-testing.md)
 - [Modules and the standard library](guide/modules-and-stdlib.md)
 - [Packages](guide/packages.md)
+- [Hippo, the web framework](guide/hippo.md)
 - [Build system](guide/build-system.md)
 - [Installing Freya](guide/install.md)
 

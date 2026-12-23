@@ -46,10 +46,14 @@ typedef struct {
     /* Path only: package directory, relative to the
        declaring package root. */
     char *path;
-    /* Git only: clone URL and the tag or revision to
-       check out (NULL tracks the default branch). */
+    /* Git only: clone URL, the tag or revision to check
+       out (NULL tracks the default branch), and the
+       package subdirectory inside the repository (NULL
+       is the repository root). The subdir is validated as
+       a relative path that cannot escape the clone. */
     char *git;
     char *rev;
+    char *subdir;
 } FreyaDependency;
 
 typedef struct {
