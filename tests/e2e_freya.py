@@ -1211,7 +1211,7 @@ with tempfile.TemporaryDirectory() as directory:
                               / "std_test.frey")], cwd=directory)
     check("std tests from foreign cwd", result.returncode == 0
           and result.stdout.endswith(
-              "101 passed, 0 failed, 0 skipped\n")
+              "102 passed, 0 failed, 0 skipped\n")
           and "FAILED" not in result.stdout,
           f"rc={result.returncode} out={result.stdout!r} "
           f"err={result.stderr!r}")
