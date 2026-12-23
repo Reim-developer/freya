@@ -678,7 +678,22 @@ def run_hostile(argv, root):
     for payload in [b"Content-Length: nope\r\n\r\n{}",
                     b"Content-Length: 999999999\r\n\r\n",
                     b"Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}",
-                    b"garbage\r\n\r\n"]:
+                    b"garbage\r\n\r\n",
+                    # Negative, signed, and overflowing lengths.
+                    b"Content-Length: -1\r\n\r\n{}",
+                    b"Content-Length: +2\r\n\r\n{}",
+                    b"Content-Length: 99999999999999999999999\r\n\r\n",
+                    # Missing length, header without a colon,
+                    # a header line past the bound, and more
+                    # headers than the bound.
+                    b"Content-Type: application/vscode-jsonrpc\r\n\r\n{}",
+                    b"Content-Length 2\r\n\r\n{}",
+                    b"X-Pad: " + b"a" * 9000 + b"\r\n\r\n{}",
+                    b"".join(b"X-H%d: v\r\n" % i
+                             for i in range(40)) + b"\r\n{}",
+                    # Truncated body and truncated headers.
+                    b"Content-Length: 100\r\n\r\n{}",
+                    b"Content-Length: 2\r\n"]:
         proc = subprocess.Popen(argv, stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, cwd=root)
